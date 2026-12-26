@@ -1,12 +1,13 @@
 //! Rows without lstat facts use the existing menu snapshot before opening their editor.
 use super::Shell;
-use crate::backend::Event;
+use crate::{backend::Event, path::entry::Entry};
 use flea::{
     json::escape,
     jsondoc::{self, Json},
     ui_logic_status_feedback::errors,
 };
 use gpui::{Context, Window};
+use std::ops::Range;
 
 pub(super) struct Opening {
     pub side: usize,
@@ -14,6 +15,7 @@ pub(super) struct Opening {
     index: usize,
     source: String,
     id: u64,
+    pub(super) draft: Entry,
 }
 
 impl Shell {
@@ -35,6 +37,7 @@ impl Shell {
             index: host.pane.cursor,
             source,
             id,
+            draft: Entry::default(),
         };
         let source = escape(&open.source);
         let request = format!(
@@ -43,6 +46,7 @@ impl Shell {
         );
         self.rename.opening = Some(open);
         self.menu_send(side, request, cx);
+        cx.notify();
         true
     }
 
@@ -53,6 +57,7 @@ impl Shell {
                 format!(r#"{{"c":"menuaction","op":"close","id":{}}}"#, open.id),
                 cx,
             );
+            cx.notify();
         }
     }
 
@@ -102,12 +107,26 @@ impl Shell {
                 });
         if live && doc.get("ok").and_then(Json::as_bool) == Some(true) {
             self.rename_open(side, open.id, window, cx);
-            if !self
+            if let Some(edit) = self
                 .rename
                 .edit
-                .as_ref()
-                .is_some_and(|edit| edit.menu == open.id)
+                .as_mut()
+                .filter(|edit| edit.menu == open.id)
             {
+                // An input method may still be composing, so its marked text and caret move along.
+                let draft = open.draft;
+                if !draft.text.is_empty() {
+                    let at = edit.entry.selected.start;
+                    let moved = |range: Range<usize>| at + range.start..at + range.end;
+                    edit.entry.replace(None, &draft.text);
+                    edit.entry.selected = moved(draft.selected);
+                    edit.entry.marked = draft.marked.map(moved);
+                    if edit.entry.marked.is_some() {
+                        // The composition goes on before the field's first paint, which registers it otherwise.
+                        edit.line.line.registered = edit.entry.session();
+                    }
+                }
+            } else {
                 self.menu_send(
                     side,
                     format!(r#"{{"c":"menuaction","op":"close","id":{}}}"#, open.id),

@@ -82,12 +82,23 @@ pub(super) fn open(model: &mut Model, path: PathBuf) -> io::Result<()> {
     use flea::bytename::ExactText as _;
 
     enqueue(model, "keys.action.open", "dialogs.file.open.busy", OnQuit::WaitBriefly, move || {
-        if crate::open::open(&path.exact_text()) == 0 {
-            Ok(None)
-        } else {
-            Err(super::words::error(
-                "tui.model.could_not_open_selected_file",
-            ))
+        match crate::open::open(&path.exact_text()) {
+            Ok(crate::open::IS_DIRECTORY) => Err(super::words::error("feedback.os.is_a_folder")),
+            Ok(_) => Ok(None),
+            Err(refusal) if refusal.key == crate::open::PROGRAM_REFUSAL_KEY => {
+                let name = path.file_name().unwrap_or(path.as_os_str()).exact_text();
+                let reason = super::words::args(
+                    refusal.key,
+                    vec![flea::bytename::display(&name).into_owned().into()],
+                );
+                // The reason is the run card's title and does not say that nothing opened.
+                Err(io::Error::other(super::words::Text::Joined(vec![
+                    super::words::Text::Key("tui.model.could_not_open_selected_file"),
+                    ": ".into(),
+                    reason,
+                ])))
+            }
+            Err(refusal) => Err(super::words::error(refusal.key)),
         }
     })
 }

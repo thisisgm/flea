@@ -141,7 +141,7 @@ fn open(rest: &[String]) -> i32 {
             return 2;
         }
     };
-    let code = crate::open::open(path);
+    let code = crate::open::open(path).unwrap_or_else(crate::open::Refusal::report);
     if code != crate::open::IS_DIRECTORY {
         return code;
     }

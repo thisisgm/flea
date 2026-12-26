@@ -102,11 +102,11 @@ fn tui_preview_media_failures_retain_semantic_words() {
 
 // What dropped players answered under test, one buffer per test thread.
 thread_local! { static WRITTEN: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) }; }
-// The mpv a test watches, and whether it was still running when the delete was answered.
-thread_local! { static WATCHED: std::cell::Cell<Option<(u32, bool)>> = const { std::cell::Cell::new(None) }; }
+// Held by the relay a test watches, and whether that relay was still running when the delete was answered.
+thread_local! { static WATCHED: std::cell::RefCell<Option<(std::sync::Weak<()>, bool)>> = const { std::cell::RefCell::new(None) }; }
 pub fn answered(delete: &[u8]) {
     WRITTEN.with(|written| written.borrow_mut().extend_from_slice(delete));
-    WATCHED.with(|watched| if let Some((mpv, _)) = watched.get() { watched.set(Some((mpv, Path::new(&format!("/proc/{mpv}")).exists()))) });
+    WATCHED.with(|watched| if let Some((relay, running)) = &mut *watched.borrow_mut() { *running = relay.strong_count() > 0 });
 }
 pub fn written() -> Vec<u8> {
     WRITTEN.with(|written| std::mem::take(&mut *written.borrow_mut()))
@@ -120,18 +120,23 @@ fn a_dropped_running_player_deletes_the_frames_mpv_left_in_a_kitty_terminal() {
     assert!(written().is_empty(), "a resting player drew nothing");
     let mut player = resting();
     player.force_starting_for_test();
-    assert_eq!(player.quit(), Some(delete));
-    assert!(player.at_rest(), "the delete was answered before mpv was killed");
+    let left = player.leave();
+    assert_eq!(written(), delete);
+    // An mpv nobody has waited for keeps its /proc entry, also after the kill.
+    let mpv = PathBuf::from(format!("/proc/{}", left.as_ref().expect("a running player hands its mpv over").id()));
+    assert!(mpv.exists(), "leaving waited for mpv, which a silent mount can hold back");
+    drop(left);
+    assert!(!mpv.exists(), "the handed over mpv was never waited for");
     drop(player);
-    assert!(written().is_empty(), "a player already quit deleted again");
+    assert!(written().is_empty(), "a player already left deleted again");
     let mut player = resting();
-    player.force_starting_for_test();
-    let mpv = player.process.as_ref().unwrap().id();
-    assert!(Path::new(&format!("/proc/{mpv}")).exists(), "the stand-in mpv was gone before the drop");
-    WATCHED.with(|watched| watched.set(Some((mpv, true))));
+    let held = std::sync::Arc::new(());
+    WATCHED.with(|watched| *watched.borrow_mut() = Some((std::sync::Arc::downgrade(&held), true)));
+    player.process = Some(Process::drawing(move |_| std::sync::Arc::strong_count(&held) > 0));
     drop(player);
     assert_eq!(written(), delete, "the dropped player wrote no delete");
-    assert_eq!(WATCHED.with(|watched| watched.take()), Some((mpv, false)), "the delete went out while mpv could still draw a frame");
+    let running = WATCHED.with(|watched| watched.borrow_mut().take()).map(|(_, running)| running);
+    assert_eq!(running, Some(false), "the delete went out while mpv could still draw a frame");
     let mut handing = resting();
     handing.force_starting_for_test();
     handing.process.as_ref().unwrap().poster.store(true, std::sync::atomic::Ordering::Relaxed);

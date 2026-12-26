@@ -137,7 +137,9 @@ fn the_start_path_pipes_every_child_through_the_relay() {
     })
     .expect("stub starts");
     child.wait().expect("stub exits");
-    forwarder.expect("the start path left a relay").join().expect("relay ends");
+    let Forwarder { cancel, thread } = forwarder.expect("the start path left a relay");
+    thread.join().expect("relay ends at stdout EOF");
+    drop(cancel);
     assert_eq!(*seen.lock().expect("sink reads"), run(&[START], true).0);
     assert!(!poster.load(std::sync::atomic::Ordering::Relaxed));
 }

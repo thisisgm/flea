@@ -1,0 +1,19 @@
+[[text]]
+key = "n"
+action = "duplicate"
+
+[[text]]
+key = ";"
+action = "newFolder"
+
+[[ctrl]]
+key = "J"
+action = "duplicate"
+
+[[ctrlshift]]
+key = "P"
+action = "newFolder"
+
+[[text]]
+key = "N"
+action = "duplicate"

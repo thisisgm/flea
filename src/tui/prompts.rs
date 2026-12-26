@@ -36,6 +36,10 @@ impl Prompts {
             trash: None,
         }
     }
+    pub(super) fn next_id(&mut self) -> usize {
+        self.id = self.id.wrapping_add(1).max(1);
+        self.id
+    }
 }
 pub struct Paste {
     id: usize,
@@ -190,8 +194,7 @@ pub fn trash_arm_text(m: &Model, arm: &str) -> super::words::Text {
 // Sends a trash of the selection or the cursor row under a request id, so its answer is recorded once and names what moved.
 pub fn trash(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     if m.total == 0 { return Ok(()); }
-    m.prompts.id = m.prompts.id.wrapping_add(1).max(1);
-    let request = m.prompts.id;
+    let request = m.prompts.next_id();
     m.prompts.trashing.insert(request);
     w.send(vec![("c", word("trash")), ("id", number(request)), ("rows", m.indices())])
 }
@@ -209,10 +212,17 @@ pub fn record(m: &mut Model, op: &'static str, paths: Vec<PathBuf>) {
 }
 // The receipt for a finished step, its failures raised as one sentence; an undo of this client's trash anchors the cursor on what came back.
 pub fn receipt(m: &mut Model, value: &Json) -> String {
-    let i18n = &m.prompts.i18n;
     let (ok, failed, skipped) = (count(value, "ok"), count(value, "failed"), count(value, "skipped"));
+    let operation = text(value, "t");
+    let succeeded = match operation {
+        "trashed" => ok > 0 && failed == 0 && m.prompts.trashing.contains(&count(value, "id")),
+        "transferdone" => ok > 0 && failed == 0 && !flag(value, "cancelled"),
+        _ => flag(value, "ok"),
+    };
+    if succeeded && !m.error.is_empty() { m.dismiss_error(); }
+    let i18n = &m.prompts.i18n;
     let path = flea::bytename::exact(text(value, "path"));
-    match text(value, "t") {
+    match operation {
         "renamed" => { record(m, "rename", vec![path]); undoable(m, m.prompts.i18n.tr("receipt.renamed")) }
         "made" => { record(m, "mkdir", vec![path]); undoable(m, m.prompts.i18n.tr("receipt.made")) }
         "duplicated" => { record(m, "duplicate", vec![path]); undoable(m, m.prompts.i18n.tr("receipt.duplicated")) }

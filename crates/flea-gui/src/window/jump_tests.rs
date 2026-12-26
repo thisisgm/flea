@@ -358,41 +358,5 @@ fn jump_actions_are_bound_without_conflict_and_rebindable_across_all_presets() {
     assert!(parsed.problems.is_empty(), "{:?}", parsed.problems);
 }
 
-#[gpui::test]
-fn grid_enter_then_down_and_up_drops_pending_jump_move(cx: &mut TestAppContext) {
-    let (handle, mut read) = open(cx);
-    let (listing, total) = edit(cx, handle, |shell, window, cx| {
-        shell.set_view(crate::window::startup::View::Grid, window, cx);
-        let host = shell.panes[0].as_mut().unwrap();
-        host.pane.cursor = 1;
-        host.input.selection.only(&mut host.selected, 1);
-        (host.pane.held.listing, host.pane.held.total)
-    });
-    frame(cx, handle);
-    while read().is_some() {}
-    press(cx, handle, ";", Some(";"), false, false);
-    press(cx, handle, "n", Some("n"), false, false);
-    press(cx, handle, "enter", None, false, false);
-    let tile = |cx: &mut TestAppContext| {
-        edit(cx, handle, |s, _, _| {
-            s.panes[0].as_ref().unwrap().pane.cursor
-        })
-    };
-    press(cx, handle, "down", None, false, false);
-    assert_ne!(tile(cx), 1, "Grid Down must advance to a lower row");
-    press(cx, handle, "up", None, false, false);
-    assert_eq!(tile(cx), 1, "Grid Up must return to starting tile");
-    let ans = format!(
-        r#"{{"t":"fuzzyjumped","id":1,"query":"n","n":{total},"rows":[0,3,6],"best":0,"listing":{listing},"ms":0.1}}"#
-    );
-    reply(cx, handle, &ans);
-    edit(cx, handle, |shell, _, _| {
-        let host = shell.panes[0].as_ref().unwrap();
-        assert_eq!(
-            (host.pane.cursor, host.selected.as_slice()),
-            (1, &[1][..]),
-            "late jump answer must keep Grid cursor and selection on starting tile"
-        );
-        assert_eq!(host.jump.matches(listing).as_deref(), Some(&[0, 3, 6][..]));
-    });
-}
+#[path = "jump_arrow_tests.rs"]
+mod arrows;

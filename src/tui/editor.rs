@@ -163,6 +163,7 @@ impl Editor {
                 .map_or(0, char::len_utf8))
         .min(self.editable_end);
         let old_length = self.value.len();
+        let backspace = key.is_ctrl_h() || (key.name == "Backspace" && key.mods.is_empty());
         match key.name.as_str() {
             "Left" | "Right" | "Home" | "End" => {
                 self.cursor = match key.name.as_str() {
@@ -187,10 +188,10 @@ impl Editor {
                     self.anchor = self.cursor;
                 }
             }
-            "Backspace" | "Delete" if key.mods.is_empty() => {
+            _ if backspace || (key.name == "Delete" && key.mods.is_empty()) => {
                 let range = if start != end {
                     start..end
-                } else if key.name == "Backspace" {
+                } else if backspace {
                     previous..self.cursor
                 } else {
                     self.cursor..next

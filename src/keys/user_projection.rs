@@ -194,6 +194,14 @@ impl UserKeys {
     }
 }
 
+/// New default chords that yield to existing user entries from an older release.
+pub fn upgrade_default(action: &str) -> bool {
+    matches!(
+        action,
+        "jumpTo" | "nextJumpMatch" | "prevJumpMatch" | "commandPalette"
+    )
+}
+
 // One binding's standing, and whether it now holds its chord against later lines.
 fn verdict(
     binding: &UserBinding,
@@ -231,6 +239,7 @@ fn verdict(
     let mut reachable = false;
     // The first action other than the replaced one that answers the chord; without `replaces` that is any action.
     let mut taken = None;
+    let mut upgrade = None;
     let mut caps_taken = None;
     let mut hit = false;
     let mut repeated = false;
@@ -248,6 +257,9 @@ fn verdict(
             .is_some_and(|by| replaced.is_none() || binding.path.is_some() || by != binding.action);
         match action {
             Match::Action(action) if Some(*action) == replaced => hit = true,
+            Match::Action(action) if replaced.is_none() && upgrade_default(action) => {
+                upgrade.get_or_insert(*action);
+            }
             Match::Action(action) => {
                 taken.get_or_insert(*action);
             }
@@ -263,6 +275,7 @@ fn verdict(
         (_, Some(_)) if repeated => (Verdict::Repeated, false),
         (Some(action), _) => (Verdict::Taken(action), false),
         _ if repeated => (Verdict::Repeated, false),
+        (None, None) if let Some(from) = upgrade => (Verdict::Replaces(from), true),
         (None, Some(from)) if binding.removes() && reachable => (Verdict::Removed(from), hit),
         (None, Some(from)) if hit => (Verdict::Replaces(from), true),
         _ if reachable => (Verdict::Live, true),

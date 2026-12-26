@@ -295,6 +295,7 @@ impl Element for Overlay {
             super::gcomp_tests::operations::submit(&self.0, window, cx);
             return;
         }
+        Shell::paint_pending_rename_input(&self.0, window, cx);
         // PaneRail.qml: an overlay rail hides the rows under it the way a menu does, so pane marks stop at its edge.
         let uncovered = cx
             .read_entity(&self.0, |shell, cx| {

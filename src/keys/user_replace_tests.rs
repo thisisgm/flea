@@ -63,9 +63,13 @@ fn replaces_takes_every_preset_chord_from_the_action_it_names_and_nothing_else()
         for row in rows {
             let mine = other(row.action);
             let plain = parse(&entry(row, mine, row.action).replace("replaces", "# replaces"));
+            let expected = match row.action {
+                "jumpTo" | "nextJumpMatch" | "prevJumpMatch" | "commandPalette" => Verdict::Replaces(row.action),
+                _ => Verdict::Taken(row.action),
+            };
             assert_eq!(
                 plain.verdicts(preset, &none, &projection()),
-                vec![Verdict::Taken(row.action)],
+                vec![expected],
                 "{preset} {}",
                 row.keys
             );

@@ -14,6 +14,7 @@ import time
 ACCESSIBLE = "org.a11y.atspi.Accessible"
 REGISTRY = ("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
 LIST, LIST_ITEM, MENU_ITEM, BUTTON = 31, 32, 35, 43
+SELECTABLE, SELECTED = 1 << 22, 1 << 23
 VIEWPORT_ROW_COUNT = 100_000
 PROOF_ENTRIES = ("area-proof.txt", "child")
 VIEWPORT_FILLER_COUNT = VIEWPORT_ROW_COUNT - len(PROOF_ENTRIES)
@@ -111,6 +112,37 @@ def drive(process, backend, env):
     click(home)
     node("home-proof.txt")
     print("PASS GPUI AT-SPI: List, Header, Path, Rail clicks and rail keyboard focus")
+
+
+def drive_palette(process, file):
+    def result(label):
+        return wait_for(process, f"{label} palette result",
+                        lambda: named(REGISTRY, label, LIST_ITEM))
+
+    def state(node):
+        bits = call(node, f"{ACCESSIBLE}.GetState")
+        return int(re.fullmatch(r"\(\[uint32 (\d+), \d+\],\)", bits)[1])
+
+    result(file.name)
+    send_keys(process, "ctrl+shift+p", "p", "a", "s", "t", "e")
+    paste = result("Paste")
+    if state(paste) & SELECTABLE or property_of(paste, "Description") == "(<''>,)":
+        raise RuntimeError("Disabled Paste must have a reason and offer no selection")
+    if "org.a11y.atspi.Action" in call(paste, f"{ACCESSIBLE}.GetInterfaces"):
+        raise RuntimeError("Disabled Paste offers an accessibility action")
+
+    send_keys(process, "ctrl+a", "r", "e", "n", "a", "m", "e")
+    rename = result("Rename")
+    if state(rename) & (SELECTABLE | SELECTED) != (SELECTABLE | SELECTED):
+        raise RuntimeError("Rename must be selected and enabled with a file selected")
+    click(rename)
+    wait_for(process, "palette closes on Rename", lambda: not named(REGISTRY, "Rename", LIST_ITEM))
+    send_keys(process, "ctrl+a", "r", "e", "n", "a", "m", "e", "d", "Return")
+    wait_for(process, "file renamed through the accessibility action",
+             lambda: file.with_name("renamed").is_file() and not file.exists())
+    send_keys(process, "alt+F4")
+    process.wait(timeout=5)
+    print("PASS GPUI AT-SPI: palette result roles, states and guarded activation")
 
 
 def x11_window(process):
@@ -216,7 +248,7 @@ def drive_quick_look(process):
 
 
 @contextmanager
-def launch(backend, gui, area, env, view, *arguments):
+def launch(backend, gui, area, env, view, *arguments, reuse_bus=True):
     if children(REGISTRY):
         raise RuntimeError("The accessibility bus must be private and empty")
     state = {"view": view, "keys": "default", "places": {"rail": "shown", "showHome": True}}
@@ -232,7 +264,8 @@ def launch(backend, gui, area, env, view, *arguments):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
-        wait_for(None, "empty accessibility registry", lambda: not children(REGISTRY))
+        if reuse_bus:
+            wait_for(None, "empty accessibility registry", lambda: not children(REGISTRY))
 
 
 def filler_name(index):
@@ -243,7 +276,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", type=Path)
     parser.add_argument("gui", type=Path)
-    parser.add_argument("--viewport", action="store_true")
+    proof = parser.add_mutually_exclusive_group()
+    proof.add_argument("--viewport", action="store_true")
+    proof.add_argument("--palette", action="store_true")
     args = parser.parse_args()
     backend, gui = args.backend.resolve(strict=True), args.gui.resolve(strict=True)
     if not all(os.environ.get(key) for key in
@@ -277,6 +312,10 @@ def main():
                     drive_viewport(process, backend, env, view)
             with launch(backend, gui, area, env, "list", "--select", area / proof_name) as process:
                 drive_quick_look(process)
+        elif args.palette:
+            with launch(backend, gui, area, env, "list", "--select", area / proof_name,
+                        reuse_bus=False) as process:
+                drive_palette(process, area / proof_name)
         else:
             with launch(backend, gui, area, env, "list") as process:
                 drive(process, backend, env)

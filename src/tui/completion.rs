@@ -33,6 +33,10 @@ impl Completion {
     pub fn favourite_paths(&self) -> Vec<String> {
         self.favourites.clone()
     }
+    pub(super) fn refresh_places(&mut self, settings: &Json) {
+        self.places = places(settings, &self.home);
+        self.favourites = favourites(settings, &self.home);
+    }
     pub fn request(&mut self, value: &str, current: &Path, anchor: Option<&Anchor>) -> String {
         if let Some((cancel, _)) = &self.running {
             cancel.store(true, Ordering::Relaxed);
