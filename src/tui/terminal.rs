@@ -318,9 +318,11 @@ const LEAVE: &[u8] = b"\x1b[?1003l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[0m\x1b[0
 fn terminal_erase() -> Option<u8> {
     // Raw mode leaves the shell's erase byte in VERASE.
     let mut state = std::mem::MaybeUninit::<libc::termios>::uninit();
+    // SAFETY: tcgetattr only writes a termios into state, which is sized and aligned for one and outlives the call.
     if unsafe { libc::tcgetattr(libc::STDIN_FILENO, state.as_mut_ptr()) } != 0 {
         return None;
     }
+    // SAFETY: tcgetattr returned 0, so it filled state.
     Some(unsafe { state.assume_init() }.c_cc[libc::VERASE])
 }
 

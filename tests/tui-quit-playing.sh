@@ -40,11 +40,11 @@ check() {
 }
 
 # Sample output: "mpv_seen=1 late=0 held=-1 exit=0"; mpv_seen=0 is a run that never reached the player, held is only for stuck cases.
-for mode in backpressure inherited-signal inherited-q stuck-signal stuck-q; do
+for mode in backpressure inherited-signal inherited-q stuck-signal stuck-q stuck-error; do
 result=$(env -i PATH="$scratch/bin:/usr/bin:/bin" HOME="$scratch/home" XDG_STATE_HOME="$scratch/state" XDG_CONFIG_HOME="$scratch/config" \
   XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/runtime" TERM=xterm-256color FLEA_PLAYING_CASE="$mode" \
   /usr/bin/python3 - "$bin" "$scratch/fixture" <<'PY'
-import ctypes, os, pty, re, select, signal, struct, sys, time, fcntl, termios
+import ctypes, os, pty, re, select, signal, struct, subprocess, sys, time, fcntl, termios
 from pathlib import Path
 binary, fixture = sys.argv[1], sys.argv[2]
 mode = os.environ["FLEA_PLAYING_CASE"]
@@ -94,6 +94,10 @@ if mode.startswith("stuck"):
         sys.exit("ptrace: " + os.strerror(ctypes.get_errno()))
 if mode.endswith("-q"):
     os.write(fd, b"q")
+elif mode.endswith("-error"):
+    # A backend that dies under the TUI ends its loop with an error.
+    backend = subprocess.check_output(["pgrep", "-P", str(pid), "-f", "--", " --backend"], text=True).split()
+    os.kill(int(backend[0]), signal.SIGKILL)
 else:
     os.kill(pid, signal.SIGTERM)
 if player:
@@ -135,7 +139,9 @@ field() { printf '%s\n' "$result" | sed -n "s/.*$1=\([-a-z0-9]*\).*/\1/p"; }
 check "the TUI reached its player and relayed mpv's frames" yes "$([ "$(field mpv_seen)" -ge 3 ] 2>/dev/null && echo yes || echo no)"
 check "the TUI restored the terminal and left a screen mpv never drew on" 0 "$(field late)"
 case "$mode" in stuck-*) check "the TUI restored the terminal before mpv was gone" 1 "$(field held)" ;; esac
-check "the TUI left with status 0" 0 "$(field exit)"
+wanted=0
+[ "$mode" = stuck-error ] && wanted=2
+check "the TUI left with status $wanted" "$wanted" "$(field exit)"
 done
 
 [ "$fail" = 0 ] && echo "tui-quit-playing: all passed" || echo "tui-quit-playing: failures above"
