@@ -19,6 +19,7 @@ pub const GAP: f32 = 9.;
 pub const SIZE_W: f32 = 70.;
 pub const CHEVRON: f32 = 12.;
 pub const NAME_X: f32 = PAD_X + MARK_SLOT + GAP;
+pub const NAME_MIN_CELLS: usize = 12;
 // Scroll.lane: every column keeps a lane as wide as its row padding clear at its right edge; LANE is body 14's.
 pub const LANE: f32 = PAD_X;
 

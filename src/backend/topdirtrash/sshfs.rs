@@ -1,16 +1,18 @@
 // Bounded concurrent topdir Trash moves for writable sshfs and kernel NFS mounts.
-use super::{locations, records, Batch};
+use super::{locations, records, restore_record::read_record, Batch};
 #[path = "sshfs_workers.rs"]
 mod workers;
-use crate::backend::hometrash::{home_trash_root, reserve};
+use crate::backend::hometrash::{home_trash_root, random_number, reserve};
 use crate::backend::opsreq::destdir;
 use crate::backend::trash::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+pub(super) use super::sshfs_bound::{run_bounded, run_bounded_cancellable, run_with_stop};
 
 pub(crate) type LatePublish = Arc<dyn Fn(Vec<Entry>) + Send + Sync>;
 
@@ -21,7 +23,7 @@ pub(super) const SETUP_DEADLINE: Duration = Duration::from_secs(5);
 pub(super) const STALL_DEADLINE: Duration = Duration::from_secs(10);
 pub(super) const DRAIN_DEADLINE: Duration = Duration::from_secs(2);
 
-pub(super) use workers::is_in_flight;
+pub(super) use workers::{InFlightGuard, is_in_flight};
 
 pub(crate) struct SshfsResult {
     pub entries: Vec<(usize, Entry)>,
@@ -84,43 +86,6 @@ pub(super) fn transport_message(error: &std::io::Error, unknown_in_flight: bool)
     }
 }
 
-// None in the channel is one answered remote step, Some the finished work; timeout sets cancelled for the worker.
-pub(super) fn run_bounded_cancellable<T: Send + 'static>(
-    silence: Duration,
-    f: impl FnOnce(&(dyn Fn() + Sync), &Arc<AtomicBool>) -> T + Send + 'static,
-) -> Option<T> {
-    let (tx, rx) = mpsc::channel();
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let worker_cancel = Arc::clone(&cancelled);
-    std::thread::spawn(move || {
-        let ping_tx = Mutex::new(tx.clone());
-        let ping = || {
-            if let Ok(guard) = ping_tx.lock() {
-                let _ = guard.send(None);
-            }
-        };
-        let done = f(&ping, &worker_cancel);
-        let _ = tx.send(Some(done));
-    });
-    loop {
-        match rx.recv_timeout(silence) {
-            Ok(Some(done)) => return Some(done),
-            Ok(None) => {}
-            Err(_) => {
-                cancelled.store(true, Ordering::Release);
-                return None;
-            }
-        }
-    }
-}
-
-pub(super) fn run_bounded<T: Send + 'static>(
-    silence: Duration,
-    f: impl FnOnce(&(dyn Fn() + Sync)) -> T + Send + 'static,
-) -> Option<T> {
-    run_bounded_cancellable(silence, move |answered, _| f(answered))
-}
-
 pub(super) struct MountSetup {
     pub(super) location: Option<locations::Location>,
     pub(super) canonical: HashMap<PathBuf, Option<bool>>,
@@ -137,7 +102,7 @@ pub(super) fn prepare_mount(
         .and_then(|root| root.ancestors().find_map(|at| at.metadata().ok()))
         .map(|meta| meta.dev());
     // A home Trash on this same device is refused before any folder is made there.
-    let location = match locations::at_checked_reporting(&top, true, home_dev, answered) {
+    let location = match locations::at_checked_reporting::<true>(&top, true, home_dev, answered) {
         Ok(locs) => locs.into_iter().next(),
         Err(error) if is_transport_error(&error) => {
             return MountSetup {
@@ -188,6 +153,20 @@ pub(super) fn move_one(
     mount_refused: &AtomicBool,
     stop: &AtomicBool,
 ) -> ItemOutcome {
+    let refused = (refused_parents, mount_refused);
+    move_one_reporting(location, original, &destdir::spelled(original), refused, stop, None, &|| {})
+}
+
+type LastLook<'a> = &'a dyn Fn(&Path, &(dyn Fn() -> bool + Sync)) -> bool;
+pub(super) fn move_one_reporting(
+    location: &locations::Location,
+    original: &Path,
+    shown: &Path,
+    (refused_parents, mount_refused): (&Mutex<HashSet<PathBuf>>, &AtomicBool),
+    stop: &AtomicBool,
+    last_look: Option<LastLook>,
+    answered: &(dyn Fn() + Sync),
+) -> ItemOutcome {
     if stop.load(Ordering::Acquire) {
         return ItemOutcome::Cancelled;
     }
@@ -206,7 +185,9 @@ pub(super) fn move_one(
     {
         return ItemOutcome::Fallback;
     }
-    match original.symlink_metadata() {
+    let original_meta = original.symlink_metadata();
+    answered();
+    match original_meta {
         Ok(meta) => {
             if meta.dev() != location.dev {
                 return ItemOutcome::Fallback;
@@ -223,14 +204,15 @@ pub(super) fn move_one(
     if stop.load(Ordering::Acquire) {
         return ItemOutcome::Cancelled;
     }
-    let shown = destdir::spelled(original);
     let Ok(relative) = shown.strip_prefix(&location.top) else {
         return ItemOutcome::Fallback;
     };
     let files = locations::fd_path(&location.files);
     let info = locations::fd_path(&location.info);
     // Synced, since a full or over-quota server refuses the bytes only when they are flushed, and the item must not move without its record.
-    let (candidate, info_path) = match reserve(&files, &info, relative, name, 1, true) {
+    let reserved = reserve(None, &info, relative, name, random_number().max(2), true, answered);
+    answered();
+    let (candidate, info_path) = match reserved {
         Ok(pair) => pair,
         Err(error) if is_transport_error(&error) => return ItemOutcome::Transport(error),
         Err(error) => {
@@ -241,20 +223,53 @@ pub(super) fn move_one(
         }
     };
     #[cfg(test)]
-    if let Some(hook) = BEFORE_RENAME.with(|slot| slot.borrow_mut().take()) {
-        hook();
+    run_before_rename(shown);
+    let payload = files.join(&candidate);
+    // Another program can move the record away and save its own file there. Only a record that names this item is ours.
+    let ours = || read_record(&info_path, &location.root, answered).is_ok_and(|(_, _, named)| named == shown);
+    let clean = || {
+        if ours() {
+            let _ = std::fs::remove_file(&info_path);
+        }
+    };
+    let ready = last_look.is_none_or(|look| look(&payload, &ours));
+    let stopped = stop.load(Ordering::Acquire);
+    if stopped || !ready {
+        clean();
+        return if stopped { ItemOutcome::Cancelled } else { ItemOutcome::Fallback };
     }
-    if stop.load(Ordering::Acquire) {
-        let _ = std::fs::remove_file(&info_path);
-        return ItemOutcome::Cancelled;
+    #[cfg(test)]
+    if REPLAY_RENAME.with(|slot| slot.replace(false)) {
+        std::fs::rename(original, &payload).unwrap();
     }
-    // Single atomic server-side rename after exclusive .trashinfo reserve so a read-only refusal or cut never leaves a hard link or orphan record.
-    if let Err(error) = std::fs::rename(original, files.join(&candidate)) {
-        if is_transport_error(&error) {
+    #[cfg(test)]
+    let forced = locations::forced_error(original);
+    #[cfg(not(test))]
+    let forced = None;
+    let renamed = forced.map_or_else(|| std::fs::rename(original, &payload), Err);
+    answered();
+    let failed = renamed.err().and_then(|error| {
+        let landed = payload.symlink_metadata();
+        answered();
+        match landed {
+            Ok(_) => None,
+            Err(look) if look.kind() == std::io::ErrorKind::NotFound => Some(Ok(error)),
+            Err(look) => Some(Err(look)),
+        }
+    });
+    if let Some(failed) = failed {
+        // The server may still finish a move whose answer was lost, so its record stays.
+        let error = match failed {
+            Ok(error) if !is_transport_error(&error) => error,
+            Ok(error) | Err(error) => return ItemOutcome::Transport(error),
+        };
+        let gone = error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err();
+        // NFSv4 can answer the look above from the last look's "not there", although a repeated move had already landed.
+        if gone && last_look.is_some() {
             return ItemOutcome::Transport(error);
         }
-        let _ = std::fs::remove_file(&info_path);
-        if error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err() {
+        clean();
+        if gone {
             return ItemOutcome::Missing;
         }
         if error.raw_os_error() == Some(libc::EROFS) {
@@ -357,11 +372,29 @@ pub(crate) fn trash_sshfs_with_late(
     result
 }
 
+// Runs once between the record and the last look; shared, since that step runs on worker threads, and keyed by each test's own item.
+#[cfg(test)]
+type BeforeRename = (PathBuf, Box<dyn FnOnce() + Send>);
+#[cfg(test)]
+static BEFORE_RENAME: Mutex<Vec<BeforeRename>> = Mutex::new(Vec::new());
+#[cfg(test)]
+pub(super) fn test_before_rename(item: &Path, hook: impl FnOnce() + Send + 'static) {
+    BEFORE_RENAME.lock().unwrap_or_else(|e| e.into_inner()).push((item.to_path_buf(), Box::new(hook)));
+}
+#[cfg(test)]
+fn run_before_rename(item: &Path) {
+    let mut hooks = BEFORE_RENAME.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(at) = hooks.iter().position(|(at, _)| at == item) else { return };
+    let (_, hook) = hooks.remove(at);
+    drop(hooks);
+    hook();
+}
+
 #[cfg(test)]
 thread_local! {
-    static BEFORE_RENAME: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+    pub(super) static REPLAY_RENAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
 #[cfg(test)]
-pub(super) fn test_before_rename(hook: Option<Box<dyn FnOnce()>>) {
-    BEFORE_RENAME.with(|slot| *slot.borrow_mut() = hook);
-}
+#[path = "sshfs_reserve_tests.rs"]
+mod reserve_tests;

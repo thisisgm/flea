@@ -341,16 +341,15 @@ fn copy_to_other_drops_reply_while_busy_or_quick_look_open(cx: &mut TestAppConte
         shell.read_with(cx, |s, cx| s.quick_look_open(cx)),
         "Space opens Quick Look on notes.txt"
     );
-    let _ = sent();
+    let closed = sent();
+    assert!(
+        closed_snapshot(&closed, ql_id),
+        "Quick Look closes the pending snapshot: {closed:?}"
+    );
     snapshot_ok(&shell, 0, ql_id, cx);
     assert!(
         card(&shell, 0, cx).is_none(),
         "Quick Look blocks late Copy To card"
-    );
-    let closed = sent();
-    assert!(
-        closed_snapshot(&closed, ql_id),
-        "Quick Look closes late snapshot: {closed:?}"
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
@@ -390,3 +389,6 @@ fn copy_to_other_drops_reply_after_tab_switches_pane_in_dual(cx: &mut TestAppCon
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[path = "fileops_copy_other_input_tests.rs"]
+mod input;

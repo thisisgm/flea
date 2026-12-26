@@ -368,6 +368,7 @@ mod choice;
 mod compose;
 #[path = "rail_keys.rs"]
 mod keys;
+pub(crate) use keys::window_action;
 #[path = "rail_state.rs"]
 mod state;
 

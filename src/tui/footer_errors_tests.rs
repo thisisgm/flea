@@ -1,6 +1,23 @@
 use crate::tui::render::frame_tests;
 use std::time::Duration;
 
+#[test]
+fn a_successful_redo_replaces_the_previous_undo_error() {
+    use crate::jsondoc::parse;
+    use crate::tui::wire::{echo_wire, finish};
+
+    let mut model = frame_tests::model();
+    let (mut wire, reader) = echo_wire();
+    model.fail("undo: there is nothing to undo".into());
+    model.receive(parse(r#"{"t":"undone","ok":false}"#).unwrap(), &mut wire).unwrap();
+    assert!(!model.error.is_empty());
+    model.receive(parse(r#"{"t":"redone","ok":true,"op":"mkdir","note":"Some items remain."}"#).unwrap(), &mut wire).unwrap();
+    assert_eq!(model.error, "Some items remain.");
+    assert!(model.message.starts_with("Redid"), "{}", model.message);
+    assert!(model.errors.is_empty());
+    finish(wire, reader);
+}
+
 // GM 2026-10-20: an error clears on its own after the error time, and the next queued error then takes its own full time.
 #[test]
 fn a_footer_error_clears_on_its_own_after_the_error_time() {

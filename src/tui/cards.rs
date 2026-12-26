@@ -171,7 +171,7 @@ fn delete_text(m: &Model) -> (String, Vec<String>, [Button; 2]) {
     let body = if token == 0 { m.i18n.tr("delete.inspecting") } else { m.i18n.trn("delete.body", count) };
     let focus = deletion.is_some_and(|d| d.destructive);
     let width = text_width(&body).min(room(m.columns));
-    let rows = Wrapped::new(&body, width).map(str::to_owned).collect();
+    let rows = super::cells::words(&body, width);
     (m.i18n.trn("delete.title", count), rows, [
         Button { label: m.i18n.tr("card.cancel"), default: true, focused: !focus, enabled: true },
         Button { label: m.i18n.tr("card.delete"), default: false, focused: focus, enabled: token != 0 },

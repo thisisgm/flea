@@ -178,3 +178,19 @@ fn open_with_drops_flea_vulkan_environment_and_keeps_operator_settings() {
         ]
     );
 }
+
+// An unreadable file is still there, so the sentence must not say that it is gone.
+#[test]
+fn a_file_that_cannot_be_read_is_not_called_gone() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = crate::backend::testdir::TestDir::new("open-unreadable");
+    let path = dir.path().join("secret.txt");
+    std::fs::write(&path, b"kept").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::File::open(&path).is_ok() {
+        return;
+    }
+    let refusal = crate::open::open(&path.to_string_lossy()).unwrap_err();
+    assert_eq!((refusal.code, refusal.key), (crate::open::FAILED, "tui.model.could_not_open_selected_file"));
+}
