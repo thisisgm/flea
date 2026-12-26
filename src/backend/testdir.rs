@@ -296,6 +296,14 @@ pub fn with_forking_siblings<T>(body: impl FnOnce() -> T) -> T {
     })
 }
 
+// The one item in a folder, whatever its name: a Trash gives its items names of its own.
+pub fn only_item(dir: &Path) -> PathBuf {
+    let mut items = std::fs::read_dir(dir).unwrap().map(|item| item.unwrap().path());
+    let item = items.next().expect("the folder holds an item");
+    assert!(items.next().is_none(), "the folder holds one item only");
+    item
+}
+
 #[cfg(test)]
 #[path = "testdir_tests.rs"]
 mod tests;

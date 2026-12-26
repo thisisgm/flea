@@ -288,3 +288,24 @@ fn replace_copy_to_home_trash_handles_255_byte_name() {
         .expect("undo restores replaced 255-byte file");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "replaced");
 }
+
+// gio does not find a name in the Trash again once it has restored it, so the next item with that name needs another one.
+#[test]
+fn a_file_replaced_again_gets_a_new_name_in_the_home_trash() {
+    let d = TestDir::new("again-replace");
+    let trash_root = d.dir("xdg").join("Trash");
+    let (_g, _) = setup_no_gio(&trash_root);
+    let path = d.dir("src").join("a.txt");
+    let mut names = std::collections::BTreeSet::new();
+    for _ in 0..3 {
+        std::fs::write(&path, "replaced").unwrap();
+        let entry = trash_to_home(&path, &AtomicBool::new(false)).expect("trash_to_home succeeds");
+        assert_ne!(entry.uri, "trash:///a.txt");
+        assert!(entry.uri.ends_with(".txt") && names.insert(entry.uri.clone()), "{}", entry.uri);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let mut journal = Journal::new();
+        journal.push(UndoEntry { op: "replace".into(), steps: vec![Step::Trashed(entry)] });
+        journal.undo().expect("undo restores the file");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "replaced");
+    }
+}

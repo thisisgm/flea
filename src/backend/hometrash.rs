@@ -109,7 +109,7 @@ fn free_bytes(dir: &Path) -> u64 {
     crate::backend::fsinfo::read(dir).map(|info| info.free).unwrap_or(u64::MAX)
 }
 
-// Suffixes 2 up to one below this are tried; past them every Trash name counts as taken, so the reserve gives up instead of looping for good.
+// So many suffixes are tried; past them every Trash name counts as taken, so the reserve gives up instead of looping for good.
 const SUFFIX_LIMIT: usize = 1000;
 // Linux NAME_MAX minus ".trashinfo", so the info record beside every Trash entry fits on disk.
 const TRASH_NAME_MAX: usize = 255 - ".trashinfo".len();
@@ -131,15 +131,16 @@ pub(crate) fn trash_dirs(root: &Path) -> std::io::Result<(PathBuf, PathBuf)> {
     Ok((files, info))
 }
 
-// Reserves the first free Trash name: its info file created exclusively and written, synced when asked, and no files entry of that name.
+// Reserves the first free Trash name, counted from the suffix `first` (1 is the plain name): its info file created exclusively and written, synced when asked, and no files entry of that name.
 pub(crate) fn reserve(
     files: &Path,
     info: &Path,
     original: &Path,
     name: &OsStr,
+    first: usize,
     sync: bool,
 ) -> std::io::Result<(OsString, PathBuf)> {
-    for candidate in (1..SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n)) {
+    for candidate in (first..first + SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n)) {
         let info_path = info.join(info_name(&candidate));
         let mut info_file = match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&info_path) {
             Ok(file) => file,
@@ -211,7 +212,9 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     let Some(root) = home_trash_root() else { return Err(HOME_TRASH_FAILED.to_string()) };
     let (files, info) = trash_dirs(&root).map_err(|e| sentence_for_io(&e).to_string())?;
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
-    let (candidate, info_path) = reserve(&files, &info, original, name, true).map_err(|e| sentence_for_io(&e).to_string())?;
+    // gio restores this item, and it never finds a name again that it has restored once. So the suffix is the time, which never comes back.
+    let first = crate::shelf::now_ms() as usize;
+    let (candidate, info_path) = reserve(&files, &info, original, name, first, true).map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
     stamps::begin();
     let placed = place_copy(original, &files_path, &files, cancel);
@@ -302,7 +305,7 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
     let (files, info) = trash_dirs(&root).ok()?;
     // A drive Flea confirms syncs each record before its item moves; a fixed disk writes it as gio does, unsynced.
     let confirm = *durable.get_or_insert_with(|| original.parent().is_some_and(crate::backend::durable::dest_is_durable));
-    let (candidate, info_path) = reserve(&files, &info, original, name, confirm).ok()?;
+    let (candidate, info_path) = reserve(&files, &info, original, name, 1, confirm).ok()?;
     if let Err(e) = crate::backend::renamecompat::rename_noreplace(original, &files.join(&candidate)) {
         let _ = std::fs::remove_file(&info_path);
         // An item gone before its move is the Issue 88 refusal; any other failure (EXDEV, EBUSY, a taken name) keeps gio.

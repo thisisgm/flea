@@ -46,8 +46,10 @@ fn a_folder_holding_a_read_only_folder_goes_to_the_trash_whole() {
     let r = trash_to_home(&album, &std::sync::atomic::AtomicBool::new(false));
     set_test_trash_root(None);
     r.expect("the locked folder is this user's own, so it goes too");
-    assert_eq!(std::fs::read_to_string(xdg.join("Trash/files/album/sub/in.txt")).unwrap(), "in");
-    assert!(xdg.join("Trash/info/album.trashinfo").exists(), "with its info file, so it is restorable");
+    let kept = only_item(&xdg.join("Trash/files"));
+    assert_eq!(std::fs::read_to_string(kept.join("sub/in.txt")).unwrap(), "in");
+    let record = xdg.join("Trash/info").join(crate::backend::hometrash::info_name(kept.file_name().unwrap()));
+    assert!(record.exists(), "with its info file, so it is restorable");
     assert!(!album.exists(), "nothing of the original is stranded");
 }
 
@@ -85,8 +87,9 @@ fn a_replaced_folder_holding_a_fifo_lands_without_hanging() {
     assert!(errors.is_empty(), "a fifo in the replaced folder must not fail it: {errors:?}");
     assert_eq!((ok, failed), (1, 0));
     assert_eq!(std::fs::read_to_string(d.join("run/1000/gvfs/sftp:host=slot.test/home/gm/album/new.txt")).unwrap(), "new");
-    assert_eq!(std::fs::read_to_string(d.join("xdg/Trash/files/album/old.txt")).unwrap(), "old");
-    assert!(d.join("xdg/Trash/files/album/pipe").symlink_metadata().unwrap().file_type().is_fifo(), "the fifo rides along as a fifo");
+    let kept = only_item(&d.join("xdg/Trash/files"));
+    assert_eq!(std::fs::read_to_string(kept.join("old.txt")).unwrap(), "old");
+    assert!(kept.join("pipe").symlink_metadata().unwrap().file_type().is_fifo(), "the fifo rides along as a fifo");
 }
 
 // An out-of-space shaped copy failure refuses cleanly: no partial, no orphan info, the original stands.

@@ -1,6 +1,6 @@
 // Undo puts a home Trash entry back in-process, the way gvfsd-trash restores it, when the entry's own record proves it.
 use crate::backend::hometrash::{home_trash_root, info_name, sync_folders};
-use crate::backend::opsreq::destdir::spelled;
+use crate::backend::opsreq::destdir::{is_held, spelled};
 use crate::backend::trash::Entry;
 use crate::paths::percent_decode_bytes;
 use std::cell::RefCell;
@@ -33,13 +33,13 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), String>> {
     match crate::backend::renamecompat::rename_noreplace(&kept, &entry.original) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Some(Err(RESTORE_TAKEN.to_string())),
-        // To another drive or a server the item is copied back here: gio can miss an item that has just come to the Trash.
-        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+        // gio cannot reach a held folder, so an item from another drive is copied back here.
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices && is_held(&entry.original) => {
             if let Err(e) = move_back(&kept, &entry.original) {
                 return Some(Err(e.msg));
             }
         }
-        // Any other failure leaves the item in the Trash for gio.
+        // EXDEV or any other failure leaves the item in the Trash for gio.
         Err(_) => return None,
     }
     let _ = std::fs::remove_file(&record);
@@ -149,36 +149,6 @@ mod tests {
         assert!(d.join("Trash/files").is_dir() && d.join("Trash/info").is_dir(), "the Trash folders stay");
         assert!(!d.join("refused").exists(), "nothing was created for a refused uri");
         set_test_trash_root(None);
-    }
-
-    // gio misses an item that has just come to the Trash, so an item for another drive is copied back without it.
-    #[test]
-    fn an_item_for_another_drive_goes_back_without_gio() {
-        use crate::backend::{copyfile::test_force_exdev, renamecompat::test_fail_renameat2};
-        let d = TestDir::new("homerestore-drive");
-        let trash = d.dir("Trash");
-        d.dir("Trash/files");
-        d.dir("Trash/info");
-        d.dir("share");
-        let kept = d.file("Trash/files/a.txt", "old");
-        let original = d.join("share/a.txt");
-        let body = format!("[Trash Info]\nPath={}\nDeletionDate=2026-10-09T00:00:00\n", percent_encode(original.as_os_str().as_bytes()));
-        let record = d.file("Trash/info/a.txt.trashinfo", &body);
-        let entry = Entry { original: original.clone(), uri: "trash:///a.txt".into(), before: Vec::new(), trashed_at: String::new(), folder: None };
-        set_test_trash_root(Some(trash));
-        test_force_exdev(true);
-        d.file("share/a.txt", "new");
-        test_fail_renameat2(libc::EXDEV);
-        assert!(matches!(restore_from_home(&entry), Some(Err(_))), "a taken name is refused");
-        assert_eq!(std::fs::read_to_string(&original).unwrap(), "new");
-        assert!(kept.exists() && record.exists(), "the item stays in the Trash");
-        std::fs::remove_file(&original).unwrap();
-        test_fail_renameat2(libc::EXDEV);
-        assert!(matches!(restore_from_home(&entry), Some(Ok(()))));
-        test_force_exdev(false);
-        set_test_trash_root(None);
-        assert_eq!(std::fs::read_to_string(&original).unwrap(), "old");
-        assert!(!kept.exists() && !record.exists(), "the item and its record left the Trash");
     }
 
     // A restore copied to another drive is confirmed before the only other copy leaves the Trash.
