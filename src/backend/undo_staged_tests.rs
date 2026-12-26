@@ -8,13 +8,17 @@ type Act = Box<dyn FnOnce()>;
 
 thread_local! {
     static AT_LOOK: std::cell::RefCell<Option<(PathBuf, Act)>> = const { std::cell::RefCell::new(None) };
+    static FAILED_LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-// Somebody else's step between a move and the look at the name it went to.
-pub(super) fn before_look(path: &Path) {
+// Somebody else's step between a move and the look at the name it went to, or a drive that does not answer this look.
+pub(super) fn before_look(path: &Path) -> Result<(), FleaError> {
     if let Some((_, act)) = AT_LOOK.with_borrow_mut(|slot| slot.take_if(|(at, _)| at == path)) {
         act();
     }
+    let failing = FAILED_LOOKS.get();
+    FAILED_LOOKS.set(failing.saturating_sub(1));
+    if failing == 0 { Ok(()) } else { Err(from_io("journal", &path.display().to_string(), &std::io::Error::from_raw_os_error(libc::EIO))) }
 }
 
 fn text(path: &Path) -> String {
@@ -232,6 +236,23 @@ fn a_newer_file_under_an_old_name_stays() {
         let now = ["a", "b", "c", "x", "kept"].map(|n| std::fs::read_to_string(dir.path().join(n)).ok());
         let want = [None, Some("a"), Some("newer"), None, Some("c")];
         assert_eq!((now.each_ref().map(Option::as_deref), hidden(&dir)), (want, 0));
+    }
+}
+
+// The first look comes right after a file got a hidden name.
+#[test]
+fn one_failed_look_leaves_no_file_hidden_and_two_name_the_place() {
+    for (failing, left) in [(1, 0), (2, 1)] {
+        let dir = TestDir::new("undo-staged-eio");
+        let entry = renamed(&dir, &["b", "a"]);
+        std::fs::write(dir.path().join("a"), "edited b").unwrap();
+        FAILED_LOOKS.set(failing);
+        let done = run(&entry, "", &mut |_, _| {});
+        assert_eq!((FAILED_LOOKS.get(), hidden(&dir)), (0, left));
+        match done {
+            Ok(()) => assert_eq!(["a", "b"].map(|name| text(&dir.path().join(name))), ["a", "edited b"]),
+            Err(error) => assert!(left == 1 && staged(&entry).iter().any(|place| place.exists() && error.msg.contains(&place.display().to_string())), "{}", error.msg),
+        }
     }
 }
 

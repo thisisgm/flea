@@ -77,10 +77,14 @@ fn checked(
     Err(replaced(path))
 }
 
+// Asked twice, because after a move a single failed answer would leave a file under a hidden name.
 fn look(path: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
-    #[cfg(test)]
-    tests::before_look(path);
-    ItemIdentity::inspect_in(path, mounts)
+    let ask = || {
+        #[cfg(test)]
+        tests::before_look(path)?;
+        ItemIdentity::inspect_in(path, mounts)
+    };
+    ask().or_else(|_| ask())
 }
 
 fn rename(from: &Path, to: &Path) -> Result<bool, FleaError> {
