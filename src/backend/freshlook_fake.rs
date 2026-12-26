@@ -10,14 +10,16 @@ use std::{fs, io};
 pub(crate) enum Quirk {
     // Refuses every hard link.
     NoLinks,
-    // Refuses every hard link as a server does for a file of another user.
+    // Refuses every hard link as a server does for a file of another user, so not one of a link that a look made.
     Denies,
     // Answers an error to every hard link.
     Fails,
     // Refuses one of a symlink, as fs.protected_hardlinks does for one of another owner.
     NoLinkOfLinks,
-    // Links what a symlink leads to, as macOS and FreeBSD do.
+    // Links what a symlink leads to, as macOS and FreeBSD do, and refuses that for a folder.
     Follows,
+    // Takes no new symlink.
+    NoSymlinks,
     // Somebody else has the first second name that is tried.
     Taken,
     // Makes the second name and still answers "not found", or "permission denied" with Denies.
@@ -28,6 +30,7 @@ pub(crate) enum Quirk {
     Hides,
 }
 
+const ASKED: &[u8] = b".flea-asked-";
 // A target below this is on the server only, in the folder of the link.
 pub(crate) const FAR: &str = "/only-on-the-server";
 
@@ -87,7 +90,7 @@ pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
     if has(at, Quirk::Hides) {
         return Err(io::ErrorKind::NotFound.into());
     }
-    if !name.file_name().unwrap().as_encoded_bytes().starts_with(b".flea-asked-") {
+    if !name.file_name().unwrap().as_encoded_bytes().starts_with(ASKED) {
         return Ok(meta);
     }
     // A second name moves the ctime here, which sshfs never shows. The only other name of an untouched file still has the old one.
@@ -109,7 +112,8 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
         return fs::hard_link(from, to);
     }
     for (quirk, code) in [(Quirk::Denies, libc::EACCES), (Quirk::Fails, libc::EIO)] {
-        if has(to, quirk) && !has(to, Quirk::Broken) {
+        let own = quirk == Quirk::Denies && from.file_name().unwrap().as_encoded_bytes().starts_with(ASKED);
+        if has(to, quirk) && !has(to, Quirk::Broken) && !own {
             return Err(io::Error::from_raw_os_error(code));
         }
     }
@@ -123,6 +127,9 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
     }
     let link = symlink_metadata(from).is_ok_and(|meta| meta.is_symlink());
     let from = if has(to, Quirk::Follows) { led_to(from)? } else { from.to_path_buf() };
+    if has(to, Quirk::Follows) && from.is_dir() {
+        return Err(io::Error::from_raw_os_error(libc::EACCES));
+    }
     FIRST.set(fs::symlink_metadata(&from).ok());
     fs::hard_link(&from, to)?;
     // Linux knows the first name as another kind of item than the second one turns out to be.
@@ -141,6 +148,13 @@ fn led_to(from: &Path) -> io::Result<PathBuf> {
         Some(inside) => fs::canonicalize(from.with_file_name(inside)),
         None => fs::canonicalize(from),
     }
+}
+
+pub(super) fn symlink(target: &str, at: &Path) -> io::Result<()> {
+    if has(at, Quirk::NoSymlinks) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    std::os::unix::fs::symlink(target, at)
 }
 
 pub(super) fn remove_file(at: &Path) -> io::Result<()> {
