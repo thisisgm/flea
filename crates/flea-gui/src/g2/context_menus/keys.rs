@@ -126,7 +126,9 @@ impl Shell {
                 if let Some(waiting) = self.menu.external.take() {
                     waiting.answer(self.action_refused(key));
                 }
-                if let Some(detail) = detail.filter(|detail| !detail.is_empty()) {
+                if let Some(detail) =
+                    detail.filter(|detail| !detail.is_empty() && !self.palette_menu_held(cx))
+                {
                     let side = self
                         .menu
                         .captured

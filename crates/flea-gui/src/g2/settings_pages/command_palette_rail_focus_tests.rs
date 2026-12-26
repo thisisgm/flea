@@ -16,9 +16,10 @@ fn dialog_on_pane(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<D
 }
 
 fn snapshot_id(lines: &[String]) -> u64 {
+    // The palette takes its own snapshot first; the command it runs asks last.
     lines
         .iter()
-        .find(|line| {
+        .rfind(|line| {
             field_str(line, "c").as_deref() == Some("menuaction")
                 && field_str(line, "op").as_deref() == Some("snapshot")
         })

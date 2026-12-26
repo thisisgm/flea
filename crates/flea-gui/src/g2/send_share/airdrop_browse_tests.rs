@@ -39,6 +39,25 @@ fn a_browse_that_ran_its_whole_seconds_listens_again_at_once() {
     .is_some());
 }
 
+#[test]
+fn the_palette_listens_once_and_keeps_the_devices_it_found() {
+    let i18n = english();
+    let (mut air, browse) = browsing();
+    air.listen_once();
+    air.line(Proc::Browse, browse, CHOSEN, 0, &i18n);
+    let whole = cli::BROWSE_SECS * 1_000;
+    assert!(
+        air.ended(Proc::Browse, browse, 0, whole, &i18n).is_empty(),
+        "an open palette starts no second listen"
+    );
+    assert_eq!(air.devices().len(), 1);
+    air.menu_closed();
+    assert!(
+        start(&opened(&mut air, whole), Proc::Browse).is_some(),
+        "the next menu listens again"
+    );
+}
+
 #[derive(Default)]
 struct Wired(std::cell::RefCell<Vec<String>>);
 impl Wire for Wired {

@@ -31,6 +31,7 @@ impl Render for Root {
             if shell.modal_card_holds_keyboard(cx)
                 && shell.plugins.input.is_none()
                 && shell.menu.captured.is_some()
+                && !shell.palette_menu_held(cx)
             {
                 shell.retire_menu(window, cx);
             }

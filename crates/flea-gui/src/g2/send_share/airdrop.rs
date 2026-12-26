@@ -104,7 +104,7 @@ pub struct AirDrop {
     browsing: bool,
     browse_at_ms: u64,
     pub(super) browse_failed_ms: Option<u64>,
-    menu_open: bool,
+    listen: Listen,
     // When the last file was saved, and how many its transfer has saved so far.
     received: Option<(u64, usize)>,
     folder: String,
@@ -188,7 +188,7 @@ impl AirDrop {
 
     // Any window browses while the machine's radio is up, whoever holds it.
     pub(super) fn browse(&mut self, now_ms: u64) -> Vec<Act> {
-        if self.browsing || !self.menu_open || !self.radio_up() {
+        if self.browsing || self.listen == Listen::Shut || !self.radio_up() {
             return Vec::new();
         }
         self.browsing = true;
@@ -202,7 +202,7 @@ impl AirDrop {
     }
 
     pub fn menu_opened(&mut self, now_ms: u64, seen: &Seen) -> Vec<Act> {
-        self.menu_open = true;
+        self.listen = Listen::Open;
         let mut acts = self.look(seen);
         acts.extend(self.ask_doctor(now_ms));
         let failed_late = self
@@ -225,7 +225,7 @@ impl AirDrop {
 
     // Nothing browses behind a shut menu; the devices found stay listed until the radio goes down.
     pub fn menu_closed(&mut self) -> Vec<Act> {
-        self.menu_open = false;
+        self.listen = Listen::Shut;
         self.menus += 1;
         if !std::mem::take(&mut self.browsing) {
             return Vec::new();
@@ -319,6 +319,9 @@ impl AirDrop {
                 self.browsing = false;
                 let whole = now_ms.saturating_sub(self.browse_at_ms) >= cli::BROWSE_SECS * 1_000;
                 if exit_code == 0 && whole {
+                    if self.listen == Listen::Once {
+                        return Vec::new();
+                    }
                     self.browse(now_ms)
                 } else {
                     self.browse_failed_ms = Some(now_ms);
@@ -379,6 +382,7 @@ impl AirDrop {
 
 #[path = "airdrop_machine.rs"]
 mod machine;
+use machine::Listen;
 
 #[path = "airdrop_receive_settings.rs"]
 mod receive_settings;

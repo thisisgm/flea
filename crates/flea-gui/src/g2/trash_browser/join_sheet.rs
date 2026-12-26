@@ -101,7 +101,7 @@ impl Shell {
             Decision::Action { action } if host::sheet_action(action) => {
                 self.forward_trash_action(action, window, cx)
             }
-            Decision::Menu { menu_action } | Decision::Confirm { menu_action } => {
+            Decision::Menu { menu_action, .. } | Decision::Confirm { menu_action, .. } => {
                 let pane = self.trash.as_ref().expect("opened Trash").pane.clone();
                 pane.update(cx, |pane, cx| pane.menu_action(Some(menu_action), cx));
                 self.flush_trash(window, cx);

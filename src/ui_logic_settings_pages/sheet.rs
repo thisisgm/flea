@@ -83,8 +83,8 @@ pub struct RailEntry {
 pub enum Decision {
     Disabled,
     Action { action: String },
-    Confirm { menu_action: String },
-    Menu { menu_action: String },
+    Confirm { menu_action: String, leaf: String },
+    Menu { menu_action: String, leaf: String },
     Place { rail_index: Option<usize>, identity: String },
     Recent { path: String },
     Nothing,
@@ -342,6 +342,17 @@ pub(super) fn without_listed_parents(rows: Vec<Candidate>) -> Vec<Candidate> {
         .collect()
 }
 
+// The menu row and flyout leaf a candidate stands for; either id may hold a colon of its own.
+fn menu_choice(row: &Candidate) -> (String, String) {
+    let leaf = (!row.parent_action.is_empty())
+        .then(|| row.menu_action.strip_prefix(row.parent_action.as_str())?.strip_prefix(':'))
+        .flatten();
+    match leaf {
+        Some(leaf) => (row.parent_action.clone(), leaf.to_string()),
+        None => (row.menu_action.clone(), String::new()),
+    }
+}
+
 // Enter runs the highlighted row as its own surface would.
 pub fn dispatch(row: &Candidate) -> Decision {
     if row.disabled {
@@ -351,10 +362,11 @@ pub fn dispatch(row: &Candidate) -> Decision {
         return Decision::Action { action: row.action.clone() };
     }
     if row.section == 1 && !row.menu_action.is_empty() {
+        let (menu_action, leaf) = menu_choice(row);
         return if row.danger {
-            Decision::Confirm { menu_action: row.menu_action.clone() }
+            Decision::Confirm { menu_action, leaf }
         } else {
-            Decision::Menu { menu_action: row.menu_action.clone() }
+            Decision::Menu { menu_action, leaf }
         };
     }
     if let (2, Some(place)) = (row.section, &row.place) {

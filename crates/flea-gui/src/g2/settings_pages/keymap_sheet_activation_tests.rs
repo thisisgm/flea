@@ -168,6 +168,7 @@ fn keymap_sheet_menu_enter_dispatches_the_current_selection(cx: &mut TestAppCont
         cx,
         Decision::Menu {
             menu_action: "duplicate".into(),
+            leaf: String::new(),
         },
     );
     let id = validated(&shell, cx, "duplicate");
@@ -208,6 +209,7 @@ fn keymap_sheet_confirm_enter_opens_the_existing_confirmation(cx: &mut TestAppCo
         cx,
         Decision::Confirm {
             menu_action: "deletePermanently".into(),
+            leaf: String::new(),
         },
     );
     let id = validated(&shell, cx, "deletePermanently");

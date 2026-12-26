@@ -104,6 +104,10 @@ impl Shell {
     }
 
     pub(crate) fn refresh_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette_menu_held(cx) {
+            self.refresh_sheet_sources(cx);
+            return;
+        }
         let Some(capture) = &self.menu.captured else {
             return;
         };

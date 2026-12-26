@@ -18,6 +18,8 @@ mod column_tests;
 #[cfg(test)]
 mod command_palette_audit_tests;
 #[cfg(test)]
+mod command_palette_menu_tests;
+#[cfg(test)]
 mod command_palette_paste_and_rail_tests;
 #[cfg(test)]
 mod command_palette_rail_focus_tests;

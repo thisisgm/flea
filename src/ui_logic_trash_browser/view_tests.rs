@@ -199,7 +199,7 @@ fn trash_view_keeps_listing_keys_and_forwards_window_keys() {
     backend.pump(&mut host);
     let view = &mut host.view;
     view.signals();
-    for (action, forwarded) in [("search", false), ("openTerminal", false), ("settings", true), ("keymapSheet", true), ("quit", true)] {
+    for (action, forwarded) in [("search", false), ("openTerminal", false), ("settings", true), ("keymapSheet", true), ("quit", true), ("windowNew", true), ("tab3", true)] {
         view.press(Press::Action(action), false, 0, &i18n, Keys::default());
         let sent = view.signals().iter().any(|s| *s == Signal::Action(action.into()));
         assert_eq!(sent, forwarded, "{action}");

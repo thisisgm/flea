@@ -78,7 +78,7 @@ impl Shell {
     }
 
     /// The keyboard cards that stand over the panes.
-    fn pane_card_showing(&self, cx: &App) -> bool {
+    pub(crate) fn pane_card_showing(&self, cx: &App) -> bool {
         self.operations.archive.card_open()
             || self.output_showing(cx)
             || self.permissions_showing(cx)

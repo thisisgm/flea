@@ -110,7 +110,7 @@ impl Sheet {
     }
 
     /// Builds all executable candidates for the Command Palette with live shortcuts and eligibility.
-    pub(super) fn palette_candidates(&self) -> Vec<Candidate> {
+    pub(in crate::g2::settings_pages) fn palette_candidates(&self) -> Vec<Candidate> {
         let mut all: Vec<Candidate> = sheet::action_candidates(&self.rows)
             .into_iter()
             .filter(|row| self.palette_allows_action(&row.action))

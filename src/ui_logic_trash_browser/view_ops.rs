@@ -218,7 +218,7 @@ impl View {
             "trashArm" => self.arm_delete(now_ms, i18n, keys),
             "deletePermanently" | "trash" => self.prepare(false),
             "focusNext" => self.signals.push(Signal::FocusRail),
-            _ if action == "quit" || words::route(action) != Route::Trash => {
+            _ if matches!(action, "quit" | "windowNew") || words::route(action) != Route::Trash => {
                 self.signals.push(Signal::Action(action.into()))
             }
             "reload" => self.refresh(),

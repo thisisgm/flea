@@ -220,9 +220,9 @@ fn dispatch_action_row_runs_its_key_action() {
 #[test]
 fn dispatch_menu_confirm_disabled_and_nothing() {
     let menu = Candidate { label: Text::data("Move to Trash"), section: 1, menu_action: "trash".into(), ..Default::default() };
-    assert_eq!(dispatch(&menu), Decision::Menu { menu_action: "trash".into() });
+    assert_eq!(dispatch(&menu), Decision::Menu { menu_action: "trash".into(), leaf: String::new() });
     let danger = Candidate { danger: true, menu_action: "deletePermanently".into(), ..menu.clone() };
-    assert_eq!(dispatch(&danger), Decision::Confirm { menu_action: "deletePermanently".into() });
+    assert_eq!(dispatch(&danger), Decision::Confirm { menu_action: "deletePermanently".into(), leaf: String::new() });
     let disabled = Candidate { disabled: true, ..menu };
     assert_eq!(dispatch(&disabled), Decision::Disabled);
     assert_eq!(dispatch(&Candidate { section: 0, ..Default::default() }), Decision::Nothing);
@@ -313,4 +313,17 @@ fn a_query_lists_the_sheet_row_by_its_key_and_by_a_word_of_its_name() {
     for query in ["ho", "cuts"] {
         assert!(ranked(&rows, query).iter().all(|row| row.action != "keymapSheet"), "{query}");
     }
+}
+
+#[test]
+fn a_menu_leaf_and_its_row_keep_colons_of_their_own() {
+    let row = MenuEntry {
+        label: Text::data("AirDrop"),
+        action: "plugin-send:flea.airdrop".into(),
+        submenu: vec![MenuLeaf { id: "86:08:04".into(), label: Text::data("Phone"), ..MenuLeaf::default() }],
+        ..MenuEntry::default()
+    };
+    let rows = menu_candidates(&[row], |_| String::new());
+    assert_eq!(dispatch(&rows[0]), Decision::Menu { menu_action: "plugin-send:flea.airdrop".into(), leaf: String::new() });
+    assert_eq!(dispatch(&rows[1]), Decision::Menu { menu_action: "plugin-send:flea.airdrop".into(), leaf: "86:08:04".into() });
 }
