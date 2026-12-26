@@ -1,29 +1,59 @@
-// The looks a transfer or Trash takes at sources on servers: one reader thread per mount over all jobs, so a silent server holds one thread however often a copy is tried.
-use crate::backend::iomount;
+// Source metadata for transfers and menu Trash, with bounded readers and pending work per mount.
+use crate::backend::iomount::{self, Delivery, ReadLaunchError, ReadTask};
 use crate::backend::menu_actions::Selected;
 use crate::backend::mountinfo::{ByParent, MountTable};
 use crate::error::io_message;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs::Metadata;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
 
-type ReadTask = Box<dyn FnOnce() + Send>;
 // The device beside the path, so a share mounted again over one that hangs never waits for the old one.
 type Mount = (PathBuf, String);
+type Request = (Arc<Delivery>, ReadTask);
 
-// How many size passes may walk one mount at a time, held until the walk's last read returned.
+const MAX_READERS: usize = 2;
+const MAX_PENDING: usize = 32;
+// Size passes hold their slot until the walk's last read returns.
 const SIZE_PASSES: usize = 4;
 
-// The thread leaves with the last batch that uses it, once every look it was given has returned.
 #[derive(Default)]
 struct Server {
-    reader: Option<Sender<ReadTask>>,
+    wake: Arc<Condvar>,
+    pending: VecDeque<Request>,
+    in_flight: Vec<Arc<Delivery>>,
+    readers: usize,
     batches: usize,
-    owed: usize,
     sizing: usize,
+}
+
+impl Server {
+    fn idle(&self) -> bool {
+        self.readers + self.batches + self.sizing == 0
+    }
+
+    fn enqueue(&mut self, mount: &Mount, request: Request) -> Result<(), ReadLaunchError> {
+        if self.pending.len() >= MAX_PENDING {
+            return Err(ReadLaunchError::Full);
+        }
+        self.start_reader(mount)?;
+        self.pending.push_back(request);
+        self.wake.notify_one();
+        Ok(())
+    }
+
+    fn start_reader(&mut self, mount: &Mount) -> Result<(), ReadLaunchError> {
+        let held = self.in_flight.iter().any(|call| call.is_abandoned());
+        if self.readers == 0 || (held && self.readers < MAX_READERS) {
+            let key = mount.clone();
+            let wake = Arc::clone(&self.wake);
+            std::thread::Builder::new().spawn(move || serve(&key, &wake))
+                .map_err(|_| ReadLaunchError::Unavailable)?;
+            self.readers += 1;
+        }
+        Ok(())
+    }
 }
 
 static SERVERS: LazyLock<Mutex<HashMap<Mount, Server>>> = LazyLock::new(Default::default);
@@ -33,22 +63,62 @@ fn servers() -> MutexGuard<'static, HashMap<Mount, Server>> {
 }
 
 fn settle(mount: &Mount, change: impl FnOnce(&mut Server)) {
-    let mut servers = servers();
-    if let Some(server) = servers.get_mut(mount) {
+    let mut all = servers();
+    if let Some(server) = all.get_mut(mount) {
         change(server);
-        if server.batches + server.owed == 0 {
-            server.reader = None;
-            if server.sizing == 0 {
-                servers.remove(mount);
-            }
+        if server.idle() {
+            all.remove(mount);
+        } else {
+            server.wake.notify_all();
         }
     }
 }
 
-fn serve(mount: &Mount, tasks: Receiver<ReadTask>) {
-    for task in tasks {
+fn next_read(mount: &Mount, wake: &Condvar) -> Option<Request> {
+    let mut all = servers();
+    loop {
+        let server = all.get_mut(mount).expect("a reader owns its server entry");
+        if server.batches == 0 && server.pending.is_empty() {
+            server.readers -= 1;
+            if server.idle() {
+                all.remove(mount);
+            }
+            return None;
+        }
+        // Only an abandoned read can overlap the next live request.
+        if server.in_flight.iter().all(|call| !call.is_live())
+            && let Some((call, task)) = server.pending.pop_front()
+        {
+            server.in_flight.push(Arc::clone(&call));
+            return Some((call, task));
+        }
+        all = wake.wait(all).unwrap_or_else(|poisoned| poisoned.into_inner());
+    }
+}
+
+fn serve(mount: &Mount, wake: &Condvar) {
+    while let Some((call, task)) = next_read(mount, wake) {
         let _ = catch_unwind(AssertUnwindSafe(task));
-        settle(mount, |server| server.owed -= 1);
+        settle(mount, |server| server.in_flight.retain(|running| !Arc::ptr_eq(running, &call)));
+    }
+}
+
+struct ReadTicket<'a> {
+    mount: &'a Mount,
+    call: Arc<Delivery>,
+}
+
+impl Drop for ReadTicket<'_> {
+    fn drop(&mut self) {
+        if !self.call.loop_abandon() && !self.call.is_abandoned() {
+            return;
+        }
+        settle(self.mount, |server| {
+            server.pending.retain(|(call, _)| !Arc::ptr_eq(call, &self.call));
+            if !server.pending.is_empty() {
+                let _ = server.start_reader(self.mount);
+            }
+        });
     }
 }
 
@@ -103,32 +173,29 @@ impl SourceReads {
         let known = self.used.iter().find(|used| used.0 == mount).cloned();
         let server = known.unwrap_or_else(|| self.named(mount));
         let (owned, shown) = (path.to_path_buf(), shown.cloned());
-        let result = iomount::read_remote_until(path, &server.0, where_, stop, |task| self.hand_over(&server, task),
-            move |gone| if gone { Err(String::new()) } else { read(&owned, shown.as_ref()) });
+        let mut ticket = None;
+        let mut launch = |call: Arc<Delivery>, task| {
+            self.hand_over(&server, Arc::clone(&call), task)?;
+            ticket = Some(ReadTicket { mount: &server, call });
+            Ok(())
+        };
+        let result = iomount::read_remote_until(path, &server.0, where_, stop, Some(&mut launch),
+            move || read(&owned, shown.as_ref()));
+        drop(ticket);
         if stop.is_some_and(|stop| stop()) {
             return Err(crate::backend::collide::CANCELLED.into());
         }
         result.map_err(|error| error.msg)?
     }
 
-    fn hand_over(&mut self, mount: &Mount, task: ReadTask) -> bool {
+    fn hand_over(&mut self, mount: &Mount, call: Arc<Delivery>, task: ReadTask) -> Result<(), ReadLaunchError> {
         let mut servers = servers();
         let server = servers.entry(mount.clone()).or_default();
         if !self.used.contains(mount) {
             self.used.push(mount.clone());
             server.batches += 1;
         }
-        if server.reader.is_none() {
-            let (reader, tasks) = channel();
-            let own = mount.clone();
-            if std::thread::Builder::new().spawn(move || serve(&own, tasks)).is_err() {
-                return false;
-            }
-            server.reader = Some(reader);
-        }
-        let sent = server.reader.as_ref().is_some_and(|reader| reader.send(task).is_ok());
-        server.owed += usize::from(sent);
-        sent
+        server.enqueue(mount, (call, task))
     }
 }
 

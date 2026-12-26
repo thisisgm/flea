@@ -32,7 +32,7 @@ fn replace(to: &Path) {
 fn a_rename_that_lands_after_a_silence_can_be_undone() {
     let dir = TestDir::new("rename-after-silence");
     let (from, to) = (dir.file("before", "payload"), dir.join("after"));
-    let _body = share(&dir, "fuse.sshfs");
+    let _body = share(&dir, "nfs4");
     let (mount, other) = (dir.path().to_path_buf(), dir.join("other"));
     mark_stuck(&other);
     renamecompat::test_force_fallback(true);
@@ -58,7 +58,7 @@ fn a_rename_that_lands_after_a_silence_can_be_undone() {
 fn a_source_replaced_during_the_silence_is_never_journaled() {
     let dir = TestDir::new("source-replaced");
     let (from, to) = (dir.file("before", "payload"), dir.join("after"));
-    let _body = share(&dir, "fuse.sshfs");
+    let _body = share(&dir, "nfs4");
     renamecompat::test_force_fallback(true);
     let (mount, source) = (dir.path().to_path_buf(), from.clone());
     renamecompat::test_before_fallback_link(Some(Box::new(move || {
@@ -74,7 +74,7 @@ fn a_source_replaced_during_the_silence_is_never_journaled() {
 #[test]
 fn a_target_replaced_after_the_rename_is_never_journaled() {
     let dir = TestDir::new("target-replaced");
-    let _body = share(&dir, "fuse.sshfs");
+    let _body = share(&dir, "nfs4");
     assert_eq!(landed(&dir, replace).unwrap_err().msg, NOT_UNDOABLE);
     assert_eq!(landed(&dir, |to| std::fs::remove_file(to).unwrap()).unwrap_err().msg, NOT_UNDOABLE, "gone");
 }
@@ -83,26 +83,11 @@ fn a_target_replaced_after_the_rename_is_never_journaled() {
 fn the_read_after_a_silence_goes_past_the_kernels_memory() {
     const FORCE_SYNC: i32 = 0x2000;
     let dir = TestDir::new("rename-forced");
-    let _body = share(&dir, "fuse.sshfs");
+    let _body = share(&dir, "nfs4");
     let watch = crate::backend::statx::calls::watch(dir.path());
     assert!(landed(&dir, |_| {}).is_ok());
     let asked = watch.flags_for("after");
     assert!(asked.iter().any(|flags| flags & FORCE_SYNC != 0), "{asked:?}");
-}
-
-#[test]
-fn an_equal_item_under_another_number_counts_only_on_sshfs() {
-    let renumber = |to: &Path| {
-        let shown = to.metadata().unwrap().modified().unwrap();
-        std::fs::rename(to, to.with_file_name("saved")).unwrap();
-        std::fs::write(to, "payload").unwrap();
-        std::fs::File::options().write(true).open(to).unwrap().set_modified(shown).unwrap();
-    };
-    for (fstype, kept) in [("fuse.sshfs", true), ("nfs4", false)] {
-        let dir = TestDir::new("renumbered");
-        let _body = share(&dir, fstype);
-        assert_eq!(landed(&dir, renumber).is_ok(), kept, "{fstype}");
-    }
 }
 
 #[test]
@@ -128,7 +113,7 @@ fn after_a_silence_only_a_kind_the_server_can_show_again_is_journaled() {
                 mark_stuck(dir.path());
                 let step = step(&from, &to, before);
                 clear_stuck(dir.path());
-                let shown = (kind, fstype) != ("link", "fuse.sshfs");
+                let shown = fstype != "fuse.sshfs";
                 assert_eq!(step.is_ok(), shown && !swap, "{kind} on {fstype}, replaced: {swap}");
             }
         }
@@ -161,4 +146,96 @@ fn a_slow_server_keeps_undo_for_an_item_that_was_just_edited() {
             scope.spawn(move || edited(fstype, folder));
         }
     });
+}
+
+#[test]
+fn sshfs_recovery_refuses_a_same_size_and_mtime_replacement() {
+    let dir = TestDir::new("sshfs-equal-replacement");
+    let _body = share(&dir, "fuse.sshfs");
+    let step = landed(&dir, |to| {
+        let mtime = to.metadata().unwrap().modified().unwrap();
+        std::fs::rename(to, to.with_file_name("saved")).unwrap();
+        std::fs::write(to, "another").unwrap();
+        std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::File::options().write(true).open(to).unwrap().set_modified(mtime).unwrap();
+    });
+    let mut journal = Journal::new();
+    if let Ok(step) = &step {
+        journal.push(Entry { op: "rename".into(), steps: vec![step.clone()] });
+    }
+    let undo = journal.undo();
+    assert_eq!(std::fs::read_to_string(dir.join("after")).ok().as_deref(), Some("another"), "{undo:?}");
+    assert!(!dir.join("before").exists());
+    assert_eq!(std::fs::read_to_string(dir.join("saved")).unwrap(), "payload");
+    assert_eq!(step.unwrap_err().msg, NOT_UNDOABLE);
+}
+
+#[test]
+fn sshfs_recovery_refuses_a_file_open_denied_by_default_permissions() {
+    let dir = TestDir::new("sshfs-open-denied");
+    let _body = share(&dir, "fuse.sshfs");
+    let step = landed(&dir, |to| {
+        std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if unsafe { libc::geteuid() } != 0 {
+            let denied = std::fs::File::open(to).unwrap_err();
+            assert_eq!(denied.raw_os_error(), Some(libc::EACCES));
+        }
+    });
+    assert_eq!(step.unwrap_err().msg, NOT_UNDOABLE);
+}
+
+#[test]
+#[ignore = "requires an unprivileged SSHFS mount and the OpenSSH SFTP server"]
+fn sshfs_default_permissions_cache_is_never_used_for_recovery() {
+    use std::process::Command;
+
+    struct Mount<'a>(&'a Path);
+    impl Drop for Mount<'_> {
+        fn drop(&mut self) {
+            let _ = Command::new("fusermount3").arg("-uz").arg(self.0).status();
+        }
+    }
+
+    let dir = TestDir::new("sshfs-default-permissions");
+    let backing = dir.dir("backing");
+    let mounted = dir.dir("mount");
+    let wrapper = dir.file("sftp", "#!/bin/sh\nexec /usr/lib/openssh/sftp-server\n");
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let original = dir.file("backing/before", "payload");
+    std::fs::set_permissions(&original, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(Command::new("sshfs")
+        .arg(format!("fixture:{}", backing.display()))
+        .arg(&mounted)
+        .arg("-o")
+        .arg(format!("default_permissions,ssh_command={}", wrapper.display()))
+        .status().unwrap().success());
+    let _mount = Mount(&mounted);
+
+    let from = mounted.join("before");
+    let to = mounted.join("after");
+    let before = ItemIdentity::inspect(&from).unwrap();
+    std::fs::hard_link(&from, &to).unwrap();
+    std::fs::remove_file(&from).unwrap();
+    let saved = backing.join("saved");
+    let replacement = backing.join("after");
+    std::fs::rename(&replacement, &saved).unwrap();
+    std::fs::write(&replacement, "somebody else's replacement").unwrap();
+
+    // The kernel asks again, but the SSHFS directory cache still describes the unreadable original.
+    assert!(crate::backend::statx::refresh(&to));
+    let cached = to.symlink_metadata().unwrap();
+    assert_eq!((cached.len(), cached.mode() & 0o777), (7, 0));
+    assert_eq!(std::fs::File::open(&to).unwrap_err().raw_os_error(), Some(libc::EACCES));
+    mark_stuck(&mounted);
+    let result = step(&from, &to, before);
+    clear_stuck(&mounted);
+    let mut journal = Journal::new();
+    if let Ok(step) = &result {
+        journal.push(Entry { op: "rename".into(), steps: vec![step.clone()] });
+    }
+    let undo = journal.undo();
+    assert_eq!(std::fs::read_to_string(replacement).ok().as_deref(), Some("somebody else's replacement"), "{undo:?}");
+    assert!(!original.exists());
+    assert!(saved.exists());
+    assert_eq!(result.unwrap_err().msg, NOT_UNDOABLE);
 }

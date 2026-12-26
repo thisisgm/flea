@@ -179,9 +179,9 @@ pub(crate) fn call_paced_until<T: Send + 'static>(path: &Path, table: &MountTabl
     let sshfs = remote && is_sshfs_in(path, table);
     run_paced(path, mount, remote, sshfs, where_, silence, STUCK_TTL, None, Some(stop), |_: T| {}, f, None)
 }
-// One remote read on the thread launch picks, whatever the mount's stuck mark says. With a stop it waits for the server until then, else for the deadline; read learns whether its caller has already gone.
-pub(crate) fn read_remote_until<T: Send + 'static>(path: &Path, mount: &Path, where_: &str, stop: Option<&dyn Fn() -> bool>, mut launch: impl FnMut(Box<dyn FnOnce() + Send>) -> bool, read: impl FnOnce(bool) -> T + Send + 'static) -> Result<T, FleaError> {
-    run_paced(path, Cow::Borrowed(mount), true, false, where_, if stop.is_some() { Duration::MAX } else { CALL_DEADLINE }, Duration::ZERO, None, stop, |_: T| {}, move |pace| read(pace.stopped()), Some(&mut launch))
+// A read that probes even after a stuck mark. A cancellable caller has no silence deadline.
+pub(super) fn read_remote_until<T: Send + 'static>(path: &Path, mount: &Path, where_: &str, stop: Option<&dyn Fn() -> bool>, launch: Option<ReadLaunch<'_>>, read: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
+    run_paced(path, Cow::Borrowed(mount), true, false, where_, if stop.is_some() { Duration::MAX } else { CALL_DEADLINE }, Duration::ZERO, None, stop, |_: T| {}, move |_| read(), launch)
 }
 // A worker that died before answering is this machine's fault, never the mount's.
 pub(crate) fn internal_failure(where_: &str, path: &Path) -> FleaError {
@@ -390,8 +390,7 @@ mod pace;
 use pace::{run_bounded, run_paced};
 #[cfg(test)]
 pub(crate) use pace::test_hold_read_cap_limit;
-#[cfg(test)]
-use pace::Delivery;
+pub(super) use pace::{Delivery, ReadLaunch, ReadLaunchError, ReadTask};
 pub(crate) use pace::{call_paced_capped_in, call_paced_in, is_sshfs_in, Pace, ReadCap};
 
 #[cfg(test)]

@@ -67,23 +67,25 @@ the recorded folder read time is plausible for a pipelined READDIR of the folder
 half the silence limit.
 `contentsaway.rs` holds the requests behind a contents read, as the listing gate does for a folder, and
 a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
-A copy, a move and the menu's Trash look at a source on a server through `sourcereads.rs`: one reader thread per mount
-over all jobs. The look of a copy or move waits until the server answers, or for Cancel or quit; the menu's Trash has
-no Cancel, so its look ends after 5 s. Neither goes by the shared stuck mark, which other requests also set on a server
-that is only slow. Cancel ends a move at once only while none of its files has landed: `close_cancelled` finishes the
-landed ones first, and that waits for the server. A look whose job has gone is dropped unread, so a silent server holds
-one thread however often a copy is tried, and a late answer only reads. The size pass beside a copy still reads by
-itself, at most four passes per mount; past that a copy shows no total. A server that goes silent in the middle of a
-file still holds that copy.
-A rename is journaled as its last look at the new name finds it, however long the server took. When that look gets no
-answer (5 s, or a stuck mark), the server is asked once more (`renamelanded.rs`), and the rename is journaled only when
-the item at the new name shows no difference from the one read before it: kind, size, times, and the number where the
-server keeps numbers. No clock starts that comparison: one call on sshfs waits for a changing number of answers, and
-the look before may come from the client's memory, so on a server that is only far away an edit shortly before the
-rename would read as a difference. A silence that is over before the last look goes unnoticed, and undo can then move
-an item that somebody put there meanwhile. On sshfs a link is never journaled after such a silence, since sshfs answers
-from memory and nothing makes it ask again. That and a difference answer the `journal` error below `rename` in the
-protocol. The mark is cleared by that read's answer, never by the write.
+Copies, moves and the menu's Trash check remote sources through `sourcereads.rs`. Up to 32 pending checks
+share a reader per mount and device. If a caller abandons a read still inside the filesystem, a second reader
+can take another check. A responsive sibling can proceed while the first path is blocked. A full queue returns
+a busy message. Cancel or a waiter dropping removes its queued check immediately. In-flight checks only read
+and drop late answers. The readers exit when their last batch and check are done.
+
+A copy or move waits for an answer or Cancel or quit. Menu Trash has a 5 s wait for a reader and a separate 5 s
+silence limit once its check starts. A queue timeout reports the delay without marking the mount stuck. These
+checks probe even when another request marked the mount stuck. Cancel frees the destination for a copy from a
+responsive source. A cancelled move does so only before any file lands. Once files land, `close_cancelled`
+finishes them first and can wait for the server. Once four size passes are held on a mount, a further copy shows
+no total. A server that goes silent in the middle of a file still holds that copy.
+
+A rename is journaled from the successful final lookup at its new name. If that lookup fails, `renamelanded.rs`
+asks eligible remote filesystems for fresh metadata and compares the device, inode, kind, size, modification
+time and birth time where available. SSHFS synthesizes inode numbers and may supply stale attributes from its
+own cache, including when an unreadable file cannot be opened. Flea declines SSHFS recovery after a failed
+final lookup. A refused recovery returns the `journal` error with the new name. A pause that ends before the
+final lookup may go unnoticed. An answered retry clears the stuck mark for its mount.
 A Taildrop, LocalSend or AirDrop job looks at its files before its program starts (sizes, identities, the check of the
 selection and, for Taildrop and LocalSend, is it a folder) through `printtool::asked`: every look is a call of
 its own with the 5 s silence limit, and Cancel ends the wait without marking the mount stuck.

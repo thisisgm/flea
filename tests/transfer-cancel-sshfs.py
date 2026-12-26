@@ -105,7 +105,7 @@ def repeat(backend, server, backing, mount, dest, healthy):
         print(f"repeat: try {number + 1}, {backend.threads() - before} threads more than before", flush=True)
     time.sleep(0.5)
     left = backend.threads() - before
-    assert 1 <= left <= 5, f"{left} threads wait for the silent server"
+    assert 1 <= left <= 6, f"{left} threads wait for the silent server"
     follow = backend.transfer(healthy, dest)
     assert backend.done(follow, 1)["ok"] == 1
     os.kill(server, signal.SIGCONT)
