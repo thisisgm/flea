@@ -1,5 +1,6 @@
 // What a journal step remembers of an item, so a reversal touches only the item it made or moved.
 use crate::backend::mountinfo::fstype_for_dev;
+use crate::backend::statx::fresh::Share;
 use crate::error::{from_io, FleaError};
 use std::os::unix::fs::MetadataExt;
 
@@ -129,6 +130,20 @@ impl ItemIdentity {
     // Asked of the device, since a path inside sshfs may go through a link to a local folder.
     pub(crate) fn on_sshfs(&self, mounts: &str) -> bool {
         fstype_for_dev(self.dev, mounts).as_deref() == Some("fuse.sshfs")
+    }
+    pub(crate) fn share(&self, mounts: &str) -> Share {
+        Share::on(self.dev, mounts)
+    }
+    // What has this item's name now, answered by the server of a share.
+    pub(crate) fn asked_in(&self, path: &std::path::Path, mounts: &str) -> Result<Self, FleaError> {
+        let (owned, share, folder) = (path.to_path_buf(), self.share(mounts), self.is_dir());
+        crate::backend::iomount::call_nofollow(path, mounts, "journal", move || {
+            share
+                .look(&owned, folder)
+                .map(|(meta, ino)| Self { ino, ..Self::record(&meta) })
+                .map_err(|e| from_io("journal", &owned.display().to_string(), &e))
+        })
+        .unwrap_or_else(Err)
     }
     // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
     pub(crate) fn is_dir(&self) -> bool {

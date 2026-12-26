@@ -172,6 +172,9 @@ fn decode(bytes: &[u8; STATX_LEN]) -> Facts {
     }
 }
 
+#[path = "freshlook.rs"]
+pub(crate) mod fresh;
+
 #[cfg(test)]
 #[path = "statx_tests.rs"]
 mod tests;

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 // Linux FUSE_SUPER_MAGIC includes GVFS and MTP mounts, even when reached through a symlinked parent.
 pub(crate) const FUSE_MAGIC: i64 = 0x65735546;
+pub(crate) const NFS_MAGIC: i64 = 0x6969;
 // Worker reads poll Cancel every 25 ms; synchronous cleanup still waits for an unresponsive destination device.
 const CANCEL_POLL: Duration = Duration::from_millis(25);
 // Four workers bound the threads, source descriptors and chunk buffers retained by cancelled FUSE reads.

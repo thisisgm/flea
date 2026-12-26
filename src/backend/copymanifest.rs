@@ -1,4 +1,5 @@
 // Tree-copy creation manifest on the runtime filesystem, never on the destination, never in the journal entry.
+use crate::backend::statx::fresh::Share;
 use crate::backend::trashmanifest::{Manifest, Records};
 use crate::error::FleaError;
 use std::os::unix::ffi::OsStrExt;
@@ -292,7 +293,12 @@ fn contained(root: &Path, rel: &Path) -> Option<PathBuf> {
 
 // Reverse creation order is deepest first; Records::previous streams that way without holding the manifest whole.
 
+#[cfg(test)]
 pub fn remove_owned(handle: &Handle) -> Outcome {
+    remove_owned_in(handle, "")
+}
+
+pub fn remove_owned_in(handle: &Handle, mounts: &str) -> Outcome {
     let mut report = Report { total: handle.count, removed: 0, kept: Vec::new() };
     let mut offset = handle.records.end();
     let mut processed = 0usize;
@@ -304,7 +310,7 @@ pub fn remove_owned(handle: &Handle) -> Outcome {
         };
         processed += 1;
         let Some(record) = decode(&bytes) else { return unfinished(handle, report, processed - 1) };
-        remove_one(handle, &record, &mut report);
+        remove_one(handle, &record, mounts, &mut report);
     }
     Outcome::Done(report)
 }
@@ -319,13 +325,13 @@ fn unfinished(handle: &Handle, mut report: Report, processed: usize) -> Outcome 
     Outcome::Done(report)
 }
 
-fn remove_one(handle: &Handle, record: &Decoded, report: &mut Report) {
+fn remove_one(handle: &Handle, record: &Decoded, mounts: &str, report: &mut Report) {
     let Some(abs) = contained(&handle.root, &record.rel) else {
         report.kept.push(Kept { path: handle.root.join(&record.rel), reason: "it was replaced after the copy" });
         return;
     };
-    let meta = match abs.symlink_metadata() {
-        Ok(meta) => meta,
+    let (meta, ino) = match Share::on(record.dev, mounts).look(&abs, record.kind == libc::S_IFDIR) {
+        Ok(looked) => looked,
         // Gone already is the state undo wanted; it is neither removed nor kept.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
         Err(_) => {
@@ -333,7 +339,7 @@ fn remove_one(handle: &Handle, record: &Decoded, report: &mut Report) {
             return;
         }
     };
-    if meta.dev() != record.dev || meta.ino() != record.ino || meta.mode() & 0o170000 != record.kind {
+    if meta.dev() != record.dev || ino != record.ino || meta.mode() & 0o170000 != record.kind {
         report.kept.push(Kept { path: abs, reason: "it was replaced after the copy" });
         return;
     }

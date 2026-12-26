@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Undo on an NFS or sshfs share, and moving files off one, no longer deletes a newer file that another computer saved under the same name moments before: Flea asks the server first and keeps that file. Before, it trusted what this computer remembered, which could be seconds old.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.
 - Sending with Taildrop or LocalSend from a server that stopped answering now ends after 5 seconds of silence and says that the server is not responding. Retry sends every file once the server is back, and Cancel answers at once. Before, the send hung before its program started: LocalSend ignored Cancel, and Taildrop answered it after about 4 seconds with a wrong message.

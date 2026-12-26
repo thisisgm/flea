@@ -4,9 +4,11 @@ use super::{
 };
 use super::{kernel, space, stream};
 use crate::backend::{
-    copyread::{Reader, FUSE_MAGIC},
+    copyread::{Reader, FUSE_MAGIC, NFS_MAGIC},
     copystage::Stage,
+    iomount::mountinfo,
     regfile,
+    statx::fresh::Share,
     unheld::{self, Kind},
 };
 use crate::error::{from_io, FleaError};
@@ -122,6 +124,9 @@ pub(super) fn copy_file_with(
     let source_fs = space::SourceFs::read(r.as_file(), src_meta.dev(), source);
     learned.source = Some(source_fs);
     let source_magic = source_fs.magic();
+    if matches!(source_magic, Some(NFS_MAGIC | FUSE_MAGIC)) {
+        stamps::on(false, || Share::on(src_meta.dev(), &mountinfo().unwrap_or_default()));
+    }
     let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
     let mut r = Reader::new(r, src_meta.len(), src_meta.blksize(), source_magic);
     // The bytes go to a hidden sibling, which takes the name only once they are whole; see copystage.rs.

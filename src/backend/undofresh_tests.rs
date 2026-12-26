@@ -1,0 +1,240 @@
+// Another computer saves at a name just as the server is asked about it, so only the answer of the server shows it.
+use crate::backend::copyfile::{copy_any, test_force_exdev, Progress};
+use crate::backend::copymanifest;
+use crate::backend::iomount::{self, BodyGuard};
+use crate::backend::opsreq::destdir::test_hook::after_check;
+use crate::backend::statx::fresh::{test_no_links, Share};
+use crate::backend::testdir::TestDir;
+use crate::backend::undo::{copied_partial, Entry, ItemIdentity, Journal, Step};
+use std::os::unix::fs::{symlink, MetadataExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+const SHARES: [&str; 3] = ["nfs", "nfs4", "fuse.sshfs"];
+const THEIRS: &str = "a newer file from another computer";
+
+fn mounted(at: &Path, fstype: &str) -> BodyGuard {
+    let device = crate::backend::mountinfo::dev_majmin(at.metadata().unwrap().dev());
+    iomount::test_hold_body(format!(
+        "1 0 0:0 / / rw - ext4 /dev/a rw\n2 1 {device} / {} rw - {fstype} nas:/ rw\n",
+        at.display()
+    ))
+}
+
+// Runs once the server was asked about this name, which is after every cached look.
+fn saved_when_asked(at: &Path) {
+    let to = at.to_path_buf();
+    after_check(&at.with_extension("asked"), 1, move || {
+        let new = to.with_extension("new");
+        std::fs::write(&new, THEIRS).unwrap();
+        std::fs::rename(&new, &to).unwrap();
+    });
+}
+
+fn text(at: &Path) -> String {
+    std::fs::read_to_string(at).unwrap_or_else(|e| format!("LOST: {e}"))
+}
+
+fn copy(from: &Path, to: &Path, manifest: bool) -> Option<copymanifest::Handle> {
+    let (cancel, mut sink) = (AtomicBool::new(false), |_, _| {});
+    let mut p = Progress {
+        cancel: &cancel,
+        on_bytes: &mut sink,
+        partial: None,
+        tree: None,
+        manifest: manifest.then(|| copymanifest::writer_for(from, to).unwrap()),
+        durability: None,
+        for_move: false,
+    };
+    copy_any(from, to, &mut p).unwrap();
+    p.manifest.map(|writer| writer.finish().unwrap().unwrap())
+}
+
+fn journal(op: &str, step: Step) -> Journal {
+    let mut journal = Journal::new();
+    journal.push(Entry { op: op.into(), steps: vec![step] });
+    journal
+}
+
+fn copied(from: &Path, to: &Path, manifest: bool) -> Journal {
+    let source = ItemIdentity::inspect(from).unwrap();
+    let handle = copy(from, to, manifest);
+    journal("copy", copied_partial(from, to, source, handle).unwrap())
+}
+
+#[test]
+fn undo_of_a_copied_file_keeps_what_another_computer_saved_there() {
+    for fstype in SHARES {
+        let d = TestDir::new("undo-fresh-file");
+        let (from, to) = (d.file("from.txt", "mine"), d.join("to.txt"));
+        let _mount = mounted(d.path(), fstype);
+        let mut journal = copied(&from, &to, false);
+        saved_when_asked(&to);
+        let undone = journal.undo();
+        assert_eq!(text(&to), THEIRS, "{fstype}");
+        assert!(undone.unwrap_err().msg.contains("changed since"), "{fstype}");
+    }
+}
+
+#[test]
+fn undo_of_a_copied_link_keeps_what_another_computer_saved_there() {
+    for fstype in SHARES {
+        let d = TestDir::new("undo-fresh-link");
+        let (from, to) = (d.join("from"), d.join("to"));
+        symlink("nowhere", &from).unwrap();
+        let _mount = mounted(d.path(), fstype);
+        let mut journal = copied(&from, &to, false);
+        saved_when_asked(&to);
+        assert!(journal.undo().is_err(), "{fstype}");
+        assert_eq!(text(&to), THEIRS, "{fstype}");
+    }
+}
+
+#[test]
+fn undo_of_a_copied_folder_keeps_what_another_computer_saved_in_it() {
+    for fstype in SHARES {
+        for manifest in [true, false] {
+            let d = TestDir::new("undo-fresh-folder");
+            let (from, to) = (d.dir("from"), d.join("to"));
+            d.dir("from/sub");
+            d.file("from/sub/a.txt", "mine");
+            d.file("from/b.txt", "mine");
+            let _mount = mounted(d.path(), fstype);
+            let mut journal = copied(&from, &to, manifest);
+            let theirs = to.join("sub/a.txt");
+            saved_when_asked(&theirs);
+            let undone = journal.undo();
+            assert_eq!(text(&theirs), THEIRS, "{fstype} {manifest}");
+            assert!(undone.is_err(), "{fstype} {manifest}");
+        }
+    }
+}
+
+#[test]
+fn undo_of_a_new_file_keeps_what_another_computer_saved_there() {
+    for fstype in SHARES {
+        for op in ["mkfile", crate::backend::undo::PASTE_OP] {
+            let d = TestDir::new("undo-fresh-new");
+            let path = d.file("new.txt", if op == "mkfile" { "" } else { "pasted" });
+            let _mount = mounted(d.path(), fstype);
+            let identity = ItemIdentity::inspect(&path).unwrap();
+            let mut journal = journal(op, Step::MadeFile { path: path.clone(), identity });
+            saved_when_asked(&path);
+            assert!(journal.undo().is_err(), "{fstype} {op}");
+            assert_eq!(text(&path), THEIRS, "{fstype} {op}");
+        }
+    }
+}
+
+// The mount is named by its magic first, as a copy reads it off its open source.
+#[test]
+fn a_move_off_a_share_keeps_what_another_computer_saved_at_the_source() {
+    for (fstype, magic) in [("nfs4", 0x6969), ("fuse.sshfs", 0x65735546)] {
+        for folder in [false, true] {
+            let d = TestDir::new("move-fresh");
+            let _mount = mounted(d.path(), fstype);
+            let (from, theirs): (PathBuf, PathBuf) = if folder {
+                let from = d.dir("from");
+                d.dir("from/sub");
+                (from, d.file("from/sub/a.txt", "mine"))
+            } else {
+                let from = d.file("from.txt", "mine");
+                (from.clone(), from)
+            };
+            saved_when_asked(&theirs);
+            let moved = move_off(magic, &from, &d.join("to"));
+            assert_eq!(text(&theirs), THEIRS, "{fstype} {folder}");
+            assert!(moved.is_err(), "{fstype} {folder}");
+        }
+    }
+}
+
+fn move_off(magic: i64, from: &Path, to: &Path) -> Result<(), crate::error::FleaError> {
+    let (cancel, mut sink) = (AtomicBool::new(false), |_, _| {});
+    let mut p = Progress {
+        cancel: &cancel,
+        on_bytes: &mut sink,
+        partial: None,
+        tree: None,
+        manifest: None,
+        durability: None,
+        for_move: true,
+    };
+    crate::backend::fsinfo::test_magic(Some(magic));
+    test_force_exdev(true);
+    let moved = crate::backend::copyfile::move_any(from, to, &mut p);
+    test_force_exdev(false);
+    crate::backend::fsinfo::test_magic(None);
+    moved
+}
+
+#[test]
+fn an_untouched_item_on_a_share_is_still_undone_and_leaves_nothing() {
+    for (fstype, manifest) in SHARES.into_iter().flat_map(|share| [(share, true), (share, false)]) {
+        let d = TestDir::new("undo-fresh-untouched");
+        let (from, to) = (d.dir("from"), d.join("to"));
+        d.dir("from/sub");
+        d.file("from/sub/a.txt", "mine");
+        symlink("nowhere", from.join("link")).unwrap();
+        let _mount = mounted(d.path(), fstype);
+        copied(&from, &to, manifest).undo().unwrap();
+        assert_eq!(names(d.path()), [".flea-test-sandbox", "from"], "{fstype} {manifest}");
+    }
+}
+
+fn names(at: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(at).unwrap().flatten();
+    let mut names: Vec<_> = entries.map(|entry| entry.file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_look_on_sshfs_answers_the_item_and_leaves_no_second_name() {
+    let d = TestDir::new("fresh-look-sshfs");
+    let (file, link) = (d.file("a.txt", "mine"), d.join("link"));
+    symlink("nowhere", &link).unwrap();
+    let before = names(d.path());
+    for at in [&file, &link] {
+        let (seen, ino) = Share::Sshfs.look(at, false).unwrap();
+        let there = at.symlink_metadata().unwrap();
+        assert_eq!((ino, seen.len()), (there.ino(), there.len()));
+    }
+    assert!(Share::Sshfs.look(&d.join("gone"), false).is_err());
+    assert_eq!(names(d.path()), before);
+}
+
+// The folder of the copy takes no second name, as on a server without hard links.
+#[test]
+fn an_sshfs_mount_without_hard_links_refuses_undo_and_still_moves() {
+    for manifest in [None, Some(true), Some(false)] {
+        let d = TestDir::new("undo-fresh-no-links");
+        let _mount = mounted(d.path(), "fuse.sshfs");
+        let from = if manifest.is_some() { d.dir("from") } else { d.file("from", "mine") };
+        let file = |at: &Path| if manifest.is_some() { at.join("a.txt") } else { at.to_path_buf() };
+        std::fs::write(file(&from), "mine").unwrap();
+        let to = d.join("to");
+        let mut journal = copied(&from, &to, manifest == Some(true));
+        test_no_links(Some(d.path()));
+        let undone = journal.undo();
+        assert!(undone.is_err() && text(&file(&to)) == "mine", "{manifest:?}: {undone:?}");
+        let there = d.join("moved");
+        let moved = move_off(0x65735546, &from, &there);
+        test_no_links(None);
+        moved.unwrap();
+        assert!(!from.exists() && text(&file(&there)) == "mine", "{manifest:?}");
+    }
+}
+
+#[test]
+fn a_local_disk_is_not_asked() {
+    for fstype in ["ext4", "btrfs", "cifs", "fuse.gvfsd-fuse", "vfat"] {
+        let d = TestDir::new("undo-fresh-local");
+        let (from, to) = (d.file("from.txt", "mine"), d.join("to.txt"));
+        let _mount = mounted(d.path(), fstype);
+        let mut journal = copied(&from, &to, false);
+        after_check(&to.with_extension("asked"), 1, || panic!("asked"));
+        journal.undo().unwrap();
+        assert!(!to.exists(), "{fstype}");
+    }
+}

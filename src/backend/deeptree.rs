@@ -166,7 +166,7 @@ pub(crate) fn remove_counting(
 ) -> io::Result<()> {
     let meta = path.symlink_metadata()?;
     if !meta.is_dir() {
-        known(path, path, seen)?;
+        known(path, path, false, seen)?;
         return std::fs::remove_file(path);
     }
     walked::descend(
@@ -201,12 +201,12 @@ fn clear(
         match entry.file_type() {
             // A folder made since the copy is not this removal's either, even an empty one.
             Ok(kind) if kind.is_dir() => {
-                known(&at.join(&name), &named.join(&name), seen)?;
+                known(&at.join(&name), &named.join(&name), true, seen)?;
                 folders.push(name);
             }
             Ok(_) => {
                 let named = named.join(&name);
-                let was = known(&at.join(&name), &named, seen)?;
+                let was = known(&at.join(&name), &named, false, seen)?;
                 retry_fixed(dir, fix, || std::fs::remove_file(at.join(&name)))?;
                 *gone += 1;
                 if let Some((seen, was)) = seen.zip(was) {
@@ -221,9 +221,18 @@ fn clear(
 }
 
 // An entry changed or added since it was copied is not this removal's to take.
-fn known(at: &Path, named: &Path, seen: Option<&Stamps>) -> io::Result<Option<Metadata>> {
+fn known(
+    at: &Path,
+    named: &Path,
+    folder: bool,
+    seen: Option<&Stamps>,
+) -> io::Result<Option<Metadata>> {
     let Some(seen) = seen else { return Ok(None) };
-    match at.symlink_metadata() {
+    let looked = match seen.share.look(at, folder) {
+        Err(e) if e.kind() == io::ErrorKind::Unsupported && !seen.undo => at.symlink_metadata(),
+        looked => looked.map(|(meta, _)| meta),
+    };
+    match looked {
         Ok(meta) if !seen.holds(named, &meta) => Err(changed_since()),
         Ok(meta) => Ok(Some(meta)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
