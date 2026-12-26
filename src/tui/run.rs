@@ -312,8 +312,9 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             }
         }
         let clean = model.quit && !terminal.stopped();
-        drop(model.player.take());
         model.model3d.stop(&mut wire)?;
+        // Dropping the process waits for mpv, so that comes after the terminal is back.
+        let _process = model.player.as_mut().and_then(super::media::Player::leave);
         drop(graphics);
         drop(terminal);
         taildrop::finish_quit(model, options, clean, &mut std::io::stderr())

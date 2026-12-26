@@ -126,19 +126,34 @@ impl Process {
         let input = File::open("/dev/null").expect("/dev/null opens");
         Self { child, directory: PathBuf::from("/nonexistent"), _input: input, poster: Arc::new(AtomicBool::new(false)), forwarder: None }
     }
+    // A stand-in that draws without an end, for a test that watches its relay.
+    pub fn drawing(sink: impl FnMut(&[u8]) -> bool + Send + 'static) -> Self {
+        let mut command = Command::new("sh");
+        command.args(["-c", "while :; do printf x; done"]);
+        let poster = Arc::new(AtomicBool::new(false));
+        let (child, forwarder) = spawn_relayed(command, Arc::clone(&poster), sink).expect("sh starts");
+        let input = File::open("/dev/null").expect("/dev/null opens");
+        Self { child, directory: PathBuf::from("/nonexistent"), _input: input, poster, forwarder }
+    }
     pub fn id(&self) -> u32 {
         self.child.id()
     }
 }
-impl Drop for Process {
-    fn drop(&mut self) {
+impl Process {
+    // Ends the picture without waiting for mpv: one that reads from a silent mount dies only when the mount answers.
+    pub fn silence(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
         if let Some(Forwarder { cancel, thread }) = self.forwarder.take() {
             // A wrapper's child may keep stdout open after mpv dies.
             drop(cancel);
             let _ = thread.join();
         }
+    }
+}
+impl Drop for Process {
+    fn drop(&mut self) {
+        self.silence();
+        let _ = self.child.wait();
         cleanup(&self.directory);
     }
 }

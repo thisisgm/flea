@@ -16,14 +16,15 @@ printf 'not a movie\n' > "$scratch/fixture/clip.mp4"
 # A stand-in mpv that draws a kitty frame as fast as its pipe takes them, so its pipe is full when the TUI leaves.
 cat > "$scratch/bin/mpv" <<'SH'
 #!/bin/sh
+printf '%s\n' "$$" > "$HOME/player"
 frame=$(printf '\033[3;81f\033_Ga=T,f=24,s=1,v=1,C=1,q=2,m=0;AAAA\033\\')
-if [ "$FLEA_PLAYING_CASE" != backpressure ]; then
+case "$FLEA_PLAYING_CASE" in inherited-*)
     sleep 12 &
     printf '%s\n' "$!" > "$HOME/pipe-holder"
     printf '%s%s%s%s' "$frame" "$frame" "$frame" "$frame"
     wait
-    exit
-fi
+    exit ;;
+esac
 while :; do printf '%s' "$frame"; done
 SH
 chmod +x "$scratch/bin/mpv"
@@ -38,12 +39,13 @@ check() {
   fi
 }
 
-# Sample output: "mpv_seen=1 late=0 exit=0"; mpv_seen=0 is a run that never reached the player.
-for mode in backpressure inherited-signal inherited-q; do
+# Sample output: "mpv_seen=1 late=0 held=-1 exit=0"; mpv_seen=0 is a run that never reached the player, held is only for stuck cases.
+for mode in backpressure inherited-signal inherited-q stuck-signal stuck-q; do
 result=$(env -i PATH="$scratch/bin:/usr/bin:/bin" HOME="$scratch/home" XDG_STATE_HOME="$scratch/state" XDG_CONFIG_HOME="$scratch/config" \
   XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/runtime" TERM=xterm-256color FLEA_PLAYING_CASE="$mode" \
   /usr/bin/python3 - "$bin" "$scratch/fixture" <<'PY'
-import os, pty, re, select, signal, struct, sys, time, fcntl, termios
+import ctypes, os, pty, re, select, signal, struct, sys, time, fcntl, termios
+from pathlib import Path
 binary, fixture = sys.argv[1], sys.argv[2]
 mode = os.environ["FLEA_PLAYING_CASE"]
 # The stand-in's kitty payload, which no part of the TUI draws, marks one relayed mpv frame.
@@ -81,10 +83,25 @@ mpv_seen = seen.count(FRAME)
 if mode == "backpressure":
     # Unread, the pty fills, the relay blocks in its write and mpv's pipe fills behind it.
     time.sleep(1.0)
-if mode == "inherited-q":
+held, player = -1, 0
+if mode.startswith("stuck"):
+    # Linux hides the death of a traced process from its parent until the tracer has seen it, so the TUI cannot reap mpv,
+    # as with one that waits for a mount that stopped answering.
+    player = int((Path(os.environ["HOME"]) / "player").read_text())
+    PTRACE_SEIZE = 0x4206
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.ptrace(PTRACE_SEIZE, player, None, None) != 0:
+        sys.exit("ptrace: " + os.strerror(ctypes.get_errno()))
+if mode.endswith("-q"):
     os.write(fd, b"q")
 else:
     os.kill(pid, signal.SIGTERM)
+if player:
+    end = time.monotonic() + 3
+    while time.monotonic() < end and LEAVE not in seen:
+        pump(0.1)
+    held = int(LEAVE in seen)
+    os.waitpid(player, 0)
 # A clean exit closes the pty well inside this bound; past it the TUI counts as hung and the kill below ends it.
 drain_end = time.monotonic() + 5
 while time.monotonic() < drain_end and pump(0.5):
@@ -99,8 +116,7 @@ while time.monotonic() < deadline:
 else:
     os.kill(pid, signal.SIGKILL)
     os.waitpid(pid, 0)
-if mode != "backpressure":
-    from pathlib import Path
+if mode.startswith("inherited"):
     marker = Path(os.environ["HOME"]) / "pipe-holder"
     if marker.is_file():
         holder = int(marker.read_text())
@@ -111,13 +127,14 @@ if mode != "backpressure":
             pass
 left = seen.rfind(LEAVE)
 late = seen[left + len(LEAVE):].count(FRAME) if left >= 0 else -1
-print("probe_id=%s mpv_seen=%d late=%d exit=%s" % (probe_id, mpv_seen, late, code))
+print("probe_id=%s mpv_seen=%d late=%d held=%d exit=%s" % (probe_id, mpv_seen, late, held, code))
 PY
 )
 echo "$mode $result"
 field() { printf '%s\n' "$result" | sed -n "s/.*$1=\([-a-z0-9]*\).*/\1/p"; }
 check "the TUI reached its player and relayed mpv's frames" yes "$([ "$(field mpv_seen)" -ge 3 ] 2>/dev/null && echo yes || echo no)"
 check "the TUI restored the terminal and left a screen mpv never drew on" 0 "$(field late)"
+case "$mode" in stuck-*) check "the TUI restored the terminal before mpv was gone" 1 "$(field held)" ;; esac
 check "the TUI left with status 0" 0 "$(field exit)"
 done
 
