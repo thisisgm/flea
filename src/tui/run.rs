@@ -59,7 +59,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         // Rebound after the terminal so it drops first on every exit: mpv's relay writes before the screen is restored.
         let mut model = model;
         model.capabilities = terminal.decoder.negotiation.detected;
-        let map = keymap::Map::load_configured();
+        let map = keymap::Map::load();
         model.hints = keymap::Hints::new(&map, &model.preset);
         let mut window = winsize::Window::follow();
         let mut style = layout::Live::new(&mut model)?;

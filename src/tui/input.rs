@@ -225,6 +225,7 @@ impl Decoder {
                 10 => Some("LineFeed"),
                 13 => Some("Return"),
                 8 if self.erase.is_none_or(|erase| erase == 8) => Some("Backspace"),
+                8 => Some("LegacyCtrlH"),
                 127 => Some("Backspace"),
                 _ => None,
             };

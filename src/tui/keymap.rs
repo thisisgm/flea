@@ -1,15 +1,11 @@
 use super::input::Key;
 
-#[path = "keymap_upgrade.rs"]
-mod upgrade;
-
 // A block holds about six fields and the key sheet asks every block per row, so a flat list beats hashing each name.
 type Block = Vec<(String, String)>;
 
 #[derive(Default)]
 pub struct Map {
     blocks: Vec<(String, Block)>,
-    user: flea::keys::user::UserKeys,
 }
 // The key names the hints print, read from the keymap once per run so a rebound key reaches its hint.
 #[derive(Default, Clone)]
@@ -78,13 +74,6 @@ impl Map {
         self.in_context(key, preset, "listing")
     }
     pub fn in_context(&self, key: &Key, preset: &str, context: &str) -> String {
-        let builtin = self.builtin_in_context(key, preset, context);
-        if matches!(context, "listing" | "jump") && let Some(binding) = self.upgraded(key, preset, &builtin) {
-            return binding.action.clone();
-        }
-        builtin
-    }
-    fn builtin_in_context(&self, key: &Key, preset: &str, context: &str) -> String {
         if context == "listing" && key.name == "Insert" && key.mods == "ctrl" {
             return "copy".into();
         }
@@ -170,7 +159,7 @@ impl Map {
             .filter_map(|(kind, block)| block_key(kind, block))
             .find(|(_, key)| keep(key) && self.in_context(key, preset, context) == action)
             .map(|(name, key)| spell(&key, name));
-        direct.or_else(|| self.upgrade_chord(action, preset, context, keep)).or_else(|| self.blocks.iter().find_map(|(kind, block)| {
+        direct.or_else(|| self.blocks.iter().find_map(|(kind, block)| {
             let prefix = get(block, "prefix");
             if kind != "tui" || prefix.is_empty() || get(block, "name") != preset
                 || get(block, "action") != action || !context_matches(block, context) { return None; }

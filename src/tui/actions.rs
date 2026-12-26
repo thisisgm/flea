@@ -15,8 +15,10 @@ use pointer::pointer_key;
 
 pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Result<()> {
     let line_feed = key.name == "LineFeed";
+    let legacy_ctrl_h = key.name == "LegacyCtrlH";
     let legacy_return = line_feed.then(|| Key::named("Return", ""));
-    let key = legacy_return.as_ref().unwrap_or(key);
+    let legacy_backspace = legacy_ctrl_h.then(|| Key::named("Backspace", ""));
+    let key = legacy_return.as_ref().or(legacy_backspace.as_ref()).unwrap_or(key);
     let armed = std::mem::take(&mut model.key_arm);
     super::editor_input::enter_once::cancel(model, key);
     if model.choose_pending {
@@ -173,7 +175,11 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
         return Ok(());
     }
     let legacy_jump = (line_feed && !model.choosing).then(|| Key::named("J", "ctrl"));
-    let key = legacy_jump.as_ref().unwrap_or(key);
+    // Legacy byte 8 keeps Backspace unless the terminal preset actually binds Ctrl+H here.
+    let legacy_hidden = (legacy_ctrl_h && !armed.starts_with("prefix:"))
+        .then(|| Key::character('H', "ctrl"))
+        .filter(|ctrl_h| !map.action(ctrl_h, &model.preset).is_empty());
+    let key = legacy_jump.as_ref().or(legacy_hidden.as_ref()).unwrap_or(key);
     if key.name == "Paste" {
         return Ok(());
     }

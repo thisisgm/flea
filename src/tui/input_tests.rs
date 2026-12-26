@@ -16,24 +16,25 @@ fn legacy_alt_return_matches_properties_and_a_lone_escape_stays_separate() {
 
 #[test]
 fn legacy_ctrl_h_respects_terminal_erase_and_still_deletes_in_editors() {
-    let map = crate::tui::keymap::Map::load();
+    use crate::tui::{actions, editor::Editor, keymap::Map, render::frame_tests, wire};
+    let map = Map::load();
+    let (mut wire, reader) = wire::echo_wire();
     for (erase, ctrl_h) in [(Some(127), true), (Some(8), false), (None, false)] {
         let mut decoder = Decoder { erase, ..Decoder::default() };
         let keys = decoder.feed(b"ab\x08\x7f", false);
         let backspace = Key::named("Backspace", "");
-        let expected = if ctrl_h { Key::character('H', "ctrl") } else { backspace.clone() };
+        let expected = if ctrl_h { Key::named("LegacyCtrlH", "") } else { backspace.clone() };
         assert_eq!(keys[2], expected);
         assert_eq!(keys[3], backspace);
-        assert_eq!(
-            map.action(&keys[2], "windows"),
-            if ctrl_h { "toggleHidden".to_owned() } else { map.action(&backspace, "windows") },
-        );
-        let mut editor = crate::tui::editor::Editor::new("filter", String::new(), "/".into());
-        for key in &keys[..3] { editor.update(key); }
-        assert_eq!(editor.value, "a");
-        editor.update(&keys[3]);
-        assert!(editor.value.is_empty());
+        let mut model = frame_tests::model();
+        model.preset = "windows".into();
+        model.editor = Some(Editor::new("newfile", String::new(), "/".into()));
+        for key in &keys[..3] { actions::key(&mut model, key, &map, &mut wire).unwrap(); }
+        assert_eq!(model.editor.as_ref().unwrap().value, "a");
+        actions::key(&mut model, &keys[3], &map, &mut wire).unwrap();
+        assert!(model.editor.as_ref().unwrap().value.is_empty());
     }
+    wire::finish(wire, reader);
 }
 
 #[test]
