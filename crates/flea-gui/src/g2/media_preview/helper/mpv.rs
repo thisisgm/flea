@@ -1,6 +1,6 @@
 //! The libmpv arm: one thread drains commands and events and renders BGRx frames into one reused buffer.
 use super::mpv_api::{Event as MpvEvent, *};
-use super::{opaque, Options, Output};
+use super::{opaque, Options, Output, INPUT};
 use flea::ui_logic_media_preview::frame::{Command, Event, Failure};
 use flea::ui_logic_media_preview::tonemap::{stall_due, STALL};
 use std::ffi::{c_int, c_void};
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 #[path = "mpv_state.rs"]
 mod state;
-use state::{PictureState, State};
+use state::State;
 
 #[path = "mpv_rotation.rs"]
 mod rotation;
@@ -21,7 +21,7 @@ use render::{frame_due, render};
 
 #[path = "mpv_property.rs"]
 mod properties;
-use properties::{hold_short_end, picture, property};
+use properties::property;
 
 #[path = "mpv_filter.rs"]
 mod filter;
@@ -45,7 +45,6 @@ const SOURCE_HEIGHT: u64 = 10;
 const ROTATE: u64 = 11;
 const PEAK: u64 = 12;
 const FPS: u64 = 13;
-const AUDIO: u64 = 14;
 // The clock the strip draws moves in steps no finer than this.
 const POSITION_STEP_MS: i64 = 100;
 // A frame released before the clip's size is known renders into a 2x2 RGBA scrap nobody shows.
@@ -73,7 +72,6 @@ fn failure(error: c_int) -> Failure {
 
 pub fn run(
     options: &Options,
-    input: &str,
     out: &mut Output,
     commands: &Receiver<Command>,
     notify: SyncSender<()>,
@@ -143,7 +141,6 @@ pub fn run(
             (WIDTH, "dwidth", FORMAT_INT64),
             (HEIGHT, "dheight", FORMAT_INT64),
             (VIDEO, "vid", FORMAT_INT64),
-            (AUDIO, "aid", FORMAT_INT64),
             // The decoder's own output, which the tone-map filter never changes.
             (GAMMA, "video-dec-params/gamma", FORMAT_STRING),
             (SOURCE_WIDTH, "video-dec-params/dw", FORMAT_INT64),
@@ -159,7 +156,7 @@ pub fn run(
                 "observe",
             )?;
         }
-        command(&api, handle, &["loadfile", input])?;
+        command(&api, handle, &["loadfile", INPUT])?;
         play(&api, handle, context, options, out, commands, notified)
     });
     // SAFETY: callbacks are cleared and the render context freed before the core is destroyed.
@@ -200,25 +197,17 @@ fn play(
             progress = Instant::now();
             state.pace.restart();
             match command {
-                Command::Play if state.picture != PictureState::Held => {
+                Command::Play => {
                     if state.transport.play() {
                         seek(api, handle, &mut state, 0);
                     }
                     set(api, handle, "pause", "no")?;
                 }
-                Command::Play => {}
                 Command::Pause => {
-                    redraw |= state.picture == PictureState::Held;
-                    let news = state.user_pause(get_flag(api, handle, "pause") == Some(true));
+                    state.transport.pause();
                     set(api, handle, "pause", "yes")?;
-                    if let Some(news) = news {
-                        io(out.event(news))?;
-                    }
                 }
                 Command::Stop => {
-                    if matches!(state.picture, PictureState::Held | PictureState::Unholding) {
-                        state.picture = PictureState::On;
-                    }
                     set(api, handle, "pause", "yes")?;
                     seek(api, handle, &mut state, 0);
                     // A stop's rewind is not a user seek, so it reports no Seeked.
@@ -234,11 +223,7 @@ fn play(
                 Command::Resize(w, h) => {
                     state.box_size = (w, h);
                     state.update_size();
-                    redraw = state.picture_active();
-                }
-                Command::Picture(on) => {
-                    picture(api, handle, &mut state, on)?;
-                    redraw &= state.picture_active();
+                    redraw = true;
                 }
                 Command::Quit => return Ok(()),
             }
@@ -253,7 +238,6 @@ fn play(
                     if event.userdata == SEEK_REPLY {
                         if let Err(error) = check(event.error, "seek") {
                             state.seeking = None;
-                            state.wanted_ms = 0;
                             eprintln!("flea-media: seek dropped: {error}");
                         }
                     } else if event.userdata == FILTER_REPLY {
@@ -289,9 +273,8 @@ fn play(
                         && let Some((paused, eof, at_end)) = completed_seek(api, handle, target)
                     {
                         state.seeking = None;
-                        hold_short_end(api, handle, &mut state, paused && eof)?;
                         io(out.event(Event::Seeked(target)))?;
-                        if let Some(news) = state.seek_done(paused, eof, at_end) {
+                        if let Some(news) = state.transport.seek_completed(paused, eof, at_end) {
                             io(out.event(news))?;
                         }
                     }
@@ -319,21 +302,16 @@ fn play(
             progress = Instant::now();
             set_filter(api, handle, &mut state, &filter);
         }
-        let picture_on = state.picture_active();
-        if stall_due(picture_on && state.tonemap.on(), progress.elapsed()) {
+        if stall_due(state.tonemap.on(), progress.elapsed()) {
             progress = Instant::now();
             if moving(api, handle) {
                 drop_filter(api, handle, &mut state, "no frame came");
             }
         }
         // SAFETY: a live render context.
-        let pending =
-            picture_on && (unsafe { (api.render_update)(context) } & RENDER_UPDATE_FRAME != 0);
-        let draw = if picture_on {
-            super::draw(pending, state.size.0 > 0, owed || redraw)
-        } else {
-            super::Draw::Nothing
-        };
+        let update = unsafe { (api.render_update)(context) };
+        let pending = update & RENDER_UPDATE_FRAME != 0;
+        let draw = super::draw(pending, state.size.0 > 0, owed || redraw);
         if draw != super::Draw::Nothing {
             progress = Instant::now();
         }
@@ -363,8 +341,8 @@ fn play(
             continue;
         }
         match wait_timeout(
-            picture_on && state.tonemap.on(),
-            picture_on && state.tonemap.on() && moving(api, handle),
+            state.tonemap.on(),
+            state.tonemap.on() && moving(api, handle),
             progress.elapsed(),
         ) {
             Some(wait) => {
@@ -387,11 +365,11 @@ fn seek(api: &Api, handle: Handle, state: &mut State, target: i64) {
     let Some(target) = state.transport.seek(target) else {
         return;
     };
-    match seek_exact(api, handle, target) {
+    let seconds = format!("{:.3}", target.max(0) as f64 / 1000.);
+    match command(api, handle, &["seek", &seconds, "absolute+exact"]) {
         Ok(()) => {
             state.transport.seek_accepted();
             state.seeking = Some(target);
-            state.wanted_ms = target;
         }
         Err(error) => eprintln!("flea-media: seek dropped: {error}"),
     }

@@ -169,7 +169,7 @@ impl Terminal {
         } else { String::new() };
         let negotiation = super::capabilities::Negotiation::begin(self.transport, ids, !shared.is_empty(), std::time::Instant::now());
         let bytes = opening(&shared, &negotiation);
-        self.decoder = super::input::Decoder::new(negotiation);
+        self.decoder = super::input::Decoder::new(negotiation, terminal_erase());
         self.transport.publish();
         self.active = true;
         panic_screen::hold(&self.saved);
@@ -315,6 +315,17 @@ fn raw(fault: &'static str) -> io::Result<()> {
 // Every row is addressed, so autowrap stays off: a glyph the terminal draws wider than its cells clips instead of scrolling the screen.
 const ENTER: &[u8] = b"\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?2004h";
 const LEAVE: &[u8] = b"\x1b[?1003l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[0m\x1b[0 q\x1b[?25h\x1b[?7h\x1b[?1049l";
+fn terminal_erase() -> Option<u8> {
+    // Raw mode leaves the shell's erase byte in VERASE.
+    let mut state = std::mem::MaybeUninit::<libc::termios>::uninit();
+    // SAFETY: tcgetattr only writes a termios into state, which is sized and aligned for one and outlives the call.
+    if unsafe { libc::tcgetattr(libc::STDIN_FILENO, state.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    // SAFETY: tcgetattr returned 0, so it filled state.
+    Some(unsafe { state.assume_init() }.c_cc[libc::VERASE])
+}
+
 fn query_ids() -> (u32, u32) {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let id = std::process::id().wrapping_mul(1024).wrapping_add(NEXT.fetch_add(2, Ordering::Relaxed)).max(100);

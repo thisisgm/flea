@@ -18,18 +18,23 @@ pub struct TrashView {
     cursor: usize,
     top: usize,
     current: Option<PathBuf>,
-    loaded: bool,
+    listing: Listing,
     // Each row's original path, deletion date and the backing file its text preview reads.
     items: BTreeMap<usize, (String, String, String)>,
     kinds: crate::backend::kind::Kinds,
     kind_keys: BTreeMap<usize, &'static str>,
+}
+enum Listing {
+    Loading,
+    Ready,
+    Failed(String),
 }
 // Opens Trash from the folder on screen, or lists it again when it is already open.
 pub fn open(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     if m.prompts.trash.is_none() {
         if m.searching { w.send(vec![("c", word("searchcancel"))])?; }
         let back = m.search_from.take().unwrap_or_else(|| m.path.clone());
-        let view = TrashView { id: 0, back, cursor: m.cursor, top: m.top, current: m.current_path(), loaded: false, items: BTreeMap::new(),
+        let view = TrashView { id: 0, back, cursor: m.cursor, top: m.top, current: m.current_path(), listing: Listing::Loading, items: BTreeMap::new(),
             kind_keys: BTreeMap::new(), kinds: crate::backend::kind::Kinds::new() };
         m.invalidate_rows();
         m.filter.clear();
@@ -43,15 +48,20 @@ pub fn open(m: &mut Model, w: &mut Wire) -> io::Result<()> {
         m.prompts.trash = Some(view);
     } else {
         m.invalidate_rows();
-        if let Some(view) = &mut m.prompts.trash { view.items.clear(); view.kind_keys.clear(); }
+        if let Some(view) = &mut m.prompts.trash {
+            view.items.clear();
+            view.kind_keys.clear();
+            view.listing = Listing::Loading;
+        }
     }
     request(m, "list", 0, w)
 }
 fn request(m: &mut Model, op: &str, start: usize, w: &mut Wire) -> io::Result<()> {
     let capacity = m.file_capacity();
+    let id = m.prompts.next_id();
     let Some(view) = &mut m.prompts.trash else { return Ok(()); };
-    view.id = view.id.wrapping_add(1).max(1);
-    w.send(vec![("c", word("trashbrowse")), ("op", word(op)), ("id", number(view.id)), ("start", number(start)), ("count", number(capacity))])
+    view.id = id;
+    w.send(vec![("c", word("trashbrowse")), ("op", word(op)), ("id", number(id)), ("start", number(start)), ("count", number(capacity))])
 }
 // The same scroll rule as a folder's window, fetching only rows Trash has not sent yet.
 pub fn window(m: &mut Model, w: &mut Wire) -> io::Result<()> {
@@ -60,20 +70,27 @@ pub fn window(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     if m.cursor < m.top { m.top = m.cursor; }
     if m.cursor >= m.top + capacity { m.top = m.cursor + 1 - capacity; }
     if m.top != old_top { m.scrolled_at = Some(std::time::Instant::now()); }
-    if (m.top..(m.top + capacity).min(m.total)).all(|index| m.rows.contains_key(&index)) { return Ok(()); }
+    // Until the list answers, the keys still move the cursor; asking for a window now would drop that answer.
+    if !settled(m) || (m.top..(m.top + capacity).min(m.total)).all(|index| m.rows.contains_key(&index)) { return Ok(()); }
     let top = m.top;
     request(m, "window", top, w)
 }
 // Sample input: {"t":"trashbrowse","id":1,"op":"list","ok":true,"total":1,"start":0,"rows":[{"uri":"trash:///a.txt","original":"/w/a.txt","size":13,"deleted":"2025-06-14T09:30:00","directory":false,"icon":"text-plain","content":"/h/.local/share/Trash/files/a.txt"}]}.
 pub fn receive(m: &mut Model, value: &Json) {
     let Some(view) = m.prompts.trash.as_mut().filter(|view| view.id == count(value, "id")) else { return; };
-    // The caption starts over when Trash first answers and when its last row goes.
-    if !std::mem::replace(&mut view.loaded, true) || (m.total > 0 && count(value, "total") == 0) { m.empty_at = std::time::Instant::now(); }
     if !flag(value, "ok") {
         let error = text(value, "error").to_owned();
-        m.fail(error);
+        if matches!(view.listing, Listing::Loading) {
+            view.listing = Listing::Failed(error);
+            m.total = 0;
+        } else {
+            m.fail(error);
+        }
         return;
     }
+    // Start the empty caption only when a listing succeeds or its last row goes.
+    if !matches!(view.listing, Listing::Ready) || (m.total > 0 && count(value, "total") == 0) { m.empty_at = std::time::Instant::now(); }
+    view.listing = Listing::Ready;
     m.total = count(value, "total");
     let start = count(value, "start");
     for (offset, row) in value.get("rows").and_then(Json::as_array).unwrap_or(&[]).iter().enumerate() {
@@ -141,8 +158,14 @@ pub fn refuses(m: &mut Model, key: &Key, map: &Map, armed: &str, w: &mut Wire) -
 pub fn hides(m: &Model) -> bool { m.prompts.trash.is_some() }
 // Trash's disk facts are the folder's it was opened from.
 pub fn opened_from(m: &Model) -> Option<&PathBuf> { m.prompts.trash.as_ref().map(|view| &view.back) }
-// Until Trash answers, the pane stays empty instead of showing an empty folder's notice.
-pub fn settled(m: &Model) -> bool { m.prompts.trash.as_ref().is_none_or(|view| view.loaded) }
+// Only a successful Trash listing has a count and can show the empty folder's notice.
+pub fn settled(m: &Model) -> bool { m.prompts.trash.as_ref().is_none_or(|view| matches!(view.listing, Listing::Ready)) }
+pub fn listing_error(m: &Model) -> Option<&str> {
+    match &m.prompts.trash.as_ref()?.listing {
+        Listing::Failed(error) => Some(error),
+        _ => None,
+    }
+}
 pub fn place(m: &Model) -> Option<String> { m.prompts.trash.as_ref().map(|_| m.prompts.i18n.tr("trash.place")) }
 pub fn sort(m: &Model) -> Option<String> { m.prompts.trash.as_ref().map(|_| m.prompts.i18n.tr("trash.sort")) }
 // A Trash row's detail column is the date it went in.

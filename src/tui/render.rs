@@ -79,6 +79,7 @@ pub(super) fn render_rows(
     let hides_parent = super::trashview::hides(m);
     let marks = m.marks();
     let empty_shown = super::empty::shown(m, columns, lines);
+    let trash_error = super::trashview::listing_error(m).map(|error| cells::words(error, middle));
     let left_col = layout::visual_start(m, 0, left) + 1;
     let left_sep_col = layout::visual_start(m, left, 1) + 1;
     let middle_col = layout::visual_start(m, left + 1, middle) + 1;
@@ -118,6 +119,10 @@ pub(super) fn render_rows(
                     line.push_str(&cells::row(entry, middle, Some(&super::trashview::detail(m, index, entry)), marks, style, base_theme, query));
                 }
             }
+        } else if let Some(error) = &trash_error {
+            let text = y.checked_sub(body.saturating_sub(error.len()) / 2).and_then(|row| error.get(row));
+            line.push_str(&base_theme.error);
+            line.push_str(&cells::centered(text.map_or("", String::as_str), middle));
         } else if !m.search.is_empty() && !m.searching && m.total == 0 {
             line.push_str(&base_theme.meta);
             line.push_str(&super::empty::no_match(y, body, middle, marks, &m.prompts.i18n.tr_args("filter.nothing", &[&m.search_query])));
@@ -141,7 +146,12 @@ pub(super) fn render_rows(
             }
     }
     let suggested = super::jump::draw(m, base_theme, columns, lines, rows);
-    let rule = if suggested { layout::plain_rule(columns, base_theme) } else { layout::rule_for(m, columns, true, base_theme) };
+    let error = m.error_rows(columns.saturating_sub(2), body);
+    for (at, text) in error.iter().enumerate() {
+        let y = body - error.len() + at;
+        rows[y + 2] = format!("\x1b[{};1H{base} {}{}{base} ", y + BODY_ROW, base_theme.error, fit(text, columns.saturating_sub(2)));
+    }
+    let rule = if suggested || !error.is_empty() { layout::plain_rule(columns, base_theme) } else { layout::rule_for(m, columns, true, base_theme) };
     let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{rule}", lines - 1);
     let (status, caret) = super::prompts::status(m, base_theme, columns.saturating_sub(2), elapsed);
     let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");

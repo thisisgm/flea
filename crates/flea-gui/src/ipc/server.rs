@@ -7,6 +7,8 @@ use flea::ipc::{
 };
 use flea::jsondoc::Json;
 use std::io::{self, BufReader};
+use std::net::Shutdown;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{
@@ -73,6 +75,8 @@ pub struct Answer {
 pub struct Server {
     endpoint: Endpoint,
     stopping: Arc<AtomicBool>,
+    // The listening socket again, made at bind so that shutdown needs no free descriptor.
+    wake: UnixStream,
     worker: Option<JoinHandle<()>>,
     pub events: Receiver<Event>,
     // A coalesced signal on the last disconnect, independent of the legacy event queue.
@@ -93,6 +97,7 @@ impl Server {
 
     fn serve(endpoint: Endpoint, connections: (Clients, Receiver<()>)) -> io::Result<Self> {
         let listener = endpoint.listener.try_clone()?;
+        let wake = UnixStream::from(OwnedFd::from(endpoint.listener.try_clone()?));
         // Defer catalog loading until the first IPC client connects so startup does not parse catalogs twice.
         let i18n: Arc<OnceLock<Arc<I18n>>> = Arc::new(OnceLock::new());
         let stopping = Arc::new(AtomicBool::new(false));
@@ -133,6 +138,7 @@ impl Server {
         Ok(Self {
             endpoint,
             stopping,
+            wake,
             worker: Some(worker),
             events,
             agent_idle,
@@ -255,7 +261,8 @@ fn serve_legacy(
 impl Drop for Server {
     fn drop(&mut self) {
         self.stopping.store(true, Ordering::Release);
-        let _ = flea::ipc::connect::with_timeout(&self.endpoint.path, Duration::ZERO);
+        // Through the descriptor, because somebody can remove or rename the path while the window is open. It ends the wait in accept.
+        let _ = self.wake.shutdown(Shutdown::Both);
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
@@ -273,3 +280,7 @@ mod fixture_child;
 #[cfg(test)]
 #[path = "server_agent_tests.rs"]
 mod agent_tests;
+
+#[cfg(test)]
+#[path = "server_drop_tests.rs"]
+mod drop_tests;

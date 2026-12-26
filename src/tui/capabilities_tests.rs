@@ -2,7 +2,7 @@ use super::*;
 use crate::tui::input::{Decoder, Key};
 
 fn decoder(transport: Transport, now: Instant) -> Decoder {
-    Decoder::new(Negotiation::begin(transport, (31, 32), true, now))
+    Decoder::new(Negotiation::begin(transport, (31, 32), true, now), None)
 }
 #[test]
 fn adv_d_r1_tmux_da1_selects_its_own_sixel_without_passthrough() {
@@ -74,7 +74,7 @@ fn malformed_negative_and_stale_replies_never_enable_a_feature() {
     d.feed_at(oversized.as_bytes(), false, now);
     assert_eq!(d.negotiation.detected.graphics, Protocol::None);
     assert_eq!(d.negotiation.detected.keyboard, Keyboard::Unknown);
-    let mut fresh = Decoder::new(Negotiation::begin(Transport::Direct, (41, 42), true, now));
+    let mut fresh = Decoder::new(Negotiation::begin(Transport::Direct, (41, 42), true, now), None);
     fresh.feed_at(b"\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;OK\x1b\\", false, now);
     assert_eq!(fresh.negotiation.detected.graphics, Protocol::None);
     assert!(!fresh.negotiation.detected.shared_memory);

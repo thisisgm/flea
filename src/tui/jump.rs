@@ -56,6 +56,12 @@ pub struct Jump {
 }
 
 pub fn open(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
+    if let Some(store) = &m.store {
+        let (settings, unreadable) = store.read_checked();
+        if !unreadable {
+            m.completer.refresh_places(&settings);
+        }
+    }
     let favourites = m.completer.favourite_paths();
     m.jump.begin(favourites, wire)?;
     refresh(m);

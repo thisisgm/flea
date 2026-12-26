@@ -342,7 +342,7 @@ pub(crate) fn enclosing<'a>(
 pub(crate) fn read_body() -> String {
     #[cfg(test)]
     count_read();
-    std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
+    flea::mount_table::read().unwrap_or_default()
 }
 
 // Thread-local, so parallel suites never see each other's reads; tests reset it with test_reset.

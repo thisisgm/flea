@@ -39,13 +39,18 @@ impl Model {
         if rows.is_empty() {
             return Ok(());
         }
-        wire.send(vec![
+        let mut request = vec![
             ("c", word("dirsize")),
             (
                 "rows",
                 Json::Arr(rows.iter().map(|row| number(*row)).collect()),
             ),
-        ])?;
+        ];
+        if self.folder_items {
+            request.push(("mode", word("items")));
+            request.push(("hidden", Json::Bool(self.hidden)));
+        }
+        wire.send(request)?;
         self.size_pending.extend(rows);
         Ok(())
     }
@@ -67,5 +72,39 @@ impl Model {
         let deadline = self.size_at + FOLDER_SIZE_SETTLE;
         (prepared < deadline && self.can_request_sizes() && self.size_candidates().next().is_some())
             .then_some(deadline)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::{render::frame_tests::entry, wire::{echo_wire, finish, sort_tests::{drain, requests}, text}};
+
+    #[test]
+    fn item_mode_requests_visible_child_counts_and_displays_them() {
+        let settings = crate::jsondoc::parse(r#"{"folderSize":"items","hidden":true}"#).unwrap();
+        let mut model = Model::new("/fixture".into(), &settings);
+        model.disk_path = model.path.clone();
+        model.rows.insert(0, entry("folder", true, 4096));
+        model.rows.insert(1, entry("file", false, 3000));
+        model.total = 2;
+        model.hidden = true;
+        let (mut wire, reader) = echo_wire();
+        let now = Instant::now();
+        model.request_sizes(&mut wire, now).unwrap();
+        model.request_sizes(&mut wire, now + FOLDER_SIZE_SETTLE).unwrap();
+        let sent = drain(&mut wire);
+        let probes = requests(&sent, "dirsize");
+        assert_eq!(probes.len(), 1);
+        assert_eq!(text(probes[0], "mode"), "items");
+        assert_eq!(probes[0].get("hidden"), Some(&Json::Bool(true)));
+        assert_eq!(probes[0].get("rows"), Some(&Json::Arr(vec![number(0)])));
+        assert!(model.row_size(0, &model.rows[&0]).is_empty());
+        for reply in [r#"{"t":"dirsized","row":0,"bytes":3000}"#, r#"{"t":"dirsized","row":0,"items":1}"#] {
+            model.receive(crate::jsondoc::parse(reply).unwrap(), &mut wire).unwrap();
+        }
+        assert_eq!(model.row_size(0, &model.rows[&0]), "1 item");
+        assert_eq!(model.row_size(1, &model.rows[&1]), "3.0 kB");
+        finish(wire, reader);
     }
 }

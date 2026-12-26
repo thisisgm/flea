@@ -33,7 +33,7 @@ impl Fixture {
     fn write_mounts(&self, extra: &str) -> PathBuf {
         let mounts = self.root.join("mountinfo");
         let temporary = std::env::temp_dir();
-        let body = fs::read_to_string("/proc/self/mountinfo").unwrap();
+        let body = flea::mount_table::read().unwrap();
         // Keep the mount for TMPDIR and its ancestors so openat2 can reach the fixture.
         let mut selected: String = flea::mount_table::entries(&body)
             .filter(|m| temporary.starts_with(&m.point))

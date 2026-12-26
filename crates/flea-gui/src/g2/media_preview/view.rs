@@ -85,7 +85,6 @@ pub struct Painted {
     pub uploaded: Option<ImageId>,
     /// The uploaded picture a newer one replaced; the next paint frees it, after the frame that showed it.
     pub retired: Option<Arc<RenderImage>>,
-    pub paints: u64,
 }
 
 pub type Shown = Rc<RefCell<Painted>>;
@@ -267,9 +266,7 @@ impl Element for MediaElement {
                         0,
                         false,
                     );
-                    let mut painted = self.painted.borrow_mut();
-                    painted.uploaded = Some(frame.id);
-                    painted.paints = painted.paints.wrapping_add(1);
+                    self.painted.borrow_mut().uploaded = Some(frame.id);
                 }
                 if *poster {
                     let half = px(size::STATE_MARK / 2.);

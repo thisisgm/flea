@@ -57,7 +57,7 @@ fn kind_lang_search_cache_observes_a_change_another_response_saw_first() {
     );
     let thumbs = Thumbnailers::from_entries(&[], &aliases);
     let mut cache = Cache::default();
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap();
+    let body = flea::mount_table::read().unwrap();
     let render = |cache: &mut Cache, kinds: &mut Kinds| {
         let (metas, ms) = cache.window(root.path(), &listing, 0, 1, &body);
         rows::rows_line_cached(

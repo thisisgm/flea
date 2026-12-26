@@ -1,6 +1,6 @@
 //! Hyprland's event socket, which runs one pass at start and one per config reload or own window opening.
 use super::run::{warn_once, Sources, Tagger};
-use super::{opens, retags};
+use super::{opens, retags, Premap};
 use crate::compositor::valid_signature;
 use flea::ipc::connect::with_timeout;
 use std::ffi::{OsStr, OsString};
@@ -49,29 +49,29 @@ pub(crate) fn omarchy_present_for(home: Option<&OsStr>, state: Option<&OsStr>) -
 }
 
 /// Starts the tagger when this process runs under Omarchy on Hyprland; headless or non-Omarchy sessions skip it.
-pub fn start(inputs: crate::window::glass::Inputs) {
+pub fn start(inputs: crate::window::glass::Inputs) -> Premap {
     if !omarchy_present_for(
         std::env::var_os("HOME").as_deref(),
         std::env::var_os("XDG_STATE_HOME").as_deref(),
     ) {
-        return;
+        return Premap::default();
     }
     let Some(signature) =
         std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|value| !value.is_empty())
     else {
-        return;
+        return Premap::default();
     };
     // Only this user's own runtime folder is trusted to hold the compositor's socket.
     let runtime = match flea::ipc::endpoint::runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
             warn_once(&format!("no Hyprland event socket: {error}"));
-            return;
+            return Premap::default();
         }
     };
     let Some(socket) = event_socket(Some(runtime.as_os_str()), Some(&signature)) else {
         warn_once("no Hyprland event socket: HYPRLAND_INSTANCE_SIGNATURE is not a plain name");
-        return;
+        return Premap::default();
     };
     let tagger = TAGGER
         .get_or_init(|| {
@@ -83,12 +83,12 @@ pub fn start(inputs: crate::window::glass::Inputs) {
             .with_control(socket.with_file_name(CONTROL_NAME))
         })
         .clone();
-    tagger.seed(inputs);
     // Start the initial rule pass immediately so it does not wait on the event socket connect.
-    tagger.retag();
+    let premap = tagger.first_pass(inputs);
     let _ = std::thread::Builder::new()
         .name("flea-glass-events".into())
         .spawn(move || listen(&tagger, &socket));
+    premap
 }
 
 #[cfg(test)]

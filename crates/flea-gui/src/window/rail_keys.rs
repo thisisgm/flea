@@ -2,7 +2,7 @@
 use super::*;
 use gpui::KeyDownEvent;
 
-fn window_action(action: &str) -> bool {
+pub(crate) fn window_action(action: &str) -> bool {
     matches!(
         action,
         "focusNext"

@@ -86,8 +86,7 @@ const S_IFREG: u32 = 0o100000;
 
 // A header the classifier cannot name opens the way it always did, whatever its mode.
 pub fn decide(path: &Path) -> Decision {
-    let body = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
-    let text = String::from_utf8_lossy(&body).into_owned();
+    let text = flea::mount_table::read().unwrap_or_default();
     decide_with(path, &text)
 }
 

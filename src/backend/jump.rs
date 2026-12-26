@@ -33,8 +33,6 @@ static TICKETS: AtomicU64 = AtomicU64::new(0);
 static LAST_ZOXIDE: Mutex<Ranking> = Mutex::new(Vec::new());
 // The ranking the newest run that answered fresh computed, with the ask it answered, for the whole ask that follows it.
 static KEPT_RANKING: Mutex<Option<(usize, Ranking)>> = Mutex::new(None);
-// Where the mount table is read, once per answer, and never through the filesystems it lists.
-const MOUNTINFO: &str = "/proc/self/mountinfo";
 
 // Where a candidate came from, in the order the dropdown draws the sources.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -94,7 +92,7 @@ fn answer_checked(
         fresh.unwrap_or_else(last_ranking)
     });
     let paths: Vec<String> = ranked.iter().map(|(path, _)| path.clone()).collect();
-    let mounts = mounts_in(&std::fs::read_to_string(MOUNTINFO).unwrap_or_default());
+    let mounts = mounts_in(&flea::mount_table::read().unwrap_or_default());
     let mut found = existing(candidates(favourites, &paths), limit, is_dir_path, &mounts);
     let (parents, files) = recent_parents(recent);
     let resolved = resolve_parents(parents, limit, &mounts);

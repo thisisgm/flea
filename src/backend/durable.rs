@@ -101,7 +101,7 @@ fn seam_flush(_dir: bool) -> bool {
 
 // Rclone lands in its cache first, so an fsync here would force its background upload now.
 pub fn dest_is_rclone(dest: &Path) -> bool {
-    std::fs::read_to_string("/proc/self/mountinfo").is_ok_and(|body| {
+    flea::mount_table::read().is_ok_and(|body| {
         crate::backend::mountinfo::mount_entry_in(dest, &body).is_some_and(|e| fstype_is_rclone(&e.fstype))
     })
 }
@@ -114,7 +114,7 @@ pub fn dest_is_durable(dest: &Path) -> bool {
     if !crate::backend::extclass::classify(dest).is_empty() {
         return true;
     }
-    if let Ok(body) = std::fs::read_to_string("/proc/self/mountinfo")
+    if let Ok(body) = flea::mount_table::read()
         && let Some(e) = crate::backend::mountinfo::mount_entry_in(dest, &body)
             && entry_is_durable_under(Path::new("/sys"), Path::new("/dev"), &e) {
                 return true;
@@ -263,7 +263,7 @@ impl Durability {
         if let Some(body) = FAKE_MOUNTINFO.with(|v| v.borrow().clone()) {
             return Self::begin_from(dest, Some(&body));
         }
-        let body = std::fs::read_to_string("/proc/self/mountinfo").ok();
+        let body = flea::mount_table::read().ok();
         Self::begin_from(dest, body.as_deref())
     }
 
@@ -614,7 +614,7 @@ pub fn drive_name_in(dest: &Path, body: &str) -> String {
 
 // Sample input: /run/media/gm/128GB/photos answers "128GB".
 pub fn drive_name(dest: &Path) -> String {
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = flea::mount_table::read().unwrap_or_default();
     drive_name_in(dest, &body)
 }
 

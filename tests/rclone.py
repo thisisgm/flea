@@ -84,7 +84,9 @@ class Fixture:
         return reply['id']
 
     def calls(self):
-        return [json.loads(line) for line in (self.root / 'argv.jsonl').read_text().splitlines()]
+        calls = [json.loads(line) for line in (self.root / 'argv.jsonl').read_text().splitlines()]
+        # Before it writes, a send asks `rclone version` which switches this rclone knows.
+        return [c for c in calls if c[0] != 'version']
 
     def close(self):
         self.backend.close()
@@ -168,6 +170,16 @@ def argv(f):
     assert len(solo_copies) == 1 and solo_copies[0][0] == 'copyto', solo_copies
     assert solo_copies[0][solo_copies[0].index('--') + 1:] == [
         str(f.paths[2]), 'gdrive:-folder with spaces/' + f.paths[2].name], solo_copies[0]
+
+
+def copies_run_once(f):
+    """A failed copy is not started again, whatever it printed and even when an older rclone took its place meanwhile."""
+    ident = f.send()
+    f.backend.state(ident, 'failed')
+    starts = [json.loads(line) for line in (f.root / 'argv.jsonl').read_text().splitlines()]
+    assert [c[0] for c in starts].count('copy') == 1, starts
+    assert [c[0] for c in starts].count('version') == 1, starts
+    assert starts.index(next(c for c in starts if c[0] == 'version')) < [c[0] for c in starts].index('copy'), starts
 
 
 def batched_spawns(f):
@@ -466,6 +478,8 @@ def main():
              ('mismatch names file and can be dismissed', mismatch, dict(mismatch='two words.jpg')),
              ('Cancel kills SIGTERM-ignoring group', cancel, dict(hang='copy')),
              ('fifty files in one folder spawn one copy and one check', batched_spawns, dict(fast=True)),
+             ('a failed copy is never started again', copies_run_once,
+              dict(fast=True, current=True, replaced_by_older=True, fail='two words.jpg')),
              ('spaces and leading dashes remain argv', argv, {}),
              ('Retry sends only copy failure', retry, dict(fail='two words.jpg')),
              ('Retry sends only check failure', retry, dict(mismatch='two words.jpg')),

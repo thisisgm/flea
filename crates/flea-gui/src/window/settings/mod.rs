@@ -329,11 +329,7 @@ impl Shell {
         self.sync_settings(window, cx);
         match request {
             Request::Close => {
-                let decision = self
-                    .settings
-                    .sheet
-                    .as_ref()
-                    .and_then(|view| view.read(cx).sheet.decided.clone());
+                let decision = self.closing_sheet_decision(cx);
                 self.settings.opened = false;
                 self.settings.about_open = false;
                 self.settings.sheet = None;
@@ -355,8 +351,10 @@ impl Shell {
                 }
                 window.focus(&focus, cx);
                 self.focus_trash_after_sheet(window, cx);
-                if let Some(decision) = decision {
-                    if self.trash_sheet_decision(&decision, window, cx) {
+                if let Some((decision, toggle_dual)) = decision {
+                    if toggle_dual {
+                        self.settings_action("viewDual", window, cx);
+                    } else if self.trash_sheet_decision(&decision, window, cx) {
                         cx.notify();
                     } else {
                         self.settings_sheet_decision(decision, window, cx);

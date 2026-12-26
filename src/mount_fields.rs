@@ -21,7 +21,7 @@ pub(crate) struct RawMount<'a> {
 
 // Sample: "24 1 8:1 / /mnt/data rw - ext4 /dev/sda1 rw" borrows every field with no allocation.
 pub(crate) fn parse_borrowed(line: &str) -> Option<RawMount<'_>> {
-    let mut fields = line.split_whitespace();
+    let mut fields = line.split_ascii_whitespace();
     let _id = fields.next()?;
     let _parent = fields.next()?;
     let majmin = fields.next()?;

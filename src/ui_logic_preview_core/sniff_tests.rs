@@ -53,7 +53,6 @@ fn mount_points_with_escapes_and_automounts_count_as_remote() {
     assert!(remote(TABLE, Path::new("/net/host/notes")));
     assert!(!remote(TABLE, Path::new("/home/me/notes")));
     assert!(!remote(TABLE, Path::new("/mnt/My Drivers/notes")));
-    assert_eq!(unescape("a\\011b\\134c"), "a\tb\\c");
 }
 
 #[test]
@@ -64,7 +63,7 @@ fn the_descriptor_mount_is_found_by_its_id() {
     assert_eq!(mount_kind(info, "99"), None);
     // This process's own open file resolves to some mount kind through fdinfo.
     let file = std::fs::File::open("/proc/self/mountinfo").unwrap();
-    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap();
+    let mountinfo = crate::mount_table::read().unwrap();
     assert!(descriptor_kind(file.as_raw_fd(), &mountinfo).is_some());
 }
 

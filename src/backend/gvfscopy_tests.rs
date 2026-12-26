@@ -1,5 +1,5 @@
 use super::super::gio::{clean_gio_error, parse_progress};
-use super::{test_take_spawns, MIN_BYTES};
+use super::{test_take_spawns, MIN_BYTES, SFTP_DOWNLOAD_MIN_BYTES};
 use crate::backend::copyfile::{copy_any, Progress};
 use crate::backend::copystage::PREFIX;
 use crate::backend::testdir::TestDir;
@@ -92,9 +92,10 @@ pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)
         env::join_paths(std::iter::once(sandbox.path().to_owned()).chain(env::split_paths(&path)))
             .unwrap();
     let (_, module) = module_path!().split_once("::").unwrap();
+    // Both places a test can stand in; a name that matches nothing would pass without running.
     let output = Command::new(env::current_exe().unwrap())
-        .arg("--exact")
-        .arg(format!("{module}::{test_name}"))
+        .args(["--exact", &format!("{module}::{test_name}")])
+        .arg(format!("{module}::edge::{test_name}"))
         .current_dir(sandbox.path())
         .env(CHILD, sandbox.path())
         .env("XDG_RUNTIME_DIR", sandbox.path())
@@ -107,7 +108,7 @@ pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)
         .output()
         .unwrap();
     assert!(
-        output.status.success(),
+        output.status.success() && String::from_utf8_lossy(&output.stdout).contains(" 1 passed"),
         "{}\n{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
@@ -209,6 +210,41 @@ fn routes_sftp_and_smb_both_ways_and_keeps_dav_gvfs_and_archive_on_fuse() {
 }
 
 #[test]
+fn sftp_downloads_use_a_higher_gio_threshold() {
+    use super::super::mtp::GvfsRoute::{Download, Upload};
+    use super::route_for;
+
+    let uid = crate::backend::manifestdir::current_uid();
+    let root = PathBuf::from(format!("/run/user/{uid}/gvfs"));
+    let local = Path::new("/tmp/local.bin");
+    let sftp = root.join("sftp:host=server/file");
+    let smb = root.join("smb-share:server=server,share=docs/file");
+
+    assert_eq!(route_for(&sftp, local, 512 * 1024 - 1), None);
+    assert_eq!(route_for(&sftp, local, 768 * 1024 - 1), None);
+    assert_eq!(route_for(&sftp, local, 768 * 1024), Some(Download));
+    assert_eq!(route_for(local, &sftp, MIN_BYTES), Some(Upload));
+    assert_eq!(route_for(&smb, local, MIN_BYTES), Some(Download));
+    assert_eq!(route_for(local, &smb, MIN_BYTES), Some(Upload));
+}
+
+#[test]
+fn a_streamed_download_sets_its_mode_only_where_gio_would_write() {
+    use super::streams_with_mode;
+    use crate::backend::copyread::FUSE_MAGIC;
+
+    const EXT4: Option<i64> = Some(0xEF53);
+    let uid = crate::backend::manifestdir::current_uid();
+    let source = PathBuf::from(format!("/run/user/{uid}/gvfs/sftp:host=server/file"));
+    let local = Path::new("/tmp/local.bin");
+    assert!(streams_with_mode(&source, local, MIN_BYTES, EXT4));
+    assert!(!streams_with_mode(&source, local, MIN_BYTES - 1, EXT4));
+    // mergerfs and sshfs keep the mode that the folder's list or the server's umask gave.
+    assert!(!streams_with_mode(&source, local, MIN_BYTES, Some(FUSE_MAGIC)));
+    assert!(!streams_with_mode(&source, local, MIN_BYTES, None));
+}
+
+#[test]
 fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
     run_in_child(
         "small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways",
@@ -245,9 +281,9 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                 "files below 64 KiB must not spawn gio"
             );
 
-            // At threshold (64 KiB): upload stages via .flea-part- then gio move; download stages via .flea-part- then local rename.
+            // A file at the SFTP download threshold uses GIO in both directions.
             let big_src = local_dir.join("big.bin");
-            let payload = vec![0x5Au8; MIN_BYTES as usize];
+            let payload = vec![0x5Au8; SFTP_DOWNLOAD_MIN_BYTES as usize];
             fs::write(&big_src, &payload).unwrap();
             fs::set_permissions(&big_src, fs::Permissions::from_mode(0o751)).unwrap();
             let mtime = UNIX_EPOCH + Duration::from_secs(1_700_000_123);

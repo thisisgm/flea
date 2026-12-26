@@ -404,6 +404,8 @@ active preset already uses (unless its `replaces` names the built-in action that
 unbound. Settings > Keys and stderr each state why in one line. Ctrl+Q and Ctrl+P are reserved. A binding to a
 disabled or removed plugin is dropped from the list and from the keyboard until the plugin is enabled again.
 
+In the window, the newly assigned default chords for Jump, Next jump match, Previous jump match and Command Palette yield to existing user bindings without requiring `replaces`. The terminal uses its built-in preset bindings.
+
 ### Kind reference
 
 Each kind below except shelf has a complete working plugin under [examples/plugins](examples/plugins).
