@@ -8,7 +8,7 @@ import sys
 import time
 import tomllib
 
-root, binary, fixture = map(lambda s: Path(s).resolve(), sys.argv[1:])
+root, binary, fixture, *gui = map(lambda s: Path(s).resolve(), sys.argv[1:])
 assert root.is_absolute() and (root / ".flea-test-sandbox").is_file()
 repo = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(repo / "tools"))
@@ -101,7 +101,36 @@ def helper_forwarding():
     check(result.stdout == b"<ipc>\n<call>\n<flea>\n<ready>\n", result)
 
 
+def product_window():
+    home = root / "home"
+    folder = root / "real folder"
+    home.mkdir()
+    folder.mkdir()
+    env = dict(environment, HOME=str(home))
+    for kind in ("CONFIG", "DATA", "STATE", "CACHE"):
+        env[f"XDG_{kind}_HOME"] = str(home / kind.lower())
+    with (root / "product.log").open("wb") as log:
+        window = subprocess.Popen([str(gui[0]), str(folder)], env=env, stdout=log, stderr=log)
+    windows.append(window)
+    deadline = time.monotonic() + 10
+    while True:
+        paint = call(window.pid, "pathCentre")
+        if paint.returncode == 0 and paint.stdout.strip():
+            break
+        assert window.poll() is None and time.monotonic() < deadline, (
+            f"flea-gui never answered with painted geometry: {paint}; see {root / 'product.log'}"
+        )
+        time.sleep(0.02)
+    value(window.pid, "path", os.fsencode(folder) + b"\n")
+    value(window.pid, "quit", b"")
+    check(window.wait(timeout=5) == 0, "quit did not stop flea-gui")
+    check(not (runtime / "flea-ipc" / f"{window.pid}.sock").exists(), "flea-gui left its socket")
+    windows.pop()
+
+
 try:
+    if gui:
+        product_window()
     helper_forwarding()
     for label in ("/first path\nnext", "/second"):
         log = (root / f"window-{len(windows)}.log").open("wb")
