@@ -14,6 +14,20 @@ use std::sync::atomic::AtomicBool;
 
 const S_IFREG: u32 = 0o100000;
 
+pub(crate) fn inspect_move(
+    to: &Path, after: &ItemIdentity, mounts: &str,
+) -> Result<(ItemIdentity, u64), FleaError> {
+    let (current, links) = ItemIdentity::inspect_with_links_in(to, mounts)?;
+    if !after.same_item(&current) && !after.renumbered(&current, mounts) {
+        return Err(FleaError {
+            where_: "undo".into(),
+            path: to.to_string_lossy().into(),
+            msg: "the moved item was replaced, so undo left it in place".into(),
+        });
+    }
+    Ok((current, links))
+}
+
 struct UndoPending {
     staged: StagedFile,
     rebase: bool,
@@ -89,21 +103,13 @@ impl UndoBatch {
         mounts: &str,
         on_moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
     ) -> Result<(), FleaError> {
-        let (current, nlink) = match ItemIdentity::inspect_with_links_in(to, mounts) {
+        let (current, nlink) = match inspect_move(to, after, mounts) {
             Ok(pair) => pair,
             Err(e) => {
                 self.flush(mounts, on_moved)?;
                 return Err(e);
             }
         };
-        if !after.same_item(&current) && !after.renumbered(&current, mounts) {
-            self.flush(mounts, on_moved)?;
-            return Err(FleaError {
-                where_: "undo".into(),
-                path: to.to_string_lossy().into(),
-                msg: "the moved item was replaced, so undo left it in place".into(),
-            });
-        }
         let rebase = after.unchanged_for_move(&current);
         let (src_dev, _, kind) = current.parts();
         // Hard-linked files flush and use rename_path so unlinking one name never shifts a sibling's ctime in this batch.

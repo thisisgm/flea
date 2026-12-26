@@ -66,6 +66,7 @@ pub(crate) struct Server {
     home: ThreadId,
     steps: Mutex<Vec<(Kind, String, bool)>>,
     links: Load,
+    captures: Load,
     plains: Load,
 }
 
@@ -92,6 +93,7 @@ pub(crate) fn serve(link: Option<i32>, gather: usize, taken_is_eperm: bool) -> H
         home: std::thread::current().id(),
         steps: Mutex::default(),
         links: Load::default(),
+        captures: Load::default(),
         plains: Load::default(),
     });
     SERVER.set(Some(Arc::clone(&server)));
@@ -142,6 +144,10 @@ impl Server {
     pub(crate) fn helped(&self) -> bool {
         self.steps.lock().unwrap().iter().any(|step| step.2)
     }
+    pub(crate) fn most_captures(&self) -> usize {
+        self.captures.most.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn most_links(&self) -> usize {
         self.links.most.load(Ordering::SeqCst)
     }
@@ -209,6 +215,25 @@ pub(crate) fn link(from: &Path, to: &Path) -> io::Result<()> {
         Some(code) => Err(io::Error::from_raw_os_error(code)),
         None => Ok(()),
     }
+}
+
+pub(crate) struct Capture(Arc<Server>);
+
+impl Drop for Capture {
+    fn drop(&mut self) {
+        self.0.captures.now.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+// Wait for the other read while holding this one open. The timeout lets a serial implementation return.
+pub(crate) fn capture() -> Option<Capture> {
+    let server = current()?;
+    server.captures.enter();
+    let start = Instant::now();
+    while server.most_captures() < server.gather && start.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Some(Capture(server))
 }
 
 pub(crate) struct Plain(Arc<Server>);

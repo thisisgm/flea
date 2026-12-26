@@ -11,6 +11,8 @@ use std::sync::mpsc::Sender;
 #[path = "redoapply.rs"]
 mod redoapply;
 use redoapply::apply;
+#[path = "redocapture.rs"]
+mod capture;
 #[path = "redolink.rs"]
 mod redolink;
 #[path = "redopreflight.rs"]
@@ -97,6 +99,7 @@ impl Replay {
         let mut steps = Vec::new();
         let mut produced: HashSet<PathBuf> = HashSet::new();
         let mounts = super::iomount::mountinfo().unwrap_or_default();
+        let mut looks = capture::batch(&entry, &mounts).transpose()?.map(Vec::into_iter);
         for step in entry.steps {
             // A convert's step names the file it read, and a copy of that file is not the conversion.
             // Redo makes a MadeFile empty, and a pasted image's bytes left with the clipboard.
@@ -105,17 +108,10 @@ impl Replay {
             }
             let listed = list::is_list(&step);
             let staged_source = matches!(&step, Step::Moved { from, .. } if produced.contains(from));
-            let input = match &step {
-                // A list's files carry their own sources, and it names the folder they go back into.
-                _ if listed || staged_source => None,
-                Step::Copied { source, .. } => Some(source.clone()),
-                _ => source(&step).map(|path| ItemIdentity::inspect_in(path, &mounts)).transpose()?,
+            let (input, parent) = match looks.as_mut() {
+                Some(looks) => looks.next().expect("capture looked at every step"),
+                None => capture::looks(&step, listed, staged_source, &mounts)?,
             };
-            let parent = destination(&step).map(|path| {
-                let parent = if listed { Some(path) } else { path.parent() }.filter(|p| p.is_absolute())
-                    .ok_or_else(|| error(path, "the destination has no absolute parent"))?;
-                Ok::<_, FleaError>((parent.to_path_buf(), ItemIdentity::inspect_in(parent, &mounts)?))
-            }).transpose()?;
             // An undo goes from the newest step to the oldest, so the oldest link's folder is the last one.
             let folder = match &step {
                 Step::Linked { path, .. } => Some(folders.pop().unwrap_or_else(|| Err(error(path, redolink::UNPROVEN)))?),

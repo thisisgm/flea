@@ -230,8 +230,9 @@ by a transfer that replaced an item, ahead of that item's own step), `Linked` (r
 for the tests that drive undo's own ladder, and `Barrier` marks an entry too big to journal. A path an operation merely read is never recorded, so an undo
 cannot delete a file the operation did not put there once the step is journaled. An operation
 whose step list is empty is not pushed at all, so a refused rename leaves nothing to undo. Steps reverse
-newest first, and a failing step stops the rest rather than half-reversing, except a `Mode` or `Tags` step whose
-file was replaced, rechmodded or retagged since: that step is skipped with a note while the rest restore, and redo
+newest first, and a failing step stops later steps. Independent moves on one NFS or sshfs share reverse in
+groups of at most eight (`undomove.rs`), and moves already in flight may finish after a failure. A `Mode` or `Tags` step whose
+file was replaced, rechmodded or retagged since is skipped with a note while the rest restore, and redo
 skips the same way. sshfs makes inode numbers up and gives an untouched item a new one, so an item whose device is mounted as
 `fuse.sshfs` also counts as the same one with an equal kind, length and date (`undoidentity.rs` `renumbered`) for a rename back,
 the removal of an empty folder and the checks of a redo. The device is asked and not the path, which may go through a link to a
