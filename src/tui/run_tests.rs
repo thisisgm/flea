@@ -51,3 +51,15 @@ fn ey_tui_keycaps_run_wires_the_adapter_without_holding_the_first_draw_and_on_re
     assert!(opened < apply && apply < at("render::draw("));
     assert!(at("if terminal.take_resumed() {") < resume && resume < at("wire.drain_wake();"));
 }
+#[test]
+fn a_refused_program_open_reports_the_reason_in_the_footer() {
+    use crate::backend::testdir::TestDir;
+    use crate::tui::render::frame_tests;
+
+    let root = TestDir::new("tui-open-refusal");
+    let program = root.script("program.sh", "#!/bin/sh\nexit 0\n");
+    let mut model = frame_tests::model();
+    crate::tui::launch::open(&mut model, program).unwrap();
+    model.wait_for_terminal_workers();
+    assert_eq!(model.error, "that file is a program, so it was not opened");
+}

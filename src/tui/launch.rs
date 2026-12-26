@@ -82,12 +82,10 @@ pub(super) fn open(model: &mut Model, path: PathBuf) -> io::Result<()> {
     use flea::bytename::ExactText as _;
 
     enqueue(model, "keys.action.open", "dialogs.file.open.busy", OnQuit::WaitBriefly, move || {
-        if crate::open::open(&path.exact_text()) == 0 {
-            Ok(None)
-        } else {
-            Err(super::words::error(
-                "tui.model.could_not_open_selected_file",
-            ))
+        match crate::open::open(&path.exact_text()) {
+            Ok(crate::open::IS_DIRECTORY) => Err(super::words::error("feedback.os.is_a_folder")),
+            Ok(_) => Ok(None),
+            Err(refusal) => Err(io::Error::other(refusal.message)),
         }
     })
 }
