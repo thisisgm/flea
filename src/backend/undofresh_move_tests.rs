@@ -1,5 +1,6 @@
 // Moves off a share: the source is asked for again right before it goes.
 use super::*;
+use crate::backend::statx::fresh::fake::FAR;
 
 // The mount is named by its magic first, as a copy reads it off its open source.
 #[test]
@@ -52,6 +53,8 @@ fn links_come_off_a_server_that_follows_them() {
     d.file("from/real.txt", "mine");
     symlink("nowhere", from.join("broken")).unwrap();
     symlink("real.txt", from.join("latest")).unwrap();
+    // A file outside the mount: the server finds it, this computer does not.
+    symlink(format!("{FAR}/real.txt"), from.join("outside")).unwrap();
     for manifest in [true, false] {
         let copy = d.join("copy");
         let mut journal = copied(&from, &copy, manifest);
@@ -63,7 +66,7 @@ fn links_come_off_a_server_that_follows_them() {
     let to = d.join("to");
     move_off(0x65735546, &from, &to).unwrap();
     assert!(!from.exists());
-    assert_eq!((names(&to).len(), text(&to.join("latest"))), (3, "mine".into()));
+    assert_eq!((names(&to).len(), text(&to.join("latest"))), (4, "mine".into()));
     // A newer file is still told from what the link leads to.
     let theirs = to.join("latest");
     let _server = serve(&to, Quirk::Follows);

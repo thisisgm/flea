@@ -78,19 +78,17 @@ fn ask_sshfs(at: &Path) -> io::Result<(Metadata, u64)> {
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied && missing() => Err(e),
         Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::AlreadyExists) || !listed(&second)? => Err(e),
         // The name was made and still an error came: it is of another kind than the first one, or a broken link that sshfs
-        // hides with -o follow_symlinks. A macOS or FreeBSD server gives it to what a symlink leads to, so the link is read.
+        // hides with -o follow_symlinks. A macOS or FreeBSD server gives it to what a symlink leads to. sshfs forgets what it
+        // knew of the first name once the second one is made, so the link is read from the server.
         Err(_) => {
-            let target = |meta: &Metadata| (meta.is_file(), meta.len(), meta.mtime());
-            let same = |to: Metadata| symlink_metadata(&second).is_ok_and(|there| target(&to) == target(&there));
-            let led = link && std::fs::metadata(at).is_ok_and(same);
             take_away(second)?;
-            if led { read_again(at, first, ino) } else { Err(io::Error::other(TAKEN)) }
+            if link { read_again(at, first, ino) } else { Err(io::Error::other(TAKEN)) }
         }
     }
 }
 
-// A readlink fails once the server has a file there, but for 20 seconds after another program here has read the link, sshfs
-// answers it from its cache.
+// A readlink fails once the server has a file there. Where no second name was made, sshfs answers it from its cache for 20
+// seconds after another program here has read the link.
 fn read_again(at: &Path, first: Metadata, ino: u64) -> io::Result<(Metadata, u64)> {
     match std::fs::read_link(at) {
         Ok(target) if target.as_os_str().len() as u64 == first.len() => Ok((first, ino)),

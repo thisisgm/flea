@@ -16,7 +16,7 @@ pub(crate) enum Quirk {
     Fails,
     // Refuses one of a symlink, as fs.protected_hardlinks does for one of another owner.
     NoLinkOfLinks,
-    // Links what a symlink leads to, as macOS and FreeBSD do. Linux sees another kind of item there and answers EIO.
+    // Links what a symlink leads to, as macOS and FreeBSD do.
     Follows,
     // Somebody else has the first second name that is tried.
     Taken,
@@ -27,6 +27,9 @@ pub(crate) enum Quirk {
     // Answers "not found" for a stat of a name that its folder shows.
     Hides,
 }
+
+// A target below this is on the server only, in the folder of the link.
+pub(crate) const FAR: &str = "/only-on-the-server";
 
 static QUIRKS: Mutex<Vec<(PathBuf, Quirk)>> = Mutex::new(Vec::new());
 static REMEMBERED: Mutex<Vec<(PathBuf, Metadata)>> = Mutex::new(Vec::new());
@@ -118,11 +121,12 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
         QUIRKS.lock().unwrap().retain(|(at, quirk)| *quirk != Quirk::Taken || !mount.starts_with(at));
         fs::write(to, "somebody else's").unwrap();
     }
-    let link = from.is_symlink();
-    let from = if has(to, Quirk::Follows) { fs::canonicalize(from)? } else { from.to_path_buf() };
+    let link = symlink_metadata(from).is_ok_and(|meta| meta.is_symlink());
+    let from = if has(to, Quirk::Follows) { led_to(from)? } else { from.to_path_buf() };
     FIRST.set(fs::symlink_metadata(&from).ok());
     fs::hard_link(&from, to)?;
-    if has(to, Quirk::Follows) && link {
+    // Linux knows the first name as another kind of item than the second one turns out to be.
+    if link && !to.is_symlink() {
         return Err(io::Error::from_raw_os_error(libc::EIO));
     }
     if has(to, Quirk::Broken) {
@@ -130,6 +134,13 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
         return Err(if denied { io::ErrorKind::PermissionDenied } else { io::ErrorKind::NotFound }.into());
     }
     Ok(())
+}
+
+fn led_to(from: &Path) -> io::Result<PathBuf> {
+    match fs::read_link(from).ok().and_then(|target| target.strip_prefix(FAR).map(Path::to_path_buf).ok()) {
+        Some(inside) => fs::canonicalize(from.with_file_name(inside)),
+        None => fs::canonicalize(from),
+    }
 }
 
 pub(super) fn remove_file(at: &Path) -> io::Result<()> {
