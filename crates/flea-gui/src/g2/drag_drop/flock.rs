@@ -28,9 +28,9 @@ const REHEARSED_NAME: &str = concat!(
 );
 /// Each picture uses fresh seeds. With 95 distinct glyphs, one draw misses a
 /// cache's key comparison about once in 1,350 on x86_64 (16-slot groups) or
-/// once in 60 on aarch64 (8-slot NEON groups), which then costs the first drag
-/// a read from disk. One draw is enough on x86_64; aarch64 and the cold-drag
-/// test, which must not fail by chance, draw six.
+/// once in 60 on aarch64 (8-slot NEON groups). The first drag may then have to
+/// read that code from disk. One draw is enough on x86_64; aarch64 and the
+/// cold-drag test, which must not fail by chance, draw six.
 const REHEARSED_PICTURES: usize = if cfg!(all(target_arch = "x86_64", not(test))) {
     1
 } else {
