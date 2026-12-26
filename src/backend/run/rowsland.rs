@@ -35,6 +35,7 @@ pub(super) fn land(
         Some(listwork::Rows::Window(done)) => {
             windowreq::away::land(out, st, services.tb, services.pool, done)
         }
+        Some(listwork::Rows::Search(root)) => drain::land_search(out, st, *root),
         Some(listwork::Rows::Failed { error, picker }) => {
             let out = &mut listwork::requestgen::Writer::new(out, picker);
             say(out, &error_line(&error));

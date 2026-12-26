@@ -6,6 +6,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 ## [Unreleased]
 
 - Undo of a bulk rename that swaps names first checks that no file is missing or was replaced and that every name it needs is free, and otherwise changes nothing. If it still stops halfway, or on sshfs, mergerfs, rclone and other FUSE drives, where it works as it did, the message names the files that may be left under a hidden name.
+- A folder on your own disk opens, sorts and scrolls while a server that is linked or mounted inside it is silent: usually after half a second the folder shows without the facts of the rows on that server, and they fill in by themselves when it answers. Before, such a folder held the whole window until the server came back. In the terminal view, leaving a refreshed name search of a silent server no longer waits up to 5 seconds.
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.

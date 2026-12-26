@@ -154,30 +154,10 @@ pub(in crate::backend::run) fn route(
             poller.clear();
             forget_rows(st, pool);
             // The client is told at once that its old rows are gone, then the count grows as matches arrive.
-            match search_root_info(&st.base) {
-                // A root that answers nothing starts no walk, so no terminal line can strand it.
-                Err(e) => {
-                    writeln!(out, "{}", error_line(&e)).ok();
-                }
-                Ok((dev, writable)) => {
-                    writeln!(
-                        out,
-                        "{}",
-                        listed_line(
-                            0,
-                            0.0,
-                            0.0,
-                            dev,
-                            &flea::bytename::path_text(&st.base),
-                            writable
-                        )
-                    )
-                    .ok();
-                    st.search = Some(Search::new(&path, &query, hidden));
-                    st.search_reported = Instant::now();
-                }
+            drain::ask_search(out, st, gate, path, query, hidden);
+            if gate.holds() {
+                return Control::Continue;
             }
-            out.flush().ok();
         }
         Request::SearchContents { line } => {
             crate::backend::contentsreq::start(&line, out, st, loop_tx)

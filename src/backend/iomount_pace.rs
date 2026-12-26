@@ -319,6 +319,8 @@ pub(super) fn run_paced<T: Send + 'static>(
     if spawned.is_err() {
         return Err(internal_failure(where_, path));
     }
+    // A call without a ttl keeps its own count of the mount and leaves the shared mark to the others.
+    let shared = |set: fn(&Path)| if !ttl.is_zero() { set(&mount) };
     let started = Instant::now();
     let mut last_beat = started;
     #[cfg(test)]
@@ -331,7 +333,7 @@ pub(super) fn run_paced<T: Send + 'static>(
         if taken {
             match rx.recv() {
                 Ok(Msg::Value(value)) => {
-                    clear_stuck(&mount);
+                    shared(clear_stuck);
                     return Ok(value);
                 }
                 Ok(Msg::Beat | Msg::Cap) => continue,
@@ -355,7 +357,7 @@ pub(super) fn run_paced<T: Send + 'static>(
         if wait.is_zero() {
             if decided.loop_abandon() {
                 if silence_left.is_zero() {
-                    mark_stuck(&mount);
+                    shared(mark_stuck);
                 }
                 return Err(not_responding(where_, path, &mount));
             }
@@ -369,7 +371,7 @@ pub(super) fn run_paced<T: Send + 'static>(
             }
             Ok(Msg::Cap) => {}
             Ok(Msg::Value(value)) => {
-                clear_stuck(&mount);
+                shared(clear_stuck);
                 return Ok(value);
             }
             // A panic drops tx; only true silence marks the mount stuck, never a quit cap on a beating read.
@@ -383,7 +385,7 @@ pub(super) fn run_paced<T: Send + 'static>(
                 }
                 if decided.loop_abandon() {
                     if silent {
-                        mark_stuck(&mount);
+                        shared(mark_stuck);
                     }
                     return Err(not_responding(where_, path, &mount));
                 }

@@ -33,26 +33,25 @@ const READLINK_INIT_BYTES: usize = 256;
 
 type NameBuffer = [u8; NAME_BUF_BYTES];
 
-struct StatDirectory<'a> {
+pub(in crate::backend) struct StatDirectory<'a> {
     base: &'a Path,
     dir: OnceLock<Option<File>>,
     defer_links: bool,
+    // The rows a server answers for, which this pass leaves to the reader.
+    reach: Option<&'a Reach<'a>>,
 }
 
 impl<'a> StatDirectory<'a> {
     fn new(base: &'a Path) -> Self {
-        Self::with_open(base, None)
+        Self::reaching(base, None)
     }
 
-    fn with_open(base: &'a Path, open: Option<File>) -> Self {
-        let dir = OnceLock::new();
-        if let Some(file) = open {
-            let _ = dir.set(Some(file));
-        }
+    fn reaching(base: &'a Path, reach: Option<&'a Reach<'a>>) -> Self {
         Self {
             base,
-            dir,
+            dir: OnceLock::new(),
             defer_links: false,
+            reach,
         }
     }
 
@@ -62,6 +61,9 @@ impl<'a> StatDirectory<'a> {
         buf: &mut NameBuffer,
         stat: impl FnOnce(RawFd, &CStr) -> Option<T>,
     ) -> Option<T> {
+        if self.reach.is_some_and(|reach| reach.holds(name)) {
+            return None;
+        }
         let path = flea::bytename::text_path(name);
         let bytes = path.as_os_str().as_bytes();
         if !bytes.is_empty() && bytes.len() < buf.len() && !bytes.contains(&b'/') {
@@ -118,10 +120,12 @@ fn stat_range_at(
     count: usize,
     slow_ms: f64,
 ) -> (Vec<Meta>, f64) {
-    let mut dir = StatDirectory::new(base);
-    dir.defer_links = l.search_links;
-    stat_range_with(base, l, start, count, slow_ms, |name, buf| {
-        meta_one(&dir, name, buf)
+    let end = start.saturating_add(count).min(l.len());
+    reach::pass(base, l, start.min(end)..end, meta_one, |mut dir| {
+        dir.defer_links = l.search_links;
+        stat_range_with(base, l, start, count, slow_ms, |name, buf| {
+            meta_one(&dir, name, buf)
+        })
     })
 }
 
@@ -241,17 +245,21 @@ fn meta_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Meta {
     #[cfg(test)]
     SEARCH_STAT_CALLS.with(|calls| calls.set(calls.get() + 1));
     // corner: a row that vanished between listing and stat reports zeroes, see AGENTS.md. No row stat mounts an automount point (#486).
+    let row = name;
     dir.with_entry(name, buf, |fd, name| {
         let m = statx::statx_at(fd, name, statx::STATX_ROW)?.facts();
         let is_link = m.is_symlink();
-        // Search defers target stats to its bounded window probes.
-        let target_is_dir = is_link && !dir.defer_links && statx::target_is_dir_at(fd, name);
         // Link text belongs to the row even when the target stat is deferred.
         let target = if is_link {
             link_text_at(fd, name)
         } else {
             String::new()
         };
+        // Search defers target stats to its bounded window probes.
+        let target_is_dir = is_link
+            && !dir.defer_links
+            && !dir.reach.is_some_and(|reach| reach.leads_away(row, &target))
+            && statx::target_is_dir_at(fd, name);
         Some(Meta {
             ino: Some(m.ino),
             birth: m.birth,
@@ -269,17 +277,12 @@ fn meta_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Meta {
 // mode 0 needs no flag beside it: a real st_mode always carries its file-type bits, so
 // 0 is outside the domain and is itself the "I could not look" marker for the whole row.
 fn zeroes() -> Meta {
-    Meta {
-        ino: None,
-        birth: None,
-        size: 0,
-        mtime: 0,
-        mode: 0,
-        target_is_dir: false,
-        target: String::new(),
-        dev: 0,
-    }
+    Meta::default()
 }
+
+#[path = "rowreach.rs"]
+pub(in crate::backend) mod reach;
+use reach::Reach;
 
 #[path = "meta_netfs.rs"]
 mod netfs_pass;
@@ -289,15 +292,15 @@ pub(super) use remote::drain_dir;
 #[path = "meta_window.rs"]
 mod window;
 #[cfg(test)]
-use window::stat_window_rows_with;
+pub(super) use window::{stat_window_rows, stat_window_rows_with};
 pub(crate) use window::{
     lost_window, stat_window_rows_paced, stat_window_rows_remote, with_pace,
 };
-pub use window::{stat_window_rows, window_rows, CachedRow, WindowRow};
+pub use window::{window_rows, CachedRow, WindowRow};
 
 // What a sort by size or date reads for every row: the same lstat stat_range makes, without the
 // symlink's second stat, because an order needs no icon.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Stat {
     pub size: u64,
     pub mtime: i64,
@@ -331,9 +334,13 @@ pub fn stat_all(base: &Path, l: &Listing) -> (Vec<Stat>, f64) {
         .then(|| netfs_pass::warm_readdirplus(base, window::current_pace().as_deref()))
         .flatten();
     let dont_sync = open.is_some();
-    let dir = StatDirectory::with_open(base, open);
-    let (stats, _) = stat_all_at(Some(base), l, !dont_sync, |_, name, buf| {
-        stat_one_with(&dir, name, buf, dont_sync)
+    let (stats, _) = reach::pass(base, l, 0..l.len(), stat_one, |dir| {
+        if let Some(open) = open {
+            let _ = dir.dir.set(Some(open));
+        }
+        stat_all_at(Some(base), l, !dont_sync, |_, name, buf| {
+            stat_one_with(&dir, name, buf, dont_sync)
+        })
     });
     (stats, t.elapsed().as_secs_f64() * 1000.0)
 }
@@ -510,18 +517,13 @@ fn stat_one_with(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer, dont
 
 // The birth-time pass for btime sorts: never follows links, automounts, or fakes from ctime/mtime.
 pub fn stat_all_btime(base: &Path, l: &Listing) -> (Vec<Option<(i64, u32)>>, f64) {
-    let dir = StatDirectory::new(base);
     let early =
         l.gio_meta.is_empty() && l.len() > 1 && l.len() < READ_PARALLEL_ROWS && early_threads(base);
     // The gio store carries no creation time, so a cached row stays unavailable without a stat.
-    read_all_at(
-        Some(base),
-        l,
-        None,
-        |_| None,
-        |_, name, buf| stat_btime_one(&dir, name, buf),
-        early,
-    )
+    reach::pass(base, l, 0..l.len(), stat_btime_one, |dir| {
+        let read = |_, name: &str, buf: &mut NameBuffer| stat_btime_one(&dir, name, buf);
+        read_all_at(Some(base), l, None, |_| None, read, early)
+    })
 }
 
 // The same sync mode as stat_one and the row's own `b`, so a network listing orders by the times it shows.
