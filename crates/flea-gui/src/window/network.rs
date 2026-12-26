@@ -2,7 +2,7 @@
 use crate::g2::device_rail::listing::Listing;
 use crate::g2::device_rail::process::Runner;
 use crate::g2::device_rail::secret::Secret;
-use crate::g2::device_rail::source::MountsChanged;
+use crate::g2::device_rail::source::{MountsChanged, NetworkDiscovery};
 use crate::g2::file_ops::palette::CardPalette;
 use crate::g2::network_shares::{
     bookmarks,
@@ -102,6 +102,12 @@ impl Shell {
         }
         let runner = join.network_runner.clone();
         let devices = join.devices.clone();
+        let discovery = if join.network_seed.is_some() {
+            NetworkDiscovery::Pending
+        } else {
+            NetworkDiscovery::Seeded
+        };
+        devices.update(cx, |source, cx| source.network_discovery(discovery, cx));
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()

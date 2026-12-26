@@ -84,10 +84,20 @@ pub fn is_browsable_device_mount(mount: &flea::mount_table::Mount<'_>) -> bool {
         || point.starts_with("/mnt/")
 }
 
-pub fn mount_exact_map(mountinfo: &str) -> HashMap<String, PathBuf> {
-    flea::mount_table::entries(mountinfo)
-        .map(|m| (m.point.to_string_lossy().into_owned(), m.point))
-        .collect()
+// A lossy lsblk spelling can recover a mount point only when that spelling is unique.
+pub fn mount_exact_map(mountinfo: &str) -> HashMap<String, Option<PathBuf>> {
+    let mut points = HashMap::new();
+    for mount in flea::mount_table::entries(mountinfo) {
+        points
+            .entry(mount.point.to_string_lossy().into_owned())
+            .and_modify(|point: &mut Option<PathBuf>| {
+                if point.as_ref() != Some(&mount.point) {
+                    *point = None;
+                }
+            })
+            .or_insert(Some(mount.point));
+    }
+    points
 }
 
 pub fn parse_local_bookmarks(body: &str) -> Vec<(String, PathBuf)> {
@@ -269,7 +279,7 @@ pub fn shorten(path: &Path, home: Option<&Path>) -> String {
 pub fn collect_devices(
     snap: &Snapshot,
     home: Option<&Path>,
-    mount_map: &HashMap<String, PathBuf>,
+    mount_map: &HashMap<String, Option<PathBuf>>,
     entries: &mut Vec<Entry>,
 ) {
     let mut seen = HashSet::new();
@@ -278,10 +288,11 @@ pub fn collect_devices(
             if !row.mounted || row.path.is_empty() {
                 continue;
             }
-            let path = mount_map
-                .get(&row.path)
-                .cloned()
-                .unwrap_or_else(|| bytename::exact(&row.path));
+            let path = match mount_map.get(&row.path) {
+                Some(Some(point)) => point.clone(),
+                Some(None) => continue,
+                None => bytename::exact(&row.path),
+            };
             if !seen.insert(path.clone()) {
                 continue;
             }

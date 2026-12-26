@@ -103,7 +103,7 @@ pub(crate) fn check_descriptor(dest: &std::fs::File, chosen: &Chosen) -> Result<
     if facts.as_ref().is_some_and(|f| !f.block) {
         return if regular_admitted(dest) { Ok(()) } else { Err("changed") };
     }
-    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mountinfo = flea::mount_table::read().unwrap_or_default();
     let swaps = std::fs::read_to_string("/proc/swaps").unwrap_or_default();
     decide(
         facts.as_ref(),

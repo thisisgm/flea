@@ -342,7 +342,7 @@ fn rename_mountinfo() -> String {
     if let Some(fstype) = TEST_MOUNT_TYPE.with(|mount| mount.get()) {
         return format!("1 0 0:1 / / rw - {fstype} remote: rw\n");
     }
-    std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
+    flea::mount_table::read().unwrap_or_default()
 }
 
 // Sample input: "/run/user/1000/gvfs/dav:host=slot,ssl=true/notes.txt" with EIO.

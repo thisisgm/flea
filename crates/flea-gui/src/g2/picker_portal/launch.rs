@@ -159,14 +159,12 @@ pub fn follow_locale(service: &Service, cx: &mut Context<Picker>) -> Task<()> {
 // The fleapicker target tests/picker.sh drives; a quit call closes the way the window manager's close does.
 pub fn serve_ipc(
     events: async_channel::Receiver<Event>,
-    keep: impl Sized + 'static,
     picker: &mut Picker,
     window: &mut Window,
     cx: &mut Context<Picker>,
 ) -> Task<()> {
     picker.follow_agent_revision(window, cx);
     cx.spawn_in(window, async move |this, cx| {
-        let _keep = keep;
         while let Ok(event) = events.recv().await {
             let served = this.update_in(cx, |picker, window, cx| match event {
                 Event::AgentCall(request) => {
@@ -255,6 +253,7 @@ fn run(
             )
         })
         .ok();
+    let ipc_events = server.as_ref().map(|server| server.events.clone());
     let failed = std::rc::Rc::new(std::cell::Cell::new(false));
     let failure = failed.clone();
     let settings = crate::window::startup::load_settings()
@@ -299,13 +298,14 @@ fn run(
                 service,
                 locale,
                 settings,
-                server,
+                ipc_events,
             },
             failure,
             opener,
             cx,
         );
     });
+    drop(server);
     i32::from(failed.get())
 }
 
@@ -328,7 +328,7 @@ struct PickerSetup {
     service: Service,
     locale: Snapshot,
     settings: flea::jsondoc::Json,
-    server: Option<Server>,
+    ipc_events: Option<async_channel::Receiver<Event>>,
 }
 
 fn open_picker(
@@ -348,7 +348,7 @@ fn open_picker(
         service,
         locale,
         settings,
-        server,
+        ipc_events,
     } = setup;
     // Apply settings and bind picker services during window build so the first frame draws settled state.
     let prepare: Prepare = Box::new(move |picker, window, cx| {
@@ -357,9 +357,8 @@ fn open_picker(
         picker.follow_settings(cx);
         let reader = follow_locale(&service, cx);
         picker.keep(reader);
-        if let Some(server) = server {
-            let events = server.events.clone();
-            let served = serve_ipc(events, server, picker, window, cx);
+        if let Some(events) = ipc_events {
+            let served = serve_ipc(events, picker, window, cx);
             picker.keep(served);
         }
     });
