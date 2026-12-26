@@ -33,7 +33,6 @@ static TICKETS: AtomicU64 = AtomicU64::new(0);
 static LAST_ZOXIDE: Mutex<Ranking> = Mutex::new(Vec::new());
 // The ranking the newest run that answered fresh computed, with the ask it answered, for the whole ask that follows it.
 static KEPT_RANKING: Mutex<Option<(usize, Ranking)>> = Mutex::new(None);
-// Where the mount table is read, once per answer, and never through the filesystems it lists.
 
 // Where a candidate came from, in the order the dropdown draws the sources.
 #[derive(Clone, Copy, PartialEq, Debug)]

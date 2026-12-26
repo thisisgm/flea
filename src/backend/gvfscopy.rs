@@ -1,6 +1,6 @@
 // Native gio copy path for GVFS network mounts (sftp and smb-share), staged both ways.
 use super::gio;
-use super::mtp::{check_parent, gvfs_copy_route, GvfsRoute};
+use super::mtp::{check_parent, gvfs_copy_route, gvfs_route, GvfsRoute};
 use super::regular::{commit_staged, torn_error, Commit};
 use super::stream::FIRST_CONFIRM_BYTES;
 use super::{cancel_err, cancelled, copy_err, keep_mtime, left_partial, At, Progress};
@@ -54,6 +54,11 @@ pub(super) fn route_for(src: &Path, dst: &Path, len: u64) -> Option<GvfsRoute> {
         return None;
     }
     gvfs_copy_route(src, dst, len >= min_bytes(SFTP_DOWNLOAD_MIN_BYTES))
+}
+
+// A small SFTP download streams, and still gets its mode as from gio, whatever a default ACL of the folder withholds.
+pub(super) fn streams_with_mode(src: &Path, dst: &Path, len: u64) -> bool {
+    len >= min_bytes(MIN_BYTES) && gvfs_route(src, dst) == Some(GvfsRoute::Download)
 }
 
 pub(super) struct Request<'a> {

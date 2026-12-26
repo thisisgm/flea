@@ -92,9 +92,10 @@ pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)
         env::join_paths(std::iter::once(sandbox.path().to_owned()).chain(env::split_paths(&path)))
             .unwrap();
     let (_, module) = module_path!().split_once("::").unwrap();
+    // Both places a test can stand in; a name that matches nothing would pass without running.
     let output = Command::new(env::current_exe().unwrap())
-        .arg("--exact")
-        .arg(format!("{module}::{test_name}"))
+        .args(["--exact", &format!("{module}::{test_name}")])
+        .arg(format!("{module}::edge::{test_name}"))
         .current_dir(sandbox.path())
         .env(CHILD, sandbox.path())
         .env("XDG_RUNTIME_DIR", sandbox.path())
@@ -107,7 +108,7 @@ pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)
         .output()
         .unwrap();
     assert!(
-        output.status.success(),
+        output.status.success() && String::from_utf8_lossy(&output.stdout).contains(" 1 passed"),
         "{}\n{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)

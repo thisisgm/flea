@@ -6,7 +6,7 @@ use crate::backend::durable::{self, Durability};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -300,6 +300,57 @@ fn tree_copy_and_post_list_change_through_mount_work_both_ways() {
                 fs::read_link(dl_tree.join("link")).unwrap(),
                 Path::new("/target/kept")
             );
+        },
+    );
+}
+
+// A default ACL that withholds everything from others narrows a new file; the copy sets the source's mode after that, streamed or not.
+#[test]
+fn downloads_of_every_size_keep_their_mode_in_a_folder_with_a_default_acl() {
+    run_in_child(
+        "downloads_of_every_size_keep_their_mode_in_a_folder_with_a_default_acl",
+        "ok",
+        |root| {
+            let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/work");
+            let local_dir = root.join("local");
+            fs::create_dir_all(&remote_dir).unwrap();
+            fs::create_dir_all(&local_dir).unwrap();
+            // Version 2, then user rwx, group and others nothing.
+            let mut list = 2u32.to_le_bytes().to_vec();
+            for (tag, perm) in [(1u16, 7u16), (4, 0), (0x20, 0)] {
+                list.extend(tag.to_le_bytes());
+                list.extend(perm.to_le_bytes());
+                list.extend(u32::MAX.to_le_bytes());
+            }
+            let folder = fs::File::open(&local_dir).unwrap();
+            rustix::fs::fsetxattr(&folder, "system.posix_acl_default", &list, rustix::fs::XattrFlags::empty()).unwrap();
+            fs::write(local_dir.join("probe"), b"").unwrap();
+            let probe = fs::metadata(local_dir.join("probe")).unwrap();
+            assert_eq!(probe.permissions().mode() & 0o777, 0o600, "the list applies");
+            for (len, spawns) in [
+                (MIN_BYTES, 0),
+                (SFTP_DOWNLOAD_MIN_BYTES - 1, 0),
+                (SFTP_DOWNLOAD_MIN_BYTES, 1),
+            ] {
+                let (src, dst) = (remote_dir.join("run"), local_dir.join(len.to_string()));
+                fs::write(&src, vec![7u8; len as usize]).unwrap();
+                fs::set_permissions(&src, fs::Permissions::from_mode(0o751)).unwrap();
+                let cancel = AtomicBool::new(false);
+                let mut sink = |_: u64, _: u64| {};
+                let mut p = Progress {
+                    cancel: &cancel,
+                    on_bytes: &mut sink,
+                    tree: None,
+                    partial: None,
+                    manifest: None,
+                    durability: None,
+                    for_move: false,
+                };
+                copy_any(&src, &dst, &mut p).unwrap();
+                assert_eq!(test_take_spawns(), spawns, "{len}");
+                let mode = fs::metadata(&dst).unwrap().permissions().mode() & 0o777;
+                assert_eq!(mode, crate::backend::copyfile::keep_mode(0o751), "{len}");
+            }
         },
     );
 }

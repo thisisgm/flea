@@ -46,7 +46,7 @@ pub(crate) fn fstab_path() -> PathBuf {
 /// Off the UI thread and bounded; a link is followed (NixOS links /etc/fstab into its store), and a missing, oversized or special file reads as no entries.
 pub(crate) fn read_fstab(path: &Path) -> String {
     flea::backend::regfile::read_bytes(path, 65_536, 0)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map(flea::mount_table::decode)
         .unwrap_or_default()
 }
 
