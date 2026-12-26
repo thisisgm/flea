@@ -37,6 +37,8 @@ const ASKED: &[u8] = b".flea-asked-";
 pub(crate) const FAR: &str = "/only-on-the-server";
 
 static QUIRKS: Mutex<Vec<(PathBuf, Quirk)>> = Mutex::new(Vec::new());
+// The files that got a second name through a link that leads to them, each as it was before its first one.
+static LED_TO: Mutex<Vec<Metadata>> = Mutex::new(Vec::new());
 static REMEMBERED: Mutex<Vec<(PathBuf, Metadata)>> = Mutex::new(Vec::new());
 
 // Holds for every thread below this folder until it drops.
@@ -102,13 +104,14 @@ pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
     if has(at, Quirk::Hides) {
         return Err(io::ErrorKind::NotFound.into());
     }
-    if !name.file_name().unwrap().as_encoded_bytes().starts_with(ASKED) {
-        return Ok(meta);
-    }
     // A second name moves the ctime here, which sshfs never shows. The only other name of an untouched file still has the old one.
-    let first = FIRST.with_borrow(Clone::clone);
     let same = |first: &Metadata| (first.ino(), first.len(), first.mtime_nsec()) == (meta.ino(), meta.len(), meta.mtime_nsec());
-    Ok(first.filter(same).unwrap_or(meta))
+    let first = if name.file_name().unwrap().as_encoded_bytes().starts_with(ASKED) {
+        FIRST.with_borrow(Clone::clone).filter(same)
+    } else {
+        LED_TO.lock().unwrap().iter().find(|first| same(first)).cloned()
+    };
+    Ok(first.unwrap_or(meta))
 }
 
 thread_local! {
@@ -141,7 +144,12 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
     if has(to, Quirk::Follows) && from.is_dir() {
         return Err(io::Error::from_raw_os_error(libc::EACCES));
     }
-    FIRST.set(fs::symlink_metadata(&from).ok());
+    let mut first = fs::symlink_metadata(&from).ok();
+    if link && first.as_ref().is_some_and(Metadata::is_file) {
+        first = symlink_metadata(&from).ok();
+        LED_TO.lock().unwrap().extend(first.clone());
+    }
+    FIRST.set(first);
     fs::hard_link(&from, to)?;
     // Linux knows the first name as another kind of item than the second one turns out to be.
     if link && !to.is_symlink() {
