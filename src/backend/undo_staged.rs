@@ -28,12 +28,16 @@ pub(super) fn handles(entry: &Entry) -> bool {
     !places.into_iter().any(temporary)
 }
 
-// Newest first: where the item is now, where it goes, and what it was.
-fn moves(entry: &Entry) -> impl Iterator<Item = (&Path, &Path, &ItemIdentity)> {
+// Newest first: where the item is now, where it goes, and what was recorded of it under each of the two names.
+fn moves(entry: &Entry) -> impl Iterator<Item = (&Path, &Path, &ItemIdentity, &ItemIdentity)> {
     entry.steps.iter().rev().filter_map(|step| match step {
         Step::Moved {
-            from, to, after, ..
-        } => Some((to.as_path(), from.as_path(), after)),
+            from,
+            to,
+            before,
+            after,
+            ..
+        } => Some((to.as_path(), from.as_path(), after, before)),
         _ => None,
     })
 }
@@ -100,6 +104,15 @@ struct Parked<'a> {
     seen: Option<ItemIdentity>,
 }
 
+// The way back after a failure: by a step that refuses a taken name. Where that is a hard link, the hidden name stays, and `twins` says so.
+fn back(batch: &RenameBatch, place: &Path, to: &Path, now: &ItemIdentity, twins: &mut Vec<String>) -> Result<bool, FleaError> {
+    let done = batch.atomic(place, to, now.can_link(), false)?;
+    if done && batch.kept_old_name() {
+        twins.push(format!("{} (of {})", place.display(), to.display()));
+    }
+    Ok(done)
+}
+
 // Moves only what this Undo itself hid, only after the server answered a look, and only by a step that refuses a taken name.
 // Many shares have no such step for a folder, so a folder stays hidden there.
 fn show(
@@ -108,12 +121,13 @@ fn show(
     to: &Path,
     seen: &Option<ItemIdentity>,
     mounts: &str,
+    twins: &mut Vec<String>,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> bool {
     let (Some(seen), Ok(now)) = (seen, look(place, mounts)) else {
         return false;
     };
-    if !same(seen, &now, mounts) || !batch.atomic(place, to, now.can_link(), false).unwrap_or(false) {
+    if !same(seen, &now, mounts) || !back(batch, place, to, &now, twins).unwrap_or(false) {
         return false;
     }
     if seen.unchanged_for_move(&now)
@@ -128,26 +142,24 @@ fn show(
 // Gives hidden items a visible name again and never moves an item that has one. Returns the hidden names that stay in use.
 // The name an item just had comes first, then its old one.
 fn show_all(
+    batch: &RenameBatch,
     mut parked: BTreeMap<&Path, Parked>,
     mounts: &str,
+    twins: &mut Vec<String>,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> Vec<String> {
-    let batch = RenameBatch::default();
     parked.retain(|place, item| {
         !std::iter::once(item.home)
             .chain(item.old)
-            .any(|to| show(&batch, place, to, &item.seen, mounts, moved))
+            .any(|to| show(batch, place, to, &item.seen, mounts, twins, moved))
     });
     parked.keys().map(|place| place.display().to_string()).collect()
 }
 
-// For a hidden name: the old name its item goes to from there, and what the bulk rename recorded of it under the hidden name.
-type Onward<'a> = (&'a Path, &'a ItemIdentity);
-
 // Every item that is there now, before the first move. The names between two moves of this Undo do not exist yet.
-fn check_all(entry: &Entry, onward: &BTreeMap<&Path, Onward>, mounts: &str) -> Result<(), FleaError> {
+fn check_all(entry: &Entry, onward: &BTreeMap<&Path, &Path>, mounts: &str) -> Result<(), FleaError> {
     let mut parents = iomount::cached_table_for(mounts).map(ByParent::new);
-    for (source, _, after) in moves(entry).filter(|(source, ..)| !onward.contains_key(source)) {
+    for (source, _, after, _) in moves(entry).filter(|(source, ..)| !onward.contains_key(source)) {
         let class = parents.as_mut().map(|p| p.classify_nofollow(source));
         checked(source, after, mounts, matches!(class, Some((_, false))))?;
     }
@@ -160,24 +172,26 @@ pub(super) fn run(
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> Result<(), FleaError> {
     let mut dests = HashSet::new();
-    let mut onward: BTreeMap<_, Onward> = BTreeMap::new();
-    for (source, dest, after) in moves(entry) {
+    // For a hidden name: the old name its item goes to from there.
+    let mut onward = BTreeMap::new();
+    for (source, dest, ..) in moves(entry) {
         if dests.contains(source) {
-            onward.insert(source, (dest, after));
+            onward.insert(source, dest);
         }
         dests.insert(dest);
     }
     check_all(entry, &onward, mounts)?;
 
-    let batch = RenameBatch::default();
+    let batch = RenameBatch::keeping_old_names();
+    let mut twins = Vec::new();
     let mut parked = BTreeMap::new();
     let mut failed = None;
-    for (source, dest, after) in moves(entry) {
+    for (source, dest, after, before) in moves(entry) {
         let step = checked(source, after, mounts, false).and_then(|current| {
             let renamed = match failed {
                 None => rename(source, dest)?,
                 // After a failure somebody else is at work here, so the rest only takes names that are free for certain.
-                Some(_) if batch.atomic(source, dest, current.can_link(), false)? => true,
+                Some(_) if back(&batch, source, dest, &current, &mut twins)? => true,
                 Some(_) => return Err(replaced(source)),
             };
             Ok((renamed, current))
@@ -194,22 +208,13 @@ pub(super) fn run(
             }
         };
         parked.remove(source);
-        let hides = onward.get(dest);
-        let rebase = after.unchanged_for_move(&current);
-        if hides.is_none() && !rebase {
-            continue;
-        }
         let (seen, wrong) = match look(dest, mounts) {
             // mergerfs gives a folder a new inode number for each name, so what was recorded under this name counts too.
-            Ok(now)
-                if renamed
-                    && !same(&current, &now, mounts)
-                    && !hides.is_some_and(|(_, was)| same(was, &now, mounts)) =>
-            {
+            Ok(now) if renamed && !same(&current, &now, mounts) && !same(before, &now, mounts) => {
                 (Some(now), Some(replaced(source)))
             }
             Ok(now) => {
-                if rebase {
+                if after.unchanged_for_move(&current) {
                     moved(current, now.clone());
                 }
                 (Some(now), None)
@@ -217,7 +222,7 @@ pub(super) fn run(
             Err(error) => (None, Some(error)),
         };
         // An item that has its old name again is done. A different one there is a newer file of somebody else, and it stays.
-        let Some((old, _)) = hides else {
+        let Some(old) = onward.get(dest) else {
             continue;
         };
         let old = wrong.is_none().then_some(*old);
@@ -233,9 +238,12 @@ pub(super) fn run(
     if temporary(Path::new(&error.path)) {
         error.msg = format!("{} ({})", error.msg, error.path);
     }
-    let left = show_all(parked, mounts, moved);
+    let left = show_all(&batch, parked, mounts, &mut twins, moved);
     if !left.is_empty() {
         error.msg.push_str(&format!("; staged files remain under {}", left.join(", ")));
+    }
+    if !twins.is_empty() {
+        error.msg.push_str(&format!("; hidden second names of files that are back also remain, not copies: {}", twins.join(", ")));
     }
     Err(error)
 }

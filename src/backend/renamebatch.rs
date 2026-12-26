@@ -21,6 +21,18 @@ pub(crate) struct RenameBatch {
 }
 
 impl RenameBatch {
+    // For the way back after a failure. Without an exclusive rename the old name stays as a second name of the file, so nothing is deleted that somebody else may have put there.
+    pub(crate) fn keeping_old_names() -> Self {
+        let mut batch = Self::default();
+        batch.links.keep_old = true;
+        batch
+    }
+
+    // After atomic() moved an item: it did so by a link, and the old name is still there.
+    pub(crate) fn kept_old_name(&self) -> bool {
+        self.links.keep_old && self.no_flag.load(Ordering::Relaxed)
+    }
+
     // One rename with rename_path's checks and words; both names are in one folder. can_link: a file or a symlink.
     pub(crate) fn rename(&self, from: &Path, to: &Path, can_link: bool) -> Result<(), FleaError> {
         if self.atomic(from, to, can_link, true)? {

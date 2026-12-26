@@ -70,6 +70,8 @@ pub(super) enum LinkSupport {
 pub(super) struct BatchLinks {
     support: AtomicU8,
     attempted: AtomicBool,
+    // A file keeps its old name beside the new one.
+    pub(super) keep_old: bool,
 }
 
 impl BatchLinks {
@@ -140,6 +142,9 @@ pub(super) fn link_step(from: &Path, to: &Path, batch: Option<&BatchLinks>) -> R
         Ok(()) => {
             if let Some(batch) = batch {
                 batch.learn(LinkSupport::Supported);
+                if batch.keep_old {
+                    return Ok(Linked::Landed);
+                }
             }
             return std::fs::remove_file(from)
                 .map(|()| Linked::Landed)

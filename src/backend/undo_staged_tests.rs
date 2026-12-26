@@ -120,8 +120,8 @@ fn a_put_back_never_replaces_a_file_that_took_the_name() {
     if a.exists() {
         assert_eq!(text(&a), "theirs");
     }
-    // Its old name is free, so the file goes there.
-    assert_eq!((text(&away), text(&dir.path().join("b")), hidden(&dir)), ("a".into(), "b".into(), 0));
+    // Its old name is free, so the file goes there. This drive has no exclusive rename, so the hidden name stays beside it.
+    assert_eq!((text(&away), text(&dir.path().join("b")), hidden(&dir)), ("a".into(), "b".into(), 1));
     assert!(!error.msg.contains("staged files"), "{}", error.msg);
 }
 
@@ -149,8 +149,9 @@ fn an_item_that_landed_as_another_one_goes_back() {
     let (shown, old) = (dir.path().join("a"), dir.path().join("b"));
     let item = Parked { home: &shown, old: Some(&old), seen: Some(look(&place, "").unwrap()) };
     let parked = BTreeMap::from([(place.as_path(), item)]);
-    let left = show_all(parked, "", &mut |_, _| {});
-    assert!(left.is_empty() && !place.exists() && !old.exists());
+    let mut twins = Vec::new();
+    let left = show_all(&RenameBatch::keeping_old_names(), parked, "", &mut twins, &mut |_, _| {});
+    assert!(left.is_empty() && twins.is_empty() && !place.exists() && !old.exists());
     assert_eq!(text(&shown), "theirs");
 }
 
@@ -240,10 +241,10 @@ fn a_newer_file_under_an_old_name_stays() {
     }
 }
 
-// A swap and a chain of folders on mergerfs, undone, and stopped halfway.
+// A swap, a chain and a swap beside a plain rename of folders on mergerfs, undone, and stopped after the move with this number.
 #[test]
 fn a_folder_with_a_new_number_for_each_name_is_still_the_same_folder() {
-    for names in [["b", "a", "c"], ["b", "c", "x"]] {
+    for (names, at, straight) in [(["b", "a", "c"], 2, None), (["b", "c", "x"], 2, Some("a")), (["b", "a", "x"], 3, Some("c"))] {
         for stopped in [false, true] {
             let dir = TestDir::new("undo-staged-numbers");
             let first = ["a", "b", "c"].map(|name| {
@@ -254,18 +255,25 @@ fn a_folder_with_a_new_number_for_each_name_is_still_the_same_folder() {
             let mut entry = bulk(first.iter().map(|path| path.display().to_string()).collect(), &names);
             NUMBERS_BY_PATH.set(true);
             for step in &mut entry.steps {
-                if let Step::Moved { to, after, .. } = step {
+                if let Step::Moved { from, to, before, after, .. } = step {
+                    *before = numbered(from, before.clone());
                     *after = numbered(to, after.clone());
                 }
             }
             if stopped {
                 let last = staged(&entry)[0].clone();
                 let away = dir.path().join("away");
-                let (_, error) = undo_with(&entry, 2, || std::fs::rename(&last, &away).unwrap());
+                let (_, error) = undo_with(&entry, at, || std::fs::rename(&last, &away).unwrap());
                 assert!(!error.msg.contains("was replaced"), "{names:?} {}", error.msg);
             } else {
-                run(&entry, "", &mut |_, _| {}).unwrap();
+                let mut told = Vec::new();
+                run(&entry, "", &mut |_, now| told.push(now)).unwrap();
                 assert_eq!(first.each_ref().map(|path| text(&path.join("in"))), ["a", "b", "c"]);
+                // Older steps in the Undo history learn the number of a folder that never had a hidden name.
+                if let Some(name) = straight {
+                    let now = look(&dir.path().join(name), "").unwrap();
+                    assert!(told.iter().any(|told| told.same_item(&now)), "{names:?} {name}");
+                }
             }
             NUMBERS_BY_PATH.set(false);
             assert_eq!(hidden(&dir), 0, "{names:?} {stopped}");
@@ -339,4 +347,46 @@ fn a_file_without_a_free_name_is_named() {
     let place = &staged(&entry)[0];
     assert_eq!((text(place), hidden(&dir)), ("a".into(), 1));
     assert!(error.msg.contains(&place.display().to_string()), "{}", error.msg);
+}
+
+// Another program can put its own file under a hidden name at any moment. So on a server without an exclusive rename the way back deletes nothing.
+#[test]
+fn the_way_back_leaves_the_hidden_name_as_a_second_one() {
+    let dir = TestDir::new("undo-staged-twin");
+    let server = fake::serve(None, 0, false);
+    let entry = renamed(&dir, &["b", "a"]);
+    let [a, b] = ["a", "b"].map(|name| dir.path().join(name));
+    let places = staged(&entry);
+    std::fs::write(&places[0], "in the way").unwrap();
+    let mut told = Vec::new();
+    let error = run(&entry, "", &mut |_, now| told.push(now)).unwrap_err();
+    // Older steps in the Undo history learn how the file looks with its second name.
+    assert!(told.last().unwrap().unchanged_for_move(&look(&a, "").unwrap()));
+    assert!(error.msg.contains(&places[0].display().to_string()), "{}", error.msg);
+    assert_eq!([&a, &b, &places[0], &places[1]].map(|path| text(path)), ["b", "a", "in the way", "b"]);
+    assert!(look(&a, "").unwrap().same_item(&look(&places[1], "").unwrap()));
+    let twin = format!("not copies: {} (of {})", places[1].display(), a.display());
+    assert!(error.msg.ends_with(&twin) && !error.msg.contains("staged files"), "{}", error.msg);
+
+    // The names that are left are in nobody's way: the next swap and its Undo work.
+    let next = bulk([&a, &b].map(|path| path.display().to_string()).to_vec(), &["b", "a"]);
+    run(&next, "", &mut |_, _| {}).unwrap();
+    drop(server);
+    assert_eq!([&a, &b, &places[0], &places[1]].map(|path| text(path)), ["b", "a", "in the way", "b"]);
+    assert_eq!(hidden(&dir), 2);
+}
+
+#[test]
+fn files_that_reach_their_old_names_after_a_failure_keep_the_hidden_one_too() {
+    let dir = TestDir::new("undo-staged-twins");
+    let server = fake::serve(None, 0, false);
+    let entry = renamed(&dir, &["b", "a", "d", "c"]);
+    let lost = staged(&entry)[3].clone();
+    let (_, error) = undo_with(&entry, 4, || std::fs::rename(&lost, dir.path().join("lost")).unwrap());
+    drop(server);
+    let now = ["a", "b", "c", "lost"].map(|name| text(&dir.path().join(name)));
+    assert_eq!((now, hidden(&dir)), (["a", "b", "c", "d"].map(String::from), 3));
+    for (place, name) in staged(&entry).iter().zip(["a", "b", "c"]) {
+        assert!(error.msg.contains(&format!("{} (of {})", place.display(), dir.path().join(name).display())), "{}", error.msg);
+    }
 }
