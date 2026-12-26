@@ -229,6 +229,7 @@ fn an_sshfs_mount_without_hard_links_refuses_undo_and_still_moves() {
         let no_links = serve(d.path(), Quirk::NoLinks);
         let undone = journal.undo();
         assert!(undone.is_err() && text(&file(&to)) == "mine", "{manifest:?}: {undone:?}");
+        assert_eq!(undone.unwrap_err().where_, "undo", "{manifest:?}");
         let there = d.join("moved");
         let moved = move_off(0x65735546, &from, &there);
         drop(no_links);

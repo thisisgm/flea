@@ -17,6 +17,8 @@ fn a_second_name_that_is_refused_too_late_is_named() {
     assert_eq!(left.len(), 1, "{left:?}");
     assert!(refused.msg.contains("is not responding, and") && refused.msg.ends_with(&left[0]), "{}", refused.msg);
     assert!(unasked.msg.ends_with("is not responding."), "{}", unasked.msg);
+    // Both windows replace the text of most other kinds.
+    assert_eq!((refused.where_.as_str(), unasked.where_.as_str()), ("undo", "undo"));
 }
 
 // A server can make the name and answer a general failure, or be gone before it answers. After no answer the name is in doubt
@@ -42,6 +44,7 @@ fn a_second_name_is_removed_or_named_whatever_the_server_answers() {
             let unanswered = quirks == [Quirk::Fails];
             assert_eq!(undone.is_ok(), link && !stays && !unanswered, "{quirks:?} {link}: {undone:?}");
             assert_eq!(now.len(), if undone.is_ok() { 0 } else { 1 + left.len() }, "{quirks:?} {link}: {now:?}");
+            assert!(undone.as_ref().err().is_none_or(|refused| refused.where_ == "undo"), "{quirks:?} {link}: {undone:?}");
             let said = undone.map_or_else(|refused| refused.msg, |_| String::new());
             assert!(left.first().is_none_or(|name| said.contains(name.as_str())), "{quirks:?} {link}: {said}");
             assert!(!unanswered || said.contains(".flea-asked-"), "{link}: {said}");

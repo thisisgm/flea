@@ -138,16 +138,17 @@ impl ItemIdentity {
     pub(crate) fn share(&self, mounts: &str) -> Share {
         Share::on(self.dev, mounts)
     }
-    // What has this item's name now, answered by the server of a share.
+    // What has this item's name now, answered by the server of a share. Only Undo asks, and both windows show the text of an
+    // "undo" refusal as it is.
     pub(crate) fn asked_in(&self, path: &std::path::Path, mounts: &str) -> Result<Self, FleaError> {
         let (owned, share, folder) = (path.to_path_buf(), self.share(mounts), self.is_dir());
         let asked = std::sync::Arc::new(std::sync::OnceLock::new());
         let second = std::sync::Arc::clone(&asked);
-        crate::backend::iomount::call_nofollow(path, mounts, "journal", move || {
+        crate::backend::iomount::call_nofollow(path, mounts, "undo", move || {
             share
                 .look_by(&owned, folder, || second.get_or_init(|| fresh::second_name(&owned)).clone())
                 .map(|(meta, ino)| Self::looked(&meta, ino))
-                .map_err(|e| from_io("journal", &owned.display().to_string(), &e))
+                .map_err(|e| from_io("undo", &owned.display().to_string(), &e))
         })
         .unwrap_or_else(|stopped| Err(match asked.get() {
             Some(second) => fresh::unheard(second, stopped),
