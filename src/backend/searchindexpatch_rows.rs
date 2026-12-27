@@ -1,4 +1,63 @@
 use super::*;
+use crate::backend::searchdelta::PatchImpact;
+
+// The last answer's visible membership follows dense row swaps. Flags and GIO facts
+// invalidate visible rows even when the membership itself stays the same.
+#[derive(Default)]
+pub(crate) struct VisibleMatches {
+    bits: Vec<u64>,
+    count: usize,
+    priors: bool,
+    dirty: bool,
+    pub(crate) unchanged: bool,
+}
+
+impl VisibleMatches {
+    fn contains(&self, row: usize) -> bool {
+        self.bits.get(row / 64).is_some_and(|word| word & (1 << (row % 64)) != 0)
+    }
+
+    pub(super) fn invalidate(&mut self, row: usize) {
+        self.dirty |= self.contains(row);
+    }
+
+    pub(crate) fn forget(&mut self) {
+        self.dirty = true;
+    }
+
+    fn set(&mut self, row: usize, member: bool) {
+        if let Some(word) = self.bits.get_mut(row / 64) {
+            let bit = 1 << (row % 64);
+            *word = (*word & !bit) | if member { bit } else { 0 };
+        }
+    }
+
+    fn swap_remove(&mut self, at: usize, last: usize) {
+        self.invalidate(at);
+        let member = self.contains(last);
+        self.set(at, member);
+        self.set(last, false);
+    }
+
+    pub(crate) fn record(&mut self, indexed: usize, hits: &[(i32, u32)], below: &[(i32, u32)], priors: bool) {
+        let rows = || hits.iter().chain(below).map(|&(_, row)| row as usize);
+        let count = hits.len() + below.len();
+        let priors = priors && count > 1;
+        // Equal cardinality and containment prove equality without ranking the tail.
+        self.unchanged = !self.dirty && self.count == count && self.priors == priors
+            && rows().all(|row| self.contains(row));
+        if !self.unchanged {
+            self.bits.clear();
+            self.bits.resize(indexed.div_ceil(64), 0);
+            for row in rows() {
+                self.set(row, true);
+            }
+        }
+        self.count = count;
+        self.priors = priors;
+        self.dirty = false;
+    }
+}
 
 impl Index {
     // Sparse swap-removals let tag state follow row ids without walking unrelated entries.
@@ -40,12 +99,22 @@ impl Index {
             .retired_bytes
             .saturating_add(self.names.get(row.name).len() + std::mem::size_of::<Row>());
         self.gio.remove(parent, row.name);
+        self.visible.swap_remove(at, last);
         self.rows.swap_remove(at);
         self.moves.push((at, last));
         Ok(())
     }
 
+    #[cfg(test)]
     pub(in super::super) fn drop_block(&mut self, parent: u32) -> Result<(), Refusal> {
+        self.drop_block_watched(parent, None)
+    }
+
+    pub(super) fn drop_block_watched(
+        &mut self,
+        parent: u32,
+        mut impact: Option<&mut PatchImpact>,
+    ) -> Result<(), Refusal> {
         // Gather the full descendant set fallibly before mutating any rows or spans.
         let mut dirs = Vec::new();
         dirs.try_reserve(1).map_err(|_| "allocation")?;
@@ -56,11 +125,15 @@ impl Index {
             i += 1;
             self.blocks.try_extend_children(dir, &mut dirs)?;
         }
+        let mut scratch = Scratch::default();
         for dir in dirs {
             while let Some(row) = self.blocks.first_row(dir) {
                 #[cfg(test)]
                 self.scanned
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if let Some(impact) = impact.as_deref_mut().filter(|impact| !impact.matched) {
+                    impact.push_bytes(self.raw_into(row as usize, &mut scratch));
+                }
                 self.remove_row(row as usize)?;
             }
         }
@@ -94,6 +167,8 @@ impl Index {
         next.picker_filter = self.picker_filter.take();
         next.finish();
         next.partial = self.partial;
+        next.partial_epoch = self.partial_epoch;
+        next.visible = std::mem::take(&mut self.visible);
         next.epoch = self.epoch.wrapping_add(1);
         next.survivors = self.survivors;
         next.moves = std::mem::take(&mut self.moves);
@@ -118,5 +193,19 @@ impl Index {
             let entry = self.rows[row as usize];
             entry.name == name && entry.flags().is_dir()
         })
+    }
+
+    pub(super) fn record_added_impact(
+        &self,
+        before: usize,
+        impact: &mut PatchImpact,
+    ) {
+        let mut scratch = Scratch::default();
+        for row in before..self.rows.len() {
+            if impact.matched {
+                break;
+            }
+            impact.push_bytes(self.raw_into(row, &mut scratch));
+        }
     }
 }

@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Unrelated file and folder changes within the search scope keep your selection and scroll position in place during settled name searches, including searches that combine tags and text. This also applies to hidden folders like `.cache` when hidden files are shown.
 - Undo of a bulk rename that swaps names first checks that no file is missing or was replaced and that every name it needs is free, and otherwise changes nothing. If it still stops halfway, or on sshfs, mergerfs, rclone and other FUSE drives, where it works as it did, the message names the files that may be left under a hidden name.
 - A folder on your own disk opens, sorts and scrolls while a server that is linked or mounted inside it is silent: usually after half a second the folder shows without the facts of the rows on that server, and they fill in by themselves when it answers. Before, such a folder held the whole window until the server came back. In the terminal view, leaving a refreshed name search of a silent server no longer waits up to 5 seconds.
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.

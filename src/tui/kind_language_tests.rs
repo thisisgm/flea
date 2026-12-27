@@ -111,6 +111,7 @@ fn surfaces(code: &str) {
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     };
     let line = rows::rows_line(
         std::path::Path::new("/nonexistent"),
@@ -219,6 +220,7 @@ fn kind_lang_ten_thousand_rows_read_each_mime_once() {
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     };
     let metas = vec![meta; 350];
     for start in (0..10_000).step_by(350) {

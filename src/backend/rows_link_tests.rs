@@ -15,6 +15,7 @@ fn a_symlink_to_a_directory_keeps_d_false_and_gains_the_folder_icon() {
         target_is_dir: true,
         target: String::new(),
         dev: 0,
+        watch: None,
     }];
     let line = rows_line(
         std::path::Path::new("/nonexistent"),
@@ -57,6 +58,7 @@ fn only_a_symlink_carries_its_target_and_a_plain_row_carries_no_l_at_all() {
             target_is_dir: true,
             target: "/usr/share/omarchy".to_string(),
             dev: 0,
+            watch: None,
         },
         Meta {
             ino: None,
@@ -67,6 +69,7 @@ fn only_a_symlink_carries_its_target_and_a_plain_row_carries_no_l_at_all() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         },
     ];
     let line = rows_line(
@@ -114,6 +117,7 @@ fn a_target_with_a_quote_in_it_is_escaped_like_every_other_field() {
         target_is_dir: false,
         target: "say \"hi\"/two\nlines".to_string(),
         dev: 0,
+        watch: None,
     }];
     let line = rows_line(
         std::path::Path::new("/nonexistent"),

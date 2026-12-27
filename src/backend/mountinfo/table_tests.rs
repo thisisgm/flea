@@ -147,6 +147,7 @@ fn repeated_scroll_windows_read_and_parse_mountinfo_once() {
             target_is_dir: false,
             target: String::new(),
             dev,
+            watch: None,
         }];
         let mime = Db::from_str("");
         let icons = Names::from_str("");

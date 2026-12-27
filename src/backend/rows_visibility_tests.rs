@@ -21,6 +21,7 @@ fn a_tagged_row_carries_its_names_while_an_untagged_row_carries_no_field() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         },
         Meta {
             ino: None,
@@ -31,6 +32,7 @@ fn a_tagged_row_carries_its_names_while_an_untagged_row_carries_no_field() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         },
     ];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
@@ -75,6 +77,7 @@ fn a_network_base_reads_no_attributes_even_where_a_file_carries_some() {
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     }];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
     let s = rows_line(

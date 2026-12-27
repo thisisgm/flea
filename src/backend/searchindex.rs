@@ -23,6 +23,8 @@ pub(crate) struct Index {
     rows: Vec<Row>,
     postings: Option<postings::Postings>,
     pub(crate) partial: Option<Refusal>,
+    pub(crate) partial_epoch: u64,
+    pub(crate) visible: patch::rows::VisibleMatches,
     moves: Vec<(usize, usize)>,
     survivors: usize,
     pub(crate) epoch: u64,
@@ -69,6 +71,8 @@ impl Index {
             rows: Vec::new(),
             postings: None,
             partial: None,
+            partial_epoch: 0,
+            visible: Default::default(),
             moves: Vec::new(),
             survivors: 0,
             epoch: 0,
@@ -106,6 +110,7 @@ impl Index {
     }
 
     pub(crate) fn mark_partial(&mut self, reason: Refusal) {
+        self.partial_epoch = self.partial_epoch.wrapping_add(1);
         if matches!(reason, "capacity" | "allocation") {
             self.partial = Some(reason);
         } else {
@@ -118,6 +123,7 @@ impl Index {
     }
 
     // Owned bridges make reconstruction visible to callers; no hidden full-path cache exists.
+    #[cfg(test)]
     pub(crate) fn path(&self, row: usize) -> String {
         flea::bytename::path_text(Path::new(OsStr::from_bytes(&self.raw(row)))).into_owned()
     }
@@ -171,11 +177,6 @@ impl Index {
 
     fn set_flags(&mut self, row: usize, flags: RowFlags) {
         self.rows[row].set_flags(flags);
-    }
-
-    pub(crate) fn result(&self, row: usize) -> super::searchreq::SearchRow {
-        let flags = self.row_flags(row);
-        (self.path(row), flags.is_dir(), flags.rule_hidden())
     }
 
     // The row's folder as a slot of a per-folder table: its directory block, or the last slot for the scope's top.
@@ -326,11 +327,9 @@ mod postings;
 #[path = "searchpool.rs"]
 mod searchpool;
 
-#[derive(Default)]
-pub(crate) struct Scratch {
-    ancestors: Vec<u32>,
-    raw: Vec<u8>,
-}
+#[path = "searchindex_results.rs"]
+mod results;
+pub(crate) use results::Scratch;
 
 #[path = "searchtokens.rs"]
 pub(crate) mod tokens;

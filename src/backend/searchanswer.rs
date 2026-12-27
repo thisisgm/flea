@@ -52,7 +52,7 @@ impl Session {
             self.scored_len = 0;
             (None, 0)
         };
-        let index = self.index.lock().unwrap();
+        let mut index = self.index.lock().unwrap();
         let indexed = if streaming { walk_len } else { index.len() };
         let settled = !streaming && !unread && !query.is_empty() && index.partial.is_none();
         let unchanged = self.history.sync(&index, settled);
@@ -147,7 +147,7 @@ impl Session {
             self.counters.rows_scored = scored;
         }
         // Every match stays addressable for narrowing, whatever the window holds; a strict answer leaves out the typo rows it skipped.
-        let (all, mut hits, below, hidden) = if fuzzy.defer {
+        let (all, mut hits, below, hidden, matched) = if fuzzy.defer {
             #[cfg(test)]
             let phase_started = Instant::now();
             let all: Vec<u32> = hits.iter().map(|(_, row)| *row).collect();
@@ -188,7 +188,8 @@ impl Session {
             {
                 self.counters.phases.prior = phase_started.elapsed();
             }
-            (all, head, below, hidden)
+            let matched = all.len();
+            (all, head, below, hidden, matched)
         } else {
             // Tags filter rows before the typo rule reads them; priors still count every match, as when they ranked first.
             let matched = hits.len();
@@ -216,8 +217,12 @@ impl Session {
             {
                 self.counters.phases.prior = phase_started.elapsed();
             }
-            (all, hits, Vec::new(), hidden)
+            (all, hits, Vec::new(), hidden, matched)
         };
+        if self.watch.is_some() {
+            let priors = matched > 1 && priors.is_some_and(|priors| !priors.is_empty());
+            index.visible.record(indexed, &hits, &below, priors);
+        }
         let shown = all.len() - hidden;
         // Top-K first: the window is selected and ordered, and the rest waits in the session.
         let window = count.min(shown);
@@ -257,10 +262,7 @@ impl Session {
         }
         #[cfg(test)]
         let phase_started = Instant::now();
-        let rows = hits[..window]
-            .iter()
-            .map(|&(_, row)| index.result(row as usize))
-            .collect();
+        let rows = index.results(&hits[..window]);
         let gio_rows = index.gio_rows(&hits[..window]);
         #[cfg(test)]
         {
@@ -292,6 +294,7 @@ impl Session {
             scope: self.scope.clone(),
             dev: self.dev,
             writable: self.writable,
+            watch_delta: None,
         }
     }
 

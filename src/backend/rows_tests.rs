@@ -79,6 +79,7 @@ fn emits_a_rows_line_with_escaped_names() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         },
         Meta {
             ino: None,
@@ -89,6 +90,7 @@ fn emits_a_rows_line_with_escaped_names() {
             target_is_dir: false,
             target: String::new(),
             dev: 42,
+            watch: None,
         },
     ];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
@@ -128,6 +130,7 @@ fn a_window_at_a_nonzero_start_names_the_right_rows() {
         target_is_dir: false,
         target: String::new(),
         dev: 77,
+        watch: None,
     }];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
     let mounts = "1 0 0:77 / / rw - ext4 /dev/fixture rw\n";
@@ -163,6 +166,7 @@ fn a_start_past_the_end_emits_no_rows() {
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     }];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
     // run.rs clamps start to l.len() before calling rows_line, see docs/protocol.md.
@@ -197,6 +201,7 @@ fn creation_time_is_serialized_from_the_window_metadata_without_a_filesystem_rea
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     }];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
     let line = rows_line(

@@ -80,6 +80,7 @@ fn paths(f: &mut Fixture) {
 
 fn names_query(f: &mut Fixture) {
     let answer = super::super::super::searchreq::Answer {
+        watch_delta: None,
         r#gen: 2,
         all: vec![0, 1, 2],
         typos: true,

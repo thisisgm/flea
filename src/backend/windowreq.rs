@@ -55,14 +55,9 @@ fn put_window(
         ),
     };
     let end = start.saturating_add(metas.len());
-    // Zeroes from a failed stat are never cached, so the next window over these rows asks the mount again.
+    // A failed stat leaves the last successful window in place.
     if failure.is_none() {
-        for (i, m) in metas.iter().enumerate() {
-            st.window_meta
-                .insert(start + i, (m.mode, m.mtime, m.target_is_dir));
-        }
-        // Sample window: start 0 with 3 metas keeps keys 0..3, so a scrolled-past window never grows the map.
-        st.window_meta.retain(|&row, _| row >= start && row < end);
+        remember_window(st, start, &metas);
     }
     let line = window_line(st, tb, &metas, start, ms);
     match r#gen {
@@ -81,6 +76,18 @@ fn put_window(
     // The rows end the listing hold first, then the error names the mount once.
     if let Some(error) = failure {
         say(out, &error_line(&error));
+    }
+}
+
+// Keep metadata for the last window sent, including windows requested after scrolling.
+fn remember_window(st: &mut State, start: usize, metas: &[Meta]) {
+    let end = start.saturating_add(metas.len());
+    for (i, m) in metas.iter().enumerate() {
+        st.window_meta.insert(start + i, (m.mode, m.mtime, m.target_is_dir));
+    }
+    st.window_meta.retain(|&row, _| row >= start && row < end);
+    if st.held == Held::Walk {
+        st.search_remap.window.record(st.generation, start, metas);
     }
 }
 
@@ -297,6 +304,7 @@ fn cached_gio_search_window(
             target_is_dir: false,
             target: listing.gio_target(g.name_off).to_string(),
             dev: listing.base_dev,
+            watch: None,
         });
     }
     Some((metas, 0.0))

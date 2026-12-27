@@ -1,6 +1,7 @@
 //! One immutable source listing survives unsolicited answers until its client remaps it.
 use super::{
     listing::Listing,
+    searchdelta::Shown,
     searchreq::SearchRow,
     searchsession::{Rest, Session, FIRST_WINDOW_DEFAULT},
     state::{Held, State},
@@ -47,46 +48,52 @@ impl Snapshot {
     }
 }
 
+struct Current {
+    stamp: u64,
+    epoch: u64,
+    rest: Option<Rest>,
+}
+
 #[derive(Default)]
 pub(crate) struct Remap {
     r#gen: usize,
     scope: PathBuf,
+    shown: Shown,
     previous: Option<Snapshot>,
+    current: Option<Current>,
+    pub(super) window: super::searchdelta::ShownWindow,
 }
 
 impl Remap {
     // How many rows of the listing numbered `generation` wait in the snapshot rather than in the session.
     pub(crate) fn unsent(&self, generation: u64) -> usize {
-        self.previous
-            .as_ref()
-            .and_then(|previous| match &previous.rest {
-                RestSource::Owned { rest, .. } if previous.stamp == generation => rest.as_ref(),
-                RestSource::Promoted { rest, stamp, .. } if *stamp == generation => rest.as_ref(),
-                _ => None,
-            })
-            .map_or(0, Rest::len)
+        if let Some(current) = self.current.as_ref().filter(|current| current.stamp == generation) {
+            return current.rest.as_ref().map_or(0, Rest::len);
+        }
+        self.previous.as_ref().and_then(|previous| match &previous.rest {
+            RestSource::Owned { rest, .. } if previous.stamp == generation => rest.as_ref(),
+            RestSource::Promoted { rest, stamp, .. } if *stamp == generation => rest.as_ref(),
+            _ => None,
+        }).map_or(0, Rest::len)
     }
 
-    pub(crate) fn extend(&mut self, session: &mut Session, end: usize) -> Option<Vec<SearchRow>> {
+    pub(crate) fn extend(&mut self, session: &mut Session, end: usize, adopted: usize) -> Option<Vec<SearchRow>> {
+        if let Some(current) = &mut self.current {
+            return session.take_frozen_chunk(&mut current.rest, end, adopted);
+        }
         self.previous.as_mut()?.extend(session, end)
     }
-}
 
-#[test]
-fn proto_search_remap_preserves_source_stamp_and_off_window_rows() {
-    match super::proto::parse_request(
-        r#"{"c":"searchremap","gen":7,"from":12,"rows":[0,900],"cursor":900}"#,
-    ) {
-        super::proto::Request::SearchRemap {
-            r#gen,
-            from,
-            rows,
-            cursor,
-        } => {
-            assert_eq!((r#gen, from, cursor), (7, 12, 900));
-            assert_eq!(rows, [0, 900]);
-        }
-        _ => panic!("searchremap must parse as its own request"),
+    pub(crate) fn matches_shown(&self, answer: &super::searchreq::Answer, generation: u64) -> bool {
+        self.r#gen > 0
+            && self.r#gen == answer.r#gen
+            && self.scope == answer.scope
+            && self.shown.stamp == generation
+            && !self.shown.walking
+            && !self.shown.cancelled
+            && !answer.walking
+            && self.shown.partial == answer.partial
+            && self.shown.total == answer.total
     }
 }
 
@@ -119,7 +126,25 @@ pub(crate) fn freeze(st: &mut State) {
         }
         return;
     }
-    if st.search_remap.previous.is_none() {
+    // A tag read can leave the current listing on screen after the patch invalidates live row ids.
+    let keep_current = st.search_remap.previous.is_some()
+        && st.search_remap.current.is_none()
+        && st.search_session.as_ref().is_some_and(|session| {
+            session.pending_rest_count() > 0 && session.standing.as_ref().is_some_and(|(_, query, _)| {
+                !super::searchtags::Tags::terms(query).tags.is_empty()
+            })
+        });
+    if keep_current && let (Some(epoch), Some(previous), Some(session)) =
+        (session_epoch(st), &mut st.search_remap.previous, &mut st.search_session)
+    {
+        // Write out the older remap source before reusing its frozen row table.
+        previous.extend(session, usize::MAX);
+        if let Some(rest) = session.freeze_rest() {
+            st.search_remap.current = Some(Current { stamp: st.generation, epoch, rest: Some(rest) });
+        } else {
+            super::run::extend_search_listing(st, usize::MAX);
+        }
+    } else if st.search_remap.previous.is_none() {
         let epoch = session_epoch(st);
         let rest = st.search_session.as_mut().and_then(Session::freeze_rest);
         if rest.is_none() {
@@ -147,6 +172,17 @@ pub(crate) fn freeze_refresh(st: &mut State) {
 // Restores a speculative snapshot only when both the shown generation and index epoch still match the freeze.
 pub(crate) fn unfreeze_if_current(st: &mut State) {
     let current_epoch = session_epoch(st);
+    if let Some(current) = &mut st.search_remap.current {
+        if current.stamp == st.generation && Some(current.epoch) == current_epoch
+            && let Some(session) = st.search_session.as_mut()
+        {
+            if session.pending_rest.is_none() {
+                session.pending_rest = current.rest.take();
+            }
+            release_current(st);
+        }
+        return;
+    }
     let restore = st.search_remap.previous.as_ref().and_then(|prev| match &prev.rest {
         RestSource::Owned { epoch, .. }
             if prev.stamp == st.generation && epoch.is_some() && *epoch == current_epoch =>
@@ -190,8 +226,16 @@ pub(crate) fn unfreeze_if_current(st: &mut State) {
     }
 }
 
+fn release_current(st: &mut State) {
+    if st.search_remap.current.take().is_some()
+        && let Some(session) = st.search_session.as_mut()
+    {
+        session.release_frozen();
+    }
+}
+
 fn release(st: &mut State) {
-    if st.search_remap.previous.take().is_some()
+    if st.search_remap.previous.take().is_some() && st.search_remap.current.is_none()
         && let Some(session) = st.search_session.as_mut()
     {
         session.release_frozen();
@@ -200,10 +244,45 @@ fn release(st: &mut State) {
 
 pub(crate) fn landing(st: &mut State, r#gen: usize, scope: &std::path::Path) {
     if st.search_remap.r#gen != r#gen || st.search_remap.scope != scope {
+        release_current(st);
         release(st);
     }
     st.search_remap.r#gen = r#gen;
     st.search_remap.scope = scope.to_owned();
+}
+
+pub(crate) fn record_shown(
+    st: &mut State,
+    stamp: u64,
+    total: usize,
+    walking: bool,
+    cancelled: bool,
+    partial: Option<&'static str>,
+) {
+    release_current(st);
+    st.search_remap.shown = Shown { stamp, total, walking, cancelled, partial };
+}
+
+// Releases a speculative freeze when a watch delta is suppressed, keeping any older pending remap intact.
+pub(crate) fn finish_suppressed(st: &mut State) {
+    release_current(st);
+    if st
+        .search_remap
+        .previous
+        .as_ref()
+        .is_some_and(|prev| prev.stamp == st.generation)
+    {
+        release(st);
+        return;
+    }
+    if let Some(prev) = st.search_remap.previous.as_mut()
+        && let RestSource::Promoted { rest, epoch, .. } = &mut prev.rest
+    {
+        prev.rest = RestSource::Owned {
+            rest: rest.take(),
+            epoch: *epoch,
+        };
+    }
 }
 
 // Each lookup reads a whole folder, so past this many missing paths ranking the remainder costs less.
@@ -270,8 +349,8 @@ pub(crate) fn answer(
         let end = end.map_or(0, |row| row.saturating_add(1));
         if live_source {
             super::run::extend_search_listing(st, end);
-        } else if let Some(session) = st.search_session.as_mut() {
-            st.search_remap.extend(session, end);
+        } else if let (Some(session), Some(previous)) = (&mut st.search_session, &mut st.search_remap.previous) {
+            previous.extend(session, end);
         }
         let named = |row: usize| {
             let source = if live_source {

@@ -1,5 +1,6 @@
 // A session's own-write and watch patches; one that lands while the walk runs waits for it, because the walk would push the same rows again.
-use crate::backend::searchsession::Session;
+use crate::backend::searchdelta::PatchImpact;
+use crate::backend::searchsession::{AnswerDebt, Session};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -26,23 +27,28 @@ impl Session {
             self.pending_patches.insert(rel.to_path_buf());
             return false;
         }
-        self.patch_now(rel) != crate::backend::searchindex::Patch::Skipped
+        self.patch_now(rel, None) != crate::backend::searchindex::Patch::Skipped
     }
 
     // Watch-triggered patch: returns true only when directory membership or row flags actually changed.
-    pub(crate) fn patch_watch(&mut self, rel: &Path) -> bool {
+    pub(crate) fn patch_watch(&mut self, rel: &Path, impact: &mut PatchImpact) -> bool {
         if self.unmounted || self.walking() { return false; }
-        self.patch_now(rel) == crate::backend::searchindex::Patch::Changed
+        self.patch_now(rel, Some(impact)) == crate::backend::searchindex::Patch::Changed
     }
 
     // A patch taken after a cancel locks the index, and a walker takes that lock to push, so the walker sees the cancel first and pushes nothing.
-    fn patch_now(&mut self, rel: &Path) -> crate::backend::searchindex::Patch {
+    fn patch_now(&mut self, rel: &Path, impact: Option<&mut PatchImpact>) -> crate::backend::searchindex::Patch {
         use crate::backend::searchindex::Patch;
         if self.unmounted { return Patch::Skipped; }
         self.sync_refreshed_body();
         let mut index = self.index.lock().unwrap();
         let watch = self.watch.as_ref().map(|watch| watch.core.as_ref());
-        let outcome = index.patch_watched_outcome(&self.scope, rel, self.hidden, &self.body, watch);
+        let mut own_impact = impact.is_none().then(|| {
+            PatchImpact::new(self.standing.as_ref().map(|(_, query, _)| query.as_str()))
+        });
+        let outcome = index.patch_watched_inner(
+            &self.scope, rel, self.hidden, &self.body, watch, impact.or(own_impact.as_mut()),
+        );
         if outcome != Patch::Changed {
             return outcome;
         }
@@ -52,8 +58,11 @@ impl Session {
         drop(index);
         self.clear_matches();
         self.pending_rest = None;
-        self.tags.read_added(added, &self.index);
-        self.answer_debt = crate::backend::searchsession::AnswerDebt::Owed;
+        self.tags.read_added(added, &self.index, self.standing.as_ref().map(|(_, query, _)| query.as_str()));
+        if let Some(impact) = own_impact {
+            let prior_match = matches!(self.answer_debt, AnswerDebt::Owed(true));
+            self.answer_debt = AnswerDebt::Owed(prior_match || impact.matched);
+        }
         Patch::Changed
     }
 
@@ -61,7 +70,7 @@ impl Session {
     pub(crate) fn flush_patches(&mut self) -> bool {
         let mut taken = false;
         for rel in std::mem::take(&mut self.pending_patches) {
-            taken |= self.patch_now(&rel) != crate::backend::searchindex::Patch::Skipped;
+            taken |= self.patch_now(&rel, None) != crate::backend::searchindex::Patch::Skipped;
         }
         taken
     }

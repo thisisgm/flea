@@ -25,6 +25,7 @@ fn a_slow_pass_goes_to_threads_while_a_fast_one_stays_serial() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         }
     };
     let (metas, _) = stat_range_with(d.path(), &l, 0, 16, SLOW_PASS_MS, fast);
@@ -50,6 +51,7 @@ fn a_slow_pass_goes_to_threads_while_a_fast_one_stays_serial() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         }
     };
     let (metas, _) = stat_range_with(d.path(), &l, 0, 16, SLOW_PASS_MS, slow);
@@ -134,6 +136,7 @@ fn a_slow_vfat_pass_stays_serial_while_a_slow_local_pass_threads() {
                     target_is_dir: false,
                     target: String::new(),
                     dev: 0,
+                    watch: None,
                 }
             }
         };
@@ -295,6 +298,7 @@ fn a_slow_window_threads_while_a_fast_one_and_a_gated_one_stay_serial() {
                 target_is_dir: false,
                 target: String::new(),
                 dev: 0,
+                watch: None,
             }
         };
         let (metas, _) = stat_window_rows_with(&rows, SLOW_PASS_MS, threaded, stub);

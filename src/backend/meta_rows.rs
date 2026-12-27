@@ -93,6 +93,7 @@ fn cached_or(
             target_is_dir,
             target: l.gio_target(g.name_off).to_string(),
             dev: l.base_dev,
+            watch: None,
         };
     }
     stat(name, buf)
@@ -170,7 +171,8 @@ pub(super) fn meta_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer
     // corner: a row that vanished between listing and stat reports zeroes, see AGENTS.md. No row stat mounts an automount point (#486).
     let row = name;
     dir.with_entry(name, buf, |fd, name| {
-        let m = statx::statx_at(fd, name, statx::STATX_ROW)?.facts();
+        let stat = statx::statx_at(fd, name, statx::STATX_ROW)?;
+        let m = stat.facts();
         let is_link = m.is_symlink();
         // Link text belongs to the row even when the target stat is deferred.
         let target = if is_link {
@@ -194,6 +196,11 @@ pub(super) fn meta_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer
             target_is_dir,
             target,
             dev: m.dev,
+            watch: Some(super::super::metarow::WatchFacts {
+                links: stat.links(),
+                ctime: m.ctime,
+                target: None,
+            }),
         })
     })
     .unwrap_or_else(zeroes)

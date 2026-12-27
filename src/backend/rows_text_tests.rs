@@ -14,6 +14,7 @@ fn a_newline_in_a_name_stays_on_one_line() {
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     }];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
     let s = rows_line(
@@ -48,6 +49,7 @@ fn identical_kinds_share_one_dictionary_entry() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         },
         Meta {
             ino: None,
@@ -58,6 +60,7 @@ fn identical_kinds_share_one_dictionary_entry() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         },
     ];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
@@ -100,6 +103,7 @@ fn a_type_nothing_can_describe_reads_as_data_and_never_as_an_icon_name() {
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     }];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
     let s = rows_line(
@@ -143,6 +147,7 @@ fn a_control_character_in_a_name_is_escaped() {
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     }];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
     let s = rows_line(
