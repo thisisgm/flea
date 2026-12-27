@@ -347,7 +347,7 @@ impl Listing {
             .iter()
             .enumerate()
             .find(|(_, row)| matcher.keeps(&row.name))
-            .map(|(at, _)| self.held.start + at)?;
+            .map(|(at, _)| self.held.index_at(at))?;
         self.cursor = found;
         Some(found)
     }
@@ -371,10 +371,7 @@ impl Listing {
     }
 
     pub fn facts(&self) -> Facts {
-        let at = self
-            .cursor
-            .checked_sub(self.held.start)
-            .and_then(|at| self.held.rows.get(at));
+        let at = self.held.row(self.cursor);
         Facts {
             location: self.location.clone(),
             total: self.total(),

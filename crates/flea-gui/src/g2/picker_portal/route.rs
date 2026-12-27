@@ -77,7 +77,7 @@ impl Picker {
         }
         let held = self.browse.listing.read(cx).listing().held();
         let index = usize::try_from(route.leaf_index).ok();
-        let holds = index.is_some_and(|at| at >= held.start && at < held.start + held.rows.len());
+        let holds = index.is_some_and(|at| held.row(at).is_some());
         if let Some(index) = route::take_row(&route.leaf, route.leaf_index, holds) {
             self.browse.route.leaf.clear();
             self.browse.route.leaf_index = -1;

@@ -15,7 +15,7 @@ use std::{cell::RefCell, rc::Rc};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FindReturn {
     Answer(u64),
-    Refresh { exact: bool },
+    Refresh(super::find_input::MatchReturn),
 }
 
 pub struct Find {

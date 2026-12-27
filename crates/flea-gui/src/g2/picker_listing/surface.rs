@@ -112,7 +112,7 @@ impl ListingView {
             first,
             last,
             held.start,
-            held.rows.len(),
+            if held.indexed() { 0 } else { held.rows.len() },
             total,
         )?;
         self.listing().window_request(start, count)
@@ -150,7 +150,7 @@ impl ListingView {
         let first = (self.scroll_y / row).floor() as usize;
         let end = (((self.scroll_y + height) / row).ceil() as usize).min(self.listing().total());
         let held = self.listing().held();
-        if first >= held.start && end <= held.start + held.rows.len() {
+        if !held.indexed() && first >= held.start && end <= held.start + held.rows.len() {
             return None;
         }
         let count = self.window_size();
@@ -240,7 +240,7 @@ impl ListingView {
                 self.surface
                     .marks
                     .contains(&self.listing().row_path(&row.name))
-                    .then_some(held.start + at)
+                    .then_some(held.index_at(at))
             })
             .collect()
     }
@@ -348,11 +348,7 @@ impl ListingView {
                             }),
                             |window| {
                                 for tile in state.drawn() {
-                                    let Some(row) = tile
-                                        .listing
-                                        .checked_sub(held.start)
-                                        .and_then(|at| held.rows.get(at))
-                                    else {
+                                    let Some(row) = held.row(tile.listing) else {
                                         continue;
                                     };
                                     if flea::ui_logic_picker_listing::directory(

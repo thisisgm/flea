@@ -1,7 +1,7 @@
 //! Committed query edits go through the existing filter controller in one transaction.
 use super::{find::FindReturn, picker::Picker};
 use crate::g2::listing_filter::{
-    filter::LineKey,
+    filter::{Drawn, LineKey},
     keys::{self, Classified},
 };
 use crate::window::input::read_dialog_paste;
@@ -230,9 +230,7 @@ impl Picker {
         let pending = self
             .find_refresh_stamp()
             .and_then(|stamp| owner.ahead_drawn(stamp))
-            .map(|drawn| FindReturn::Refresh {
-                exact: !drawn.narrowed.exact.is_empty(),
-            })
+            .map(|drawn| FindReturn::Refresh(MatchReturn::pending(drawn)))
             .or_else(|| owner.asked().map(|asked| FindReturn::Answer(asked.id)));
         self.cancel_refresh_return();
         self.find.enter_after = pending;
@@ -301,12 +299,16 @@ impl Picker {
             })
     }
 
-    pub(super) fn drawn_find_exact(&self) -> Option<bool> {
-        self.find
-            .stamp
-            .and_then(|stamp| self.find.owner.drawn(stamp))
-            .filter(|drawn| drawn.query == self.find.owner.query())
-            .map(|drawn| !drawn.narrowed.exact.is_empty())
+    pub(super) fn drawn_match_return(&self) -> Option<MatchReturn> {
+        let drawn = self.find.owner.drawn(self.find.stamp?)?;
+        if drawn.query != self.find.owner.query() {
+            return None;
+        }
+        let rank = flea::ui_logic_listing_filter::view_of(Some(drawn.rows()), self.listing.cursor)?;
+        Some(MatchReturn {
+            exact: !drawn.narrowed.exact.is_empty(),
+            position: Some((rank, drawn.rows().len())),
+        })
     }
 
     pub(super) fn find_changed(&mut self, cx: &mut Context<Self>) {
@@ -324,6 +326,34 @@ impl Picker {
         self.cancel_refresh_return();
         self.refresh_query_edited(cx);
         self.find_update(|filter, pane| filter.replace_query(text, pane), cx);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct MatchReturn {
+    exact: bool,
+    // The rank and number of matches in the answer drawn when Return was pressed.
+    position: Option<(usize, usize)>,
+}
+
+impl MatchReturn {
+    fn pending(drawn: &Drawn) -> Self {
+        Self {
+            exact: !drawn.narrowed.exact.is_empty(),
+            position: None,
+        }
+    }
+
+    pub(super) fn fits(self, drawn: Option<&Drawn>, cursor: usize) -> bool {
+        drawn.is_some_and(|drawn| {
+            let exact = !drawn.narrowed.exact.is_empty();
+            (!self.exact || exact)
+                && self.position.is_none_or(|(rank, count)| {
+                    exact == self.exact
+                        && drawn.rows().len() == count
+                        && drawn.rows().get(rank) == Some(&cursor)
+                })
+        })
     }
 }
 

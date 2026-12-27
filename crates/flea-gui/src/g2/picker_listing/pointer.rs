@@ -72,7 +72,7 @@ impl ListingView {
                     <= drawn.metrics.pad + drawn.metrics.slot + drawn.metrics.gap;
             (index, check)
         };
-        let row = held.rows.get(index.checked_sub(held.start)?)?;
+        let row = held.row(index)?;
         let directory = flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon);
         let checkbox = checkbox && directory == self.state.borrow().view.picker_directory;
         let path = self.listing().row_path(&row.name);

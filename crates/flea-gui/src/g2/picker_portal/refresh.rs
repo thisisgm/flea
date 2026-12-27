@@ -1,18 +1,25 @@
 //! A watch refresh keeps the chooser on its current folder and resolves its cursor by name.
-use super::{find::FindReturn, Picker};
+use super::{find::FindReturn, find_input::MatchReturn, Picker};
 use crate::{
     g2::{listing_filter::filter::Drawn, picker_listing::Listing},
     list::pane::Held,
 };
 use flea::{protocol::RowFacts, ui_logic_listing_filter as filter};
 use gpui::Context;
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 #[derive(Default, PartialEq, Eq)]
 pub(super) enum RefreshTarget {
     #[default]
     Ready,
     Missing,
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum RefreshRows {
+    AwaitingListing,
+    AwaitingWindow,
+    Ready,
 }
 
 pub(super) struct Refresh {
@@ -22,9 +29,9 @@ pub(super) struct Refresh {
     pub(super) anchor_row: Option<usize>,
     pub(super) listing: Listing,
     pub(super) stamp: Option<usize>,
-    pub(super) has_rows: bool,
-    window: Option<(usize, usize)>,
+    pub(super) rows: RefreshRows,
     cursor_row: Option<(usize, RowFacts)>,
+    visible_rows: BTreeMap<usize, RowFacts>,
     pub(super) tagged: bool,
     viewport: Viewport,
     dirty: bool,
@@ -54,9 +61,7 @@ enum CursorMove {
 }
 
 enum Activation {
-    Row {
-        exact: bool,
-    },
+    Row(Option<MatchReturn>),
     Named {
         name: String,
         query: String,
@@ -82,9 +87,9 @@ impl Picker {
         }
         self.browse.refresh_after_route = false;
         if self.take_current_find_window(cx)
-            && let Some(exact) = self.drawn_find_exact()
+            && let Some(matches) = self.drawn_match_return()
         {
-            self.find.enter_after = Some(FindReturn::Refresh { exact });
+            self.find.enter_after = Some(FindReturn::Refresh(matches));
         }
         let view = self.browse.listing.read(cx);
         let query_drawn = self.refresh_query_drawn();
@@ -139,9 +144,9 @@ impl Picker {
             anchor_row: None,
             listing: staged,
             stamp: None,
-            has_rows: false,
-            window: None,
+            rows: RefreshRows::AwaitingListing,
             cursor_row: None,
+            visible_rows: BTreeMap::new(),
             tagged: false,
             viewport,
             dirty: false,
@@ -159,7 +164,7 @@ impl Picker {
     }
 
     pub(super) fn finish_refresh(&mut self, cx: &mut Context<Self>) {
-        let Some(refresh) = &self.browse.refresh else {
+        let Some(refresh) = &mut self.browse.refresh else {
             return;
         };
         let failed = refresh.listing.failed();
@@ -167,7 +172,7 @@ impl Picker {
             .stamp
             .and_then(|stamp| self.find.owner.ahead_drawn(stamp));
         if !failed
-            && (!refresh.has_rows
+            && (refresh.rows != RefreshRows::Ready
                 || !self.browse.route.leaf.is_empty()
                 || self.find.holds_query() && drawn.is_none())
         {
@@ -177,7 +182,8 @@ impl Picker {
         let shown = drawn.map(Drawn::rows);
         let query = self.find.owner.query();
         let cursor = refresh.cursor(self.listing.cursor, drawn, held.total, query);
-        let row = held.row(cursor).or_else(|| {
+        let window_row = held.row(cursor);
+        let row = window_row.or_else(|| {
             refresh
                 .cursor_row
                 .as_ref()
@@ -210,55 +216,58 @@ impl Picker {
             view.refreshed_viewport(&held, shown, cursor, offset, reveal, refresh.tagged);
         let count = view.window_size();
         if !failed {
-            let scrolled_after_input = matches!(
-                refresh.viewport,
-                Viewport::Move(at) | Viewport::Filter { revision: at, .. } if at != revision
-            );
-            // Once the off-screen cursor resolves, its row can be held apart from the viewport.
-            let offscreen = !reveal
-                && offset.is_none()
-                && (same_row && refresh.moved.is_none() || scrolled_after_input && row.is_some());
-            let visible = if same_row || reveal || scrolled_after_input {
-                visible
-            } else {
-                0..0
-            };
-            let required_cursor = (!offscreen).then_some(cursor);
-            if let Some(start) = cursor::window_start(&held, shown, required_cursor, visible, count)
-            {
-                let saved = row.filter(|_| offscreen).map(|row| (cursor, row.clone()));
-                let Some(refresh) = &mut self.browse.refresh else {
-                    return;
-                };
-                refresh.cursor_row = saved;
-                if refresh.window != Some((start, count)) {
-                    refresh.window = Some((start, count));
-                    if let Some(line) = refresh.listing.window_request(start, count) {
-                        self.send_listing(&self.listing_request(line, cx));
+            let offscreen = !reveal && offset.is_none() && row.is_some();
+            let needed_cursor = (!offscreen
+                && refresh
+                    .cursor_row
+                    .as_ref()
+                    .is_none_or(|(index, _)| *index != cursor))
+            .then_some(cursor);
+            if let Some((start, count)) = window::required_window(
+                &held,
+                shown,
+                needed_cursor,
+                visible,
+                count,
+                &mut refresh.visible_rows,
+            ) {
+                if let Some(row) = window_row {
+                    refresh.cursor_row = Some((cursor, row.clone()));
+                }
+                if let Some(line) = refresh.listing.window_request(start, count) {
+                    refresh.rows = RefreshRows::AwaitingWindow;
+                    if !self.send_listing(&self.listing_request(line, cx)) {
+                        self.listing_failed(cx);
                     }
                 }
                 return;
             }
         }
 
-        let exact_replaced = drawn.is_none_or(|drawn| drawn.narrowed.exact.is_empty());
         let activate = match &refresh.activation {
             Some(Activation::Named {
                 name,
                 query: target,
                 ..
             }) => landed == Some(name.as_str()) && target == query,
-            Some(Activation::Row { exact }) => {
-                same_row && refresh.query == query && !(*exact && exact_replaced)
+            Some(Activation::Row(matches)) => {
+                same_row && refresh.query == query && matches.is_none_or(|m| m.fits(drawn, cursor))
             }
             None => false,
         };
-        if matches!(
-            self.find.enter_after,
-            Some(FindReturn::Refresh { exact: true })
-        ) && exact_replaced
+        if let Some(FindReturn::Refresh(matches)) = self.find.enter_after
+            && !matches.fits(drawn, cursor)
         {
             self.find.enter_after = None;
+        }
+        if !refresh.visible_rows.is_empty() && !failed {
+            if !refresh.visible_rows.contains_key(&cursor) {
+                refresh.cursor_row = row.map(|row| (cursor, row.clone()));
+            }
+            let rows = std::mem::take(&mut refresh.visible_rows)
+                .into_values()
+                .collect();
+            refresh.listing.hold_visible_rows(rows);
         }
         if failed {
             self.cancel_refresh_return();
@@ -360,3 +369,5 @@ impl Picker {
 mod cursor;
 #[path = "refresh_input.rs"]
 mod input;
+#[path = "refresh_window.rs"]
+mod window;

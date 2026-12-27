@@ -358,3 +358,6 @@ fn r10_clear_after_end_keeps_unheld_directory_index(cx: &mut TestAppContext) {
     clear_after_unheld_move(cx, "end", "backspace", 79);
     clear_after_unheld_move(cx, "end", "escape", 79);
 }
+
+#[path = "browse_refresh_match_count_tests.rs"]
+mod match_count;

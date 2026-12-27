@@ -94,17 +94,15 @@ impl Picker {
         let name = self
             .focused_or_held(cursor, &held)
             .map(|row| row.name.clone());
-        let exact = self.drawn_find_exact();
+        let matches = self.drawn_match_return();
         self.cancel_refresh_return();
         if let Some(name) = name {
             self.queue_named_refresh_activation(name, false);
         } else if let Some(refresh) = &mut self.browse.refresh {
             if refresh.moved.is_some() {
-                refresh.activation = Some(Activation::Row {
-                    exact: exact.unwrap_or(false),
-                });
-            } else if let Some(exact) = exact {
-                self.find.enter_after = Some(FindReturn::Refresh { exact });
+                refresh.activation = Some(Activation::Row(matches));
+            } else if let Some(matches) = matches {
+                self.find.enter_after = Some(FindReturn::Refresh(matches));
             }
         }
     }

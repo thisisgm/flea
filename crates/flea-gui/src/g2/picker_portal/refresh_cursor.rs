@@ -1,7 +1,6 @@
 use super::{filter, Activation, CursorMove, Drawn, Held, Picker, Refresh, Viewport};
 use crate::g2::picker_listing::{view::ListingView, Facts};
 use flea::protocol::RowFacts;
-use std::ops::Range;
 
 impl Refresh {
     pub(super) fn cursor(
@@ -100,34 +99,6 @@ impl Viewport {
 pub(super) fn visible_rank(view: &ListingView) -> Option<usize> {
     view.visible_cursor_offset()?;
     filter::view_of(view.shown(), view.listing().cursor())
-}
-
-pub(super) fn window_start(
-    held: &Held,
-    shown: Option<&[usize]>,
-    cursor: Option<usize>,
-    visible: Range<usize>,
-    count: usize,
-) -> Option<usize> {
-    if filter::shown_total(shown, held.total) == 0 {
-        return None;
-    }
-    let mut rows = visible.filter_map(|at| filter::at(shown, at)).chain(cursor);
-    let first = rows.next()?;
-    let (first, last) = rows.fold((first, first), |(first, last), row| {
-        (first.min(row), last.max(row))
-    });
-    // Widely spaced matches can span more than one bounded backend window.
-    let (first, last) = if last - first >= count {
-        let anchor = cursor.unwrap_or(first);
-        (anchor, anchor)
-    } else {
-        (first, last)
-    };
-    if held.row(first).is_some() && held.row(last).is_some() {
-        return None;
-    }
-    Some(first.saturating_sub((count - (last - first + 1)) / 2))
 }
 
 impl Picker {

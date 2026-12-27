@@ -1,5 +1,5 @@
 //! Listing and thumbnail answers belong to the picker listing, never the checks child.
-use super::Picker;
+use super::{refresh::RefreshRows, Picker};
 use flea::{
     jsondoc::{self, Json},
     ui_logic_picker_portal as logic,
@@ -155,7 +155,7 @@ impl Picker {
                 self.find_ask_refresh();
             }
             "rows" => {
-                refresh.has_rows = true;
+                refresh.rows = RefreshRows::Ready;
                 refresh.tagged |= refresh
                     .listing
                     .held()

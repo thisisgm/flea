@@ -74,10 +74,7 @@ impl Picker {
         }
         self.end_range();
         let held = self.browse.listing.read(cx).listing().held();
-        let Some(row) = index
-            .checked_sub(held.start)
-            .and_then(|at| held.rows.get(at))
-        else {
+        let Some(row) = held.row(index) else {
             return;
         };
         if flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon)

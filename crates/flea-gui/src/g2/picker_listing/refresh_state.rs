@@ -1,5 +1,5 @@
 //! A watch refresh keeps the drawn window until its staged window can replace it.
-use super::Listing;
+use super::{Held, Listing, Rc, RowFacts};
 
 impl Listing {
     pub fn refresh(&mut self) {
@@ -30,6 +30,15 @@ impl Listing {
             self.held = staged.held;
             self.cursor = staged.cursor;
         }
+    }
+
+    pub(crate) fn hold_visible_rows(&mut self, rows: Vec<RowFacts>) {
+        self.held = Rc::new(Held {
+            listing: self.held.listing,
+            total: self.held.total,
+            start: rows.first().and_then(|row| row.listing_index).unwrap_or(0),
+            rows,
+        });
     }
 
     pub(crate) fn failed(&self) -> bool {

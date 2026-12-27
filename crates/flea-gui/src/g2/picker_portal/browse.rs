@@ -239,7 +239,7 @@ impl Picker {
                 view.reveal();
             }
             let (held, cursor) = (view.listing().held(), view.listing().cursor());
-            let inside = cursor >= held.start && cursor < held.start + held.rows.len();
+            let inside = held.row(cursor).is_some();
             let count = view.window_size();
             let ask = (!inside)
                 .then(|| {

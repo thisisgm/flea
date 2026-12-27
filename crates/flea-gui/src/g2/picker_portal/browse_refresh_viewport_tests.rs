@@ -309,3 +309,6 @@ fn r9_guard_manual_scroll_overrides_filter_reveal(cx: &mut TestAppContext) {
         edit_reveal(cx, grid, true, false, true);
     }
 }
+
+#[path = "browse_refresh_visible_rows_tests.rs"]
+mod visible_rows;
