@@ -20,7 +20,6 @@ mod keyboard;
 mod palette;
 mod palette_input;
 mod palette_layout;
-pub(super) use palette_layout::heading_height as palette_heading_height;
 mod plan;
 mod record;
 mod results;
@@ -314,22 +313,27 @@ impl Render for SheetView {
             .children(self.legend(window, &ink))
             .children(self.controls(window, &ink, cx));
         card = if let Some(layout) = palette {
+            let scroll = self.sheet.scroll;
+            let pad = palette_layout::BOTTOM_PAD;
             card.child(self.palette_search_field(window, &ink, layout.field, cx))
                 .child(self.palette_results(&layout, &ink, window, cx))
-                .when(
-                    layout.scroll_limit - self.sheet.scroll > 0.01 && layout.body > 0.,
-                    |card| {
-                        card.child(
-                            div()
-                                .debug_selector(|| "palette-scroll-cue".into())
-                                .absolute()
-                                .left(px(palette_layout::INSET))
-                                .right(px(palette_layout::INSET))
-                                .bottom(px(palette_layout::BOTTOM_PAD - 1.))
-                                .h(px(1.))
-                                .bg(ink.rule),
-                        )
-                    },
+                .children(
+                    [
+                        ("palette-scroll-top", pad + layout.body + 3., scroll > 0.),
+                        ("palette-scroll-cue", pad - 4., scroll < layout.scroll_limit),
+                    ]
+                    .into_iter()
+                    .filter(|&(_, _, visible)| visible && layout.body > 0.)
+                    .map(|(cue, bottom, _)| {
+                        div()
+                            .debug_selector(move || cue.into())
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom(px(bottom))
+                            .h(px(1.))
+                            .bg(ink.rule)
+                    }),
                 )
         } else {
             let measured = self.laid_out(window, cx);

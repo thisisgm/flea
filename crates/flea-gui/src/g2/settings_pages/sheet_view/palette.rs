@@ -1,15 +1,18 @@
 //! Command Palette view: search input, fuzzy-highlighted rows, categories, keycaps, and navigation.
 use super::super::marks::washed_runs;
-use super::palette_layout::{scaled_heading, Layout, INSET};
+use super::palette_layout::{Layout, INSET};
 use super::{Ink, SheetView, GAP};
 use crate::controls::{control_radius, Radius};
-use crate::g2::settings_pages::sheet::Hover;
+use crate::g2::settings_pages::sheet::{Hover, Sheet};
 use crate::palette::{color, on_ground};
-use flea::ui_logic_settings_pages::sheet::Candidate;
-use gpui::{div, prelude::*, px, Context, Div, Hsla, Role, SharedString, Stateful, Window};
+use gpui::{
+    canvas, div, fill, point, prelude::*, px, size, Bounds, Context, Div, GlyphRun, Hsla, Role,
+    SharedString, Stateful, TextLayout, Window,
+};
+use std::rc::Rc;
 
 pub(super) fn palette_rows(ink: &Ink) -> [Ink; 3] {
-    [(0., 1.), (0.065, 1.1), (0.15, 1.42)]
+    [(0., 1.), (0.065, 1.22), (0.15, 1.42)]
         .map(|(tint, separation)| palette_row(ink, tint, separation))
 }
 
@@ -68,17 +71,40 @@ pub(super) fn keycap_ink(ink: &Ink, disabled: bool, matched: bool) -> KeycapInk 
     }
 }
 
-fn row_key(row: &Candidate) -> String {
-    let target = match row.section {
-        0 => &row.action,
-        1 => &row.menu_action,
-        2 => row
-            .place
-            .as_ref()
-            .map_or("", |place| place.identity.as_str()),
-        _ => &row.path,
-    };
-    format!("palette:{}:{target}", row.section)
+// Paint RTL decorations from the measured glyph spans. Their x positions need not increase
+// in the order the text painter visits them.
+fn rtl_match_wash(layout: TextLayout, runs: Vec<(usize, usize)>, wash: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let Some(line) = layout.line_layout_for_index(0) else {
+                return;
+            };
+            let mut bounds = layout.bounds();
+            bounds.size.width = line.unwrapped_layout.width;
+            let line = crate::path::field::Line {
+                run: Some(Rc::new(GlyphRun::new(line.unwrapped_layout.clone()))),
+                ..Default::default()
+            };
+            let displayed = layout.text();
+            let text = displayed.trim_end_matches('\u{2026}');
+            let byte = |at| text.char_indices().nth(at).map_or(text.len(), |(i, _)| i);
+            window.with_unmirrored(bounds, |window| {
+                for &(start, len) in &runs {
+                    let (from, to) = line.span(&(byte(start)..byte(start + len)));
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            point(bounds.left() + from, bounds.top()),
+                            size(to - from, layout.line_height()),
+                        ),
+                        wash,
+                    ));
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 impl SheetView {
@@ -158,44 +184,35 @@ impl SheetView {
         let [normal, preview, selected] = palette_rows(ink);
         let mut top = 0.;
         let scroll = self.sheet.scroll;
-        let mut list = div().flex().flex_col();
-
+        let mut list = div().h(px(layout.content));
         let foot = scroll + layout.body;
+        let visible = |top| top + row_height > scroll && top < foot;
         for (index, row) in self.sheet.ranked.iter().enumerate() {
             if let Some(head_key) = self.sheet.palette_head(index) {
-                let height = scaled_heading(index, layout.heading_scale);
-                let visible = top >= scroll - 0.01 && top + height + row_height <= foot + 0.01;
-                top += height;
-                let heading = if visible {
-                    self.heading(head_key, ink)
-                        .h(px(height))
-                        .line_height(px(16. * layout.heading_scale))
-                        .pb(px(2. * layout.heading_scale))
-                        .px(px(INSET))
-                        .when(cfg!(test) && index == 0, |head| {
-                            head.on_children_prepainted(
-                                self.probe.first_child("palette-heading-ink"),
-                            )
-                        })
-                        .debug_selector(move || format!("palette-heading-{index}"))
-                } else {
-                    div().h(px(height)).flex_none()
-                };
-                list = list.child(heading);
+                if visible(top) {
+                    list = list.child(
+                        self.heading(head_key, ink)
+                            .absolute()
+                            .top(px(top))
+                            .left_0()
+                            .right_0()
+                            .h(px(row_height))
+                            .line_height(px(16. * layout.heading_scale))
+                            .pb(px(4. * layout.heading_scale))
+                            .px(px(INSET))
+                            .when(cfg!(test) && index == 0, |head| {
+                                head.on_children_prepainted(
+                                    self.probe.first_child("palette-heading-ink"),
+                                )
+                            })
+                            .debug_selector(move || format!("palette-heading-{index}")),
+                    );
+                }
+                top += row_height;
             }
-            let hidden = if layout.body >= row_height {
-                top < scroll - 0.01 || top + row_height > foot + 0.01
-            } else {
-                top + row_height <= scroll || top >= foot
-            };
+            let row_top = top;
             top += row_height;
-            if hidden {
-                list = list.child(
-                    div()
-                        .id(("palette-spacer", index))
-                        .h(px(row_height))
-                        .flex_none(),
-                );
+            if !visible(row_top) {
                 continue;
             }
             let lifted = index == self.sheet.cursor && self.sheet.browsed;
@@ -217,12 +234,31 @@ impl SheetView {
             let label_ink = leaf(base_ink.foreground);
             let wash = match_wash(base_ink.surface, base_ink.accent);
             let matched = on_ground(label_ink, color(wash).quantized(), 4.65);
-            let shaped = washed_runs(&label, label_runs, wash, matched);
+            let rtl = !label_runs.is_empty()
+                && label.chars().any(|letter| {
+                    matches!(
+                        unicode_bidi::bidi_class(letter),
+                        unicode_bidi::BidiClass::R | unicode_bidi::BidiClass::AL
+                    )
+                });
+            let shaped = washed_runs(
+                &label,
+                label_runs,
+                if rtl { wash.opacity(0.) } else { wash },
+                matched,
+            );
             #[cfg(test)]
             if index == 0 {
                 self.palette_label_layout
                     .replace(Some(shaped.layout().clone()));
             }
+            let label_box = div().min_w_0().truncate().when(rtl, |box_| {
+                box_.child(rtl_match_wash(
+                    shaped.layout().clone(),
+                    label_runs.to_vec(),
+                    wash,
+                ))
+            });
             let mut wording = div()
                 .debug_selector(move || format!("palette-label-{index}"))
                 .flex_auto()
@@ -236,7 +272,7 @@ impl SheetView {
                     words.on_children_prepainted(self.probe.first_child("palette-label-ink"))
                 })
                 .text_color(label_ink)
-                .child(div().min_w_0().truncate().child(shaped));
+                .child(label_box.child(shaped));
             if !place.is_empty() {
                 wording = wording.child(
                     div()
@@ -248,7 +284,7 @@ impl SheetView {
                         )),
                 );
             }
-            let identity = row_key(row);
+            let identity = Sheet::palette_row_key(row);
             let line = div()
                 .id(SharedString::from(identity.clone()))
                 .role(Role::ListItem)
@@ -263,7 +299,6 @@ impl SheetView {
                     move || format!("palette-action-{action}")
                 })
                 .h(px(row_height))
-                .flex_none()
                 .flex()
                 .items_center()
                 .gap(px(GAP))
@@ -272,6 +307,10 @@ impl SheetView {
                 .text_color(label_ink);
             let line =
                 crate::controls::focus_row(line, base_ink.controls, 0., lifted && window_active)
+                    .absolute()
+                    .top(px(row_top))
+                    .left_0()
+                    .right_0()
                     .when(lifted || (over && hover_on), |line| {
                         line.bg(base_ink.surface)
                     })
@@ -296,7 +335,7 @@ impl SheetView {
                                 .sheet
                                 .ranked
                                 .get(index)
-                                .is_some_and(|row| row_key(row) == identity)
+                                .is_some_and(|row| Sheet::palette_row_key(row) == identity)
                             {
                                 view.sheet.click(index);
                                 view.flush(cx);

@@ -2894,6 +2894,7 @@
   "palette.title": "Command Palette",
   "palette.placeholder": "Type a command",
   "palette.action.make_executable": "Make executable",
+  "palette.action.sort_default": "Use the default sort",
   "palette.group.actions": "Actions",
   "palette.group.recent": "Recent",
   "palette.reason.no_items": "No items",

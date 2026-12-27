@@ -11,21 +11,10 @@ pub(super) const STACK: f32 = 8.;
 // The card's 1px frame supplies the first pixel of the shared 16px grid.
 pub(super) const INSET: f32 = PAD - 1.;
 
-pub(in crate::g2::settings_pages) fn heading_height(index: usize) -> f32 {
-    if index == 0 {
-        20.
-    } else {
-        28.
-    }
-}
-
-pub(super) fn scaled_heading(index: usize, scale: f32) -> f32 {
-    (heading_height(index) * scale).round()
-}
-
 pub(super) struct Layout {
     pub card: (f32, f32, f32, f32),
     pub body: f32,
+    pub content: f32,
     pub scroll_limit: f32,
     pub selected: Option<(f32, f32)>,
     pub title: f32,
@@ -56,36 +45,98 @@ impl SheetView {
         let limit = ((MAX_HEIGHT * (1. + growth)).round()).min(height - top - CLAMP);
         let available = (limit - chrome).max(0.);
         let mut content = 0.;
-        let mut body = 0.;
         let mut selected = None;
         for index in 0..self.sheet.ranked.len() {
             let start = content;
             if self.sheet.palette_head(index).is_some() {
-                content += scaled_heading(index, heading_scale);
+                content += row;
             }
             content += row;
             if index == self.sheet.cursor {
                 selected = Some((start, content));
             }
-            if content <= available {
-                body = content;
-            }
         }
         let content = content.max(row);
-        // A very short window still shows whatever fits when even the first slot is too tall.
-        if body == 0. {
-            body = content.min(available.min(row));
-        }
+        // Use whole slots whenever one fits, including when a category scrolls out of view.
+        let body = ((available / row).floor().max(1.) * row)
+            .min(available)
+            .min(content);
+        let selected = selected.map(|(start, end)| (start.max(end - body.max(row)), end));
         let card_h = (chrome + body).min(limit).max(0.);
         Layout {
             card: (((width - card_w) / 2.).round(), top, card_w, card_h),
             body,
+            content,
             scroll_limit: (content - body).max(0.),
             selected,
             title,
             row,
             heading_scale,
             field,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::palette_layout_tests::{get, mounted, palette, query, test_app};
+    use crate::g2::settings_pages::scroll_tests::{draw, stroke};
+    use gpui::px;
+
+    #[test]
+    fn palette_scroll_keyboard_pages_start_at_the_search_inset() {
+        for (height, base, first, end) in [
+            (720., 14, "palette-action-carry", "palette-action-sort"),
+            (
+                510.,
+                20,
+                "palette-action-windowNew",
+                "palette-action-sortDefault",
+            ),
+        ] {
+            let mut app = test_app();
+            let (view, cx) = mounted(&mut app, palette(), 560., height, base);
+            let start = get(cx, "palette-search").bottom() + px(8.);
+            cx.simulate_keystrokes("pagedown down");
+            draw(cx);
+            assert!(
+                (get(cx, first).top() - start).abs() <= px(1.),
+                "base {base}"
+            );
+
+            query(&view, cx, "");
+            cx.simulate_keystrokes("pageup up");
+            draw(cx);
+            assert!((get(cx, end).top() - start).abs() <= px(1.), "base {base}");
+        }
+    }
+
+    #[test]
+    fn palette_scroll_small_reverse_stroke_keeps_the_selected_row_painted() {
+        for (height, base) in [(720., 14), (510., 20)] {
+            let mut app = test_app();
+            let (view, cx) = mounted(&mut app, palette(), 560., height, base);
+            cx.simulate_keystrokes("pagedown down");
+            draw(cx);
+            let (body, selected, cursor) = view.read_with(cx, |view, _| {
+                (
+                    view.probe.bounds("body").unwrap(),
+                    view.probe.bounds("palette-selected").unwrap(),
+                    view.sheet.cursor,
+                )
+            });
+            stroke(cx, body.center(), &[3.]);
+            draw(cx);
+            view.read_with(cx, |view, _| {
+                let painted = view
+                    .probe
+                    .bounds("palette-selected")
+                    .expect("selected row still painted");
+                assert_eq!(view.sheet.cursor, cursor);
+                assert_eq!(painted.top() - selected.top(), px(2.5));
+                assert!(painted.top() < body.bottom() && painted.bottom() > body.bottom());
+                assert_eq!(view.probe.bounds("palette-selected:mask"), Some(body));
+            });
         }
     }
 }

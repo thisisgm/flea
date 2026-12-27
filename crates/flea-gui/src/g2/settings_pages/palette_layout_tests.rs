@@ -12,7 +12,7 @@ use gpui::{
 };
 use std::borrow::Cow;
 
-fn test_app() -> TestAppContext {
+pub(super) fn test_app() -> TestAppContext {
     let platform = gpui_platform::current_platform(true).text_system();
     let app = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, platform);
     app.update(|cx| {
@@ -25,7 +25,7 @@ fn test_app() -> TestAppContext {
     app
 }
 
-fn mounted(
+pub(super) fn mounted(
     app: &mut TestAppContext,
     sheet: Sheet,
     width: f32,
@@ -33,6 +33,7 @@ fn mounted(
     base: u32,
 ) -> (Entity<SheetView>, &mut VisualTestContext) {
     let (view, cx) = app.add_window_view(|window, cx| {
+        window.set_layout_mirrored(sheet.catalog.locale().right_to_left);
         let mut view = SheetView::new(sheet, cx);
         view.typeface = Typeface {
             font: font("JetBrains Mono"),
@@ -46,7 +47,7 @@ fn mounted(
     (view, cx)
 }
 
-fn palette() -> Sheet {
+pub(super) fn palette() -> Sheet {
     let menus = ["Sprocket large", "Sprocket medium", "Sprocket small"]
         .into_iter()
         .enumerate()
@@ -68,12 +69,12 @@ fn palette() -> Sheet {
     Sheet::new_palette("default", english(), sources, Eligibility::default())
 }
 
-fn get(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
+pub(super) fn get(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
     cx.debug_bounds(selector)
         .unwrap_or_else(|| panic!("missing {selector}"))
 }
 
-fn query(view: &Entity<SheetView>, cx: &mut VisualTestContext, text: &str) {
+pub(super) fn query(view: &Entity<SheetView>, cx: &mut VisualTestContext, text: &str) {
     view.update(cx, |view, cx| {
         view.sheet.query_changed(text.to_owned());
         cx.notify();
@@ -89,7 +90,7 @@ fn palette_layout_hugs_filtered_results_and_keeps_the_search_at_one_height() {
         let full = get(cx, "sheet-card");
         let search = get(cx, "palette-search");
         assert_eq!(full.size.width, px(540.));
-        assert_eq!(full.size.height, px(439.));
+        assert_eq!(full.size.height, px(451.));
         assert_eq!(full.top(), px(96.));
         assert_eq!(search.left() - full.left(), px(16.));
         assert_eq!(full.right() - search.right(), px(16.));
@@ -105,14 +106,6 @@ fn palette_layout_hugs_filtered_results_and_keeps_the_search_at_one_height() {
         );
         assert!(cx.debug_bounds("sheet-query-clear").is_none());
 
-        let count = view.read_with(cx, |view, _| view.sheet.ranked.len());
-        println!(
-            "{width}x800 full {count} rows: width {} height {} top {} inset {}",
-            full.size.width,
-            full.size.height,
-            full.top(),
-            search.left() - full.left()
-        );
         for (text, count, delta) in [
             ("make executable", 1, 0.),
             ("sprocket", 3, 64.),
@@ -147,13 +140,6 @@ fn palette_layout_hugs_filtered_results_and_keeps_the_search_at_one_height() {
             if count == 0 {
                 assert_eq!(get(cx, "palette-empty").left(), search.left());
             }
-            println!(
-                "{width}x800 {count} rows: width {} height {} top {} inset {}",
-                card.size.width,
-                card.size.height,
-                card.top(),
-                search.left() - full.left()
-            );
         }
     }
 }
@@ -170,11 +156,13 @@ fn palette_layout_at_narrow_large_text_fits_the_disabled_row_and_scrolls_to_its_
     let body = view.read_with(cx, |view, _| view.probe.bounds("body").unwrap());
     assert_eq!(card.bottom() - body.bottom(), px(11.));
     let cue = get(cx, "palette-scroll-cue");
-    assert_eq!(cue.top(), body.bottom());
+    assert_eq!(cue.top(), body.bottom() + px(3.));
+    assert_eq!((cue.left(), cue.right()), (body.left(), body.right()));
     assert_eq!(cue.size.height, px(1.));
+    assert!(cx.debug_bounds("palette-scroll-top").is_none());
     let heading = get(cx, "palette-heading-0");
     let first_row = get(cx, "palette-action-carry");
-    assert!(heading.size.height > px(20.));
+    assert_eq!(heading.size.height, first_row.size.height);
     assert_eq!(heading.bottom(), first_row.top());
 
     let cursor = view.read_with(cx, |view, _| view.sheet.cursor);
@@ -185,6 +173,10 @@ fn palette_layout_at_narrow_large_text_fits_the_disabled_row_and_scrolls_to_its_
         assert_eq!(view.sheet.cursor, cursor + 9);
         assert!(selected.top() >= body.top() && selected.bottom() <= body.bottom());
     });
+    let cue = get(cx, "palette-scroll-top");
+    assert_eq!(cue.bottom(), body.top() - px(3.));
+    assert_eq!((cue.left(), cue.right()), (body.left(), body.right()));
+    assert_eq!(cue.size.height, px(1.));
 
     notch(cx, body.center(), 1.);
     draw(cx);
@@ -226,6 +218,55 @@ fn palette_layout_at_narrow_large_text_fits_the_disabled_row_and_scrolls_to_its_
     );
     assert!((keys.center().y - reason.center().y).abs() <= px(0.5));
     assert_eq!(get(cx, "palette-search"), search);
+}
+
+#[test]
+fn palette_arabic_prefix_keeps_the_joined_label_and_washes_its_right_edge() {
+    let catalog = crate::row::fit_tests::catalog("ar");
+    assert!(catalog.locale().right_to_left);
+    let label = catalog.tr("keys.action.focusPreview");
+    let prefix = label.split_whitespace().next().unwrap();
+    let sheet = Sheet::new_palette(
+        "default",
+        catalog,
+        Sources::default(),
+        Eligibility::default(),
+    );
+    let mut app = test_app();
+    let (view, cx) = mounted(&mut app, sheet, 560., 510., 20);
+    query(&view, cx, prefix);
+    let (text, wash) = cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert_eq!(view.sheet.ranked[0].action, "focusPreview");
+        assert_eq!(
+            view.sheet.palette_highlight(0).0,
+            &[(0, prefix.chars().count())]
+        );
+        let layout = view.palette_label_layout.borrow();
+        let layout = layout.as_ref().unwrap();
+        let first = layout.position_for_index(0).unwrap().x;
+        let last = label.char_indices().next_back().unwrap().0;
+        let last = layout.position_for_index(last).unwrap().x;
+        assert!(first > last, "the logical prefix is on the visual right");
+        let ink = super::Ink::inherited(&window.text_style(), crate::palette::Theme::default());
+        let state = if view.sheet.cursor == 0 && view.sheet.browsed {
+            2
+        } else {
+            0
+        };
+        let row = super::palette::palette_rows(&ink)[state];
+        (
+            layout.bounds(),
+            super::palette::match_wash(row.surface, row.accent),
+        )
+    });
+    let (scale, quads) = crate::presentation::frame_gate::capture(cx);
+    let wash = quads
+        .iter()
+        .find(|quad| quad.background.as_solid() == Some(wash))
+        .unwrap_or_else(|| panic!("Arabic wash {wash:?} missing from {quads:?}"))
+        .bounds;
+    assert!(wash.size.width.0 > 1. && wash.size.width.0 < f32::from(text.size.width) * scale);
 }
 
 #[test]

@@ -39,7 +39,7 @@ impl SheetView {
         div()
             .flex()
             .items_center()
-            .gap(px(10.))
+            .gap(px(if palette { 2. } else { 10. }))
             .child(self.corner_hint(window, ink))
             .child(
                 div()

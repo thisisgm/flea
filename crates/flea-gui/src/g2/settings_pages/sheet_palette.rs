@@ -60,6 +60,19 @@ fn canonical_key_for(preset: &str, action: &str) -> String {
 }
 
 impl Sheet {
+    pub(in crate::g2::settings_pages) fn palette_row_key(row: &Candidate) -> String {
+        let target = match row.section {
+            0 => &row.action,
+            1 => &row.menu_action,
+            2 => row
+                .place
+                .as_ref()
+                .map_or("", |place| place.identity.as_str()),
+            _ => &row.path,
+        };
+        format!("palette:{}:{target}", row.section)
+    }
+
     pub fn new_palette(
         preset: &str,
         catalog: Arc<I18n>,
@@ -166,10 +179,16 @@ impl Sheet {
         );
         self.extend_places_and_recents(&mut all);
         for candidate in &mut all {
-            if candidate.label.key() == Some("menu.row.make_executable")
-                && self.catalog.language() == "en"
-            {
-                candidate.label = Text::Key("palette.action.make_executable");
+            if self.catalog.language() == "en" {
+                match candidate.label.key() {
+                    Some("menu.row.make_executable") => {
+                        candidate.label = Text::Key("palette.action.make_executable");
+                    }
+                    Some("menu.sort.default") => {
+                        candidate.label = Text::Key("palette.action.sort_default");
+                    }
+                    _ => {}
+                }
             }
             candidate.keys = keycaps::chord(&candidate.keys, self.keycaps.as_ref(), false);
             if candidate.section == 0
