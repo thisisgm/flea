@@ -3,11 +3,14 @@
 pub(super) mod parse;
 #[path = "contentsworker.rs"]
 mod worker;
+#[path = "contentswatch.rs"]
+mod watch;
+use watch::Initial;
+pub(super) use watch::{check_root, Departure, ListingNotice};
 use super::events::{Event, Sender};
 use crate::jsondoc::{self, Json};
 use flea::ui_logic_file_search::ContentsMatch;
 use std::collections::HashSet;
-#[cfg(test)]
 use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -15,7 +18,7 @@ use std::sync::{
 };
 use std::thread::JoinHandle;
 
-pub(super) const MAX_WINDOW: usize = 4096;
+pub(super) use flea::ui_logic_file_search::CONTENTS_MAX_WINDOW as MAX_WINDOW;
 
 #[derive(Clone)]
 pub struct Ask {
@@ -38,6 +41,7 @@ impl Ask {
             rule_hidden: HashSet::new(),
             scanned: 0,
             dev: 0,
+            root_inode: None,
             writable: false,
             ms: 0.,
             partial: false,
@@ -95,6 +99,7 @@ pub struct Snapshot {
     pub(super) rule_hidden: HashSet<usize>,
     pub scanned: usize,
     pub dev: u64,
+    pub(super) root_inode: Option<u64>,
     pub writable: bool,
     pub ms: f64,
     /// Some path under the root could not be read, so the matches cover only what could.
@@ -109,6 +114,14 @@ pub enum Outcome {
 pub struct Done {
     pub ticket: u64,
     pub result: Outcome,
+    pub armed: Option<(i32, PathBuf)>,
+}
+
+#[cfg(test)]
+impl Done {
+    pub(crate) fn unarmed(ticket: u64, result: Outcome) -> Self {
+        Self { ticket, result, armed: None }
+    }
 }
 
 struct Live {
@@ -116,6 +129,7 @@ struct Live {
     ask: Ask,
     stop: Arc<AtomicBool>,
     join: JoinHandle<()>,
+    refresh: bool,
 }
 
 #[derive(Default)]
@@ -124,11 +138,19 @@ pub struct Slot {
     newest: usize,
     live: Option<Live>,
     pending: Option<Ask>,
+    watch: Option<super::watch::WatchLease>,
+    refresh_due: bool,
+    initial: Option<Initial>,
+    pub(super) listing_notice: Option<ListingNotice>,
     cancelled: Option<Ask>,
     scope: Option<Ask>,
     closing: bool,
     muted: bool,
     pub held: Option<Snapshot>,
+    pub(super) remap_source: Option<(u64, super::listing::Listing)>,
+    pub(super) order: Option<String>,
+    pub(super) window: (usize, usize),
+    pub(super) window_rows: Vec<super::meta::Meta>,
     pub(crate) away: super::contentsreq::away::Gate,
     #[cfg(test)]
     pub probe: Arc<worker::Probe>,
@@ -152,7 +174,7 @@ impl Slot {
         self.scope.as_ref().map(|ask| ask.path.as_str())
     }
 
-    pub fn submit(&mut self, ask: Ask, tx: &Sender<Event>) -> Result<(), String> {
+    pub fn submit(&mut self, ask: Ask, tx: &Sender<Event>, watch: super::watch::WatchLease) -> Result<(), String> {
         if ask.r#gen <= self.newest {
             return Ok(());
         }
@@ -162,19 +184,39 @@ impl Slot {
         self.cancelled = None;
         self.scope = Some(ask.clone());
         self.pending = Some(ask);
+        self.watch = Some(watch);
+        self.refresh_due = false;
+        self.initial = Some(Initial::default());
         if let Some(live) = &self.live {
             live.stop.store(true, Ordering::Release);
         }
         self.start(tx)
     }
 
-    fn start(&mut self, tx: &Sender<Event>) -> Result<(), String> {
+    pub fn refresh(&mut self, tx: &Sender<Event>) -> Result<(), String> {
+        if self.initial.is_none() && !self.closing && !self.muted
+            && self.held.as_ref().is_some_and(|held| held.ask.r#gen == self.newest)
+        {
+            self.refresh_due = true;
+            self.start(tx)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn start(&mut self, tx: &Sender<Event>) -> Result<(), String> {
         if self.live.is_some() {
             return Ok(());
         }
-        let Some(ask) = self.pending.take() else {
-            return Ok(());
+        let refresh = self.pending.is_none();
+        let ask = if refresh && std::mem::take(&mut self.refresh_due) {
+            self.held.as_ref().filter(|held| held.ask.r#gen == self.newest)
+                .map(|held| held.ask.clone())
+        } else {
+            self.pending.take()
         };
+        let Some(ask) = ask else { return Ok(()) };
+        let watch = self.watch.take();
+        let initial_wd = self.initial.as_ref().map(|initial| initial.wd.clone());
         self.ticket += 1;
         let ticket = self.ticket;
         let stop = Arc::new(AtomicBool::new(false));
@@ -190,6 +232,10 @@ impl Slot {
         let join = std::thread::Builder::new()
             .name("flea-contents".into())
             .spawn(move || {
+                let armed = watch.and_then(|lease| watch::arm(&work, &mounts, lease, &tx));
+                if let (Some(initial), Some((wd, _))) = (initial_wd, &armed) {
+                    initial.store(*wd, Ordering::Release);
+                }
                 let result = worker::run(
                     &work,
                     &worker_stop,
@@ -199,14 +245,18 @@ impl Slot {
                     #[cfg(test)]
                     &probe,
                 );
-                let _ = tx.send(Event::Contents(Done { ticket, result }));
+                let _ = tx.send(Event::Contents(Done { ticket, result, armed }));
             })
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                self.initial = None;
+                error.to_string()
+            })?;
         self.live = Some(Live {
             ticket,
             ask,
             stop,
             join,
+            refresh,
         });
         Ok(())
     }
@@ -215,6 +265,9 @@ impl Slot {
         if self.closing {
             return None;
         }
+        self.watch = None;
+        self.refresh_due = false;
+        self.initial = None;
         let pending = self.pending.take();
         if self.cancelled.is_none() {
             self.cancelled = pending.or_else(|| self.live.as_ref().map(|live| live.ask.clone()));
@@ -242,7 +295,7 @@ impl Slot {
         &mut self,
         done: Done,
         tx: &Sender<Event>,
-    ) -> Result<Option<(Ask, Outcome, bool)>, String> {
+    ) -> Result<Option<(Ask, Outcome, bool, bool)>, String> {
         if !self
             .live
             .as_ref()
@@ -253,7 +306,6 @@ impl Slot {
         let live = self.live.take().expect("matched contents ticket");
         let _ = live.join.join();
         if self.pending.is_some() {
-            self.start(tx)?;
             return Ok(None);
         }
         let cancelled = live.stop.load(Ordering::Acquire);
@@ -264,6 +316,12 @@ impl Slot {
         if self.muted {
             return Ok(None);
         }
+        if live.refresh {
+            self.start(tx)?;
+        } else if cancelled || !matches!(done.result, Outcome::Ready(_)) {
+            self.refresh_due = false;
+            self.initial = None;
+        }
         Ok(Some((
             self.cancelled.take().unwrap_or(live.ask),
             if cancelled {
@@ -272,6 +330,7 @@ impl Slot {
                 done.result
             },
             close,
+            live.refresh,
         )))
     }
 
@@ -280,10 +339,18 @@ impl Slot {
             live.stop.store(true, Ordering::Release);
         }
         self.pending = None;
+        self.watch = None;
+        self.refresh_due = false;
+        self.initial = None;
         self.cancelled = None;
         self.scope = None;
+        self.listing_notice = None;
         self.away.clear_read();
         self.held = None;
+        self.remap_source = None;
+        self.order = None;
+        self.window = (0, 0);
+        self.window_rows.clear();
         self.newest = 0;
         self.muted = true;
     }
@@ -299,7 +366,7 @@ impl Drop for Slot {
 }
 
 #[cfg(test)]
-pub(crate) use worker::rules::{root_dev as worker_root_dev, root_writable as worker_root_writable};
+pub(crate) use worker::rules::{root_identity as worker_root_identity, root_writable as worker_root_writable};
 
 pub fn message(key: &str, reason: &str) -> String {
     crate::i18n::I18n::load_for_current_session(crate::i18n::Paths::default()).tr_args(key, &[reason])

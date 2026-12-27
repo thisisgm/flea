@@ -50,6 +50,7 @@ impl Request {
 pub enum Line {
     ContentsMatches(super::contents::ContentsMatches),
     // partial names the producer's reason when its index was incomplete, None for a complete one.
+    Coverage { r#gen: u64, partial: Option<String> },
     Searched { n: usize, scanned: usize, ms: f64, cancelled: bool, r#gen: u64, walking: bool, partial: Option<String> },
     Searching { n: usize, scanned: usize, ms: f64 },
     Opened { path: String },
@@ -99,6 +100,10 @@ pub fn parse_line(line: &str) -> Result<Option<Line>, String> {
     };
     Ok(Some(match kind {
         "contentsmatches" => Line::ContentsMatches(super::contents::ContentsMatches::parse(&document)?),
+        "searchcoverage" => Line::Coverage {
+            r#gen: uint(&document, "gen")? as u64,
+            partial: partial(&document)?,
+        },
         "searched" => Line::Searched {
             n: uint(&document, "n")?,
             scanned: uint(&document, "scanned")?,

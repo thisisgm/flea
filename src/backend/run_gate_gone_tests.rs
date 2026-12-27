@@ -96,10 +96,12 @@ fn open_listed(l: &mut Loop, path: &Path) {
         Some("listed"),
         "{said}"
     );
-    // The follower records the folder on its own thread; the check it answers after that proves a test's move cannot beat it.
+    // Synchronize with the follower before the fixture mutates the folder.
     l.watch.ancestry.check();
-    let armed = said_until(l, "changed", EVENT_DEADLINE);
-    assert_eq!(lines_of(&armed, "changed").len(), 1, "{armed}");
+    let Event::PollChanged(armed) = l.wait(|event| matches!(event, Event::PollChanged(_))) else {
+        unreachable!();
+    };
+    assert_eq!(armed, path);
 }
 
 #[test]

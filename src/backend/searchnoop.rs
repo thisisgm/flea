@@ -130,6 +130,14 @@ pub(super) fn publish_delta_answer(
 ) {
     if try_suppress_delta(st, answer, delta) {
         searchremap::finish_suppressed(st);
+        if std::mem::replace(&mut st.search_remap.shown.partial, answer.partial) != answer.partial {
+            let reason = answer.partial.unwrap_or_default();
+            let partial = !reason.is_empty();
+            crate::backend::run::say(out, &format!(
+                r#"{{"t":"searchcoverage","gen":{},"partial":{partial},"partial_reason":"{reason}"}}"#,
+                answer.r#gen,
+            ));
+        }
         return;
     }
     searchreq::emit_session_answer(out, st, tb, pool, answer);

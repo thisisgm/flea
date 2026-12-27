@@ -24,6 +24,8 @@ mod contents_fix_tests;
 #[cfg(test)]
 mod contents_process_tests;
 #[cfg(test)]
+mod contents_refresh_tests;
+#[cfg(test)]
 mod contents_state_tests;
 #[cfg(test)]
 mod contents_tests;

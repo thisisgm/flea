@@ -58,7 +58,7 @@ struct Current {
 pub(crate) struct Remap {
     r#gen: usize,
     scope: PathBuf,
-    shown: Shown,
+    pub(super) shown: Shown,
     previous: Option<Snapshot>,
     current: Option<Current>,
     pub(super) window: super::searchdelta::ShownWindow,
@@ -92,7 +92,6 @@ impl Remap {
             && !self.shown.walking
             && !self.shown.cancelled
             && !answer.walking
-            && self.shown.partial == answer.partial
             && self.shown.total == answer.total
     }
 }
@@ -325,6 +324,9 @@ pub(crate) fn answer(
     rows: &[usize],
     cursor: usize,
 ) -> String {
+    if st.contents.held.is_some() {
+        return contents::answer(st, r#gen, from, rows, cursor);
+    }
     let valid = r#gen > 0
         && r#gen == st.search_remap.r#gen
         && st.held == Held::Walk
@@ -379,22 +381,9 @@ pub(crate) fn answer(
         mapped.sort_unstable();
         mapped.dedup();
     }
-    flea::jsondoc::render(&Json::Obj(vec![
-        ("t".into(), Json::Str("searchremap".into())),
-        ("ok".into(), Json::Bool(valid)),
-        ("gen".into(), Json::Num(r#gen.to_string())),
-        ("from".into(), Json::Num(from.to_string())),
-        ("listing".into(), Json::Num(st.generation.to_string())),
-        (
-            "rows".into(),
-            Json::Arr(
-                mapped
-                    .into_iter()
-                    .map(|at| Json::Num(at.to_string()))
-                    .collect(),
-            ),
-        ),
-        ("cursor".into(), pointer),
-    ]))
-    .replace('\n', "")
+    contents::line(st, r#gen, from, valid, mapped, pointer)
 }
+
+#[path = "searchremap_contents.rs"]
+mod contents;
+pub(super) use contents::answer_marks;

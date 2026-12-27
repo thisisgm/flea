@@ -277,6 +277,11 @@ older work without discovery or process launch. Navigation also cancels the old 
 Replies may interleave other backend replies, so clients match both `path` and their current `id`
 before displaying them.
 
+A directory or column watcher whose queue overflows can report
+`{"t":"watchoverflow","path":<path>}` when it cannot establish a visible change.
+Clients can re-read that path to recover coverage. Actual observed changes still
+use `changed`.
+
 The existing `changed` event drives refresh through the client's 400 ms absorbing timer: the
 first notification starts it, later notifications do not restart it, and expiry sends this request
 with `refresh:true`. Keep one status request in flight and preserve later watch debt until its
@@ -669,7 +674,7 @@ its index. Closing mid-walk cancels it: no directory opens after close.
 
 `{"c":"searchremap","gen":7,"from":12,"rows":[0,900],"cursor":900}`
 
-A client displaying a same-generation Search replacement can remap its marks and cursor from
+A client displaying a same-generation name or contents search replacement can remap its marks and cursor from
 the old `from` listing stamp. The backend keeps one immutable source listing, including names
 outside the first window, until it answers a remap. It resolves full paths into the current
 result listing, never basenames. The reply is bounded by the requested selection:
@@ -679,7 +684,7 @@ result listing, never basenames. The reply is bounded by the requested selection
 Missing files are omitted from `rows`; an absent cursor is `null`. Rows are unique and ascending.
 `listing` names the current answer, which can be newer than the replacement that prompted the
 request. Repeated replacements retain the source until a successful remap, which releases it;
-the next index change snapshots the answered listing again before it mutates anything.
+the next replacement then snapshots the answered listing before it renumbers the rows.
 Stream order puts that reply before later replacements.
 The frontend keeps one request in flight and applies it only to its matching generation, source
 and current listing. A stale source, query generation, closed search or different scope answers
@@ -790,13 +795,15 @@ Queued changes are replayed before the completed walk is announced.
 External root and deep create, rename,
 delete, replacement and subtree moves reconcile affected directory blocks without
 another query. When a reconciled delta changes the standing nonempty query's matches,
-order, displayed row metadata or folder sizes, or `partial`/walking status, the
+order, displayed row metadata, folder sizes or walking status, the
 standing query is pushed again as `listed`, `rows`, `searched`, with the same query
 `gen` and a new listing generation. Clients replace the old rows even when the query
 generation is unchanged, and discard row indices from the old listing generation.
 For a settled name search, including a tag filter with text, unrelated watch
 batches keep the listing generation when the backend can verify that the matches,
-displayed rows, folder sizes and status are unchanged. The index and pageable
+displayed rows and folder sizes are unchanged. A coverage-only change sends
+`{"t":"searchcoverage","gen":<gen>,"partial":<bool>,"partial_reason":<string>}`
+with no new listing generation. The index and pageable
 remainder still advance before any reply. Changed paths are checked during
 reconciliation, with no fixed path count for the match check. A full metadata
 touch buffer is checked against the displayed window; affected folder size caches
@@ -3795,6 +3802,21 @@ The new snapshot emits `contentsmatches` for the first window, then ordinary
 The complete result set remains pageable. Match metadata may use several bounded
 envelopes for a window; each envelope's `start` and contiguous `row` values name
 its portion. Consumers assemble metadata and rows before presenting the snapshot.
+
+The searched root is watched before the first scan. Changes observed during that
+scan and completed Flea writes inside the scope queue a recheck after publication.
+If the scan ends without publishing, an invalidation shared with the surviving
+listing still reaches that listing. Root and ignore rule changes and completed Flea
+writes under the root update hits at the standing query generation.
+
+A refresh's `listed` carries `windowCount`, the requested count used for its
+following `rows`. The refresh keeps the last displayed start while it remains
+in range. If the hits shrink past it, the start moves back enough to show the last
+window, or to zero when there are no hits. Clients can use `searchremap` to carry
+their marks and cursor into the refreshed listing. Changes that preserve the hits, order
+and displayed metadata are silent. A moved or unmounted root loses its cached
+hits. If it departs during the first search, that search fails without adopting
+its hits and the backend reports `gone` or `unmounted`.
 
 On a remote mount the first rows, a `window` and a `sort` are read off the loop, and requests sent
 meanwhile are answered after it in order. The read fails with an `error` naming the mount after 5 seconds

@@ -1,28 +1,56 @@
-use crate::{backend::Failure, pane::swap::Generation, state::Shell};
+use crate::{
+    backend::{Event, Failure},
+    pane::swap::Generation,
+    state::Shell,
+};
 use flea::protocol::Reply;
 use gpui::{Context, Window};
 
 impl Shell {
-    pub(super) fn receive_search_session(
+    pub(super) fn route_search_session(
         &mut self,
         side: usize,
-        generation: usize,
+        event: Event,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (generation, reply, count) = match event {
+            Event::Session { generation, reply } => (generation, reply, None),
+            Event::ContentsRefresh {
+                generation,
+                reply,
+                count,
+            } => (generation, reply, Some(count)),
+            _ => unreachable!("only a search session reply reaches this handler"),
+        };
+        let generation = Generation::from_wire(generation as u64);
+        self.receive_search_session(side, generation, reply, count, window, cx);
+    }
+
+    pub(in crate::window) fn receive_search_session(
+        &mut self,
+        side: usize,
+        generation: Generation,
         reply: Reply,
+        count: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
-        let generation = Generation::from_wire(generation as u64);
-        if host.search_reply_dropped(generation, &reply, &self.locale) {
+        if host.search_reply_dropped(generation, &reply, count.is_some(), &self.locale) {
             return;
         }
+        let Some(reply) = host.search_rows_to_publish(reply) else {
+            return;
+        };
         match host
             .pane
-            .receive_session(reply, generation, host.pane.now())
+            .receive_session_window(reply, generation, count, host.pane.now())
         {
             Ok(true) => {
+                host.anchor_published_search_rows();
                 host.search.rows_generation = generation;
                 host.changed(&self.locale);
                 self.surfaces[side].filesystem.enter(&host.path);

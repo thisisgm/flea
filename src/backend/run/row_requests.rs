@@ -13,6 +13,8 @@ pub(in crate::backend::run) fn route(
         pool,
         cache,
         ops,
+        watch,
+        loop_tx,
         ..
     } = services;
     match request {
@@ -163,7 +165,8 @@ pub(in crate::backend::run) fn route(
             crate::backend::linkheld::target(ops, &path, id, expected)
         }
         Request::PermissionsBatch { paths, modes, id } => {
-            do_permissions_batch(out, ops, paths, modes, id)
+            let touched = do_permissions_batch(out, ops, paths, modes, id);
+            inline_write(out, st, watch.has_open(), loop_tx, touched);
         }
         Request::TransferCancel { id } => cancel_transfer(out, ops, id),
         Request::Trash {
@@ -182,12 +185,12 @@ pub(in crate::backend::run) fn route(
             let touched = crate::backend::opsdispatch::rename_selected::request(
                 out, ops, &path, &to, menu_id, line,
             );
-            patch_session_paths(st, touched);
+            inline_write(out, st, watch.has_open(), loop_tx, touched);
         }
-        Request::BulkRename { paths, names } => patch_session_paths(
-            st,
-            crate::backend::bulkrename::do_bulkrename(out, ops, paths, names),
-        ),
+        Request::BulkRename { paths, names } => {
+            let touched = crate::backend::bulkrename::do_bulkrename(out, ops, paths, names);
+            inline_write(out, st, watch.has_open(), loop_tx, touched);
+        }
         Request::MkDir {
             path,
             name,
@@ -207,10 +210,11 @@ pub(in crate::backend::run) fn route(
                     request,
                 )
             };
-            patch_session_paths(st, touched);
+            inline_write(out, st, watch.has_open(), loop_tx, touched);
         }
         Request::NewFile { path, name, id } => {
-            patch_session_paths(st, do_newfile(out, ops, &path, &name, id))
+            let touched = do_newfile(out, ops, &path, &name, id);
+            inline_write(out, st, watch.has_open(), loop_tx, touched);
         }
         Request::Duplicate { path, menu_id } => {
             let request = crate::json::field_usize(line, "request").unwrap_or(0);

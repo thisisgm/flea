@@ -14,6 +14,7 @@ pub struct Matches {
     pub waiting: bool,
     // The position in rows of the first drawn match.
     pub top: usize,
+    refreshed: bool,
     // A committed line's Enter that acts on the highlighted row once the answer lands (enter_once.rs).
     pub enter_after: bool,
 }
@@ -24,6 +25,7 @@ impl Matches {
         self.asked.clear();
         self.waiting = false;
         self.top = 0;
+        self.refreshed = false;
         self.enter_after = false;
     }
 }
@@ -58,10 +60,25 @@ pub fn lane(m: &Model) -> (usize, usize) {
 }
 pub fn change(m: &mut Model, query: String, wire: &mut Wire) -> io::Result<()> {
     if query.is_empty() { m.name_filter.reset(); }
+    let remapping = super::contents::remapping(m);
+    if query != m.filter {
+        m.name_filter.refreshed = false;
+        if remapping {
+            m.name_filter.top = 0;
+            super::contents::reveal_after_remap(m);
+        }
+    }
     m.filter = query;
+    if remapping { return Ok(()); }
     m.window(wire)
 }
+pub(super) fn refresh(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
+    m.name_filter.refreshed = true;
+    window(m, wire)
+}
+
 pub fn window(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
+    if super::contents::remapping(m) { return Ok(()); }
     if m.name_filter.asked != m.filter {
         m.name_filter.asked = m.filter.clone();
         m.name_filter.id = m.name_filter.id.wrapping_add(1);
@@ -75,7 +92,11 @@ pub fn window(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
         if position >= m.name_filter.top + m.file_capacity() { m.name_filter.top = position + 1 - m.file_capacity(); }
         if m.name_filter.top != old_top { m.scrolled_at = Some(std::time::Instant::now()); }
     }
-    let missing: Vec<usize> = visible(m).into_iter().filter(|i| !m.rows.contains_key(i)).collect();
+    fill(m, wire, visible(m), false)
+}
+
+fn fill(m: &Model, wire: &mut Wire, visible: Vec<usize>, force: bool) -> io::Result<()> {
+    let missing: Vec<usize> = visible.into_iter().filter(|i| force || !m.rows.contains_key(i)).collect();
     for run in missing.chunk_by(|a, b| *b == a + 1) {
         wire.send(vec![("c", word("window")), ("start", number(run[0])), ("count", number(run.len()))])?;
     }
@@ -84,6 +105,7 @@ pub fn window(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
 // Sample input: {"t":"filtered","id":7,"query":".PNG","n":1300,"rows":[0,2,4],"ms":0.012,"listing":1}.
 pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
     if !m.name_filter.waiting || count(value, "id") != m.name_filter.id || text(value, "query") != m.filter { return Ok(()); }
+    if m.find.active.as_ref().is_some_and(|q| q.contents) && count(value, "listing") != m.find.listing { return Ok(()); }
     let rows: Vec<usize> = value.get("rows").and_then(Json::as_array).unwrap_or(&[]).iter()
         .filter_map(Json::as_f64).map(|i| i as usize).filter(|&i| i < m.total).collect();
     m.selected.retain(|i| rows.binary_search(i).is_ok());
@@ -92,9 +114,18 @@ pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
     m.rows.retain(|i, _| rows.binary_search(i).is_ok());
     m.name_filter.rows = Some(rows);
     m.name_filter.waiting = false;
-    m.name_filter.top = 0;
-    m.remember_selection();
-    window(m, wire)
+    if std::mem::take(&mut m.name_filter.refreshed) {
+        m.name_filter.top = m.name_filter.top.min(count_shown(m).saturating_sub(1));
+        m.remember_selection();
+        let visible = visible(m);
+        let extra = !visible.is_empty()
+            && super::contents::fetch_cursor(m, wire, |i| visible.binary_search(&i).is_ok())?;
+        fill(m, wire, visible, extra)
+    } else {
+        m.name_filter.top = 0;
+        m.remember_selection();
+        window(m, wire)
+    }
 }
 
 #[cfg(test)]

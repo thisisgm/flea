@@ -204,6 +204,7 @@ fn search_update_events_hold_during_undo_and_replay_after_queued_row_write() {
             stamp
         )),
     );
+    h.dir.file("scope/alpha2.txt", "a new match");
     route_with_search(&mut h, &mut jobs, &mut buffered, Event::SearchRefresh);
     route_with_search(&mut h, &mut jobs, &mut buffered, Event::SearchWalked);
     route_with_search(&mut h, &mut jobs, &mut buffered, Event::SearchDelta(token));

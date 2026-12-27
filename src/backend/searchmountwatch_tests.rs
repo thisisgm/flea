@@ -3,6 +3,37 @@ use crate::backend::searchindex::Index;
 use crate::backend::searchwalkhold::{is_delta, wait_walk_landed};
 
 #[test]
+fn search_mount_nested_remote_copy_replacement_owes_metadata_refresh() {
+    let d = TestDir::new("nested-copy-meta");
+    d.dir("nas/deep");
+    let remote = d.file("nas/deep/hit.txt", "old");
+    let local = d.file("hit.txt", "old");
+    let source = d.file("copy-source", "different size");
+    let probes = Arc::new(WalkProbes::new());
+    *probes.body.lock().unwrap() = Some(format!(
+        "1 0 8:1 / / rw - ext4 /dev/a rw\n30 1 0:45 / {} rw - nfs server:/share rw\n",
+        d.join("nas").display()
+    ));
+    let (tx, _) = crate::backend::events::channel();
+    let root = d.path().to_str().unwrap();
+    let mut session = Session::open_async_with_probes(root, root, false, tx, probes);
+    session.join_walk();
+    {
+        let state = session.watch.as_ref().unwrap().core.state.lock().unwrap();
+        assert!(state.paths.contains_key(Path::new("")));
+        assert!(!state.paths.contains_key(Path::new("nas/deep")));
+    }
+    assert_eq!(session.query(7, "hit", 2).unwrap().total, 2);
+    std::fs::copy(&source, &remote).unwrap();
+    std::fs::copy(&source, &local).unwrap();
+
+    assert!(session.patch_after_writes(&[remote, local]), "the nested copy owes a search refresh");
+    let updated = session.answer_watch_delta(Default::default()).unwrap();
+    assert_eq!((updated.r#gen, updated.total), (7, 2));
+    assert_eq!(updated.watch_delta.unwrap().touched, [PathBuf::from("nas/deep/hit.txt")].into());
+}
+
+#[test]
 fn search_mount_patch_and_replacement_never_arm_nested_remote_directories() {
     let d = TestDir::new("nestedwatch");
     d.dir("nas/deep");
