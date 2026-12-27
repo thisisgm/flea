@@ -57,6 +57,9 @@ impl Picker {
 
     // PickerList.qml moveCursor walks the rows a standing filter shows, so g and G land on a shown row.
     fn shown_edge(&mut self, last: bool, cx: &mut Context<Self>) {
+        if self.refuse_refresh_row_input(cx) {
+            return;
+        }
         let shown = self.browse.listing.read(cx).shown().map(<[usize]>::to_vec);
         let total = shown.as_ref().map_or(self.listing.total, Vec::len);
         if total == 0 {
@@ -70,6 +73,9 @@ impl Picker {
 
     // PickerList.qml moveCursor(±visibleRows): a page clamps to the first or last shown row.
     fn shown_step(&mut self, delta: isize, extend: bool, cx: &mut Context<Self>) {
+        if self.refuse_refresh_row_input(cx) {
+            return;
+        }
         let shown = self.browse.listing.read(cx).shown();
         let total = filter::shown_total(shown, self.listing.total);
         if total == 0 {
@@ -194,7 +200,7 @@ impl Picker {
         } else if action == "selectAll" && !text_focus {
             self.select_all(cx);
         } else if key == "space" && !text_focus {
-            if !self.name_from_row(self.listing.cursor, cx) {
+            if !self.refuse_refresh_row_input(cx) && !self.name_from_row(self.listing.cursor, cx) {
                 self.toggle_mark(self.listing.cursor, cx);
             }
         } else if self.browse.listing.read(cx).view_mode() == "grid" && !text_focus {
@@ -245,7 +251,11 @@ impl Picker {
                 _ => return false,
             }
         };
-        let Some(target) = shown.map_or(Some(target), |rows| rows.get(target).copied()) else {
+        let target = shown.map_or(Some(target), |rows| rows.get(target).copied());
+        if self.refuse_refresh_row_input(cx) {
+            return true;
+        }
+        let Some(target) = target else {
             return true;
         };
         if extend {

@@ -154,6 +154,7 @@ impl Picker {
         let stamp = self.find.stamp.unwrap_or(usize::MAX);
         let mut moved = false;
         let before = self.listing.cursor;
+        let had_query = self.find.holds_query();
         let selected = self.browse.listing.read(cx).selected_indices();
         let mut marks = Vec::new();
         let mut unmarked = false;
@@ -181,7 +182,7 @@ impl Picker {
         if moved {
             let cursor = self.browse.listing.read(cx).listing().cursor();
             if self.browse.refresh.is_some() {
-                let cursor = self.refresh_filter_cursor(before, cursor, cx);
+                let cursor = self.refresh_filter_cursor(before, cursor);
                 self.place_cursor(cursor, false, cx);
             } else {
                 self.move_cursor(cursor, cx);
@@ -192,6 +193,9 @@ impl Picker {
         }
         if unmarked {
             self.prune_filtered_marks(cx);
+        }
+        if had_query && !self.find.holds_query() {
+            self.finish_refresh(cx);
         }
         cx.notify();
         unmarked
@@ -292,7 +296,8 @@ impl Picker {
                 }
                 self.finish_refresh(cx);
             }
-            Ok(Line::Other | Line::Stale) => {}
+            Ok(Line::Stale) => self.finish_refresh(cx),
+            Ok(Line::Other) => {}
             Err(detail) => {
                 let text = self
                     .locale

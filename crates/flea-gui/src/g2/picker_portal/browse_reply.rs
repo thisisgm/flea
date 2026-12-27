@@ -62,10 +62,14 @@ impl Picker {
                 return self.selection_paths(&document, cx);
             }
             "filtered" => return self.find_line(text, cx),
-            "peeked" => return self.peeked(&document, cx),
+            "peeked" => {
+                self.peeked(&document, cx);
+                return self.finish_route_refresh(cx);
+            }
             "located" => {
                 self.located(&document, cx);
-                return self.finish_refresh(cx);
+                self.finish_refresh(cx);
+                return self.finish_route_refresh(cx);
             }
             "listed" => self.landing(&document, request_generation, cx),
             "error" if document.get("where").and_then(Json::as_str) == Some("scan") => {
@@ -115,6 +119,7 @@ impl Picker {
         if self.listing.failed {
             self.finish_refresh(cx);
         }
+        self.finish_route_refresh(cx);
     }
 
     // A listed or scan answer closes one request; it is current only when it answers the newest for the drawn folder.

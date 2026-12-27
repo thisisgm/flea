@@ -118,7 +118,7 @@ impl Picker {
             return;
         }
         if self.browse.route.pasted && self.paste_blocked(cx) {
-            self.drop_paste();
+            self.drop_paste(cx);
             return cx.notify();
         }
         self.browse.route.asked.clear();
@@ -169,6 +169,9 @@ impl Picker {
             Located::Stale => {}
             Located::Filtered(name) => {
                 self.browse.route.leaf.clear();
+                if let Some(refresh) = &mut self.browse.refresh {
+                    refresh.anchor_missing = true;
+                }
                 self.browse.route.leaf_index = -1;
                 let silent = std::mem::take(&mut self.browse.route.select_only);
                 if std::mem::take(&mut self.browse.route.pasted) {
@@ -197,7 +200,7 @@ impl Picker {
             // PathBar.js hands a typed smb:// line back untouched, and the chooser peeks it as it peeks a path.
             Out::Open { path, .. } | Out::Network(path) => {
                 self.browse.refresh = None;
-                self.drop_paste();
+                self.drop_paste(cx);
                 self.search_exit(cx);
                 self.find_escape(cx);
                 let view = self.browse.path_view(cx);
@@ -214,16 +217,18 @@ impl Picker {
             }
             Out::Said(text) => self.say(text, false, cx),
             Out::Closed => {
-                self.drop_paste();
+                self.drop_paste(cx);
                 self.browse.route.asked.clear();
                 if self.browse.refresh.is_none() {
                     self.browse.route.leaf.clear();
                 }
+                self.finish_route_refresh(cx);
                 self.browse.focus_filename = self.browse.filename.is_some();
                 cx.notify();
             }
             Out::ReadHistory => self.read_jump_history(cx),
-            Out::Focus(_) | Out::Editing => {}
+            Out::Editing => self.cancel_refresh_return(),
+            Out::Focus(_) => {}
         }
     }
 }

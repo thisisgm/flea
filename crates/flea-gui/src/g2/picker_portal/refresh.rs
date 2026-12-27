@@ -1,14 +1,23 @@
 //! A watch refresh keeps the chooser on its current folder and resolves its cursor by name.
 use super::Picker;
 use crate::{g2::picker_listing::Facts, list::pane::Held};
-use flea::{protocol::RowFacts, ui_logic_listing_filter::cursor_shown};
+use flea::{protocol::RowFacts, ui_logic_listing_filter as filter};
 use gpui::Context;
 use std::time::Duration;
 
 pub(super) struct Refresh {
-    pub(super) query: String,
+    query: String,
+    visible_cursor: Option<usize>,
+    pub(super) anchor_missing: bool,
     dirty: bool,
-    activate: bool,
+    activation: Activation,
+}
+
+#[derive(PartialEq, Eq)]
+enum Activation {
+    Idle,
+    Queued,
+    Refused,
 }
 
 impl Picker {
@@ -17,14 +26,23 @@ impl Picker {
             refresh.dirty = true;
             return;
         }
+        if self.browse.route.pending() {
+            self.browse.refresh_after_route = true;
+            return;
+        }
         if self.browse.refresh_delay.is_some()
             || self.browse.in_flight > 0
-            || !self.browse.route.leaf.is_empty()
-            || !self.browse.route.asked.is_empty()
             || self.backend_unavailable()
         {
             return;
         }
+        self.browse.refresh_after_route = false;
+        let visible_cursor = self
+            .browse
+            .listing
+            .read(cx)
+            .shown()
+            .and_then(|rows| filter::view_of(Some(rows), self.listing.cursor));
         let path = self.listing.location.clone();
         let anchor = self
             .browse
@@ -52,8 +70,10 @@ impl Picker {
         self.find.enter_window = None;
         self.browse.refresh = Some(Refresh {
             query: self.find.owner.query().to_owned(),
+            visible_cursor,
+            anchor_missing: false,
             dirty: false,
-            activate: false,
+            activation: Activation::Idle,
         });
         if let Some(anchor) = anchor {
             self.browse.route.leaf = anchor;
@@ -65,12 +85,12 @@ impl Picker {
     }
 
     pub(super) fn finish_refresh(&mut self, cx: &mut Context<Self>) {
-        if self.browse.refresh.is_none() {
+        let Some(refresh) = &self.browse.refresh else {
             return;
-        }
+        };
         let view = self.browse.listing.read(cx);
         let listing = view.listing();
-        let cursor = listing.cursor();
+        let mut cursor = listing.cursor();
         if !self.listing.failed {
             if listing.is_pending()
                 || !self.browse.route.leaf.is_empty()
@@ -83,11 +103,23 @@ impl Picker {
             {
                 return;
             }
-            if listing.total() > 0
-                && !view.shown().is_some_and(<[usize]>::is_empty)
-                && listing.held().row(cursor).is_none()
+            if refresh.anchor_missing
+                && let Some(drawn) = self
+                    .find
+                    .stamp
+                    .and_then(|stamp| self.find.owner.drawn(stamp))
+                && drawn.query == refresh.query
+                && drawn.narrowed.exact.is_empty()
             {
+                cursor = refresh.ranked_cursor(drawn.rows()).unwrap_or(cursor);
+            }
+            let needs_window = listing.total() > 0
+                && !view.shown().is_some_and(<[usize]>::is_empty)
+                && listing.held().row(cursor).is_none();
+            if cursor != listing.cursor() || needs_window {
                 self.place_cursor(cursor, false, cx);
+            }
+            if needs_window {
                 return;
             }
         }
@@ -104,12 +136,12 @@ impl Picker {
             .listing
             .update(cx, |view, _| view.clamp_scroll());
         self.sync_facts(cx);
-        if refresh.activate
+        if refresh.activation == Activation::Queued
             && focused.as_ref().map(|(_, row)| row.name.as_str()) == self.listing.row(cursor)
             && refresh.query == self.find.owner.query()
-            && !self.listing.failed
-            && !self.accept_state().submitting()
-            && !self.answered()
+            && !self.find.owner.typing()
+            && !self.listing_input_blocked()
+            && self.listing_has_focus(cx)
         {
             self.activate_row(cursor, cx);
         }
@@ -126,7 +158,20 @@ impl Picker {
         }
     }
 
+    pub(super) fn finish_route_refresh(&mut self, cx: &mut Context<Self>) {
+        if self.browse.refresh_after_route
+            && !self.browse.route.pending()
+            && self.browse.in_flight == 0
+        {
+            self.browse.refresh_after_route = false;
+            self.delay_refresh(cx);
+        }
+    }
+
     fn delay_refresh(&mut self, cx: &mut Context<Self>) {
+        if self.browse.refresh_delay.is_some() {
+            return;
+        }
         // Coalesce a burst that raced the scan and leave a ready window for input between scans.
         let location = self.listing.location.clone();
         self.browse.refresh_delay = Some(cx.spawn(async move |this, cx| {
@@ -153,7 +198,9 @@ impl Picker {
         }
         if let Some(refresh) = &self.browse.refresh {
             facts.state = "loading";
-            facts.cursor_file = if refresh.query == self.find.owner.query() {
+            let keep_cursor = refresh.activation != Activation::Refused
+                && refresh.query == self.find.owner.query();
+            facts.cursor_file = if keep_cursor {
                 self.listing.cursor_file.clone()
             } else {
                 None
@@ -166,7 +213,7 @@ impl Picker {
             .focused_or_held(facts.cursor, &held)
             .map(|row| (facts.cursor, row.clone()));
         if !self.search.owner.active()
-            && cursor_shown(view.shown(), Some(facts.cursor))
+            && filter::cursor_shown(view.shown(), Some(facts.cursor))
             && let Some((_, row)) = &self.browse.focused
             && !row.dir
         {
@@ -190,25 +237,61 @@ impl Picker {
 
     pub(super) fn activate_cursor(&mut self, cx: &mut Context<Self>) {
         if let Some(refresh) = &mut self.browse.refresh {
-            refresh.activate = self.browse.focused.is_some();
+            if refresh.activation != Activation::Refused && self.browse.focused.is_some() {
+                refresh.activation = Activation::Queued;
+            }
         } else {
             self.activate_row(self.listing.cursor, cx);
         }
     }
 
-    pub(super) fn refresh_filter_cursor(
-        &self,
-        before: usize,
-        fallback: usize,
-        cx: &gpui::App,
-    ) -> usize {
-        let view = self.browse.listing.read(cx);
-        let Some(rows) = view.shown() else {
+    pub(super) fn refuse_refresh_row_input(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(refresh) = &mut self.browse.refresh else {
+            return false;
+        };
+        // The row numbering can change under the input, so Return cannot use the held cursor.
+        refresh.activation = Activation::Refused;
+        self.listing.cursor_file = None;
+        cx.notify();
+        true
+    }
+
+    pub(super) fn cancel_refresh_return(&mut self) {
+        if let Some(refresh) = &mut self.browse.refresh
+            && refresh.activation == Activation::Queued
+        {
+            refresh.activation = Activation::Idle;
+        }
+    }
+
+    pub(super) fn refresh_filter_cursor(&self, before: usize, fallback: usize) -> usize {
+        let Some(refresh) = &self.browse.refresh else {
             return fallback;
         };
+        let Some(drawn) = self
+            .find
+            .stamp
+            .and_then(|stamp| self.find.owner.drawn(stamp))
+        else {
+            return fallback;
+        };
+        if drawn.query != refresh.query {
+            return fallback;
+        }
+        let rows = drawn.rows();
+        if drawn.narrowed.exact.is_empty() {
+            return refresh.ranked_cursor(rows).unwrap_or(fallback);
+        }
         let at = rows.partition_point(|&row| row < before);
         rows.get(at.min(rows.len().saturating_sub(1)))
             .copied()
             .unwrap_or(fallback)
+    }
+}
+
+impl Refresh {
+    fn ranked_cursor(&self, rows: &[usize]) -> Option<usize> {
+        let at = self.visible_cursor.unwrap_or(0);
+        rows.get(at.min(rows.len().saturating_sub(1))).copied()
     }
 }

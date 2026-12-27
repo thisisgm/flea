@@ -78,6 +78,9 @@ impl Picker {
             }
         });
         window.focus(&stops[next], cx);
+        if stops[next] != self.focus {
+            self.cancel_refresh_return();
+        }
         cx.notify();
     }
 

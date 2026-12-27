@@ -43,7 +43,7 @@ impl Picker {
             return;
         }
         self.browse.window = Some(window.window_handle());
-        if self.paste_key_waits(event) {
+        if self.paste_key_waits(event, cx) {
             return cx.stop_propagation();
         }
         // New Folder's card holds the keyboard while it is open (0401-picker-new-folder).
@@ -176,6 +176,9 @@ impl Render for Picker {
         self.chrome.probe.clear();
         let query_typing = self.find.owner.typing() || self.search.owner.typing();
         let focused = !query_typing && self.focus.is_focused(window);
+        if !focused || self.chrome.menu.is_some() || self.popup_menu.opened() {
+            self.cancel_refresh_return();
+        }
         let tips_blocked = self.popup_menu.opened()
             || self.chrome.menu_view.is_some()
             || self.browse.path_view(cx).read(cx).jump.shown();

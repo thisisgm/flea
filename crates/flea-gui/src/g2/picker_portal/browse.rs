@@ -27,6 +27,12 @@ pub(super) struct Route {
     pub(super) reading: Option<gpui::Task<()>>,
 }
 
+impl Route {
+    pub(super) fn pending(&self) -> bool {
+        !self.asked.is_empty() || !self.leaf.is_empty()
+    }
+}
+
 pub struct Browse {
     pub listing: Entity<ListingView>,
     pub path: Entity<PathBar>,
@@ -39,6 +45,8 @@ pub struct Browse {
     pub(super) focused: Option<(usize, flea::protocol::RowFacts)>,
     pub(super) refresh: Option<super::refresh::Refresh>,
     pub(super) refresh_delay: Option<gpui::Task<()>>,
+    // An explicit list supersedes the current folder's change deferred by a route.
+    pub(super) refresh_after_route: bool,
     pub(super) route: Route,
     pub(super) window: Option<AnyWindowHandle>,
     pub(super) focus_filename: bool,
@@ -107,6 +115,7 @@ impl Browse {
             focused: None,
             refresh: None,
             refresh_delay: None,
+            refresh_after_route: false,
             route: Route::default(),
             window: None,
             stems_seen: 0,
@@ -170,6 +179,7 @@ impl Picker {
             self.browse.route.select_only = false;
         }
         self.browse.refresh_delay = None;
+        self.browse.refresh_after_route = false;
         self.browse.focused = None;
         self.remember_folder(path, travel);
         self.browse.route.reading = None;
@@ -202,7 +212,7 @@ impl Picker {
     }
 
     pub fn move_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
-        if self.browse.refresh.is_none() {
+        if !self.refuse_refresh_row_input(cx) {
             self.place_cursor(index, true, cx);
         }
     }

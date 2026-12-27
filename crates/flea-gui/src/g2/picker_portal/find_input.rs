@@ -24,6 +24,7 @@ impl Picker {
     }
 
     pub(super) fn find_begin(&mut self, cx: &mut Context<Self>) {
+        self.cancel_refresh_return();
         self.find.enter_after = None;
         self.find.enter_window = None;
         crate::strips::query_input::reopen(&mut self.find.entry, self.find.owner.query());
@@ -165,6 +166,9 @@ impl Picker {
         if !keys::MOVES.contains(&action) {
             return false;
         }
+        if self.refuse_refresh_row_input(cx) {
+            return true;
+        }
         let view = self.browse.listing.read(cx);
         let page = (view.list_visible_rows() / 2).max(1) as isize;
         let down = action == "cursorDown";
@@ -210,6 +214,9 @@ impl Picker {
     }
 
     pub(super) fn find_enter(&mut self, replay: bool, cx: &mut Context<Self>) {
+        if replay && !self.listing_has_focus(cx) {
+            return;
+        }
         let ready = self
             .find
             .stamp
@@ -226,15 +233,6 @@ impl Picker {
         {
             return;
         }
-        if replay
-            && !self.browse.window.is_some_and(|window| {
-                window
-                    .update(cx, |_, window, _| self.focus.is_focused(window))
-                    .unwrap_or(false)
-            })
-        {
-            return;
-        }
         let cursor = self.listing.cursor;
         let view = self.browse.listing.read(cx);
         if !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(cursor)) {
@@ -246,6 +244,14 @@ impl Picker {
         } else if let Some(stamp) = self.find.stamp {
             self.find.enter_window = Some((stamp, cursor));
         }
+    }
+
+    pub(super) fn listing_has_focus(&self, cx: &mut Context<Self>) -> bool {
+        self.browse.window.is_some_and(|window| {
+            window
+                .update(cx, |_, window, _| self.focus.is_focused(window))
+                .unwrap_or(false)
+        })
     }
 
     pub(super) fn find_window_landed(&mut self, cx: &mut Context<Self>) {

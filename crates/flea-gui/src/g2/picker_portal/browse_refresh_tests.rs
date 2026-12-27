@@ -253,3 +253,6 @@ fn changed_preserves_marks_and_the_typed_save_name(cx: &mut TestAppContext) {
     located(&mut save, "added.txt", 0);
     assert_eq!(filename_state(&mut save).0, "edited.txt");
 }
+
+#[path = "browse_refresh_race_tests.rs"]
+mod races;

@@ -41,7 +41,10 @@ impl Picker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.listing_input_blocked() || self.listing.state != "ready" {
+        if self.refuse_refresh_row_input(cx)
+            || self.listing_input_blocked()
+            || self.listing.state != "ready"
+        {
             return;
         }
         let view = self.browse.listing.read(cx);
@@ -79,6 +82,12 @@ impl Picker {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus, cx);
+        if self.browse.refresh.is_some() {
+            if self.browse.listing.read(cx).over_rows(event.position) {
+                self.refuse_refresh_row_input(cx);
+            }
+            return;
+        }
         if self.backend_unavailable()
             || self.answered()
             || self.accept_state().submitting()
@@ -179,7 +188,7 @@ impl Picker {
         cx: &mut Context<Self>,
     ) {
         // Every press reaches this capture first, and any of them outranks a paste still being checked.
-        self.drop_paste();
+        self.drop_paste(cx);
         if !matches!(event.button, MouseButton::Navigate(_)) {
             return;
         }

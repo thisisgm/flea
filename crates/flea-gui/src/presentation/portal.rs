@@ -87,35 +87,13 @@ pub(super) fn start(
 
 fn start_with<Fut>(
     cache: impl Into<Cache>,
-    previous: Option<PortalAppearance>,
-    sender: async_channel::Sender<Signal>,
-    connect: impl FnMut() -> Fut + Send + 'static,
-    retry_initial: Duration,
-) -> io::Result<(Worker, Initial)>
-where
-    Fut: Future<Output = zbus::Result<Connection>> + Send + 'static,
-{
-    start_with_timer(
-        cache,
-        previous,
-        sender,
-        connect,
-        retry_initial,
-        Timer::after,
-    )
-}
-
-fn start_with_timer<Fut, Pause>(
-    cache: impl Into<Cache>,
     mut previous: Option<PortalAppearance>,
     sender: async_channel::Sender<Signal>,
     mut connect: impl FnMut() -> Fut + Send + 'static,
     retry_initial: Duration,
-    pause: impl FnMut(Duration) -> Pause + Send + 'static,
 ) -> io::Result<(Worker, Initial)>
 where
     Fut: Future<Output = zbus::Result<Connection>> + Send + 'static,
-    Pause: Future,
 {
     let cache = cache.into();
     let (stop, stopping) = async_channel::bounded(1);
@@ -132,19 +110,17 @@ where
             );
             future::block_on(future::or(cancelled, async {
                 let mut answer = Some(answer);
-                let mut retry = Retry {
-                    initial: retry_initial,
-                    next: retry_initial,
-                    pause,
-                };
+                let mut retry = retry_initial;
                 let mut failures = 0;
                 while failures < CONNECT_ATTEMPTS {
                     if failures > 0 {
-                        retry.wait().await;
+                        Timer::after(retry).await;
+                        retry = (retry * 2).min(RETRY_MAX);
                     }
                     let first_answer = answer.take();
                     match subscribe(connect()).await {
                         Ok((proxy, changes)) => {
+                            retry = retry_initial;
                             watch(
                                 &cache,
                                 &mut previous,
@@ -152,7 +128,6 @@ where
                                 first_answer,
                                 &proxy,
                                 changes,
-                                &mut retry,
                             )
                             .await;
                             // The bus itself went away, which counts as the first failure of a new run.
@@ -205,41 +180,17 @@ async fn subscribe(
     Ok((proxy, Changes { settings, owner }))
 }
 
-struct Retry<F> {
-    initial: Duration,
-    next: Duration,
-    pause: F,
-}
-
-impl<F, Pause> Retry<F>
-where
-    F: FnMut(Duration) -> Pause,
-    Pause: Future,
-{
-    async fn wait(&mut self) {
-        (self.pause)(self.next).await;
-        self.next = (self.next * 2).min(RETRY_MAX);
-    }
-
-    fn reset(&mut self) {
-        self.next = self.initial;
-    }
-}
-
-async fn watch<Pause: Future>(
+async fn watch(
     cache: &Cache,
     previous: &mut Option<PortalAppearance>,
     sender: &async_channel::Sender<Signal>,
     answer: Option<mpsc::Sender<PortalAppearance>>,
     proxy: &Proxy<'_>,
     mut changes: Changes,
-    retry: &mut Retry<impl FnMut(Duration) -> Pause>,
 ) {
     let mut read_errors = HashSet::new();
     let first = read_appearance(proxy, &mut read_errors).await;
-    let mut healthy = first.is_some();
     if let Some(next) = first {
-        retry.reset();
         if let Some(answer) = &answer {
             let _ = answer.send(next);
         }
@@ -249,17 +200,10 @@ async fn watch<Pause: Future>(
     }
     drop(answer);
     while changes.next().await && settled(&mut changes.settings).await {
-        // The bus can stay up while ReadAll repeatedly activates a crashing service.
-        if !healthy {
-            retry.wait().await;
-        }
-        let next = read_appearance(proxy, &mut read_errors).await;
-        healthy = next.is_some();
-        if let Some(next) = next {
-            retry.reset();
-            if !publish(cache, previous, sender, next) {
-                return;
-            }
+        if let Some(next) = read_appearance(proxy, &mut read_errors).await
+            && !publish(cache, previous, sender, next)
+        {
+            return;
         }
     }
 }

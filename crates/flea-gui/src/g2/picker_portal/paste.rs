@@ -5,24 +5,25 @@ use gpui::{App, ClipboardItem, Context, KeyDownEvent, Window};
 
 impl Picker {
     /// Enter waits while a paste is being checked, so it never answers with the row drawn before it; any other key replaces the paste.
-    pub(super) fn paste_key_waits(&mut self, event: &KeyDownEvent) -> bool {
+    pub(super) fn paste_key_waits(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         let route = &self.browse.route;
-        let checking = route.pasted && !(route.asked.is_empty() && route.leaf.is_empty());
+        let checking = route.pasted && route.pending();
         if event.keystroke.key == "enter" && (route.reading.is_some() || checking) {
             return true;
         }
-        self.drop_paste();
+        self.drop_paste(cx);
         false
     }
 
     /// Ends a paste that has not landed; a typed line's own check stays.
-    pub(super) fn drop_paste(&mut self) {
+    pub(super) fn drop_paste(&mut self, cx: &mut Context<Self>) {
         let route = &mut self.browse.route;
         route.reading = None;
         if std::mem::take(&mut route.pasted) {
             route.asked.clear();
             route.leaf.clear();
             route.select_only = false;
+            self.finish_route_refresh(cx);
         }
     }
 
