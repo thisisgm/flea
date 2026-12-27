@@ -29,6 +29,7 @@ impl Eligibility {
     pub const HAS_EXT_THUMBS: u32 = 1 << 21;
     pub const HAS_UPDATE: u32 = 1 << 22;
     pub const HAS_JUMP: u32 = 1 << 23;
+    pub const HAS_STOP_JOB: u32 = 1 << 24;
 
     pub const fn new(bits: u32) -> Self {
         Self(bits)

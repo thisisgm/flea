@@ -107,45 +107,33 @@ fn deferred_large_total_bytes_surfaces_send_card_immediately(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn cancel_click_and_escape_cancel_both_localsend_and_taildrop(cx: &mut TestAppContext) {
+fn localsend_and_taildrop_wait_for_explicit_stop(cx: &mut TestAppContext) {
+    use super::jobs_cancel_tests::{cancel, confirm_open, key};
     for provider in ["localsend", "taildrop"] {
-        // Click Cancel button on Transfer Card.
         let (backend, mut received) = Backend::test_operation_channel();
         let handle = open_with(cx, backend);
         send_job(cx, handle, 51, provider, SEND_IMMEDIATE_BYTES);
-        assert!(drawn(cx, handle), "{provider}: card drawn for click cancel");
-        let mut visual = VisualTestContext::from_window(handle.into(), cx);
-        let bounds = visual.debug_bounds("op1-job-51").expect("job block bounds");
-        let point = gpui::point(
-            bounds.right() - gpui::px(5.),
-            bounds.bottom() - gpui::px(10.),
+        assert!(drawn(cx, handle));
+
+        key(cx, handle, "escape");
+        assert!(
+            received().is_none(),
+            "{provider}: Escape leaves the send running"
         );
-        visual.simulate_mouse_move(point, None, gpui::Modifiers::default());
-        visual.simulate_mouse_down(point, gpui::MouseButton::Left, gpui::Modifiers::default());
-        visual.simulate_mouse_up(point, gpui::MouseButton::Left, gpui::Modifiers::default());
-        visual.run_until_parked();
+        cancel(cx, handle, "op1-job-51");
+        assert!(confirm_open(cx, handle) && received().is_none());
+        key(cx, handle, "escape");
+        assert!(!confirm_open(cx, handle) && received().is_none());
+        cancel(cx, handle, "op1-job-51");
+        key(cx, handle, "tab");
+        key(cx, handle, "enter");
+        assert!(!confirm_open(cx, handle));
         assert_eq!(
             received().as_deref(),
             Some(r#"{"c":"jobs","op":"cancel","id":51}"#),
-            "{provider}: Cancel button must send jobs cancel"
+            "{provider}: activating Stop cancels the send"
         );
-
-        // Press Escape on Transfer Card.
-        let (backend, mut received) = Backend::test_operation_channel();
-        let handle = open_with(cx, backend);
-        send_job(cx, handle, 52, provider, SEND_IMMEDIATE_BYTES);
-        assert!(
-            drawn(cx, handle),
-            "{provider}: card drawn for Escape cancel"
-        );
-        let mut visual = VisualTestContext::from_window(handle.into(), cx);
-        visual.simulate_keystrokes("escape");
-        visual.run_until_parked();
-        assert_eq!(
-            received().as_deref(),
-            Some(r#"{"c":"jobs","op":"cancel","id":52}"#),
-            "{provider}: Escape must send jobs cancel"
-        );
+        assert!(received().is_none());
     }
 }
 
