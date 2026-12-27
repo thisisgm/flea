@@ -120,9 +120,13 @@ fn capped_fontconfig_polls_do_not_repeat_idle_probes_or_the_warning() {
         };
         assert_eq!(count(), 1, "idle fallback polls launched font probes");
 
-        // An edit outside the bounded sample leaves the stamps equal.
+        // The scan caps directory entries and skips .txt files.
         fixture.write(&home.join("answer"), "Fira Code");
+        let sources = Sources::current();
+        let before = sources.stamps();
+        assert!(before.fontconfig.overflow);
         fixture.write(&home.join("config/fontconfig/conf.d/000.txt"), "edited");
+        assert_eq!(sources.stamps(), before, "the drop-in edit changed stamps");
         assert_eq!(next_snapshot(&reader).fonts.family, "Fira Code");
         assert!(count() > 1);
         return;

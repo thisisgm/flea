@@ -118,6 +118,13 @@ impl Fixture {
     }
 
     pub(crate) fn write(&self, path: &Path, bytes: impl AsRef<[u8]>) {
+        self.mkdir(path.parent().unwrap());
+        self.check(path).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+
+    // Publishes complete bytes atomically without truncating a watched live file.
+    pub(crate) fn replace(&self, path: &Path, bytes: impl AsRef<[u8]>) {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let parent = path.parent().unwrap();
         self.mkdir(parent);
