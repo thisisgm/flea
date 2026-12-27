@@ -1,8 +1,7 @@
 // The thread that turns the columns' peek watch descriptor into events, and ends when its owner says so.
 use crate::backend::events::Event;
 use crate::backend::events::Sender;
-use crate::backend::inotifyburst::each_event;
-use crate::backend::watch::{classify_burst, BUF, COALESCE, IN_IGNORED, IN_UNMOUNT};
+use crate::backend::watch::watch_loop::pump_bursts;
 use std::ffi::{c_int, c_void};
 use std::io;
 use std::thread::{self, JoinHandle};
@@ -23,6 +22,7 @@ const POLL_BOTH: usize = 2;
 // Forever, for a wait that only an event or a stop ends.
 pub(crate) const POLL_FOREVER: c_int = -1;
 // A descriptor poll skips, so a pause listens to the stop descriptor alone.
+#[cfg(test)]
 pub(crate) const SKIPPED: c_int = -1;
 
 unsafe extern "C" {
@@ -51,7 +51,7 @@ pub(crate) struct Pump {
 impl Pump {
     // The body gets the watch descriptor and the stop descriptor; a box with no inotify gets no thread.
     pub(crate) fn start(body: impl FnOnce(c_int, c_int) + Send + 'static) -> Self {
-        let fd = unsafe { inotify_init1(IN_CLOEXEC) };
+        let fd = unsafe { inotify_init1(IN_CLOEXEC | libc::IN_NONBLOCK) };
         let stop = if fd >= 0 {
             unsafe { eventfd(0, EFD_CLOEXEC) }
         } else {
@@ -130,73 +130,23 @@ pub(crate) fn wait(fd: c_int, stop: c_int, timeout_ms: c_int) -> Wake {
     }
 }
 
-// Sample input: IN_CREATE on wd 3, IN_IGNORED on wd 7 twice and IN_UNMOUNT on wd 8 answers [7, 8], the watches the kernel dropped.
-fn dropped_in(buf: &[u8]) -> Vec<i32> {
-    let mut dropped: Vec<i32> = Vec::new();
-    each_event(buf, |wd, mask| {
-        if mask & (IN_IGNORED | IN_UNMOUNT) != 0 && !dropped.contains(&wd) {
-            dropped.push(wd);
-        }
-    });
-    dropped
-}
-
 // One read of the queued events: Some(0) is a signal to retry, None the descriptor ending or failing.
 pub(crate) fn read_burst(fd: c_int, buf: &mut [u8]) -> Option<usize> {
     let n = unsafe { read(fd, buf.as_mut_ptr() as *mut c_void, buf.len()) };
-    if n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+    if n < 0 && matches!(io::Error::last_os_error().kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) {
         return Some(0);
     }
     (n > 0).then_some(n as usize)
 }
 
-// A burst names each changed directory once, then each one the kernel dropped, so a column re-asks before its watch is forgotten.
 pub(crate) fn pump(fd: c_int, tx: Sender<Event>, stop: c_int) {
-    let mut buf = [0u8; BUF];
-    while wait(fd, stop, POLL_FOREVER) == Wake::Ready {
-        let n = match read_burst(fd, &mut buf) {
-            Some(0) => continue,
-            Some(n) => n,
-            None => return,
-        };
-        let burst = &buf[..n];
-        // An unmounted or deleted column re-asks, so classify_burst's unmounted and vanished watches are named changed too.
-        let (mut changed, unmounted, vanished) = classify_burst(burst);
-        changed.extend(unmounted.into_iter().chain(vanished));
-        let events = changed
-            .into_iter()
-            .map(Event::PeekChanged)
-            .chain(dropped_in(burst).into_iter().map(Event::PeekGone));
-        for event in events {
-            if tx.send(event).is_err() {
-                return;
-            }
-        }
-        // One burst says one thing to a client that re-asks it all, so the pause also ends the moment its owner stops it.
-        if wait(SKIPPED, stop, COALESCE.as_millis() as c_int) == Wake::Stop {
-            return;
-        }
-    }
+    pump_bursts(fd, stop, tx, true);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // Sample input: wd 3 IN_CREATE, wd 7 IN_IGNORED twice, wd 8 IN_UNMOUNT, each with no name.
-    #[test]
-    fn a_burst_names_each_watch_the_kernel_dropped_once() {
-        let mut buf = Vec::new();
-        for (wd, mask) in [
-            (3i32, 0x100u32),
-            (7, IN_IGNORED),
-            (7, IN_IGNORED),
-            (8, IN_UNMOUNT),
-        ] {
-            buf.extend_from_slice(&crate::backend::inotifyburst::event(wd, mask, &[]));
-        }
-        assert_eq!(dropped_in(&buf), vec![7, 8]);
-    }
+    use crate::backend::watch::{IN_IGNORED, IN_UNMOUNT};
 
     unsafe extern "C" {
         fn pipe(fds: *mut c_int) -> c_int;

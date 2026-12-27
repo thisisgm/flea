@@ -8,6 +8,8 @@ pub(super) fn follows(event: &Event) -> bool {
         Event::Contents(_)
             | Event::FsInfo(_)
             | Event::Changed(_)
+            | Event::HiddenChanged(_)
+            | Event::WatchOverflow { peek: false }
             | Event::Vanished(_)
             | Event::Unmounted(_)
             | Event::Gone(_)

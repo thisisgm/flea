@@ -325,6 +325,25 @@ impl Poller {
         });
     }
 
+    // The open folder already reported a kernel change. Rebase its fallback poll off-loop.
+    pub(super) fn rebase(&self, path: &Path) {
+        if let Some(schedule) = self.startup.get() {
+            schedule.change(|state| {
+                let Some(folder) = state.open.as_ref() else { return false };
+                let mut held = folder.state.lock().unwrap_or_else(|p| p.into_inner());
+                if held.0 != path || held.1 == 0 {
+                    return false;
+                }
+                // Retire any in-flight probe along with the old baseline.
+                held.0.clear();
+                drop(held);
+                let previous = state.open.replace(Folder::new(path.to_path_buf())).unwrap();
+                state.retired.extend(previous.recheck());
+                true
+            });
+        }
+    }
+
     pub fn set_children(&self, paths: impl IntoIterator<Item = PathBuf>) {
         let wanted: HashSet<_> = paths.into_iter().collect();
         let schedule = if wanted.is_empty() {

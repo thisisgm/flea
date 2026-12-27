@@ -277,6 +277,11 @@ older work without discovery or process launch. Navigation also cancels the old 
 Replies may interleave other backend replies, so clients match both `path` and their current `id`
 before displaying them.
 
+A directory or column watcher whose queue overflows can report
+`{"t":"watchoverflow","path":<path>}` when it cannot establish a visible change.
+Clients can re-read that path to recover coverage. Actual observed changes still
+use `changed`.
+
 The existing `changed` event drives refresh through the client's 400 ms absorbing timer: the
 first notification starts it, later notifications do not restart it, and expiry sends this request
 with `refresh:true`. Keep one status request in flight and preserve later watch debt until its
@@ -790,13 +795,15 @@ Queued changes are replayed before the completed walk is announced.
 External root and deep create, rename,
 delete, replacement and subtree moves reconcile affected directory blocks without
 another query. When a reconciled delta changes the standing nonempty query's matches,
-order, displayed row metadata or folder sizes, or `partial`/walking status, the
+order, displayed row metadata, folder sizes or walking status, the
 standing query is pushed again as `listed`, `rows`, `searched`, with the same query
 `gen` and a new listing generation. Clients replace the old rows even when the query
 generation is unchanged, and discard row indices from the old listing generation.
 For a settled name search, including a tag filter with text, unrelated watch
 batches keep the listing generation when the backend can verify that the matches,
-displayed rows, folder sizes and status are unchanged. The index and pageable
+displayed rows and folder sizes are unchanged. A coverage-only change sends
+`{"t":"searchcoverage","gen":<gen>,"partial":<bool>,"partial_reason":<string>}`
+with no new listing generation. The index and pageable
 remainder still advance before any reply. Changed paths are checked during
 reconciliation, with no fixed path count for the match check. A full metadata
 touch buffer is checked against the displayed window; affected folder size caches
@@ -3789,6 +3796,12 @@ The new snapshot emits `contentsmatches` for the first window, then ordinary
 The complete result set remains pageable. Match metadata may use several bounded
 envelopes for a window; each envelope's `start` and contiguous `row` values name
 its portion. Consumers assemble metadata and rows before presenting the snapshot.
+
+The searched root remains watched. When a root change affects the current hits,
+the backend publishes a new snapshot at the same query generation. Changes
+that leave the hits and their displayed metadata unchanged are silent. If the
+root moves or unmounts, its cached hits are discarded and the backend reports
+`gone` or `unmounted`.
 
 On a remote mount the first rows, a `window` and a `sort` are read off the loop, and requests sent
 meanwhile are answered after it in order. The read fails with an `error` naming the mount after 5 seconds

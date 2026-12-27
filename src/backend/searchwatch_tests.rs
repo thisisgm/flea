@@ -199,7 +199,7 @@ fn search_watch_closing_search_preserves_the_real_pane_and_peek_watches() {
     let mut peek = crate::backend::peekwatch::PeekWatch::start(tx);
     let wd = crate::backend::watch::Watch::add_raw(peek.raw_fd(), d.path());
     assert!(wd >= 0);
-    peek.register(wd, d.path().to_path_buf());
+    peek.register(wd, d.path().to_path_buf(), false);
     let (s, _) = fresh(&d);
     s.close();
     d.file("external", "");

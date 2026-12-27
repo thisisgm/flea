@@ -67,7 +67,7 @@ pub(super) fn known_match(h: &Loop, hits: &Path) -> Event {
         ms: 0.0,
         partial: false,
     };
-    Event::Contents(ContentsDone { ticket: real.ticket, result: Outcome::Ready(snapshot) })
+    Event::Contents(ContentsDone { result: Outcome::Ready(snapshot), ..real })
 }
 
 impl Held {

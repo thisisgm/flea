@@ -155,6 +155,7 @@ const OTHER_TYPED_KINDS: &[(&str, OtherKind)] = &[
     ("peeked", OtherKind::Peek),
     ("jumped", OtherKind::Jump),
     ("changed", OtherKind::Changed),
+    ("watchoverflow", OtherKind::Changed),
     ("paths", OtherKind::Paths),
     ("located", OtherKind::Located),
 ];

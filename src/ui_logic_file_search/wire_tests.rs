@@ -67,3 +67,12 @@ fn a_partial_answer_keeps_its_reason_and_a_complete_one_has_none() {
         assert!(parse_line(&line(tail)).is_err(), "{tail}");
     }
 }
+
+#[test]
+fn coverage_update_names_its_query_without_listing_metadata() {
+    let line = r#"{"t":"searchcoverage","gen":7,"partial":true,"partial_reason":"watch_overflow"}"#;
+    assert_eq!(parse_line(line), Ok(Some(Line::Coverage {
+        r#gen: 7,
+        partial: Some("watch_overflow".into()),
+    })));
+}

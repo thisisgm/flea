@@ -58,7 +58,7 @@ struct Current {
 pub(crate) struct Remap {
     r#gen: usize,
     scope: PathBuf,
-    shown: Shown,
+    pub(super) shown: Shown,
     previous: Option<Snapshot>,
     current: Option<Current>,
     pub(super) window: super::searchdelta::ShownWindow,
@@ -92,7 +92,6 @@ impl Remap {
             && !self.shown.walking
             && !self.shown.cancelled
             && !answer.walking
-            && self.shown.partial == answer.partial
             && self.shown.total == answer.total
     }
 }

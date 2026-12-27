@@ -54,7 +54,14 @@ impl Shell {
         }
         if !matches!(
             kind.as_deref(),
-            Some("searchopened" | "searchclosed" | "searched" | "searching" | "contentsmatches")
+            Some(
+                "searchopened"
+                    | "searchclosed"
+                    | "searchcoverage"
+                    | "searched"
+                    | "searching"
+                    | "contentsmatches"
+            )
         ) {
             return false;
         }

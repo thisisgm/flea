@@ -13,6 +13,7 @@ use std::sync::Arc;
 // What a remote contents window, sort or first-window read brings back from its worker.
 pub(crate) struct DoneRemote {
     pub(super) ask: crate::backend::contents::Ask,
+    pub(super) refresh: bool,
     pub(super) snapshot: crate::backend::contents::Snapshot,
     pub(super) listing: Listing,
     pub(super) partial_reason: Option<&'static str>,
@@ -27,6 +28,7 @@ pub(crate) enum Work {
     },
     Sort(Box<super::order::Remote>),
     Done(Box<DoneRemote>),
+    Discard,
 }
 
 pub(super) fn filter_snapshot(

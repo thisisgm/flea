@@ -978,7 +978,7 @@ impl Model {
                         .collect();
                 }
             }
-            "changed" => {
+            "changed" | "watchoverflow" => {
                 if self.deletion.is_some() && self.menu_action == "deleteConfirm" {
                     self.refresh_deletion(wire)?;
                 }

@@ -17,7 +17,7 @@ unsafe extern "C" {
 pub struct PeekWatch {
     pump: super::lazy::Lazy<std::sync::Arc<Pump>>,
     pub(super) scans: Option<super::run::mailbox::Worker<super::peek::worker::Job>>,
-    held: VecDeque<(c_int, PathBuf)>,
+    held: VecDeque<(c_int, PathBuf, bool)>,
     // The column directories the client draws now, once it has said; None until its first keep.
     shown: Option<Vec<PathBuf>>,
 }
@@ -48,7 +48,7 @@ impl PeekWatch {
     // Only a directory the client still draws stays watched, so a column on screen never loses its watch to one scrolled past.
     pub fn keep(&mut self, shown: Vec<PathBuf>) {
         let fd = self.pump.get().map_or(-1, |pump| pump.fd);
-        self.held.retain(|(wd, path)| {
+        self.held.retain(|(wd, path, _)| {
             let drawn = shown.contains(path);
             if !drawn {
                 unsafe { inotify_rm_watch(fd, *wd) };
@@ -59,8 +59,8 @@ impl PeekWatch {
     }
 
     // A path armed twice answers the descriptor it already had, so it is held once; the oldest goes past the cap, a guard behind keep.
-    pub fn register(&mut self, wd: c_int, path: PathBuf) {
-        if wd < 0 || self.held.iter().any(|(held, _)| *held == wd) {
+    pub fn register(&mut self, wd: c_int, path: PathBuf, hidden: bool) {
+        if wd < 0 {
             return;
         }
         // A peek answered after the client scrolled on arms a column nobody draws any more.
@@ -72,9 +72,14 @@ impl PeekWatch {
             unsafe { inotify_rm_watch(self.pump.fd, wd) };
             return;
         }
-        self.held.push_back((wd, path));
+        if let Some((_, held, mode)) = self.held.iter_mut().find(|(held, _, _)| *held == wd) {
+            *held = path;
+            *mode = hidden;
+            return;
+        }
+        self.held.push_back((wd, path, hidden));
         while self.held.len() > PEEK_WATCH_CAP {
-            if let Some((old, _)) = self.held.pop_front() {
+            if let Some((old, _, _)) = self.held.pop_front() {
                 unsafe { inotify_rm_watch(self.pump.fd, old) };
             }
         }
@@ -82,15 +87,23 @@ impl PeekWatch {
 
     // The kernel dropped this watch itself, a deleted or unmounted directory, so it stops counting toward the cap.
     pub fn forget(&mut self, wd: c_int) {
-        self.held.retain(|(held, _)| *held != wd);
+        self.held.retain(|(held, _, _)| *held != wd);
+    }
+
+    pub(super) fn shows_hidden(&self, wd: c_int) -> bool {
+        self.held.iter().any(|(held, _, hidden)| *held == wd && *hidden)
+    }
+
+    pub(super) fn paths(&self) -> impl Iterator<Item = (&Path, bool)> {
+        self.held.iter().map(|(_, path, hidden)| (path.as_path(), *hidden))
     }
 
     // A removed watch's own late IN_IGNORED names a descriptor nobody holds, so it answers nothing.
     pub fn path_of(&self, wd: c_int) -> Option<&Path> {
         self.held
             .iter()
-            .find(|(held, _)| *held == wd)
-            .map(|(_, path)| path.as_path())
+            .find(|(held, _, _)| *held == wd)
+            .map(|(_, path, _)| path.as_path())
     }
 }
 
@@ -113,7 +126,7 @@ mod tests {
         let mut watch = PeekWatch::start(tx);
         let wd = Watch::add_raw(watch.raw_fd(), &peeked);
         assert!(wd >= 0, "a local directory can be watched");
-        watch.register(wd, peeked.clone());
+        watch.register(wd, peeked.clone(), false);
         std::fs::write(peeked.join("new.txt"), "x").unwrap();
         let Event::PeekChanged(seen) = rx
             .recv_timeout(EVENT_WAIT)
@@ -138,8 +151,8 @@ mod tests {
             first, second,
             "inotify answers the descriptor it already holds"
         );
-        watch.register(first, peeked.clone());
-        watch.register(second, peeked.clone());
+        watch.register(first, peeked.clone(), false);
+        watch.register(second, peeked.clone(), false);
         assert_eq!(watch.held.len(), 1);
     }
 
@@ -152,7 +165,7 @@ mod tests {
         for n in 0..=PEEK_WATCH_CAP {
             let dir = d.dir(&format!("d{n}"));
             let wd = Watch::add_raw(watch.raw_fd(), &dir);
-            watch.register(wd, dir.clone());
+            watch.register(wd, dir.clone(), false);
             armed.push((wd, dir));
         }
         assert_eq!(watch.held.len(), PEEK_WATCH_CAP);
@@ -171,7 +184,7 @@ mod tests {
     fn no_descriptor_is_held() {
         let (tx, _rx) = channel();
         let mut watch = PeekWatch::start(tx);
-        watch.register(-1, PathBuf::from("/nowhere"));
+        watch.register(-1, PathBuf::from("/nowhere"), false);
         assert_eq!(watch.held.len(), 0);
     }
 
@@ -194,7 +207,7 @@ mod tests {
                     continue;
                 }
                 let wd = Watch::add_raw(watch.raw_fd(), dir);
-                watch.register(wd, dir.clone());
+                watch.register(wd, dir.clone(), false);
                 asked.push(dir.clone());
                 if *dir == anchor {
                     anchor_wd = wd;
@@ -232,7 +245,7 @@ mod tests {
         let (shown, gone) = (d.dir("shown"), d.dir("gone"));
         watch.keep(vec![shown.clone()]);
         let wd = Watch::add_raw(watch.raw_fd(), &gone);
-        watch.register(wd, gone);
+        watch.register(wd, gone, false);
         assert_eq!(watch.held.len(), 0);
         assert_eq!(watch.path_of(wd), None);
     }
@@ -244,7 +257,7 @@ mod tests {
         let (tx, rx) = channel();
         let mut watch = PeekWatch::start(tx);
         let wd = Watch::add_raw(watch.raw_fd(), &peeked);
-        watch.register(wd, peeked.clone());
+        watch.register(wd, peeked.clone(), false);
         std::fs::remove_dir(&peeked).unwrap();
         let mut changed_first = false;
         loop {

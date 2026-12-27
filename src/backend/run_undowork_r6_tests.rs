@@ -37,7 +37,7 @@ fn synthetic_contents(h: &Loop, root: &Path, r#gen: usize, file: &str) -> Event 
         ms: 0.0,
         partial: false,
     };
-    Event::Contents(ContentsDone { ticket: real.ticket, result: Outcome::Ready(snapshot) })
+    Event::Contents(ContentsDone { result: Outcome::Ready(snapshot), ..real })
 }
 
 // Remote contents results on `share` are shown (`a.txt` at row 0) while an undo in `local` is held.

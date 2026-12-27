@@ -288,6 +288,12 @@ impl Session {
         self.mode != Mode::Off && r#gen == self.r#gen && r#gen > self.opened_gen
     }
 
+    pub fn update_coverage(&mut self, r#gen: u64, partial: Option<String>) {
+        if !self.leaving && self.accepts(r#gen) {
+            self.partial = partial;
+        }
+    }
+
     // The answered counts land; the first window rides its own rows line, so nothing is asked for.
     pub fn searched(&mut self, line: &Line, now: u64) -> Vec<Effect> {
         let Line::Searched { n: total, scanned, ms, cancelled, r#gen, walking, ref partial } = *line else { return Vec::new() };

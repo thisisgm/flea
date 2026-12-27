@@ -18,7 +18,7 @@ pub fn finish<W: Write>(
         path,
         first: _,
         line: _,
-        hidden: _,
+        hidden,
         want_changed,
         session: _,
         own_writes: _,
@@ -36,6 +36,7 @@ pub fn finish<W: Write>(
         Ok(listed) => {
             watch.set_incoming(listed.watch_wd, listed.watch_mount.clone());
             watch.commit(listed.listing.outline_watches.clone());
+            watch.hidden = hidden;
             // Said once per listing, because a folder nobody can watch goes stale in silence.
             if watch.refused() {
                 eprintln!(

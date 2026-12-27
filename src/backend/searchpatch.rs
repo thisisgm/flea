@@ -1,11 +1,12 @@
 // A session's own-write and watch patches; one that lands while the walk runs waits for it, because the walk would push the same rows again.
 use crate::backend::searchdelta::PatchImpact;
+use crate::backend::searchindex::Patch;
 use crate::backend::searchsession::{AnswerDebt, Session};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 impl Session {
-    // Patches the index for a backend write under the scope; false when outside it or its mount does not answer.
+    // Patches the index for a backend write under the scope; true only when the index changed.
     #[cfg(test)]
     pub(crate) fn patch_after_write(&mut self, path: &Path) -> bool {
         self.patch_after_writes(&[path.to_path_buf()])
@@ -15,30 +16,33 @@ impl Session {
     pub(crate) fn patch_after_writes(&mut self, paths: &[PathBuf]) -> bool {
         let dirs: BTreeSet<&Path> = paths.iter().filter_map(|path| path.strip_prefix(&self.scope).ok())
             .map(|rel| rel.parent().unwrap_or(Path::new(""))).collect();
-        dirs.into_iter().fold(false, |taken, dir| self.patch(dir) | taken)
+        dirs.into_iter().fold(false, |taken, dir| (self.patch_directory(dir) == Patch::Changed) | taken)
     }
 
     // One bounded directory patch invalidates held row ids while preserving unrelated blocks.
     pub(crate) fn patch(&mut self, rel: &Path) -> bool {
-        if self.unmounted { return false; }
+        self.patch_directory(rel) != Patch::Skipped
+    }
+
+    fn patch_directory(&mut self, rel: &Path) -> Patch {
+        if self.unmounted { return Patch::Skipped; }
         // A change under the scope can move every folder size above it, whether or not the index takes the patch.
         self.sizes.forget();
         if self.walking() {
             self.pending_patches.insert(rel.to_path_buf());
-            return false;
+            return Patch::Skipped;
         }
-        self.patch_now(rel, None) != crate::backend::searchindex::Patch::Skipped
+        self.patch_now(rel, None)
     }
 
     // Watch-triggered patch: returns true only when directory membership or row flags actually changed.
     pub(crate) fn patch_watch(&mut self, rel: &Path, impact: &mut PatchImpact) -> bool {
         if self.unmounted || self.walking() { return false; }
-        self.patch_now(rel, Some(impact)) == crate::backend::searchindex::Patch::Changed
+        self.patch_now(rel, Some(impact)) == Patch::Changed
     }
 
     // A patch taken after a cancel locks the index, and a walker takes that lock to push, so the walker sees the cancel first and pushes nothing.
-    fn patch_now(&mut self, rel: &Path, impact: Option<&mut PatchImpact>) -> crate::backend::searchindex::Patch {
-        use crate::backend::searchindex::Patch;
+    fn patch_now(&mut self, rel: &Path, impact: Option<&mut PatchImpact>) -> Patch {
         if self.unmounted { return Patch::Skipped; }
         self.sync_refreshed_body();
         let mut index = self.index.lock().unwrap();
@@ -70,7 +74,7 @@ impl Session {
     pub(crate) fn flush_patches(&mut self) -> bool {
         let mut taken = false;
         for rel in std::mem::take(&mut self.pending_patches) {
-            taken |= self.patch_now(&rel, None) != crate::backend::searchindex::Patch::Skipped;
+            taken |= self.patch_now(&rel, None) != Patch::Skipped;
         }
         taken
     }

@@ -64,6 +64,8 @@ mod rowsland;
 #[path = "contentsland.rs"]
 mod contentsland;
 use rowsland::{close_or_quit, replay_requests};
+#[path = "watch_events.rs"]
+mod watch_events;
 
 pub(super) fn dispatch_event(
     event: Event,
@@ -173,16 +175,7 @@ pub(super) fn dispatch_event(
                     listwork::Landed { job, done },
                 );
                 // A change or an unmount seen during the scan is answered only if it was in the directory that became current.
-                if gate
-                    .take_changes()
-                    .iter()
-                    .any(|&wd| services.watch.is_current(wd))
-                {
-                    say_changed(out, st);
-                }
-                gate.take_unmounts()
-                    .into_iter()
-                    .for_each(|wd| leave_mount(out, &st.base, services.watch, services.poller, wd));
+                watch_events::landed(out, st, services, gate);
                 // A poll or a probe seen during the scan is judged against the folder that landed.
                 for held in gate.take_held() {
                     dispatch_event(held, out, st, services, gate, search_jobs.as_deref_mut());
@@ -229,40 +222,10 @@ pub(super) fn dispatch_event(
                 );
             }
         }
-        // The open folder itself went or moved: the follower decides by its path, off the loop; an expanded child's re-lists.
-        Event::Vanished(wd) if services.watch.is_open_folder(wd) => services.watch.ancestry.check(),
-        Event::Gone(gone) if gate.holds() => gate.hold(Event::Gone(gone)),
-        Event::Gone(gone) => {
-            crate::backend::unmount::leave_gone(out, st, services.watch, services.poller, gone)
-        }
-        // The one line no client asked for, and only ever for the directory being listed now.
-        Event::Changed(wd) | Event::Vanished(wd) => {
-            #[cfg(test)]
-            crate::backend::renametiming::mark("watch_begin");
-            // The current descriptor is unknown while a scan is out, so the burst waits for the scan's answer.
-            if gate.holds() {
-                gate.note_change(wd);
-            } else if services.watch.is_current(wd) {
-                say_changed(out, st);
-            }
-            #[cfg(test)]
-            crate::backend::renametiming::mark("watch_end");
-        }
-        // The open mount went away; while a scan is out the current descriptor is unknown, so it waits for the scan's answer.
-        Event::Unmounted(wd) => {
-            if gate.holds() {
-                gate.note_unmount(wd)
-            } else {
-                leave_mount(out, &st.base, services.watch, services.poller, wd)
-            }
-        }
-        // A network folder's mtime moved, which inotify never delivers; only the open path counts, and while a scan is out it waits for the scan's answer.
-        Event::PollChanged(path) if gate.holds() => gate.hold(Event::PollChanged(path)),
-        Event::PollChanged(path) => {
-            if crate::backend::outline::watched(&st.listing, &st.base, &path) {
-                st.listing.forget_unwatched_stats();
-                say(out, &changed_line(&st.base));
-            }
+        Event::Changed(_) | Event::HiddenChanged(_) | Event::Vanished(_) | Event::Gone(_)
+        | Event::Unmounted(_) | Event::PollChanged(_) | Event::WatchOverflow { .. }
+        | Event::PeekChanged(_) | Event::PeekHiddenChanged(_) => {
+            watch_events::follow(event, out, st, services, gate);
         }
         Event::RowsRecovered(notice) if gate.holds() => gate.hold(Event::RowsRecovered(notice)),
         Event::RowsRecovered(notice) => {
@@ -271,16 +234,10 @@ pub(super) fn dispatch_event(
                 say(out, &changed_line(&st.base));
             }
         }
-        // A column's directory changed: the line the listed folder gets, for a path the pane is not on.
-        Event::PeekArmed(wd, path) => services.peeks.register(wd, path),
+        Event::PeekArmed(wd, path, hidden) => services.peeks.register(wd, path, hidden),
         Event::PeekResult(line) => {
             st.peeks_out = st.peeks_out.saturating_sub(1);
             say(out, &line);
-        }
-        Event::PeekChanged(wd) => {
-            if let Some(path) = services.peeks.path_of(wd) {
-                say(out, &changed_line(path))
-            }
         }
         Event::PeekGone(wd) => services.peeks.forget(wd),
         // A late list worker's descriptor goes unless a re-list aliased it onto the live services.watch, which a scan still out may not have committed yet.
@@ -290,6 +247,7 @@ pub(super) fn dispatch_event(
             .for_each(|late| services.watch.abandon_wd(late)),
         Event::Op(m) => {
             let write_paths = op_write_paths(&m);
+            watch_events::contents_written(out, st, services, &write_paths);
             let before_epoch = crate::backend::searchremap::session_epoch(st);
             let before_gen = st.generation;
             if !write_paths.is_empty() || wrote_unnamed(&m) {
@@ -308,7 +266,7 @@ pub(super) fn dispatch_event(
                 let patched = session.patch_after_writes(&write_paths);
                 // A late or redone tag write changes names only: the cache swaps them, and the landing re-runs the query.
                 session.note_tags_written(&op_tag_paths(&m));
-                if patched && session.batch_due() {
+                if patched {
                     let _ = services.loop_tx.send(Event::SearchRefresh);
                 }
             }

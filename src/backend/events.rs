@@ -36,6 +36,8 @@ pub enum Event {
     Flash(super::flashslot::FlashMsg),
     // The descriptor serves as a guard against a notice from the previous directory.
     Changed(i32),
+    HiddenChanged(i32),
+    WatchOverflow { peek: bool },
     // The watch descriptor whose mount went away, so the pane leaves the volume instead of re-listing it.
     Unmounted(i32),
     // The watch descriptor whose own folder was deleted or moved; the open folder's is answered by its path.
@@ -48,10 +50,11 @@ pub enum Event {
     // A list worker that outlived its call hands back the watch it armed; the loop drops it unless live.
     AbandonWatch(i32),
     // A peek armed a watch on a column's directory; the loop holds it and names it when it fires.
-    PeekArmed(i32, PathBuf),
+    PeekArmed(i32, PathBuf, bool),
     PeekResult(String),
     // The peek watch descriptor that saw a change, answered as a changed line for that column's directory.
     PeekChanged(i32),
+    PeekHiddenChanged(i32),
     // The kernel dropped a peek watch itself, a deleted or unmounted directory, so the loop stops holding it.
     PeekGone(i32),
     // A session walk landed; the loop re-runs the standing query once when it is still the newest.

@@ -63,9 +63,11 @@ fn a_paste_of_many_items_into_one_folder_patches_that_folder_once() {
     let scope = scope_of(&d);
     let mut s = Session::open_sync(&scope, &scope, false);
     let before = s.index.lock().unwrap().scanned.load(Ordering::Relaxed);
-    assert!(s.patch_after_writes(&landed), "the landed items are under the scope");
+    assert!(!s.patch_after_writes(&landed), "already indexed items owe no second answer");
     let scanned = s.index.lock().unwrap().scanned.load(Ordering::Relaxed) - before;
     assert_eq!(scanned, 20, "twenty landed items inspect only their directory block");
+    let added = d.file("sub/new.txt", "");
+    assert!(s.patch_after_writes(&[added]), "an added row owes a search answer");
 }
 
 #[test]

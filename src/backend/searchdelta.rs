@@ -142,7 +142,7 @@ impl Session {
                 touched: delta.touched,
                 touched_all: delta.touched_all,
                 hits_query,
-                force_emit: partial_changed,
+                force_emit: partial_changed && (!delta.overflow || delta.failed),
             });
         }
         if delta.touched_all || !delta.touched.is_empty() {
