@@ -5,6 +5,7 @@ use crate::g2::listing_filter::{
     keys::{self, Classified},
 };
 use crate::window::input::read_dialog_paste;
+use flea::ui_logic_listing_filter as listing_filter;
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
 use std::cell::RefCell;
 
@@ -166,9 +167,6 @@ impl Picker {
         if !keys::MOVES.contains(&action) {
             return false;
         }
-        if self.refuse_refresh_row_input(cx) {
-            return true;
-        }
         let view = self.browse.listing.read(cx);
         let page = (view.list_visible_rows() / 2).max(1) as isize;
         let down = action == "cursorDown";
@@ -196,20 +194,20 @@ impl Picker {
         } else {
             -1
         };
+        let shown = view.shown();
+        let total = self.listing.total;
+        let cursor = self.listing.cursor;
+        let target = match action {
+            "pageDown" => listing_filter::step(shown, total, cursor, page),
+            "pageUp" => listing_filter::step(shown, total, cursor, -page),
+            "cursorDown" | "cursorUp" => listing_filter::step(shown, total, cursor, step),
+            "cursorFirst" => listing_filter::cursor_at_view(shown, total, 0),
+            _ => listing_filter::cursor_at_view(shown, total, isize::MAX),
+        };
         self.end_range();
-        self.find_update(
-            |filter, pane| {
-                match action {
-                    "cursorDown" | "cursorUp" => filter.step(step, pane),
-                    "pageDown" => filter.step(page, pane),
-                    "pageUp" => filter.step(-page, pane),
-                    "cursorFirst" => filter.set_cursor_view(0, pane),
-                    _ => filter.set_cursor_view(isize::MAX, pane),
-                }
-                None
-            },
-            cx,
-        );
+        if let Some((row, _)) = target {
+            self.move_cursor(row, cx);
+        }
         true
     }
 
@@ -230,6 +228,7 @@ impl Picker {
             || !self.find.owner.up()
             || self.find.owner.typing()
             || self.listing_input_blocked()
+            || self.refresh_target_missing()
         {
             return;
         }

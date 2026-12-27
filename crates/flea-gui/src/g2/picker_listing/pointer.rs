@@ -11,18 +11,7 @@ pub(crate) struct Hit {
 }
 
 impl ListingView {
-    pub(crate) fn over_rows(&self, position: Point<Pixels>) -> bool {
-        if self.view_mode() == "grid" {
-            self.surface.state.borrow().bounds.contains(&position)
-        } else {
-            self.state.borrow().drawn.mask.contains(&position)
-        }
-    }
-
     pub(crate) fn pointer_hit(&mut self, position: Point<Pixels>) -> Option<Hit> {
-        if self.listing().is_pending() {
-            return None;
-        }
         let held = self.listing().held();
         let (index, checkbox) = if self.view_mode() == "grid" {
             let state = self.surface.state.borrow();

@@ -176,7 +176,10 @@ impl Render for Picker {
         self.chrome.probe.clear();
         let query_typing = self.find.owner.typing() || self.search.owner.typing();
         let focused = !query_typing && self.focus.is_focused(window);
-        if !focused || self.chrome.menu.is_some() || self.popup_menu.opened() {
+        if !(focused || self.refresh_open_queued() && self.chrome.answer.is_focused(window))
+            || self.chrome.menu.is_some()
+            || self.popup_menu.opened()
+        {
             self.cancel_refresh_return();
         }
         let tips_blocked = self.popup_menu.opened()
@@ -340,12 +343,7 @@ impl Render for Picker {
                 .track_focus(&self.chrome.answer)
                 .when(available, |button| {
                     button.on_click(cx.listener(move |picker, _: &ClickEvent, window, cx| {
-                        picker.record_submission_focus(window, cx);
-                        if reviewing {
-                            picker.replace(cx);
-                        } else {
-                            picker.accept(cx);
-                        }
+                        picker.answer_clicked(reviewing, window, cx);
                     }))
                 }),
             );

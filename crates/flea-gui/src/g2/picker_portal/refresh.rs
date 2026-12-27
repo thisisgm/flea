@@ -5,19 +5,32 @@ use flea::{protocol::RowFacts, ui_logic_listing_filter as filter};
 use gpui::Context;
 use std::time::Duration;
 
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum RefreshTarget {
+    #[default]
+    Ready,
+    Missing,
+}
+
 pub(super) struct Refresh {
     query: String,
     visible_cursor: Option<usize>,
     pub(super) anchor_missing: bool,
+    pub(super) anchor_row: Option<usize>,
     dirty: bool,
-    activation: Activation,
+    moved: Option<CursorMove>,
+    activation: Option<Activation>,
 }
 
-#[derive(PartialEq, Eq)]
+enum CursorMove {
+    Named(String),
+    Position { previous: Option<String> },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Activation {
-    Idle,
-    Queued,
-    Refused,
+    Row,
+    Open,
 }
 
 impl Picker {
@@ -72,9 +85,12 @@ impl Picker {
             query: self.find.owner.query().to_owned(),
             visible_cursor,
             anchor_missing: false,
+            anchor_row: None,
             dirty: false,
-            activation: Activation::Idle,
+            moved: None,
+            activation: None,
         });
+        self.browse.route.pasted = false;
         if let Some(anchor) = anchor {
             self.browse.route.leaf = anchor;
             self.browse.route.leaf_parent = path;
@@ -103,15 +119,32 @@ impl Picker {
             {
                 return;
             }
-            if refresh.anchor_missing
-                && let Some(drawn) = self
-                    .find
-                    .stamp
-                    .and_then(|stamp| self.find.owner.drawn(stamp))
-                && drawn.query == refresh.query
-                && drawn.narrowed.exact.is_empty()
-            {
-                cursor = refresh.ranked_cursor(drawn.rows()).unwrap_or(cursor);
+            match &refresh.moved {
+                Some(CursorMove::Named(_)) => {
+                    cursor = refresh.anchor_row.unwrap_or(cursor);
+                    if !filter::cursor_shown(view.shown(), Some(cursor)) {
+                        cursor = self.refresh_filter_cursor(cursor, cursor);
+                    }
+                }
+                Some(CursorMove::Position { .. }) => {
+                    let at = refresh.visible_cursor.unwrap_or(0);
+                    cursor = view.shown().map_or_else(
+                        || at.min(listing.total().saturating_sub(1)),
+                        |rows| refresh.ranked_cursor(rows).unwrap_or(cursor),
+                    );
+                }
+                None if refresh.anchor_missing => {
+                    if let Some(drawn) = self
+                        .find
+                        .stamp
+                        .and_then(|stamp| self.find.owner.drawn(stamp))
+                        && drawn.query == refresh.query
+                        && drawn.narrowed.exact.is_empty()
+                    {
+                        cursor = refresh.ranked_cursor(drawn.rows()).unwrap_or(cursor);
+                    }
+                }
+                None => {}
             }
             let needs_window = listing.total() > 0
                 && !view.shown().is_some_and(<[usize]>::is_empty)
@@ -132,18 +165,43 @@ impl Picker {
         }
         let location = self.listing.location.clone();
         let focused = self.browse.focused.take();
-        self.browse
-            .listing
-            .update(cx, |view, _| view.clamp_scroll());
+        let held = self.browse.listing.read(cx).listing().held();
+        let landed = held.row(cursor).map(|row| row.name.as_str());
+        let same_row = if let Some(target) = &refresh.moved {
+            landed.is_some()
+                && filter::cursor_shown(self.browse.listing.read(cx).shown(), Some(cursor))
+                && match target {
+                    CursorMove::Named(name) => landed == Some(name.as_str()),
+                    CursorMove::Position { previous } => landed != previous.as_deref(),
+                }
+        } else {
+            landed.is_some() && focused.as_ref().map(|(_, row)| row.name.as_str()) == landed
+        };
+        if refresh.moved.is_some() {
+            self.browse.refresh_target = if same_row && !self.listing.failed {
+                RefreshTarget::Ready
+            } else {
+                RefreshTarget::Missing
+            };
+        }
+        self.browse.listing.update(cx, |view, _| {
+            if refresh.moved.is_some() && same_row {
+                view.reveal();
+            }
+            view.clamp_scroll();
+        });
         self.sync_facts(cx);
-        if refresh.activation == Activation::Queued
-            && focused.as_ref().map(|(_, row)| row.name.as_str()) == self.listing.row(cursor)
+        if let Some(activation) = refresh.activation
+            && same_row
             && refresh.query == self.find.owner.query()
             && !self.find.owner.typing()
             && !self.listing_input_blocked()
-            && self.listing_has_focus(cx)
+            && self.refresh_activation_has_focus(activation, cx)
         {
-            self.activate_row(cursor, cx);
+            match activation {
+                Activation::Row => self.activate_row(cursor, cx),
+                Activation::Open => self.accept(cx),
+            }
         }
         if self.listing.location == location
             && !self.answered()
@@ -191,14 +249,22 @@ impl Picker {
         }));
     }
 
+    pub(super) fn refresh_target_missing(&self) -> bool {
+        self.browse.refresh_target == RefreshTarget::Missing
+    }
+
     pub(super) fn refresh_facts(&mut self, facts: &mut Facts, cx: &gpui::App) {
+        if self.refresh_target_missing() {
+            facts.cursor_file = None;
+        }
         if facts.failed || facts.total == 0 && self.browse.refresh.is_none() {
             self.browse.focused = None;
             return;
         }
         if let Some(refresh) = &self.browse.refresh {
             facts.state = "loading";
-            let keep_cursor = refresh.activation != Activation::Refused
+            let keep_cursor = !self.refresh_target_missing()
+                && refresh.moved.is_none()
                 && refresh.query == self.find.owner.query();
             facts.cursor_file = if keep_cursor {
                 self.listing.cursor_file.clone()
@@ -212,7 +278,8 @@ impl Picker {
         self.browse.focused = self
             .focused_or_held(facts.cursor, &held)
             .map(|row| (facts.cursor, row.clone()));
-        if !self.search.owner.active()
+        if !self.refresh_target_missing()
+            && !self.search.owner.active()
             && filter::cursor_shown(view.shown(), Some(facts.cursor))
             && let Some((_, row)) = &self.browse.focused
             && !row.dir
@@ -233,35 +300,6 @@ impl Picker {
                 .filter(|(cursor, _)| *cursor == index && !self.search.owner.active())
                 .map(|(_, row)| row)
         })
-    }
-
-    pub(super) fn activate_cursor(&mut self, cx: &mut Context<Self>) {
-        if let Some(refresh) = &mut self.browse.refresh {
-            if refresh.activation != Activation::Refused && self.browse.focused.is_some() {
-                refresh.activation = Activation::Queued;
-            }
-        } else {
-            self.activate_row(self.listing.cursor, cx);
-        }
-    }
-
-    pub(super) fn refuse_refresh_row_input(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(refresh) = &mut self.browse.refresh else {
-            return false;
-        };
-        // The row numbering can change under the input, so Return cannot use the held cursor.
-        refresh.activation = Activation::Refused;
-        self.listing.cursor_file = None;
-        cx.notify();
-        true
-    }
-
-    pub(super) fn cancel_refresh_return(&mut self) {
-        if let Some(refresh) = &mut self.browse.refresh
-            && refresh.activation == Activation::Queued
-        {
-            refresh.activation = Activation::Idle;
-        }
     }
 
     pub(super) fn refresh_filter_cursor(&self, before: usize, fallback: usize) -> usize {
@@ -295,3 +333,6 @@ impl Refresh {
         rows.get(at.min(rows.len().saturating_sub(1))).copied()
     }
 }
+
+#[path = "refresh_input.rs"]
+mod input;

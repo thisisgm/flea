@@ -1,5 +1,6 @@
 //! The typed-path route on the picker: a committed line is peeked, a folder opens, a file is located then activated.
 use super::picker::Picker;
+use super::refresh::RefreshTarget;
 use crate::g2::picker_listing::route::{self, Located, Peeked, RouteHost};
 use crate::path::view::Out;
 use crate::path::{answer, Said};
@@ -55,6 +56,7 @@ impl Picker {
         }
         if route.leaf_parent != self.listing.location {
             route.leaf.clear();
+            route.pasted = false;
             return;
         }
         route.leaf_index = -1;
@@ -66,6 +68,7 @@ impl Picker {
         let route = &self.browse.route;
         if self.listing.failed {
             self.browse.route.leaf = route::leaf_on_listing_failed(&route.leaf, true).to_owned();
+            self.browse.route.pasted = false;
             return;
         }
         let held = self.browse.listing.read(cx).listing().held();
@@ -74,6 +77,7 @@ impl Picker {
         if let Some(index) = route::take_row(&route.leaf, route.leaf_index, holds) {
             self.browse.route.leaf.clear();
             self.browse.route.leaf_index = -1;
+            self.browse.route.pasted = false;
             if !std::mem::take(&mut self.browse.route.select_only) {
                 self.host(cx).activate_row(index);
             }
@@ -122,6 +126,7 @@ impl Picker {
             return cx.notify();
         }
         self.browse.route.asked.clear();
+        let pasted = std::mem::take(&mut self.browse.route.pasted);
         match answer {
             Peeked::Stale => {}
             Peeked::OpenFolder(path) => self.host(cx).open_folder(path),
@@ -130,7 +135,6 @@ impl Picker {
             Peeked::LocateFile { parent, leaf } => {
                 // A typed line left the search and the filter when it was sent; a pasted one leaves them once it names a file.
                 // The paste itself leaves them, so it keeps its hold on the keys until its row is found.
-                let pasted = std::mem::take(&mut self.browse.route.pasted);
                 if pasted {
                     self.search_exit(cx);
                     self.find_escape(cx);
@@ -145,11 +149,12 @@ impl Picker {
                     self.host(cx).open_folder(parent);
                 } else if self.listing.failed {
                     self.browse.route.leaf.clear();
+                    self.browse.route.pasted = false;
                 } else if self.browse.in_flight == 0 {
                     self.host(cx).locate_file(leaf);
                 }
             }
-            Peeked::Say(..) if self.browse.route.pasted => cx.notify(),
+            Peeked::Say(..) if pasted => cx.notify(),
             Peeked::Say(said, loud) => self.host(cx).say_route(said, loud),
         }
     }
@@ -185,6 +190,9 @@ impl Picker {
             }
             Located::Row(row) => {
                 self.browse.route.leaf_index = row as i64;
+                if let Some(refresh) = &mut self.browse.refresh {
+                    refresh.anchor_row = Some(row);
+                }
                 self.place_cursor(row, self.browse.refresh.is_none(), cx);
                 self.take_leaf(cx);
             }
@@ -199,7 +207,8 @@ impl Picker {
         match out {
             // PathBar.js hands a typed smb:// line back untouched, and the chooser peeks it as it peeks a path.
             Out::Open { path, .. } | Out::Network(path) => {
-                self.browse.refresh = None;
+                let interrupted_refresh = self.browse.refresh.take().is_some();
+                self.browse.refresh_target = RefreshTarget::Ready;
                 self.drop_paste(cx);
                 self.search_exit(cx);
                 self.find_escape(cx);
@@ -210,6 +219,10 @@ impl Picker {
                 self.browse.route.select_only = false;
                 self.browse.route.asked = path.clone();
                 self.browse.route.leaf.clear();
+                if interrupted_refresh {
+                    self.browse.refresh_after_route = true;
+                    self.sync_facts(cx);
+                }
                 self.send_listing(&crate::path::peek_line(&path, 0, self.show_hidden()));
             }
             Out::Send { line, .. } => {

@@ -41,9 +41,12 @@ impl Picker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.refuse_refresh_row_input(cx)
-            || self.listing_input_blocked()
-            || self.listing.state != "ready"
+        let refreshing = self.browse.refresh.is_some();
+        if self.pointer_blocked()
+            || self.chrome.menu_view.is_some()
+            || self.popup_menu.opened()
+            || self.listing.failed
+            || !refreshing && self.listing.state != "ready"
         {
             return;
         }
@@ -63,6 +66,9 @@ impl Picker {
         window.focus(&self.focus, cx);
         self.end_range();
         self.move_cursor(target.index, cx);
+        if refreshing {
+            return;
+        }
         if logic::saving(&self.req) {
             self.activate_row(target.index, cx);
         } else {
@@ -82,22 +88,17 @@ impl Picker {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus, cx);
-        if self.browse.refresh.is_some() {
-            if self.browse.listing.read(cx).over_rows(event.position) {
-                self.refuse_refresh_row_input(cx);
-            }
-            return;
-        }
+        let refreshing = self.browse.refresh.is_some();
         if self.backend_unavailable()
             || self.answered()
             || self.accept_state().submitting()
             || self.listing.failed
-            || self.listing.state != "ready"
+            || (!refreshing && self.listing.state != "ready")
             || self.chrome.menu_view.is_some()
         {
             return;
         }
-        if self.header_press(event, cx) {
+        if !refreshing && self.header_press(event, cx) {
             return;
         }
         let hit = self
@@ -124,6 +125,11 @@ impl Picker {
                 },
                 cx,
             );
+        }
+        if refreshing {
+            self.end_range();
+            self.move_cursor(hit.index, cx);
+            return;
         }
         if event.modifiers.shift && self.marks_allowed() {
             self.extend_to(hit.index, cx);

@@ -1,6 +1,7 @@
 //! The chooser's folder on its listing child: generation-matched replies, the typed-path route and row activation.
 use super::filename::Filename;
 use super::picker::Picker;
+use super::refresh::RefreshTarget;
 use crate::g2::picker_listing::chrome::PathBar;
 use crate::g2::picker_listing::view::{ListingView, SaveView};
 use crate::g2::picker_listing::{Escape, SaveField};
@@ -44,6 +45,8 @@ pub struct Browse {
     pub(super) replied: bool,
     pub(super) focused: Option<(usize, flea::protocol::RowFacts)>,
     pub(super) refresh: Option<super::refresh::Refresh>,
+    // A fallback can draw a cursor, but cannot answer until the user chooses a row again.
+    pub(super) refresh_target: RefreshTarget,
     pub(super) refresh_delay: Option<gpui::Task<()>>,
     // An explicit list supersedes the current folder's change deferred by a route.
     pub(super) refresh_after_route: bool,
@@ -114,6 +117,7 @@ impl Browse {
             replied: false,
             focused: None,
             refresh: None,
+            refresh_target: RefreshTarget::Ready,
             refresh_delay: None,
             refresh_after_route: false,
             route: Route::default(),
@@ -178,6 +182,7 @@ impl Picker {
             self.browse.route.leaf.clear();
             self.browse.route.select_only = false;
         }
+        self.browse.refresh_target = RefreshTarget::Ready;
         self.browse.refresh_delay = None;
         self.browse.refresh_after_route = false;
         self.browse.focused = None;
@@ -208,11 +213,15 @@ impl Picker {
         if self.browse.route.leaf_parent != path {
             self.browse.route.leaf.clear();
         }
+        self.browse.route.pasted &= !self.browse.route.leaf.is_empty();
         self.sync_facts(cx);
     }
 
     pub fn move_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
-        if !self.refuse_refresh_row_input(cx) {
+        if self.browse.refresh.is_some() {
+            self.move_refresh_cursor(index, cx);
+        } else {
+            self.browse.refresh_target = RefreshTarget::Ready;
             self.place_cursor(index, true, cx);
         }
     }
