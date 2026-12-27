@@ -50,6 +50,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Open in a saved network Favorite's right-click menu opens the share, connecting first when needed.
 - The status bar counts the jobs, in the error colour once only failed ones remain. Click the count to fold or reopen the Jobs card.
 - New folders, new files and renames work elsewhere while a copy, archive or Trash batch runs, instead of being refused until it ends.
+- Moving to the Trash, deleting, duplicating, pasting as links and changing permissions of several files also work elsewhere while a copy or archive runs. On a btrfs disk that is also mounted as a whole, as Omarchy's boot tools do, these and new folders and renames no longer wait for every copy.
 - Folders open at once while Flea waits for the thumbnail of a linked picture on a server that stopped answering; before, everything waited up to 5 seconds.
 - A file created or deleted anywhere under an open file-name search no longer makes Flea rank and copy every match: with 300,000 matches the window follows the change in about 40 ms instead of 640 ms, and the pause shortly after a broad search is gone.
 - At startup, the sidebar sections below Devices wait up to 0.8 seconds for the first answers about drives, phones and network places, so an answer in that time no longer moves them under the pointer. A later answer still can.

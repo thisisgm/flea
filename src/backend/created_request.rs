@@ -71,7 +71,7 @@ pub(crate) fn duplicate(
     request: usize,
 ) {
     let mut legacy = Vec::new();
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         busy(&mut legacy, "duplicate");
         refused(out, request, "duplicated", legacy);
         return;
@@ -94,6 +94,11 @@ pub(crate) fn duplicate(
         sources.extend(items.iter().map(|item| item.path.clone()));
     }
     if pending_busy_for(&mut legacy, ops, "duplicate", &sources, &[]) {
+        refused(out, request, "duplicated", legacy);
+        return;
+    }
+    if super::opscope::blocks_duplicate(ops, path, &sources) {
+        busy(&mut legacy, "duplicate");
         refused(out, request, "duplicated", legacy);
         return;
     }

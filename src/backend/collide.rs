@@ -45,7 +45,7 @@ pub enum Collide {
 
 impl Collide {
     // Anything that is not one of the four choices refuses, so a malformed word can never replace.
-    fn from_word(word: &str) -> Collide {
+    pub(crate) fn from_word(word: &str) -> Collide {
         match word {
             "keep" => Collide::Keep,
             "replace" => Collide::Replace,

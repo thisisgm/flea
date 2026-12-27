@@ -86,7 +86,7 @@ fn custom_action_allows_unrelated_folder_and_refuses_action_folder() {
         assert!(blocks_mkdir(&ops, &s(d.path()), "WORK", None));
     }
 
-    // End-to-end dispatch: mkdir/newfile/rename work in other; work, undo and trash stay refused; undo order holds.
+    // End-to-end dispatch: mkdir/newfile/rename work in other; work, undo and trash in work stay refused; undo order holds.
     let mut ops = make_ops();
     push_job(
         &mut ops,
@@ -113,7 +113,7 @@ fn custom_action_allows_unrelated_folder_and_refuses_action_folder() {
     do_undo(&mut buf, &mut ops);
     assert!(String::from_utf8_lossy(&buf).contains("already running"));
     buf.clear();
-    start_trash(&mut buf, &mut ops, vec![s(&other.join("b.txt"))], 0, 2);
+    start_trash(&mut buf, &mut ops, vec![s(&wsib)], 0, 2);
     assert!(String::from_utf8_lossy(&buf).contains("already running"));
 
     ops.jobs.rows[0].state = State::Done;

@@ -235,14 +235,11 @@ pub(super) fn remote_of(raw: &Path, table: &MountTable) -> Option<PathBuf> {
     }
 }
 
+// A btrfs subvolume has its own root as well, so btrfs is compared by pairs of mounts in opscope_alias.rs.
 pub(super) fn is_bind(path: &Path, table: &MountTable) -> bool {
-    table.enclosing_raw(path).is_none_or(|e| {
-        if e.fstype() == "btrfs" {
-            table.has_btrfs_alias(e)
-        } else {
-            e.root() != Path::new("/")
-        }
-    })
+    table
+        .enclosing_raw(path)
+        .is_none_or(|e| e.fstype() != "btrfs" && e.root() != Path::new("/"))
 }
 
 pub(super) fn lstat_id(path: &Path, single: bool) -> Result<Option<FileId>, ()> {

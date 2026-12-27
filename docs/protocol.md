@@ -1150,9 +1150,11 @@ Ordinary `trash`, `duplicate`, `link` and menu deletion share one non-job operat
 Reviewed Trash deletion also claims that slot and refuses while its previous Trash journal is settling;
 destination-queued transfers do not hold it. Single-item `rename`, `mkdir` and menu `newFile` refuse
 only when the item, its parent, or a folder above or below it overlaps an active operation or
-unfinished job, or when the conflict cannot be ruled out; they do not claim the slot themselves. Other non-job mutations, including `permissionsBatch`,
-`undo`, `redo`, `trash`, `duplicate`, `link`, and menu deletion, refuse while the slot or an unfinished
-job is active, and `convert` remains independent.
+unfinished job, or when the conflict cannot be ruled out; they do not claim the slot themselves.
+`trash`, `duplicate`, `link`, `permissionsBatch` and menu deletion refuse while the slot is taken, and
+follow the same overlap rule beside an unfinished job. A Trash batch and a link that replaces an item
+also count the Trash folders they write to. A selection from more than 1,000 folders waits for the job.
+`undo` and `redo` refuse while the slot or an unfinished job is active, and `convert` remains independent.
 
 Cancel releases a transfer waiting on its first check of a remote source item. A copy from a responsive
 source can then use the same destination. A cancelled move with already landed items finishes those

@@ -4,7 +4,7 @@ use crate::backend::iomount::{
     first_remote, internal_failure, remote_mount, CALL_DEADLINE, SLOW_PERMISSIONS,
 };
 use crate::backend::opsdispatch::undowork::Scope;
-use crate::backend::opsdispatch::{pending_on_any, Ops};
+use crate::backend::opsdispatch::{opscope, pending_on_any, Ops};
 use crate::backend::opsreq::OpMsg;
 use crate::backend::proto::permissions_batch_line;
 use crate::backend::renamework::{spawn_remote_write, RemoteWrite};
@@ -214,7 +214,7 @@ pub(crate) fn apply_batch_with<F>(
 ) where
     F: FnOnce(Vec<(PathBuf, String)>) -> Result<Vec<Step>, super::BatchError> + Send + 'static,
 {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         writeln!(
             out,
             "{}",
@@ -246,7 +246,7 @@ pub(crate) fn apply_batch_with<F>(
         .collect();
     let shown = items.first().map(|(_, m)| m.clone()).unwrap_or_default();
     let sources: Vec<PathBuf> = items.iter().map(|(p, _)| p.clone()).collect();
-    if pending_on_any(ops, &[], &sources) {
+    if pending_on_any(ops, &[], &sources) || opscope::blocks_items(ops, &sources) {
         writeln!(
             out,
             "{}",

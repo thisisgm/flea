@@ -150,7 +150,7 @@ pub(crate) fn request_menu_action(out: &mut impl Write, ops: &mut Ops, line: Str
 
 pub(crate) fn request_menu_action_listed(out: &mut impl Write, ops: &mut Ops, line: String, paths: Vec<String>, cursor: Option<String>, listed: super::menu_actions::Listed) {
     let deleting = crate::json::field_str(&line, "op").as_deref() == Some("delete");
-    if deleting && (ops.live.running().is_some() || ops.jobs.unfinished() > 0) {
+    if deleting && ops.live.running().is_some() {
         writeln!(out, "{}", super::menu_actions::response(&line, Err("An operation is already running.".into()))).ok();
         out.flush().ok();
         return;
@@ -239,9 +239,9 @@ fn delete_blocked(ops: &Ops, paths: &[String], cursor: Option<&str>, selection: 
         sources.extend(items.iter().map(|item| item.path.clone()));
     }
     if sources.is_empty() {
-        return !ops.pending.is_empty();
+        return !ops.pending.is_empty() || ops.jobs.unfinished() > 0;
     }
-    pending_on_any(ops, &sources, &[])
+    pending_on_any(ops, &sources, &[]) || opscope::blocks_items(ops, &sources)
 }
 
 // A landed Done clears only its own pending entry, so a second mount's write stays busy.
@@ -257,7 +257,7 @@ pub(crate) fn menu_sources(ops: &Ops, id: usize) -> Result<Option<Vec<super::men
 }
 
 pub(crate) fn start_trash(out: &mut impl Write, ops: &mut Ops, paths: Vec<String>, menu_id: usize, request: usize) {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         busy(out, "trash");
         return;
     }
@@ -271,6 +271,10 @@ pub(crate) fn start_trash(out: &mut impl Write, ops: &mut Ops, paths: Vec<String
         sources.extend(items.iter().map(|item| item.path.clone()));
     }
     if pending_busy_for(out, ops, "trash", &sources, &[]) {
+        return;
+    }
+    if opscope::blocks_trash(ops, &sources) {
+        busy(out, "trash");
         return;
     }
     let (id, _) = ops.claim_transfer();
@@ -436,7 +440,7 @@ pub(crate) fn start_link(
 }
 pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, paths: Vec<String>,
     (dest, dest_held): (&str, Option<(u64, u64)>), collide: super::collide::Ask, held: Option<Vec<super::linkheld::Identity>>) {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         busy(out, "link");
         return;
     }
@@ -453,6 +457,10 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
     let sources: Vec<PathBuf> = paths.iter().map(flea::bytename::exact).collect();
     let target = dest_path.clone();
     if pending_busy_for(out, ops, "link", &sources, &[target]) {
+        return;
+    }
+    if opscope::blocks_link(ops, &sources, &dest_path, &collide) {
+        busy(out, "link");
         return;
     }
     let policy = collide.policy(ops.question.take(), &dest_path).for_batch(&paths);
