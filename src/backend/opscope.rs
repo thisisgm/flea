@@ -13,7 +13,8 @@ mod mounts;
 #[path = "opscope_parent.rs"]
 mod parent;
 pub(crate) use parent::CHANGED as PARENT_CHANGED;
-use parent::{Admission, Parent};
+use mounts::Coverage;
+use parent::{Admission, Parent, RemoteParent};
 #[path = "opscope_walk.rs"]
 mod walk;
 
@@ -80,11 +81,11 @@ fn admit(ops: &Ops, req: Req<'_>) -> Result<Option<Admission>, ()> {
     if let Some(local) = &act.local {
         return Parent::hold(local).map(|parent| Some(Admission::Local(parent)));
     }
-    // The worker would resolve a local link again without a held remote directory.
-    if act.remote.is_some_and(|remote| remote.links.is_empty()) {
-        return Ok(Some(Admission::Remote));
+    let remote = act.remote.ok_or(())?;
+    if !remote.links.is_empty() || !remote.detours.is_empty() {
+        return Err(());
     }
-    Err(())
+    RemoteParent::checked(&remote.path, &table).map(|parent| Some(Admission::Remote(parent)))
 }
 
 #[cfg(test)]
@@ -123,7 +124,7 @@ fn checked_action<'a>(ops: &Ops, req: Req<'_>, table: &'a MountTable) -> Result<
         let ok = ops
             .live_scope
             .as_ref()
-            .is_some_and(|(id, sc)| *id == lid && !gate.conflicts(&sc.sources, &sc.targets));
+            .is_some_and(|(id, sc)| *id == lid && !gate.conflicts(sc));
         if !ok {
             return Err(());
         }
@@ -136,7 +137,7 @@ fn checked_action<'a>(ops: &Ops, req: Req<'_>, table: &'a MountTable) -> Result<
             j.work
                 .as_ref()
                 .and_then(|w| work_roots(w, table, &j.work_dir))
-                .is_none_or(|(s, t)| gate.conflicts(&s, &t))
+                .is_none_or(|scope| gate.conflicts(&scope))
         });
     if conflict { Err(()) } else { Ok(gate.act) }
 }
@@ -150,15 +151,23 @@ fn resolve_action<'a>((parent, old, leaf, auto): Req<'_>, table: &'a MountTable)
         auto,
         ..Default::default()
     };
+    let old_leaf = old.map(|p| p.file_name().ok_or(())).transpose()?;
     let local = match resolve_dir(parent, table)? {
         Place::Remote(remote) => {
+            let mount = table.scope_enclosing(&remote.path).ok_or(())?;
+            for name in old_leaf.into_iter().chain(leaf) {
+                let candidate = remote.path.join(name);
+                if table.scope_enclosing(&candidate).is_none_or(|m| !m.same_mount(mount)) {
+                    return Err(());
+                }
+                act.names.push(norm_name(name).ok_or(())?);
+            }
             act.mounts.push(remote.key.clone());
             act.remote = Some(remote);
             return Ok(act);
         }
         Place::Local(local) => local,
     };
-    let old_leaf = old.map(|p| p.file_name().ok_or(())).transpose()?;
     for (is_old, name) in old_leaf
         .map(|n| (true, n))
         .into_iter()
@@ -199,19 +208,26 @@ impl Act<'_> {
 }
 
 impl Gate<'_> {
-    fn conflicts(&mut self, sources: &[PathBuf], targets: &[PathBuf]) -> bool {
-        if targets.iter().any(|d| self.dir_conflicts(d, None)) {
+    fn conflicts(&mut self, scope: &LiveScope) -> bool {
+        if scope.targets.iter().enumerate().any(|(index, target)| {
+            let coverage = if index < scope.transfer_targets {
+                Coverage::TransferTarget(&scope.sources)
+            } else {
+                Coverage::Tree
+            };
+            self.dir_conflicts(target, coverage)
+        }) {
             return true;
         }
         let mut by_parent: HashMap<&Path, Vec<&Path>> = HashMap::new();
-        for s in sources {
+        for s in &scope.sources {
             if !s.is_absolute() {
                 return true;
             }
             match (s.parent(), s.file_name()) {
                 (Some(p), Some(_)) => by_parent.entry(p).or_default().push(s.as_path()),
                 _ => {
-                    if self.dir_conflicts(s, None) {
+                    if self.dir_conflicts(s, Coverage::Tree) {
                         return true;
                     }
                 }
@@ -219,10 +235,10 @@ impl Gate<'_> {
         }
         by_parent
             .into_iter()
-            .any(|(p, g)| self.dir_conflicts(p, Some(&g)))
+            .any(|(p, g)| self.dir_conflicts(p, Coverage::Selected(&g)))
     }
 
-    fn dir_conflicts(&mut self, dir: &Path, group: Option<&[&Path]>) -> bool {
+    fn dir_conflicts(&mut self, dir: &Path, coverage: Coverage<'_>) -> bool {
         if !self.cache.contains_key(dir) {
             self.cache
                 .insert(dir.to_path_buf(), resolve_dir(dir, self.table));
@@ -232,19 +248,20 @@ impl Gate<'_> {
         };
         let job = match place {
             Place::Local(job) => job,
-            Place::Remote(remote) => return self.remote_job_conflicts(remote, group),
+            Place::Remote(remote) => return self.remote_job_conflicts(remote, coverage),
         };
         let Local { id: jp_id, canon: jp_canon, chain: jp_chain, .. } = job;
         if self.act.mounts.iter().any(|m| m.opaque) {
             return true;
         }
         let hit = |l: &OsStr| self.act.hits(l);
-        if mounts::conflicts(self.table, &self.act, job, group, &hit, &self.nested) {
+        if mounts::conflicts(self.table, &self.act, job, coverage, &hit, &self.nested) {
             return true;
         }
+        let group = coverage.group();
         let Some(action) = &self.act.local else {
             return self.act.remote.as_ref().is_some_and(|remote| {
-                mounts::remote_path_conflicts(self.table, remote, job, group)
+                mounts::remote_path_conflicts(self.table, remote, job, group, &hit)
             });
         };
         let Local { id: sd_id, canon: sd_canon, chain: sd_chain, .. } = action;
@@ -283,14 +300,15 @@ impl Gate<'_> {
         })
     }
 
-    fn remote_job_conflicts(&self, job: &Remote, group: Option<&[&Path]>) -> bool {
+    fn remote_job_conflicts(&self, job: &Remote, coverage: Coverage<'_>) -> bool {
         job.key.opaque
             || self.act.ids.iter().any(|id| job.chain.contains(id))
             || self.act.mounts.iter().any(|m| m.opaque || m.overlaps(&job.key))
             || self.act.old_canon.as_deref().is_some_and(|o| job.key.mount.starts_with(o))
             || self.table.scope_enclosing(&job.path).is_none_or(|mount| {
-                mounts::nested_conflict(
-                    self.table, mount, &job.path, group,
+                // The walk stopped at a remote boundary and could not validate a local child view.
+                !mount.can_wedge() || mounts::nested_conflict(
+                    self.table, mount, &job.path, coverage,
                     self.act.local.as_ref().map(|local| local.mount), &self.nested,
                 )
             })
@@ -324,3 +342,7 @@ pub(super) mod round2_tests;
 #[cfg(test)]
 #[path = "opscope_round3_tests.rs"]
 mod round3_tests;
+
+#[cfg(test)]
+#[path = "opscope_round4_tests.rs"]
+mod round4_tests;

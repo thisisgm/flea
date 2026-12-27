@@ -110,6 +110,7 @@ pub(super) fn mkdir_with<F>(
     parent: &str,
     request: usize,
     deadline: Duration,
+    mount: Option<PathBuf>,
     work: F,
 ) -> Vec<PathBuf>
 where
@@ -121,7 +122,7 @@ where
         refused(out, request, "made", legacy);
         return Vec::new();
     }
-    if let Some(mount) = remote_mount(&key) {
+    if let Some(mount) = mount.or_else(|| remote_mount(&key)) {
         let failed = internal_failure("mkdir", &key);
         spawn_remote_write(
             ops,
@@ -155,6 +156,7 @@ pub(crate) fn newfile_with<F>(
     parent: &str,
     id: usize,
     deadline: Duration,
+    mount: Option<PathBuf>,
     work: F,
 ) -> Vec<PathBuf>
 where
@@ -165,7 +167,7 @@ where
     if pending_on_any(ops, &[], std::slice::from_ref(&key)) {
         return newfile_busy(out, id);
     }
-    if let Some(mount) = remote_mount(&key) {
+    if let Some(mount) = mount.or_else(|| remote_mount(&key)) {
         let failed = internal_failure("newfile", &key).msg;
         spawn_remote_write(
             ops,

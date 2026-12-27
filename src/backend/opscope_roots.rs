@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 pub(crate) struct LiveScope {
     pub sources: Vec<PathBuf>,
     pub targets: Vec<PathBuf>,
+    // Only the first targets are transfer destinations whose incoming names are known.
+    pub(super) transfer_targets: usize,
 }
 
 pub(crate) fn trash_scope(sources: &[PathBuf]) -> Option<LiveScope> {
@@ -28,13 +30,14 @@ pub(super) fn trash_scope_in(
     LiveScope {
         sources: srcs,
         targets: tgts,
+        transfer_targets: 0,
     }
 }
 
 pub(crate) fn transfer_scope(sources: Vec<PathBuf>, dest: PathBuf, replaces: bool) -> Option<LiveScope> {
     let mut tgts = vec![dest];
     if !replaces {
-        return Some(LiveScope { sources, targets: tgts });
+        return Some(LiveScope { sources, targets: tgts, transfer_targets: 1 });
     }
     let table = mount_table().ok()?;
     let mut srcs = sources;
@@ -42,6 +45,7 @@ pub(crate) fn transfer_scope(sources: Vec<PathBuf>, dest: PathBuf, replaces: boo
     Some(LiveScope {
         sources: srcs,
         targets: tgts,
+        transfer_targets: 1,
     })
 }
 
@@ -55,6 +59,7 @@ pub(crate) fn duplicate_scope(sources: &[PathBuf], path: &str) -> Option<LiveSco
     Some(LiveScope {
         sources: sources.to_vec(),
         targets: tgts,
+        transfer_targets: 0,
     })
 }
 
@@ -157,7 +162,7 @@ pub(super) fn work_roots(
     work: &Work,
     table: &MountTable,
     work_dir: &workhome::WorkSlot,
-) -> Option<(Vec<PathBuf>, Vec<PathBuf>)> {
+) -> Option<LiveScope> {
     let mut s = Vec::new();
     let mut add = |p: &[String], sel: Option<&[Selected]>| {
         s.extend(
@@ -167,6 +172,7 @@ pub(super) fn work_roots(
         );
         s.extend(sel.into_iter().flatten().map(|i| i.path.clone()));
     };
+    let mut transfer_targets = 0;
     let t = match work {
         Work::Transfer {
             paths,
@@ -181,6 +187,7 @@ pub(super) fn work_roots(
             if let Some(h) = destination {
                 v.push(h.path.clone());
             }
+            transfer_targets = v.len();
             if policy.can_replace() {
                 add_replace_trash(&mut s, &mut v, table)?;
             }
@@ -243,5 +250,5 @@ pub(super) fn work_roots(
             v
         }
     };
-    Some((s, t))
+    Some(LiveScope { sources: s, targets: t, transfer_targets })
 }

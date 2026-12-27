@@ -143,9 +143,10 @@ fn queue(
     let name = to.to_string();
     do_rename_with(out, ops, path, CALL_DEADLINE, move || {
         let path = flea::bytename::view(&from);
-        if let Some(held) = admission.as_ref().and_then(|admitted| admitted.held()) {
+        if let Some(admitted) = admission {
             let changed = || op_err("rename", &from, super::opscope::PARENT_CHANGED);
-            let parent = held.path(path.parent().ok_or_else(changed)?).map_err(|()| changed())?;
+            let held = admitted.pin(path.parent().ok_or_else(changed)?).map_err(|()| changed())?;
+            let parent = held.path();
             let io_path = parent.join(path.file_name().ok_or_else(changed)?);
             if let Some(item) = item {
                 item.current_at(&io_path).map_err(|error| op_err("rename", &from, &error))?;

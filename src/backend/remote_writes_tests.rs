@@ -122,6 +122,7 @@ fn remote_newfile_leaves_loop_immediately_and_journals_once_late() {
         remote.path().to_str().unwrap(),
         11,
         Duration::from_millis(10),
+        None,
         move || {
             ent_tx.send(()).unwrap();
             rel_rx.recv_timeout(WAIT).unwrap();

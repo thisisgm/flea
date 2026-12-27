@@ -1,15 +1,31 @@
 use super::walk::{norm_name, Local, Remote, RemoteKey};
 use super::Act;
 use crate::backend::mountinfo::{MountRef, MountTable};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy)]
+pub(super) enum Coverage<'a> {
+    Tree,
+    Selected(&'a [&'a Path]),
+    TransferTarget(&'a [PathBuf]),
+}
+
+impl<'a> Coverage<'a> {
+    pub(super) fn group(self) -> Option<&'a [&'a Path]> {
+        match self {
+            Self::Selected(sources) => Some(sources),
+            Self::Tree | Self::TransferTarget(_) => None,
+        }
+    }
+}
 
 pub(super) fn conflicts(
     table: &MountTable,
     action: &Act<'_>,
     job: &Local<'_>,
-    group: Option<&[&Path]>,
+    coverage: Coverage<'_>,
     hit: &impl Fn(&OsStr) -> bool,
     nested: &[Nested<'_>],
 ) -> bool {
@@ -20,7 +36,7 @@ pub(super) fn conflicts(
             return true;
         }
         if local.mount.can_alias(job.mount)
-            && direct_conflict(local, job.mount, &job.canon, group, hit)
+            && direct_conflict(local, job.mount, &job.canon, coverage.group(), hit)
         {
             return true;
         }
@@ -29,7 +45,7 @@ pub(super) fn conflicts(
     }
 
     nested_conflict(
-        table, job.mount, &job.canon, group, action.local.as_ref().map(|local| local.mount), nested,
+        table, job.mount, &job.canon, coverage, action.local.as_ref().map(|local| local.mount), nested,
     )
 }
 
@@ -99,26 +115,44 @@ pub(super) fn nested_conflict(
     table: &MountTable,
     job_mount: MountRef<'_>,
     job_path: &Path,
-    group: Option<&[&Path]>,
+    coverage: Coverage<'_>,
     action_mount: Option<MountRef<'_>>,
     nested: &[Nested<'_>],
 ) -> bool {
-    let mut selected = None;
-    let mut covered = HashSet::new();
-    for &Nested { mount, parent, affects_action } in nested.iter().rev() {
-        let reachable = covered.contains(&parent.scope_id())
-            || attachment_branch(table, (job_mount, job_path), mount, parent, action_mount).is_some_and(|branch| {
-                group.is_none_or(|sources| {
-                    let choices = selected.get_or_insert_with(|| Selected::new(sources, job_mount));
-                    choices.contains(branch)
-                })
-            });
-        if reachable {
-            if affects_action {
-                return true;
-            }
-            covered.insert(mount.scope_id());
+    let incoming = match coverage {
+        Coverage::TransferTarget(sources)
+            if !crate::backend::fatnames::is_fat_fstype(job_mount.fstype())
+                && nested.iter().any(|entry| entry.mount.is_autofs()) =>
+        {
+            Some(sources)
         }
+        _ => None,
+    };
+    let (mut selected, mut arrivals) = (None, None);
+    let mut covered = HashMap::new();
+    for &Nested { mount, parent, affects_action } in nested.iter().rev() {
+        let touched = if let Some(&touched) = covered.get(&parent.scope_id()) {
+            touched
+        } else {
+            let Some(branch) = attachment_branch(table, (job_mount, job_path), mount, parent, action_mount) else {
+                continue;
+            };
+            if let Some(sources) = coverage.group() {
+                let names = selected.get_or_insert_with(|| Selected::new(sources.iter().copied(), job_mount));
+                if !names.contains(branch) {
+                    continue;
+                }
+            }
+            incoming.is_none_or(|sources| {
+                let names = arrivals.get_or_insert_with(|| Selected::new(sources.iter().map(|s| s.as_path()), job_mount));
+                names.contains(branch)
+            })
+        };
+        // An idle automount under a transfer destination does not cover unrelated disks.
+        if affects_action && (touched || !mount.is_autofs()) {
+            return true;
+        }
+        covered.insert(mount.scope_id(), touched);
     }
     false
 }
@@ -161,24 +195,32 @@ pub(super) fn remote_path_conflicts(
     remote: &Remote,
     job: &Local<'_>,
     group: Option<&[&Path]>,
+    hit: &impl Fn(&OsStr) -> bool,
 ) -> bool {
     if group.is_none() && remote.chain.contains(&job.id) {
         return true;
     }
     let mut choices = None;
     std::iter::once(&remote.path).chain(&remote.links).chain(&remote.detours).any(|path| {
-        let branch = match path.strip_prefix(&job.canon) {
-            Ok(tail) => Some(tail.iter().next()),
-            Err(_) => table.scope_enclosing(path).and_then(|mount| {
-                (mount.same_mount(job.mount) || mount.can_alias(job.mount))
-                    .then(|| mount.scope_suffix(path, job.mount, &job.canon)).flatten()
-            }),
-        };
-        branch.is_some_and(|branch| group.is_none_or(|sources| {
-            branch.is_some_and(|branch| {
-                choices.get_or_insert_with(|| Selected::new(sources, job.mount)).contains(branch)
-            })
-        }))
+        let mut selects = |branch: Option<&OsStr>| group.is_none_or(|sources| {
+            let choices = choices.get_or_insert_with(|| Selected::new(sources.iter().copied(), job.mount));
+            match branch {
+                Some(branch) => choices.contains(branch),
+                None => choices.exact.iter().any(|leaf| hit(leaf)),
+            }
+        });
+        let spelled = path.strip_prefix(&job.canon).ok().map(|tail| tail.iter().next());
+        if spelled.is_some_and(&mut selects) {
+            return true;
+        }
+        if job.canon.strip_prefix(path).ok().and_then(|tail| tail.iter().next()).is_some_and(hit) {
+            return true;
+        }
+        table.scope_enclosing(path).is_some_and(|mount| {
+            (mount.same_mount(job.mount) || mount.can_alias(job.mount))
+                && (mount.scope_suffix(path, job.mount, &job.canon).is_some_and(selects)
+                    || job.mount.scope_suffix(&job.canon, mount, path).flatten().is_some_and(hit))
+        })
     })
 }
 
@@ -188,10 +230,11 @@ struct Selected<'a> {
 }
 
 impl<'a> Selected<'a> {
-    fn new(sources: &[&'a Path], mount: MountRef<'_>) -> Self {
-        let mut exact = HashSet::with_capacity(sources.len());
-        let mut folded = mount.scope_folds_names().then(|| HashSet::with_capacity(sources.len()));
-        for leaf in sources.iter().filter_map(|s| s.file_name()) {
+    fn new(sources: impl ExactSizeIterator<Item = &'a Path>, mount: MountRef<'_>) -> Self {
+        let size = sources.len();
+        let mut exact = HashSet::with_capacity(size);
+        let mut folded = mount.scope_folds_names().then(|| HashSet::with_capacity(size));
+        for leaf in sources.filter_map(Path::file_name) {
             #[cfg(test)]
             super::round2_tests::branch_work();
             exact.insert(leaf);

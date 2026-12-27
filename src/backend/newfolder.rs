@@ -49,7 +49,7 @@ pub(super) fn mkdir_at(
     if let Some(refusal) = super::fsname::refuse_in(parent, base) {
         return Err(named("mkdir", parent, &refusal));
     }
-    let io_dir = if name.is_empty() {
+    let name = if name.is_empty() {
         match free_new_folder(io_parent, base) {
             Some(d) => d,
             None => {
@@ -61,9 +61,10 @@ pub(super) fn mkdir_at(
             }
         }
     } else {
-        io_parent.join(name)
+        name.to_owned()
     };
-    let dir = parent.join(io_dir.file_name().expect("mkdir always supplies a leaf"));
+    let io_dir = io_parent.join(&name);
+    let dir = parent.join(&name);
     match std::fs::create_dir(&io_dir) {
         Ok(()) => Ok((
             dir.clone(),
@@ -86,16 +87,15 @@ pub(super) fn mkdir_at(
 }
 
 // The base and its suffixes skip every entry kind; exclusive creation still decides races.
-fn free_new_folder(parent: &Path, base: &str) -> Option<PathBuf> {
+fn free_new_folder(parent: &Path, base: &str) -> Option<String> {
     for n in 1..=NAME_TRIES {
         let name = if n <= 1 {
             base.to_string()
         } else {
             format!("{} {}", base, n)
         };
-        let candidate = parent.join(name);
-        if candidate.symlink_metadata().is_err() {
-            return Some(candidate);
+        if parent.join(&name).symlink_metadata().is_err() {
+            return Some(name);
         }
     }
     None
