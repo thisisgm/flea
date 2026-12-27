@@ -47,6 +47,7 @@ pub(super) fn land(
         st,
         services.tb,
         services.pool,
+        services.loop_tx,
         (services.watch, services.poller),
     ) {
         return Control::Continue;

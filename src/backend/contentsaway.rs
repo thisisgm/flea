@@ -14,6 +14,7 @@ use std::sync::Arc;
 pub(crate) struct DoneRemote {
     pub(super) ask: crate::backend::contents::Ask,
     pub(super) refresh: bool,
+    pub(super) window: (usize, usize),
     pub(super) snapshot: crate::backend::contents::Snapshot,
     pub(super) listing: Listing,
     pub(super) partial_reason: Option<&'static str>,

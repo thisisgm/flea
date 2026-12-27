@@ -37,7 +37,8 @@ pub enum Event {
     // The descriptor serves as a guard against a notice from the previous directory.
     Changed(i32),
     HiddenChanged(i32),
-    WatchOverflow { peek: bool },
+    WatchOverflow,
+    PeekOverflow(Vec<(i32, super::watch::Said)>),
     // The watch descriptor whose mount went away, so the pane leaves the volume instead of re-listing it.
     Unmounted(i32),
     // The watch descriptor whose own folder was deleted or moved; the open folder's is answered by its path.

@@ -119,6 +119,9 @@ pub(super) fn dispatch_event(
                 if !rows && !gate.let_go(&path) {
                     break;
                 }
+                if !rows {
+                    services.watch.release_change();
+                }
                 let quit = replay_requests(out, st, services, gate, &mut search_jobs);
                 gate.release_late()
                     .into_iter()
@@ -223,7 +226,7 @@ pub(super) fn dispatch_event(
             }
         }
         Event::Changed(_) | Event::HiddenChanged(_) | Event::Vanished(_) | Event::Gone(_)
-        | Event::Unmounted(_) | Event::PollChanged(_) | Event::WatchOverflow { .. }
+        | Event::Unmounted(_) | Event::PollChanged(_) | Event::WatchOverflow | Event::PeekOverflow(_)
         | Event::PeekChanged(_) | Event::PeekHiddenChanged(_) => {
             watch_events::follow(event, out, st, services, gate);
         }

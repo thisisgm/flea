@@ -2,7 +2,7 @@ use crate::backend::searchsession::Session;
 use crate::backend::searchwalk::WalkProbes;
 use crate::backend::searchwalkhold::{is_delta, wait_walk_landed};
 use crate::backend::testdir::TestDir;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -253,4 +253,20 @@ fn a_change_the_landing_applies_re_runs_an_answer_given_after_the_walk() {
         assert!(!s.poll_walked(), "one landing");
         assert!(!s.apply_watch_deltas(), "the landing already took the delta");
     }
+}
+
+#[test]
+fn an_unwatched_own_write_checks_the_standing_answer_without_a_membership_change() {
+    let d = TestDir::new("patch-unwatched-meta");
+    let file = d.file("hit.txt", "old");
+    let scope = scope_of(&d);
+    let mut s = Session::open_sync(&scope, &scope, false);
+    s.watch = None;
+    assert_eq!(s.query(7, "hit", 1).unwrap().total, 1);
+    std::fs::write(&file, "different size").unwrap();
+
+    assert!(s.patch_after_writes(&[file]), "the own write owes a metadata check");
+    let updated = s.answer_watch_delta(Default::default()).unwrap();
+    assert_eq!((updated.r#gen, updated.total), (7, 1));
+    assert!(updated.watch_delta.unwrap().touched.contains(Path::new("hit.txt")));
 }

@@ -1,5 +1,15 @@
 #[path = "backend_atomicity/fixture.rs"]
 mod fixture;
+mod sandbox {
+    pub const BWRAP: &str = "bwrap";
+}
+
+#[path = "../src/backend/sandboxprobe.rs"]
+mod sandboxprobe;
+#[path = "backend_atomicity/contents_refresh.rs"]
+mod contents_refresh;
+#[path = "backend_atomicity/watch_recovery.rs"]
+mod watch_recovery;
 
 use fixture::{Fixture, Wire, kind, kinds, path_text};
 use flea::json::{field_bool, field_str, field_usize};
@@ -134,6 +144,9 @@ fn copy_undo_and_redo_each_publish_a_single_search_transition() {
 
 #[test]
 fn contents_live_search_updates_and_forgets_a_departed_root() {
+    if sandboxprobe::skipped() {
+        return;
+    }
     let f = Fixture::new();
     let file = f.scope().join("hit.txt");
     fs::write(&file, b"needle before\n").unwrap();
@@ -207,9 +220,12 @@ impl PileCommits {
     fn new(parent: &Path) -> Self {
         use std::os::{fd::FromRawFd, unix::ffi::OsStrExt};
         let path = std::ffi::CString::new(parent.as_os_str().as_bytes()).unwrap();
+        // SAFETY: inotify_init1 takes only the flags and returns a new descriptor or an error.
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
         assert!(fd >= 0);
+        // SAFETY: fd is a newly opened descriptor whose ownership transfers to OwnedFd.
         let owned = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
+        // SAFETY: owned keeps fd open and path is a live NUL-terminated CString.
         assert!(unsafe { libc::inotify_add_watch(fd, path.as_ptr(), libc::IN_MOVED_TO) } >= 0);
         Self(owned)
     }
@@ -217,6 +233,7 @@ impl PileCommits {
     fn count(&self) -> usize {
         use std::os::fd::AsRawFd;
         let mut buf = [0u8; 4096];
+        // SAFETY: self owns the open descriptor and buf is writable for buf.len() bytes.
         let got = unsafe { libc::read(self.0.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
         if got < 0 {
             assert_eq!(

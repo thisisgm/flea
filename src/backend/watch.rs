@@ -211,6 +211,10 @@ impl Watch {
         !std::mem::replace(&mut self.change_pending, true)
     }
 
+    pub(super) fn release_change(&mut self) {
+        self.change_pending = false;
+    }
+
     pub(super) fn has_open(&self) -> bool {
         self.wd >= 0
     }
@@ -241,7 +245,7 @@ impl Drop for Watch {
 
 // A watch answers once per burst, with departure taking precedence over row changes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Said {
+pub enum Said {
     Hidden,
     Changed,
     Vanished,
@@ -271,7 +275,12 @@ impl Burst {
                 Said::Vanished
             } else if mask & MASK == 0 {
                 return;
-            } else if name.starts_with(b".") && name != b".hidden" {
+            } else if name.starts_with(b".")
+                && !matches!(
+                    name,
+                    b".hidden" | b".git" | b".gitattributes" | b".gitignore" | b".ignore" | b".rgignore"
+                )
+            {
                 Said::Hidden
             } else {
                 Said::Changed
@@ -290,6 +299,9 @@ impl Burst {
     }
 
     pub(super) fn send(self, tx: &Sender<Event>, peek: bool) -> bool {
+        if peek && self.overflow {
+            return tx.send(Event::PeekOverflow(self.said)).is_ok();
+        }
         for (wd, said) in self.said {
             let event = match (peek, said) {
                 (false, Said::Hidden) => Event::HiddenChanged(wd),
@@ -305,7 +317,7 @@ impl Burst {
                 return false;
             }
         }
-        !self.overflow || tx.send(Event::WatchOverflow { peek }).is_ok()
+        !self.overflow || tx.send(Event::WatchOverflow).is_ok()
     }
     #[cfg(test)]
     fn settled(self) -> (Vec<i32>, Vec<i32>, Vec<i32>) {

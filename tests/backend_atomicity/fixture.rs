@@ -149,14 +149,17 @@ impl Wire {
 
     pub(super) fn pause(&mut self, work: impl FnOnce()) {
         let pid = self.child.id() as libc::pid_t;
+        // SAFETY: pid belongs to the fixture child, which has not been reaped.
         assert_eq!(unsafe { libc::kill(pid, libc::SIGSTOP) }, 0);
         let mut status = 0;
+        // SAFETY: pid names our child and status is writable for one c_int.
         assert_eq!(
             unsafe { libc::waitpid(pid, &mut status, libc::WUNTRACED) },
             pid
         );
         assert!(libc::WIFSTOPPED(status));
         work();
+        // SAFETY: the fixture still owns the stopped child returned by waitpid.
         assert_eq!(unsafe { libc::kill(pid, libc::SIGCONT) }, 0);
     }
 }

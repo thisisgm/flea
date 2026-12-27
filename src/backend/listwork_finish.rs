@@ -55,6 +55,7 @@ pub fn finish<W: Write>(
         Err(failed) => {
             // The listing did not move, so the loop removes the watch the failed scan armed.
             watch.abandon_wd(failed.watch_wd);
+            watch.release_change();
             if !crate::backend::unmount::gone_answers(
                 out,
                 st,

@@ -16,7 +16,32 @@ impl Session {
     pub(crate) fn patch_after_writes(&mut self, paths: &[PathBuf]) -> bool {
         let dirs: BTreeSet<&Path> = paths.iter().filter_map(|path| path.strip_prefix(&self.scope).ok())
             .map(|rel| rel.parent().unwrap_or(Path::new(""))).collect();
-        dirs.into_iter().fold(false, |taken, dir| (self.patch_directory(dir) == Patch::Changed) | taken)
+        let track_metadata = self.watch.is_none()
+            && self.standing.as_ref().is_some_and(|(_, query, _)| !query.is_empty());
+        let mut patched = false;
+        let mut checked = false;
+        for dir in dirs {
+            match self.patch_directory(dir) {
+                Patch::Changed => {
+                    patched = true;
+                    checked = true;
+                }
+                Patch::Unchanged => checked = true,
+                Patch::Skipped => {}
+            }
+        }
+        if track_metadata && checked {
+            // Remote scopes have no recursive watch to report metadata-only own writes.
+            let delta = self.pending_delta.get_or_insert_with(Default::default);
+            delta.touched.extend(paths.iter()
+                .filter_map(|path| path.strip_prefix(&self.scope).ok())
+                .map(Path::to_path_buf));
+            if self.answer_debt == AnswerDebt::Clean {
+                self.answer_debt = AnswerDebt::Owed(false);
+            }
+            return true;
+        }
+        patched
     }
 
     // One bounded directory patch invalidates held row ids while preserving unrelated blocks.

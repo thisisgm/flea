@@ -72,6 +72,15 @@ impl PeekWatch {
             unsafe { inotify_rm_watch(self.pump.fd, wd) };
             return;
         }
+        // A path can acquire a new descriptor when the directory at that name is replaced.
+        self.held.retain(|(old, held, _)| {
+            if *old == wd || *held != path {
+                return true;
+            }
+            // SAFETY: pump owns the open inotify fd and old was registered on it.
+            unsafe { inotify_rm_watch(self.pump.fd, *old) };
+            false
+        });
         if let Some((_, held, mode)) = self.held.iter_mut().find(|(held, _, _)| *held == wd) {
             *held = path;
             *mode = hidden;
@@ -94,8 +103,8 @@ impl PeekWatch {
         self.held.iter().any(|(held, _, hidden)| *held == wd && *hidden)
     }
 
-    pub(super) fn paths(&self) -> impl Iterator<Item = (&Path, bool)> {
-        self.held.iter().map(|(_, path, hidden)| (path.as_path(), *hidden))
+    pub(super) fn paths(&self) -> impl Iterator<Item = (i32, &Path, bool)> {
+        self.held.iter().map(|(wd, path, hidden)| (*wd, path.as_path(), *hidden))
     }
 
     // A removed watch's own late IN_IGNORED names a descriptor nobody holds, so it answers nothing.

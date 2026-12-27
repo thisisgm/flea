@@ -119,7 +119,7 @@ pub fn done(
             if let Some((wd, _)) = armed {
                 watches.0.abandon_wd(wd);
             }
-            if let Err(reason) = result {
+            if let Err(reason) = result.and_then(|_| st.contents.start(tx)) {
                 error(out, None, &reason);
             }
             return;
@@ -146,13 +146,14 @@ pub fn land(
     st: &mut State,
     tb: &Tables,
     pool: &Pool,
+    tx: &Sender<Event>,
     watches: (&mut super::watch::Watch, &super::watchpoll::Poller),
 ) -> bool {
     match st.contents.away.landed(landing) {
         None => return false,
         Some(away::Work::Window { start, count, read }) => land_window(out, st, tb, start, count, read),
         Some(away::Work::Sort(remote)) => order::land(out, st, tb, pool, *remote),
-        Some(away::Work::Done(done)) => publish_done(out, st, tb, pool, watches, *done),
+        Some(away::Work::Done(done)) => publish_done(out, st, tb, pool, tx, watches, *done),
         Some(away::Work::Discard) => {}
     }
     true
@@ -213,8 +214,8 @@ fn emit_rows(
     out: &mut impl Write,
     st: &mut State,
     tb: &Tables,
-    start: usize,
-    metas: &[super::meta::Meta],
+    window: (usize, usize),
+    metas: Vec<super::meta::Meta>,
     ms: f64,
     cache_meta: bool,
 ) {
@@ -222,6 +223,7 @@ fn emit_rows(
         return;
     };
     let r#gen = held.ask.r#gen;
+    let start = window.0;
     st.window_meta.clear();
     if cache_meta {
         for (offset, meta) in metas.iter().enumerate() {
@@ -229,26 +231,25 @@ fn emit_rows(
                 .insert(start + offset, (meta.mode, meta.mtime, meta.target_is_dir));
         }
     }
-    let line = tb.rows_line(&st.base, &st.listing, metas, start, ms);
+    let line = tb.rows_line(&st.base, &st.listing, &metas, start, ms);
+    st.contents.window = window;
+    st.contents.window_rows = metas;
     super::run::say(out, &super::rowguard::stamped_gen(line, st.generation, r#gen));
 }
 
-pub(super) fn emit_first_rows(
+pub(super) fn emit_window_rows(
     out: &mut impl Write,
     st: &mut State,
     tb: &Tables,
-    count: usize,
+    window: (usize, usize),
     read: Result<(Vec<super::meta::Meta>, f64), FleaError>,
 ) {
     match read {
-        Ok((metas, ms)) => {
-            emit_rows(out, st, tb, 0, &metas, ms, true);
-            st.contents.first = metas;
-        }
+        Ok((metas, ms)) => emit_rows(out, st, tb, window, metas, ms, true),
         // A failed first-window stat still answers zeroed rows to end the listing hold, then reports the mount error.
         Err(error) => {
-            let metas = super::meta::lost_window(&st.listing, 0, count);
-            emit_rows(out, st, tb, 0, &metas, 0.0, false);
+            let metas = super::meta::lost_window(&st.listing, window.0, window.1);
+            emit_rows(out, st, tb, window, metas, 0.0, false);
             super::run::say(out, &super::proto::error_line(&error));
         }
     }
@@ -257,7 +258,7 @@ pub(super) fn emit_first_rows(
 pub(super) fn rows_local(out: &mut impl Write, st: &mut State, tb: &Tables, start: usize, count: usize) {
     let Some(held) = &st.contents.held else { return };
     let (metas, ms) = away::stat_local_window(&st.base, &st.listing, &held.matches, start, count);
-    emit_rows(out, st, tb, start, &metas, ms, true);
+    emit_rows(out, st, tb, (start, count), metas, ms, true);
 }
 
 pub(crate) fn land_window(
@@ -271,7 +272,7 @@ pub(crate) fn land_window(
     match read {
         Ok((metas, ms)) => {
             metadata(out, st, start, count);
-            emit_rows(out, st, tb, start, &metas, ms, true);
+            emit_rows(out, st, tb, (start, count), metas, ms, true);
         }
         Err(error) => super::run::say(out, &super::proto::error_line(&error)),
     }
@@ -301,7 +302,7 @@ pub fn window(out: &mut impl Write, st: &mut State, tb: &Tables, start: usize, c
         #[cfg(test)] away::Stage::Window,
     ) else {
         metadata(out, st, start, count);
-        return emit_rows(out, st, tb, start, &[], 0.0, true);
+        return emit_rows(out, st, tb, (start, count), Vec::new(), 0.0, true);
     };
     st.contents.away.read(tx, move || away::Work::Window { start, count, read: stat() });
 }

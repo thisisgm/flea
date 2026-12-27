@@ -26,7 +26,7 @@ fn reads_merged_into_one_round_lose_no_watch() {
     assert!(matches!(rx.try_recv(), Ok(Event::Changed(3))));
     assert!(matches!(rx.try_recv(), Ok(Event::Unmounted(4))));
     assert!(matches!(rx.try_recv(), Ok(Event::Changed(5))));
-    assert!(matches!(rx.try_recv(), Ok(Event::WatchOverflow { peek: false })));
+    assert!(matches!(rx.try_recv(), Ok(Event::WatchOverflow)));
     assert!(rx.try_recv().is_err());
 }
 

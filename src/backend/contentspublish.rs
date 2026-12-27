@@ -21,10 +21,12 @@ pub(super) fn ready(
     let (mut listing, partial_reason) = away::filter_snapshot(&ask, &mut snapshot, &tb.mime);
     let base = flea::bytename::exact(&ask.path);
     let snap = iomount::mount_snapshot();
+    let (start, count) = if refresh { st.contents.window } else { (0, ask.count) };
+    let window = (start.min(listing.len()), count);
     let order = st.contents.order.clone().filter(|_| refresh);
     if let Ok(snap) = &snap
         && snap.table.is_remote(&base)
-        && (!snapshot.matches.is_empty() && ask.count > 0 || order.is_some())
+        && (!snapshot.matches.is_empty() && count > 0 || order.is_some())
     {
         let table = Arc::clone(&snap.table);
         let mime = Arc::clone(&tb.mime);
@@ -34,6 +36,7 @@ pub(super) fn ready(
                 snapshot,
                 listing,
                 partial_reason,
+                window,
                 read: Ok((Vec::new(), 0.0)),
                 refresh,
             };
@@ -45,11 +48,11 @@ pub(super) fn ready(
         order::restore(&mut listing, &mut snapshot.matches, &base, &tb.mime, &line);
     }
     let read = match snap {
-        _ if snapshot.matches.is_empty() || ask.count == 0 => Ok((Vec::new(), 0.0)),
+        _ if snapshot.matches.is_empty() || count == 0 => Ok((Vec::new(), 0.0)),
         Err(err) => Err(away::mountinfo_failure("window", &base, err)),
         Ok(snap) => Ok(crate::backend::meta::reach::with_mounts(
             &snap.table,
-            || away::stat_local_window(&base, &listing, &snapshot.matches, 0, ask.count),
+            || away::stat_local_window(&base, &listing, &snapshot.matches, window.0, count),
         )),
     };
     publish_done(
@@ -57,12 +60,14 @@ pub(super) fn ready(
         st,
         tb,
         pool,
+        tx,
         watches,
         away::DoneRemote {
             ask,
             snapshot,
             listing,
             partial_reason,
+            window,
             read,
             refresh,
         },
@@ -101,7 +106,7 @@ fn read_remote(
         table,
         &done.listing,
         &done.snapshot.matches,
-        (0, done.ask.count),
+        done.window,
         #[cfg(test)]
         away::Stage::Done,
     ) {
@@ -116,7 +121,7 @@ fn same_snapshot(st: &State, next: &contents::Snapshot, listing: &Listing, metas
             && held.partial == next.partial
             && held.dev == next.dev
             && held.writable == next.writable
-            && st.contents.first == metas
+            && st.contents.window_rows == metas
             && st
                 .listing
                 .spans
@@ -131,12 +136,14 @@ pub(super) fn publish_done(
     st: &mut State,
     tb: &Tables,
     pool: &Pool,
+    tx: &Sender<Event>,
     watches: Watches<'_>,
     away::DoneRemote {
         ask,
         snapshot,
         listing,
         partial_reason,
+        window,
         read,
         refresh,
     }: away::DoneRemote,
@@ -158,6 +165,8 @@ pub(super) fn publish_done(
         watches.0.ancestry.follow(&base);
         watches.1.set(base.clone());
         watches.1.set_children(std::iter::empty());
+    } else {
+        watches.1.rebase(&base);
     }
     forget_rows(st, pool);
     st.base = base;
@@ -174,12 +183,12 @@ pub(super) fn publish_done(
         ask.r#gen,
     );
     st.contents.held = Some(snapshot);
-    metadata(out, st, 0, ask.count);
+    metadata(out, st, window.0, window.1);
     crate::backend::run::say(
         out,
         &crate::backend::rowguard::stamped(listed, st.generation),
     );
-    emit_first_rows(out, st, tb, ask.count, read);
+    emit_window_rows(out, st, tb, window, read);
     let ms = st.contents.held.as_ref().map_or(0., |held| held.ms);
     let unsafe_n = st.contents.held.as_ref().map_or(0, |held| {
         held.matches.iter().filter(|hit| !hit.operable).count()
@@ -192,6 +201,9 @@ pub(super) fn publish_done(
             ask.r#gen
         ),
     );
+    if !refresh && let Err(reason) = st.contents.initial_landed(tx) {
+        error(out, Some(&ask), &reason);
+    }
 }
 
 pub(super) fn cancel_line(out: &mut impl Write, ask: &Ask, close: bool) {

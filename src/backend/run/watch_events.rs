@@ -9,11 +9,11 @@ pub(super) fn landed(
     for wd in gate.take_unmounts() {
         unmount(out, st, services, wd);
     }
-    if gate
-        .take_changes()
-        .into_iter()
-        .any(|wd| services.watch.is_current(wd))
-    {
+    let mut visible = false;
+    for wd in gate.take_changes() {
+        visible |= !st.contents.dirty_initial(Some(wd), false) && services.watch.is_current(wd);
+    }
+    if visible {
         changed(out, st, services);
     }
 }
@@ -35,10 +35,12 @@ pub(super) fn follow(
         Event::Changed(wd) | Event::Vanished(wd) => {
             #[cfg(test)]
             crate::backend::renametiming::mark("watch_begin");
-            if gate.holds() {
-                gate.note_change(wd);
-            } else if services.watch.is_current(wd) {
-                changed(out, st, services);
+            if !st.contents.dirty_initial(Some(wd), false) {
+                if gate.holds() {
+                    gate.note_change(wd);
+                } else if services.watch.is_current(wd) {
+                    changed(out, st, services);
+                }
             }
             #[cfg(test)]
             crate::backend::renametiming::mark("watch_end");
@@ -51,12 +53,11 @@ pub(super) fn follow(
             }
         }
         Event::HiddenChanged(wd) if !gate.holds() => {
-            if services.watch.is_current(wd) {
-                if services.watch.hidden {
-                    changed(out, st, services);
-                } else {
-                    services.poller.rebase(&st.base);
-                }
+            if !st.contents.dirty_initial(Some(wd), true)
+                && services.watch.hidden
+                && services.watch.is_current(wd)
+            {
+                changed(out, st, services);
             }
         }
         Event::PollChanged(path) if !gate.holds() => {
@@ -80,19 +81,15 @@ pub(super) fn follow(
                 say(out, &changed_line(path));
             }
         }
-        Event::WatchOverflow { peek } if !gate.holds() => {
-            if peek {
-                for (path, hidden) in services.peeks.paths() {
-                    if !listing_owns(st, services, path) {
-                        overflow(out, path, hidden);
-                    }
-                }
-            } else if services.watch.has_open() {
-                if st.contents.held.is_some() {
-                    refresh_contents(out, st, services.loop_tx);
-                } else if services.watch.claim_change() {
-                    overflow(out, &st.base, services.watch.hidden);
-                }
+        Event::PeekOverflow(batch) if !gate.holds() => peek_overflow(out, st, services, &batch),
+        Event::WatchOverflow if !gate.holds() => {
+            if st.contents.dirty_initial(None, false) || !services.watch.has_open() {
+                return;
+            }
+            if st.contents.held.is_some() {
+                refresh_contents(out, st, services.loop_tx);
+            } else if services.watch.claim_change() {
+                overflow(out, &st.base, services.watch.hidden);
             }
         }
         event => gate.hold(event),
@@ -105,11 +102,36 @@ fn listing_owns(st: &State, services: &Services<'_>, path: &Path) -> bool {
 }
 
 fn changed(out: &mut impl Write, st: &mut State, services: &mut Services<'_>) {
-    services.poller.rebase(&st.base);
     if st.contents.held.is_some() {
         refresh_contents(out, st, services.loop_tx);
     } else if st.held != Held::List || services.watch.claim_change() {
+        services.poller.rebase(&st.base);
         say_changed(out, st);
+    }
+}
+
+fn peek_overflow(
+    out: &mut impl Write,
+    st: &State,
+    services: &mut Services<'_>,
+    batch: &[(i32, crate::backend::watch::Said)],
+) {
+    use crate::backend::watch::Said;
+    for (wd, path, hidden) in services.peeks.paths() {
+        if listing_owns(st, services, path) {
+            continue;
+        }
+        let said = batch.iter().find(|(seen, _)| *seen == wd).map(|(_, said)| *said);
+        if said.is_some_and(|said| said != Said::Hidden || hidden) {
+            say(out, &changed_line(path));
+        } else {
+            overflow(out, path, hidden);
+        }
+    }
+    for &(wd, said) in batch {
+        if said >= Said::Dropped {
+            services.peeks.forget(wd);
+        }
     }
 }
 

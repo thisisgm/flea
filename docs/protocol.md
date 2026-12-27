@@ -3797,11 +3797,12 @@ The complete result set remains pageable. Match metadata may use several bounded
 envelopes for a window; each envelope's `start` and contiguous `row` values name
 its portion. Consumers assemble metadata and rows before presenting the snapshot.
 
-The searched root remains watched. When a root change affects the current hits,
-the backend publishes a new snapshot at the same query generation. Changes
-that leave the hits and their displayed metadata unchanged are silent. If the
-root moves or unmounts, its cached hits are discarded and the backend reports
-`gone` or `unmounted`.
+The searched root is watched before the first scan. Changes during that scan
+queue one recheck after it publishes. Root changes, including ignore rule edits,
+publish updated hits at the standing query generation. A refresh includes the
+last displayed window, clamped to the new row count. Changes that preserve the
+hits, order and displayed metadata are silent. A root that moves or unmounts
+loses its cached hits and the backend reports `gone` or `unmounted`.
 
 On a remote mount the first rows, a `window` and a `sort` are read off the loop, and requests sent
 meanwhile are answered after it in order. The read fails with an `error` naming the mount after 5 seconds

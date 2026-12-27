@@ -60,7 +60,7 @@ pub fn sort(
                 emit_sorted_head(out, st, anchor, pass_ms, sort_ms, count);
                 let held = st.contents.held.as_ref().expect("contents sort snapshot");
                 let read = away::stat_local_window(&st.base, &st.listing, &held.matches, 0, count);
-                emit_first_rows(out, st, tb, count, Ok(read));
+                emit_window_rows(out, st, tb, (0, count), Ok(read));
             }
             Err(msg) => {
                 st.listing = listing;
@@ -147,7 +147,7 @@ pub(super) fn land(
     st.contents.order = Some(order);
     let count = apply_sorted(st, pool, &old_offs, listing);
     emit_sorted_head(out, st, anchor.as_deref(), pass_ms, sort_ms, count);
-    emit_first_rows(out, st, tb, count, first);
+    emit_window_rows(out, st, tb, (0, count), first);
 }
 
 fn refuse(out: &mut impl Write, by: String, msg: &str) {

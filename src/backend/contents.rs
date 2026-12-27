@@ -9,7 +9,7 @@ use flea::ui_logic_file_search::ContentsMatch;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicI32, Ordering},
     Arc,
 };
 use std::thread::JoinHandle;
@@ -134,13 +134,16 @@ pub struct Slot {
     pending: Option<Ask>,
     watch: Option<super::watch::WatchLease>,
     refresh_due: bool,
+    // The worker records its descriptor before scanning, while the old view still owns its watch.
+    initial_watch: Option<Arc<AtomicI32>>,
     cancelled: Option<Ask>,
     scope: Option<Ask>,
     closing: bool,
     muted: bool,
     pub held: Option<Snapshot>,
     pub(super) order: Option<String>,
-    pub(super) first: Vec<super::meta::Meta>,
+    pub(super) window: (usize, usize),
+    pub(super) window_rows: Vec<super::meta::Meta>,
     pub(crate) away: super::contentsreq::away::Gate,
     #[cfg(test)]
     pub probe: Arc<worker::Probe>,
@@ -176,6 +179,7 @@ impl Slot {
         self.pending = Some(ask);
         self.watch = Some(watch);
         self.refresh_due = false;
+        self.initial_watch = None;
         if let Some(live) = &self.live {
             live.stop.store(true, Ordering::Release);
         }
@@ -183,14 +187,31 @@ impl Slot {
     }
 
     pub fn refresh(&mut self, tx: &Sender<Event>) -> Result<(), String> {
-        if !self.closing && !self.muted && self.held.is_some() {
+        if self.initial_watch.is_none() && !self.closing && !self.muted
+            && self.held.as_ref().is_some_and(|held| held.ask.r#gen == self.newest)
+        {
             self.refresh_due = true;
             self.start(tx)?;
         }
         Ok(())
     }
 
-    fn start(&mut self, tx: &Sender<Event>) -> Result<(), String> {
+    pub(super) fn dirty_initial(&mut self, wd: Option<i32>, hidden: bool) -> bool {
+        let Some(watch) = &self.initial_watch else { return false };
+        let armed = watch.load(Ordering::Acquire);
+        let observes = armed >= 0 && wd.is_none_or(|wd| wd == armed);
+        if observes && (!hidden || self.scope.as_ref().is_some_and(|ask| ask.hidden)) {
+            self.refresh_due = true;
+        }
+        observes
+    }
+
+    pub(super) fn initial_landed(&mut self, tx: &Sender<Event>) -> Result<(), String> {
+        self.initial_watch = None;
+        self.start(tx)
+    }
+
+    pub(super) fn start(&mut self, tx: &Sender<Event>) -> Result<(), String> {
         if self.live.is_some() {
             return Ok(());
         }
@@ -203,6 +224,8 @@ impl Slot {
         };
         let Some(ask) = ask else { return Ok(()) };
         let watch = self.watch.take();
+        self.initial_watch = watch.as_ref().map(|_| Arc::new(AtomicI32::new(-1)));
+        let initial_watch = self.initial_watch.clone();
         self.ticket += 1;
         let ticket = self.ticket;
         let stop = Arc::new(AtomicBool::new(false));
@@ -219,6 +242,9 @@ impl Slot {
             .name("flea-contents".into())
             .spawn(move || {
                 let armed = watch.and_then(|watch| arm(&work, &mounts, watch, &tx));
+                if let (Some(initial), Some((wd, _))) = (initial_watch, &armed) {
+                    initial.store(*wd, Ordering::Release);
+                }
                 let result = worker::run(
                     &work,
                     &worker_stop,
@@ -230,7 +256,10 @@ impl Slot {
                 );
                 let _ = tx.send(Event::Contents(Done { ticket, result, armed }));
             })
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                self.initial_watch = None;
+                error.to_string()
+            })?;
         self.live = Some(Live {
             ticket,
             ask,
@@ -247,6 +276,7 @@ impl Slot {
         }
         self.watch = None;
         self.refresh_due = false;
+        self.initial_watch = None;
         let pending = self.pending.take();
         if self.cancelled.is_none() {
             self.cancelled = pending.or_else(|| self.live.as_ref().map(|live| live.ask.clone()));
@@ -285,7 +315,6 @@ impl Slot {
         let live = self.live.take().expect("matched contents ticket");
         let _ = live.join.join();
         if self.pending.is_some() {
-            self.start(tx)?;
             return Ok(None);
         }
         let cancelled = live.stop.load(Ordering::Acquire);
@@ -296,7 +325,12 @@ impl Slot {
         if self.muted {
             return Ok(None);
         }
-        self.start(tx)?;
+        if live.refresh {
+            self.start(tx)?;
+        } else if cancelled || !matches!(done.result, Outcome::Ready(_)) {
+            self.refresh_due = false;
+            self.initial_watch = None;
+        }
         Ok(Some((
             self.cancelled.take().unwrap_or(live.ask),
             if cancelled {
@@ -316,12 +350,14 @@ impl Slot {
         self.pending = None;
         self.watch = None;
         self.refresh_due = false;
+        self.initial_watch = None;
         self.cancelled = None;
         self.scope = None;
         self.away.clear_read();
         self.held = None;
         self.order = None;
-        self.first.clear();
+        self.window = (0, 0);
+        self.window_rows.clear();
         self.newest = 0;
         self.muted = true;
     }
