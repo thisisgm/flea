@@ -152,6 +152,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ### Fixed
 
+- A successful file open clears the terminal footer error that was visible when the open started. Failures reported during the open stay visible.
 - The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.
 - The sidebar keeps watching for network mounts when their runtime folders appear during startup.
 

@@ -1,4 +1,5 @@
 """End-to-end IPC contract, including unchanged QML forwarding and fixed selection."""
+import json
 import os
 from pathlib import Path
 import re
@@ -106,6 +107,8 @@ def product_window():
     folder = root / "real folder"
     home.mkdir()
     folder.mkdir()
+    (folder / "alpha a.txt").write_text("alpha\n")
+    (folder / "beta.txt").write_text("beta\n")
     env = dict(environment, HOME=str(home))
     for kind in ("CONFIG", "DATA", "STATE", "CACHE"):
         env[f"XDG_{kind}_HOME"] = str(home / kind.lower())
@@ -125,6 +128,29 @@ def product_window():
     value(window.pid, "quit", b"")
     check(window.wait(timeout=5) == 0, "quit did not stop flea-gui")
     check(not (runtime / "flea-ipc" / f"{window.pid}.sock").exists(), "flea-gui left its socket")
+    windows.pop()
+
+    reply = root / "picker-reply.json"
+    env["FLEA_PICKER"] = json.dumps(dict(mode="open", multiple=False, folder=str(folder)))
+    with (root / "picker.log").open("wb") as log:
+        picker = subprocess.Popen([str(gui[0]), "--pick", str(reply)], env=env, stdout=log, stderr=log)
+    windows.append(picker)
+    deadline = time.monotonic() + 10
+    while True:
+        total = call(picker.pid, "total", target="fleapicker")
+        if (total.returncode, total.stdout) == (0, b"2\n"):
+            break
+        assert picker.poll() is None and time.monotonic() < deadline, (
+            f"flea-gui picker never listed its folder: {total}; see {root / 'picker.log'}"
+        )
+        time.sleep(0.02)
+    value(picker.pid, "path", os.fsencode(folder) + b"\n", target="fleapicker")
+    endpoint = runtime / "flea-ipc" / f"picker-{picker.pid}.sock"
+    check(endpoint.is_socket(), "the running picker did not bind its socket")
+    value(picker.pid, "quit", b"", target="fleapicker")
+    check(picker.wait(timeout=5) == 0, "quit did not stop the picker")
+    check(not endpoint.exists(), "the picker left its socket")
+    check(json.loads(reply.read_text()) == {"response": 1}, "the picker did not write its cancellation")
     windows.pop()
 
 

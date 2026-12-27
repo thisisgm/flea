@@ -23,6 +23,7 @@ impl Model {
         if self.error.is_empty() || error == self.error {
             self.error = error;
             self.error_at = Instant::now();
+            self.error_generation = self.error_generation.wrapping_add(1);
             Some(super::words::ErrorSlot::Current)
         } else if !self.errors.contains(&error) {
             self.errors.push_back(error);
@@ -75,6 +76,7 @@ impl Model {
         self.error = self.errors.pop_front().unwrap_or_default();
         self.words.dismiss_error();
         self.error_at = Instant::now();
+        self.error_generation = self.error_generation.wrapping_add(1);
     }
     fn message_deadline(&self) -> Option<Instant> {
         let time = if super::prompts::lasting(self) {

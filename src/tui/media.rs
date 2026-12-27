@@ -344,12 +344,12 @@ impl Player {
     // The kill beats mpv's own delete-all on quit, so the delete for its last frame is answered only once its relay has ended.
     // Dropping the process it returns waits for mpv.
     pub fn leave(&mut self) -> Option<Process> {
-        let _ = self.command(vec![word("quit")]);
         let leftover = self.leftover_delete();
-        let mut process = self.process.take();
-        process.iter_mut().for_each(Process::silence);
+        let mut process = self.process.take()?;
+        let _ = self.command(vec![word("quit")]);
+        process.silence();
         leftover.into_iter().for_each(answer);
-        process
+        Some(process)
     }
 }
 #[cfg(not(test))]

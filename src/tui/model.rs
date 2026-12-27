@@ -123,6 +123,7 @@ pub struct Model {
     pub error: String,
     pub errors: VecDeque<String>,
     pub error_at: std::time::Instant,
+    pub(super) error_generation: u64,
     // The errors the shown preview posted, each marked when its page posted it, taken back when the preview moves on.
     pub preview_errors: Vec<(String, bool)>,
     pub message: String,
@@ -315,6 +316,7 @@ impl Model {
             error: String::new(),
             errors: VecDeque::new(),
             error_at: std::time::Instant::now(),
+            error_generation: 0,
             preview_errors: Vec::new(),
             message: String::new(),
             message_at: std::time::Instant::now(),
