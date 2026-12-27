@@ -72,6 +72,19 @@ struct Walk {
     learned: Learned,
 }
 
+#[cfg(test)]
+type BeforeFolderOpen = Box<dyn FnOnce(&Path)>;
+
+#[cfg(test)]
+thread_local! {
+    static BEFORE_FOLDER_OPEN: std::cell::Cell<Option<BeforeFolderOpen>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn test_before_folder_open(hook: impl FnOnce(&Path) + 'static) {
+    BEFORE_FOLDER_OPEN.with(|slot| slot.set(Some(Box::new(hook))));
+}
+
 pub(super) fn copy_dir_at(
     src: At,
     dst: At,
@@ -92,6 +105,10 @@ pub(super) fn copy_dir_at(
     let folder = unheld::fault(dst.named, Kind::Entry)
         .and_then(|()| Folder::create(dst.at, keep.unwrap_or(0o700) | 0o700, in_place))
         .map_err(|e| unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at)))?;
+    #[cfg(test)]
+    if let Some(hook) = BEFORE_FOLDER_OPEN.with(|slot| slot.take()) {
+        hook(folder.at());
+    }
     let into = open_dir(folder.at()).map_err(|e| {
         let error = from_io("copy", &dst.named.to_string_lossy(), &e);
         if folder.staged() {
@@ -102,7 +119,8 @@ pub(super) fn copy_dir_at(
                 return super::left_partial(p, &dst.named.with_file_name(leaf), error);
             }
         } else {
-            return super::left_partial(p, dst.named, error);
+            // The destination can belong to another writer by the time the open fails.
+            p.note_unverified_remnant();
         }
         error
     })?;

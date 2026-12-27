@@ -213,6 +213,35 @@ fn a_folder_with_a_clean_rollback_can_be_retried() {
 }
 
 #[test]
+fn a_replaced_in_place_folder_spends_the_move_without_removing_the_replacement() {
+    use crate::backend::{copyfile, copystage_tests};
+    both("folder-replaced", |d, mut journal| {
+        let old = super::history(d, &mut journal, 0);
+        let from = d.dir("from/folder");
+        d.file("from/folder/data", "original data");
+        let to = d.join("to/folder");
+        journal.push(entry("move", vec![shift(&from, &to)]));
+        let _seams = copystage_tests::in_place();
+        renamecompat::test_fail_renameat2(libc::EXDEV);
+        let aside = d.join("aside");
+        copyfile::test_before_folder_open(move |path| {
+            std::fs::rename(path, &aside).unwrap();
+            std::fs::write(path, "other writer").unwrap();
+        });
+
+        let (reply, mut journal) = refuse(journal);
+        assert_eq!(
+            std::fs::read_to_string(&from).expect("the other writer's file survives rollback"),
+            "other writer"
+        );
+        assert_eq!(std::fs::read_to_string(to.join("data")).unwrap(), "original data");
+        assert!(reply.get("undo").is_none(), "{reply:?}");
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(old.exists());
+    });
+}
+
+#[test]
 fn a_hard_linked_file_with_a_hidden_partial_spends_the_move() {
     use crate::backend::{copyfile, copystage, copystage_tests};
     both("hardlink-partial", |d, mut journal| {

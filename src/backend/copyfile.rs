@@ -404,6 +404,8 @@ mod gvfs;
 mod mtp;
 #[path = "copytree.rs"]
 mod tree;
+#[cfg(test)]
+pub(crate) use tree::test_before_folder_open;
 
 #[cfg(test)]
 #[path = "copydeep_tests.rs"]
