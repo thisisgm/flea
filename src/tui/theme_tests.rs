@@ -77,8 +77,9 @@ fn t3_selection_plate_keeps_text_contrast_and_grey_error_roles_fall_back() {
     );
 }
 
+// A soft theme's own text can miss 4.5:1 on its ground, so the fills stay as strong as elsewhere and the text gives way.
 #[test]
-fn focused_names_keep_readable_ink_and_lift_ink_on_soft_themes() {
+fn soft_themes_keep_their_row_fills_and_a_readable_focused_name() {
     use crate::tui::{cells::{self, RowStyle}, render::frame_tests::entry};
 
     let entry = entry("alpha.txt", false, 0);
@@ -88,32 +89,53 @@ fn focused_names_keep_readable_ink_and_lift_ink_on_soft_themes() {
         ("#002b36", "#839496", "#268bd2"),
     ] {
         let theme = Theme::from_text(&format!("background='{ground}'\nforeground='{text}'\naccent='{accent}'"));
-        let readable_on_ground = ratio(rgb(text), rgb(ground)) >= TEXT_CONTRAST;
-        if readable_on_ground {
-            assert_eq!(theme.cursor_ink, theme.foreground, "{ground}");
-            assert_ne!(theme.cursor, ansi(ground, true), "{ground}");
-            if ground == "#101315" {
-                assert_eq!(theme.cursor, ansi("#202224", true));
-            }
-        } else {
-            assert_eq!(theme.cursor, ansi(&blend(accent, ground, 0.18), true));
-        }
+        assert_eq!(theme.cursor, ansi(&blend(accent, ground, 0.18), true));
         assert_ne!(theme.marked, ansi(ground, true), "{ground}");
         for dimmed in [false, true] {
             let style = RowStyle { cursor: true, focused: true, dimmed, ..Default::default() };
             let output = cells::row(&entry, 51, None, false, style, &theme, "");
-            let colors = output.strip_prefix("\x1b[0m\x1b[48;2;").unwrap();
-            let (fill, rest) = colors.split_once("m\x1b[38;2;").unwrap();
-            let (ink, _) = rest.split_once('m').unwrap();
-            let channels = |s: &str| {
-                let values: Vec<_> = s.split(';').map(|c| c.parse::<f64>().unwrap() / 255.0).collect();
-                <[f64; 3]>::try_from(values).unwrap()
-            };
-            let actual = ratio(channels(ink), channels(fill));
+            let actual = focused_name_contrast(&output, Depth::Truecolor);
             assert!(actual >= TEXT_CONTRAST, "{actual:.2}:1 on {ground} (dimmed={dimmed})");
         }
     }
 }
+
+#[test]
+fn focused_name_meets_text_contrast_at_both_color_depths() {
+    use crate::tui::{cells::{self, RowStyle}, render::frame_tests::entry};
+
+    let palette = "background='#101315'\nforeground='#888888'\naccent='#eeeeee'";
+    let entry = entry("alpha.txt", false, 0);
+    let style = RowStyle { cursor: true, focused: true, ..Default::default() };
+    for depth in [Depth::Truecolor, Depth::Indexed] {
+        let theme = Theme::with_depth(palette, depth);
+        let output = cells::row(&entry, 51, None, false, style, &theme, "");
+        let actual = focused_name_contrast(&output, depth);
+        assert!(actual >= TEXT_CONTRAST, "{actual:.3}:1 at {depth:?}");
+    }
+}
+
+fn focused_name_contrast(row: &str, depth: Depth) -> f64 {
+    let mode = match depth {
+        Depth::Truecolor => 2,
+        Depth::Indexed => 5,
+        _ => unreachable!("focused row uses no color fill at {depth:?}"),
+    };
+    let colors = row.strip_prefix(&format!("\x1b[0m\x1b[48;{mode};")).unwrap();
+    let (fill, rest) = colors.split_once(&format!("m\x1b[38;{mode};")).unwrap();
+    let (ink, _) = rest.split_once('m').unwrap();
+    let channels = |value: &str| {
+        let rgb = if depth == Depth::Indexed {
+            depth::indexed(value.parse().unwrap())
+        } else {
+            let channels: Vec<_> = value.split(';').map(|channel| channel.parse().unwrap()).collect();
+            <[i32; 3]>::try_from(channels).unwrap()
+        };
+        rgb.map(|channel| f64::from(channel) / 255.0)
+    };
+    ratio(channels(ink), channels(fill))
+}
+
 #[test]
 fn t3_live_theme_reads_only_bounded_regular_files_and_follows_changes() {
     let root = crate::backend::testdir::TestDir::new("tui-t3-theme");

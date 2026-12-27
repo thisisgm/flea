@@ -118,7 +118,7 @@ pub(super) fn ink(hex: &str, ground: &str, depth: Depth) -> String {
     const BRIGHT_BLACK: &str = "\x1b[90m";
     if ink == BRIGHT_BLACK { "\x1b[97m" } else { BRIGHT_BLACK }.into()
 }
-fn indexed(index: usize) -> [i32; 3] {
+pub(super) fn indexed(index: usize) -> [i32; 3] {
     const BASIC: [[i32; 3]; 16] = [
         [0, 0, 0],
         [128, 0, 0],

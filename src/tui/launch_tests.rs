@@ -211,14 +211,9 @@ fn a_panicked_launch_worker_is_named_in_the_footer() {
     let mut model = Model::new(Path::new("/nonexistent").to_owned(), &Json::Null);
     model.i18n = crate::i18n::test_catalogs::english();
     let label = "keys.action.openTerminal";
-    model
-        .pending_launches
-        .0
-        .push(LaunchJob {
-            label,
-            on_quit: OnQuit::Join,
-            worker: thread::spawn(|| panic!("fixture")),
-        });
+    enqueue(&mut model, label, "dialogs.file.terminal.busy", OnQuit::Join, None, || {
+        panic!("fixture");
+    }).unwrap();
     model.wait_for_terminal_workers();
     assert_eq!(
         model.error,
@@ -281,6 +276,9 @@ fn scope_probe_child() {
     let map = Map::parse(&format!(
         "[[ctrl]]\nkey = \"T\"\naction = \"{route}\"\n[[text]]\nchar = \"?\"\naction = \"keymapSheet\""
     ));
+    if route == "open" {
+        model.fail("Previous operation failed".into());
+    }
     if route == "menu" {
         model.menu_action = "open".into();
         model.menu_path = target.clone();
@@ -301,7 +299,6 @@ fn scope_probe_child() {
     actions::key(&mut model, &Key::character('?', ""), &map, &mut wire).unwrap();
     assert!(model.sheet, "{route}: second key must dispatch before OK");
     assert!(!root.join("launch").exists(), "{route}: still awaiting OK");
-    if route == "open" { model.fail("Previous operation failed".into()); }
     stream.write_all(b"OK 0123456789abcdef\r\n").unwrap();
     model.wait_for_terminal_launches();
     assert!(root.join("scope").is_file(), "{route}: scope probe timed out");
@@ -398,3 +395,6 @@ fn quit_while_opening_child() {
 
 #[path = "launch_print_tests.rs"]
 mod printer;
+
+#[path = "launch_open_tests.rs"]
+mod open_errors;
