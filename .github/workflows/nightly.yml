@@ -87,7 +87,7 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: instabox-large
+            runner: ${{ vars.X86_64_RUNNER || 'ubuntu-24.04' }}
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
@@ -119,7 +119,7 @@ jobs:
       - name: Install what GPUI and the test suite need
         run: packaging/flea-release-build install-deps
 
-      - name: Enable bubblewrap on snapshot-restored VMs
+      - name: Enable bubblewrap
         if: matrix.arch == 'x86_64'
         run: |
           set -euo pipefail
@@ -129,11 +129,15 @@ jobs:
           # reveals the kernel's own boot_id and restores full bwrap support.
           if grep -q ' /proc/sys/kernel/random/boot_id ' /proc/self/mountinfo; then
             sudo -n umount /proc/sys/kernel/random/boot_id
-            bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
           fi
+          # GitHub's Ubuntu 24.04 machines refuse the sandbox's network namespace, and its tests would skip.
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
 
       - name: Add swap for the debug GPUI build
-        if: matrix.arch == 'aarch64'
+        if: runner.environment == 'github-hosted'
         run: |
           free -h && df -h /
           sudo fallocate -l 8G /flea-swap && sudo chmod 600 /flea-swap

@@ -1,6 +1,6 @@
 // Native gio copy path for GVFS network mounts (sftp and smb-share), staged both ways.
 use super::gio;
-use super::mtp::{check_parent, gvfs_route, GvfsRoute};
+use super::mtp::{check_parent, gvfs_copy_route, gvfs_route, GvfsRoute};
 use super::regular::{commit_staged, torn_error, Commit};
 use super::stream::FIRST_CONFIRM_BYTES;
 use super::{cancel_err, cancelled, copy_err, keep_mtime, left_partial, At, Progress};
@@ -21,8 +21,9 @@ use std::path::{Path, PathBuf};
 #[path = "gvfscopy_up.rs"]
 mod up;
 
-// Below 64 KiB a gio process spawn costs more than FUSE streaming on LAN; >= 64 KiB wins everywhere.
+// Starting gio for each small SFTP download costs more than streaming through FUSE.
 pub(super) const MIN_BYTES: u64 = 64 * 1024;
+const SFTP_DOWNLOAD_MIN_BYTES: u64 = 768 * 1024;
 const STAGE_TRIES: u32 = 8;
 
 #[cfg(test)]
@@ -40,19 +41,27 @@ pub(super) fn test_take_spawns() -> usize {
     gio::test_take_spawns()
 }
 
-fn min_bytes() -> u64 {
+fn min_bytes(default: u64) -> u64 {
     #[cfg(test)]
     if let Some(limit) = TEST_MIN_BYTES.with(|slot| slot.get()) {
         return limit;
     }
-    MIN_BYTES
+    default
 }
 
 pub(super) fn route_for(src: &Path, dst: &Path, len: u64) -> Option<GvfsRoute> {
-    if len < min_bytes() {
+    if len < min_bytes(MIN_BYTES) {
         return None;
     }
-    gvfs_route(src, dst)
+    gvfs_copy_route(src, dst, len >= min_bytes(SFTP_DOWNLOAD_MIN_BYTES))
+}
+
+// A small SFTP download streams, and still gets its mode as from gio, whatever a default ACL of the folder withholds.
+// gio never writes into a FUSE folder, so there the folder or its server keeps deciding the mode.
+pub(super) fn streams_with_mode(src: &Path, dst: &Path, len: u64, dest_magic: Option<i64>) -> bool {
+    len >= min_bytes(MIN_BYTES)
+        && copystage::stages(dest_magic)
+        && gvfs_route(src, dst) == Some(GvfsRoute::Download)
 }
 
 pub(super) struct Request<'a> {

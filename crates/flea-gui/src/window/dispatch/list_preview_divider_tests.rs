@@ -241,3 +241,59 @@ fn list_preview_folder_name_and_late_owner_fit_at_both_saved_width_stops(cx: &mu
         );
     }
 }
+
+// The colour of the splitter's line itself, which is as wide as DIVIDER_WIDTH at the left of its hit zone.
+fn line_ink(cx: &mut VisualTestContext) -> Option<gpui::Hsla> {
+    let zone = cx.debug_bounds("list-preview-divider").unwrap();
+    cx.update(|window, _| {
+        let line = gpui::Bounds::new(zone.origin, size(px(DIVIDER_WIDTH), zone.size.height))
+            .scale(window.scale_factor());
+        let mut quads = window.painted_quads().into_iter();
+        quads
+            .find(|quad| quad.bounds == line)
+            .and_then(|quad| quad.background.as_solid())
+    })
+}
+
+#[gpui::test]
+fn list_preview_divider_rests_as_a_hairline_and_lights_up_under_the_pointer(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    land(&shell, cx, "/files", vec![folder("photos")], 1);
+    let dark = "background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'";
+    let light = "background='#fffcf0'\nforeground='#100f0f'\naccent='#205ea6'";
+    for (name, text, high_contrast, strength) in [
+        ("dark", dark, false, 0.12),
+        ("light", light, false, 0.12),
+        ("high contrast", dark, true, 1.),
+    ] {
+        let theme = crate::palette::Theme {
+            high_contrast,
+            ..crate::palette::Theme::from_text(text)
+        };
+        cx.update(|window, cx| {
+            cx.set_global(theme);
+            window.refresh();
+        });
+        let at = divider(cx);
+        let away = point(at.x - px(200.), at.y);
+        cx.simulate_mouse_move(away, None, Modifiers::none());
+        draw(cx);
+        let rest = theme.foreground.opacity(strength);
+        assert_eq!(line_ink(cx), Some(rest), "{name}, at rest");
+        assert_ne!(rest, theme.accent_frame, "{name}");
+
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        draw(cx);
+        assert_eq!(line_ink(cx), Some(theme.accent_frame), "{name}, hovered");
+
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        move_divider(cx, point(at.x - px(60.), at.y));
+        assert!(shell.read_with(cx, |shell, _| shell.list_preview.drag.is_some()));
+        assert_eq!(line_ink(cx), Some(theme.accent_frame), "{name}, dragged");
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert_eq!(line_ink(cx), Some(rest), "{name}, at rest again");
+    }
+}

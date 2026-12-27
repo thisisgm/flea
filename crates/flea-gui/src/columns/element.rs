@@ -182,11 +182,12 @@ impl Element for TrackElement {
         let advance = f32::from(paint.body_advance(window));
         let lane = super::geometry::lane(&paint.typeface);
         let view = &self.tracks[self.at];
-        let shows_size = view.slot == Slot::Active;
-        let size_w = if shows_size {
-            paint.size_width(self.folder_size, &self.words, window)
+        let width = f32::from(bounds.size.width);
+        let active = view.slot == Slot::Active;
+        let (shows_size, size_w) = if active {
+            paint.size_cell(width, lane, advance, self.folder_size, &self.words, window)
         } else {
-            super::geometry::SIZE_W
+            (false, super::geometry::SIZE_W)
         };
         // A refusal grows only the track hosting its editor.
         let grow = self.focus.grow_for(view.slot);
@@ -203,8 +204,8 @@ impl Element for TrackElement {
             band: self.band,
             lane,
             size_w,
+            shows_size,
         });
-        let width = f32::from(bounds.size.width);
         let shaping = Shaping {
             font: paint.typeface.font.clone(),
             body: paint.typeface.body,
@@ -275,10 +276,7 @@ impl Element for TrackElement {
             cx,
         );
         // ColumnRow.qml: only the listing's own column draws thumbnails, never a peek.
-        let lender = self
-            .pictures
-            .as_deref()
-            .filter(|_| view.slot == Slot::Active);
+        let lender = self.pictures.as_deref().filter(|_| active);
         // A thumbnail is filtered to the mark slot's device pixels, the side paint draws it at.
         let slot_pixels = (picture_box(self.band).2 * window.scale_factor()).ceil() as u32;
         *start = first;
@@ -324,7 +322,7 @@ impl Element for TrackElement {
             });
             if let Some(prepared) = prepared
                 .as_ref()
-                .filter(|_| shows_size && self.focus.cursor == Some(index))
+                .filter(|_| active && self.focus.cursor == Some(index))
             {
                 prepared.prepare_cursor(&shaping.font, shaping.body, window);
             }

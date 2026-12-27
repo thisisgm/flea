@@ -1,6 +1,7 @@
 //! Hyprland's transparent tag for this app's windows, with the decisions Flea 0.3.12's GlassTag.js made.
 pub(super) mod events;
 mod lua;
+mod premap;
 pub(super) mod run;
 mod socket;
 mod sources;
@@ -12,6 +13,7 @@ use std::collections::BTreeSet;
 
 pub use events::{follow, start, stop, stop_within};
 pub use lua::{lua_exit_rule, lua_owned_rule, lua_rule};
+pub use premap::Premap;
 
 /// The Hyprland tag Omarchy's transparency hotkey sets; Omarchy's own rule then draws the window at its Transparent opacity.
 pub const TAG: &str = "transparent";

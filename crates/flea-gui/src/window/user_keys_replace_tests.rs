@@ -174,3 +174,70 @@ fn a_key_the_writer_adds_is_reloaded_in_every_window(cx: &mut TestAppContext) {
     }
     cleanup(&root);
 }
+
+#[gpui::test]
+fn shortcuts_from_before_the_upgrade_keep_their_chords(cx: &mut TestAppContext) {
+    use crate::window::dispatch::test_shell::{land, row};
+
+    let root = scratch();
+    let file = root.join("keys.toml");
+    std::fs::write(
+        &file,
+        include_str!("../../../../tests/fixtures/shortcut-upgrade.toml"),
+    )
+    .unwrap();
+    let expected = [
+        ("n", "nextJumpMatch", "duplicate"),
+        (";", "jumpTo", "mkdir"),
+        ("ctrl-j", "jumpTo", "duplicate"),
+        ("ctrl-shift-p", "commandPalette", "mkdir"),
+        ("shift-n", "prevJumpMatch", "duplicate"),
+    ];
+    for preset in flea::keys::PRESETS {
+        let (backend, mut read) = Backend::test_lines();
+        let mut requested = std::iter::from_fn(&mut read);
+        let (shell, cx) = super::user_keys_tests::mount_with_backend(
+            cx,
+            file.clone(),
+            backend,
+            |shell, window, cx| {
+                shell.launch.settings.data =
+                    flea::uistate::from_file(&format!(r#"{{"keys":"{preset}"}}"#));
+                shell.user_keys.sample_keys = Some(super::user_keys::test_fixture::samples);
+                shell.follow_user_keys(window, cx);
+            },
+        );
+        land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+        let _ = requested.by_ref().count();
+        for (stroke, _, command) in expected {
+            cx.simulate_keystrokes(stroke);
+            assert!(
+                requested
+                    .by_ref()
+                    .any(|line| { flea::json::field_str(&line, "c").as_deref() == Some(command) }),
+                "{preset} {stroke} must request {command}"
+            );
+        }
+        shell.update_in(cx, |shell, window, cx| {
+            let verdicts = shell.user_keys.facts.current_verdicts(preset).unwrap();
+            assert_eq!(
+                verdicts,
+                &expected.map(|(_, from, _)| Verdict::Replaces(from))
+            );
+            assert!(shell.user_keys.said.is_empty());
+            shell.open_sheet(window, cx);
+            let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
+            let shows_n = |keycaps: &str| keycaps.split(" / ").any(|key| key == "n");
+            assert!(sheet
+                .ranked
+                .iter()
+                .any(|row| row.action == "duplicate" && shows_n(&row.keys)));
+            assert!(sheet
+                .ranked
+                .iter()
+                .filter(|row| row.action == "nextJumpMatch")
+                .all(|row| !shows_n(&row.keys)));
+        });
+    }
+    cleanup(&root);
+}

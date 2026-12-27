@@ -5,40 +5,16 @@ use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::borrow::Cow;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[path = "iomount_delivery.rs"]
+mod delivery;
+pub(in crate::backend) use delivery::{read_busy, Delivery, ReadLaunch, ReadLaunchError, ReadTask};
 // How often a waiting call looks at its cancel.
 const STOP_POLL: Duration = Duration::from_millis(25);
-// One delivery decided once: the worker claims DELIVERED before its send, the loop claims ABANDONED on its timeout.
-const PENDING: u8 = 0;
-const DELIVERED: u8 = 1;
-const ABANDONED: u8 = 2;
-// The shared state both sides race on, so a value delivered beside a timeout is taken and never dropped.
-pub(super) struct Delivery {
-    state: AtomicU8,
-}
-impl Delivery {
-    pub(super) fn new() -> Delivery {
-        Delivery {
-            state: AtomicU8::new(PENDING),
-        }
-    }
-    // Worker side, run before the send: true means send, false means the loop gave up and the value goes back.
-    pub(super) fn worker_claim(&self) -> bool {
-        self.state
-            .compare_exchange(PENDING, DELIVERED, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-    }
-    // Loop side, run on a timeout: true means abandoned, false means the worker delivered and the value is taken.
-    pub(super) fn loop_abandon(&self) -> bool {
-        self.state
-            .compare_exchange(PENDING, ABANDONED, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-    }
-}
 
 // Resets a remote read's silence clock whenever one item answers, and tells workers when the caller gave up.
 pub(crate) struct Pace {
@@ -70,7 +46,7 @@ impl Pace {
         }
     }
     pub(crate) fn stopped(&self) -> bool {
-        self.decided.state.load(Ordering::Acquire) != PENDING
+        !self.decided.is_live()
     }
     pub(crate) fn is_sshfs(&self) -> bool {
         self.sshfs
@@ -179,6 +155,7 @@ impl Drop for CapGuard<'_> {
 enum Msg<T> {
     Beat,
     Cap,
+    Started(Instant),
     Value(T),
 }
 
@@ -221,7 +198,7 @@ pub(crate) fn call_paced_capped_in<T: Send + 'static>(
         cap,
         None,
         |_: T| {},
-        f,
+        f, None,
     )
 }
 
@@ -248,7 +225,7 @@ pub(super) fn run_bounded<T: Send + 'static>(
         None,
         None,
         late,
-        move |_| f(),
+        move |_| f(), None,
     )
 }
 
@@ -265,6 +242,7 @@ pub(super) fn run_paced<T: Send + 'static>(
     stop: Option<&dyn Fn() -> bool>,
     late: impl FnOnce(T) + Send + 'static,
     f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static,
+    launch: Option<ReadLaunch<'_>>,
 ) -> Result<T, FleaError> {
     #[cfg(test)]
     super::note_call();
@@ -279,7 +257,9 @@ pub(super) fn run_paced<T: Send + 'static>(
     if !remote {
         return Ok(f(&Arc::new(Pace::inline(sshfs, silence))));
     }
-    let decided = Arc::new(Delivery::new());
+    let queued = launch.is_some();
+    let measure_start = queued && silence != Duration::MAX;
+    let decided = Arc::new(if queued { Delivery::queued() } else { Delivery::new() });
     let worker = Arc::clone(&decided);
     let beat_pending = Arc::new(AtomicBool::new(false));
     let (tx, rx) = channel::<Msg<T>>();
@@ -307,7 +287,13 @@ pub(super) fn run_paced<T: Send + 'static>(
         sshfs,
         limit_ms: silence.as_secs_f64() * 1000.0,
     });
-    let spawned = std::thread::Builder::new().spawn(move || {
+    let work = move || {
+        if queued && !worker.begin() {
+            return;
+        }
+        if measure_start && tx.send(Msg::Started(Instant::now())).is_err() {
+            return;
+        }
         let value = f(&pace);
         drop(pace);
         if worker.worker_claim() {
@@ -315,12 +301,20 @@ pub(super) fn run_paced<T: Send + 'static>(
         } else {
             late(value);
         }
-    });
-    if spawned.is_err() {
-        return Err(internal_failure(where_, path));
+    };
+    match launch {
+        Some(launch) => match launch(Arc::clone(&decided), Box::new(work)) {
+            Ok(()) => {}
+            Err(ReadLaunchError::Full) => return Err(read_busy(where_, path)),
+            Err(ReadLaunchError::Unavailable) => return Err(internal_failure(where_, path)),
+        },
+        None => {
+            std::thread::Builder::new().spawn(work).map_err(|_| internal_failure(where_, path))?;
+        }
     }
     let started = Instant::now();
     let mut last_beat = started;
+    let mut waiting_to_start = measure_start;
     #[cfg(test)]
     let total_limit = cap.as_ref().and_then(|c| c.test_limit).unwrap_or(silence);
     #[cfg(not(test))]
@@ -334,7 +328,7 @@ pub(super) fn run_paced<T: Send + 'static>(
                     clear_stuck(&mount);
                     return Ok(value);
                 }
-                Ok(Msg::Beat | Msg::Cap) => continue,
+                Ok(Msg::Beat | Msg::Cap | Msg::Started(_)) => continue,
                 Err(_) => return Err(internal_failure(where_, path)),
             }
         }
@@ -352,7 +346,10 @@ pub(super) fn run_paced<T: Send + 'static>(
             .filter(|c| c.armed())
             .map(|_| total_limit.saturating_sub(now.saturating_duration_since(started)));
         let wait = cap_left.map_or(silence_left, |left| silence_left.min(left));
-        if wait.is_zero() {
+        if wait.is_zero() && waiting_to_start && decided.abandon_queued() {
+            return Err(read_busy(where_, path));
+        }
+        if wait.is_zero() && !waiting_to_start {
             if decided.loop_abandon() {
                 if silence_left.is_zero() {
                     mark_stuck(&mount);
@@ -362,7 +359,17 @@ pub(super) fn run_paced<T: Send + 'static>(
             taken = true;
             continue;
         }
-        match rx.recv_timeout(stop.map_or(wait, |_| wait.min(STOP_POLL))) {
+        // Once a queued request starts, its start message begins a full server deadline.
+        let reply = if wait.is_zero() {
+            rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        } else {
+            rx.recv_timeout(stop.map_or(wait, |_| wait.min(STOP_POLL)))
+        };
+        match reply {
+            Ok(Msg::Started(at)) => {
+                waiting_to_start = false;
+                last_beat = at;
+            }
             Ok(Msg::Beat) => {
                 beat_pending.store(false, Ordering::Release);
                 last_beat = Instant::now();
@@ -372,23 +379,7 @@ pub(super) fn run_paced<T: Send + 'static>(
                 clear_stuck(&mount);
                 return Ok(value);
             }
-            // A panic drops tx; only true silence marks the mount stuck, never a quit cap on a beating read.
-            Err(RecvTimeoutError::Timeout) => {
-                let now = Instant::now();
-                let silent = now.saturating_duration_since(last_beat) >= silence;
-                let capped = cap.as_ref().is_some_and(|c| c.armed())
-                    && now.saturating_duration_since(started) >= total_limit;
-                if !silent && !capped {
-                    continue;
-                }
-                if decided.loop_abandon() {
-                    if silent {
-                        mark_stuck(&mount);
-                    }
-                    return Err(not_responding(where_, path, &mount));
-                }
-                taken = true;
-            }
+            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Err(internal_failure(where_, path)),
         }
     }

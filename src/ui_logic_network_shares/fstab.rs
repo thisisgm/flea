@@ -90,7 +90,7 @@ fn clean(path: &str) -> Option<String> {
 
 // Sample: "My%20NAS" is "My NAS"; a blank name leaves the row its folder's.
 fn name(value: &str) -> Option<String> {
-    let name = mounts::decode_path(&unescape(value));
+    let name = mounts::decode_path(&crate::bytename::display(&unescape(value)));
     let name = name.trim();
     (!name.is_empty() && !name.chars().any(char::is_control)).then(|| name.into())
 }

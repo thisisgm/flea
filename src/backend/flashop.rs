@@ -40,7 +40,7 @@ pub fn handle_flashtargets(out: &mut dyn std::io::Write, image: &str) {
         ui: &ui,
         loop_root: loop_root.as_deref(),
     };
-    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mountinfo = flea::mount_table::read().unwrap_or_default();
     let swaps = std::fs::read_to_string("/proc/swaps").unwrap_or_default();
     let (image_path, image_bytes) = flash_measure(image);
     let drives = crate::backend::flasheligible::list_drives(
@@ -232,7 +232,7 @@ pub(crate) fn run_flash_on(
         ui: host.ui,
         loop_root: loop_root.as_deref(),
     };
-    let mountinfo = std::fs::read_to_string(host.mountinfo).unwrap_or_default();
+    let mountinfo = flea::mount_table::read_path(host.mountinfo).unwrap_or_default();
     let swaps = std::fs::read_to_string(host.swaps).unwrap_or_default();
     let chosen = crate::backend::flasheligible::Chosen {
         dev: &req.dev,

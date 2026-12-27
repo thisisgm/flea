@@ -177,7 +177,11 @@ pub(crate) fn call_classified<T: Send + 'static>(path: &Path, mount: Cow<'_, Pat
 pub(crate) fn call_paced_until<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, silence: Duration, stop: &dyn Fn() -> bool, f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static) -> Result<T, FleaError> {
     let (mount, remote) = table.classify_io(path);
     let sshfs = remote && is_sshfs_in(path, table);
-    run_paced(path, mount, remote, sshfs, where_, silence, STUCK_TTL, None, Some(stop), |_: T| {}, f)
+    run_paced(path, mount, remote, sshfs, where_, silence, STUCK_TTL, None, Some(stop), |_: T| {}, f, None)
+}
+// A read that probes even after a stuck mark. A cancellable caller has no silence deadline.
+pub(super) fn read_remote_until<T: Send + 'static>(path: &Path, mount: &Path, where_: &str, stop: Option<&dyn Fn() -> bool>, launch: Option<ReadLaunch<'_>>, read: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
+    run_paced(path, Cow::Borrowed(mount), true, false, where_, if stop.is_some() { Duration::MAX } else { CALL_DEADLINE }, Duration::ZERO, None, stop, |_: T| {}, move |_| read(), launch)
 }
 // A worker that died before answering is this machine's fault, never the mount's.
 pub(crate) fn internal_failure(where_: &str, path: &Path) -> FleaError {
@@ -241,7 +245,7 @@ pub fn mount_body() -> String {
     if let Some(snap) = TEST_BODY.with(|slot| slot.borrow().clone()) {
         return snap.body.to_string();
     }
-    std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
+    flea::mount_table::read().unwrap_or_default()
 }
 // A remote write either answers in time or stays running past the deadline; the loop moves on and the worker reports late.
 #[cfg(test)]
@@ -386,8 +390,7 @@ mod pace;
 use pace::{run_bounded, run_paced};
 #[cfg(test)]
 pub(crate) use pace::test_hold_read_cap_limit;
-#[cfg(test)]
-use pace::Delivery;
+pub(super) use pace::{Delivery, ReadLaunch, ReadLaunchError, ReadTask};
 pub(crate) use pace::{call_paced_capped_in, call_paced_in, is_sshfs_in, Pace, ReadCap};
 
 #[cfg(test)]

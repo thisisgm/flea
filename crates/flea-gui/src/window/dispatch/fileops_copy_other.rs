@@ -68,6 +68,7 @@ impl Shell {
                 rows[0]
             }
         });
+        self.retire_copy_other(cx);
         self.menu.sequence += 1;
         let id = self.menu.sequence;
         self.operations.fileops.copying_other[side] = Some(PendingCopyOther {
@@ -118,6 +119,7 @@ impl Shell {
             && self.focus_side == side
             && self.focus.is_focused(window)
             && self.keyboard.context == flea::keys::Context::Listing
+            && !self.query_owns_pane_keys(side)
             && !self.modal_card_holds_keyboard(cx)
             && !self.quick_look_open(cx)
             && !self.menu_opened()
@@ -158,6 +160,14 @@ impl Shell {
         self.flush_operations(side, cx);
         cx.notify();
         true
+    }
+
+    pub(crate) fn retire_copy_other(&mut self, cx: &mut Context<Self>) {
+        for side in 0..self.operations.fileops.copying_other.len() {
+            if let Some(pending) = self.operations.fileops.copying_other[side].take() {
+                self.close_copy_other_snapshot(side, pending.id, cx);
+            }
+        }
     }
 
     fn close_copy_other_snapshot(&mut self, side: usize, id: u64, cx: &mut Context<Self>) {

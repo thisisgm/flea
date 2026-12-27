@@ -18,7 +18,7 @@ const CLIENT: u64 = 1;
 fn serve(f: &mut Fixture) -> Sender<Event> {
     let (events, received) = async_channel::unbounded();
     f.picker.update_in(f.cx, |picker, window, cx| {
-        let served = launch::serve_ipc(received, (), picker, window, cx);
+        let served = launch::serve_ipc(received, picker, window, cx);
         picker.keep(served);
     });
     events

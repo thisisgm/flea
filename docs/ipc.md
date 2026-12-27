@@ -124,11 +124,11 @@ decimal PIDs. Python harnesses use `tools/flea_ipc.py`'s `Client` and pass its
 which frontend answered.
 
 `tests/gui-ipc.sh` exercises the real CLI and production socket server using the
-`flea-gui` `ipc-fixture` example as a headless surface. Its marked private runtime
-is mandatory. `tests/run-all.sh` builds the fixture before running the suite.
-The same contract runs during `cargo test --locked --workspace`; GPUI tests also
-exercise the shell entity's actual executor task. The headless fixture proves
-transport and dispatch, while compositor rendering remains a separate check.
+`flea-gui` `ipc-fixture` example as a headless surface in a marked private runtime.
+The same contract runs during `cargo test --locked --workspace`. With `FLEA_GUI_BIN`,
+which `tests/run-all.sh` sets, it also launches the shipped `flea-gui` on a private
+Xvfb, queries its path after the window paints, and checks that quitting removes
+its socket.
 
 ## Owned test windows
 
