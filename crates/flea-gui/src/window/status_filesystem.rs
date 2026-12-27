@@ -18,7 +18,13 @@ struct Label {
     recent: bool,
     pending: bool,
     locale: u64,
-    text: gpui::SharedString,
+    text: DiskLabel,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(super) struct DiskLabel {
+    pub full: gpui::SharedString,
+    pub capacity: Option<gpui::SharedString>,
 }
 
 impl Filesystem {
@@ -27,7 +33,7 @@ impl Filesystem {
         recent: bool,
         kind: crate::pane::Kind,
         locale: &super::super::locale::Snapshot,
-    ) -> gpui::SharedString {
+    ) -> DiskLabel {
         use crate::strips::status_host;
         let pending = self.pending(kind);
         if let Some(label) = &self.label
@@ -39,8 +45,11 @@ impl Filesystem {
             return label.text.clone();
         }
         let catalog = &locale.catalog;
-        let text: gpui::SharedString = if recent {
-            status_host::disk(catalog, "", None, false)
+        let text = if recent {
+            DiskLabel {
+                full: status_host::disk(catalog, "", None, false).into(),
+                capacity: None,
+            }
         } else {
             let free = self
                 .facts
@@ -50,9 +59,19 @@ impl Filesystem {
             let name = self.facts.as_ref().map_or_else(String::new, |facts| {
                 status_host::place_name(catalog, &facts.name, &facts.class, free.is_some())
             });
-            status_host::disk(catalog, &name, free.as_deref(), pending)
-        }
-        .into();
+            let full = status_host::disk(catalog, &name, free.as_deref(), pending);
+            let capacity = if free.is_some() && !name.is_empty() {
+                // The localized disk template separates the name from the capacity.
+                full.rsplit_once(flea::ui_logic_status_feedback::status::SEP)
+                    .map(|(_, capacity)| capacity.into())
+            } else {
+                None
+            };
+            DiskLabel {
+                full: full.into(),
+                capacity,
+            }
+        };
         self.label = Some(Label {
             facts: self.facts.clone(),
             recent,

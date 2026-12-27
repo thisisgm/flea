@@ -39,6 +39,7 @@ pub(crate) struct Footer {
     pub kind: Kind,
     pub counts: SharedString,
     pub filesystem: SharedString,
+    disk_capacity: Option<SharedString>,
     /// The left zone's text as last laid out, cut with an ellipsis when it outgrows its zone.
     pub counts_text: gpui::TextLayout,
     lines: measure::Lines,
@@ -72,6 +73,7 @@ impl Footer {
             kind: Kind::Loading,
             counts: SharedString::default(),
             filesystem: SharedString::default(),
+            disk_capacity: None,
             counts_text: Default::default(),
             lines: Default::default(),
             folder_counts: Default::default(),

@@ -14,7 +14,10 @@ impl Render for Footer {
             font_size: typeface.caption.into(),
             ..window.text_style()
         };
-        let (count_width, disk, counts_text) = {
+        let line = self.message_line();
+        let reserve = line.read(cx).jobs_min_room(&typeface, window);
+        let with_jobs = reserve.is_some();
+        let (available, disk, disk_label, counts_text) = {
             let mut measure = self.lines.prepare(
                 (self.counts.clone(), self.filesystem.clone()),
                 self.width,
@@ -23,18 +26,32 @@ impl Render for Footer {
                 window,
             );
             let count_width = measure(&self.counts).min(self.zone_width);
-            let disk = measure(&self.filesystem);
-            (
-                count_width,
-                disk,
-                counts::elided(&self.counts, self.zone_width, measure),
-            )
+            // HIG locked-menu lets the full notice use the count zone's unpainted space.
+            let available = (self.width - 4. * 14. - count_width).max(0.);
+            let full = measure(&self.filesystem);
+            let label = self
+                .disk_capacity
+                .as_ref()
+                .filter(|_| reserve.is_some_and(|reserve| full.ceil() + reserve > available));
+            let label = label.unwrap_or(&self.filesystem).clone();
+            let disk = measure(&label);
+            let counts = counts::elided(&self.counts, self.zone_width, measure);
+            (available, disk, label, counts)
         };
-        // HIG locked-menu lets the full notice use the count zone's unpainted space.
-        let available = (self.width - 4. * 14. - count_width).max(0.);
-        let disk_zone = self.disk_zone(disk, available, cx);
+        let disk_zone = self.disk_zone(disk, available, with_jobs, cx);
         let disk_width = disk.min(disk_zone);
+        let (disk_width, plate_outset) = if with_jobs {
+            (
+                disk_width.ceil(),
+                crate::g2::status_feedback::line::JOBS_PAD_X,
+            )
+        } else {
+            (disk_width, 0.)
+        };
         let room = (available - disk_width).max(0.);
+        if with_jobs {
+            line.update(cx, |line, _| line.set_jobs_room(room));
+        }
         let hair = theme.rule(ink.foreground, crate::list::HAIRLINE);
         self.counts_text = counts_text.layout().clone();
         // A block zone, not a flex row: only a text given its zone's width is cut with the ellipsis StatusBar.qml draws.
@@ -94,8 +111,8 @@ impl Render for Footer {
                 text(
                     "disk",
                     disk_zone,
-                    self.filesystem.clone(),
-                    self.filesystem.clone().into_any_element(),
+                    disk_label.clone(),
+                    disk_label.into_any_element(),
                 )
                 .absolute()
                 .right(px(14.))
@@ -105,10 +122,10 @@ impl Render for Footer {
                 self.painted.watch(
                     div()
                         .absolute()
-                        .right(px(28. + disk_width))
-                        .w(px(room))
+                        .right(px(28. + disk_width - plate_outset))
+                        .w(px(room + plate_outset))
                         .h(px(height))
-                        .child(self.message_line()),
+                        .child(line),
                     "lane",
                     SharedString::default(),
                 ),

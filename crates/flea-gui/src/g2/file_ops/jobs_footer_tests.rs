@@ -103,17 +103,9 @@ fn status_jobs_control_keeps_its_place_and_folds_the_card(cx: &mut TestAppContex
                 button,
                 "neither a hint nor Undo moves the count"
             );
-            assert!(
-                dot.bounds.right() <= button.left(),
-                "the dot stands outside"
-            );
-            assert!(
-                (f32::from(button.size.width) - jobs.implicit_width).abs() < 1.,
-                "the button covers the words alone"
-            );
+            assert!(dot.bounds.right() <= jobs.bounds.left());
             let hint = painted(cx, handle, "hint");
             let undo = painted(cx, handle, "undo");
-            assert_eq!(hint.is_some(), message == Some(Hint::Dismiss));
             assert_eq!(undo.is_some(), message == Some(Hint::Undo));
             for before in hint.into_iter().chain(undo) {
                 assert!(before.bounds.right() <= dot.bounds.left());
@@ -215,12 +207,11 @@ fn status_jobs_control_waits_as_long_as_the_card(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
-fn status_jobs_control_fits_beside_large_disk_facts_and_undo(cx: &mut TestAppContext) {
+fn open_footer(cx: &mut TestAppContext, base: u32) -> WindowHandle<Root> {
     let (backend, _received) = Backend::test_operation_channel();
     let handle = open_with(cx, backend);
-    let visual = VisualTestContext::from_window(handle.into(), cx);
-    visual.simulate_resize(gpui::size(gpui::px(560.), gpui::px(720.)));
+    VisualTestContext::from_window(handle.into(), cx)
+        .simulate_resize(gpui::size(gpui::px(560.), gpui::px(720.)));
     handle
         .update(cx, |root, _, cx| {
             cx.set_global(crate::presentation::Fonts::from_sources(
@@ -229,9 +220,9 @@ fn status_jobs_control_fits_beside_large_disk_facts_and_undo(cx: &mut TestAppCon
                 "DejaVu Sans Mono".into(),
             ));
             root.shell.update(cx, |shell, cx| {
-                shell.launch.settings.data = flea::jsondoc::parse(
-                    r#"{"preview":{"thumbnails":"off"},"display":{"textSize":{"mode":20}}}"#,
-                )
+                shell.launch.settings.data = flea::jsondoc::parse(&format!(
+                    r#"{{"preview":{{"thumbnails":"off"}},"display":{{"textSize":{{"mode":{base}}}}}}}"#
+                ))
                 .unwrap();
                 cx.notify();
             });
@@ -241,23 +232,78 @@ fn status_jobs_control_fits_beside_large_disk_facts_and_undo(cx: &mut TestAppCon
     job(cx, handle, 14, COPY);
     advance(cx, handle, 150);
     assert!(drawn(cx, handle));
-    for hint in [Hint::Dismiss, Hint::Undo] {
-        handle
-            .update(cx, |root, _, cx| {
-                root.shell.update(cx, |shell, cx| {
-                    shell.status_messages(cx, |messages, now| {
-                        messages.say(
-                            "Copied a long filename to the archive folder",
-                            false,
-                            "",
-                            hint,
-                            now,
-                        );
-                    });
+    handle
+}
+
+fn notice(cx: &mut TestAppContext, handle: WindowHandle<Root>, message: &str, hint: Hint) {
+    handle
+        .update(cx, |root, _, cx| {
+            root.shell.update(cx, |shell, cx| {
+                shell.status_messages(cx, |messages, now| {
+                    messages.say(message, false, "", hint, now)
                 });
-            })
-            .unwrap();
+            });
+        })
+        .unwrap();
+    assert!(drawn(cx, handle));
+}
+
+const MOVED_NOTICE: &str = "Moved draft.txt to Trash";
+const COPIED_NOTICE: &str = "Copied the exceptionally long quarterly archive report with all supporting documents and photographs to the shared folder";
+
+#[gpui::test]
+fn status_jobs_control_keeps_both_dots_fixed(cx: &mut TestAppContext) {
+    for base in [14, 20] {
+        let handle = open_footer(cx, base);
+        let mut undo_anchor = None;
+        for message in [MOVED_NOTICE, COPIED_NOTICE] {
+            notice(cx, handle, message, Hint::Undo);
+            for id in ["undo-dot", "jobs-dot"] {
+                let dot = painted(cx, handle, id).unwrap();
+                assert_eq!(
+                    f32::from(dot.bounds.size.width),
+                    (dot.implicit_width * 3.).ceil(),
+                    "{id} at text size {base}"
+                );
+            }
+            let undo = painted(cx, handle, "undo").unwrap();
+            assert_eq!(*undo_anchor.get_or_insert(undo.bounds), undo.bounds);
+        }
+    }
+}
+
+#[gpui::test]
+fn status_jobs_control_shows_dismiss_hint_whole_or_omits_it(cx: &mut TestAppContext) {
+    for base in [14, 20] {
+        let handle = open_footer(cx, base);
+        notice(cx, handle, "Selection copied", Hint::Dismiss);
+        assert!(painted(cx, handle, "hint").is_none(), "narrow size {base}");
+        VisualTestContext::from_window(handle.into(), cx)
+            .simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
         assert!(drawn(cx, handle));
+        let hint = painted(cx, handle, "hint").unwrap();
+        assert!(hint.text.ends_with("esc dismisses"));
+        assert!(f32::from(hint.bounds.size.width) >= hint.implicit_width);
+    }
+}
+
+#[gpui::test]
+fn status_jobs_control_leaves_room_for_the_undo_notice(cx: &mut TestAppContext) {
+    let handle = open_footer(cx, 20);
+    let mut anchor = None;
+    for (message, verb) in [(MOVED_NOTICE, "Moved"), (COPIED_NOTICE, "Copied")] {
+        notice(cx, handle, message, Hint::Undo);
+        let primary = painted(cx, handle, "primary").unwrap();
+        assert!(primary.text.starts_with(verb));
+        assert!(
+            f32::from(primary.bounds.size.width) >= primary.font_size * 4.2,
+            "room to read {verb}"
+        );
+        let undo = painted(cx, handle, "undo").unwrap();
+        let jobs = painted(cx, handle, "jobs").unwrap();
+        assert_eq!(undo.text.as_ref(), "z undoes");
+        assert_eq!(jobs.text.as_ref(), "2 jobs");
+        assert_eq!(*anchor.get_or_insert(jobs.bounds), jobs.bounds);
         let (disk, lane) = handle
             .update(cx, |root, _, cx| {
                 let footer = root.shell.read(cx).surfaces[0]
@@ -271,25 +317,27 @@ fn status_jobs_control_fits_beside_large_disk_facts_and_undo(cx: &mut TestAppCon
                 )
             })
             .unwrap();
-        assert!(
-            f32::from(disk.bounds.size.width) >= disk.implicit_width,
-            "disk facts fit"
-        );
+        assert_eq!(disk.text.as_ref(), "1.1 GB free");
+        assert!(f32::from(disk.bounds.size.width) >= disk.implicit_width);
         assert!(lane.bounds.right() < disk.bounds.right() - gpui::px(disk.implicit_width));
-        let jobs = painted(cx, handle, "jobs").unwrap();
-        assert!(jobs.bounds.left() >= lane.bounds.left());
-        assert!(jobs.bounds.right() <= lane.bounds.right());
-        let notice = painted(cx, handle, if hint == Hint::Undo { "undo" } else { "hint" }).unwrap();
-        assert!(
-            notice.bounds.left() >= lane.bounds.left(),
-            "the leading text must stay in its lane"
-        );
-        assert!(notice.bounds.right() <= jobs.bounds.left());
-        if hint == Hint::Undo {
-            assert!(
-                f32::from(notice.bounds.size.width) >= notice.implicit_width,
-                "Undo fits"
-            );
+        for part in [primary, undo, jobs] {
+            assert!(part.bounds.left() >= lane.bounds.left());
+            assert!(part.bounds.right() <= lane.bounds.right());
         }
+    }
+}
+
+#[gpui::test]
+fn status_jobs_control_plate_has_symmetric_side_padding(cx: &mut TestAppContext) {
+    for base in [14, 20] {
+        let handle = open_footer(cx, base);
+        notice(cx, handle, "Selection copied", Hint::Dismiss);
+        let plate = control(cx, handle).unwrap();
+        let label = painted(cx, handle, "jobs").unwrap().bounds;
+        let left = label.left() - plate.left();
+        let right = plate.right() - label.right();
+        assert!(left >= gpui::px(4.), "left clearance at text size {base}");
+        assert_eq!(left, right, "symmetric clearance at text size {base}");
+        assert!(plate.size.height >= gpui::px(crate::controls::HIT_MIN));
     }
 }

@@ -6,8 +6,14 @@ use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{Context, WeakEntity};
 
 impl Footer {
-    pub(super) fn disk_zone(&self, measured: f32, available: f32, cx: &gpui::App) -> f32 {
-        if self.message_line().read(cx).has_jobs() {
+    pub(super) fn disk_zone(
+        &self,
+        measured: f32,
+        available: f32,
+        with_jobs: bool,
+        cx: &gpui::App,
+    ) -> f32 {
+        if with_jobs {
             // Keep the disk label in place across job notices, leaving a zone for the controls.
             return self
                 .zone_width
@@ -53,7 +59,7 @@ pub(super) struct Snapshot {
     pub total: usize,
     pub selected: usize,
     pub counts: gpui::SharedString,
-    pub filesystem: gpui::SharedString,
+    pub filesystem: super::filesystem::DiskLabel,
     pub width: f32,
     pub revision: u64,
     pub catalog: std::sync::Arc<flea::i18n::I18n>,
@@ -81,7 +87,8 @@ pub(super) fn sync(
         || drawn.selected != next.selected
         || drawn.kind != next.kind
         || drawn.counts != next.counts
-        || drawn.filesystem != next.filesystem
+        || drawn.filesystem != next.filesystem.full
+        || drawn.disk_capacity != next.filesystem.capacity
         || drawn.width != next.width
         || drawn.revision != next.revision;
     let search = drawn.search != next.search || drawn.search_running != next.search_running;
@@ -117,7 +124,8 @@ pub(super) fn sync(
         footer.kind = next.kind;
         footer.counts = next.counts;
         footer.width = next.width;
-        footer.filesystem = next.filesystem;
+        footer.filesystem = next.filesystem.full;
+        footer.disk_capacity = next.filesystem.capacity;
         footer.probe = next.probe;
         footer.zone_width = ((next.width - 28.).max(0.) / 3.).round();
         footer.search = next.search;

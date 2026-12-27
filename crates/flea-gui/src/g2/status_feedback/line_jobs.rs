@@ -2,7 +2,11 @@
 use super::{Ink, MessageLine};
 use crate::{g2::file_ops::host::Overlay, list::Palette};
 use flea::ui_logic_file_ops::jobs;
-use gpui::{div, prelude::*, Context, Entity, SharedString, Stateful, Subscription, WeakEntity};
+use gpui::{
+    div, prelude::*, px, Context, Entity, SharedString, Stateful, Subscription, WeakEntity,
+};
+
+pub(crate) const JOBS_PAD_X: f32 = 5.;
 
 #[derive(Default)]
 pub(super) struct JobsStrip {
@@ -21,8 +25,8 @@ struct Words {
 }
 
 impl MessageLine {
-    pub(crate) fn has_jobs(&self) -> bool {
-        self.jobs.words.is_some()
+    pub(super) fn jobs_label(&self) -> Option<&str> {
+        self.jobs.words.as_ref().map(|words| words.label.as_ref())
     }
 
     pub(crate) fn follow_jobs(&mut self, view: Option<&Entity<Overlay>>, cx: &mut Context<Self>) {
@@ -72,14 +76,14 @@ impl MessageLine {
     pub(super) fn jobs_control(
         &self,
         palette: &Palette,
+        radius: f32,
         ink: Ink,
         text: impl Fn(&'static str, SharedString, gpui::Hsla) -> gpui::Div,
     ) -> Option<Stateful<gpui::Div>> {
         let words = self.jobs.words.as_ref()?;
         let view = self.jobs.view.clone()?;
-        let row = if words.failed {
-            text("jobs", words.label.clone(), ink.error).flex_none()
-        } else if self.drawn.primary.is_empty() {
+        let show_head = !words.failed && self.drawn.primary.is_empty();
+        let label = if show_head {
             let row = div()
                 .relative()
                 .flex()
@@ -98,6 +102,8 @@ impl MessageLine {
                 .when(!words.suffix.is_empty(), |row| {
                     row.child(
                         div()
+                            .font_family(self.typeface.font.family.clone())
+                            .text_size(self.typeface.caption)
                             .text_color(ink.muted)
                             .flex_none()
                             .child(words.suffix.clone()),
@@ -105,9 +111,24 @@ impl MessageLine {
                 });
             self.painted.watch(row, "jobs", words.label.clone())
         } else {
-            text("jobs", words.label.clone(), ink.muted).flex_none()
+            let color = if words.failed { ink.error } else { ink.muted };
+            text("jobs", words.label.clone(), color).flex_none()
         };
-        let row = row.id("fb1-jobs").debug_selector(|| "fb1-jobs".into());
+        let pad = px(JOBS_PAD_X);
+        let row = div()
+            .id("fb1-jobs")
+            .debug_selector(|| "fb1-jobs".into())
+            .flex()
+            .items_center()
+            .min_h(px(crate::controls::HIT_MIN))
+            .min_w_0()
+            .when(!show_head, |row| row.flex_none().ml(-pad))
+            .px(pad)
+            .rounded(px(crate::controls::control_radius(
+                radius,
+                crate::controls::Radius::Small,
+            )))
+            .child(label);
         Some(
             crate::accessibility::button(row, words.label.clone(), None, true)
                 .aria_expanded(!words.folded)
