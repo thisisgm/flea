@@ -315,10 +315,10 @@ fn u13_jobs_mount_and_pointer_cancel_reaches_the_keyed_backend(cx: &mut TestAppC
         "the second job stays mounted"
     );
     let cancel = gpui::point(job.right() - gpui::px(5.), job.bottom() - gpui::px(10.));
-    visual.simulate_mouse_move(cancel, None, gpui::Modifiers::default());
-    visual.simulate_mouse_down(cancel, gpui::MouseButton::Left, gpui::Modifiers::default());
-    visual.simulate_mouse_up(cancel, gpui::MouseButton::Left, gpui::Modifiers::default());
+    visual.simulate_click(cancel, gpui::Modifiers::none());
     visual.run_until_parked();
+    assert_eq!(lines(), None, "Cancel asks before it reaches the backend");
+    super::cancel_job_tests::stop(cx, handle);
     assert_eq!(
         lines().as_deref(),
         Some(r#"{"c":"jobs","op":"cancel","id":13}"#)

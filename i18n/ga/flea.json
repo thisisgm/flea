@@ -1127,6 +1127,9 @@
   "jobs.button.move": "Bog",
   "jobs.button.retry": "Atriail",
   "jobs.button.dismiss": "Dún",
+  "jobs.cancel_confirm.title": "An oibríocht seo a stopadh?",
+  "jobs.cancel_confirm.keep": "Lean ar aghaidh",
+  "jobs.cancel_confirm.stop": "Stop",
   "jobs.esc": "esc",
   "jobs.working": "Ag obair…",
   "jobs.items": {

@@ -60,6 +60,11 @@ pub enum Dialog {
         busy: bool,
         error: String,
     },
+    CancelJob {
+        id: u64,
+        headline: String,
+        focus: CancelJobButton,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -364,6 +369,7 @@ impl Operations {
             Event::Job { job, .. } => {
                 let job = self.transfer_job(catalog, job);
                 self.changed = self.jobs.update(job);
+                self.prune_cancel_job();
             }
             Event::JobError { error, code, .. } => {
                 let text = jobs::refusal(catalog, &error, &code);
@@ -518,6 +524,7 @@ impl Operations {
                 Key::Tab | Key::Backtab => self.walk_new_file_focus(key),
                 _ => {}
             },
+            Dialog::CancelJob { focus, .. } => self.cancel_job_key(focus, key),
         }
         true
     }
@@ -554,6 +561,8 @@ impl Operations {
             Press::NewFileConfirm if matches!(self.dialog, Some(Dialog::NewFile { .. })) => {
                 self.confirm_new_file(catalog)
             }
+            Press::CancelJob(button) => self.press_cancel_job(button),
+            Press::Job(id, jobs::Action::Cancel) => self.ask_cancel_job(id),
             Press::Job(id, action) => self.job_action(id, action),
             _ => {}
         }
@@ -580,5 +589,8 @@ impl Operations {
     // Each block's own button names only its job.
 }
 
+#[path = "model_cancel_job.rs"]
+mod cancel_job;
 #[path = "model_jobs.rs"]
 mod jobs_state;
+pub use cancel_job::{CancelJobButton, CANCEL_JOB_BUTTONS};

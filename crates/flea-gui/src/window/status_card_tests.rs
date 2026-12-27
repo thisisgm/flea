@@ -134,7 +134,9 @@ fn u05_transfer_observer_reads_the_painted_job_block_and_its_fold(cx: &mut TestA
         gpui::point(gpui::px(centre[0]), gpui::px(centre[1])),
         gpui::Modifiers::none(),
     );
-    let cancel = requests().expect("the painted Cancel reaches its backend");
+    assert_eq!(requests(), None, "the painted Cancel asks first");
+    crate::g2::file_ops::cancel_job_tests::stop(cx, handle);
+    let cancel = requests().expect("the confirmed Cancel reaches its backend");
     let value = flea::jsondoc::parse(&cancel).unwrap();
     assert_eq!(
         value.get("c").and_then(flea::jsondoc::Json::as_str),

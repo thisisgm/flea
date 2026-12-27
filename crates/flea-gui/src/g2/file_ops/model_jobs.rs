@@ -126,7 +126,8 @@ impl Operations {
         {
             jobs.push(job.clone());
         }
-        self.jobs.snapshot(jobs)
+        let changed = self.jobs.snapshot(jobs);
+        self.prune_cancel_job() || changed
     }
 
     // An extract ends on its archive line, never a transfer reply, so that line ends the card and lets the held job row land.
@@ -158,6 +159,7 @@ impl Operations {
         } else {
             String::new()
         };
+        self.prune_cancel_job();
     }
 
     pub(super) fn release_transfer_job(&mut self) {

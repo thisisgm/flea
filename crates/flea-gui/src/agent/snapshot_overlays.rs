@@ -269,6 +269,7 @@ pub(super) fn collect_dialogs(shell: &Shell, cx: &App) -> SurfaceState {
                     OpsDialog::CopyTo { .. } => "copy_to",
                     OpsDialog::SendTo { .. } => "send_to",
                     OpsDialog::NewFile { .. } => "new_file",
+                    OpsDialog::CancelJob { .. } => "cancel_job",
                 })
         })
     };

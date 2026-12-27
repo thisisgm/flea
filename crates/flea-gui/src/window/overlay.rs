@@ -15,9 +15,10 @@ impl Shell {
         })
     }
 
-    /// An overlay entity can outlive its card, so only a card still showing takes the keyboard from the list.
+    /// An overlay entity can outlive its card, so only a modal card still showing takes the keyboard from the list;
+    /// the Jobs card leaves the window usable while a transfer runs.
     pub(crate) fn card_holds_keyboard(&self, cx: &App) -> bool {
-        self.modal_card_holds_keyboard(cx) || self.jobs_card_showing(cx)
+        self.modal_card_holds_keyboard(cx)
     }
 
     /// Every keyboard card that also blocks a wheel; the Jobs card is left to `jobs_card_showing`.
@@ -96,6 +97,7 @@ impl Shell {
     }
 
     /// The non-modal Jobs card occludes its own frame while leaving the surrounding listing usable.
+    #[cfg(test)]
     pub(crate) fn jobs_card_showing(&self, cx: &App) -> bool {
         self.overlay
             .as_ref()

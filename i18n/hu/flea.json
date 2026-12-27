@@ -1073,6 +1073,9 @@
   "jobs.button.move": "Áthelyezés",
   "jobs.button.retry": "Újra",
   "jobs.button.dismiss": "Bezárás",
+  "jobs.cancel_confirm.title": "Leállítja ezt a műveletet?",
+  "jobs.cancel_confirm.keep": "Folytatás",
+  "jobs.cancel_confirm.stop": "Leállítás",
   "jobs.esc": "esc",
   "jobs.working": "Feldolgozás…",
   "jobs.items": {

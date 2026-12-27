@@ -1045,6 +1045,9 @@
   "jobs.button.move": "移动",
   "jobs.button.retry": "重试",
   "jobs.button.dismiss": "关闭",
+  "jobs.cancel_confirm.title": "要停止此操作吗？",
+  "jobs.cancel_confirm.keep": "继续",
+  "jobs.cancel_confirm.stop": "停止",
   "jobs.esc": "esc",
   "jobs.working": "正在处理…",
   "jobs.items": {

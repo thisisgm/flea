@@ -107,44 +107,25 @@ fn deferred_large_total_bytes_surfaces_send_card_immediately(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn cancel_click_and_escape_cancel_both_localsend_and_taildrop(cx: &mut TestAppContext) {
+fn confirmed_cancel_stops_both_sends_and_escape_leaves_them_running(cx: &mut TestAppContext) {
+    use crate::g2::file_ops::cancel_job_tests::{ask, stop};
     for provider in ["localsend", "taildrop"] {
-        // Click Cancel button on Transfer Card.
         let (backend, mut received) = Backend::test_operation_channel();
         let handle = open_with(cx, backend);
         send_job(cx, handle, 51, provider, SEND_IMMEDIATE_BYTES);
-        assert!(drawn(cx, handle), "{provider}: card drawn for click cancel");
-        let mut visual = VisualTestContext::from_window(handle.into(), cx);
-        let bounds = visual.debug_bounds("op1-job-51").expect("job block bounds");
-        let point = gpui::point(
-            bounds.right() - gpui::px(5.),
-            bounds.bottom() - gpui::px(10.),
-        );
-        visual.simulate_mouse_move(point, None, gpui::Modifiers::default());
-        visual.simulate_mouse_down(point, gpui::MouseButton::Left, gpui::Modifiers::default());
-        visual.simulate_mouse_up(point, gpui::MouseButton::Left, gpui::Modifiers::default());
-        visual.run_until_parked();
-        assert_eq!(
-            received().as_deref(),
-            Some(r#"{"c":"jobs","op":"cancel","id":51}"#),
-            "{provider}: Cancel button must send jobs cancel"
-        );
-
-        // Press Escape on Transfer Card.
-        let (backend, mut received) = Backend::test_operation_channel();
-        let handle = open_with(cx, backend);
-        send_job(cx, handle, 52, provider, SEND_IMMEDIATE_BYTES);
-        assert!(
-            drawn(cx, handle),
-            "{provider}: card drawn for Escape cancel"
-        );
+        assert!(drawn(cx, handle), "{provider}: card drawn");
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
         visual.simulate_keystrokes("escape");
         visual.run_until_parked();
+        assert!(drawn(cx, handle), "{provider}: Escape keeps the card");
+        assert_eq!(received(), None, "{provider}: Escape cancels nothing");
+        ask(cx, handle, "op1-job-51");
+        assert_eq!(received(), None, "{provider}: Cancel asks first");
+        stop(cx, handle);
         assert_eq!(
             received().as_deref(),
-            Some(r#"{"c":"jobs","op":"cancel","id":52}"#),
-            "{provider}: Escape must send jobs cancel"
+            Some(r#"{"c":"jobs","op":"cancel","id":51}"#),
+            "{provider}: Stop must send jobs cancel"
         );
     }
 }

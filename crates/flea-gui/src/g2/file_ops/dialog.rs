@@ -6,7 +6,7 @@ impl Dialog {
     pub fn kind(&self) -> Kind {
         match self {
             Dialog::Collide { .. } | Dialog::Fat { .. } => Kind::Collide,
-            Dialog::Delete { .. } => Kind::Delete,
+            Dialog::Delete { .. } | Dialog::CancelJob { .. } => Kind::Delete,
             Dialog::CopyTo { .. } | Dialog::SendTo { .. } => Kind::CopyTo,
             Dialog::NewFile { .. } => Kind::NewFile,
         }

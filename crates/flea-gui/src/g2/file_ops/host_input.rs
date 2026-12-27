@@ -25,13 +25,9 @@ impl Overlay {
         if self.copy_key(event, window, cx) {
             return true;
         }
+        // Escape never stops a transfer; only the card's own Cancel does.
         if keys.key == "escape" && !self.model.open() {
-            if !self.cancel_drawn_activity() {
-                return false;
-            }
-            cx.stop_propagation();
-            cx.notify();
-            return true;
+            return false;
         }
         let held = keys.modifiers.control || keys.modifiers.alt || keys.modifiers.platform;
         if held && keys.key != "escape" {

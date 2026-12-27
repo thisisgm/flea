@@ -387,6 +387,38 @@ pub(super) fn dialog_snapshot(
             error,
             ..
         } => super::new_file::card(scene, window, name, active.then_some(*focus), *busy, error),
+        Dialog::CancelJob {
+            headline, focus, ..
+        } => {
+            let mut body = Vec::new();
+            if !headline.is_empty() {
+                body.push(sentence(headline.clone()).into_any_element());
+            }
+            let buttons = super::model::CANCEL_JOB_BUTTONS
+                .iter()
+                .map(|b| {
+                    button(
+                        scene,
+                        Press::CancelJob(*b),
+                        catalog.tr(b.label_key()),
+                        state(
+                            *b == super::model::CancelJobButton::Stop,
+                            active && b == focus,
+                            false,
+                            false,
+                        ),
+                    )
+                })
+                .collect();
+            shell(
+                scene,
+                Kind::Delete,
+                window,
+                catalog.tr("jobs.cancel_confirm.title"),
+                body,
+                buttons,
+            )
+        }
     };
     Some(card)
 }

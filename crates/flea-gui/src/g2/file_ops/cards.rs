@@ -32,9 +32,13 @@ impl Operations {
             Some(Dialog::Collide { .. }) => self.collide.chosen(Choice::Cancel),
             Some(Dialog::Fat { .. }) => self.collide.decide_fat(Fat::Cancel),
             Some(Dialog::CopyTo { menu, .. }) => Step::Send(menu_close(menu)),
-            Some(Dialog::Delete { .. } | Dialog::NewFile { .. } | Dialog::SendTo { .. }) | None => {
-                Step::Nothing
-            }
+            Some(
+                Dialog::Delete { .. }
+                | Dialog::NewFile { .. }
+                | Dialog::SendTo { .. }
+                | Dialog::CancelJob { .. },
+            )
+            | None => Step::Nothing,
         };
         if let Step::Send(line) | Step::SendSpent(line) = step {
             self.outbox.push(line);

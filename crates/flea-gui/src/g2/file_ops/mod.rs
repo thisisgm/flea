@@ -18,6 +18,8 @@ mod rclone;
 pub mod view;
 
 #[cfg(test)]
+pub(crate) mod cancel_job_tests;
+#[cfg(test)]
 mod draw_tests;
 #[cfg(test)]
 mod fix10_tests;

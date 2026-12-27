@@ -1073,6 +1073,9 @@
   "jobs.button.move": "Verschieben",
   "jobs.button.retry": "Erneut versuchen",
   "jobs.button.dismiss": "Schließen",
+  "jobs.cancel_confirm.title": "Diesen Vorgang anhalten?",
+  "jobs.cancel_confirm.keep": "Weiterlaufen lassen",
+  "jobs.cancel_confirm.stop": "Anhalten",
   "jobs.esc": "esc",
   "jobs.working": "Wird ausgeführt…",
   "jobs.items": {

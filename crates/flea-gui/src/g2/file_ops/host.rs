@@ -243,7 +243,7 @@ impl Overlay {
                         }
                         let catalog = this.catalog.clone();
                         this.model.press(&catalog, press);
-                        if !matches!(press, Press::Job(..)) && !this.model.open() {
+                        if matches!(press, Press::Job(..)) == this.model.open() {
                             this.pointer = Pointer::default();
                         }
                         this.schedule(cx);

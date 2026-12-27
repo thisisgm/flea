@@ -1055,6 +1055,9 @@
   "jobs.button.move": "Alih",
   "jobs.button.retry": "Cuba lagi",
   "jobs.button.dismiss": "Tutup",
+  "jobs.cancel_confirm.title": "Hentikan operasi ini?",
+  "jobs.cancel_confirm.keep": "Teruskan",
+  "jobs.cancel_confirm.stop": "Hentikan",
   "jobs.esc": "esc",
   "jobs.working": "Memproses…",
   "jobs.items": {

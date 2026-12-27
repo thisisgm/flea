@@ -1091,6 +1091,9 @@
   "jobs.button.move": "Mover",
   "jobs.button.retry": "Tentar novamente",
   "jobs.button.dismiss": "Dispensar",
+  "jobs.cancel_confirm.title": "Parar esta operação?",
+  "jobs.cancel_confirm.keep": "Continuar",
+  "jobs.cancel_confirm.stop": "Parar",
   "jobs.esc": "esc",
   "jobs.working": "A trabalhar…",
   "jobs.items": {

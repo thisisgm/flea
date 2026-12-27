@@ -2,6 +2,7 @@
 use super::{draw, state};
 use crate::{
     backend::{Backend, Event},
+    g2::file_ops::cancel_job_tests,
     window::root::Root,
 };
 use gpui::{AppContext, TestAppContext, VisualTestContext, WindowHandle};
@@ -81,7 +82,8 @@ fn ey477_held_completion_keeps_cancel_and_undo_tracks_the_journal(cx: &mut TestA
     assert_eq!(activities[0].get("running").unwrap().as_bool(), Some(true));
     assert_eq!(seen.get("undoAvailable").unwrap().as_bool(), Some(false));
     while received().is_some() {}
-    VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("escape");
+    cancel_job_tests::ask(cx, handle, "op1-job-12");
+    cancel_job_tests::stop(cx, handle);
     settle(cx, handle);
     assert_eq!(
         received().as_deref(),
@@ -271,7 +273,8 @@ fn ey477_refusing_another_request_keeps_the_live_transfer(cx: &mut TestAppContex
 #[gpui::test]
 fn ey477_a_cancelled_completion_has_no_undo_advice(cx: &mut TestAppContext) {
     let (handle, _received) = start(cx, 1);
-    VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("escape");
+    cancel_job_tests::ask(cx, handle, "op1-job-12");
+    cancel_job_tests::stop(cx, handle);
     settle(cx, handle);
     line(
         cx,

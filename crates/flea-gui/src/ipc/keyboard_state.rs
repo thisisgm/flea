@@ -83,6 +83,7 @@ impl KeyboardState<'_> {
                     Some(Dialog::Collide { .. }) => "CollideConfirm",
                     Some(Dialog::Fat { .. }) => "FatNamesConfirm",
                     Some(Dialog::Delete { .. }) => "TrashConfirm",
+                    Some(Dialog::CancelJob { .. }) => "CancelJobConfirm",
                     None => "QQuickItem",
                 };
             }

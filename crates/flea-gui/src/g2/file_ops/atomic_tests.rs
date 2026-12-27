@@ -313,7 +313,7 @@ fn u13_fix1_a_held_completed_job_cannot_be_cancelled_again(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn u13_fix1_escape_cannot_cancel_an_unseen_new_job(cx: &mut TestAppContext) {
+fn u13_fix1_escape_cancels_neither_an_unseen_nor_a_drawn_job(cx: &mut TestAppContext) {
     let (backend, mut received) = Backend::test_operation_channel();
     let handle = open_with(cx, backend);
     start(cx, handle);
@@ -352,11 +352,8 @@ fn u13_fix1_escape_cannot_cancel_an_unseen_new_job(cx: &mut TestAppContext) {
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     visual.simulate_keystrokes("escape");
     visual.run_until_parked();
-    assert_eq!(
-        received().as_deref(),
-        Some(r#"{"c":"transfercancel","id":14}"#)
-    );
-    assert!(received().is_none());
+    assert_eq!(received(), None, "Escape leaves a drawn copy running");
+    assert!(drawn(cx, handle), "the Jobs card stays");
 }
 
 #[path = "jobs_visibility_tests.rs"]

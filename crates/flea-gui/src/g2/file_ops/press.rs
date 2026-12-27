@@ -13,6 +13,7 @@ pub enum Press {
     CopyConfirm,
     NewFileCancel,
     NewFileConfirm,
+    CancelJob(super::model::CancelJobButton),
     Job(u64, jobs::Action),
 }
 
@@ -27,6 +28,7 @@ impl Press {
             Press::CopyConfirm => 0x31,
             Press::NewFileCancel => 0x32,
             Press::NewFileConfirm => 0x33,
+            Press::CancelJob(b) => 0x34 + b as u64,
             Press::Job(id, a) => 0x100 + (id << 2) + a as u64,
         }
     }
