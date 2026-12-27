@@ -1,51 +1,185 @@
-use super::walk::{norm_name, Local};
-use crate::backend::mountinfo::MountTable;
+use super::walk::{norm_name, Local, RemoteKey};
+use super::Act;
+use crate::backend::mountinfo::{MountRef, MountTable};
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::Path;
 
 pub(super) fn conflicts(
     table: &MountTable,
-    action: &Local<'_>,
+    action: &Act<'_>,
     job: &Local<'_>,
     group: Option<&[&Path]>,
-    hit: impl Fn(&OsStr) -> bool,
+    hit: &impl Fn(&OsStr) -> bool,
+    nested: &[Nested<'_>],
 ) -> bool {
-    let (act, act_path) = (action.mount, action.canon.as_path());
-    let (job_mount, job_path) = (job.mount, job.canon.as_path());
-    if act.can_alias(job_mount) {
-        match act.scope_suffix(act_path, job_mount, job_path) {
-            Some(branch) => {
-                if group.is_none_or(|sources| {
-                    let branch_name = branch.and_then(norm_name);
-                    sources.iter().any(|s| {
-                        s.file_name().is_none_or(|leaf| match branch {
-                            None => hit(leaf),
-                            Some(branch) => {
-                                leaf == branch
-                                    || (branch_name.is_some() && norm_name(leaf) == branch_name)
-                            }
-                        })
-                    })
-                }) {
-                    return true;
-                }
-            }
-            None => {
-                if job_mount.scope_suffix(job_path, act, act_path).flatten().is_some_and(&hit) {
-                    return true;
-                }
+    if let Some(local) = &action.local {
+        if !local.mount.same_mount(job.mount)
+            && (local.mount.scope_can_project() || job.mount.scope_can_project())
+        {
+            return true;
+        }
+        if local.mount.can_alias(job.mount)
+            && direct_conflict(local, job.mount, &job.canon, group, hit)
+        {
+            return true;
+        }
+    } else if job.mount.scope_can_project() {
+        return true;
+    }
+
+    nested_conflict(table, job, group, action.local.as_ref().map(|local| local.mount), nested)
+}
+
+pub(super) struct Nested<'a> {
+    mount: MountRef<'a>,
+    parent: MountRef<'a>,
+    affects_action: bool,
+}
+
+pub(super) fn nested_mounts<'a>(
+    table: &'a MountTable,
+    action: &Act<'_>,
+    hit: &impl Fn(&OsStr) -> bool,
+) -> Vec<Nested<'a>> {
+    let affects_action = |m: MountRef<'_>| {
+        if m.scope_can_project() {
+            return true;
+        }
+        if m.can_wedge() && !action.mounts.is_empty() {
+            let key = RemoteKey::on_mount(m.mount(), Some(m));
+            if action.mounts.iter().any(|remote| remote.overlaps(&key)) {
+                return true;
             }
         }
+        action.local.as_ref().is_some_and(|local| {
+            (local.mount.same_mount(m) || local.mount.can_alias(m))
+                && direct_conflict(local, m, m.mount(), None, hit)
+        })
+    };
+    let mut checks = Vec::new();
+    let mut relevant = HashSet::new();
+    // A mount only needs a coverage check if it or a descendant can affect the action.
+    for (mount, parent) in table.scope_mounts().rev() {
+        let Some(parent) = parent else { continue };
+        let affects_action = affects_action(mount);
+        if affects_action || relevant.contains(&mount.scope_id()) {
+            relevant.insert(parent.scope_id());
+            checks.push(Nested { mount, parent, affects_action });
+        }
     }
-    // A recursive job can enter a mount below its selected item or destination.
-    table.mounts().filter(|&m| act.can_alias(m)).any(|m| {
-        let mount = m.mount();
-        let Some(branch) = mount.strip_prefix(job_path).ok().and_then(|p| p.iter().next()) else {
-            return false;
-        };
-        group.is_none_or(|sources| sources.iter().any(|s| s.file_name() == Some(branch)))
-            && (m.scope_is_opaque()
-                || act.scope_suffix(act_path, m, mount).is_some()
-                || m.scope_suffix(mount, act, act_path).flatten().is_some_and(&hit))
-    })
+    checks
+}
+
+fn direct_conflict(
+    action: &Local<'_>,
+    job_mount: MountRef<'_>,
+    job_path: &Path,
+    group: Option<&[&Path]>,
+    hit: &impl Fn(&OsStr) -> bool,
+) -> bool {
+    let (act, act_path) = (action.mount, action.canon.as_path());
+    match act.scope_suffix(act_path, job_mount, job_path) {
+        Some(branch) => group.is_none_or(|sources| {
+            let branch_name = branch.and_then(norm_name);
+            sources.iter().any(|s| {
+                s.file_name().is_none_or(|leaf| match branch {
+                    None => hit(leaf),
+                    Some(branch) => leaf == branch || (branch_name.is_some() && norm_name(leaf) == branch_name),
+                })
+            })
+        }),
+        None => job_mount.scope_suffix(job_path, act, act_path).flatten().is_some_and(hit),
+    }
+}
+
+fn nested_conflict(
+    table: &MountTable,
+    job: &Local<'_>,
+    group: Option<&[&Path]>,
+    action_mount: Option<MountRef<'_>>,
+    nested: &[Nested<'_>],
+) -> bool {
+    let mut selected = None;
+    let mut covered = HashSet::new();
+    for &Nested { mount, parent, affects_action } in nested.iter().rev() {
+        let reachable = covered.contains(&parent.scope_id())
+            || attachment_branch(table, job, mount, parent, action_mount).is_some_and(|branch| {
+                group.is_none_or(|sources| {
+                    let choices = selected.get_or_insert_with(|| Selected::new(sources, job.mount));
+                    choices.contains(branch)
+                })
+            });
+        if reachable {
+            if affects_action {
+                return true;
+            }
+            covered.insert(mount.scope_id());
+        }
+    }
+    false
+}
+
+fn attachment_branch<'a>(
+    table: &MountTable,
+    job: &Local<'_>,
+    mount: MountRef<'a>,
+    parent: MountRef<'a>,
+    action_mount: Option<MountRef<'_>>,
+) -> Option<&'a OsStr> {
+    if let Ok(suffix) = mount.mount().strip_prefix(&job.canon) {
+        return suffix.iter().next();
+    }
+    if !parent.can_alias(job.mount) && !parent.same_mount(job.mount) {
+        return None;
+    }
+    // A child visible only inside a narrower bind view is separate from the backing view.
+    if !mount.scope_can_project()
+        && action_mount.is_some_and(|action| action.same_mount(mount))
+        && parent.scope_suffix(parent.mount(), job.mount, &job.canon).flatten().is_some()
+    {
+        return None;
+    }
+    // The attachment belongs to the parent filesystem, before crossing into the child mount.
+    let mut tail = parent.scope_tail(mount.mount(), job.mount, &job.canon)?;
+    let branch = tail.next()?;
+    if !parent.same_mount(job.mount) {
+        let mut mapped = job.canon.join(branch);
+        mapped.extend(tail);
+        if table.scope_enclosing(&mapped).is_some_and(|m| !m.same_mount(job.mount)) {
+            return None;
+        }
+    }
+    Some(branch)
+}
+
+struct Selected<'a> {
+    exact: HashSet<&'a OsStr>,
+    folded: Option<HashSet<String>>,
+}
+
+impl<'a> Selected<'a> {
+    fn new(sources: &[&'a Path], mount: MountRef<'_>) -> Self {
+        let mut exact = HashSet::with_capacity(sources.len());
+        let mut folded = mount.scope_folds_names().then(|| HashSet::with_capacity(sources.len()));
+        for leaf in sources.iter().filter_map(|s| s.file_name()) {
+            #[cfg(test)]
+            super::round2_tests::branch_work();
+            exact.insert(leaf);
+            if let Some(folded) = &mut folded
+                && let Some(name) = norm_name(leaf)
+            {
+                folded.insert(name);
+            }
+        }
+        Self { exact, folded }
+    }
+
+    fn contains(&self, branch: &OsStr) -> bool {
+        #[cfg(test)]
+        super::round2_tests::branch_work();
+        self.exact.contains(branch) || self.folded.as_ref().is_some_and(|choices| {
+            norm_name(branch).is_some_and(|name| choices.contains(&name))
+        })
+    }
 }

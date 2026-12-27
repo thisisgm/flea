@@ -6,7 +6,7 @@ pub(crate) use super::menu_slot::Listed;
 use super::menu_slot::{CloseOnExit, MenuSlot, Sent};
 use super::trashmanifest::Cancellation;
 use crate::json::{escape, field_bool, field_str, field_usize};
-use std::fs::{Metadata, OpenOptions};
+use std::fs::Metadata;
 use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -213,11 +213,12 @@ impl Selected {
         (meta.dev(), meta.ino(), meta.mode() & 0o170000) == (self.dev, self.ino, self.kind)
     }
     pub(crate) fn current(&self) -> Result<Metadata, String> {
+        self.current_at(&self.path)
+    }
+    pub(super) fn current_at(&self, path: &Path) -> Result<Metadata, String> {
         #[cfg(test)]
         remote::test_seams::hold_path(&self.path);
-        let meta = self
-            .path
-            .symlink_metadata()
+        let meta = path.symlink_metadata()
             .map_err(|_| "Selected item moved or disappeared; reopen the menu.")?;
         if !self.is(&meta)
             || self.retry.as_ref().is_some_and(|expected| {
@@ -386,17 +387,7 @@ pub(crate) fn response(line: &str, result: Result<String, String>) -> String {
     }
 }
 
-// create_new performs collision refusal atomically, including a dangling symlink at the chosen name.
-pub fn create_file(parent: &Path, name: &str) -> Result<(PathBuf, super::undo::ItemIdentity), String> {
-    if !parent.is_absolute() || !super::ops::valid_name(name) {
-        return Err("New File requires an absolute folder and one non-empty filename.".into());
-    }
-    let path = parent.join(name);
-    let file = OpenOptions::new().write(true).create_new(true).open(&path)
-        .map_err(|e| format!("Could not create {}: {}.", path.display(), crate::error::io_message(&e)))?;
-    let meta = file.metadata().map_err(|e| format!("Created {}, but undo cannot remove it: {}.", path.display(), crate::error::io_message(&e)))?;
-    Ok((path, super::undo::ItemIdentity::record(&meta)))
-}
+pub(super) use super::newfolder::create_file;
 
 #[cfg(test)]
 mod tests {

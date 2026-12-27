@@ -1,5 +1,6 @@
 // Local-only path walk and directory resolution for opscope; never touches behind a remote mount.
 use crate::backend::mountinfo::{MountRef, MountTable};
+pub(super) use crate::backend::mountinfo::fold_name as norm_name;
 use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -13,26 +14,31 @@ pub(super) struct RemoteKey {
     pub(super) mount: PathBuf,
     pub(super) opaque: bool,
     device: Option<u64>,
+    gvfs_share: bool,
     export: Option<(String, String)>,
 }
 
 impl RemoteKey {
     pub(super) fn of(path: &Path, table: &MountTable) -> Self {
-        let mount = table.mount_key_raw(path).into_owned();
-        let entry = table
-            .enclosing_lexical(path)
-            .filter(|e| e.can_wedge());
+        Self::on_mount(path, table.enclosing_lexical(path).filter(|e| e.can_wedge()))
+    }
+
+    pub(super) fn on_mount(path: &Path, entry: Option<MountRef<'_>>) -> Self {
+        let share = crate::backend::extclass::gvfs_root(path);
+        let gvfs_share = share.is_some();
+        let mount = share.unwrap_or_else(|| entry.map_or(Path::new("/"), MountRef::mount).to_path_buf());
         let export = entry.and_then(|e| {
             let src = e.source();
-            let generic = src.is_empty()
+            let generic = gvfs_share || src.is_empty()
                 || e.fstype() == "autofs"
                 || matches!(src, "none" | "gvfsd-fuse" | "portal" | "fuse" | "fusectl");
             (!generic).then(|| (e.fstype().to_string(), src.to_string()))
         });
         Self {
             mount,
-            opaque: entry.is_some_and(|e| !e.is_network()),
+            opaque: entry.is_some_and(MountRef::scope_can_project),
             device: entry.and_then(MountRef::scope_device),
+            gvfs_share,
             export,
         }
     }
@@ -41,7 +47,8 @@ impl RemoteKey {
         self.mount == other.mount
             || self.mount.starts_with(&other.mount)
             || other.mount.starts_with(&self.mount)
-            || (self.device.is_some() && self.device == other.device)
+            || (self.device.is_some() && self.device == other.device
+                && !(self.gvfs_share && other.gvfs_share))
             || (self.export.is_some() && self.export == other.export)
     }
 }
@@ -108,7 +115,7 @@ pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place
     }
     let mount = table
         .enclosing_raw(&canon)
-        .filter(|m| !m.scope_is_opaque())
+        .filter(|m| m.scope_has_coordinates())
         .ok_or(())?;
     let mut chain = Vec::new();
     for anc in canon.ancestors().chain(raw.ancestors()) {
@@ -267,10 +274,6 @@ pub(super) fn lstat_id(path: &Path, single: bool) -> Result<Option<FileId>, ()> 
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(()),
     }
-}
-
-pub(super) fn norm_name(s: &OsStr) -> Option<String> {
-    Some(s.to_str()?.trim_end_matches(['.', ' ']).to_lowercase())
 }
 
 pub(super) fn normal_leaf(name: &str) -> Option<&OsStr> {

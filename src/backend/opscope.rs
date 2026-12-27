@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 mod roots;
 #[path = "opscope_mounts.rs"]
 mod mounts;
+#[path = "opscope_parent.rs"]
+mod parent;
+pub(crate) use parent::CHANGED as PARENT_CHANGED;
+use parent::Parent;
 #[path = "opscope_walk.rs"]
 mod walk;
 
@@ -25,7 +29,6 @@ type Req<'a> = (&'a Path, Option<&'a Path>, Option<&'a str>, Option<&'a str>);
 #[derive(Default)]
 struct Act<'a> {
     local: Option<Local<'a>>,
-    aliased: bool,
     remote_chain: Vec<FileId>,
     ids: Vec<FileId>,
     names: Vec<String>,
@@ -38,46 +41,76 @@ struct Gate<'a> {
     table: &'a MountTable,
     cache: HashMap<PathBuf, Result<Place<'a>, ()>>,
     act: Act<'a>,
+    nested: Vec<mounts::Nested<'a>>,
 }
 
-pub(crate) fn blocks_mkdir(ops: &Ops, parent: &str, name: &str, base: Option<&str>) -> bool {
+pub(crate) fn admit_mkdir(ops: &Ops, parent: &str, name: &str, base: Option<&str>) -> Result<Option<Parent>, ()> {
     let d = flea::bytename::exact(parent);
     if name.is_empty() {
-        blocks(ops, (&d, None, None, Some(base.unwrap_or("New Folder"))))
+        admit(ops, (&d, None, None, Some(base.unwrap_or("New Folder"))))
     } else {
-        blocks(ops, (&d, None, Some(name), None))
+        admit(ops, (&d, None, Some(name), None))
     }
 }
 
-pub(crate) fn blocks_newfile(ops: &Ops, parent: &str, name: &str) -> bool {
+pub(crate) fn admit_newfile(ops: &Ops, parent: &str, name: &str) -> Result<Option<Parent>, ()> {
     let d = flea::bytename::exact(parent);
-    blocks(ops, (&d, None, Some(name), None))
+    admit(ops, (&d, None, Some(name), None))
 }
 
-pub(crate) fn blocks_rename(ops: &Ops, path: &str, to: &str) -> bool {
+pub(crate) fn admit_rename(ops: &Ops, path: &str, to: &str) -> Result<Option<Parent>, ()> {
     let old = flea::bytename::exact(path);
     match old.parent() {
-        Some(p) => blocks(ops, (p, Some(&old), Some(to), None)),
-        None => ops.live.running().is_some() || ops.jobs.unfinished() > 0,
+        Some(p) => admit(ops, (p, Some(&old), Some(to), None)),
+        None if active(ops) => Err(()),
+        None => Ok(None),
     }
 }
 
-fn blocks(ops: &Ops, req: Req<'_>) -> bool {
-    let active = ops.live.running().is_some() || ops.jobs.unfinished() > 0;
-    active && mount_table().map_or(true, |t| blocks_in(ops, req, &t))
+fn active(ops: &Ops) -> bool {
+    ops.live.running().is_some() || ops.jobs.unfinished() > 0
 }
 
+fn admit(ops: &Ops, req: Req<'_>) -> Result<Option<Parent>, ()> {
+    if !active(ops) {
+        return Ok(None);
+    }
+    let table = mount_table().map_err(|_| ())?;
+    let act = checked_action(ops, req, &table)?;
+    act.local.as_ref().map(Parent::hold).transpose()
+}
+
+#[cfg(test)]
+fn blocks_mkdir(ops: &Ops, parent: &str, name: &str, base: Option<&str>) -> bool {
+    admit_mkdir(ops, parent, name, base).is_err()
+}
+
+#[cfg(test)]
+fn blocks_newfile(ops: &Ops, parent: &str, name: &str) -> bool {
+    admit_newfile(ops, parent, name).is_err()
+}
+
+#[cfg(test)]
+fn blocks_rename(ops: &Ops, path: &str, to: &str) -> bool {
+    admit_rename(ops, path, to).is_err()
+}
+
+#[cfg(test)]
 fn blocks_in(ops: &Ops, req: Req<'_>, table: &MountTable) -> bool {
+    checked_action(ops, req, table).is_err()
+}
+
+fn checked_action<'a>(ops: &Ops, req: Req<'_>, table: &'a MountTable) -> Result<Act<'a>, ()> {
     if !table.scope_ready() {
-        return true;
+        return Err(());
     }
-    let Ok(act) = resolve_action(req, table) else {
-        return true;
-    };
+    let act = resolve_action(req, table)?;
+    let nested = mounts::nested_mounts(table, &act, &|name| act.hits(name));
     let mut gate = Gate {
         table,
         cache: HashMap::new(),
         act,
+        nested,
     };
     if let Some(lid) = ops.live.running() {
         let ok = ops
@@ -85,10 +118,10 @@ fn blocks_in(ops: &Ops, req: Req<'_>, table: &MountTable) -> bool {
             .as_ref()
             .is_some_and(|(id, sc)| *id == lid && !gate.conflicts(&sc.sources, &sc.targets));
         if !ok {
-            return true;
+            return Err(());
         }
     }
-    ops.jobs
+    let conflict = ops.jobs
         .rows
         .iter()
         .filter(|j| matches!(j.state, State::Waiting | State::Running))
@@ -97,7 +130,8 @@ fn blocks_in(ops: &Ops, req: Req<'_>, table: &MountTable) -> bool {
                 .as_ref()
                 .and_then(|w| work_roots(w, table, &j.work_dir))
                 .is_none_or(|(s, t)| gate.conflicts(&s, &t))
-        })
+        });
+    if conflict { Err(()) } else { Ok(gate.act) }
 }
 
 fn resolve_action<'a>((parent, old, leaf, auto): Req<'_>, table: &'a MountTable) -> Result<Act<'a>, ()> {
@@ -133,7 +167,7 @@ fn resolve_action<'a>((parent, old, leaf, auto): Req<'_>, table: &'a MountTable)
             continue;
         }
         if table.is_remote_raw(&cand)
-            || table.enclosing_raw(&cand).is_none_or(|m| m.scope_is_opaque() || m.mount() == cand)
+            || table.enclosing_raw(&cand).is_none_or(|m| m.stops_link_walk() || !m.scope_has_coordinates() || m.mount() == cand)
         {
             return Err(());
         }
@@ -144,9 +178,17 @@ fn resolve_action<'a>((parent, old, leaf, auto): Req<'_>, table: &'a MountTable)
             act.old_canon = Some(cand);
         }
     }
-    act.aliased = table.mounts().any(|m| local.mount.can_alias(m));
     act.local = Some(local);
     Ok(act)
+}
+
+impl Act<'_> {
+    fn hits(&self, name: &OsStr) -> bool {
+        norm_name(name).is_none_or(|name| {
+            self.names.contains(&name)
+                || self.auto.as_deref().is_some_and(|base| name.starts_with(base))
+        })
+    }
 }
 
 impl Gate<'_> {
@@ -199,36 +241,34 @@ impl Gate<'_> {
         {
             return true;
         }
+        let hit = |l: &OsStr| self.act.hits(l);
+        if mounts::conflicts(self.table, &self.act, job, group, &hit, &self.nested) {
+            return true;
+        }
         let Some(action) = &self.act.local else {
-            if self.act.mounts.iter().any(|sm| sm.mount.starts_with(jp_canon)) {
-                return true;
-            }
+            let on_branch = |path: &Path| self.act.mounts.iter().any(|m| m.mount.starts_with(path));
+            let follows_job_parent = self.act.remote_chain.contains(jp_id);
             let Some(group) = group else {
-                return self.act.remote_chain.contains(jp_id);
+                return follows_job_parent || on_branch(jp_canon);
             };
-            return self.act.remote_chain.contains(jp_id)
-                && group.iter().any(|s| {
-                    s.file_name().is_none_or(|leaf| {
-                        let item = jp_canon.join(leaf);
-                        self.table.is_autofs(&item)
-                            || (!self.table.is_remote_raw(&item)
-                                && lstat_id(&item, true).map_or(true, |o| {
-                                    o.is_some_and(|id| self.act.remote_chain.contains(&id))
-                                }))
-                    })
-                });
+            if !follows_job_parent && !on_branch(jp_canon) {
+                return false;
+            }
+            return group.iter().any(|source| {
+                let Some(leaf) = source.file_name() else { return true };
+                let item = jp_canon.join(leaf);
+                if on_branch(&item) {
+                    return true;
+                }
+                follows_job_parent && (self.table.is_autofs(&item)
+                    || (!self.table.is_remote_raw(&item)
+                        && lstat_id(&item, true).map_or(true, |o| {
+                            o.is_some_and(|id| self.act.remote_chain.contains(&id))
+                        })))
+            });
         };
         let Local { id: sd_id, canon: sd_canon, chain: sd_chain, .. } = action;
         if self.act.ids.iter().any(|id| jp_chain.contains(id)) {
-            return true;
-        }
-        let hit = |l: &OsStr| {
-            norm_name(l).is_none_or(|n| {
-                self.act.names.iter().any(|a| a == &n)
-                    || self.act.auto.as_deref().is_some_and(|b| n.starts_with(b))
-            })
-        };
-        if self.act.aliased && mounts::conflicts(self.table, action, job, group, hit) {
             return true;
         }
         let Some(group) = group else {
@@ -283,3 +323,7 @@ mod action_tests;
 #[cfg(test)]
 #[path = "opscope_mount_tests.rs"]
 mod mount_tests;
+
+#[cfg(test)]
+#[path = "opscope_round2_tests.rs"]
+pub(super) mod round2_tests;

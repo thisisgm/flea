@@ -25,6 +25,15 @@ pub fn mkdir_with_base(
     name: &str,
     default_base: Option<&str>,
 ) -> Result<(PathBuf, Vec<Step>), FleaError> {
+    mkdir_at(parent, parent, name, default_base)
+}
+
+pub(super) fn mkdir_at(
+    parent: &Path,
+    io_parent: &Path,
+    name: &str,
+    default_base: Option<&str>,
+) -> Result<(PathBuf, Vec<Step>), FleaError> {
     // Relative would resolve against the backend's own working directory, which no listing ever names.
     if !parent.is_absolute() {
         return Err(named("mkdir", parent, "a parent must be an absolute path"));
@@ -40,8 +49,8 @@ pub fn mkdir_with_base(
     if let Some(refusal) = super::fsname::refuse_in(parent, base) {
         return Err(named("mkdir", parent, &refusal));
     }
-    let dir = if name.is_empty() {
-        match free_new_folder(parent, base) {
+    let io_dir = if name.is_empty() {
+        match free_new_folder(io_parent, base) {
             Some(d) => d,
             None => {
                 return Err(named(
@@ -52,14 +61,18 @@ pub fn mkdir_with_base(
             }
         }
     } else {
-        parent.join(name)
+        io_parent.join(name)
     };
-    match std::fs::create_dir(&dir) {
+    let dir = parent.join(io_dir.file_name().expect("mkdir always supplies a leaf"));
+    match std::fs::create_dir(&io_dir) {
         Ok(()) => Ok((
             dir.clone(),
             vec![Step::MadeDir {
                 path: dir.clone(),
-                identity: ItemIdentity::inspect(&dir)?,
+                identity: ItemIdentity::inspect(&io_dir).map_err(|mut error| {
+                    error.path = dir.to_string_lossy().into_owned();
+                    error
+                })?,
             }],
         )),
         // create_dir, never create_dir_all: a name already taken is a collision and must never merge.
@@ -86,6 +99,22 @@ fn free_new_folder(parent: &Path, base: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+// create_new performs collision refusal atomically, including a dangling symlink at the chosen name.
+pub fn create_file(parent: &Path, name: &str) -> Result<(PathBuf, ItemIdentity), String> {
+    create_file_at(parent, parent, name)
+}
+
+pub(super) fn create_file_at(parent: &Path, io_parent: &Path, name: &str) -> Result<(PathBuf, ItemIdentity), String> {
+    if !parent.is_absolute() || !super::ops::valid_name(name) {
+        return Err("New File requires an absolute folder and one non-empty filename.".into());
+    }
+    let path = parent.join(name);
+    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(io_parent.join(name))
+        .map_err(|e| format!("Could not create {}: {}.", path.display(), crate::error::io_message(&e)))?;
+    let meta = file.metadata().map_err(|e| format!("Created {}, but undo cannot remove it: {}.", path.display(), crate::error::io_message(&e)))?;
+    Ok((path, ItemIdentity::record(&meta)))
 }
 
 #[cfg(test)]

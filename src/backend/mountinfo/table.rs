@@ -7,6 +7,12 @@ use std::sync::{Arc, LazyLock};
 
 #[path = "scope.rs"]
 mod scope;
+pub(crate) use scope::fold_name;
+pub(super) use scope::parse_majmin;
+
+#[path = "visibility.rs"]
+mod visibility;
+use visibility::Visibility;
 
 const FLAG_CAN_WEDGE: u8 = 1 << 0;
 const FLAG_IS_NETWORK: u8 = 1 << 1;
@@ -50,6 +56,8 @@ impl MountPath {
 }
 
 struct ParsedMount {
+    id: u32,
+    parent_id: u32,
     root: MountPath,
     mount: MountPath,
     fstype: Span,
@@ -133,7 +141,7 @@ pub(crate) struct MountTable {
     // Indices into entries ordered by (depth DESC, file_index DESC) so the first match is the deepest/latest mount.
     by_depth: Box<[usize]>,
     has_autofs: bool,
-    complete: bool,
+    visibility: Option<Visibility>,
 }
 
 impl Default for MountTable {
@@ -143,7 +151,7 @@ impl Default for MountTable {
             entries: Box::default(),
             by_depth: Box::default(),
             has_autofs: false,
-            complete: false,
+            visibility: None,
         }
     }
 }
@@ -193,7 +201,11 @@ impl MountTable {
             let mount_cow = unescape_path(raw.mount_escaped);
             let root_cow = unescape_path(raw.root_escaped);
             let dev = parse_majmin(raw.majmin);
-            complete &= dev.is_some() && scope::valid_line(line, &raw, &root_cow, &mount_cow);
+            let mut fields = line.split_ascii_whitespace();
+            let id = fields.next().and_then(scope::mount_id);
+            let parent_id = fields.next().and_then(scope::mount_id);
+            complete &= dev.is_some() && id.is_some() && parent_id.is_some()
+                && scope::valid_fields(&raw, &root_cow, &mount_cow);
             let depth = mount_cow.components().count();
             let mut flags = 0u8;
             if crate::backend::netfs::can_wedge(raw.fstype) {
@@ -229,6 +241,8 @@ impl MountTable {
                 Cow::Owned(path) => MountPath::Owned(path),
             };
             entries.push(ParsedMount {
+                id: id.unwrap_or(0),
+                parent_id: parent_id.unwrap_or(0),
                 root,
                 mount,
                 fstype,
@@ -248,14 +262,26 @@ impl MountTable {
                 .cmp(&entries[a].depth)
                 .then_with(|| b.cmp(&a))
         });
-        complete &= lines == entries.len();
+        let visibility = if complete && lines == entries.len() {
+            Visibility::read(&body, &entries, &by_depth)
+        } else {
+            None
+        };
+        if let Some(scope) = &visibility {
+            by_depth.clear();
+            by_depth.extend(scope.mounts.iter().rev().map(|m| m.index));
+        }
         Self {
             body,
             entries: entries.into_boxed_slice(),
             by_depth: by_depth.into_boxed_slice(),
             has_autofs,
-            complete,
+            visibility,
         }
+    }
+
+    fn mount_ref(&self, index: usize) -> MountRef<'_> {
+        MountRef { body: &self.body, entry: &self.entries[index] }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -294,10 +320,7 @@ impl MountTable {
                 }
             }
             if path.starts_with(mount) {
-                return Some(MountRef {
-                    body: &self.body,
-                    entry,
-                });
+                return Some(self.mount_ref(idx));
             }
         }
         None
@@ -331,19 +354,14 @@ impl MountTable {
         crate::backend::extclass::gvfs_class(path).is_some()
             || self.enclosing_lexical(path).is_some_and(MountRef::can_wedge)
     }
-    pub(crate) fn mount_key_raw<'a>(&'a self, path: &Path) -> Cow<'a, Path> {
-        if let Some(root) = crate::backend::extclass::gvfs_root(path) {
-            return Cow::Owned(root);
-        }
-        self.enclosing_lexical(path)
-            .map(|e| Cow::Borrowed(e.mount()))
-            .unwrap_or_else(|| Cow::Borrowed(Path::new("/")))
-    }
     pub(crate) fn is_autofs(&self, path: &Path) -> bool {
         self.has_autofs && self.enclosing_lexical(path).is_some_and(MountRef::is_autofs)
     }
     pub(crate) fn has_autofs_child(&self, dir: &Path) -> bool {
-        self.has_autofs && self.entries.iter().any(|e| e.flags & FLAG_IS_AUTOFS != 0 && e.mount.as_path(&self.body).parent() == Some(dir))
+        self.has_autofs && self.by_depth.iter().any(|&i| {
+            let entry = self.mount_ref(i);
+            entry.is_autofs() && entry.mount().parent() == Some(dir)
+        })
     }
     pub(crate) fn mount_key_plain<'a>(&'a self, path: &'a Path) -> &'a Path {
         self.enclosing_spelled(path)
@@ -351,26 +369,6 @@ impl MountTable {
             .unwrap_or(path)
     }
     pub(crate) fn mounts(&self) -> impl Iterator<Item = MountRef<'_>> { self.entries.iter().map(|entry| MountRef { body: &self.body, entry }) }
-}
-
-// Canonical "major:minor" packed into glibc's dev_t layout, rejecting non-canonical spellings so it matches dev_majmin.
-pub(super) fn parse_majmin(majmin: &str) -> Option<u64> {
-    let (major, minor) = majmin.split_once(':')?;
-    if !is_canonical_u32_str(major) || !is_canonical_u32_str(minor) {
-        return None;
-    }
-    let major: u64 = major.parse::<u32>().ok()?.into();
-    let minor: u64 = minor.parse::<u32>().ok()?.into();
-    Some(
-        ((major & 0xfff) << 8)
-            | ((major & !0xfff) << 32)
-            | (minor & 0xff)
-            | ((minor & !0xff) << 12),
-    )
-}
-
-fn is_canonical_u32_str(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (s == "0" || !s.starts_with('0'))
 }
 
 #[cfg(test)]

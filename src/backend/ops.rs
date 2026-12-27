@@ -1,6 +1,5 @@
 // Rename, duplicate and mkdir: the three operations that answer once, with no started or progress split.
 use crate::backend::copyfile::{copy_any, Progress};
-use crate::backend::renamecompat;
 use crate::backend::undo::{self, ItemIdentity, Step};
 use crate::error::FleaError;
 use std::ffi::OsStr;
@@ -39,51 +38,10 @@ fn named(where_: &str, path: &Path, msg: &str) -> FleaError {
     }
 }
 
-// Answers the new path and the step that puts the old name back; a failure answers no step, a kept copy included, because none of undo.rs's four shapes can say which of the two names is whole.
-pub fn rename(path: &Path, to_name: &str) -> Result<(PathBuf, Vec<Step>), FleaError> {
-    if let Some(refusal) = name_refusal(to_name) {
-        return Err(named("rename", path, refusal));
-    }
-    let parent = path.parent().unwrap_or(Path::new("/"));
-    // The destination's own rules refuse before the syscall, so vfat answers the character, not EINVAL.
-    if let Some(refusal) = crate::backend::fsname::refuse_in(parent, to_name) {
-        return Err(named("rename", path, &refusal));
-    }
-    let to = parent.join(to_name);
-    if to == path {
-        // Renaming a file to its own name is not a failure and is not work, so it records nothing.
-        return Ok((to, Vec::new()));
-    }
-    let before = ItemIdentity::inspect(path)?;
-    // A case-only rename on a case-insensitive filesystem stats as the source itself, so the no-clobber rename moves via a temp sibling.
-    if let Ok(same) = ItemIdentity::inspect(&to)
-        && same.same_item(&before) {
-            return case_only_rename(path, &to, before);
-        }
-    renamecompat::rename_path(path, &to)?;
-    {
-        // A same-filesystem rename is atomic, so its folder confirmation stays best effort.
-        let mut confirm = crate::backend::durable::Durability::begin(&to);
-        if confirm.durable {
-            if let Some(parent) = to.parent() {
-                confirm.touch(parent);
-            }
-            if let Err(error) = confirm.flush_dirs() {
-                eprintln!("flea: rename {} landed but the drive did not confirm the folder: {}", to.display(), error);
-            }
-        }
-    }
-    Ok((to.clone(), vec![landed::step(path, &to, before)?]))
-}
-
-// A rename whose destination is the source itself under another spelling runs the shared twin path.
-fn case_only_rename(path: &Path, to: &Path, before: ItemIdentity) -> Result<(PathBuf, Vec<Step>), FleaError> {
-    renamecompat::case_twin_move(path, to)?;
-    Ok((to.to_path_buf(), vec![landed::step(path, to, before)?]))
-}
-
-#[path = "renamelanded.rs"]
-mod landed;
+#[path = "ops_rename.rs"]
+mod rename;
+pub use rename::rename;
+pub(super) use rename::rename_at;
 
 // Cuts a byte slice on a UTF-8 boundary within limit, backing off over one character at most.
 fn utf8_cut(bytes: &[u8], limit: usize) -> usize {
