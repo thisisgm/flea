@@ -176,7 +176,9 @@ impl Render for Picker {
         self.chrome.probe.clear();
         let query_typing = self.find.owner.typing() || self.search.owner.typing();
         let focused = !query_typing && self.focus.is_focused(window);
-        if !(focused || self.refresh_open_queued() && self.chrome.answer.is_focused(window))
+        if !(focused
+            || self.refresh_open_queued()
+                && (self.focus.is_focused(window) || self.chrome.answer.is_focused(window)))
             || self.chrome.menu.is_some()
             || self.popup_menu.opened()
         {

@@ -356,3 +356,9 @@ fn r7_return_waits_for_the_edited_query_window_unless_cancelled(cx: &mut TestApp
         answer_for(&f, "file-41.txt");
     }
 }
+
+#[path = "browse_refresh_activation_tests.rs"]
+mod activation;
+
+#[path = "browse_refresh_reveal_tests.rs"]
+mod reveal;

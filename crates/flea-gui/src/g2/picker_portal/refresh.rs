@@ -42,9 +42,9 @@ enum Viewport {
         scroll: f32,
         mode: &'static str,
     },
-    RevealAfterClear {
-        scroll_revision: u64,
-    },
+    Move(u64),
+    Filter(u64),
+    Clear(u64),
 }
 
 enum CursorMove {
@@ -55,8 +55,11 @@ enum CursorMove {
 
 enum Activation {
     Row,
-    Named { name: String, query: String },
-    Open,
+    Named {
+        name: String,
+        query: String,
+        open: bool,
+    },
 }
 
 impl Picker {
@@ -80,13 +83,16 @@ impl Picker {
         let visible_cursor = view
             .shown()
             .and_then(|rows| filter::view_of(Some(rows), self.listing.cursor));
-        let viewport = view
-            .visible_cursor_offset()
-            .map_or(Viewport::Stay, |offset| Viewport::Anchor {
-                offset,
-                scroll: view.scroll_y(),
-                mode: view.view_mode(),
-            });
+        let viewport = if !self.refresh_query_drawn() {
+            Viewport::Filter(self.find.edit_scroll_revision)
+        } else {
+            view.visible_cursor_offset()
+                .map_or(Viewport::Stay, |offset| Viewport::Anchor {
+                    offset,
+                    scroll: view.scroll_y(),
+                    mode: view.view_mode(),
+                })
+        };
         let path = self.listing.location.clone();
         let anchor_name = self
             .browse
@@ -141,14 +147,6 @@ impl Picker {
         self.sync_facts(cx);
     }
 
-    pub(super) fn reveal_after_filter_clear(&mut self, cx: &mut Context<Self>) {
-        if let Some(refresh) = &mut self.browse.refresh {
-            refresh.viewport = Viewport::RevealAfterClear {
-                scroll_revision: self.browse.listing.read(cx).scroll_revision(),
-            };
-        }
-    }
-
     pub(super) fn finish_refresh(&mut self, cx: &mut Context<Self>) {
         let Some(refresh) = &self.browse.refresh else {
             return;
@@ -198,11 +196,12 @@ impl Picker {
             }
             _ => None,
         };
+        let revision = view.scroll_revision();
         let reveal = match refresh.viewport {
-            Viewport::RevealAfterClear { scroll_revision } => {
-                !self.find.holds_query() && view.scroll_revision() == scroll_revision
-            }
-            _ => refresh.moved.is_some() && same_row,
+            Viewport::Move(at) => at == revision && same_row,
+            Viewport::Filter(at) => at == revision && !same_row && shown.is_some(),
+            Viewport::Clear(at) => at == revision && !self.find.holds_query(),
+            _ => false,
         };
         let (scroll, visible) =
             view.refreshed_viewport(&held, shown, cursor, offset, reveal, refresh.tagged);
@@ -231,6 +230,7 @@ impl Picker {
             Some(Activation::Named {
                 name,
                 query: target,
+                ..
             }) => landed == Some(name.as_str()) && target == query,
             _ => same_row && refresh.query == query,
         };
@@ -267,13 +267,13 @@ impl Picker {
         }
         if let Some(activation) = refresh.activation
             && activate
-            && !self.find.owner.typing()
+            && (activation.is_open() || !self.find.owner.typing())
             && !self.listing_input_blocked()
             && self.refresh_activation_has_focus(&activation, cx)
         {
             match activation {
-                Activation::Row | Activation::Named { .. } => self.activate_row(cursor, cx),
-                Activation::Open => self.accept(cx),
+                Activation::Named { open: true, .. } => self.accept(cx),
+                _ => self.activate_row(cursor, cx),
             }
         }
         if self.listing.location == location
@@ -335,20 +335,22 @@ impl Picker {
             self.browse.focused = None;
             return;
         }
-        if let Some(refresh) = &self.browse.refresh {
+        let view = self.browse.listing.read(cx);
+        let held = view.listing().held();
+        if self.browse.refresh.is_some() {
             facts.state = "loading";
-            let keep_cursor = !self.refresh_target_missing()
-                && refresh.moved.is_none()
-                && refresh.query == self.find.owner.query();
-            facts.cursor_file = if keep_cursor {
-                self.listing.cursor_file.clone()
+            facts.cursor_file = if !self.refresh_target_missing()
+                && self.refresh_query_drawn()
+                && filter::cursor_shown(view.shown(), Some(facts.cursor))
+            {
+                self.focused_or_held(facts.cursor, &held)
+                    .filter(|row| !row.dir)
+                    .map(|row| row.name.clone())
             } else {
                 None
             };
             return;
         }
-        let view = self.browse.listing.read(cx);
-        let held = view.listing().held();
         self.browse.focused = self
             .focused_or_held(facts.cursor, &held)
             .map(|row| (facts.cursor, row.clone()));

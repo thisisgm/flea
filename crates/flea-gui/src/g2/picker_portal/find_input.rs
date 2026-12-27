@@ -213,17 +213,21 @@ impl Picker {
         true
     }
 
-    pub(super) fn defer_refresh_filter_return(&mut self) -> bool {
+    pub(super) fn refresh_query_drawn(&self) -> bool {
         let owner = &self.find.owner;
-        if !self.find.holds_query()
+        !self.find.holds_query()
             || self
                 .find
                 .stamp
                 .and_then(|stamp| owner.drawn(stamp))
                 .is_some_and(|drawn| drawn.query == owner.query())
-        {
+    }
+
+    pub(super) fn defer_refresh_filter_return(&mut self) -> bool {
+        if self.refresh_query_drawn() {
             return false;
         }
+        let owner = &self.find.owner;
         let pending = self
             .find_refresh_stamp()
             .and_then(|stamp| owner.ahead_drawn(stamp))
@@ -299,6 +303,7 @@ impl Picker {
         }
         self.cancel_refresh_return();
         self.find.enter_window = None;
+        self.refresh_query_edited(cx);
         self.find_update(|filter, pane| filter.replace_query(text, pane), cx);
     }
 }

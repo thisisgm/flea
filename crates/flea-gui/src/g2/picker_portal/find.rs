@@ -28,6 +28,7 @@ pub struct Find {
     pub(super) stamp: Option<usize>,
     pub(super) enter_after: Option<FindReturn>,
     pub(super) enter_window: Option<(usize, usize)>,
+    pub(super) edit_scroll_revision: u64,
 }
 
 struct QueryView {
@@ -99,6 +100,7 @@ impl Find {
             stamp: None,
             enter_after: None,
             enter_window: None,
+            edit_scroll_revision: 0,
         }
     }
 
@@ -187,12 +189,18 @@ impl Picker {
         if !self.find.owner.typing() {
             self.find.entry.close();
         }
-        self.find_refresh(cx);
+        let previous = self.listing.cursor;
         let cleared = had_query && !self.find.holds_query();
+        if cleared {
+            self.cancel_refresh_return();
+        }
+        self.find_refresh(cx);
         if moved || cleared {
             let cursor = self.browse.listing.read(cx).listing().cursor();
             if self.browse.refresh.is_some() {
-                self.place_cursor(cursor, cleared, cx);
+                if cleared || cursor != previous {
+                    self.refresh_filter_cursor(cursor, cleared, cx);
+                }
             } else {
                 self.move_cursor(cursor, cx);
             }
@@ -204,7 +212,6 @@ impl Picker {
             self.prune_filtered_marks(cx);
         }
         if cleared {
-            self.reveal_after_filter_clear(cx);
             self.finish_refresh(cx);
         }
         cx.notify();
