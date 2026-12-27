@@ -1011,7 +1011,7 @@
   "keys.action.swapPanes": "Byt plats på paneler",
   "keys.action.focusLeftPane": "Fokusera vänster vy",
   "keys.action.focusRightPane": "Fokusera höger vy",
-  "keys.action.openInOtherPane": "Öppna i annan vy",
+  "keys.action.openInOtherPane": "Visa mappen i den andra vyn",
   "keys.action.focusPrevious": "Föregående område",
   "keys.action.historyBack": "Tillbaka",
   "keys.action.historyForward": "Framåt",

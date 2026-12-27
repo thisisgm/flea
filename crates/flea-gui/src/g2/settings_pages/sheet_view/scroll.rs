@@ -1,5 +1,5 @@
 //! The sheet's scroll: the resting grid or the results under the wheel, and the highlighted result kept in view.
-use super::{card_rect, SheetView, FIELD_H, PAD, STACK_GAP, TITLE_H};
+use super::{card_rect, results::ResultRows, SheetView, FIELD_H, PAD, STACK_GAP, TITLE_H};
 use crate::g2::settings_pages::wheel::travel;
 use gpui::{div, prelude::*, px, Context, Div, ScrollEvent, Window};
 
@@ -89,20 +89,29 @@ impl SheetView {
     }
 
     /// Before a frame it reveals a moved key's row, clamps the scroll and returns what the last frame measured.
-    pub(super) fn laid_out(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Measured {
-        let viewport = self
-            .probe
-            .bounds("body")
-            .map_or_else(|| self.viewport(window), |body| f32::from(body.size.height));
-        if std::mem::take(&mut self.sheet.moved) && self.searching() {
-            self.sheet.reveal(viewport, self.result_height());
-        }
+    pub(super) fn laid_out(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        rows: &ResultRows,
+    ) -> Measured {
+        let body = self.probe.bounds("body");
+        let viewport = body.map_or_else(|| self.viewport(window), |b| f32::from(b.size.height));
         let (most, feet) = (self.most(), self.feet());
+        if std::mem::take(&mut self.sheet.moved) && self.searching() {
+            self.sheet.reveal(viewport, rows.height);
+        }
         self.sheet.scroll = self.sheet.scroll.min(most);
         self.probe.clear();
-        // This frame's boxes exist only after prepaint: draw once more when they moved the end or a foot, so the fades and clamp follow.
+        // Filter wrapping or a resize changes the body after prepaint, including when the results all fit.
+        let stacked = rows.stacked();
         cx.on_next_frame(window, move |view, _, cx| {
-            if (view.most() - most).abs() > 0.5 || view.feet() != feet {
+            let resized = view.sheet.keyboard.is_some()
+                && view.probe.bounds("body").map(|b| b.size) != body.map(|b| b.size);
+            if stacked && resized && view.sheet.chosen() {
+                view.sheet.moved = true;
+            }
+            if resized || (view.most() - most).abs() > 0.5 || view.feet() != feet {
                 cx.notify();
             }
         });
@@ -111,6 +120,28 @@ impl SheetView {
             body: viewport,
             feet,
         }
+    }
+
+    pub(in crate::g2::settings_pages) fn page_shortcuts(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let rows = self.result_rows(self.card(window).2);
+        if !rows.stacked() {
+            return false;
+        }
+        let viewport = self
+            .probe
+            .bounds("body")
+            .map_or(0., |b| f32::from(b.size.height));
+        let page = ((viewport / rows.height).floor() as i64).max(1);
+        self.sheet
+            .page_results(if key == "pagedown" { page } else { -page });
+        window.focus(&self.results_focus, cx);
+        cx.notify();
+        true
     }
 
     fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {

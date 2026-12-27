@@ -993,7 +993,7 @@
   "keys.action.swapPanes": "पैनल अदला-बदली करें",
   "keys.action.focusLeftPane": "बायाँ पैनल फ़ोकस करें",
   "keys.action.focusRightPane": "दायाँ पैनल फ़ोकस करें",
-  "keys.action.openInOtherPane": "दूसरे पैनल में खोलें",
+  "keys.action.openInOtherPane": "दूसरे पैनल में फ़ोल्डर दिखाएँ",
   "keys.action.focusPrevious": "पिछला क्षेत्र",
   "keys.action.historyBack": "वापस",
   "keys.action.historyForward": "आगे",

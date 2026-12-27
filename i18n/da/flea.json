@@ -993,7 +993,7 @@
   "keys.action.swapPanes": "Byt om på ruder",
   "keys.action.focusLeftPane": "Fokusér venstre rude",
   "keys.action.focusRightPane": "Fokusér højre rude",
-  "keys.action.openInOtherPane": "Åbn i anden rude",
+  "keys.action.openInOtherPane": "Vis mappen i den anden rude",
   "keys.action.focusPrevious": "Forrige område",
   "keys.action.historyBack": "Tilbage",
   "keys.action.historyForward": "Frem",

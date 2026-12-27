@@ -1091,7 +1091,7 @@
   "keys.action.swapPanes": "Zamień panele",
   "keys.action.focusLeftPane": "Uaktywnij lewy panel",
   "keys.action.focusRightPane": "Uaktywnij prawy panel",
-  "keys.action.openInOtherPane": "Otwórz (inny panel)",
+  "keys.action.openInOtherPane": "Pokaż folder w drugim panelu",
   "keys.action.focusPrevious": "Poprzedni obszar",
   "keys.action.historyBack": "Wstecz",
   "keys.action.historyForward": "Dalej",

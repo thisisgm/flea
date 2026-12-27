@@ -993,7 +993,7 @@
   "keys.action.swapPanes": "Bytt om ruter",
   "keys.action.focusLeftPane": "Fokuser venstre rute",
   "keys.action.focusRightPane": "Fokuser høyre rute",
-  "keys.action.openInOtherPane": "Åpne i annen rute",
+  "keys.action.openInOtherPane": "Vis mappen i den andre ruten",
   "keys.action.focusPrevious": "Forrige område",
   "keys.action.historyBack": "Tilbake",
   "keys.action.historyForward": "Fremover",

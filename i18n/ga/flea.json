@@ -2719,7 +2719,7 @@
   "keys.action.swapPanes": "Malartaigh na pánaí",
   "keys.action.focusLeftPane": "Fócas ar an bpána clé",
   "keys.action.focusRightPane": "Fócas ar an bpána deas",
-  "keys.action.openInOtherPane": "Oscail sa phána eile",
+  "keys.action.openInOtherPane": "Taispeáin an fillteán sa phána eile",
   "keys.action.tabNew": "Cluaisín nua",
   "keys.action.openTab": "Oscail i gcluaisín nua",
   "keys.action.tabClose": "Dún cluaisín",

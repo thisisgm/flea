@@ -1109,7 +1109,7 @@
   "keys.action.swapPanes": "Поменять панели",
   "keys.action.focusLeftPane": "Перейти в левую панель",
   "keys.action.focusRightPane": "Перейти в правую панель",
-  "keys.action.openInOtherPane": "Открыть в др. панели",
+  "keys.action.openInOtherPane": "Показать папку в другой панели",
   "keys.action.focusPrevious": "Предыдущая область",
   "keys.action.historyBack": "Назад",
   "keys.action.historyForward": "Вперёд",

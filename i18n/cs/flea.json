@@ -1042,7 +1042,7 @@
   "keys.action.swapPanes": "Prohodit panely",
   "keys.action.focusLeftPane": "Přejít na levý panel",
   "keys.action.focusRightPane": "Přejít na pravý panel",
-  "keys.action.openInOtherPane": "Otevřít (jiný panel)",
+  "keys.action.openInOtherPane": "Zobrazit složku v druhém panelu",
   "keys.action.focusPrevious": "Předchozí oblast",
   "keys.action.historyBack": "Zpět",
   "keys.action.historyForward": "Vpřed",

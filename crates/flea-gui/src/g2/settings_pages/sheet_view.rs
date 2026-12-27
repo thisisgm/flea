@@ -266,8 +266,9 @@ impl Render for SheetView {
             self.edit_width = width("plugins.add.confirm").max(width("keys.edit.change"));
             self.reset_width = width("keys.edit.reset");
         }
-        let measured = self.laid_out(window, cx);
         let (left, top, card_w, card_h) = self.card(window);
+        let rows = self.result_rows(card_w);
+        let measured = self.laid_out(window, cx, &rows);
         let title = self.sheet_title();
         let mut card = div()
             .id("sheet-card")
@@ -335,10 +336,10 @@ impl Render for SheetView {
         } else if let Some(held) = self.held_rows(window, &measured, &ink, cx) {
             card.child(held)
         } else if self.sheet.keyboard.is_some() {
-            card.child(self.results(&measured, &ink, window, cx))
+            card.child(self.results(&measured, &rows, &ink, window, cx))
         } else if searching {
             card.child(self.search_field(window, &ink, cx))
-                .child(self.results(&measured, &ink, window, cx))
+                .child(self.results(&measured, &rows, &ink, window, cx))
         } else {
             let input = Field::mount(cx.entity(), self, &self.typeface, false, window, None);
             card.child(self.columns(&measured, &ink, cx)).child(

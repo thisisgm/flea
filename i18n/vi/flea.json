@@ -961,7 +961,7 @@
   "keys.action.swapPanes": "Hoán đổi hai ngăn",
   "keys.action.focusLeftPane": "Chọn ngăn bên trái",
   "keys.action.focusRightPane": "Chọn ngăn bên phải",
-  "keys.action.openInOtherPane": "Mở trong ngăn kia",
+  "keys.action.openInOtherPane": "Hiển thị thư mục trong ngăn kia",
   "keys.action.focusPrevious": "Vùng trước",
   "keys.action.historyBack": "Quay lại",
   "keys.action.historyForward": "Tiến tới",

@@ -1207,7 +1207,7 @@
   "keys.action.swapPanes": "تبديل اللوحتين",
   "keys.action.focusLeftPane": "تركيز اللوحة اليسرى",
   "keys.action.focusRightPane": "تركيز اللوحة اليمنى",
-  "keys.action.openInOtherPane": "فتح في اللوحة الأخرى",
+  "keys.action.openInOtherPane": "عرض المجلد في اللوحة الأخرى",
   "keys.action.focusPrevious": "المنطقة السابقة",
   "keys.action.historyBack": "العودة",
   "keys.action.historyForward": "للأمام",

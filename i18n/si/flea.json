@@ -1011,7 +1011,7 @@
   "keys.action.swapPanes": "කොටස් මාරු කරන්න",
   "keys.action.focusLeftPane": "වම් කොටසට යොමුවන්න",
   "keys.action.focusRightPane": "දකුණු කොටසට යොමුවන්න",
-  "keys.action.openInOtherPane": "අනෙක් කොටසේ විවෘත",
+  "keys.action.openInOtherPane": "ෆෝල්ඩරය අනෙක් කොටසේ පෙන්වන්න",
   "keys.action.focusPrevious": "පෙර ප්‍රදේශය",
   "keys.action.historyBack": "ආපසු",
   "keys.action.historyForward": "ඉදිරියට",

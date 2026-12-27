@@ -1042,7 +1042,7 @@
   "keys.action.swapPanes": "Schimbă panourile",
   "keys.action.focusLeftPane": "Focalizare panou stâng",
   "keys.action.focusRightPane": "Focalizare panou drept",
-  "keys.action.openInOtherPane": "Deschide în alt panou",
+  "keys.action.openInOtherPane": "Afișează dosarul în celălalt panou",
   "keys.action.focusPrevious": "Zona precedentă",
   "keys.action.historyBack": "Înapoi",
   "keys.action.historyForward": "Înainte",

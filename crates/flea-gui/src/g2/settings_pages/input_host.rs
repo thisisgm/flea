@@ -286,6 +286,13 @@ impl SheetView {
         let in_results = self.results_focus.is_focused(window);
         let composing = self.editor.entry.marked.is_some();
         if !composing && self.searching() && !self.sheet.ranked.is_empty() {
+            if matches!(key, "pagedown" | "pageup")
+                && !event.keystroke.modifiers.modified()
+                && self.page_shortcuts(key, window, cx)
+            {
+                cx.stop_propagation();
+                return;
+            }
             if matches!(key, "tab" | "backtab") {
                 let next = if in_results {
                     &self.focus

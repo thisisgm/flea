@@ -993,7 +993,7 @@
   "keys.action.swapPanes": "Vaihda paneelit",
   "keys.action.focusLeftPane": "Kohdista vas. paneeliin",
   "keys.action.focusRightPane": "Kohdista oik. paneeliin",
-  "keys.action.openInOtherPane": "Avaa (toinen paneeli)",
+  "keys.action.openInOtherPane": "Näytä kansio toisessa paneelissa",
   "keys.action.focusPrevious": "Edellinen alue",
   "keys.action.historyBack": "Takaisin",
   "keys.action.historyForward": "Eteenpäin",

@@ -888,8 +888,8 @@ b 451 f7 toggleHidden Inactive
 b 456 f8 toggleHidden Inactive
 b 461 alt-left toggleHidden Inactive
 b 466 alt-right toggleHidden Inactive
-b 471 ctrl-right toggleHidden Inactive
-b 476 ctrl-left toggleHidden Inactive
+b 471 ctrl-left toggleHidden Inactive
+b 476 ctrl-right toggleHidden Inactive
 b 481 > toggleHidden Inactive
 b 486 < toggleHidden Inactive
 b 491 shift-f10 toggleHidden Taken("menu")
@@ -1224,8 +1224,8 @@ b 451 f7 toggleHidden Inactive
 b 456 f8 toggleHidden Inactive
 b 461 alt-left toggleHidden Inactive
 b 466 alt-right toggleHidden Inactive
-b 471 ctrl-right toggleHidden Inactive
-b 476 ctrl-left toggleHidden Inactive
+b 471 ctrl-left toggleHidden Inactive
+b 476 ctrl-right toggleHidden Inactive
 b 481 > toggleHidden Inactive
 b 486 < toggleHidden Inactive
 b 491 shift-f10 toggleHidden Taken("menu")
@@ -1566,8 +1566,8 @@ b 451 f7 toggleHidden Inactive
 b 456 f8 toggleHidden Inactive
 b 461 alt-left toggleHidden Inactive
 b 466 alt-right toggleHidden Inactive
-b 471 ctrl-right toggleHidden Inactive
-b 476 ctrl-left toggleHidden Inactive
+b 471 ctrl-left toggleHidden Inactive
+b 476 ctrl-right toggleHidden Inactive
 b 481 > toggleHidden Inactive
 b 486 < toggleHidden Inactive
 b 491 shift-f10 toggleHidden Taken("menu")
@@ -1922,8 +1922,8 @@ b 451 f7 toggleHidden Inactive
 b 456 f8 toggleHidden Inactive
 b 461 alt-left toggleHidden Inactive
 b 466 alt-right toggleHidden Inactive
-b 471 ctrl-right toggleHidden Inactive
-b 476 ctrl-left toggleHidden Inactive
+b 471 ctrl-left toggleHidden Inactive
+b 476 ctrl-right toggleHidden Inactive
 b 481 > toggleHidden Inactive
 b 486 < toggleHidden Inactive
 b 491 shift-f10 toggleHidden Taken("menu")
@@ -2266,8 +2266,8 @@ b 451 f7 toggleHidden Taken("newFolder")
 b 456 f8 toggleHidden Taken("trash")
 b 461 alt-left toggleHidden Unavailable
 b 466 alt-right toggleHidden Unavailable
-b 471 ctrl-right toggleHidden Unavailable
-b 476 ctrl-left toggleHidden Unavailable
+b 471 ctrl-left toggleHidden Unavailable
+b 476 ctrl-right toggleHidden Unavailable
 b 481 > toggleHidden Unavailable
 b 486 < toggleHidden Unavailable
 b 491 shift-f10 toggleHidden Taken("menu")
@@ -2399,8 +2399,8 @@ hint Args("settings.hint.key_taken", [Data("f7"), Key("keys.action.newFolder")])
 hint Args("settings.hint.key_taken", [Data("f8"), Key("keys.action.trash")])
 hint Args("settings.hint.key_layout", [Data("alt-left")])
 hint Args("settings.hint.key_layout", [Data("alt-right")])
-hint Args("settings.hint.key_layout", [Data("ctrl-right")])
 hint Args("settings.hint.key_layout", [Data("ctrl-left")])
+hint Args("settings.hint.key_layout", [Data("ctrl-right")])
 hint Args("settings.hint.key_layout", [Data(">")])
 hint Args("settings.hint.key_layout", [Data("<")])
 hint Args("settings.hint.key_taken", [Data("shift-f10"), Key("keys.action.menu")])

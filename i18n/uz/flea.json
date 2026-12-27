@@ -1010,7 +1010,7 @@
   "keys.action.swapPanes": "Panellarni almashtirish",
   "keys.action.focusLeftPane": "Chap panelga fokuslash",
   "keys.action.focusRightPane": "Oʻng panelga fokuslash",
-  "keys.action.openInOtherPane": "Boshqa panelda ochish",
+  "keys.action.openInOtherPane": "Jildni boshqa panelda ko‘rsatish",
   "keys.action.focusPrevious": "Oldingi soha",
   "keys.action.historyBack": "Orqaga",
   "keys.action.historyForward": "Oldinga",

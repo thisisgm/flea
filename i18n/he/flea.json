@@ -1042,7 +1042,7 @@
   "keys.action.swapPanes": "החלפת החלוניות",
   "keys.action.focusLeftPane": "מיקוד בחלונית השמאלית",
   "keys.action.focusRightPane": "מיקוד בחלונית הימנית",
-  "keys.action.openInOtherPane": "פתיחה בחלונית האחרת",
+  "keys.action.openInOtherPane": "הצגת התיקייה בחלונית האחרת",
   "keys.action.focusPrevious": "האזור הקודם",
   "keys.action.historyBack": "חזרה",
   "keys.action.historyForward": "קדימה",

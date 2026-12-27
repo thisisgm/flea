@@ -1060,7 +1060,7 @@
   "keys.action.swapPanes": "Замени окна",
   "keys.action.focusLeftPane": "Фокусирај лево окно",
   "keys.action.focusRightPane": "Фокусирај десно окно",
-  "keys.action.openInOtherPane": "Отвори у другом окну",
+  "keys.action.openInOtherPane": "Прикажи фасциклу у другом окну",
   "keys.action.focusPrevious": "Претходна област",
   "keys.action.historyBack": "Назад",
   "keys.action.historyForward": "Напред",

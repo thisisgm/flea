@@ -924,7 +924,7 @@
   "keys.action.swapPanes": "ペインを入れ替え",
   "keys.action.focusLeftPane": "左のペインにフォーカス",
   "keys.action.focusRightPane": "右のペインにフォーカス",
-  "keys.action.openInOtherPane": "反対側のペインで開く",
+  "keys.action.openInOtherPane": "反対側のペインにフォルダーを表示",
   "keys.action.focusPrevious": "前の領域",
   "keys.action.historyBack": "戻る",
   "keys.action.historyForward": "進む",

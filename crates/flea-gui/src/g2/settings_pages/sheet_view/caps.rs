@@ -231,9 +231,12 @@ impl SheetView {
             .text_color(ink.muted);
         if self.too_small(window) {
             return Some(
-                line.whitespace_nowrap()
-                    .overflow_hidden()
-                    .child(SharedString::from(catalog.tr("keys.hint.keyboard"))),
+                line.child(
+                    div()
+                        .min_w_0()
+                        .text_ellipsis()
+                        .child(SharedString::from(catalog.tr("keys.hint.keyboard"))),
+                ),
             );
         }
         for (look, label) in [

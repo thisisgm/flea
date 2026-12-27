@@ -1011,7 +1011,7 @@
   "keys.action.swapPanes": "Размени панелите",
   "keys.action.focusLeftPane": "Към левия панел",
   "keys.action.focusRightPane": "Към десния панел",
-  "keys.action.openInOtherPane": "Отвори в другия панел",
+  "keys.action.openInOtherPane": "Покажи папката в другия панел",
   "keys.action.focusPrevious": "Предишна област",
   "keys.action.historyBack": "Назад",
   "keys.action.historyForward": "Напред",

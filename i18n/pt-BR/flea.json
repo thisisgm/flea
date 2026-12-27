@@ -1042,7 +1042,7 @@
   "keys.action.swapPanes": "Trocar painéis",
   "keys.action.focusLeftPane": "Focar painel esquerdo",
   "keys.action.focusRightPane": "Focar painel direito",
-  "keys.action.openInOtherPane": "Abrir no outro painel",
+  "keys.action.openInOtherPane": "Mostrar pasta no outro painel",
   "keys.action.focusPrevious": "Área anterior",
   "keys.action.historyBack": "Voltar",
   "keys.action.historyForward": "Avançar",

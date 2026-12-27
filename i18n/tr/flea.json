@@ -1010,7 +1010,7 @@
   "keys.action.swapPanes": "Bölmeleri değiştir",
   "keys.action.focusLeftPane": "Sol bölmeye odaklan",
   "keys.action.focusRightPane": "Sağ bölmeye odaklan",
-  "keys.action.openInOtherPane": "Diğer bölmede aç",
+  "keys.action.openInOtherPane": "Klasörü diğer bölmede göster",
   "keys.action.focusPrevious": "Önceki alan",
   "keys.action.historyBack": "Geri",
   "keys.action.historyForward": "İleri",

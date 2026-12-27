@@ -961,7 +961,7 @@
   "keys.action.swapPanes": "สลับบานหน้าต่าง",
   "keys.action.focusLeftPane": "โฟกัสบานหน้าต่างซ้าย",
   "keys.action.focusRightPane": "โฟกัสบานหน้าต่างขวา",
-  "keys.action.openInOtherPane": "เปิดในอีกบานหน้าต่าง",
+  "keys.action.openInOtherPane": "แสดงโฟลเดอร์ในอีกบานหน้าต่าง",
   "keys.action.focusPrevious": "พื้นที่ก่อนหน้า",
   "keys.action.historyBack": "ย้อนกลับ",
   "keys.action.historyForward": "ไปข้างหน้า",

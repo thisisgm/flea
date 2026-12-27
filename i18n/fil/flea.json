@@ -993,7 +993,7 @@
   "keys.action.swapPanes": "Pagpalitin ang pane",
   "keys.action.focusLeftPane": "Ituon sa kaliwang pane",
   "keys.action.focusRightPane": "Ituon sa kanang pane",
-  "keys.action.openInOtherPane": "Buksan sa kabilang pane",
+  "keys.action.openInOtherPane": "Ipakita ang folder sa kabilang pane",
   "keys.action.focusPrevious": "Nakaraang bahagi",
   "keys.action.historyBack": "Bumalik",
   "keys.action.historyForward": "Sumulong",

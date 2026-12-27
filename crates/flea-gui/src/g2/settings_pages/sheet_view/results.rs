@@ -40,12 +40,41 @@ pub(super) fn custom_ink(ink: &Ink, matched: bool) -> gpui::Hsla {
     on_ground(ink.accent, color(bg).quantized(), 4.9)
 }
 
+const LIVE_GAP: f32 = 14.;
+
+pub(super) struct ResultRows {
+    pub height: f32,
+    caption: Option<f32>,
+    share_chord_space: bool,
+}
+
+impl ResultRows {
+    pub(super) fn stacked(&self) -> bool {
+        self.caption.is_some()
+    }
+}
+
 impl SheetView {
-    pub(super) fn result_height(&self) -> f32 {
-        if self.sheet.keyboard.is_some() || self.sheet.is_palette() {
-            EDIT_ROW
+    pub(super) fn result_rows(&self, card_width: f32) -> ResultRows {
+        let live = self.sheet.keyboard.is_some();
+        let buttons = if self.sheet.editable() {
+            self.edit_width + self.reset_width + super::controls::EDIT_GAP + LIVE_GAP
+        } else {
+            0.
+        };
+        let room = card_width - 2. * PAD - 2. - self.key_col - buttons - LIVE_GAP;
+        let font = f32::from(self.typeface.caption);
+        // Keep at least ten ems for a caption beside the shared chord and edit columns.
+        let caption = (live && room < 10. * font).then_some(EDIT_ROW.max((1.4 * font).ceil()));
+        let height = if live || self.sheet.is_palette() {
+            EDIT_ROW + caption.unwrap_or(0.)
         } else {
             KEY_ROW
+        };
+        ResultRows {
+            height,
+            caption,
+            share_chord_space: live && (card_width < SHEET_W || caption.is_some()),
         }
     }
 
@@ -53,6 +82,7 @@ impl SheetView {
     pub(super) fn results(
         &self,
         measured: &Measured,
+        layout: &ResultRows,
         ink: &Ink,
         window: &Window,
         cx: &mut Context<Self>,
@@ -60,7 +90,7 @@ impl SheetView {
         let catalog = &self.sheet.catalog;
         let query = &self.sheet.query;
         let keyboard = self.sheet.keyboard.is_some();
-        let row_height = self.result_height();
+        let row_height = layout.height;
         let pad = if keyboard { ROW_PAD } else { PAD };
         let hover_on = crate::list::hover_wash::HoverWash::on(cx);
         let window_active = window.is_window_active();
@@ -138,19 +168,21 @@ impl SheetView {
                 .overflow_hidden()
                 .flex()
                 .whitespace_nowrap()
-                .child(washed(
-                    &label,
-                    label_run,
-                    lifted && self.sheet.keyboard.is_none(),
-                    ink.wash14,
-                    0.,
-                ));
+                .child(
+                    washed(&label, label_run, lifted && !keyboard, ink.wash14, 0.)
+                        .min_w_0()
+                        .text_ellipsis(),
+                );
             if !place.is_empty() {
                 wording = wording.child(div().text_color(ink.muted).child(SharedString::from(
                     format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
                 )));
             }
-            let keys = self.keys(&row.action, keys, key_run, lifted, ink);
+            let keys = self
+                .keys(&row.action, keys, key_run, lifted, ink)
+                .when(layout.share_chord_space, |keys| {
+                    keys.w_auto().max_w(px(self.key_col))
+                });
             let wording = wording
                 .text_color(ink.foreground)
                 .debug_selector(move || format!("sheet-wording-{index}"));
@@ -164,7 +196,7 @@ impl SheetView {
                 .flex_none()
                 .flex()
                 .items_center()
-                .gap(px(if keyboard { 14. } else { GAP }))
+                .gap(px(if keyboard { LIVE_GAP } else { GAP }))
                 .when(!keyboard, |line| line.mx(px(3.)).px(px(pad - 3.)))
                 .when(keyboard, |line| line.px(px(pad)))
                 .whitespace_nowrap()
@@ -176,6 +208,38 @@ impl SheetView {
                 let line =
                     crate::controls::focus_row_edge(line, ink.controls, 0., lifted.then_some(edge));
                 crate::controls::hover_row(line, ink.controls, lifted, hover_on)
+            };
+            let buttons = self.edit_buttons(index, &row.action, ink, cx, lifted, layout.stacked());
+            let line = if let Some(caption) = layout.caption {
+                line.flex_col()
+                    .items_stretch()
+                    .gap_0()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .flex_none()
+                            .h(px(caption))
+                            .child(wording),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .flex_none()
+                            .h(px(EDIT_ROW))
+                            .gap(px(LIVE_GAP))
+                            .child(keys)
+                            .children(buttons),
+                    )
+            } else {
+                line.children(if keyboard {
+                    [wording, keys]
+                } else {
+                    [keys, wording]
+                })
+                .children(buttons)
             };
             line.when(keyboard && !self.editing(), |line| {
                 line.on_hover(cx.listener(move |view, over: &bool, _, cx| {
@@ -194,12 +258,6 @@ impl SheetView {
                 view.sheet.click(index);
                 view.flush(cx);
             }))
-            .children(if keyboard {
-                [wording, keys]
-            } else {
-                [keys, wording]
-            })
-            .children(self.edit_buttons(index, &row.action, ink, cx, lifted))
             .when(row.disabled && !reason.is_empty(), |line| {
                 line.child(
                     div()

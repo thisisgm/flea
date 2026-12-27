@@ -93,6 +93,8 @@ pub mod sheet;
 #[cfg(test)]
 mod sheet_board_tests;
 #[cfg(test)]
+mod sheet_crowded_tests;
+#[cfg(test)]
 mod sheet_editor_tests;
 #[cfg(test)]
 mod sheet_focus_tests;
