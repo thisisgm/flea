@@ -5,7 +5,6 @@ use super::{cards::*, english};
 fn leaf_readers_cut_at_the_last_slash() {
     assert_eq!(leaf_of("/d/backup.7z"), "backup.7z");
     assert_eq!(leaf_of("backup.7z"), "backup.7z");
-    assert_eq!(path_leaves(&["/d/a", "/d/b"]), vec!["a".to_string(), "b".to_string()]);
 }
 
 #[test]

@@ -1,4 +1,7 @@
 use super::*;
+
+#[path = "menu_compress_tests.rs"]
+mod compress_selection;
 use crate::tui::{action_key_tests::drain, actions, render::{cards::tests::sent, frame_tests::model}, wire};
 
 fn press(m: &mut Model, key: Key, w: &mut Wire) { actions::key(m, &key, &Map::load(), w).unwrap(); }
