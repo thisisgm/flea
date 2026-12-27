@@ -27,6 +27,7 @@ pub(crate) struct Spec<'a> {
     pub target: Option<PathBuf>,
 }
 
+#[derive(Clone)]
 pub(crate) enum Work {
     Rclone(super::rclonerun::Send),
     Transfer {

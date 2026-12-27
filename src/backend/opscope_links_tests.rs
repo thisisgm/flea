@@ -218,7 +218,8 @@ fn trash_scope_classifies_symlinked_remote_trash_without_touching_it_and_dedups_
     let sources: Vec<PathBuf> = (0..256)
         .map(|i| local_dir.join(format!("f{i:03}.txt")))
         .collect();
-    let scope = trash_scope_in(&sources, home_trash.clone(), vec![], &table);
+    let mut scope = trash_scope_in(&sources, home_trash.clone(), vec![], &table);
+    scope.proof = Proof::fixture();
     assert!(
         scope.targets.contains(&home_trash),
         "symlinked remote Trash root must be classified as target without lstat"
@@ -295,7 +296,7 @@ fn remote_action_via_local_symlink_conflicts_with_job_moving_link_or_parent() {
     let mut safe = make_ops();
     let w = copy_work(vec![unrelated], other, true);
     push_job(&mut safe, 2, "move", State::Running, Some(w));
-    assert!(!blocks_in(&safe, (&home_nas.join("sub"), None, Some("x"), None), &table));
+    assert!(!blocks_in(&safe, (&nas_mnt.join("sub"), None, Some("x"), None), &table));
 }
 
 #[test]
@@ -376,6 +377,6 @@ fn remote_mount_leaf_is_never_lstated_during_dir_conflict_checks() {
     let mut ops = make_ops();
     let w = copy_work(vec![gdrive], other, false);
     push_job(&mut ops, 1, "copy", State::Running, Some(w));
-    assert!(!blocks_in(&ops, (&home_nas.join("sub"), None, Some("fresh"), None), &table));
+    assert!(!blocks_in(&ops, (&nas_mnt.join("sub"), None, Some("fresh"), None), &table));
     assert!(!blocks_in(&ops, (&gdrive_upper, None, Some("fresh"), None), &table));
 }

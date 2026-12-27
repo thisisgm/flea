@@ -1,8 +1,9 @@
 use super::walk::{FileId, Local};
-use crate::backend::{copyfile::held_path, mountinfo::MountTable};
+use crate::backend::{mountinfo::MountTable, opsreq::destdir::DestDir, undo::ItemIdentity};
 use libc::{O_DIRECTORY, O_NOFOLLOW, O_PATH};
 use std::ffi::CString;
 use std::fs::{File, Metadata, OpenOptions};
+use std::io;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -26,9 +27,8 @@ impl Admission {
     pub(crate) fn pin(self, spelling: &Path) -> Result<Parent, ()> {
         match self {
             Self::Local(parent) => {
-                if dir_id(spelling.metadata()) != Some(parent.id)
-                    || dir_id(parent.descriptor.metadata()) != Some(parent.id)
-                {
+                let leads = |path: &Path| path.metadata().is_ok_and(|meta| dir_id(&meta) == Some(parent.id));
+                if !leads(spelling) || !leads(parent.path()) {
                     return Err(());
                 }
                 Ok(parent)
@@ -38,10 +38,10 @@ impl Admission {
     }
 }
 
+// The folder an admitted write goes to, held open and still known by the name its mount rules read.
 pub(crate) struct Parent {
-    _file: File,
+    dir: DestDir,
     id: FileId,
-    descriptor: PathBuf,
 }
 
 impl Parent {
@@ -51,25 +51,24 @@ impl Parent {
             .custom_flags(O_PATH | O_DIRECTORY | O_NOFOLLOW)
             .open(&local.canon)
             .map_err(|_| ())?;
-        let parent = Self::from_file(file)?;
+        let parent = Self::from_file(file, &local.canon)?;
         if parent.id != local.id {
             return Err(());
         }
         Ok(parent)
     }
 
-    fn from_file(file: File) -> Result<Self, ()> {
-        let id = dir_id(file.metadata()).ok_or(())?;
-        let descriptor = held_path(&file);
+    fn from_file(file: File, shown: &Path) -> Result<Self, ()> {
+        let meta = file.metadata().map_err(|_| ())?;
+        let id = dir_id(&meta).ok_or(())?;
         Ok(Self {
-            _file: file,
+            dir: DestDir::taken(file, &ItemIdentity::record(&meta), shown),
             id,
-            descriptor,
         })
     }
 
     pub(crate) fn path(&self) -> &Path {
-        &self.descriptor
+        self.dir.at()
     }
 }
 
@@ -97,16 +96,30 @@ impl RemoteParent {
 
     // Only the worker opens the mount. Pin its checked view before walking any further.
     fn pin(self) -> Result<Parent, ()> {
-        let root = open_dir(libc::AT_FDCWD, &self.root, 0)?;
-        if mount_id(&root) != Some(self.mount_id) {
-            return Err(());
-        }
+        let root = self.open_root()?;
         let file = if self.suffix.as_os_str().is_empty() {
             root
         } else {
-            open_dir(root.as_raw_fd(), &self.suffix, libc::RESOLVE_NO_XDEV)?
+            self.open_suffix(&root).map_err(|_| ())?
         };
-        Parent::from_file(file)
+        Parent::from_file(file, &self.root.join(&self.suffix))
+    }
+
+    // Also only for a worker. A path that ends early or in a file passes no link either.
+    pub(super) fn is_direct(&self) -> bool {
+        self.open_root().is_ok_and(|root| match self.open_suffix(&root) {
+            Ok(_) => true,
+            Err(error) => matches!(error.raw_os_error(), Some(libc::ENOENT | libc::ENOTDIR)),
+        })
+    }
+
+    fn open_root(&self) -> Result<File, ()> {
+        let root = open_dir(libc::AT_FDCWD, &self.root, 0).map_err(|_| ())?;
+        (mount_id(&root) == Some(self.mount_id)).then_some(root).ok_or(())
+    }
+
+    fn open_suffix(&self, root: &File) -> io::Result<File> {
+        open_dir(root.as_raw_fd(), &self.suffix, libc::RESOLVE_NO_XDEV)
     }
 }
 
@@ -119,8 +132,8 @@ fn mount_id(file: &File) -> Option<u32> {
         .ok()
 }
 
-fn open_dir(base: i32, path: &Path, resolve: u64) -> Result<File, ()> {
-    let path = CString::new(path.as_os_str().as_bytes()).map_err(|_| ())?;
+fn open_dir(base: i32, path: &Path, resolve: u64) -> io::Result<File> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: open_how contains integer fields, all of which accept zero.
     let mut how: libc::open_how = unsafe { std::mem::zeroed() };
     how.flags = (O_PATH | O_DIRECTORY | libc::O_CLOEXEC) as u64;
@@ -136,13 +149,12 @@ fn open_dir(base: i32, path: &Path, resolve: u64) -> Result<File, ()> {
         )
     };
     if fd < 0 {
-        return Err(());
+        return Err(io::Error::last_os_error());
     }
     // SAFETY: openat2 returned a new owned descriptor.
     Ok(unsafe { File::from_raw_fd(fd as i32) })
 }
 
-fn dir_id(meta: std::io::Result<Metadata>) -> Option<FileId> {
-    let meta = meta.ok()?;
+fn dir_id(meta: &Metadata) -> Option<FileId> {
     meta.is_dir().then(|| (meta.dev(), meta.ino()))
 }

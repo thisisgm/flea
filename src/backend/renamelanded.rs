@@ -9,9 +9,9 @@ use std::path::Path;
 // The client words this as jobs.rename.journal, from the journal error that names the new path.
 pub(crate) const NOT_UNDOABLE: &str = "renamed, but undo cannot reverse this rename";
 
-// An answered look is recorded as it is. Only a look without an answer is asked again.
-pub(super) fn step(from: &Path, to: &Path, before: ItemIdentity) -> Result<Step, FleaError> {
-    undo::moved(from, to, before.clone()).or_else(|_| {
+// An answered look at the new name is recorded as it is. Only a look without an answer is asked again.
+pub(super) fn step(from: &Path, to: &Path, at: &Path, before: ItemIdentity) -> Result<Step, FleaError> {
+    ItemIdentity::inspect(at).map(|after| undo::moved_with_identity(from, to, before.clone(), after)).or_else(|_| {
         after_silence(from, to, before).ok_or_else(|| crate::backend::opsreq::op_err("journal", &to.exact_text(), NOT_UNDOABLE))
     })
 }

@@ -200,27 +200,47 @@ pub(super) fn remote_path_conflicts(
     if group.is_none() && remote.chain.contains(&job.id) {
         return true;
     }
+    let path = remote.path.as_path();
     let mut choices = None;
-    std::iter::once(&remote.path).chain(&remote.links).chain(&remote.detours).any(|path| {
-        let mut selects = |branch: Option<&OsStr>| group.is_none_or(|sources| {
-            let choices = choices.get_or_insert_with(|| Selected::new(sources.iter().copied(), job.mount));
-            match branch {
-                Some(branch) => choices.contains(branch),
-                None => choices.exact.iter().any(|leaf| hit(leaf)),
-            }
-        });
-        let spelled = path.strip_prefix(&job.canon).ok().map(|tail| tail.iter().next());
-        if spelled.is_some_and(&mut selects) {
-            return true;
+    let mut selects = |branch: Option<&OsStr>| group.is_none_or(|sources| {
+        let choices = choices.get_or_insert_with(|| Selected::new(sources.iter().copied(), job.mount));
+        match branch {
+            Some(branch) => choices.contains(branch),
+            None => choices.exact.iter().any(|leaf| hit(leaf)),
         }
-        if job.canon.strip_prefix(path).ok().and_then(|tail| tail.iter().next()).is_some_and(hit) {
-            return true;
-        }
-        table.scope_enclosing(path).is_some_and(|mount| {
+    });
+    let spelled = path.strip_prefix(&job.canon).ok().map(|tail| tail.iter().next());
+    spelled.is_some_and(&mut selects)
+        || trail_conflicts(table, path, std::iter::once(&job.canon).chain(&job.trail), hit)
+        || table.scope_enclosing(path).is_some_and(|mount| {
             (mount.same_mount(job.mount) || mount.can_alias(job.mount))
-                && (mount.scope_suffix(path, job.mount, &job.canon).is_some_and(selects)
-                    || job.mount.scope_suffix(&job.canon, mount, path).flatten().is_some_and(hit))
+                && mount.scope_suffix(path, job.mount, &job.canon).is_some_and(selects)
         })
+}
+
+// Whether an action's names, in the folder at path, include a component some job path goes through.
+fn trail_conflicts<'t>(
+    table: &'t MountTable,
+    path: &Path,
+    mut trail: impl Iterator<Item = &'t PathBuf>,
+    hit: &impl Fn(&OsStr) -> bool,
+) -> bool {
+    let Some(view) = table.scope_enclosing(path) else { return true };
+    trail.any(|end| {
+        let mut at = end.as_path();
+        // A mount point is an entry of the filesystem around it, so each mount on the way is compared there.
+        while let Some(parent) = at.parent() {
+            let Some(mount) = table.scope_enclosing(parent) else { return true };
+            let spelled = at.strip_prefix(path).ok().and_then(|tail| tail.iter().next());
+            if spelled.is_some_and(hit)
+                || ((mount.same_mount(view) || mount.can_alias(view))
+                    && mount.scope_suffix(at, view, path).flatten().is_some_and(hit))
+            {
+                return true;
+            }
+            at = mount.mount();
+        }
+        false
     })
 }
 

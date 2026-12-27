@@ -1,8 +1,9 @@
 // Scope builders for live operations and queued jobs, including Trash roots for replacing ops.
 use super::super::super::{jobwork::Work, menu_actions::Selected};
+use super::proof::Proof;
 use super::walk::{is_local_link, is_remote_or_present, walk_path, Walk};
 use crate::backend::{archivework::workhome, iomount::mount_table, mountinfo::MountTable};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub(crate) struct LiveScope {
@@ -10,13 +11,32 @@ pub(crate) struct LiveScope {
     pub targets: Vec<PathBuf>,
     // Only the first targets are transfer destinations whose incoming names are known.
     pub(super) transfer_targets: usize,
+    pub(super) proof: Proof,
+}
+
+impl LiveScope {
+    fn new(sources: Vec<PathBuf>, targets: Vec<PathBuf>, transfer_targets: usize) -> Self {
+        Self { sources, targets, transfer_targets, proof: Proof::default() }
+    }
+
+    // Every folder the operation goes through on its way to an item.
+    pub(super) fn folders(&self) -> HashSet<PathBuf> {
+        let parents: HashSet<&Path> = self.sources.iter().filter_map(|source| source.parent()).collect();
+        parents.into_iter().map(Path::to_path_buf).chain(self.targets.iter().cloned()).collect()
+    }
+
+    fn proving(self) -> Self {
+        let folders = self.folders();
+        self.proof.start(move |_| folders);
+        self
+    }
 }
 
 pub(crate) fn trash_scope(sources: &[PathBuf]) -> Option<LiveScope> {
     let table = mount_table().ok()?;
     let home = crate::backend::hometrash::home_trash_root()?;
     let roots = crate::backend::topdirtrash::roots();
-    Some(trash_scope_in(sources, home, roots, &table))
+    Some(trash_scope_in(sources, home, roots, &table).proving())
 }
 
 pub(super) fn trash_scope_in(
@@ -27,26 +47,18 @@ pub(super) fn trash_scope_in(
 ) -> LiveScope {
     let (mut srcs, mut tgts) = (sources.to_vec(), Vec::new());
     push_trash_roots(sources, home, roots, table, &mut srcs, &mut tgts);
-    LiveScope {
-        sources: srcs,
-        targets: tgts,
-        transfer_targets: 0,
-    }
+    LiveScope::new(srcs, tgts, 0)
 }
 
 pub(crate) fn transfer_scope(sources: Vec<PathBuf>, dest: PathBuf, replaces: bool) -> Option<LiveScope> {
     let mut tgts = vec![dest];
     if !replaces {
-        return Some(LiveScope { sources, targets: tgts, transfer_targets: 1 });
+        return Some(LiveScope::new(sources, tgts, 1).proving());
     }
     let table = mount_table().ok()?;
     let mut srcs = sources;
     add_replace_trash(&mut srcs, &mut tgts, &table)?;
-    Some(LiveScope {
-        sources: srcs,
-        targets: tgts,
-        transfer_targets: 1,
-    })
+    Some(LiveScope::new(srcs, tgts, 1).proving())
 }
 
 pub(crate) fn duplicate_scope(sources: &[PathBuf], path: &str) -> Option<LiveScope> {
@@ -56,11 +68,7 @@ pub(crate) fn duplicate_scope(sources: &[PathBuf], path: &str) -> Option<LiveSco
         .collect::<Option<Vec<_>>>()?;
     tgts.sort();
     tgts.dedup();
-    Some(LiveScope {
-        sources: sources.to_vec(),
-        targets: tgts,
-        transfer_targets: 0,
-    })
+    Some(LiveScope::new(sources.to_vec(), tgts, 0).proving())
 }
 
 fn add_replace_trash(
@@ -250,5 +258,5 @@ pub(super) fn work_roots(
             v
         }
     };
-    Some(LiveScope { sources: s, targets: t, transfer_targets })
+    Some(LiveScope::new(s, t, transfer_targets))
 }

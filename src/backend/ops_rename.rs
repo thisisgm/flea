@@ -1,5 +1,5 @@
 use super::{name_refusal, named};
-use crate::backend::{renamecompat, undo::{self, ItemIdentity, Step}};
+use crate::backend::{renamecompat, undo::{ItemIdentity, Step}};
 use crate::error::FleaError;
 use std::path::{Path, PathBuf};
 
@@ -53,14 +53,7 @@ fn rename_in(path: &Path, to_name: &str, io_parent: Option<&Path>) -> Result<(Pa
             }
         }
     }
-    let step = if io_parent.is_some() {
-        let after = ItemIdentity::inspect(to_path).map_err(|_| {
-            crate::backend::opsreq::op_err("journal", &to.to_string_lossy(), landed::NOT_UNDOABLE)
-        })?;
-        undo::moved_with_identity(path, &to, before, after)
-    } else {
-        landed::step(path, &to, before)?
-    };
+    let step = landed::step(path, &to, to_path, before)?;
     Ok((to, vec![step]))
 }
 

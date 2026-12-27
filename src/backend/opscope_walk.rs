@@ -58,6 +58,7 @@ pub(super) struct Local<'a> {
     pub(super) canon: PathBuf,
     pub(super) chain: Vec<FileId>,
     pub(super) mount: MountRef<'a>,
+    pub(super) trail: Vec<PathBuf>,
 }
 
 pub(super) enum Place<'a> {
@@ -69,14 +70,15 @@ pub(super) struct Remote {
     pub(super) key: RemoteKey,
     pub(super) chain: Vec<FileId>,
     pub(super) path: PathBuf,
-    pub(super) links: Vec<PathBuf>,
-    pub(super) detours: Vec<PathBuf>,
+    // Every link followed and every folder left again through "..", spelled where each one sits.
+    pub(super) trail: Vec<PathBuf>,
 }
 
 pub(super) enum Walk {
     Local {
         chain: Vec<FileId>,
         hops: Vec<PathBuf>,
+        detours: Vec<PathBuf>,
     },
     Remote {
         mount: RemoteKey,
@@ -111,12 +113,16 @@ fn check_probe(path: &Path) {
 pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place<'a>, ()> {
     #[cfg(test)]
     RESOLVE_CALLS.with(|c| c.set(c.get() + 1));
-    let walk_chain = match walk_path(raw, table)? {
+    let (walk_chain, trail) = match walk_path(raw, table)? {
         Walk::Remote { mount, chain, mut hops, detours } => {
             let path = hops.pop().ok_or(())?;
-            return Ok(Place::Remote(Remote { key: mount, chain, path, links: hops, detours }));
+            hops.extend(detours);
+            return Ok(Place::Remote(Remote { key: mount, chain, path, trail: hops }));
         }
-        Walk::Local { chain, .. } => chain,
+        Walk::Local { chain, mut hops, detours } => {
+            hops.extend(detours);
+            (chain, hops)
+        }
     };
     #[cfg(test)]
     check_probe(raw);
@@ -151,6 +157,7 @@ pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place
         canon,
         chain,
         mount,
+        trail,
     }))
 }
 
@@ -173,7 +180,7 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
             if at != Path::new("/") && !hops.contains(&at) {
                 hops.push(at);
             }
-            return Ok(Walk::Local { chain, hops });
+            return Ok(Walk::Local { chain, hops, detours });
         };
         let after = parts.as_path().to_path_buf();
         let check_link = match part {
@@ -186,7 +193,9 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
                 continue;
             }
             Component::ParentDir => {
-                detours.push(at.clone());
+                if !detours.contains(&at) {
+                    detours.push(at.clone());
+                }
                 at.pop();
                 rest = after;
                 continue;
