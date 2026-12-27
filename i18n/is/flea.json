@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 er áfram óbundin því Flea hefur enga aðgerð sem heitir %2.",
   "mime.png": "PNG mynd",
   "mime.plain": "Einfalt textaskjal",
+  "feedback.undo.again": "Hægt er að reyna Afturkalla aftur.",
   "feedback.unheld.links": "Þetta drif styður ekki tengla.",
   "feedback.unheld.nodes": "Þetta drif styður ekki sérskrár.",
   "feedback.unheld.name": "Þetta drif leyfir ekki þetta heiti.",

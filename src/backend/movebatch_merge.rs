@@ -144,7 +144,7 @@ impl MergeBatch {
                             counts.failed.push(format!("{}: {reason}", item.rel));
                         }
                         StagedFinish::Gone(reason) => counts.failed.push(format!("{}: {reason}", item.rel)),
-                        StagedFinish::Failed { error, copy_to_undo } => {
+                        StagedFinish::Failed(crate::backend::copyfile::Unmoved { error, copy_to_undo, .. }) => {
                             if copy_to_undo {
                                 steps.extend(undo::copied(&s.src, &s.dst, s.source));
                             }

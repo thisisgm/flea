@@ -2,7 +2,7 @@ use crate::{
     backend::{Event as BackendEvent, Failure},
     state::Shell,
 };
-use flea::protocol::{FolderFacts, Reply};
+use flea::protocol::{FolderFacts, Reply, UndoProgress};
 use gpui::{Context, Window};
 use std::io::Write;
 
@@ -37,6 +37,36 @@ impl Shell {
             event => (event, FolderFacts::default()),
         };
         Some((self.plugin_place_event(side, event)?, folder))
+    }
+
+    pub(super) fn report_operation_failure(
+        &mut self,
+        side: usize,
+        event: &BackendEvent,
+        undo: UndoProgress,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            BackendEvent::Drained | BackendEvent::Failed(_) => {
+                self.fileops_reset(side);
+                self.operation_failed(side, "backend", "", "", cx)
+            }
+            BackendEvent::Refused {
+                operation,
+                path,
+                message,
+                ..
+            } => {
+                // The footer publishes a refused Undo with its progress.
+                let operation_message = if undo.retry || undo.completed > 0 {
+                    ""
+                } else {
+                    message
+                };
+                self.operation_failed(side, operation, path, operation_message, cx);
+            }
+            _ => {}
+        }
     }
 
     fn backend_line(
@@ -173,6 +203,7 @@ impl Shell {
         path: String,
         message: String,
         mode: u32,
+        undo: UndoProgress,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -236,7 +267,7 @@ impl Shell {
         }
         if !ended {
             if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
-                self.status_refused(&operation, &message, &named, cx);
+                self.status_refused_with_undo(&operation, &message, &named, undo, cx);
             }
             // No landing follows a refused sort or locate, so a view switch that waited for it goes now.
             self.settle_outline_mode(side, window, cx);
@@ -245,7 +276,7 @@ impl Shell {
         if operation == "scan" {
             self.report_scan_error(side, &message, &named, cx);
         } else {
-            self.status_refused(
+            self.status_refused_with_undo(
                 if operation == "parse-swap" {
                     "parse"
                 } else {
@@ -253,6 +284,7 @@ impl Shell {
                 },
                 &message,
                 &named,
+                undo,
                 cx,
             );
         }

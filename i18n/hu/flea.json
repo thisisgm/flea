@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 hozzárendelés nélkül marad, mert a Flea nem rendelkezik %2 nevű művelettel.",
   "mime.png": "PNG-kép",
   "mime.plain": "Egyszerű szöveges dokumentum",
+  "feedback.undo.again": "A Visszavonás újra megpróbálható.",
   "feedback.unheld.links": "Ez a meghajtó nem támogatja a hivatkozásokat.",
   "feedback.unheld.nodes": "Ez a meghajtó nem támogatja a speciális fájlokat.",
   "feedback.unheld.name": "Ez a meghajtó nem engedélyezi ezt a nevet.",

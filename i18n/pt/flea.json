@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 fica sem atribuição porque o Flea não tem nenhuma ação chamada %2.",
   "mime.png": "imagem PNG",
   "mime.plain": "documento de texto simples",
+  "feedback.undo.again": "Podes tentar Anular novamente.",
   "feedback.unheld.links": "Esta unidade não suporta ligações.",
   "feedback.unheld.nodes": "Esta unidade não suporta ficheiros especiais.",
   "feedback.unheld.name": "Esta unidade não permite esse nome.",

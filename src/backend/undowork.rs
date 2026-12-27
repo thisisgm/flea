@@ -8,8 +8,7 @@ pub(crate) use scope::{defer_if_needed, names_rows, writes_by_path, Scope, State
 use crate::backend::opsreq::{op_err, renamed_line, undone_line, OpMsg};
 use crate::backend::proto::error_line;
 use crate::backend::renamework::Publication;
-use crate::backend::undo::{ClaimedUndo, Entry, Journal, UndoToken};
-use crate::error::FleaError;
+use crate::backend::undo::{ClaimedUndo, Entry, Journal, UndoFailure, UndoToken};
 use flea::bytename::ExactText as _;
 use std::io::Write;
 use std::thread;
@@ -75,7 +74,7 @@ pub(crate) fn start(out: &mut impl Write, ops: &mut Ops, token: Option<UndoToken
             Err(crate::backend::iomount::internal_failure(
                 "undo",
                 std::path::Path::new(""),
-            ))
+            ).into())
         });
         let touched = journal.take_last_touched();
         let _ = tx.send(OpMsg::UndoDone {
@@ -94,7 +93,7 @@ pub(crate) fn land(
     ops: &mut Ops,
     id: usize,
     journal: Journal,
-    result: Result<String, FleaError>,
+    result: Result<String, UndoFailure>,
     invalidate_jobs: bool,
 ) {
     let queued = ops.journal.deferred.take().unwrap_or_default();
@@ -133,12 +132,24 @@ pub(crate) fn land(
     }
     match result {
         Ok(op) => writeln!(out, "{}", undone_line(&op, true)).ok(),
-        Err(error) => writeln!(out, "{}", error_line(&error)).ok(),
+        Err(failure) => writeln!(out, "{}", undo_error_line(&failure)).ok(),
     };
     if invalidate_jobs {
         ops.jobs.invalidate_undo(out);
     }
     out.flush().ok();
+}
+
+// Keep the ordinary error fields readable by clients that do not know about Undo progress.
+fn undo_error_line(failure: &UndoFailure) -> String {
+    let mut line = error_line(&failure.error);
+    let flea::protocol::UndoProgress { retry, completed, total } = failure.progress;
+    if retry || completed != 0 {
+        use std::fmt::Write as _;
+        line.pop();
+        let _ = write!(line, r#","undo":{{"retry":{retry},"completed":{completed},"total":{total}}}}}"#);
+    }
+    line
 }
 
 // Dispatch unit tests run on the calling thread so thread-local fault hooks (e.g. test trash root) apply.

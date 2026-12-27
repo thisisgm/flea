@@ -142,15 +142,13 @@ fn finish_download(
     p: &mut Progress<'_>,
 ) -> Result<(), FleaError> {
     if cancelled(p) {
-        let _ = stage.discard();
-        return Err(cancel_err(req.dst.named));
+        return Err(discard_local_err(p, req.dst, &stage, cancel_err(req.dst.named)));
     }
     if let Some(held) = src_parent_held
         && let Some(named_parent) = src_named.parent()
         && let Err(e) = check_parent(req.src.named, held, fs::metadata(named_parent))
     {
-        let _ = stage.discard();
-        return Err(e);
+        return Err(discard_local_err(p, req.dst, &stage, e));
     }
     let (staged, stage_meta) =
         regfile::open_if_regular_with_meta(stage.at(), O_NOFOLLOW).map_err(|e| {
@@ -222,25 +220,23 @@ fn copy_to_local_stage(
         let file_at = dir_at.join("part");
         let gio_dst = child_path(&file_at);
         let outcome = run_with_progress(src_named, &gio_dst, len, req.total, p);
+        let stage = Stage::existing_in_dir(dir_at, file_at);
         match outcome {
-            Ok(gio::Outcome::Completed) => {
-                return Ok(Some(Stage::existing_in_dir(dir_at, file_at)));
-            }
-            Ok(gio::Outcome::NoGio) => {
-                remove_local_stage(&dir_at, &file_at);
-                return Ok(None);
-            }
-            Ok(gio::Outcome::Occupied) => {
-                remove_local_stage(&dir_at, &file_at);
-                continue;
+            Ok(gio::Outcome::Completed) => return Ok(Some(stage)),
+            Ok(outcome @ (gio::Outcome::NoGio | gio::Outcome::Occupied)) => {
+                if let Err(e) = stage.discard() {
+                    let error = from_io("copy", &req.dst.named.to_string_lossy(), &e);
+                    return Err(local_stage_leftover(p, req.dst, &stage, error));
+                }
+                if matches!(outcome, gio::Outcome::NoGio) {
+                    return Ok(None);
+                }
             }
             Ok(gio::Outcome::Cancelled) => {
-                remove_local_stage(&dir_at, &file_at);
-                return Err(cancel_err(req.dst.named));
+                return Err(discard_local_err(p, req.dst, &stage, cancel_err(req.dst.named)));
             }
             Err(msg) => {
-                remove_local_stage(&dir_at, &file_at);
-                return Err(copy_err(req.dst.named, &msg));
+                return Err(discard_local_err(p, req.dst, &stage, copy_err(req.dst.named, &msg)));
             }
         }
     }
@@ -248,11 +244,6 @@ fn copy_to_local_stage(
         req.dst.named,
         "could not reserve a temporary file",
     ))
-}
-
-fn remove_local_stage(dir_at: &Path, file_at: &Path) {
-    let _ = fs::remove_file(file_at);
-    let _ = fs::remove_dir(dir_at);
 }
 
 fn run_with_progress(
@@ -326,11 +317,14 @@ fn discard_local_err(p: &mut Progress<'_>, dst: At<'_>, stage: &Stage, e: FleaEr
     if stage.discard().is_ok() {
         return e;
     }
-    let named = stage.sibling_leaf().map_or_else(
-        || dst.named.to_path_buf(),
-        |leaf| dst.named.with_file_name(leaf),
-    );
-    left_partial(p, &named, e)
+    local_stage_leftover(p, dst, stage, e)
+}
+
+fn local_stage_leftover(p: &mut Progress<'_>, dst: At<'_>, stage: &Stage, e: FleaError) -> FleaError {
+    match stage.sibling_leaf() {
+        Some(leaf) => left_partial(p, &dst.named.with_file_name(leaf), e),
+        None => e,
+    }
 }
 
 // A child process cannot use our /proc/self/fd, so rewrite it to /proc/<pid>/fd.

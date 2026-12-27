@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 förblir utan bindning eftersom Flea inte har någon åtgärd som heter %2.",
   "mime.png": "PNG-bild",
   "mime.plain": "Vanligt textdokument",
+  "feedback.undo.again": "Du kan försöka med Ångra igen.",
   "feedback.unheld.links": "Den här enheten stöder inte länkar.",
   "feedback.unheld.nodes": "Den här enheten stöder inte specialfiler.",
   "feedback.unheld.name": "Den här enheten tillåter inte det namnet.",

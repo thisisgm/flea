@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 jää sitomatta, koska Fleassa ei ole toimintoa nimeltä %2.",
   "mime.png": "PNG-kuva",
   "mime.plain": "Tavallinen tekstiasiakirja",
+  "feedback.undo.again": "Kumoamista voi yrittää uudelleen.",
   "feedback.unheld.links": "Tämä asema ei tue linkkejä.",
   "feedback.unheld.nodes": "Tämä asema ei tue erikoistiedostoja.",
   "feedback.unheld.name": "Tämä asema ei salli tätä nimeä.",

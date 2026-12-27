@@ -8,7 +8,10 @@ use crate::{
     pane::states::Kind,
     state::Shell,
 };
-use flea::{i18n::I18n, ui_logic_status_feedback::status::Hint};
+use flea::{
+    i18n::I18n,
+    ui_logic_status_feedback::{status::Hint, undo_again},
+};
 use gpui::{div, prelude::*, px, AppContext, Context, Entity, Render, SharedString, Window};
 use std::sync::Arc;
 #[path = "status_counts.rs"]
@@ -134,10 +137,23 @@ impl Shell {
         named: &str,
         cx: &mut Context<Self>,
     ) {
-        let sentence = flea::ui_logic_status_feedback::errors::sentence(operation, message, named)
-            .render(&self.locale.catalog);
+        self.status_refused_with_undo(operation, message, named, Default::default(), cx);
+    }
+
+    pub(super) fn status_refused_with_undo(
+        &mut self,
+        operation: &str,
+        message: &str,
+        named: &str,
+        undo: flea::protocol::UndoProgress,
+        cx: &mut Context<Self>,
+    ) {
+        let catalog = &self.locale.catalog;
+        let cause = flea::ui_logic_status_feedback::errors::sentence(operation, message, named)
+            .render(catalog);
+        let detail = undo_again::detail(undo, catalog);
         self.status_messages(cx, |messages, now| {
-            messages.say(&sentence, operation != "sort", "", Hint::None, now)
+            messages.say(&cause, operation != "sort", &detail, Hint::None, now)
         });
     }
 

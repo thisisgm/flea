@@ -5,20 +5,17 @@ use crate::protocol::row::{
     Field, RowsState,
 };
 use crate::protocol::scan::{expect_colon, scan_str, skip_value, skip_ws, step_delim, NumVal};
-use crate::protocol::{open_folders, FolderFacts, Reply, ReplyEnvelope};
+use crate::protocol::{open_folders, FolderFacts, Reply, ReplyEnvelope, UndoProgress};
 use std::borrow::Cow;
+
+#[path = "protocol_sizes.rs"]
+mod sizes;
+use sizes::{decode_z, ZState};
 
 enum KindsState {
     Absent,
     Span(usize, usize),
     Decoded(Vec<String>),
-}
-
-enum ZState {
-    Empty,
-    Span(usize, usize),
-    Invalid,
-    Pairs(Vec<(usize, u64)>),
 }
 
 struct Root<'a> {
@@ -40,6 +37,7 @@ struct Root<'a> {
     folder_dev: Option<u64>,
     folder_ino: Option<u64>,
     folder: FolderFacts,
+    undo: UndoProgress,
 }
 
 impl Default for Root<'_> {
@@ -63,6 +61,7 @@ impl Default for Root<'_> {
             folder_dev: None,
             folder_ino: None,
             folder: FolderFacts::default(),
+            undo: UndoProgress::default(),
         }
     }
 }
@@ -164,6 +163,12 @@ fn parse_root_field<'a>(
                 None => Field::Err("mode must be an unsigned integer"),
             };
         }
+        "undo" => {
+            let from = *at;
+            skip_value(line, at, 1)?;
+            root.undo = crate::jsondoc::parse(&line[from..*at]).ok()
+                .and_then(|value| UndoProgress::from_wire(&value)).unwrap_or_default();
+        }
         "gen" => {
             root.generation = Some(
                 read_opt_num(line, at, 1)?
@@ -203,6 +208,7 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         folder_dev,
         folder_ino,
         folder,
+        undo,
     } = root;
     let kind = require_field(kind, "t must be a string")?;
     let (reply, other_kind) = match kind.as_ref() {
@@ -229,6 +235,7 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         ),
         _ => (Reply::Other, Some(kind)),
     };
+    let undo = if matches!(reply, Reply::Error { .. }) { undo } else { UndoProgress::default() };
     Ok(ReplyEnvelope {
         reply,
         other_kind,
@@ -236,6 +243,7 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         writable,
         changed,
         request,
+        undo,
         folder: FolderFacts {
             identity: folder_dev.zip(folder_ino),
             ..folder
@@ -334,67 +342,6 @@ fn decode_kinds(line: &str, at: &mut usize, depth: usize) -> Result<Vec<String>,
         }
         if !step_delim(bytes, at, b']')? {
             return Ok(kinds);
-        }
-    }
-}
-
-// Sample input: [[11,512],[9,1]].
-fn decode_z(line: &str, at: &mut usize, depth: usize) -> Result<ZState, String> {
-    let bytes = line.as_bytes();
-    if bytes.get(*at) != Some(&b'[') {
-        skip_value(line, at, depth)?;
-        return Ok(ZState::Empty);
-    }
-    *at = skip_ws(bytes, *at + 1);
-    if bytes.get(*at) == Some(&b']') {
-        *at += 1;
-        return Ok(ZState::Empty);
-    }
-    let mut pairs = Vec::new();
-    let mut bad = false;
-    loop {
-        *at = skip_ws(bytes, *at);
-        if !bad && bytes.get(*at) == Some(&b'[') {
-            match decode_z_pair(line, at, depth + 1)? {
-                Some(pair) => pairs.push(pair),
-                None => bad = true,
-            }
-        } else {
-            skip_value(line, at, depth + 1)?;
-            bad = true;
-        }
-        if !step_delim(bytes, at, b']')? {
-            return Ok(if bad {
-                ZState::Invalid
-            } else {
-                ZState::Pairs(pairs)
-            });
-        }
-    }
-}
-
-// Sample input: [11,512].
-fn decode_z_pair(line: &str, at: &mut usize, depth: usize) -> Result<Option<(usize, u64)>, String> {
-    let bytes = line.as_bytes();
-    *at = skip_ws(bytes, *at + 1);
-    if bytes.get(*at) == Some(&b']') {
-        *at += 1;
-        return Ok(None);
-    }
-    let row = read_opt_num(line, at, depth + 1)?.and_then(NumVal::as_usize);
-    if !step_delim(bytes, at, b']')? {
-        return Ok(None);
-    }
-    *at = skip_ws(bytes, *at);
-    let size = read_opt_num(line, at, depth + 1)?.and_then(NumVal::as_u64);
-    if !step_delim(bytes, at, b']')? {
-        return Ok(row.zip(size));
-    }
-    loop {
-        *at = skip_ws(bytes, *at);
-        skip_value(line, at, depth + 1)?;
-        if !step_delim(bytes, at, b']')? {
-            return Ok(None);
         }
     }
 }

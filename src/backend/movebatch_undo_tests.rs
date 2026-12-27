@@ -104,9 +104,10 @@ fn undo_failed_confirm_keeps_every_source_whole_and_rolls_back_copies() {
     let mut journal = Journal::new();
     journal.push(Entry { op: "move".to_string(), steps: u_steps });
     durable::test_set_syncfs_errno(EIO);
-    let u_err = journal.undo().expect_err("failed confirm must fail undo");
+    let u_err = journal.undo_with_progress(None).expect_err("failed confirm must fail undo");
     durable::test_set_syncfs_errno(0);
-    assert!(u_err.msg.contains(RENAME_UNCONFIRMED), "got: {}", u_err.msg);
+    assert!(u_err.error.msg.contains(RENAME_UNCONFIRMED), "got: {}", u_err.error.msg);
+    assert!(u_err.progress.retry);
     for i in 0..SYNCFS_MIN {
         assert_eq!(
             std::fs::read_to_string(u_to.join(format!("f{i:03}.txt"))).unwrap(),
@@ -129,6 +130,33 @@ fn undo_failed_confirm_keeps_every_source_whole_and_rolls_back_copies() {
         assert_eq!(std::fs::read_to_string(st.join(format!("f{i:03}.txt"))).unwrap(), format!("val-{i}"));
         assert!(!sf.join(format!("f{i:03}.txt")).exists());
     }
+}
+
+#[test]
+fn undo_failed_confirm_with_a_copy_left_behind_is_unsafe_to_retry() {
+    if crate::backend::manifestdir::current_uid() == 0 {
+        return;
+    }
+    let _reset = Reset;
+    durable::test_reset();
+    let _force = ForceCopyGuard::hold();
+    let d = TestDir::new("xfs-undo-confirm-cleanup-fail");
+    let from = d.dir("from");
+    d.dir("to");
+    let source = d.file("to/file", "whole");
+    let target = from.join("file");
+    let id = ItemIdentity::inspect(&source).unwrap();
+    let mut batch = UndoBatch::new();
+    batch.move_step(&target, &source, &id, "", &mut |_, _| {}).unwrap();
+
+    durable::test_set_fail_files(true);
+    std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let result = batch.flush("", &mut |_, _| {});
+    std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(result.unwrap_err().msg.contains("the new copy could not be removed"));
+    assert!(!batch.retry_safe);
+    assert_eq!(std::fs::read_to_string(source).unwrap(), "whole");
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "whole");
 }
 
 #[test]
@@ -255,6 +283,7 @@ fn partial_batched_undo_failure_reports_moved_files_to_list_moved() {
             // Restore f0000 manually so only f0001..f0003's list::moved rebasing is tested by copy undo.
             std::fs::remove_file(moved2.join("f0000.txt")).unwrap();
             assert!(dst2.join("f0001.txt").is_file() && dst2.join("f0002.txt").is_file() && dst2.join("f0003.txt").is_file());
+            journal.undo().expect_err("f0000 is gone, so its second try is the last");
             // Copy undo removes f0001..f0003 ONLY if list::moved updated their new cross-disk inodes.
             let _ = journal.undo();
             for i in 1..4 {
@@ -276,6 +305,7 @@ fn partial_batched_undo_failure_reports_moved_files_to_list_moved() {
         journal.push(Entry { op: "move".into(), steps: msteps });
         journal.undo().expect_err("local undo fails halfway on replaced f0000");
         assert!(dst.join("f0001.txt").is_file() && dst.join("f0002.txt").is_file() && dst.join("f0003.txt").is_file());
+        journal.undo().expect_err("f0000 is still not ours, so its second try is the last");
         let _ = journal.undo();
         for i in 1..4 {
             assert!(!dst.join(format!("f{i:04}.txt")).exists(), "local list::moved updated inode for f{i:04}");
@@ -334,4 +364,24 @@ fn undo_hard_linked_moved_files_restores_both_cleanly() {
         assert!(!dst2.join(name).exists());
         assert_eq!(std::fs::read_to_string(src2.join(name)).unwrap(), "shared2");
     }
+}
+
+#[test]
+fn an_undo_batch_with_a_vanished_source_cannot_be_retried() {
+    let _reset = Reset;
+    let _force = ForceCopyGuard::hold();
+    let d = TestDir::new("xfs-undo-gone");
+    d.dir("from");
+    d.dir("to");
+    let source = d.file("to/file", "data");
+    let target = d.join("from/file");
+    let id = ItemIdentity::inspect(&source).unwrap();
+    let mut batch = UndoBatch::new();
+    batch.move_step(&target, &source, &id, "", &mut |_, _| {}).unwrap();
+    std::fs::remove_file(source).unwrap();
+    let error = batch.flush("", &mut |_, _| {}).unwrap_err();
+    assert!(error.msg.ends_with("was gone before the move finished; the copy stays"));
+    assert!(!batch.retry_safe);
+    assert!(batch.landed.is_empty());
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "data");
 }

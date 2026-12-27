@@ -395,6 +395,7 @@ pub(crate) use entries::{uris_at, NewEntries};
 #[path = "trashrestore.rs"]
 mod restoring;
 pub use restoring::restore;
+pub(crate) use restoring::err as restore_error;
 #[cfg(test)]
 use restoring::{stamp_secs, CHUNK_SECS, SECS_PER_DAY};
 #[path = "trashstep.rs"]

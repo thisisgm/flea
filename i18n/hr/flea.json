@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 ostaje nedodijeljen jer Flea nema radnju s nazivom %2.",
   "mime.png": "PNG slika",
   "mime.plain": "Običan tekstni dokument",
+  "feedback.undo.again": "Poništi se može pokušati ponovno.",
   "feedback.unheld.links": "Ovaj disk ne podržava poveznice.",
   "feedback.unheld.nodes": "Ovaj disk ne podržava posebne datoteke.",
   "feedback.unheld.name": "Ovaj disk ne dopušta taj naziv.",

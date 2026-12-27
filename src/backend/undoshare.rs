@@ -103,6 +103,8 @@ fn validate_dir(dir: &Path) -> Result<(), String> {
 #[path = "undosharelock.rs"]
 mod sharelock;
 use sharelock::lock;
+#[path = "undoclaims.rs"]
+mod claims;
 
 // A stored Err replay answers its error when taken, exactly as the in-memory pop answers it.
 pub(crate) enum StoredRedo {
@@ -110,10 +112,16 @@ pub(crate) enum StoredRedo {
     Err(FleaError),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ClaimOrder {
+    pub(crate) generation: u64,
+    pub(crate) sequence: u64,
+}
+
 pub(crate) struct Doc {
     pub undo: Vec<Entry>,
     pub redo: Vec<StoredRedo>,
-    // Counts new pushes; overlapping Undo claims must each keep their Redo.
+    // Counts new operations and Redos; overlapping Undo claims must each keep their Redo.
     pub push_gen: u64,
     // Job offers expire on claims and replay publication as well as new pushes.
     pub job_gen: u64,
@@ -185,21 +193,22 @@ fn load(shared: &Shared, map: &RebaseMap) -> Result<Staged, ()> {
         }
     };
     // Bytes this writer rendered need no parse; an older version, another spelling and damage take the parse and its answer.
-    let text = match Staged::over(text, map) {
-        Ok(staged) => return Ok(staged),
-        Err(text) => text,
+    let mut staged = match Staged::over(text, map) {
+        Ok(staged) => staged,
+        Err(text) => match read(&text) {
+            Read::Doc(mut doc) => {
+                rebase_doc(&mut doc, map);
+                Staged::new(&doc)
+            }
+            Read::Newer => return Err(()),
+            Read::Malformed => {
+                diagnostic(format_args!("the shared undo journal is malformed, so it was ignored"));
+                return Err(());
+            }
+        },
     };
-    match read(&text) {
-        Read::Doc(mut doc) => {
-            rebase_doc(&mut doc, map);
-            Ok(Staged::new(&doc))
-        }
-        Read::Newer => Err(()),
-        Read::Malformed => {
-            diagnostic(format_args!("the shared undo journal is malformed, so it was ignored"));
-            Err(())
-        }
-    }
+    claims::load(&shared.dir, &meta, &mut staged);
+    Ok(staged)
 }
 
 // Exclusive temp plus rename last, so a reader sees a complete file or none at all.
@@ -218,9 +227,10 @@ fn store(shared: &Shared, staged: &Staged) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp);
         return Err("the undo history could not be saved".to_string());
     }
-    drop(file);
     std::fs::rename(&tmp, &dest)
-        .map_err(|e| format!("the shared undo journal could not be published ({:?})", e.kind()))
+        .map_err(|e| format!("the shared undo journal could not be published ({:?})", e.kind()))?;
+    claims::store(&shared.dir, &file, staged);
+    Ok(())
 }
 
 // One walk of the document for the whole batch of moves, however many there are.
@@ -282,13 +292,13 @@ pub(crate) fn live_nonces(shared: &Shared) -> Option<std::collections::HashSet<u
 // One locked read-modify-write pops the newest entry; the generation lets finish drop a stale replay.
 #[cfg(test)]
 pub(crate) fn claim_undo(shared: &Shared) -> Result<Option<(Entry, u64)>, ()> {
-    claim_undo_matching(shared, None)
+    claim_undo_matching(shared, None).map(|claim| claim.map(|(entry, order)| (entry, order.generation)))
 }
 
 pub(crate) fn claim_undo_matching(
     shared: &Shared,
     token: Option<&super::undo::UndoToken>,
-) -> Result<Option<(Entry, u64)>, ()> {
+) -> Result<Option<(Entry, ClaimOrder)>, ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::unmoved())?;
     if token.is_some_and(|key| key.generation != Some(staged.job_gen)) {
@@ -298,15 +308,17 @@ pub(crate) fn claim_undo_matching(
     if token.is_some_and(|key| claimed.as_ref() != Some(&key.entry)) {
         return Ok(None);
     }
-    if claimed.is_some() {
-        staged.drop_newest_undo();
-        staged.job_gen = staged.job_gen.wrapping_add(1);
-        store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    }
-    Ok(claimed.map(|entry| (entry, staged.push_gen)))
+    let Some(entry) = claimed else { return Ok(None) };
+    staged.job_gen = staged.job_gen.wrapping_add(1);
+    let order = staged.drop_newest_undo().unwrap_or(ClaimOrder {
+        generation: staged.push_gen,
+        sequence: staged.job_gen,
+    });
+    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    Ok(Some((entry, order)))
 }
 
-// The entry is spent whether the reversal worked or not; a replay lands only with no push since claim.
+// A replay lands only if neither a fresh operation nor a Redo added an entry since claim.
 pub(crate) fn finish_undone(shared: &Shared, undone: Option<(Entry, Folders)>, changes: &[(ItemIdentity, ItemIdentity)], claimed_gen: u64) -> Result<(), ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
@@ -327,6 +339,22 @@ pub(crate) fn finish_undone(shared: &Shared, undone: Option<(Entry, Folders)>, c
     }
     store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     Ok(())
+}
+
+// Returns a refused Undo at its place among concurrent claims. A push or Redo makes the claim stale.
+pub(crate) fn put_back(shared: &Shared, left: Option<&Entry>, changes: &[(ItemIdentity, ItemIdentity)], order: ClaimOrder) -> Result<bool, ()> {
+    let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
+    let left = left.filter(|_| staged.push_gen == order.generation);
+    if let Some(entry) = left {
+        staged.return_undo(entry, order, DEPTH);
+        staged.job_gen = staged.job_gen.wrapping_add(1);
+    }
+    if !trimmed_to_fit(&mut staged) {
+        return Ok(false);
+    }
+    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    Ok(left.is_some() && staged.kept_claim(order))
 }
 
 // One constructor for every redo refusal, so the two sentences stay byte-identical.
@@ -366,6 +394,7 @@ pub(crate) fn finish_redone(shared: &Shared, entry: Entry, changes: &[(ItemIdent
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
     if !entry.steps.is_empty() {
+        staged.push_gen = staged.push_gen.wrapping_add(1);
         staged.job_gen = staged.job_gen.wrapping_add(1);
         staged.push_undo(&entry, DEPTH);
     }

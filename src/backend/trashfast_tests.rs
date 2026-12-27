@@ -269,8 +269,10 @@ fn an_undo_that_stops_on_a_taken_name_still_syncs_what_it_restored() {
     d.file("home/f1.txt", "someone else");
     let mut journal = crate::backend::undo::Journal::new();
     journal.push(entry);
-    let refused = journal.undo().unwrap_err();
-    assert_eq!(refused.msg, crate::backend::homerestore::RESTORE_TAKEN);
+    let refused = journal.undo_with_progress(None).unwrap_err();
+    let taken = crate::backend::homerestore::RESTORE_TAKEN;
+    assert_eq!(refused.error.msg, taken);
+    assert_eq!((refused.progress.retry, refused.progress.completed, refused.progress.total), (true, 3, 5));
     assert!(paths[2..].iter().all(|p| p.is_file()) && !paths[0].exists());
     assert_eq!(std::fs::read_to_string(&paths[1]).unwrap(), "someone else");
     // The restores before the refusal were still synced, once, on the way out.

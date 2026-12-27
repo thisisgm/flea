@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 zůstává bez přiřazení, protože Flea nemá akci s názvem %2.",
   "mime.png": "obrázek PNG",
   "mime.plain": "prostý textový dokument",
+  "feedback.undo.again": "Akci Zpět lze zkusit znovu.",
   "feedback.unheld.links": "Tento disk nepodporuje odkazy.",
   "feedback.unheld.nodes": "Tento disk nepodporuje speciální soubory.",
   "feedback.unheld.name": "Tento disk tento název nepovoluje.",

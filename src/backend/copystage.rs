@@ -1,4 +1,5 @@
 // A copied file or new folder takes its name only once whole, so no name holds a partial; see copysweep.rs for leftovers.
+use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
 use std::ffi::CString;
 use std::fs::File;
 use std::io;
@@ -83,13 +84,14 @@ impl Stage {
     }
 
     // linkat and the no-clobber rename both answer EEXIST for a name another writer took, as the exclusive create did.
-    pub(crate) fn publish(&self, dst: &Path) -> io::Result<()> {
+    pub(crate) fn publish(&self, dst: &Path) -> Result<(), RenameFail> {
+        let rename = || failed_publish().map_or_else(|| try_rename_noreplace(&self.at, dst), |e| Err(RenameFail::Hard(e)));
         match &self.held {
             Held::InPlace => Ok(()),
-            Held::Unnamed => failed_publish().map_or_else(|| link(&self.at, dst), Err),
-            Held::Sibling => failed_publish().map_or_else(|| crate::backend::renamecompat::rename_noreplace(&self.at, dst), Err),
+            Held::Unnamed => failed_publish().map_or_else(|| link(&self.at, dst), Err).map_err(RenameFail::Hard),
+            Held::Sibling => rename(),
             Held::PrivateDir(dir) => {
-                failed_publish().map_or_else(|| crate::backend::renamecompat::rename_noreplace(&self.at, dst), Err)?;
+                rename()?;
                 let _ = std::fs::remove_dir(dir);
                 Ok(())
             }
@@ -118,7 +120,10 @@ impl Stage {
                     Err(e) => Err(e),
                 }
             }
-            _ => std::fs::remove_file(&self.at),
+            _ => match std::fs::remove_file(&self.at) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                removed => removed,
+            },
         }
     }
 }

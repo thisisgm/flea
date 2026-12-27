@@ -71,7 +71,13 @@ fn status_message_line_exposes_live_announcements_and_undo_button(cx: &mut TestA
 
     line.update(cx, |line, cx| {
         line.update(cx, |messages, now| {
-            messages.say("Permission denied", true, "", Hint::None, now);
+            messages.say(
+                "Permission denied.",
+                true,
+                "Restored 3 of 6 items. Undo can be tried again.",
+                Hint::None,
+                now,
+            );
         });
     });
     cx.update(|window, cx| {
@@ -81,9 +87,13 @@ fn status_message_line_exposes_live_announcements_and_undo_button(cx: &mut TestA
         assert!(
             nodes.iter().any(|(_, node)| {
                 node_role(node) == Some("Alert")
-                    && node_label(node).is_some_and(|label| label.contains("Permission denied"))
+                    && node_label(node).is_some_and(|label| {
+                        label.starts_with(
+                            "Permission denied. Restored 3 of 6 items. Undo can be tried again.",
+                        )
+                    })
             }),
-            "error must expose an Alert live node"
+            "the Alert must announce both the cause and the retry detail"
         );
     });
 }

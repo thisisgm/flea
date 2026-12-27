@@ -34,15 +34,17 @@ impl Replaced {
     // An empty folder has the name A, and neither undo nor redo puts anything in it.
     #[track_caller]
     fn nothing_reaches_the_new_folder(&mut self, what: &str) {
-        let undone = self.journal.undo();
+        let undone = self.journal.undo_with_progress(None);
         assert!(names(&self.at("A")).is_empty(), "{what} reached the new A");
         self.original_stays_in_the_trash(what);
         let refused = undone.unwrap_err();
         assert_eq!(
-            refused.msg, "its folder was replaced, so undo left it in the Trash",
+            refused.error.msg,
+            "its folder was replaced, so undo left it in the Trash",
             "{what}"
         );
-        assert_eq!(refused.path, text(&self.shown.path.join("one")), "{what}");
+        assert!(refused.progress.retry, "{what}");
+        assert_eq!(refused.error.path, text(&self.shown.path.join("one")), "{what}");
         assert!(self.redo().is_err(), "{what}");
         assert!(names(&self.at("A")).is_empty(), "{what}");
         self.original_stays_in_the_trash(what);
@@ -141,11 +143,12 @@ fn undo_makes_no_folder_for_an_original_a_redo_left_in_the_trash() {
         let mut made = stranded(way, shared);
         made.shown.root.assert_contains(&made.at("A"));
         std::fs::rename(made.at("A"), made.shown.moved()).unwrap();
-        let undone = made.journal.undo();
+        let undone = made.journal.undo_with_progress(None);
         assert!(made.at("A").symlink_metadata().is_err(), "{what}");
         made.original_stays_in_the_trash(what);
         let refused = undone.unwrap_err();
-        assert!(refused.msg.ends_with(STILL_IN_TRASH), "{}", refused.msg);
+        assert!(refused.error.msg.ends_with(STILL_IN_TRASH), "{}", refused.error.msg);
+        assert!(refused.progress.retry, "{what}");
     });
 }
 
@@ -154,9 +157,10 @@ fn undo_makes_no_folder_for_an_original_a_redo_left_in_the_trash() {
 fn undo_leaves_the_file_that_has_the_name_of_an_original_a_redo_left_in_the_trash() {
     each_journal(|way, shared, what| {
         let mut made = stranded(way, shared);
-        let refused = made.journal.undo().unwrap_err();
-        assert_eq!(refused.msg, RESTORE_TAKEN, "{what}");
-        assert_eq!(refused.path, text(&made.shown.path.join("one")), "{what}");
+        let refused = made.journal.undo_with_progress(None).unwrap_err();
+        assert_eq!(refused.error.msg, RESTORE_TAKEN, "{what}");
+        assert!(refused.progress.retry, "{what}");
+        assert_eq!(refused.error.path, text(&made.shown.path.join("one")), "{what}");
         assert_eq!(read(&made.at("A/one")), "second", "{what}");
         assert_eq!(read(&made.at("Trash/files/one")), "original", "{what}");
     });

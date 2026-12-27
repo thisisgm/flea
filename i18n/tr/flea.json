@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "Flea içinde %2 adlı bir eylem olmadığı için %1 tuş dizisi atanmamış kalır.",
   "mime.png": "PNG görüntüsü",
   "mime.plain": "Düz metin belgesi",
+  "feedback.undo.again": "Geri al yeniden denenebilir.",
   "feedback.unheld.links": "Bu sürücü bağlantıları desteklemiyor.",
   "feedback.unheld.nodes": "Bu sürücü özel dosyaları desteklemiyor.",
   "feedback.unheld.name": "Bu sürücü bu ada izin vermiyor.",

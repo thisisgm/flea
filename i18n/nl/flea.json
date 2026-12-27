@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 blijft zonder toewijzing omdat Flea geen actie met de naam %2 heeft.",
   "mime.png": "PNG-afbeelding",
   "mime.plain": "Plattetekstdocument",
+  "feedback.undo.again": "Ongedaan maken kan opnieuw worden geprobeerd.",
   "feedback.unheld.links": "Dit station ondersteunt geen koppelingen.",
   "feedback.unheld.nodes": "Dit station ondersteunt geen speciale bestanden.",
   "feedback.unheld.name": "Dit station staat die naam niet toe.",

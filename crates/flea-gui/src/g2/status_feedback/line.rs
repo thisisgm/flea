@@ -15,7 +15,9 @@ mod detail;
 mod jobs;
 #[path = "line_render.rs"]
 mod render;
-pub use detail::{Detail, DETAIL_LINE, DETAIL_PAD_X, DETAIL_PAD_Y};
+#[cfg(test)]
+pub use detail::DETAIL_LINE;
+pub use detail::{detail_line_height, Detail, DETAIL_PAD_X, DETAIL_PAD_Y};
 pub(crate) use jobs::JOBS_PAD_X;
 
 /// The bar ended an arm on its own clock or by a move, so its owner must zero that stamp.

@@ -2,6 +2,7 @@
 use crate::backend::hometrash::{home_trash_root, info_name, sync_folders};
 use crate::backend::opsreq::destdir::{is_held, spelled};
 use crate::backend::trash::Entry;
+use crate::error::FleaError;
 use crate::paths::percent_decode_bytes;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -13,7 +14,7 @@ use std::path::{Path, PathBuf};
 pub(crate) const RESTORE_TAKEN: &str = "an item with that name is already there, so undo left it in the Trash";
 
 // None means this entry is not one the home Trash proves, so gio restores it exactly as before.
-pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), String>> {
+pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), FleaError>> {
     let root = home_trash_root()?;
     let raw = percent_decode_bytes(entry.uri.strip_prefix("trash:///")?);
     // Only a top-level entry; a name inside a trashed folder, or a dot name, stays gio's.
@@ -32,11 +33,15 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), String>> {
     std::fs::create_dir_all(parent).ok()?;
     match crate::backend::renamecompat::rename_noreplace(&kept, &entry.original) {
         Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Some(Err(RESTORE_TAKEN.to_string())),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Some(Err(crate::backend::trash::restore_error(RESTORE_TAKEN))),
         // gio cannot reach a held folder, so an item from another drive is copied back here.
         Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices && is_held(&entry.original) => {
-            if let Err(e) = move_back(&kept, &entry.original) {
-                return Some(Err(e.msg));
+            if let Err(failure) = move_back(&kept, &entry.original) {
+                let mut error = crate::backend::trash::restore_error(&failure.error.msg);
+                if !failure.retry_safe {
+                    error.where_ = INCOMPLETE.to_string();
+                }
+                return Some(Err(error));
             }
         }
         // EXDEV or any other failure leaves the item in the Trash for gio.
@@ -59,12 +64,15 @@ fn read_record(record: &Path) -> Option<Vec<u8>> {
     crate::backend::regfile::read_bytes(record, RECORD_BYTES, crate::oflags::O_NOFOLLOW).ok()
 }
 
-fn move_back(kept: &Path, original: &Path) -> Result<(), crate::error::FleaError> {
+// Internal until the journal has used the disposition to decide whether it can keep the entry.
+pub(crate) const INCOMPLETE: &str = "undo-restore-incomplete";
+
+fn move_back(kept: &Path, original: &Path) -> Result<(), crate::backend::copyfile::Unmoved> {
     let (never, mut sink) = (std::sync::atomic::AtomicBool::new(false), |_: u64, _: u64| {});
     let mut durability = crate::backend::durable::Durability::begin(original.parent().unwrap_or(original));
     let mut progress = crate::backend::copyfile::Progress { cancel: &never, on_bytes: &mut sink, tree: None,
         partial: None, manifest: None, durability: Some(&mut durability), for_move: true };
-    crate::backend::copyfile::move_any(kept, original, &mut progress)
+    crate::backend::copyfile::move_cross_device_checked(kept, original, &mut progress)
 }
 
 thread_local! {
@@ -154,22 +162,20 @@ mod tests {
     // A restore copied to another drive is confirmed before the only other copy leaves the Trash.
     #[test]
     fn a_restore_the_drive_will_not_confirm_keeps_the_item_in_the_trash() {
-        use crate::backend::{copyfile::test_force_exdev, durable};
+        use crate::backend::durable;
         durable::test_reset();
         let d = TestDir::new("homerestore-confirm");
         let kept = d.file("kept.txt", "body");
         let original = d.join("back.txt");
-        test_force_exdev(true);
         durable::test_set_fail_files(true);
         let refused = move_back(&kept, &original);
         durable::test_reset();
-        assert_eq!(refused.expect_err("no confirm").msg, durable::DIR_UNCONFIRMED);
+        assert_eq!(refused.expect_err("no confirm").error.msg, durable::DIR_UNCONFIRMED);
         assert_eq!(std::fs::read_to_string(&kept).unwrap(), "body", "the Trash still has it");
         // The unconfirmed copy is this restore's own, so the test clears it before trying again.
         let _ = std::fs::remove_file(&original);
         let restored = move_back(&kept, &original);
-        test_force_exdev(false);
-        restored.expect("the restore lands");
+        assert!(restored.is_ok(), "the restore lands");
         assert!(durable::test_counts().0 >= 1, "its bytes were synced first");
         assert!(!kept.exists());
     }

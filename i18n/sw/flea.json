@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 inabaki bila mgawo kwa sababu Flea haina kitendo kinachoitwa %2.",
   "mime.png": "Picha ya PNG",
   "mime.plain": "Hati ya maandishi wazi",
+  "feedback.undo.again": "Unaweza kujaribu Tendua tena.",
   "feedback.unheld.links": "Hifadhi hii haiwezi kuhifadhi viungo.",
   "feedback.unheld.nodes": "Hifadhi hii haiwezi kuhifadhi faili maalumu.",
   "feedback.unheld.name": "Hifadhi hii hairuhusu jina hilo.",

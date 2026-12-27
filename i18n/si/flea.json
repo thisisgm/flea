@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "Flea හි %2 නමින් ක්‍රියාවක් නැති නිසා %1 බන්ධනය නොකර තබයි.",
   "mime.png": "PNG රූපය",
   "mime.plain": "සරල පෙළ ලේඛනය",
+  "feedback.undo.again": "අහෝසි කිරීම නැවත උත්සාහ කළ හැක.",
   "feedback.unheld.links": "මෙම ධාවකයට සබැඳි ගබඩා කළ නොහැක.",
   "feedback.unheld.nodes": "මෙම ධාවකයට විශේෂ ගොනු ගබඩා කළ නොහැක.",
   "feedback.unheld.name": "මෙම ධාවකය එම නමට ඉඩ නොදේ.",

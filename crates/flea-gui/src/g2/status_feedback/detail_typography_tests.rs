@@ -1,6 +1,6 @@
 use crate::{
     backend::Backend,
-    g2::status_feedback::{line::DETAIL_LINE, observe::Text},
+    g2::status_feedback::{line::detail_line_height, observe::Text},
     list::Typeface,
     presentation::{Fonts, Snapshot},
     window::root::Root,
@@ -74,6 +74,7 @@ pub(in crate::g2::status_feedback) fn watch(div: Div, text: SharedString, cx: &A
                     .iter()
                     .map(|line| line.wrap_boundaries().len() + 1)
                     .sum();
+                let expected_height = detail_line_height(expected.caption) * rows as f32;
                 Paint {
                     draw: window.current_draw_id(),
                     bounds,
@@ -82,7 +83,7 @@ pub(in crate::g2::status_feedback) fn watch(div: Div, text: SharedString, cx: &A
                     width,
                     expected,
                     expected_width,
-                    expected_height: px(rows as f32 * DETAIL_LINE),
+                    expected_height,
                     viewport_width: window.viewport_size().width,
                     lane: None,
                 }
