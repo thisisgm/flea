@@ -6,14 +6,19 @@ use crate::window::{
 };
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// A scratch folder holding its marker; every removal checks the marker and an absolute, non-root path first.
 pub(super) struct Root(pub(super) PathBuf);
 impl Root {
     pub(super) fn new(tag: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("flea-previewtypes-{tag}-{}", std::process::id()));
-        std::fs::create_dir_all(&path).unwrap();
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "flea-previewtypes-{tag}-{}-{n}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&path).unwrap();
         std::fs::write(path.join(".flea-test-sandbox"), b"").unwrap();
         Self(path)
     }
@@ -28,6 +33,25 @@ impl Drop for Root {
             let _ = std::fs::remove_dir_all(path);
         }
     }
+}
+
+#[test]
+fn same_tag_preview_roots_are_isolated() {
+    let first = Root::new("ey545");
+    let second = Root::new("ey545");
+    assert_ne!(
+        first.0, second.0,
+        "live roots must use distinct directories"
+    );
+
+    let file = second.0.join("page.html");
+    std::fs::write(&file, b"preview").unwrap();
+    let first_path = first.0.clone();
+    drop(first);
+
+    assert!(!first_path.exists());
+    assert!(second.0.is_dir());
+    assert_eq!(std::fs::read(file).unwrap(), b"preview");
 }
 
 fn doc_name(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) -> &'static str {
