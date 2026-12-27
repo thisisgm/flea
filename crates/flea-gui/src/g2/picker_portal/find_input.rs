@@ -1,5 +1,5 @@
 //! Committed query edits go through the existing filter controller in one transaction.
-use super::picker::Picker;
+use super::{find::FindReturn, picker::Picker};
 use crate::g2::listing_filter::{
     filter::LineKey,
     keys::{self, Classified},
@@ -26,7 +26,6 @@ impl Picker {
 
     pub(super) fn find_begin(&mut self, cx: &mut Context<Self>) {
         self.cancel_refresh_return();
-        self.find.enter_after = None;
         self.find.enter_window = None;
         crate::strips::query_input::reopen(&mut self.find.entry, self.find.owner.query());
         self.find_update(
@@ -122,21 +121,6 @@ impl Picker {
             Classified::Key(key) => key,
         };
         let enter = matches!(key, LineKey::Enter);
-        if enter {
-            let drawn_query = self.browse.refresh.is_some()
-                && self
-                    .find
-                    .stamp
-                    .and_then(|stamp| self.find.owner.drawn(stamp))
-                    .is_some_and(|drawn| drawn.query == self.find.owner.query());
-            // A drawn query acts on the visible row even while it is being rechecked.
-            self.find.enter_after = self
-                .find
-                .owner
-                .asked()
-                .filter(|_| !drawn_query)
-                .map(|asked| asked.id);
-        }
         let mut consumed = true;
         self.find_update(
             |filter, pane| {
@@ -151,8 +135,14 @@ impl Picker {
             },
             cx,
         );
-        if enter && self.find.enter_after.is_none() {
-            self.find_enter(false, cx);
+        if enter {
+            if self.browse.refresh.is_none()
+                && let Some(asked) = self.find.owner.asked()
+            {
+                self.find.enter_after = Some(FindReturn::Answer(asked.id));
+            } else {
+                self.find_enter(false, cx);
+            }
         }
         consumed || self.parity_key(event, window, cx)
     }
@@ -223,6 +213,27 @@ impl Picker {
         true
     }
 
+    pub(super) fn defer_refresh_filter_return(&mut self) -> bool {
+        let owner = &self.find.owner;
+        if !self.find.holds_query()
+            || self
+                .find
+                .stamp
+                .and_then(|stamp| owner.drawn(stamp))
+                .is_some_and(|drawn| drawn.query == owner.query())
+        {
+            return false;
+        }
+        let pending = self
+            .find_refresh_stamp()
+            .and_then(|stamp| owner.ahead_drawn(stamp))
+            .map(|_| FindReturn::Refresh)
+            .or_else(|| owner.asked().map(|asked| FindReturn::Answer(asked.id)));
+        self.cancel_refresh_return();
+        self.find.enter_after = pending;
+        true
+    }
+
     pub(super) fn find_enter(&mut self, replay: bool, cx: &mut Context<Self>) {
         if replay && !self.listing_has_focus(cx) {
             return;
@@ -286,7 +297,7 @@ impl Picker {
             cx.notify();
             return;
         }
-        self.find.enter_after = None;
+        self.cancel_refresh_return();
         self.find.enter_window = None;
         self.find_update(|filter, pane| filter.replace_query(text, pane), cx);
     }

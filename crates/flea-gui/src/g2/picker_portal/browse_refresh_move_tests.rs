@@ -37,7 +37,7 @@ fn vanished_clicked_target_cannot_open_the_old_row_during_the_next_refresh(
     answer_for(&f, "file-02.txt");
 }
 
-fn reply_rows(f: &mut Fixture, start: usize, names: &[String], stamp: usize) {
+pub(super) fn reply_rows(f: &mut Fixture, start: usize, names: &[String], stamp: usize) {
     let rows: Vec<_> = names.iter().map(|name| row(name, false)).collect();
     f.listing.say(Line::Reply(format!(
         r#"{{"t":"rows","start":{start},"rows":[{}],"listing":{stamp}}}"#,

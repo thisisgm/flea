@@ -198,6 +198,7 @@ fn r6_edited_filter_return_waits_for_its_first_answer_unless_moved(cx: &mut Test
             );
             snapshot(&mut f, &names, 2);
             located(&mut f, "file-40.txt", 40);
+            located(&mut f, "file-41.txt", 41);
             3
         };
         assert!(f.checks.sent().is_empty());
@@ -297,3 +298,6 @@ fn staged_filter_waits_for_the_matching_locate(cx: &mut TestAppContext) {
     settle_delay(&mut f);
     assert_eq!(lists(&f, "/d"), 3);
 }
+
+#[path = "browse_refresh_return_tests.rs"]
+mod pending_input;

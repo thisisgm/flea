@@ -11,6 +11,12 @@ use crate::list::Typeface;
 use gpui::{prelude::*, AnyView, AppContext, Context, Entity, WeakEntity, Window};
 use std::{cell::RefCell, rc::Rc};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FindReturn {
+    Answer(u64),
+    Refresh,
+}
+
 pub struct Find {
     pub owner: Filter,
     pub(super) strip: Rc<RefCell<StripState>>,
@@ -20,7 +26,7 @@ pub struct Find {
     kept: Option<(usize, Rc<[usize]>, String)>,
     // The backend's listing stamp on the rows in force, the numbering every answer must name.
     pub(super) stamp: Option<usize>,
-    pub(super) enter_after: Option<u64>,
+    pub(super) enter_after: Option<FindReturn>,
     pub(super) enter_window: Option<(usize, usize)>,
 }
 
@@ -182,10 +188,11 @@ impl Picker {
             self.find.entry.close();
         }
         self.find_refresh(cx);
-        if moved {
+        let cleared = had_query && !self.find.holds_query();
+        if moved || cleared {
             let cursor = self.browse.listing.read(cx).listing().cursor();
             if self.browse.refresh.is_some() {
-                self.place_cursor(cursor, false, cx);
+                self.place_cursor(cursor, cleared, cx);
             } else {
                 self.move_cursor(cursor, cx);
             }
@@ -196,8 +203,8 @@ impl Picker {
         if unmarked {
             self.prune_filtered_marks(cx);
         }
-        if had_query && !self.find.holds_query() {
-            self.reveal_after_filter_clear();
+        if cleared {
+            self.reveal_after_filter_clear(cx);
             self.finish_refresh(cx);
         }
         cx.notify();
@@ -264,7 +271,7 @@ impl Picker {
             return false;
         }
         self.popup_menu.close();
-        self.find.enter_after = None;
+        self.cancel_refresh_return();
         self.find.enter_window = None;
         self.find_update(
             |filter, pane| {
@@ -305,7 +312,7 @@ impl Picker {
                 if landed && !pruned {
                     self.prune_filtered_marks(cx);
                 }
-                if landed && self.browse.refresh.is_none() && self.find.enter_after == Some(id) {
+                if landed && self.find.enter_after == Some(FindReturn::Answer(id)) {
                     self.find.enter_after = None;
                     self.find.enter_window = None;
                     self.find_enter(true, cx);
@@ -327,7 +334,7 @@ impl Picker {
         }
     }
 
-    fn find_refresh_stamp(&self) -> Option<usize> {
+    pub(super) fn find_refresh_stamp(&self) -> Option<usize> {
         self.browse
             .refresh
             .as_ref()
@@ -357,7 +364,7 @@ impl Picker {
     pub(super) fn find_abandon(&mut self, cx: &mut Context<Self>) {
         self.popup_menu.close();
         self.find.entry.close();
-        self.find.enter_after = None;
+        self.cancel_refresh_return();
         self.find.enter_window = None;
         self.find.kept = None;
         let stamp = self.find.stamp.take().unwrap_or(usize::MAX);

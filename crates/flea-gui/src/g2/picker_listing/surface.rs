@@ -206,11 +206,6 @@ impl ListingView {
         self.surface.marks_allowed = allowed;
         self.state.borrow_mut().view.picker = Some(allowed);
     }
-
-    pub fn set_scroll_y(&mut self, y: f32) {
-        self.scroll_y = y.max(0.);
-        self.surface.grid.scroll = self.scroll_y;
-    }
 }
 
 impl ListingView {

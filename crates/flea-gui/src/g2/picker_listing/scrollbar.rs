@@ -9,6 +9,23 @@ use crate::grid::Shown;
 use gpui::{Bounds, Context, Pixels};
 
 impl ListingView {
+    pub fn scroll_y(&self) -> f32 {
+        self.scroll_y
+    }
+
+    pub fn scroll_revision(&self) -> u64 {
+        self.scroll_revision
+    }
+
+    pub fn set_scroll_y(&mut self, y: f32) {
+        let y = y.max(0.);
+        if self.scroll_y != y {
+            self.scroll_revision = self.scroll_revision.wrapping_add(1);
+        }
+        self.scroll_y = y;
+        self.surface.grid.scroll = y;
+    }
+
     // The rows the body draws: the name filter's when one stands, the whole listing otherwise.
     fn drawn_total(&self) -> usize {
         self.shown().map_or(self.listing().total(), <[usize]>::len)

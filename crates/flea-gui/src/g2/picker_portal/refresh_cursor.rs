@@ -1,9 +1,22 @@
-use super::{filter, CursorMove, Drawn, Held, Refresh};
+use super::{filter, Activation, CursorMove, Drawn, Held, Refresh};
 use std::ops::Range;
 
 impl Refresh {
-    pub(super) fn cursor(&self, previous: usize, drawn: Option<&Drawn>, total: usize) -> usize {
+    pub(super) fn cursor(
+        &self,
+        previous: usize,
+        drawn: Option<&Drawn>,
+        total: usize,
+        query: &str,
+    ) -> usize {
         let shown = drawn.map(Drawn::rows);
+        if matches!(&self.activation, Some(Activation::Named { query: target, .. }) if target == query)
+            && let Some(row) = self.anchor_row
+            && row < total
+            && filter::cursor_shown(shown, Some(row))
+        {
+            return row;
+        }
         let cursor = self
             .anchor_row
             .unwrap_or(previous)

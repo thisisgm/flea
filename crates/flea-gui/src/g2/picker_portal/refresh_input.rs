@@ -1,5 +1,5 @@
 //! Cursor input is applied to the drawn rows and resolved again when the watch refresh lands.
-use super::{Activation, CursorMove, Picker, RefreshTarget};
+use super::{Activation, CursorMove, Picker, RefreshTarget, Viewport};
 use flea::{ui_logic_listing_filter as filter, ui_logic_picker_portal as logic};
 use gpui::Context;
 
@@ -10,6 +10,7 @@ impl Picker {
         end: bool,
         cx: &mut Context<Self>,
     ) {
+        self.cancel_refresh_return();
         let Some(refresh) = &mut self.browse.refresh else {
             return;
         };
@@ -48,13 +49,18 @@ impl Picker {
         route.leaf_parent.clone_from(&self.listing.location);
         route.leaf_index = -1;
         route.select_only = !route.leaf.is_empty();
+        refresh.anchor_name = match &target {
+            CursorMove::Named(name) => Some(name.clone()),
+            _ => None,
+        };
         refresh.moved = Some(target);
+        if matches!(refresh.viewport, Viewport::RevealAfterClear { .. }) {
+            refresh.viewport = Viewport::Stay;
+        }
         refresh.visible_cursor = filter::view_of(view.shown(), index);
         refresh.query = self.find.owner.query().to_owned();
         refresh.anchor_row = None;
         refresh.cursor_row = None;
-        refresh.activation = None;
-        self.find.enter_after = None;
         self.browse.refresh_target = RefreshTarget::Ready;
 
         let locate = !refresh.listing.is_pending();
@@ -69,12 +75,48 @@ impl Picker {
         if self.refresh_target_missing() {
             return;
         }
-        if let Some(refresh) = &mut self.browse.refresh {
-            if refresh.moved.is_some() || self.browse.focused.is_some() {
-                refresh.activation = Some(Activation::Row);
-            }
-        } else {
+        if self.browse.refresh.is_none() {
             self.activate_row(self.listing.cursor, cx);
+        } else if !self.defer_refresh_filter_return() {
+            self.queue_drawn_refresh_return(cx);
+        }
+    }
+
+    fn queue_drawn_refresh_return(&mut self, cx: &mut Context<Self>) {
+        let view = self.browse.listing.read(cx);
+        let cursor = self.listing.cursor;
+        if !filter::cursor_shown(view.shown(), Some(cursor)) {
+            return;
+        }
+        let held = view.listing().held();
+        let name = self
+            .focused_or_held(cursor, &held)
+            .map(|row| row.name.clone());
+        let refresh = self.browse.refresh.as_mut().unwrap();
+        self.find.enter_after = None;
+        let Some(name) = name else {
+            refresh.activation = refresh.moved.as_ref().map(|_| Activation::Row);
+            return;
+        };
+        let retarget = refresh.anchor_name.as_ref() != Some(&name);
+        if retarget {
+            self.browse.route.leaf = logic::row_path(&self.listing.location, &name);
+            self.browse
+                .route
+                .leaf_parent
+                .clone_from(&self.listing.location);
+            self.browse.route.leaf_index = -1;
+            self.browse.route.select_only = true;
+            refresh.anchor_name = Some(name.clone());
+            refresh.anchor_row = None;
+            refresh.cursor_row = None;
+        }
+        refresh.activation = Some(Activation::Named {
+            name,
+            query: self.find.owner.query().to_owned(),
+        });
+        if retarget && !refresh.listing.is_pending() {
+            self.relocate();
         }
     }
 
@@ -97,6 +139,7 @@ impl Picker {
         if self.can_queue_refresh_open()
             && let Some(refresh) = &mut self.browse.refresh
         {
+            self.find.enter_after = None;
             refresh.activation = Some(Activation::Open);
             return true;
         }
@@ -107,26 +150,27 @@ impl Picker {
         self.browse
             .refresh
             .as_ref()
-            .and_then(|refresh| refresh.activation)
-            == Some(Activation::Open)
+            .is_some_and(|refresh| matches!(refresh.activation, Some(Activation::Open)))
     }
 
     pub(super) fn refresh_activation_has_focus(
         &self,
-        activation: Activation,
+        activation: &Activation,
         cx: &mut Context<Self>,
     ) -> bool {
         self.browse.window.is_some_and(|window| {
             window
                 .update(cx, |_, window, _| {
                     self.focus.is_focused(window)
-                        || activation == Activation::Open && self.chrome.answer.is_focused(window)
+                        || matches!(activation, Activation::Open)
+                            && self.chrome.answer.is_focused(window)
                 })
                 .unwrap_or(false)
         })
     }
 
     pub(in super::super) fn cancel_refresh_return(&mut self) {
+        self.find.enter_after = None;
         if let Some(refresh) = &mut self.browse.refresh {
             refresh.activation = None;
         }

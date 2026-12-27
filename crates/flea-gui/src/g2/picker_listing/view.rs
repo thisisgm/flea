@@ -13,6 +13,7 @@ pub struct ListingView {
     pub(super) i18n: I18n,
     pub(super) state: Rc<RefCell<ListState>>,
     pub(super) scroll_y: f32,
+    pub(super) scroll_revision: u64,
     // The name filter's drawn rows, None while every row is drawn, and its strip under the column titles.
     pub(super) shown: Option<Rc<[usize]>>,
     strip: Option<AnyView>,
@@ -123,6 +124,7 @@ impl ListingView {
             i18n,
             state: Rc::new(RefCell::new(state)),
             scroll_y: 0.,
+            scroll_revision: 0,
             shown: None,
             strip: None,
             search: Default::default(),
@@ -229,10 +231,6 @@ impl ListingView {
 
     pub(crate) fn drawn(&self) -> std::cell::Ref<'_, ListState> {
         self.state.borrow()
-    }
-
-    pub fn scroll_y(&self) -> f32 {
-        self.scroll_y
     }
 
     // Test hooks into what the frame drew.

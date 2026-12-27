@@ -228,7 +228,7 @@ impl Picker {
             return;
         }
         let view = self.browse.listing.read(cx);
-        if view.listing().is_pending() {
+        if view.listing().is_pending() && self.browse.refresh.is_none() {
             return;
         }
         if view.view_mode() == "list" {
@@ -241,6 +241,9 @@ impl Picker {
         }
         drop(state);
         let zooming = event.modifiers.control && self.preferences.followed.ctrl_zoom;
+        if zooming && view.listing().is_pending() {
+            return;
+        }
         let Some(delivery) = wheel_delivery(event, true) else {
             return;
         };

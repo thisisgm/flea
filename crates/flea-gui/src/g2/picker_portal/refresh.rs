@@ -21,6 +21,7 @@ pub(super) enum RefreshTarget {
 pub(super) struct Refresh {
     query: String,
     visible_cursor: Option<usize>,
+    anchor_name: Option<String>,
     pub(super) anchor_row: Option<usize>,
     pub(super) listing: Listing,
     pub(super) stamp: Option<usize>,
@@ -41,7 +42,9 @@ enum Viewport {
         scroll: f32,
         mode: &'static str,
     },
-    RevealAfterClear,
+    RevealAfterClear {
+        scroll_revision: u64,
+    },
 }
 
 enum CursorMove {
@@ -50,9 +53,9 @@ enum CursorMove {
     End { previous: Option<String> },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Activation {
     Row,
+    Named { name: String, query: String },
     Open,
 }
 
@@ -85,11 +88,14 @@ impl Picker {
                 mode: view.view_mode(),
             });
         let path = self.listing.location.clone();
-        let anchor = self
+        let anchor_name = self
             .browse
             .focused
             .as_ref()
-            .map(|(_, row)| flea::ui_logic_picker_portal::row_path(&path, &row.name));
+            .map(|(_, row)| row.name.clone());
+        let anchor = anchor_name
+            .as_ref()
+            .map(|name| flea::ui_logic_picker_portal::row_path(&path, name));
         let (line, staged) = self.browse.listing.update(cx, |view, _| {
             let first = view.window_size();
             let listing = view.listing_mut();
@@ -112,6 +118,7 @@ impl Picker {
         self.browse.refresh = Some(Refresh {
             query: self.find.owner.query().to_owned(),
             visible_cursor,
+            anchor_name,
             anchor_row: None,
             listing: staged,
             stamp: None,
@@ -134,9 +141,11 @@ impl Picker {
         self.sync_facts(cx);
     }
 
-    pub(super) fn reveal_after_filter_clear(&mut self) {
+    pub(super) fn reveal_after_filter_clear(&mut self, cx: &mut Context<Self>) {
         if let Some(refresh) = &mut self.browse.refresh {
-            refresh.viewport = Viewport::RevealAfterClear;
+            refresh.viewport = Viewport::RevealAfterClear {
+                scroll_revision: self.browse.listing.read(cx).scroll_revision(),
+            };
         }
     }
 
@@ -157,7 +166,8 @@ impl Picker {
         }
         let held = refresh.listing.held();
         let shown = drawn.map(Drawn::rows);
-        let cursor = refresh.cursor(self.listing.cursor, drawn, held.total);
+        let query = self.find.owner.query();
+        let cursor = refresh.cursor(self.listing.cursor, drawn, held.total, query);
         let row = held.row(cursor).or_else(|| {
             refresh
                 .cursor_row
@@ -188,8 +198,12 @@ impl Picker {
             }
             _ => None,
         };
-        let cleared = matches!(refresh.viewport, Viewport::RevealAfterClear);
-        let reveal = cleared && !self.find.holds_query() || refresh.moved.is_some() && same_row;
+        let reveal = match refresh.viewport {
+            Viewport::RevealAfterClear { scroll_revision } => {
+                !self.find.holds_query() && view.scroll_revision() == scroll_revision
+            }
+            _ => refresh.moved.is_some() && same_row,
+        };
         let (scroll, visible) =
             view.refreshed_viewport(&held, shown, cursor, offset, reveal, refresh.tagged);
         let count = view.window_size();
@@ -213,11 +227,19 @@ impl Picker {
             }
         }
 
-        let mut refresh = self.browse.refresh.take().unwrap();
+        let activate = match &refresh.activation {
+            Some(Activation::Named {
+                name,
+                query: target,
+            }) => landed == Some(name.as_str()) && target == query,
+            _ => same_row && refresh.query == query,
+        };
         if failed {
+            self.cancel_refresh_return();
             self.browse.route.leaf.clear();
             self.browse.route.select_only = false;
         }
+        let mut refresh = self.browse.refresh.take().unwrap();
         if refresh.moved.is_some() {
             self.browse.refresh_target = if same_row && !failed {
                 RefreshTarget::Ready
@@ -240,19 +262,17 @@ impl Picker {
             });
         }
         self.sync_facts(cx);
-        if !failed && self.find.enter_after.take().is_some() && refresh.activation.is_none() {
+        if self.find.enter_after.take().is_some() && refresh.activation.is_none() {
             self.find_enter(true, cx);
         }
         if let Some(activation) = refresh.activation
-            && same_row
-            && !failed
-            && refresh.query == self.find.owner.query()
+            && activate
             && !self.find.owner.typing()
             && !self.listing_input_blocked()
-            && self.refresh_activation_has_focus(activation, cx)
+            && self.refresh_activation_has_focus(&activation, cx)
         {
             match activation {
-                Activation::Row => self.activate_row(cursor, cx),
+                Activation::Row | Activation::Named { .. } => self.activate_row(cursor, cx),
                 Activation::Open => self.accept(cx),
             }
         }
