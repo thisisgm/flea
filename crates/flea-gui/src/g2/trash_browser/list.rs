@@ -4,6 +4,7 @@ use super::elide;
 use super::ink::Ink;
 use crate::leaf::{fill_parent, Leaf, Painted};
 use crate::row::marks::Mark;
+use crate::window::composition_bar::WindowBar;
 use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Corners, Font, GlyphRun, Hsla,
     ImageAssetLoader, IntoElement, LayoutId, ObjectFit, Pixels, RenderImage, Resource, TextRun,
@@ -32,6 +33,8 @@ struct Shaped {
 pub struct ListPaint {
     pub font: Font,
     pub board: Board,
+    /// "Window bar" Over the list or Across the window: names start in the list's icon slot, as every folder's do.
+    pub bar: WindowBar,
     pub ink: Ink,
     pub first: usize,
     pub total: usize,
@@ -79,6 +82,7 @@ impl ListPaint {
             source_request: 0,
             committed: 0,
             laid_out: None,
+            bar: WindowBar::Mixed,
             scroll_y: 0.,
             cursor: 0,
             hover: None,
@@ -231,7 +235,7 @@ impl Leaf for TrashList {
         }
         state.laid_out = Some(state.committed);
         let advance = state.advance(window);
-        let board = state.board;
+        let board = state.board.for_rows(state.bar.unified());
         let (_, name_w, _, _) = columns(&board, f32::from(bounds.size.width));
         let name_cells = (px(name_w) / advance).floor().max(0.) as usize;
         if state.shaped_for != (state.revision, name_cells) {
@@ -298,7 +302,7 @@ impl Leaf for TrashList {
         let state = self.0.borrow();
         let ink = state.ink;
         let (left, width) = (bounds.origin.x, f32::from(bounds.size.width));
-        let board = state.board;
+        let board = state.board.for_rows(state.bar.unified());
         let (name_x, name_w, location_x, deleted_x) = columns(&board, width);
         use crate::window::glass::producers::{self, Producer};
         producers::paint(Producer::Listing, bounds, ink.background, window, cx);

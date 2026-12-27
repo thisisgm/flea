@@ -10,6 +10,7 @@ mod input;
 #[path = "paint_sync.rs"]
 mod paint_sync;
 use super::seams::{At, Card, Outside};
+use crate::window::composition_bar::WindowBar;
 use flea::i18n::I18n;
 use flea::jsondoc::{self, Json};
 use flea::ui_logic_trash_browser::host::{self, Host};
@@ -45,6 +46,10 @@ pub struct TrashPane {
     pub(super) scrollbar: super::scrollbar::Bar,
     pub menu_open: bool,
     pub width: f32,
+    /// Where the header and rows start right of the strip's left edge (geometry.cover_inset); 0 beside the places.
+    pub inset: f32,
+    /// "Window bar" other than As shipped: the strip and rows wear every folder's look.
+    pub bar: WindowBar,
     pub(super) height: f32,
     pub presentation_loading: bool,
     /// Reading Trash… may draw from this instant, once the opening has waited `delay::SHOW_AFTER_MS`; the list is blank before.
@@ -99,6 +104,8 @@ impl TrashPane {
             scrollbar: Default::default(),
             menu_open: false,
             width: 0.,
+            inset: 0.,
+            bar: WindowBar::Mixed,
             height: 0.,
             presentation_loading: false,
             reading_from: None,

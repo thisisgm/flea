@@ -7,7 +7,7 @@ use crate::{
 };
 use gpui::{div, prelude::*, px, Bounds, Context, Div, FocusHandle, Stateful, Window};
 
-pub(super) fn place(
+pub(in crate::window) fn place(
     geometry: &Geometry,
     focus: &FocusHandle,
     view: impl IntoElement,

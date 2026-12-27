@@ -30,6 +30,8 @@ pub struct Board {
     /// The column header, 30 tall at 14, a mark slot, then Original Location and Deleted.
     pub header_h: f32,
     pub slot: f32,
+    /// The list's own icon slot, wider than the mark it centres; the rows take it under a unified look.
+    pub list_slot: f32,
     pub location_w: f32,
     pub deleted_w: f32,
     /// `.trashv .row`: the list's row and mark, a two-hairline accent edge, body type.
@@ -62,6 +64,7 @@ impl Board {
             button_pad: metrics.gap,
             header_h: metrics.header,
             slot: mark,
+            list_slot: metrics.slot.round(),
             location_w: (LOCATION_W * f32::from(face.body_small) / BOARD_BODY_SMALL).round(),
             deleted_w: board(DELETED_W),
             row_h: metrics.row,
@@ -72,6 +75,14 @@ impl Board {
             body: face.body,
             caption: face.caption,
         }
+    }
+
+    /// The board the rows draw by: the list's icon slot under a unified "Window bar", the Trash board's own otherwise.
+    pub fn for_rows(mut self, unified: bool) -> Self {
+        if unified {
+            self.slot = self.list_slot;
+        }
+        self
     }
 
     /// The strip and the header above the rows.

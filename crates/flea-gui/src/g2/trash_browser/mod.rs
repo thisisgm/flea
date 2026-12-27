@@ -1,4 +1,5 @@
 //! pl3, the Trash browser: the core session in flea::ui_logic_trash_browser drawn by custom Elements behind narrow seams.
+mod bar_look;
 pub mod board;
 mod controls;
 #[cfg(test)]

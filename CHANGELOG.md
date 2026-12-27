@@ -39,6 +39,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Opening the right-click menu or the command palette no longer stops a permanent delete that is still running.
 - When the device highlighted in the command palette goes away, no row stays highlighted, so Enter cannot send the file to the next device.
 - Existing window bindings take precedence over the new defaults for Jump, its match commands and Command Palette. Copy To and Move To give way to new input, Rename and menus keep early keystrokes, and holding a view shortcut on Wayland switches the view once. The command palette supports word deletion and undo, exposes its results and their availability to screen readers, and toggles Dual pane like the shortcut. Up and Down step through matches in the jump field.
+- Settings > View has a new "Window bar" choice. "Over the list" starts the bar beside the sidebar in every folder, as Trash draws it, and "Across the window" keeps the sidebar in place when you open Trash. "As shipped" stays the default and changes nothing.
 - Moving many files to the Trash is about 3x faster, and tags in the right-click menu on many files show 6x to 9x faster: the links of a folder are followed once, not once for every file in it.
 - Copying many freshly written small files (up to 64 KiB) on XFS and Btrfs streams them instead of waiting for per-file clone flushes, while saved and cold files still clone and share space.
 - Copying, moving or merging thousands of files over existing ones with Replace no longer slows with the square of their number.

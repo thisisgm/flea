@@ -118,7 +118,7 @@ impl TrashPane {
             .h(px(board.strip_h))
             .flex_none()
             .relative()
-            .child(backdrop(Producer::Listing, ink.surface))
+            .child(self.strip_ground(ink.surface, window, cx))
             .child(
                 div()
                     .size_full()
@@ -298,9 +298,9 @@ impl Render for TrashPane {
             div()
                 .debug_selector(|| "trash-empty-line".into())
                 .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
+                .inset_0()
+                // Centred beside the places a window-wide strip runs over.
+                .left(px(self.inset))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -391,8 +391,7 @@ impl Render for TrashPane {
             .font_family(self.paint.borrow().font.family.clone())
             .track_focus(&self.focus)
             .child(self.strip(window, cx))
-            .child(self.header(window, cx))
-            .child(list)
+            .child(self.body(self.header(window, cx), list))
             .children(empty)
             .into_any_element()
     }

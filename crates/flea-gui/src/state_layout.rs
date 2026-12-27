@@ -1,5 +1,7 @@
 use super::Shell;
-use crate::window::{composition::Geometry, lifecycle::Phase, startup::View};
+use crate::window::{
+    composition::Geometry, composition_bar::WindowBar, lifecycle::Phase, startup::View,
+};
 use gpui::{Context, Window};
 
 impl Shell {
@@ -44,11 +46,22 @@ impl Shell {
         for pane in &mut geometry.panes {
             pane.height = (pane.height - detail).max(0.);
         }
+        let bar = crate::window::composition_bar::WindowBar::of(&self.launch.settings);
         if view != View::Dual && (self.slots.covers[0].is_some() || self.flash_covers(0)) {
-            geometry.cover_single();
-        } else if self.seam.viewport().is_none() {
-            let drag = self.list_preview.drag.filter(|_| view == self.view);
-            geometry.split_list(view, &self.launch.settings.data, drag);
+            // Only Trash reads the inset that keeps its body beside the places; the flasher takes its whole rectangle.
+            if bar == WindowBar::Window && !self.flash_covers(0) {
+                geometry.cover_below_bar();
+            } else {
+                geometry.cover_single();
+            }
+        } else {
+            if bar == WindowBar::List {
+                geometry.bar_over_list();
+            }
+            if self.seam.viewport().is_none() {
+                let drag = self.list_preview.drag.filter(|_| view == self.view);
+                geometry.split_list(view, &self.launch.settings.data, drag);
+            }
         }
         geometry
     }

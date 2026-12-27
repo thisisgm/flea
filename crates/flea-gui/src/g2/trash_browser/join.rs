@@ -299,22 +299,24 @@ impl Shell {
             return;
         }
         let rect = geometry.panes[host.side];
-        let height = if self.view == crate::window::startup::View::Dual {
-            rect.height
-        } else {
-            geometry.status.y
-        };
+        let dual = self.view == crate::window::startup::View::Dual;
+        let height = if dual { rect.height } else { geometry.status.y };
+        // A strip drawn from the window's left edge keeps the rows beside the places, narrower by the inset.
+        let inset = if dual { 0. } else { geometry.cover_inset };
+        let bar = crate::window::composition_bar::WindowBar::of(&self.launch.settings);
         let face = self.active_typeface();
         let board = super::board::Board::at(&face);
         let pane = host.pane.read(cx);
-        if pane.width != rect.width
+        if pane.width != rect.width - inset
+            || (pane.inset, pane.bar) != (inset, bar)
             || pane.height != height
             || pane.board() != board
             || pane.view().height != (height - board.top()).max(0.)
         {
             host.pane.update(cx, |pane, cx| {
                 pane.set_face(&face, cx);
-                pane.resize(rect.width, height, cx);
+                pane.set_bar(inset, bar, cx);
+                pane.resize(rect.width - inset, height, cx);
             });
         }
     }

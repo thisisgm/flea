@@ -287,3 +287,48 @@ fn g70_footer_owner_switch_sizes_the_first_frame_from_the_operation_detail() {
         });
     }
 }
+
+#[test]
+fn across_the_window_trash_fills_the_hidden_tab_band_above_docked_places() {
+    use crate::{
+        tabs::state::{Tab, Tabs},
+        window::startup::Settings,
+    };
+    use gpui::{px, VisualTestContext};
+
+    let mut cx = crate::list::bench::real_cx();
+    let window = root(&mut cx);
+    let rail = shell(&mut cx, window, |shell, window, cx| {
+        let data =
+            flea::jsondoc::parse(r#"{"windowBar":"window","places":{"rail":"docked"}}"#).unwrap();
+        shell.launch.settings = Settings::from_json(data);
+        let mut second = Tab::at("/other");
+        second.identity = 2;
+        let mut first = Tab::at("/files");
+        first.identity = 1;
+        shell.strip.tabs[0].tabs = Some(Tabs {
+            items: vec![first, second],
+            index: 0,
+            pending: Default::default(),
+        });
+        cx.notify();
+        let geometry = shell.geometry(window);
+        assert!(geometry.tabs.height > 0. && geometry.rail.width > 0. && !geometry.rail_overlay);
+        geometry.rail
+    });
+    opened(&mut cx, window);
+    let after = shell(&mut cx, window, |shell, window, _| shell.geometry(window));
+    assert_eq!(after.rail, rail);
+    assert_eq!(after.tabs.height, 0.);
+
+    let mut visual = VisualTestContext::from_window(window.into(), &cx);
+    let band = visual
+        .debug_bounds("cover-rail-band")
+        .expect("Trash paints the band");
+    let header = visual
+        .debug_bounds("trash-header")
+        .expect("Trash paints its column header");
+    assert_eq!(band.origin.y, header.origin.y);
+    assert_eq!(band.bottom(), px(rail.y));
+    assert_eq!(band.right(), px(rail.x + rail.width));
+}

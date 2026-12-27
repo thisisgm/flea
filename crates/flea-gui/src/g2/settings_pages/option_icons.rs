@@ -10,6 +10,7 @@ pub(super) fn name(row: &Row) -> &'static str {
         "updateFlea" if row.kind == Kind::Check => "package",
         "folderSize" => "folder-size",
         "addressBar" => "breadcrumbs",
+        "windowBar" => "window-bar",
         "columnsLimit" => "column-limit",
         "highlightToday" => "calendar-day",
         "fileDragMode" => "file-pointer",
@@ -148,6 +149,7 @@ pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         "trash-x" => option!("trash-x", "M3 6h18 M6 6l1 15h10l1-15 M9 6V3h6v3 M10 11l4 5 M14 11l-4 5"),
         "usb" => option!("usb", "M12 21V3 M9 6l3-3 3 3 M12 16l-6-4V9 M12 13l6-4V7 M5 9h2 M17 6h2v2h-2z"),
         "window-arrow" => option!("window-arrow", "M12 4H3v16h18v-8 M3 9h7 M13 12l8-8 M16 4h5v5"),
+        "window-bar" => option!("window-bar", "M3 4h18v16H3z M9 4v16 M9 9h12"),
         "zoom-in" => option!("zoom-in", "M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15 15l6 6 M7 10h6 M10 7v6"),
         _ => return None,
     };

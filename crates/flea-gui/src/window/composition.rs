@@ -1,7 +1,7 @@
 //! Host geometry and typed producer slots; surfaces retain their own state and input handlers.
-mod rail;
+pub(super) mod rail;
 use super::startup::{Settings, View};
-use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, AnyView, App, Div, SharedString, Window};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -42,6 +42,9 @@ pub struct Geometry {
     pub list_preview_edge_x: Option<f32>,
     pub status: Rect,
     header: f32,
+    /// How far a cover's rows start right of its own left edge: under "Window bar" Across the window a cover such as
+    /// Trash draws its strip from the window's left edge, with its rows beside the places as before.
+    pub cover_inset: f32,
 }
 
 impl Geometry {
@@ -132,6 +135,7 @@ impl Geometry {
             list_preview_edge_x: None,
             status: Rect::at(0., (height - bar).max(0.), width, bar),
             header: bar,
+            cover_inset: 0.,
         }
     }
 
@@ -205,7 +209,7 @@ pub(crate) struct Content<'a> {
 }
 
 /// ChromeBar.qml, the tab strip and the docked rail take the keyboard only from Tab, never from a press.
-fn keep_the_keys(_: &gpui::MouseDownEvent, window: &mut gpui::Window, _: &mut gpui::App) {
+pub(super) fn keep_the_keys(_: &gpui::MouseDownEvent, window: &mut Window, _: &mut App) {
     window.prevent_default();
 }
 
@@ -274,14 +278,14 @@ pub(crate) fn render(
                 .child(cache(view)),
         );
     }
-    if let Some(view) = slots.rail.as_ref().filter(|_| !geometry.rail_overlay) {
-        root = root.child(rail::place(
-            geometry,
-            &focus.rail,
-            cache(view),
-            rail_editor.take(),
-        ));
-    }
+    let (docked, places_late) = super::composition_bar::docked_places(
+        geometry,
+        slots,
+        &focus.rail,
+        &glass,
+        &mut rail_editor,
+    );
+    root = root.children(docked);
     for (side, content) in panes.into_iter().enumerate() {
         if side == 1 && !dual {
             continue;
@@ -369,7 +373,8 @@ pub(crate) fn render(
     }
     root = root
         .children(list_preview.into_iter().flatten())
-        .children(pane_edge);
+        .children(pane_edge)
+        .children(places_late);
     if let Some(view) = slots.rail.as_ref().filter(|_| geometry.rail_overlay) {
         root = root.child(rail::place(geometry, &focus.rail, cache(view), rail_editor));
     }
