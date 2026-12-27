@@ -255,3 +255,8 @@ fn r12_grid_to_list_refills(cx: &mut TestAppContext) {
 
 #[path = "browse_refresh_r12_readers_tests.rs"]
 mod readers;
+
+#[path = "browse_refresh_r13_recovery_tests.rs"]
+mod recovery;
+#[path = "browse_refresh_r13_viewport_tests.rs"]
+mod viewport;

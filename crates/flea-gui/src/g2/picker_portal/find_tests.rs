@@ -295,7 +295,7 @@ fn select_all_acts_on_the_standing_filter_after_the_line_commits(cx: &mut TestAp
         .listing
         .sent()
         .iter()
-        .any(|line| line == r#"{"c":"paths","rows":[0]}"#));
+        .any(|line| line == r#"{"c":"paths","rows":[0],"listing":1}"#));
 }
 
 #[gpui::test]

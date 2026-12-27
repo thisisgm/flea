@@ -37,6 +37,10 @@ impl Listing {
         self.said = notice;
     }
 
+    pub(in super::super) fn restore_held(&mut self, held: Rc<Held>) {
+        self.held = held;
+    }
+
     pub(crate) fn hold_visible_rows(&mut self, rows: Vec<RowFacts>) {
         self.held = Rc::new(Held {
             listing: self.held.listing,

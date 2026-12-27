@@ -6,8 +6,20 @@ use flea::ui_logic_listing_filter as filter;
 use std::ops::Range;
 
 impl ListingView {
+    pub(crate) fn drawn_cursor_rank(&self) -> Option<usize> {
+        let cursor = self.listing().cursor();
+        if let Some((row, rank)) = self.cursor_rank.get()
+            && row == cursor
+        {
+            return rank;
+        }
+        let rank = cursor_rank(self.shown(), cursor);
+        self.cursor_rank.set(Some((cursor, rank)));
+        rank
+    }
+
     pub(crate) fn visible_cursor_offset(&self) -> Option<f32> {
-        let at = filter::view_of(self.shown(), self.listing().cursor())?;
+        let at = self.drawn_cursor_rank()?;
         let held = self.listing().held();
         if at >= filter::shown_total(self.shown(), held.total) {
             return None;
@@ -130,4 +142,20 @@ impl ViewportLayout {
         let end = ((scroll + height) / row).ceil() as usize;
         (scroll, start.min(total)..end.min(total))
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CURSOR_SCAN_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn cursor_rank(shown: Option<&[usize]>, cursor: usize) -> Option<usize> {
+    let rank = filter::view_of(shown, cursor);
+    #[cfg(test)]
+    if let Some(rows) = shown
+        && rows.binary_search(&cursor).is_err()
+    {
+        CURSOR_SCAN_STEPS.with(|steps| steps.set(steps.get() + rank.map_or(rows.len(), |i| i + 1)));
+    }
+    rank
 }

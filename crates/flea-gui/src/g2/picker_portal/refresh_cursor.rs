@@ -150,7 +150,7 @@ impl Viewport {
 
 pub(super) fn visible_rank(view: &ListingView) -> Option<usize> {
     view.visible_cursor_offset()?;
-    filter::view_of(view.shown(), view.listing().cursor())
+    view.drawn_cursor_rank()
 }
 
 impl Picker {
@@ -168,7 +168,7 @@ impl Picker {
             facts.state = "loading";
             facts.cursor_file = if !self.refresh_target_missing()
                 && self.refresh_query_drawn()
-                && filter::cursor_shown(view.shown(), Some(facts.cursor))
+                && view.drawn_cursor_rank().is_some()
             {
                 self.focused_or_held(facts.cursor, &held)
                     .filter(|row| !row.dir)
@@ -183,7 +183,7 @@ impl Picker {
             .map(|row| (facts.cursor, row.clone()));
         if !self.refresh_target_missing()
             && !self.search.owner.active()
-            && filter::cursor_shown(view.shown(), Some(facts.cursor))
+            && view.drawn_cursor_rank().is_some()
             && let Some((_, row)) = &self.browse.focused
             && !row.dir
         {

@@ -255,6 +255,7 @@ impl Picker {
             pixels: delivery.pixel as f32,
             angle: delivery.angle as f32,
         };
+        let before_zoom = zooming.then(|| (view.grid_view().thumb, view.visible_range()));
         let next = self.browse.listing.update(cx, |view, cx| {
             let next = if zooming {
                 view.zoom_grid(input)
@@ -281,7 +282,16 @@ impl Picker {
         }
         if !zooming || next.is_some() {
             let view = self.browse.listing.read(cx);
-            if !zooming || view.shown().is_none() || view.listing().held().indexed() {
+            let refill = !zooming
+                || view.shown().is_none()
+                || before_zoom.zip(next).is_some_and(|((size, before), next)| {
+                    if next.pixels() < size.pixels() {
+                        view.newly_visible_matches_missing(&before)
+                    } else {
+                        view.listing().held().indexed()
+                    }
+                });
+            if !self.retry_stale_listing(cx) && refill {
                 self.refill_grid(cx);
             }
             cx.notify();
@@ -306,7 +316,9 @@ impl Picker {
             cx.notify();
             view.list_window_request()
         });
-        if let Some(line) = ask {
+        if !self.retry_stale_listing(cx)
+            && let Some(line) = ask
+        {
             self.send_listing(&line);
         }
         cx.notify();
@@ -314,7 +326,8 @@ impl Picker {
     }
 
     pub(super) fn refill_viewport(&self, cx: &mut Context<Self>) {
-        if !self.answered()
+        if !self.browse.rows_stale()
+            && !self.answered()
             && !self.backend_unavailable()
             && let Some(line) = self.browse.listing.read(cx).visible_window_request()
         {
@@ -324,7 +337,7 @@ impl Picker {
 
     pub(super) fn refill_grid(&self, cx: &mut Context<Self>) {
         // Rows are data, not input: a menu or pending request never holds back the rows a grid draws.
-        if self.answered() || self.backend_unavailable() {
+        if self.browse.rows_stale() || self.answered() || self.backend_unavailable() {
             return;
         }
         if let Some(line) = self.browse.listing.read(cx).grid_window_request() {

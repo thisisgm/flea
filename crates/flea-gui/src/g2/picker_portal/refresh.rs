@@ -71,6 +71,20 @@ enum Activation {
 }
 
 impl Picker {
+    pub(super) fn retry_stale_listing(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.browse.rows_stale() {
+            return false;
+        }
+        if self.browse.refresh.is_none()
+            && !self.search.owner.active()
+            && !self.answered()
+            && !self.accept_state().submitting()
+        {
+            self.refresh_folder(cx);
+        }
+        true
+    }
+
     pub(super) fn refresh_folder(&mut self, cx: &mut Context<Self>) {
         if let Some(refresh) = &mut self.browse.refresh {
             refresh.dirty = true;
@@ -301,6 +315,7 @@ impl Picker {
             view.listing_mut().commit_refresh(refresh.listing);
         });
         if !failed {
+            self.browse.numbering = Default::default();
             if let Some(stamp) = refresh.stamp {
                 self.find_stamp(stamp, cx);
             }

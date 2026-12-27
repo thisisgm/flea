@@ -95,6 +95,7 @@ impl Picker {
             });
             self.search.owner.session.base = path;
             self.search.landed = Some(query_gen);
+            self.browse.numbering = Default::default();
             let now = self.search.now();
             self.search.owner.rows_drawn(query_gen, now);
         } else if self.search.landed == Some(query_gen) {

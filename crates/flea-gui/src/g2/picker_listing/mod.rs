@@ -8,7 +8,7 @@ mod refill;
 pub(crate) mod refresh_viewport;
 pub mod route;
 pub mod save;
-mod scrollbar;
+pub(crate) mod scrollbar;
 mod search;
 mod settings;
 pub mod surface;

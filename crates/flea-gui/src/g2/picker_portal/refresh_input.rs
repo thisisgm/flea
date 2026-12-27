@@ -75,7 +75,9 @@ impl Picker {
     }
 
     pub(in super::super) fn activate_cursor(&mut self, cx: &mut Context<Self>) {
-        if self.refresh_target_missing() {
+        if (self.browse.refresh.is_none() && self.retry_stale_listing(cx))
+            || self.refresh_target_missing()
+        {
             return;
         }
         if self.browse.refresh.is_none() {
@@ -282,6 +284,7 @@ impl Picker {
         };
         self.cancel_refresh_return();
         self.find.owner.discard_ahead();
+        self.browse.numbering = super::super::browse::Numbering::Stale;
         self.browse.route.leaf.clear();
         self.browse.route.leaf_index = -1;
         self.browse.route.select_only = false;

@@ -27,6 +27,8 @@ use std::{cell::RefCell, collections::HashSet, rc::Rc};
 pub struct Surface {
     pub mode: &'static str,
     pub(super) refill_after_layout: Option<u64>,
+    pub(super) filter_cleared: Option<u64>,
+    pub(super) viewport_size: Option<gpui::Size<gpui::Pixels>>,
     pub grid: GridView,
     pub state: Rc<RefCell<GridState>>,
     pub marks: Rc<HashSet<String>>,
@@ -44,6 +46,8 @@ impl Default for Surface {
         Self {
             mode: "list",
             refill_after_layout: None,
+            filter_cleared: None,
+            viewport_size: None,
             grid: GridView::new(Metrics::board(), (720., 290.)),
             state: Rc::new(RefCell::new(GridState::omarchy_default())),
             marks: Rc::default(),

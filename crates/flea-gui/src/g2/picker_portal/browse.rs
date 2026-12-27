@@ -34,6 +34,13 @@ impl Route {
     }
 }
 
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum Numbering {
+    #[default]
+    Current,
+    Stale,
+}
+
 pub struct Browse {
     pub listing: Entity<ListingView>,
     pub path: Entity<PathBar>,
@@ -45,6 +52,8 @@ pub struct Browse {
     pub(super) replied: bool,
     pub(super) focused: Option<(usize, flea::protocol::RowFacts)>,
     pub(super) refresh: Option<super::refresh::Refresh>,
+    // A refused refresh can leave the backend on a newer numbering than the drawn rows.
+    pub(super) numbering: Numbering,
     // A fallback can draw a cursor, but cannot answer until the user chooses a row again.
     pub(super) refresh_target: RefreshTarget,
     pub(super) refresh_delay: Option<gpui::Task<()>>,
@@ -56,10 +65,15 @@ pub struct Browse {
     pub(super) stems_seen: u64,
     _path: Subscription,
     _pictures: Subscription,
+    _scroll: Subscription,
     _filename: Option<Subscription>,
 }
 
 impl Browse {
+    pub(super) fn rows_stale(&self) -> bool {
+        self.numbering == Numbering::Stale
+    }
+
     pub fn new(
         req: &logic::Request,
         home: &str,
@@ -82,7 +96,22 @@ impl Browse {
         let pictures = cx.subscribe(
             &listing,
             |picker: &mut Picker, _, line: &crate::g2::picker_listing::pictures::RequestLine, _| {
-                picker.send_listing(&line.0);
+                if !picker.browse.rows_stale() {
+                    picker.send_listing(&line.0);
+                }
+            },
+        );
+        let scroll = cx.subscribe(
+            &listing,
+            |picker: &mut Picker,
+             _,
+             request: &crate::g2::picker_listing::scrollbar::Scrolled,
+             cx| {
+                if !picker.retry_stale_listing(cx)
+                    && let Some(line) = &request.0
+                {
+                    picker.send_listing(line);
+                }
             },
         );
         let path = cx.new(|cx| PathBar::new(catalog, cx));
@@ -117,6 +146,7 @@ impl Browse {
             replied: false,
             focused: None,
             refresh: None,
+            numbering: Numbering::Current,
             refresh_target: RefreshTarget::Ready,
             refresh_delay: None,
             refresh_after_route: false,
@@ -125,6 +155,7 @@ impl Browse {
             stems_seen: 0,
             _path: subscription,
             _pictures: pictures,
+            _scroll: scroll,
         }
     }
 
@@ -183,6 +214,7 @@ impl Picker {
             self.browse.route.select_only = false;
         }
         self.browse.refresh_target = RefreshTarget::Ready;
+        self.browse.numbering = Default::default();
         self.browse.refresh_delay = None;
         self.browse.refresh_after_route = false;
         self.browse.focused = None;
@@ -223,6 +255,7 @@ impl Picker {
 
     pub(super) fn move_cursor_with_end(&mut self, index: usize, end: bool, cx: &mut Context<Self>) {
         self.cancel_refresh_return();
+        self.retry_stale_listing(cx);
         if self.browse.refresh.is_some() {
             self.move_refresh_cursor(index, end, cx);
         } else {
@@ -251,7 +284,8 @@ impl Picker {
             };
             (ask, held.listing, cursor)
         });
-        let sent = ask.is_some_and(|line| self.send_listing(&self.listing_request(line, cx)));
+        let sent = !self.browse.rows_stale()
+            && ask.is_some_and(|line| self.send_listing(&self.listing_request(line, cx)));
         if sent && search {
             self.search.cursor_window = Some((stamp, cursor));
         }
@@ -260,6 +294,9 @@ impl Picker {
 
     // Enter or a double click on a row: a folder opens; in a save its file names Filename; otherwise the file answers.
     pub fn activate_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.retry_stale_listing(cx) {
+            return;
+        }
         let view = self.browse.listing.read(cx);
         if !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(index)) {
             return;
@@ -331,54 +368,6 @@ impl Picker {
         self.browse
             .listing
             .update(cx, |view, _| view.listing_mut().escape())
-    }
-
-    pub(super) fn sync_facts(&mut self, cx: &mut Context<Self>) {
-        let view = self.browse.listing.read(cx);
-        let (mut facts, shown) = (view.facts(), view.shown().map(<[usize]>::len));
-        let search_target = self.search_target(cx);
-        let moved = facts.location != self.listing.location;
-        self.refresh_facts(&mut facts, cx);
-        let listing = &mut self.listing;
-        listing.shown_total = shown.unwrap_or(facts.total);
-        listing.location = facts.location;
-        listing.total = facts.total;
-        listing.held = facts.first;
-        listing.names = facts.names;
-        listing.indices = facts.indices;
-        listing.cursor = facts.cursor;
-        listing.state = facts.state;
-        listing.failed = facts.failed;
-        listing.cursor_file = facts.cursor_file;
-        listing.search_target = search_target;
-        if self.listing.failed {
-            self.navigation_failed();
-        }
-        if moved {
-            if self.chrome.folder.is_some() {
-                self.end_new_folder(cx);
-            }
-            self.sync_path(cx);
-            if let Some(filename) = &self.browse.filename {
-                let folder = self.listing.location.clone();
-                filename.update(cx, |field, cx| {
-                    if let Some(save) = &field.save {
-                        save.update(cx, |save, _| save.field().set_folder(&folder));
-                    }
-                });
-            }
-            if logic::saving(&self.req) {
-                self.invalidate_save(cx);
-            }
-        } else if logic::saving(&self.req)
-            && matches!(self.listing.state, "ready" | "empty")
-            && self.review.is_none()
-            && self.save_error.is_empty()
-        {
-            // The start folder lands without a move, so the supplied name is probed here, even with no rows (#428).
-            self.probe_save();
-        }
-        cx.notify();
     }
 
     // The shared path entry draws and resolves against the folder the listing stands on.

@@ -1,5 +1,4 @@
 //! PickerList and PickerGrid's ViewportScrollBar: the chooser body shares the document views' lane, knob and fade (EY-377).
-use super::pictures::RequestLine;
 use super::view::ListingView;
 use crate::g2::quick_look_overlay::scroller::{
     overlay::{Overlay, Owner},
@@ -7,6 +6,9 @@ use crate::g2::quick_look_overlay::scroller::{
 };
 use crate::grid::Shown;
 use gpui::{Bounds, Context, Pixels};
+
+pub(crate) struct Scrolled(pub Option<String>);
+impl gpui::EventEmitter<Scrolled> for ListingView {}
 
 impl ListingView {
     pub fn scroll_y(&self) -> f32 {
@@ -71,9 +73,7 @@ impl Owner for ListingView {
             self.set_scroll_y(layout.clamp(position.1 as f32));
             self.grid_window_request()
         };
-        if let Some(line) = line {
-            cx.emit(RequestLine(line));
-        }
+        cx.emit(Scrolled(line));
         cx.notify();
     }
 }

@@ -16,6 +16,7 @@ pub struct ListingView {
     pub(super) scroll_revision: u64,
     // The name filter's drawn rows, None while every row is drawn, and its strip under the column titles.
     pub(super) shown: Option<Rc<[usize]>>,
+    pub(super) cursor_rank: std::cell::Cell<Option<(usize, Option<usize>)>>,
     strip: Option<AnyView>,
     pub(super) search: super::search::Presentation,
     pub(super) last_tap: String,
@@ -126,6 +127,7 @@ impl ListingView {
             scroll_y: 0.,
             scroll_revision: 0,
             shown: None,
+            cursor_rank: Default::default(),
             strip: None,
             search: Default::default(),
             last_tap: String::new(),
@@ -154,20 +156,24 @@ impl ListingView {
         self.search.filter_empty = (!query.is_empty()
             && shown.as_ref().is_some_and(|rows| rows.is_empty()))
         .then(|| query.to_owned());
+        if match (&self.shown, &shown) {
+            (Some(old), Some(new)) => !Rc::ptr_eq(old, new),
+            (None, None) => false,
+            _ => true,
+        } {
+            self.cursor_rank.set(None);
+        }
+        if self.shown.is_some() && shown.is_none() {
+            self.surface.filter_cleared = Some(self.generation());
+        } else if shown.is_some() {
+            self.surface.filter_cleared = None;
+        }
         self.shown = shown;
         self.strip = strip;
     }
 
     pub fn shown(&self) -> Option<&[usize]> {
         self.shown.as_deref()
-    }
-
-    // The cursor's position among the drawn rows.
-    fn cursor_view(&self) -> usize {
-        let cursor = self.listing.cursor();
-        self.shown.as_ref().map_or(cursor, |rows| {
-            rows.iter().position(|row| *row == cursor).unwrap_or(0)
-        })
     }
 
     pub fn open(&mut self, path: &str) {
@@ -190,7 +196,7 @@ impl ListingView {
 
     pub fn facts(&self) -> super::listing::Facts {
         let mut facts = self.listing.facts();
-        if !flea::ui_logic_listing_filter::cursor_shown(self.shown(), Some(facts.cursor)) {
+        if self.drawn_cursor_rank().is_none() {
             facts.cursor_file = None;
         }
         facts
@@ -216,12 +222,12 @@ impl ListingView {
                 .as_ref()
                 .map_or(self.listing.total(), |rows| rows.len());
             let layout = view.layout(crate::grid::Shown::All(total));
-            self.set_scroll_y(layout.reveal(self.scroll_y, self.cursor_view()));
+            self.set_scroll_y(layout.reveal(self.scroll_y, self.drawn_cursor_rank().unwrap_or(0)));
             return;
         }
         let height = f32::from(self.state.borrow().drawn.bounds.size.height);
         let row_height = self.state.borrow().file_metrics().row;
-        let top = self.cursor_view() as f32 * row_height;
+        let top = self.drawn_cursor_rank().unwrap_or(0) as f32 * row_height;
         if top < self.scroll_y {
             self.scroll_y = top;
         } else if height > 0. && top + row_height > self.scroll_y + height {

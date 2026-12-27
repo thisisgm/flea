@@ -56,7 +56,12 @@ impl Picker {
             {
                 return self.selection_paths(&document, cx);
             }
-            "filtered" => return self.find_line(text, cx),
+            "filtered" => {
+                if !self.browse.rows_stale() || self.browse.refresh.is_some() {
+                    self.find_line(text, cx);
+                }
+                return;
+            }
             "peeked" => {
                 self.peeked(&document, cx);
                 return self.finish_route_refresh(cx);
@@ -80,11 +85,17 @@ impl Picker {
         }
         let generation = self.browse.reply_gen;
         let (taken, progress) = self.browse.listing.update(cx, |view, _| {
-            let previous =
-                (kind == "rows" && view.shown().is_some()).then(|| view.listing().held());
+            let previous = (kind == "rows").then(|| view.listing().held());
             let taken = view.receive(generation, text);
-            let progress = taken && previous.is_some_and(|held| view.retain_filtered_window(&held));
-            (taken, progress)
+            if taken && let Some(previous) = previous {
+                if view.shown().is_some() {
+                    return (true, view.retain_filtered_window(&previous));
+                }
+                if let Some(progress) = view.reconcile_cleared_window(previous) {
+                    return (progress, progress);
+                }
+            }
+            (taken, false)
         });
         self.sync_facts(cx);
         if taken && kind == "listed" {
@@ -203,7 +214,7 @@ impl Picker {
     }
 
     fn folder_rows_current(&self, text: &str, cx: &Context<Self>) -> bool {
-        if self.browse.listing.read(cx).listing().is_pending() {
+        if self.browse.rows_stale() || self.browse.listing.read(cx).listing().is_pending() {
             return false;
         }
         let incoming = flea::json::field_usize(text, "listing");
@@ -238,5 +249,53 @@ impl Picker {
             view.fail(generation, cause)
         });
         self.sync_facts(cx);
+    }
+
+    pub(super) fn sync_facts(&mut self, cx: &mut Context<Self>) {
+        let view = self.browse.listing.read(cx);
+        let (mut facts, shown) = (view.facts(), view.shown().map(<[usize]>::len));
+        let search_target = self.search_target(cx);
+        let moved = facts.location != self.listing.location;
+        self.refresh_facts(&mut facts, cx);
+        let listing = &mut self.listing;
+        listing.shown_total = shown.unwrap_or(facts.total);
+        listing.location = facts.location;
+        listing.total = facts.total;
+        listing.held = facts.first;
+        listing.names = facts.names;
+        listing.indices = facts.indices;
+        listing.cursor = facts.cursor;
+        listing.state = facts.state;
+        listing.failed = facts.failed;
+        listing.cursor_file = facts.cursor_file;
+        listing.search_target = search_target;
+        if self.listing.failed {
+            self.navigation_failed();
+        }
+        if moved {
+            if self.chrome.folder.is_some() {
+                self.end_new_folder(cx);
+            }
+            self.sync_path(cx);
+            if let Some(filename) = &self.browse.filename {
+                let folder = self.listing.location.clone();
+                filename.update(cx, |field, cx| {
+                    if let Some(save) = &field.save {
+                        save.update(cx, |save, _| save.field().set_folder(&folder));
+                    }
+                });
+            }
+            if logic::saving(&self.req) {
+                self.invalidate_save(cx);
+            }
+        } else if logic::saving(&self.req)
+            && matches!(self.listing.state, "ready" | "empty")
+            && self.review.is_none()
+            && self.save_error.is_empty()
+        {
+            // The start folder lands without a move, so the supplied name is probed here, even with no rows (#428).
+            self.probe_save();
+        }
+        cx.notify();
     }
 }

@@ -182,9 +182,10 @@ impl Picker {
             )
         });
         if let Some(asked) = asked {
+            let recovering = self.retry_stale_listing(cx);
             if self.find_refresh_stamp().is_some() {
                 self.find_ask_refresh();
-            } else {
+            } else if !recovering {
                 self.send_listing(wire::request(asked.id, &asked.query).trim_end());
             }
         }
@@ -211,6 +212,7 @@ impl Picker {
             self.prune_filtered_marks(cx);
         }
         if cleared {
+            self.retry_stale_listing(cx);
             self.finish_refresh(cx);
         }
         cx.notify();
