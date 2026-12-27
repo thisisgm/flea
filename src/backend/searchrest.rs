@@ -131,10 +131,7 @@ impl Rest {
         index: &Index,
     ) -> (Vec<SearchRow>, Vec<crate::backend::searchindex::GioRow>) {
         let taken = self.take_hits(take, index);
-        let rows = taken
-            .iter()
-            .map(|&(_, row)| index.result(row as usize))
-            .collect();
+        let rows = index.results(&taken);
         let gio = index.gio_rows(&taken);
         (rows, gio)
     }

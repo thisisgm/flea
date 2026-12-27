@@ -257,10 +257,7 @@ impl Session {
         }
         #[cfg(test)]
         let phase_started = Instant::now();
-        let rows = hits[..window]
-            .iter()
-            .map(|&(_, row)| index.result(row as usize))
-            .collect();
+        let rows = index.results(&hits[..window]);
         let gio_rows = index.gio_rows(&hits[..window]);
         #[cfg(test)]
         {
