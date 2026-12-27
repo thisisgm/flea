@@ -25,28 +25,46 @@ fn steadily_answering_rows_recover_after_more_than_five_seconds() {
     let calls = Arc::new(AtomicUsize::new(0));
     let jobs = || (0..81).map(|row| (mount.clone(), row, 0)).collect();
     let began = Instant::now();
-    let initial = read(d.path(), Some(d.path()), false, jobs(), {
-        let calls = Arc::clone(&calls);
-        move |_, row: &usize, _| {
-            let delay = if calls.fetch_add(1, Ordering::Relaxed) == 0 {
-                650
-            } else {
-                515
-            };
-            std::thread::sleep(Duration::from_millis(delay));
-            row + 1
-        }
-    });
+    let recovery = Arc::default();
+    let row_path = |row: &usize| d.join(&row.to_string());
+    let initial = read(
+        d.path(),
+        Some(&recovery),
+        false,
+        jobs(),
+        {
+            let calls = Arc::clone(&calls);
+            move |_, row: &usize, _| {
+                let delay = if calls.fetch_add(1, Ordering::Relaxed) == 0 {
+                    650
+                } else {
+                    515
+                };
+                std::thread::sleep(Duration::from_millis(delay));
+                row + 1
+            }
+        },
+        row_path,
+    );
     assert_eq!(initial, vec![None; 81]);
     returned(&mount);
     assert!(began.elapsed() > CALL_DEADLINE);
-    assert!(matches!(received.try_recv(), Ok(Event::PollChanged(path)) if path == d.path()));
+    assert!(
+        matches!(received.try_recv(), Ok(Event::RowsRecovered(notice)) if notice.claim(Some(&recovery)))
+    );
     assert!(!servers()[&mount].silent);
     assert!(calls.load(Ordering::Relaxed) >= 82);
-    let next = read(d.path(), Some(d.path()), false, jobs(), |_, row, _| {
-        std::thread::sleep(Duration::from_millis(120));
-        row + 1
-    });
+    let next = read(
+        d.path(),
+        Some(&recovery),
+        false,
+        jobs(),
+        |_, row, _| {
+            std::thread::sleep(Duration::from_millis(120));
+            row + 1
+        },
+        row_path,
+    );
     assert!(next
         .iter()
         .enumerate()
@@ -99,7 +117,9 @@ fn slow_directory_links_on_two_servers_recover_their_folder_kinds() {
         assert!(!servers()[mount].silent);
     }
     for _ in &mounts {
-        assert!(matches!(received.try_recv(), Ok(Event::PollChanged(path)) if path == d.path()));
+        assert!(
+            matches!(received.try_recv(), Ok(Event::RowsRecovered(notice)) if notice.claim(again(&listing)))
+        );
     }
     assert!(stat_range(d.path(), &listing, 0, 3)
         .0
@@ -118,16 +138,18 @@ fn a_failing_idle_trigger_is_not_proof_the_mount_answered() {
         super::super::statx::answers(&mount),
         "the trigger inode exists"
     );
+    let recovery = Arc::default();
     assert_eq!(
         read(
             d.path(),
-            Some(d.path()),
+            Some(&recovery),
             false,
             vec![(mount.clone(), (), 0)],
             |_, _, _| {
                 std::thread::sleep(FIRST_WAIT + Duration::from_millis(70));
                 1
-            }
+            },
+            |()| d.join("row"),
         ),
         [None]
     );
@@ -253,10 +275,18 @@ fn a_row_that_goes_silent_for_five_seconds_never_refreshes() {
     let mount = d.dir("share");
     let received = notices();
     let jobs = vec![(mount.clone(), (), 0)];
-    let rows = read(d.path(), Some(d.path()), false, jobs, |_, _, _| {
-        std::thread::sleep(CALL_DEADLINE + Duration::from_millis(100));
-        1
-    });
+    let recovery = Arc::default();
+    let rows = read(
+        d.path(),
+        Some(&recovery),
+        false,
+        jobs,
+        |_, _, _| {
+            std::thread::sleep(CALL_DEADLINE + Duration::from_millis(100));
+            1
+        },
+        |()| d.join("row"),
+    );
     assert_eq!(rows, [None]);
     returned(&mount);
     assert!(servers()[&mount].silent && received.try_recv().is_err());

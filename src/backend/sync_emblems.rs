@@ -41,14 +41,17 @@ pub(super) fn served(base: &Path, l: &Listing, start: usize, metas: &[Meta]) -> 
     let (rows, jobs): (Vec<_>, Vec<_>) = (metas.iter().enumerate())
         .filter_map(|(row, m)| Some((row, (away(m)?, (l.path(base, start + row), m.dev), String::new()))))
         .unzip();
+    if jobs.is_empty() {
+        return HashMap::new();
+    }
     let tagless = Mutex::new(Vec::new());
-    let read = reach::read(base, reach::again(base, l), true, jobs, move |_, (path, dev): &(PathBuf, u64), _| {
+    let read = reach::read(base, reach::again(l), true, jobs, move |_, (path, dev): &(PathBuf, u64), _| {
         let mut out = String::new();
         let mut refused = tagless.lock().unwrap_or_else(PoisonError::into_inner).clone();
         append_marks(&mut out, path, *dev, &mut refused);
         *tagless.lock().unwrap_or_else(PoisonError::into_inner) = refused;
         out
-    });
+    }, |(path, _)| path.clone());
     rows.into_iter().zip(read.into_iter().map(Option::unwrap_or_default)).collect()
 }
 

@@ -11,6 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
+#[path = "rowreach_recovery.rs"]
+mod recovery;
+#[path = "rowreach_slots.rs"]
+mod slots;
+pub(in crate::backend) use recovery::{Notice, Recovery};
 #[path = "rowreach_read.rs"]
 mod reader;
 pub(in crate::backend) use reader::{read, tell};
@@ -18,8 +23,8 @@ pub(in crate::backend) use reader::{read, tell};
 use reader::FIRST_WAIT;
 
 // Only a scanned folder can be refreshed by a late read.
-pub(in crate::backend) fn again<'a>(base: &'a Path, l: &Listing) -> Option<&'a Path> {
-    l.base_ino.is_some().then_some(base)
+pub(in crate::backend) fn again(l: &Listing) -> Option<&Arc<Recovery>> {
+    l.base_ino.is_some().then(|| l.row_recovery.get_or_init(Arc::default))
 }
 
 thread_local! {
@@ -66,7 +71,7 @@ pub(super) struct Reach<'a> {
     table: Arc<MountTable>,
     top: &'a Path,
     base: &'a Path,
-    folder: Option<&'a Path>,
+    listing: &'a Listing,
     // The folder with its links followed, and the server the whole listing is read from, whose reads are bounded already.
     real: OnceLock<(PathBuf, Option<PathBuf>)>,
     away: HashMap<String, PathBuf>,
@@ -75,17 +80,17 @@ pub(super) struct Reach<'a> {
 }
 
 impl<'a> Reach<'a> {
-    fn of(base: &'a Path, l: &Listing, rows: Range<usize>) -> Option<Reach<'a>> {
-        Reach::over((base, again(base, l)), base, l, rows)
+    fn of(base: &'a Path, l: &'a Listing, rows: Range<usize>) -> Option<Reach<'a>> {
+        Reach::over((base, l), base, l, rows)
     }
 
     // `top` is the folder the listing shows and `base` the one its rows sit in, which an open outline folder makes two.
-    pub(super) fn under(top: &'a Path, base: &'a Path, l: &Listing) -> Option<Reach<'a>> {
-        Reach::over((top, Some(top)), base, l, 0..l.len())
+    pub(super) fn under(top: &'a Path, root: &'a Listing, base: &'a Path, l: &Listing) -> Option<Reach<'a>> {
+        Reach::over((top, root), base, l, 0..l.len())
     }
 
     fn over(
-        (top, folder): (&'a Path, Option<&'a Path>),
+        (top, listing): (&'a Path, &'a Listing),
         base: &'a Path,
         l: &Listing,
         rows: Range<usize>,
@@ -110,7 +115,7 @@ impl<'a> Reach<'a> {
             table,
             top,
             base,
-            folder,
+            listing,
             real: OnceLock::new(),
             away: HashMap::new(),
             links: Mutex::default(),
@@ -206,10 +211,13 @@ impl<'a> Reach<'a> {
             })
             .unzip();
         let one = move |dir: &StatDirectory<'_>, name: &String, buf: &mut NameBuffer| one(dir, name, buf);
-        let read = read(self.base, self.folder, l.search_links, jobs, one);
-        for (at, value) in ats.into_iter().zip(read) {
-            if let Some(value) = value {
-                out[at] = value;
+        if !jobs.is_empty() {
+            let path = |name: &String| self.base.join(text_path(name));
+            let read = read(self.base, again(self.listing), l.search_links, jobs, one, path);
+            for (at, value) in ats.into_iter().zip(read) {
+                if let Some(value) = value {
+                    out[at] = value;
+                }
             }
         }
         window::current_pace().iter().for_each(|pace| pace.beat());

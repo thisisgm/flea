@@ -1,7 +1,8 @@
 // A server under a local folder: the same rows while it answers, one short wait and a capped number of readers when it does not.
 use super::*;
 use crate::backend::contentsreq::away::stat_local_window;
-use super::reader::{servers, went_without, Reader, SILENT_WAIT};
+use super::reader::{servers, SILENT_WAIT};
+use super::slots::{went_without, Reader};
 pub(super) use super::reader::wait_for_readers as returned;
 use crate::backend::events::{channel, Event};
 use crate::backend::iomount::CALL_DEADLINE;
@@ -94,7 +95,7 @@ fn hits_of_a_content_search_pass_a_silent_server() {
     let _body = test_hold_body(with_server(&share));
     let sizes = || stat_local_window(d.path(), &l, &hits, 0, 2).0.iter().map(|m| m.size).collect::<Vec<_>>();
     assert_eq!(sizes(), [6, 6]);
-    let hanging = [Reader::open(&share, None).unwrap(), Reader::open(&share, None).unwrap()];
+    let hanging = [Reader::open(&share, || None).unwrap(), Reader::open(&share, || None).unwrap()];
     went_without(&share);
     assert_eq!(sizes(), [0, 6], "only the hit on the silent server goes without");
     drop(hanging);
@@ -121,10 +122,11 @@ fn a_silent_server_holds_two_reads_and_names_the_folder_once_when_it_answers() {
     let (mount, folder) = (d.dir("share"), d.path());
     let (reads, (release, held)) = (Arc::new(AtomicUsize::new(0)), mpsc::channel::<()>());
     let held = Arc::new(Mutex::new(held));
+    let recovery = Arc::default();
     let ask = || {
         let (reads, held) = (Arc::clone(&reads), Arc::clone(&held));
         let jobs = vec![(mount.clone(), ())];
-        read_default(folder, Some(folder), jobs, move |_, (), _| {
+        read_default(folder, Some(&recovery), jobs, move |_, (), _| {
             reads.fetch_add(1, Ordering::SeqCst);
             // The channel closes when the server answers again.
             let _ = held.lock().map(|held| held.recv());
@@ -142,7 +144,7 @@ fn a_silent_server_holds_two_reads_and_names_the_folder_once_when_it_answers() {
     // Another call that waited its whole five seconds marks the mount, and that mark stays its own.
     iomount::mark_stuck(&mount);
     // Other tests tell their own folders on the same channel.
-    let named = |event: Event| matches!(event, Event::PollChanged(path) if path == folder);
+    let named = |event: Event| matches!(event, Event::RowsRecovered(notice) if notice.claim(Some(&recovery)));
     let mut heard = std::iter::from_fn(|| told.try_recv().ok());
     assert!(!heard.any(named), "nothing is told while the server is silent");
     drop(release);
@@ -176,10 +178,11 @@ fn a_late_failure_is_no_answer_of_the_server() {
     let d = TestDir::new("rowreach-dead");
     // Nothing answers at this path, as on a soft mount whose server is gone.
     let mount = d.path().join("gone");
+    let recovery = Arc::default();
     let ask = |fails_after: Duration| {
         let jobs = vec![(mount.clone(), fails_after)];
         let mount = mount.clone();
-        read_default(d.path(), Some(d.path()), jobs, move |_, after, _| {
+        read_default(d.path(), Some(&recovery), jobs, move |_, after, _| {
             std::thread::sleep(*after);
             mount.is_dir()
         })
@@ -231,19 +234,19 @@ fn an_idle_automount_is_a_server_and_a_disk_mounted_by_one_is_not() {
 #[test]
 fn a_cached_answer_beside_a_hanging_read_leaves_the_server_silent() {
     let mount = Path::new("/rowreach-cached");
-    let (hanging, _) = Reader::open(mount, None).unwrap();
+    let (hanging, _) = Reader::open(mount, || None).unwrap();
     went_without(mount);
-    drop(Reader::open(mount, None));
-    assert_eq!(Reader::open(mount, None).map(|(_, wait)| wait), Some(SILENT_WAIT));
+    drop(Reader::open(mount, || None));
+    assert_eq!(Reader::open(mount, || None).map(|(_, wait)| wait), Some(SILENT_WAIT));
     drop(hanging);
-    assert_eq!(Reader::open(mount, None).map(|(_, wait)| wait), Some(SILENT_WAIT));
+    assert_eq!(Reader::open(mount, || None).map(|(_, wait)| wait), Some(SILENT_WAIT));
 }
 
-fn read_default<J: std::hash::Hash + Send + Sync + 'static, T: Default + PartialEq + Send + Sync + 'static>(
+fn read_default<J: std::fmt::Debug + Send + Sync + 'static, T: Clone + Default + PartialEq + Send + Sync + 'static>(
     base: &Path,
-    folder: Option<&Path>,
+    recovery: Option<&Arc<Recovery>>,
     jobs: Vec<(PathBuf, J)>,
     one: impl Fn(&StatDirectory<'_>, &J, &mut NameBuffer) -> T + Send + Sync + 'static,
 ) -> Vec<Option<T>> {
-    read(base, folder, false, jobs.into_iter().map(|(mount, job)| (mount, job, T::default())).collect(), one)
+    read(base, recovery, false, jobs.into_iter().map(|(mount, job)| (mount, job, T::default())).collect(), one, |job| base.join(format!("{job:?}")))
 }

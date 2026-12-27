@@ -12,6 +12,7 @@ pub(super) fn follows(event: &Event) -> bool {
             | Event::Unmounted(_)
             | Event::Gone(_)
             | Event::PollChanged(_)
+            | Event::RowsRecovered(_)
             | Event::SearchWalked
             | Event::SearchDelta(_)
             | Event::SearchHeld

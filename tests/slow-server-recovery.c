@@ -1,0 +1,76 @@
+#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+int open64(const char *path, int flags, ...) {
+    int mode = 0;
+    if ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) {
+        va_list args;
+        va_start(args, flags);
+        mode = va_arg(args, int);
+        va_end(args);
+    }
+    const char *fixture = getenv("FLEA_TEST_MOUNTINFO");
+    if (fixture && path && strcmp(path, "/proc/self/mountinfo") == 0)
+        path = fixture;
+    return syscall(SYS_openat, AT_FDCWD, path, flags, mode);
+}
+
+static void mark(const char *name) {
+    int fd = open64(name, O_CREAT | O_WRONLY, 0600);
+    if (fd >= 0)
+        close(fd);
+}
+
+static void held_until(const char *name) {
+    for (int n = 0; n < 5000 && access(name, F_OK) != 0; ++n)
+        usleep(2000);
+}
+
+static void stall(const char *leaf, int flags) {
+    if ((flags & AT_STATX_DONT_SYNC) || (flags & AT_STATX_FORCE_SYNC))
+        return;
+    if (strcmp(leaf, "z-bound") == 0) {
+        usleep(700000);
+        return;
+    }
+    if (flags & AT_SYMLINK_NOFOLLOW)
+        return;
+    if (strcmp(leaf, "hold-a") == 0 || strcmp(leaf, "hold-b") == 0) {
+        mark(leaf);
+        held_until("release-busy");
+    } else if (strncmp(leaf, "third-", 6) == 0) {
+        mark(leaf);
+    } else if (strcmp(leaf, "to-dir") == 0 || strcmp(leaf, "to-file") == 0) {
+        usleep(700000);
+    } else if (strcmp(leaf, "covered-dir") == 0) {
+        static atomic_int calls;
+        if (atomic_fetch_add(&calls, 1) == 0)
+            held_until("release-covered");
+    } else if (strcmp(leaf, "stall-dir") == 0) {
+        static atomic_int calls;
+        int call = atomic_fetch_add(&calls, 1) + 1;
+        char marker[32];
+        snprintf(marker, sizeof marker, "stall-%d", call);
+        mark(marker);
+        if (call == 1)
+            held_until("stall-2");
+        if (call == 2 || call == 4)
+            held_until("release-second");
+    }
+}
+
+int statx(int dir, const char *path, int flags, unsigned int mask, struct statx *out) {
+    if (path) {
+        const char *leaf = strrchr(path, '/');
+        stall(leaf ? leaf + 1 : path, flags);
+    }
+    return syscall(SYS_statx, dir, path, flags, mask, out);
+}

@@ -1,176 +1,22 @@
 //! Bounded row reads and recovery after a server has stopped answering.
 use super::super::{remote, statx, NameBuffer, StatDirectory, SLOW_PASS_MS};
+use super::recovery::{Pending, Recovery, Row};
 use crate::backend::events::{Event, Sender};
 use crate::backend::iomount::{self, CALL_DEADLINE};
 use crate::backend::mountinfo::MountTable;
-use std::any::TypeId;
 use std::collections::BTreeMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::sync::{mpsc, Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-pub(in crate::backend) const FIRST_WAIT: Duration = Duration::from_millis(500);
-pub(super) const SILENT_WAIT: Duration = Duration::from_millis(50);
-const LATE_KEPT: Duration = Duration::from_secs(60);
-const READERS: usize = 2;
+#[cfg(test)]
+pub(super) use super::slots::{servers, wait_for_readers, FIRST_WAIT, SILENT_WAIT};
+use super::slots::{went_without, Reader, Retry};
 
-pub(super) struct Server {
-    pub(super) readers: usize,
-    pub(super) wait: Duration,
-    late: Option<Instant>,
-    pub(super) silent: bool,
-    notices: BTreeMap<u64, Weak<AtomicBool>>,
-}
-
-static SERVERS: Mutex<BTreeMap<PathBuf, Server>> = Mutex::new(BTreeMap::new());
-static FREED: Condvar = Condvar::new();
 static LOOP: OnceLock<Sender<Event>> = OnceLock::new();
-
-type Servers = MutexGuard<'static, BTreeMap<PathBuf, Server>>;
 
 pub(in crate::backend) fn tell(events: Sender<Event>) {
     let _ = LOOP.set(events);
-}
-
-pub(super) fn servers() -> Servers {
-    SERVERS.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-#[cfg(test)]
-pub(super) fn wait_for_readers(mount: &Path) {
-    let active = |servers: &mut BTreeMap<PathBuf, Server>| {
-        servers.get(mount).is_some_and(|server| server.readers > 0)
-    };
-    let (mut servers, _) = FREED
-        .wait_timeout_while(servers(), Duration::from_secs(20), active)
-        .unwrap_or_else(PoisonError::into_inner);
-    assert!(!active(&mut servers), "reader did not return for {mount:?}");
-}
-
-fn known<'a>(servers: &'a mut Servers, mount: &Path) -> &'a mut Server {
-    servers.entry(mount.to_path_buf()).or_insert(Server {
-        readers: 0,
-        wait: FIRST_WAIT,
-        late: None,
-        silent: false,
-        notices: BTreeMap::new(),
-    })
-}
-
-// Held until the syscall and its recovery pass return.
-pub(super) struct Reader {
-    mount: PathBuf,
-    notice: Option<(u64, Arc<AtomicBool>)>,
-}
-
-impl Reader {
-    pub(super) fn open(mount: &Path, notice_key: Option<u64>) -> Option<(Reader, Duration)> {
-        let mut servers = servers();
-        let server = known(&mut servers, mount);
-        if server.late.is_none_or(|late| late.elapsed() > LATE_KEPT) {
-            server.wait = FIRST_WAIT;
-        }
-        let wait = server.wait;
-        let full = |server: &Server| server.readers >= READERS && !server.silent;
-        let (mut servers, _) = FREED
-            .wait_timeout_while(servers, wait, |servers| {
-                servers.get(mount).is_some_and(full)
-            })
-            .unwrap_or_else(PoisonError::into_inner);
-        let server = known(&mut servers, mount);
-        let wait = if server.silent {
-            SILENT_WAIT
-        } else {
-            server.wait
-        };
-        (server.readers < READERS).then(|| {
-            server.readers += 1;
-            let notice = notice_key.map(|key| {
-                let shared = server.notices.entry(key).or_default();
-                let sent = shared.upgrade().unwrap_or_else(|| {
-                    let sent = Arc::new(AtomicBool::new(false));
-                    *shared = Arc::downgrade(&sent);
-                    sent
-                });
-                (key, sent)
-            });
-            (
-                Reader {
-                    mount: mount.to_path_buf(),
-                    notice,
-                },
-                wait,
-            )
-        })
-    }
-
-    fn answered(&self, elapsed: Duration, changed: impl FnOnce() -> bool) {
-        let mut servers = servers();
-        let server = known(&mut servers, &self.mount);
-        if elapsed > FIRST_WAIT {
-            server.late = Some(Instant::now());
-        }
-        let overlaps = self
-            .notice
-            .as_ref()
-            .is_some_and(|(_, sent)| Arc::strong_count(sent) > 1);
-        if (overlaps || server.silent && server.readers == 1) && changed() {
-            // The client is receiving the facts an overlapping late pass would announce.
-            if overlaps {
-                self.claim_notice();
-            }
-            // A quick answer beside an outstanding read can come from a cache.
-            if server.readers == 1 {
-                server.silent = false;
-            }
-        }
-    }
-
-    fn claim_notice(&self) -> bool {
-        self.notice
-            .as_ref()
-            .is_some_and(|(_, sent)| !sent.swap(true, Ordering::AcqRel))
-    }
-
-    fn recovered(&self, gap: Duration) {
-        let mut servers = servers();
-        let server = known(&mut servers, &self.mount);
-        server.silent = false;
-        server.late = Some(Instant::now());
-        // Give the refresh enough time for the latency we just observed.
-        server.wait = server.wait.max((gap * 2).min(CALL_DEADLINE));
-    }
-}
-
-impl Drop for Reader {
-    fn drop(&mut self) {
-        let mut servers = servers();
-        let server = known(&mut servers, &self.mount);
-        server.readers -= 1;
-        if let Some((key, sent)) = self.notice.take()
-            && Arc::strong_count(&sent) == 1
-        {
-            server.notices.remove(&key);
-        }
-        FREED.notify_all();
-    }
-}
-
-pub(super) fn went_without(mount: &Path) {
-    let mut servers = servers();
-    let server = known(&mut servers, mount);
-    // A worker that failed to start or panicked says nothing about the server.
-    if server.readers == 0 {
-        return;
-    }
-    if !server.silent {
-        server.wait = (server.wait * 2).min(CALL_DEADLINE);
-    }
-    server.late = Some(Instant::now());
-    server.silent = true;
-    FREED.notify_all();
 }
 
 struct Progress {
@@ -213,12 +59,12 @@ pub(super) fn answer_path<'a>(mount: &'a Path, table: &'a MountTable) -> Option<
     })
 }
 
-fn second_look<J: Sync, T: PartialEq + Sync>(
+fn second_look<T: Send>(
     mount: &Path,
-    jobs: &[(J, T)],
+    count: usize,
     table: impl FnOnce() -> Option<Arc<MountTable>>,
     row: impl Fn(usize, &mut NameBuffer) -> T + Sync,
-) -> Option<(Duration, bool)> {
+) -> Option<(Duration, Vec<Option<T>>)> {
     let table = table()?;
     let path = answer_path(mount, &table)?;
     let progress = Mutex::new(Progress::new());
@@ -228,16 +74,16 @@ fn second_look<J: Sync, T: PartialEq + Sync>(
             .unwrap_or_else(PoisonError::into_inner)
             .timed_out()
         {
-            return false;
+            return None;
         }
-        let changed = row(k, buf) != jobs[k].1;
+        let value = row(k, buf);
         progress
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .beat();
-        changed
+        Some(value)
     };
-    let (changed, _) = remote::stat_pass_paced(0, jobs.len(), SLOW_PASS_MS, true, None, again);
+    let (values, _) = remote::stat_pass_paced(0, count, SLOW_PASS_MS, true, None, again);
     let mut progress = progress
         .into_inner()
         .unwrap_or_else(PoisonError::into_inner);
@@ -245,7 +91,7 @@ fn second_look<J: Sync, T: PartialEq + Sync>(
         return None;
     }
     progress.beat();
-    (!progress.timed_out()).then(|| (progress.longest, changed.contains(&true)))
+    (!progress.timed_out()).then_some((progress.longest, values))
 }
 
 #[cfg(test)]
@@ -256,16 +102,61 @@ thread_local! {
 type Jobs<J, T> = Vec<(PathBuf, J, T)>;
 type MountJobs<J, T> = (Vec<usize>, Vec<(J, T)>);
 
+struct Batch<J, T, F> {
+    base: PathBuf,
+    defer_links: bool,
+    jobs: Vec<(J, T)>,
+    one: Arc<F>,
+}
+
+impl<J, T, F> Batch<J, T, F>
+where
+    J: Sync,
+    T: Default + PartialEq + Send + Sync + 'static,
+    F: Fn(&StatDirectory<'_>, &J, &mut NameBuffer) -> T + Send + Sync,
+{
+    fn with_rows<R>(
+        &self,
+        run: impl FnOnce(&(dyn Fn(usize, &mut NameBuffer) -> T + Sync)) -> R,
+    ) -> R {
+        let mut dir = StatDirectory::new(&self.base);
+        dir.defer_links = self.defer_links;
+        run(&|k, buf| (self.one)(&dir, &self.jobs[k].0, buf))
+    }
+
+    fn pass(&self, pace: &iomount::Pace) -> Vec<T> {
+        self.with_rows(|row| {
+            remote::stat_pass_paced(0, self.jobs.len(), SLOW_PASS_MS, true, Some(pace), row).0
+        })
+    }
+
+    fn recover(
+        &self,
+        reader: Reader,
+        pending: Option<&Arc<Pending>>,
+        table: impl FnOnce() -> Option<Arc<MountTable>>,
+    ) {
+        let result = self.with_rows(|row| second_look(&reader.mount, self.jobs.len(), table, row));
+        if let Some((gap, values)) = result {
+            reader.recovered(gap);
+            if let Some(pending) = pending {
+                pending.recovered(values);
+            }
+        }
+    }
+}
+
 // Each requested row carries the facts the client receives if its server misses the wait.
 pub(in crate::backend) fn read<
-    J: Hash + Send + Sync + 'static,
-    T: Default + PartialEq + Send + Sync + 'static,
+    J: Send + Sync + 'static,
+    T: Clone + Default + PartialEq + Send + Sync + 'static,
 >(
     base: &Path,
-    folder: Option<&Path>,
+    listing: Option<&Arc<Recovery>>,
     defer_links: bool,
     jobs: Jobs<J, T>,
     one: impl Fn(&StatDirectory<'_>, &J, &mut NameBuffer) -> T + Send + Sync + 'static,
+    path: impl Fn(&J) -> PathBuf + Sync,
 ) -> Vec<Option<T>> {
     let mut out: Vec<Option<T>> = jobs.iter().map(|_| None).collect();
     if jobs.is_empty() {
@@ -284,23 +175,19 @@ pub(in crate::backend) fn read<
     let fixture = iomount::mount_table().ok();
     let one = Arc::new(one);
     let ask = |mount: PathBuf, jobs: Vec<(J, T)>| {
-        let notice = folder.zip(events.as_ref());
-        // Concurrent reads of the same folder and rows owe just one refresh.
-        let notice_key = notice.map(|(path, _)| {
-            let mut hash = DefaultHasher::new();
-            (TypeId::of::<T>(), path, defer_links).hash(&mut hash);
-            for (job, _) in &jobs {
-                job.hash(&mut hash);
-            }
-            hash.finish()
+        let pending = listing.zip(events.as_ref()).map(|(listing, events)| {
+            let rows = jobs
+                .iter()
+                .map(|(job, _)| Row::new::<T>(path(job), defer_links))
+                .collect();
+            Arc::new(Pending::new(listing, mount.clone(), rows, events.clone()))
         });
-        let Some((reader, wait)) = Reader::open(&mount, notice_key) else {
-            went_without(&mount);
-            return None;
-        };
-        let owned = base.to_path_buf();
-        let one = Arc::clone(&one);
-        let notice = notice.map(|(path, events)| (path.to_path_buf(), events.clone()));
+        let batch = Arc::new(Batch {
+            base: base.to_path_buf(),
+            defer_links,
+            jobs,
+            one: Arc::clone(&one),
+        });
         #[cfg(test)]
         let table = {
             let fixture = fixture.clone();
@@ -308,46 +195,54 @@ pub(in crate::backend) fn read<
         };
         #[cfg(not(test))]
         let table = || iomount::mount_table().ok();
+        let (reader, wait) = Reader::open(&mount, || {
+            let (pending, listing) = pending.as_ref().zip(listing)?;
+            pending.missed(listing, batch.jobs.iter().map(|(_, fallback)| fallback));
+            let (batch, pending) = (Arc::clone(&batch), Arc::clone(pending));
+            #[cfg(test)]
+            let table = table.clone();
+            Some((
+                listing,
+                Retry {
+                    pending,
+                    run: Box::new(move |reader, pending| {
+                        if pending.needed() {
+                            batch.recover(reader, Some(&pending), table);
+                        }
+                    }),
+                },
+            ))
+        })?;
         // The late callback waits until the caller has recorded the miss before clearing it.
         let (recorded, missed) = mpsc::channel::<()>();
         let asked = Instant::now();
+        let work = Arc::clone(&batch);
+        let notice = pending.clone();
         let result = iomount::call_on_mount(
             &mount,
             wait,
-            move |pace| {
-                let mut dir = StatDirectory::new(&owned);
-                dir.defer_links = defer_links;
-                let row = |k: usize, buf: &mut NameBuffer| one(&dir, &jobs[k].0, buf);
-                let (rows, _) =
-                    remote::stat_pass_paced(0, jobs.len(), SLOW_PASS_MS, true, Some(pace), row);
-                (reader, rows, owned, jobs, one)
-            },
-            move |(reader, _, owned, jobs, one)| {
+            move |pace| (work.pass(pace), reader, work),
+            move |(_, reader, work)| {
                 let _ = missed.recv();
-                let mut dir = StatDirectory::new(&owned);
-                dir.defer_links = defer_links;
-                let row = |k: usize, buf: &mut NameBuffer| one(&dir, &jobs[k].0, buf);
-                if let Some((gap, changed)) = second_look(&reader.mount, &jobs, table, row) {
-                    reader.recovered(gap);
-                    if changed
-                        && reader.claim_notice()
-                        && let Some((path, events)) = notice
-                    {
-                        let _ = events.send(Event::PollChanged(path));
-                    }
-                }
+                work.recover(reader, notice.as_ref(), table);
             },
         );
         match result {
-            Ok((reader, rows, _, jobs, _)) => {
+            Ok((rows, reader, _)) => {
+                if let Some((pending, listing)) = pending.as_deref().zip(listing) {
+                    pending.answered(listing, &rows);
+                }
                 reader.answered(asked.elapsed(), || {
                     rows.iter()
-                        .zip(&jobs)
+                        .zip(&batch.jobs)
                         .any(|(row, (_, fallback))| row != fallback)
                 });
                 Some(rows)
             }
             Err(_) => {
+                if let Some((pending, listing)) = pending.as_deref().zip(listing) {
+                    pending.missed(listing, batch.jobs.iter().map(|(_, fallback)| fallback));
+                }
                 went_without(&mount);
                 drop(recorded);
                 None

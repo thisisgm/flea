@@ -76,10 +76,12 @@ while the server is silent it is 50 ms. Past it the entry keeps zeroes, or a lin
 is neither set nor cleared, so a copy or an Undo keeps its 5 s. One mount holds at most two row passes in a
 backend, each until it really returns. A late pass reads the rows again with a 5 s silence limit between
 answers, then verifies that the filesystem answers. An idle automount trigger inode provides no such proof.
-Recovery clears the silent mark, keeps a wait that can cover the observed gaps up to 5 s, and tells the
-open folder when the new facts differ from the ones it received.
-A read refused because both slots were occupied tries again on the next request. A quick answer beside a
-pass that is still out can come from a cache, so it leaves the silent mark in place. The same reader serves size, date and
+Recovery clears the silent mark and can raise the wait to twice the longest observed gap, capped at
+5 s. Continuous progress can take more than 5 s overall. A read refused because both slots were
+occupied is rechecked when a slot is released if the listing still needs it. Recovery compares the
+answer with the published facts. A refresh covers overlapping windows and sort passes on the same
+mount, and a new miss can request another one. A quick answer beside a pass that is still out can come
+from a cache, so it leaves the silent mark in place. The same reader serves size, date and
 created sorts, tags and emblems. The walk of a folder with a server below it needs none: it asks for the mount point
 with `AT_STATX_DONT_SYNC`, which sends nothing. A search's link targets are left to its own probes there too, so a
 link on one server into a silent second one holds nobody. Search and Recents rows are read again with the next window.

@@ -44,6 +44,7 @@ pub enum Event {
     Gone(super::watch::ancestry::Gone),
     // A network folder's mtime moved between polls, which inotify never delivers; the open path only.
     PollChanged(PathBuf),
+    RowsRecovered(super::meta::reach::Notice),
     // A list worker that outlived its call hands back the watch it armed; the loop drops it unless live.
     AbandonWatch(i32),
     // A peek armed a watch on a column's directory; the loop holds it and names it when it fires.

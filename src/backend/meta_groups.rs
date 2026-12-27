@@ -37,7 +37,7 @@ fn read_groups<T: Clone + Default + PartialEq + Send + Sync + 'static>(
     // The first group is the folder the listing shows.
     let reaches: Vec<_> = groups
         .iter()
-        .map(|(base, l)| Reach::under(groups[0].0, base, l))
+        .map(|(base, l)| Reach::under(groups[0].0, groups[0].1, base, l))
         .collect();
     let pace = super::window::current_pace();
     let stopped = || pace.as_ref().is_some_and(|pace| pace.stopped());

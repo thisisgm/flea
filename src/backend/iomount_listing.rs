@@ -90,6 +90,7 @@ pub(crate) struct Ask {
     base: PathBuf,
     // The full parsed mount table shared by every folder open in place, so symlinks to any remote mount stay guarded.
     mounts: OnceLock<Arc<MountTable>>,
+    recovery: Arc<crate::backend::meta::reach::Recovery>,
 }
 
 impl Ask {
@@ -119,6 +120,7 @@ impl Ask {
             known,
             base: flea::bytename::exact(path),
             mounts,
+            recovery: Arc::default(),
         })
     }
 
@@ -275,6 +277,7 @@ fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr>
         let mode = crate::backend::scan::mode_after(&path, &error);
         failed(error, mode)
     })?;
+    let _ = listing.row_recovery.set(Arc::clone(&ask.recovery));
     if let Some(filter) = &ask.filter {
         filter.retain(&mut listing, &ask.mime);
     }
