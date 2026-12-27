@@ -325,8 +325,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         })();
         let clean = model.quit && !terminal.stopped();
         let looped = looped.and_then(|()| model.model3d.stop(&mut wire));
-        // Dropping the process waits for mpv, so that comes after the terminal is back.
-        let _process = model.player.as_mut().and_then(super::media::Player::leave);
+        // Drop the player with its relay stopped. Reaping mpv can wait until the terminal is restored.
+        let _process = model.player.take().and_then(|mut player| player.leave());
         drop(graphics);
         drop(terminal);
         looped?;

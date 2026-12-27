@@ -155,6 +155,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Hidden-file activity stays out of list and column refreshes when hidden files are off. A folder watched by both the list and columns refreshes once and leaves cleanly when moved or unmounted.
 - Name search keeps its current rows when only watch coverage changes. Copies and redo refresh search results once, and contents search follows edits, copies and removal of its folder.
 - Forgetting a pinned Shelf item leaves the state file untouched. Moving a pinned item updates its reference in one write.
+- A successful file open clears the terminal footer error that was visible when the open started. Failures reported during the open stay visible.
 - The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.
 - The sidebar keeps watching for network mounts when their runtime folders appear during startup.
 

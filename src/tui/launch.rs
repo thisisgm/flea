@@ -17,6 +17,7 @@ enum OnQuit {
 struct LaunchJob {
     label: &'static str,
     on_quit: OnQuit,
+    queued_error_generation: Option<u64>,
     worker: JoinHandle<io::Result<Option<Child>>>,
 }
 
@@ -60,14 +61,14 @@ pub fn terminal(model: &mut Model, window: bool) -> io::Result<()> {
         "keys.action.openTerminal"
     };
     let path = model.path.clone();
-    enqueue(model, label, "dialogs.file.terminal.busy", OnQuit::Join, move || {
+    enqueue(model, label, "dialogs.file.terminal.busy", OnQuit::Join, None, move || {
         spawn_terminal(&path, window).map(Some)
     })
 }
 
 pub(super) fn agent(model: &mut Model) -> io::Result<()> {
     let path = model.path.clone();
-    enqueue(model, "tui.actions.agent", "jobs.error.busy", OnQuit::Join, move || {
+    enqueue(model, "tui.actions.agent", "jobs.error.busy", OnQuit::Join, None, move || {
         let path = path.canonicalize()?;
         if !path.is_dir() {
             return Err(super::words::error(
@@ -81,7 +82,8 @@ pub(super) fn agent(model: &mut Model) -> io::Result<()> {
 pub(super) fn open(model: &mut Model, path: PathBuf) -> io::Result<()> {
     use flea::bytename::ExactText as _;
 
-    enqueue(model, "keys.action.open", "dialogs.file.open.busy", OnQuit::WaitBriefly, move || {
+    let queued_error_generation = (!model.error.is_empty()).then_some(model.error_generation);
+    let launch = move || {
         match crate::open::open(&path.exact_text()) {
             Ok(crate::open::IS_DIRECTORY) => Err(super::words::error("feedback.os.is_a_folder")),
             Ok(_) => Ok(None),
@@ -100,11 +102,19 @@ pub(super) fn open(model: &mut Model, path: PathBuf) -> io::Result<()> {
             }
             Err(refusal) => Err(super::words::error(refusal.key)),
         }
-    })
+    };
+    enqueue(
+        model,
+        "keys.action.open",
+        "dialogs.file.open.busy",
+        OnQuit::WaitBriefly,
+        queued_error_generation,
+        launch,
+    )
 }
 
 pub(super) fn printer_setup(model: &mut Model, argv: Vec<String>) -> io::Result<()> {
-    enqueue(model, "dialogs.output.setup", "jobs.error.busy", OnQuit::Join, move || {
+    enqueue(model, "dialogs.output.setup", "jobs.error.busy", OnQuit::Join, None, move || {
         let Some((program, arguments)) = argv.split_first() else {
             return Ok(None);
         };
@@ -124,6 +134,7 @@ fn enqueue(
     label: &'static str,
     busy: &'static str,
     on_quit: OnQuit,
+    queued_error_generation: Option<u64>,
     launch: impl FnOnce() -> io::Result<Option<Child>> + Send + 'static,
 ) -> io::Result<()> {
     let jobs = &mut model.pending_launches.0;
@@ -136,7 +147,7 @@ fn enqueue(
     let worker = thread::Builder::new()
         .name("flea-launch".into())
         .spawn(launch)?;
-    jobs.push(LaunchJob { label, on_quit, worker });
+    jobs.push(LaunchJob { label, on_quit, queued_error_generation, worker });
     Ok(())
 }
 
@@ -147,10 +158,15 @@ pub(super) fn poll(model: &mut Model) {
         .iter()
         .position(|job| job.worker.is_finished())
     {
-        let LaunchJob { label, worker, .. } = model.pending_launches.0.swap_remove(index);
+        let LaunchJob { label, queued_error_generation, worker, .. } =
+            model.pending_launches.0.swap_remove(index);
         match worker.join() {
             Ok(Ok(Some(child))) => model.launched(label, child),
-            Ok(Ok(None)) => {}
+            Ok(Ok(None)) => {
+                if queued_error_generation == Some(model.error_generation) {
+                    model.dismiss_error();
+                }
+            }
             Ok(Err(error)) => model.fail_io(&error),
             Err(_) => model.fail_text(super::words::args(
                 "tui.launch.could_not_finish",
