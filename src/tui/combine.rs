@@ -120,10 +120,7 @@ pub fn offered(m: &Model) -> bool {
         return false;
     }
     m.selected.iter().all(|i| {
-        m.selected_rows
-            .get(i)
-            .or_else(|| m.rows.get(i))
-            .is_some_and(|r| super::print::kind(m, r) == output::Kind::Image)
+        m.target_row(*i).is_some_and(|r| super::print::kind(m, &r) == output::Kind::Image)
     })
 }
 fn menu(w: &mut Wire, id: usize, op: &str) -> io::Result<()> {

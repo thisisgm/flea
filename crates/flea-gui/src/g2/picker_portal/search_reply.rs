@@ -10,7 +10,7 @@ impl Picker {
     pub(super) fn search_reply(&mut self, kind: &str, line: &str, cx: &mut Context<Self>) -> bool {
         let generation = field_usize(line, "gen").map(|query_gen| query_gen as u64);
         match kind {
-            "searched" | "contentsmatches" => {
+            "searched" | "searchcoverage" | "contentsmatches" => {
                 if generation.is_some_and(|query_gen| self.search.owner.session.accepts(query_gen))
                 {
                     self.search_update(

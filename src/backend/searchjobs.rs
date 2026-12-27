@@ -79,20 +79,28 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
                 session.answer_held()
             } else { None }
         }
-        Work::Refresh => session.answer_watch_delta(super::searchdelta::StructuralDelta::forced()),
-        // A recursive watch delta is reconciled before its standing query is re-run, as on the loop before.
-        Work::Delta(token) => match session.apply_watch_token_outcome(token) {
-            super::searchdelta::DeltaOutcome::Structural(structural) => {
-                let answer = session.answer_watch_delta(structural);
-                if answer.is_none() { empty = session.landing_empty(); }
-                answer
+        Work::Refresh | Work::Delta(_) => {
+            use super::searchdelta::{DeltaOutcome, StructuralDelta};
+            let delta = match work {
+                Work::Delta(token) => session.apply_watch_token_outcome(token),
+                Work::Refresh if session.answer_debt == super::searchsession::AnswerDebt::Clean => DeltaOutcome::None,
+                Work::Refresh if session.watch.is_some() => session.apply_watch_delta_outcome(),
+                Work::Refresh => DeltaOutcome::Structural(StructuralDelta::default()),
+                _ => unreachable!(),
+            };
+            match delta {
+                DeltaOutcome::Structural(structural) => {
+                    let answer = session.answer_watch_delta(structural);
+                    if answer.is_none() { empty = session.landing_empty(); }
+                    answer
+                }
+                DeltaOutcome::Meta(delta) => {
+                    meta = Some(delta);
+                    None
+                }
+                DeltaOutcome::None => None,
             }
-            super::searchdelta::DeltaOutcome::Meta(delta) => {
-                meta = Some(delta);
-                None
-            }
-            super::searchdelta::DeltaOutcome::None => None,
-        },
+        }
         Work::Cancel => {
             cancelled = session.cancel_walk();
             None

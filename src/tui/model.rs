@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Row {
     pub name: String,
     pub directory: bool,
@@ -591,7 +591,7 @@ impl Model {
             0 => self.rows.get(&self.cursor).cloned().map(|row| (self.cursor, row)),
             1 => {
                 let index = *self.selected.first()?;
-                self.selected_rows.get(&index).or_else(|| self.rows.get(&index)).cloned().map(|row| (index, row))
+                self.target_row(index).map(|row| (index, row.into_owned()))
             }
             _ => None,
         }
@@ -685,11 +685,8 @@ impl Model {
     }
     pub fn remember_selection(&mut self) {
         self.selected_rows.retain(|i, _| self.selected.contains(i));
-        for (&i, row) in &self.rows {
-            if self.selected.contains(&i) {
-                self.selected_rows.insert(i, row.clone());
-            }
-        }
+        self.find.marks.retain(|i, _| self.selected.contains(i));
+        self.remember_visible_selection();
     }
     pub fn invalidate_rows(&mut self) {
         self.parity17.follow = None;
@@ -702,6 +699,7 @@ impl Model {
         self.size_view.0.clear();
         self.selected.clear();
         self.selected_rows.clear();
+        self.find.marks.clear();
         self.preview_path.clear();
         self.retract_preview_errors(true);
         self.preview_reader.cancel();
@@ -982,7 +980,7 @@ impl Model {
                         .collect();
                 }
             }
-            "changed" => {
+            "changed" | "watchoverflow" => {
                 if self.deletion.is_some() && self.menu_action == "deleteConfirm" {
                     self.refresh_deletion(wire)?;
                 }

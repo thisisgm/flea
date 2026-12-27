@@ -257,3 +257,35 @@ fn tui_contents_real_process_cancels_the_shared_worker() {
     assert!(m.search.is_empty());
     eprintln!("TUI_CONTENTS_PROCESS PASS real shared-worker cancellation, cleanup acknowledgement");
 }
+
+#[test]
+fn tui_contents_background_refresh_keeps_the_f2_target() {
+    if crate::backend::sandboxprobe::skipped() {
+        return;
+    }
+    let root = Root::new();
+    let scope = root.0.join("search");
+    std::fs::create_dir(&scope).unwrap();
+    for index in 0..8 {
+        std::fs::write(scope.join(format!("file{index}.txt")), "needle\n").unwrap();
+    }
+    let mut wire = root.backend(false);
+    let mut model = Model::new(scope.clone(), &Json::Null);
+    model.resize_body(24);
+    model.open(scope.clone(), &mut wire).unwrap();
+    until(&mut model, &mut wire, "rows");
+    find(&mut model, &mut wire, "needle").unwrap();
+    let first = until(&mut model, &mut wire, "searched");
+    for _ in 0..4 {
+        super::contents_tests::press(&mut model, &mut wire, Key::named("Down", ""));
+    }
+    assert_eq!(model.current_path(), Some(scope.join("file4.txt")));
+
+    std::fs::write(scope.join("file7.txt"), "needle edited in the background\n").unwrap();
+    let refresh = until(&mut model, &mut wire, "searched");
+    assert_eq!(super::wire::count(&first, "gen"), super::wire::count(&refresh, "gen"));
+    super::contents_tests::press(&mut model, &mut wire, Key::named("F2", ""));
+    let editor = model.editor.as_ref().expect("F2 opens rename");
+    assert_eq!(editor.path, scope.join("file4.txt"));
+    assert_eq!(model.current_path(), Some(scope.join("file4.txt")));
+}

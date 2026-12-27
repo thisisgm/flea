@@ -40,13 +40,19 @@ fn listing_has_keys(m: &Model) -> bool {
 
 // After every reply: a waiting Enter whose answer is drawn acts on the highlighted row through the listing's own open.
 pub fn landed(m: &mut Model, w: &mut Wire) -> io::Result<()> {
-    if m.name_filter.enter_after && !m.name_filter.waiting {
-        m.name_filter.enter_after = false;
+    if m.name_filter.enter_after && !m.name_filter.waiting && !crate::tui::contents::remapping(m) {
         let shown = crate::tui::filter::answered(m)
             .is_some_and(|rows| rows.binary_search(&m.cursor).is_ok());
-        if shown && listing_has_keys(m) && m.rows.contains_key(&m.cursor) {
-            return crate::tui::actions::act(m, "open", w);
+        if shown && listing_has_keys(m) {
+            if m.rows.contains_key(&m.cursor) {
+                m.name_filter.enter_after = false;
+                return crate::tui::actions::act(m, "open", w);
+            }
+            if m.find.active.as_ref().is_some_and(|query| query.contents) {
+                return Ok(());
+            }
         }
+        m.name_filter.enter_after = false;
     }
     let Some(r#gen) = m.find.enter_after else {
         return Ok(());

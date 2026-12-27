@@ -8,6 +8,10 @@ use flea::ui_logic_file_search::{parse_line, ContentsMatch, Line, Request, Scope
 use std::{collections::BTreeMap, io, path::PathBuf};
 
 mod failure;
+mod marks;
+mod refresh;
+pub(super) use marks::Mark;
+pub(super) use refresh::{fetch_cursor, remapping, reveal_after_remap};
 
 #[derive(Clone)]
 pub(super) struct Query {
@@ -36,7 +40,9 @@ pub(super) struct State {
     pub active: Option<Query>,
     pub listing: usize,
     pub matches: BTreeMap<usize, ContentsMatch>,
+    pub marks: BTreeMap<usize, Mark>,
     block: Block,
+    refresh: refresh::State,
     previous: Option<(String, String, bool, Option<PathBuf>)>,
 }
 
@@ -48,20 +54,26 @@ pub(super) fn row_height(m: &Model) -> usize {
     }
 }
 pub(super) fn holding(m: &Model) -> bool {
-    m.find.waiting || m.find.cancelling
+    m.find.waiting || m.find.cancelling || m.find.refresh.restoring()
 }
 pub(super) fn operable(m: &Model, index: usize) -> bool {
     !holding(m) && displayed_operable(m, index)
 }
 pub(super) fn displayed_operable(m: &Model, index: usize) -> bool {
     !m.find.active.as_ref().is_some_and(|q| q.contents)
-        || m.find.matches.get(&index).is_some_and(|hit| hit.operable)
+        || m.find.matches.get(&index).is_some_and(|hit| {
+            hit.operable && m.rows.get(&index).is_some_and(|row| row.name == hit.path)
+        })
 }
 pub(super) fn guarded(m: &Model) -> bool {
-    m.find.waiting
-        || m.find.cancelling
-        || !operable(m, m.cursor)
-        || m.selected.iter().any(|index| !operable(m, *index))
+    !operable(m, m.cursor)
+        || m.find.active.as_ref().is_some_and(|q| q.contents)
+            && m.selected.iter().any(|index| {
+                m.find.matches.get(index).map_or_else(
+                    || !m.find.marks.get(index).is_some_and(|mark| mark.operable),
+                    |hit| !hit.operable,
+                )
+            })
 }
 pub(super) fn send(wire: &mut Wire, request: Request) -> io::Result<()> {
     match jsondoc::parse(&request.line()).map_err(io::Error::other)? {
@@ -131,6 +143,7 @@ pub(super) fn navigate(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
         send(wire, Request::Close)?;
     }
     m.find.asked = None;
+    m.find.refresh = refresh::State::default();
     m.find.waiting = false;
     m.find.cancelling = false;
     m.find.block = Block::default();
@@ -173,6 +186,9 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
     let kind = text(value, "t");
     let r#gen = count(value, "gen");
     let listing = count(value, "listing");
+    if kind == "searchremap" {
+        return refresh::remapped(m, value, wire);
+    }
     if kind == "error" {
         return Ok(failure::receive(m, value));
     }
@@ -224,6 +240,7 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
             m.search_query = ask.query.clone();
             m.find.active = Some(ask);
             m.find.matches.clear();
+            m.find.marks.clear();
             m.find.listing = 0;
             m.find.waiting = false;
         }
@@ -313,7 +330,8 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
             return Ok(true);
         };
         let start = count(value, "start");
-        if !replacing && m.filter.is_empty() && start != m.top {
+        let extra = !replacing && m.find.refresh.takes_page(start);
+        if !replacing && !extra && m.filter.is_empty() && start != m.top {
             m.find.block.matches.clear();
             return Ok(true);
         }
@@ -349,46 +367,32 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
             bad(m);
             return Ok(true);
         }
+        let refresh = replacing && m.find.active.as_ref().is_some_and(|active| active.r#gen == r#gen)
+            && m.find.block.listed.as_ref().is_some_and(|listed| listed.get("windowCount").is_some());
+        let anchors = refresh.then(|| refresh::capture(m));
         if replacing {
-            let listed = m.find.block.listed.take().unwrap();
-            m.invalidate_rows();
-            m.search_path(ask.root.clone(), wire)?;
-            m.total = count(&listed, "n");
-            m.cursor = m
-                .sort_anchor
-                .as_ref()
-                .filter(|p| p.exact_text() == text(&listed, "anchor"))
-                .and_then(|_| listed.get("anchorIndex").and_then(Json::as_f64))
-                .filter(|index| *index >= 0.0 && *index < m.total as f64)
-                .map_or(0, |index| index as usize);
-            m.top = 0;
-            m.filter.clear();
-            m.search_query = ask.query.clone();
-            m.find.active = Some(ask.clone());
-            m.find.listing = listing;
-            wire.listing = Some(listing);
+            refresh::replace(m, &ask, (total, listing), refresh, wire)?;
         }
         let visible = m.visible();
         m.rows
-            .retain(|i, _| !replacing && !m.filter.is_empty() && visible.contains(i));
+            .retain(|i, _| !replacing && (*i == m.cursor || (extra || !m.filter.is_empty()) && visible.contains(i)));
         m.rows.extend(rows);
-        m.find
-            .matches
-            .retain(|i, _| !replacing && (m.rows.contains_key(i) || m.selected.contains(i)));
         m.find
             .matches
             .extend(std::mem::take(&mut m.find.block.matches));
         m.find
             .matches
-            .retain(|i, _| m.rows.contains_key(i) || m.selected.contains(i));
+            .retain(|i, _| m.rows.contains_key(i));
         m.find.waiting = false;
         m.search = super::prompts::found(m, 0);
-        m.remember_selection();
+        m.remember_visible_selection();
         m.detail.invalidate();
         if m.cursor >= m.total {
             m.cursor = m.total.saturating_sub(1);
         }
-        if !m.rows.contains_key(&m.cursor) && m.total > 0 {
+        if let Some(anchors) = anchors {
+            refresh::land(m, anchors, wire)?;
+        } else if !extra && !m.rows.contains_key(&m.cursor) && m.total > 0 {
             m.window(wire)?;
         }
     }

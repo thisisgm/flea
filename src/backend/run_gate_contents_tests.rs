@@ -40,3 +40,6 @@ fn requests_behind_a_window_wait_for_the_results_that_landed_meanwhile() {
     assert!(l.feed(sorted) == Control::Quit, "a closed stdin leaves once everything is answered");
     assert_eq!((l.st.listing.name(0), l.st.listing.name(1)), ("b.txt", "a.txt"), "the sort met the results");
 }
+
+#[path = "run_contents_refresh_tests.rs"]
+mod refresh;

@@ -123,12 +123,14 @@ fn an_answer_carries_its_folder_sizes_and_walks_each_folder_once_per_session() {
     let (rows, walks) = rig.ask("ben");
     assert_eq!(walks, 0, "a later answer takes both from the cache: {rows}");
     assert!(rows.contains(",\"z\":["), "and still carries them: {rows}");
+    let file = d.join("bench-a/one.txt");
+    std::fs::write(&file, "updated file contents").unwrap();
     let session = rig
         .st
         .search_session
         .as_mut()
         .expect("the session stays open");
-    assert!(session.patch_after_write(&d.join("bench-a/one.txt")));
+    assert!(!session.patch_after_write(&file), "the write keeps the same indexed name");
     let (_, walks) = rig.ask("bench");
     assert_eq!(walks, 2, "a write under the scope forgets every size");
 }

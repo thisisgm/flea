@@ -1,11 +1,13 @@
 use super::{
-    poll_round, Classify, Event, PathWatch, Sender, Stat, Watched, Wedged, STAT_TIMEOUT_SECS,
+    poll_round, Classify, Event, Folder, PathWatch, Poller, Sender, Stat, Watched, Wedged,
+    STAT_TIMEOUT_SECS,
 };
 use crate::backend::{
     child::PollFd,
     wake::{self, Counter},
 };
 use std::{
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
 };
@@ -40,6 +42,51 @@ impl Schedule {
             } else {
                 self.fallback.notify_one();
             }
+        }
+    }
+}
+
+impl Poller {
+    pub fn set(&self, path: PathBuf) {
+        self.set_open(path, false);
+    }
+
+    // An already-polled root keeps its sample across the first contents publication.
+    pub(in crate::backend) fn follow(&self, path: PathBuf) {
+        self.set_open(path, true);
+    }
+
+    fn set_open(&self, path: PathBuf, keep_same: bool) {
+        self.startup.change(|state| {
+            if keep_same && state.open.as_ref().is_some_and(|folder| {
+                folder.state.lock().unwrap_or_else(|p| p.into_inner()).0 == path
+            }) {
+                return false;
+            }
+            if let Some(previous) = state.open.replace(Folder::new(path)) {
+                previous.close();
+                state.retired.extend(previous.recheck());
+            }
+            true
+        });
+    }
+
+    // The open folder already reported a kernel change. Rebase its fallback poll off-loop.
+    pub(in crate::backend) fn rebase(&self, path: &Path) {
+        if let Some(schedule) = self.startup.get() {
+            schedule.change(|state| {
+                let Some(folder) = state.open.as_ref() else { return false };
+                let mut held = folder.state.lock().unwrap_or_else(|p| p.into_inner());
+                if held.0 != path || held.1 == 0 {
+                    return false;
+                }
+                // Retire any in-flight probe along with the old baseline.
+                held.0.clear();
+                drop(held);
+                let previous = state.open.replace(Folder::new(path.to_path_buf())).unwrap();
+                state.retired.extend(previous.recheck());
+                true
+            });
         }
     }
 }

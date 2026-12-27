@@ -21,7 +21,13 @@ fn reads_merged_into_one_round_lose_no_watch() {
     ] {
         round.add(&event(wd, mask));
     }
-    assert_eq!(round.settled(), (vec![3, 5, -1], vec![4], Vec::new()));
+    let (tx, rx) = crate::backend::events::channel();
+    assert!(round.send(&tx, false));
+    assert!(matches!(rx.try_recv(), Ok(Event::Changed(3))));
+    assert!(matches!(rx.try_recv(), Ok(Event::Unmounted(4))));
+    assert!(matches!(rx.try_recv(), Ok(Event::Changed(5))));
+    assert!(matches!(rx.try_recv(), Ok(Event::WatchOverflow)));
+    assert!(rx.try_recv().is_err());
 }
 
 // Every watch names itself many times across the reads of one round, and each answers once with its strongest word.
