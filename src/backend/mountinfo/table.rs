@@ -5,6 +5,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
+#[path = "scope.rs"]
+mod scope;
+
 const FLAG_CAN_WEDGE: u8 = 1 << 0;
 const FLAG_IS_NETWORK: u8 = 1 << 1;
 const FLAG_MODES_REAL: u8 = 1 << 2;
@@ -130,6 +133,7 @@ pub(crate) struct MountTable {
     // Indices into entries ordered by (depth DESC, file_index DESC) so the first match is the deepest/latest mount.
     by_depth: Box<[usize]>,
     has_autofs: bool,
+    complete: bool,
 }
 
 impl Default for MountTable {
@@ -139,6 +143,7 @@ impl Default for MountTable {
             entries: Box::default(),
             by_depth: Box::default(),
             has_autofs: false,
+            complete: false,
         }
     }
 }
@@ -162,7 +167,10 @@ impl MountTable {
         }
         let mut entries = Vec::new();
         let mut has_autofs = false;
+        let mut complete = true;
+        let mut lines = 0;
         for line in body.lines() {
+            lines += 1;
             let Some(raw) = parse_borrowed(line) else {
                 continue;
             };
@@ -183,6 +191,9 @@ impl MountTable {
                 span
             };
             let mount_cow = unescape_path(raw.mount_escaped);
+            let root_cow = unescape_path(raw.root_escaped);
+            let dev = parse_majmin(raw.majmin);
+            complete &= dev.is_some() && scope::valid_line(line, &raw, &root_cow, &mount_cow);
             let depth = mount_cow.components().count();
             let mut flags = 0u8;
             if crate::backend::netfs::can_wedge(raw.fstype) {
@@ -199,7 +210,7 @@ impl MountTable {
                 flags |= FLAG_IS_AUTOFS;
                 has_autofs = true;
             }
-            let root = match unescape_path(raw.root_escaped) {
+            let root = match root_cow {
                 Cow::Borrowed(_) => {
                     let Some(span) = Span::from_slice(&body, raw.root_escaped) else {
                         continue;
@@ -225,7 +236,7 @@ impl MountTable {
                 source,
                 super_options,
                 raw_options,
-                dev: parse_majmin(raw.majmin),
+                dev,
                 depth,
                 flags,
             });
@@ -237,11 +248,13 @@ impl MountTable {
                 .cmp(&entries[a].depth)
                 .then_with(|| b.cmp(&a))
         });
+        complete &= lines == entries.len();
         Self {
             body,
             entries: entries.into_boxed_slice(),
             by_depth: by_depth.into_boxed_slice(),
             has_autofs,
+            complete,
         }
     }
 
@@ -302,24 +315,6 @@ impl MountTable {
                 body: &self.body,
                 entry,
             })
-    }
-
-    pub(crate) fn has_btrfs_alias(&self, entry: MountRef<'_>) -> bool {
-        if entry.fstype() != "btrfs" {
-            return false;
-        }
-        let (root, mount, majmin, source) =
-            (entry.root(), entry.mount(), entry.majmin(), entry.source());
-        self.entries.iter().any(|other| {
-            let omount = other.mount.as_path(&self.body);
-            if omount == mount || other.fstype.get(&self.body) != "btrfs" {
-                return false;
-            }
-            let same_fs = other.majmin.get(&self.body) == majmin
-                || (!source.is_empty() && other.source.get(&self.body) == source);
-            let oroot = other.root.as_path(&self.body);
-            same_fs && (oroot.starts_with(root) || root.starts_with(oroot))
-        })
     }
 
     pub(crate) fn on_system_volume(&self, majmin: &str) -> bool {

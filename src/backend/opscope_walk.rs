@@ -1,5 +1,5 @@
 // Local-only path walk and directory resolution for opscope; never touches behind a remote mount.
-use crate::backend::mountinfo::MountTable;
+use crate::backend::mountinfo::{MountRef, MountTable};
 use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -11,35 +11,50 @@ const MAX_LINKS: usize = 40;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct RemoteKey {
     pub(super) mount: PathBuf,
+    pub(super) opaque: bool,
+    device: Option<u64>,
     export: Option<(String, String)>,
 }
 
 impl RemoteKey {
     pub(super) fn of(path: &Path, table: &MountTable) -> Self {
         let mount = table.mount_key_raw(path).into_owned();
-        let export = table
+        let entry = table
             .enclosing_lexical(path)
-            .filter(|e| e.can_wedge())
-            .and_then(|e| {
-                let src = e.source();
-                let generic = src.is_empty()
-                    || e.fstype() == "autofs"
-                    || matches!(src, "none" | "gvfsd-fuse" | "portal" | "fuse" | "fusectl");
-                (!generic).then(|| (e.fstype().to_string(), src.to_string()))
-            });
-        Self { mount, export }
+            .filter(|e| e.can_wedge());
+        let export = entry.and_then(|e| {
+            let src = e.source();
+            let generic = src.is_empty()
+                || e.fstype() == "autofs"
+                || matches!(src, "none" | "gvfsd-fuse" | "portal" | "fuse" | "fusectl");
+            (!generic).then(|| (e.fstype().to_string(), src.to_string()))
+        });
+        Self {
+            mount,
+            opaque: entry.is_some_and(|e| !e.is_network()),
+            device: entry.and_then(MountRef::scope_device),
+            export,
+        }
     }
 
     pub(super) fn overlaps(&self, other: &Self) -> bool {
         self.mount == other.mount
             || self.mount.starts_with(&other.mount)
             || other.mount.starts_with(&self.mount)
+            || (self.device.is_some() && self.device == other.device)
             || (self.export.is_some() && self.export == other.export)
     }
 }
 
-pub(super) enum Place {
-    Local(FileId, PathBuf, Vec<FileId>),
+pub(super) struct Local<'a> {
+    pub(super) id: FileId,
+    pub(super) canon: PathBuf,
+    pub(super) chain: Vec<FileId>,
+    pub(super) mount: MountRef<'a>,
+}
+
+pub(super) enum Place<'a> {
+    Local(Local<'a>),
     Remote(RemoteKey, Vec<FileId>),
 }
 
@@ -75,7 +90,7 @@ fn check_probe(path: &Path) {
     });
 }
 
-pub(super) fn resolve_dir(raw: &Path, table: &MountTable) -> Result<Place, ()> {
+pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place<'a>, ()> {
     #[cfg(test)]
     RESOLVE_CALLS.with(|c| c.set(c.get() + 1));
     let walk_chain = match walk_path(raw, table)? {
@@ -91,7 +106,10 @@ pub(super) fn resolve_dir(raw: &Path, table: &MountTable) -> Result<Place, ()> {
     if table.is_remote_raw(&canon) {
         return Ok(Place::Remote(RemoteKey::of(&canon, table), walk_chain));
     }
-    (!is_bind(&canon, table)).then_some(()).ok_or(())?;
+    let mount = table
+        .enclosing_raw(&canon)
+        .filter(|m| !m.scope_is_opaque())
+        .ok_or(())?;
     let mut chain = Vec::new();
     for anc in canon.ancestors().chain(raw.ancestors()) {
         if table.is_autofs(anc) {
@@ -107,7 +125,12 @@ pub(super) fn resolve_dir(raw: &Path, table: &MountTable) -> Result<Place, ()> {
             chain.push(id);
         }
     }
-    Ok(Place::Local(*chain.first().ok_or(())?, canon, chain))
+    Ok(Place::Local(Local {
+        id: *chain.first().ok_or(())?,
+        canon,
+        chain,
+        mount,
+    }))
 }
 
 // Follows links from the root down, collecting every local component and link visited without ever reading behind a remote mount.
@@ -233,16 +256,6 @@ pub(super) fn remote_of(raw: &Path, table: &MountTable) -> Option<PathBuf> {
         Ok(Walk::Remote { mount, .. }) => Some(mount.mount),
         _ => None,
     }
-}
-
-pub(super) fn is_bind(path: &Path, table: &MountTable) -> bool {
-    table.enclosing_raw(path).is_none_or(|e| {
-        if e.fstype() == "btrfs" {
-            table.has_btrfs_alias(e)
-        } else {
-            e.root() != Path::new("/")
-        }
-    })
 }
 
 pub(super) fn lstat_id(path: &Path, single: bool) -> Result<Option<FileId>, ()> {

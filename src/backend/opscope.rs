@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 #[path = "opscope_roots.rs"]
 mod roots;
+#[path = "opscope_mounts.rs"]
+mod mounts;
 #[path = "opscope_walk.rs"]
 mod walk;
 
@@ -16,13 +18,14 @@ use roots::trash_scope_in;
 use roots::work_roots;
 pub(crate) use roots::{duplicate_scope, transfer_scope, trash_scope, LiveScope};
 
-use walk::{is_bind, lstat_id, norm_name, normal_leaf, resolve_dir, FileId, Place, RemoteKey};
+use walk::{lstat_id, norm_name, normal_leaf, resolve_dir, FileId, Local, Place, RemoteKey};
 
 type Req<'a> = (&'a Path, Option<&'a Path>, Option<&'a str>, Option<&'a str>);
 
 #[derive(Default)]
-struct Act {
-    local: Option<(FileId, PathBuf, Vec<FileId>)>,
+struct Act<'a> {
+    local: Option<Local<'a>>,
+    aliased: bool,
     remote_chain: Vec<FileId>,
     ids: Vec<FileId>,
     names: Vec<String>,
@@ -33,8 +36,8 @@ struct Act {
 
 struct Gate<'a> {
     table: &'a MountTable,
-    cache: HashMap<PathBuf, Result<Place, ()>>,
-    act: Act,
+    cache: HashMap<PathBuf, Result<Place<'a>, ()>>,
+    act: Act<'a>,
 }
 
 pub(crate) fn blocks_mkdir(ops: &Ops, parent: &str, name: &str, base: Option<&str>) -> bool {
@@ -65,6 +68,9 @@ fn blocks(ops: &Ops, req: Req<'_>) -> bool {
 }
 
 fn blocks_in(ops: &Ops, req: Req<'_>, table: &MountTable) -> bool {
+    if !table.scope_ready() {
+        return true;
+    }
     let Ok(act) = resolve_action(req, table) else {
         return true;
     };
@@ -94,7 +100,7 @@ fn blocks_in(ops: &Ops, req: Req<'_>, table: &MountTable) -> bool {
         })
 }
 
-fn resolve_action((parent, old, leaf, auto): Req<'_>, table: &MountTable) -> Result<Act, ()> {
+fn resolve_action<'a>((parent, old, leaf, auto): Req<'_>, table: &'a MountTable) -> Result<Act<'a>, ()> {
     let leaf = leaf.map(|n| normal_leaf(n).ok_or(())).transpose()?;
     let auto = auto
         .map(|b| normal_leaf(b).and_then(norm_name).ok_or(()))
@@ -103,13 +109,13 @@ fn resolve_action((parent, old, leaf, auto): Req<'_>, table: &MountTable) -> Res
         auto,
         ..Default::default()
     };
-    let (id, canon, chain) = match resolve_dir(parent, table)? {
+    let local = match resolve_dir(parent, table)? {
         Place::Remote(m, ch) => {
             act.mounts.push(m);
             act.remote_chain = ch;
             return Ok(act);
         }
-        Place::Local(id, c, ch) => (id, c, ch),
+        Place::Local(local) => local,
     };
     let old_leaf = old.map(|p| p.file_name().ok_or(())).transpose()?;
     for (is_old, name) in old_leaf
@@ -117,7 +123,7 @@ fn resolve_action((parent, old, leaf, auto): Req<'_>, table: &MountTable) -> Res
         .into_iter()
         .chain(leaf.map(|n| (false, n)))
     {
-        let cand = canon.join(name);
+        let cand = local.canon.join(name);
         act.names.push(norm_name(name).ok_or(())?);
         if table.is_autofs(&cand) {
             return Err(());
@@ -126,9 +132,11 @@ fn resolve_action((parent, old, leaf, auto): Req<'_>, table: &MountTable) -> Res
             act.mounts.push(RemoteKey::of(&cand, table));
             continue;
         }
-        (!table.is_remote_raw(&cand) && !is_bind(&cand, table))
-            .then_some(())
-            .ok_or(())?;
+        if table.is_remote_raw(&cand)
+            || table.enclosing_raw(&cand).is_none_or(|m| m.scope_is_opaque() || m.mount() == cand)
+        {
+            return Err(());
+        }
         if let Some(fid) = lstat_id(&cand, true)? {
             act.ids.push(fid);
         }
@@ -136,7 +144,8 @@ fn resolve_action((parent, old, leaf, auto): Req<'_>, table: &MountTable) -> Res
             act.old_canon = Some(cand);
         }
     }
-    act.local = Some((id, canon, chain));
+    act.aliased = table.mounts().any(|m| local.mount.can_alias(m));
+    act.local = Some(local);
     Ok(act)
 }
 
@@ -172,12 +181,16 @@ impl Gate<'_> {
         let Ok(place) = &self.cache[dir] else {
             return true;
         };
-        let Place::Local(jp_id, jp_canon, jp_chain) = place else {
+        let Place::Local(job) = place else {
             return matches!(place, Place::Remote(jm, jp_chain) if
-                self.act.ids.iter().any(|id| jp_chain.contains(id))
-                || self.act.mounts.iter().any(|m| m.overlaps(jm))
+                jm.opaque || self.act.ids.iter().any(|id| jp_chain.contains(id))
+                || self.act.mounts.iter().any(|m| m.opaque || m.overlaps(jm))
                 || self.act.old_canon.as_deref().is_some_and(|o| jm.mount.starts_with(o)));
         };
+        let Local { id: jp_id, canon: jp_canon, chain: jp_chain, .. } = job;
+        if self.act.mounts.iter().any(|m| m.opaque) {
+            return true;
+        }
         if let Some(group) = group
             && self.table.has_autofs_child(jp_canon)
             && group.iter().any(|s| {
@@ -186,7 +199,7 @@ impl Gate<'_> {
         {
             return true;
         }
-        let Some((sd_id, sd_canon, sd_chain)) = &self.act.local else {
+        let Some(action) = &self.act.local else {
             if self.act.mounts.iter().any(|sm| sm.mount.starts_with(jp_canon)) {
                 return true;
             }
@@ -205,6 +218,7 @@ impl Gate<'_> {
                     })
                 });
         };
+        let Local { id: sd_id, canon: sd_canon, chain: sd_chain, .. } = action;
         if self.act.ids.iter().any(|id| jp_chain.contains(id)) {
             return true;
         }
@@ -214,6 +228,9 @@ impl Gate<'_> {
                     || self.act.auto.as_deref().is_some_and(|b| n.starts_with(b))
             })
         };
+        if self.act.aliased && mounts::conflicts(self.table, action, job, group, hit) {
+            return true;
+        }
         let Some(group) = group else {
             return sd_chain.contains(jp_id)
                 || (jp_canon.parent() == Some(sd_canon.as_path())
@@ -262,3 +279,7 @@ mod guard_tests;
 #[cfg(test)]
 #[path = "opscope_action_tests.rs"]
 mod action_tests;
+
+#[cfg(test)]
+#[path = "opscope_mount_tests.rs"]
+mod mount_tests;
