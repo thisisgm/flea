@@ -44,13 +44,17 @@ impl Operations {
     }
 
     pub(crate) fn cancellable_job(&self, id: u64) -> Option<&flea::ui_logic_file_ops::JobRow> {
+        self.job_row(id).filter(|row| self.job_can_cancel(row))
+    }
+
+    fn job_row(&self, id: u64) -> Option<&flea::ui_logic_file_ops::JobRow> {
         self.job_positions
             .get(&id)
             .and_then(|&at| self.jobs.rows.get(at))
             .filter(|row| {
                 #[cfg(test)]
                 super::super::atomic_tests::jobs_cancel_r3_tests::count_eligibility_probe();
-                row.id == id && self.job_can_cancel(row)
+                row.id == id
             })
     }
 
@@ -175,8 +179,12 @@ impl Operations {
                 return;
             }
         }
-        if action == jobs::Action::Retry {
-            self.writing_jobs.remove(&id);
+        if action == jobs::Action::Retry
+            && self
+                .job_row(id)
+                .is_none_or(|row| jobs::state(row) != jobs::State::Failed)
+        {
+            return;
         }
         self.outbox.push(jobs::request(action.op(), id));
     }
