@@ -23,6 +23,7 @@ fn a_costly_tree_is_walked_every_time_and_armed_only_once_its_turn_comes() {
     let mut settled = Settled::default();
     let later = Instant::now() + LONGEST;
     arming.0.insert(tree.to_path_buf(), later);
+    let generation = watch.generation();
     dir.file("tree/inner/new", "12345");
     let held = watch.held();
     let after = relist(&mut arming, &watch, &mut settled, tree);
@@ -32,6 +33,12 @@ fn a_costly_tree_is_walked_every_time_and_armed_only_once_its_turn_comes() {
     );
     assert_eq!((settled.get(tree), watch.held()), (None, held));
 
+    // Wait for the old watch to see the write before arming the next walk.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while watch.generation() == generation {
+        assert!(Instant::now() < deadline, "watch never saw the new file");
+        std::thread::sleep(Duration::from_millis(5));
+    }
     arming.0.insert(tree.to_path_buf(), Instant::now());
     relist(&mut arming, &watch, &mut settled, tree);
     assert_eq!(settled.get(tree), Some(after.bytes));

@@ -67,7 +67,7 @@ fn an_oversized_gtk_stylesheet_does_not_block_live_font_updates() {
     });
 
     let update_font = |size| {
-        fixture.write(
+        fixture.replace(
             &settings,
             format!("[Settings]\ngtk-font-name=Noto Sans {size}px\n"),
         );
@@ -77,12 +77,12 @@ fn an_oversized_gtk_stylesheet_does_not_block_live_font_updates() {
         assert_eq!(updated.fonts.base, size);
         assert!(updated.theme.background == initial.theme.background);
     };
-    fixture.write(&sheet, " ".repeat(INPUT_CAP + 1));
+    fixture.replace(&sheet, " ".repeat(INPUT_CAP + 1));
     update_font(18);
     update_font(20);
     update_font(22);
     eprintln!("{BEFORE_REWRITE}");
-    fixture.write(&sheet, " ".repeat(INPUT_CAP + 2));
+    fixture.replace(&sheet, " ".repeat(INPUT_CAP + 2));
     update_font(24);
     drop(service);
     fixture.cleanup();
