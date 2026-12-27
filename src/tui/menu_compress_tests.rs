@@ -76,20 +76,32 @@ fn backend_compress_selection_parent() {
     let values = drain(&mut w);
     let sent = sent(&values, "archive", "compress")[0];
     wire::finish(w, reader);
+    let dest = flea::bytename::exact(text(sent, "dest"));
+    let expected = parent.join("deep.tar");
+    assert_eq!(dest, expected);
+
+    if crate::backend::sandboxprobe::skipped() {
+        return;
+    }
+    let formats = Formats::probe();
+    if !formats.offers("tar") {
+        return;
+    }
+
     let request = ArchiveRequest {
         compressing: true,
         paths: sent.get("paths").and_then(Json::as_array).unwrap()
             .iter().map(|path| path.as_str().unwrap().to_owned()).collect(),
         format: text(sent, "format").into(),
         archive: Default::default(),
-        dest: flea::bytename::exact(text(sent, "dest")),
+        dest,
         password: String::new(),
         encrypt_names: false,
     };
-    let line = archive_line(1, request, &Formats::probe(), None, Arc::new(AtomicBool::new(false)), None);
+    let line = archive_line(1, request, &formats, None, Arc::new(AtomicBool::new(false)), None);
     assert!(line.contains(r#""ok":true"#), "{line}");
     assert!(
-        parent.join("deep.tar").is_file() && !dir.join("root/root.tar").exists(),
+        expected.is_file() && !dir.join("root/root.tar").exists(),
         "expected deep.tar beside the sources, got {}",
         text(sent, "dest")
     );
