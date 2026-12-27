@@ -390,3 +390,6 @@ fn a_portal_that_starts_late_or_restarts_is_read_on_one_connection() {
     drop(worker);
     fixture.cleanup();
 }
+
+#[path = "portal_retry_tests.rs"]
+mod retry;

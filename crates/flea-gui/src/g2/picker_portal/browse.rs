@@ -36,6 +36,9 @@ pub struct Browse {
     pub(super) in_flight: usize,
     pub(super) reply_gen: u64,
     pub(super) replied: bool,
+    pub(super) focused: Option<(usize, flea::protocol::RowFacts)>,
+    pub(super) refresh: Option<super::refresh::Refresh>,
+    pub(super) refresh_delay: Option<gpui::Task<()>>,
     pub(super) route: Route,
     pub(super) window: Option<AnyWindowHandle>,
     pub(super) focus_filename: bool,
@@ -101,6 +104,9 @@ impl Browse {
             in_flight: 0,
             reply_gen: 0,
             replied: false,
+            focused: None,
+            refresh: None,
+            refresh_delay: None,
             route: Route::default(),
             window: None,
             stems_seen: 0,
@@ -159,6 +165,12 @@ impl Picker {
             self.rail.awaiting.clear();
             self.cancel_network(cx);
         }
+        if self.browse.refresh.take().is_some() {
+            self.browse.route.leaf.clear();
+            self.browse.route.select_only = false;
+        }
+        self.browse.refresh_delay = None;
+        self.browse.focused = None;
         self.remember_folder(path, travel);
         self.browse.route.reading = None;
         self.browse.route.asked.clear();
@@ -190,10 +202,18 @@ impl Picker {
     }
 
     pub fn move_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.browse.refresh.is_none() {
+            self.place_cursor(index, true, cx);
+        }
+    }
+
+    pub(super) fn place_cursor(&mut self, index: usize, reveal: bool, cx: &mut Context<Self>) {
         self.search.clear_cursor_window();
         let (ask, stamp, cursor) = self.browse.listing.update(cx, |view, _| {
             view.listing_mut().move_cursor(index);
-            view.reveal();
+            if reveal {
+                view.reveal();
+            }
             let (held, cursor) = (view.listing().held(), view.listing().cursor());
             let inside = cursor >= held.start && cursor < held.start + held.rows.len();
             let count = view.window_size();
@@ -221,11 +241,7 @@ impl Picker {
             return;
         }
         let held = view.listing().held();
-        let Some(row) = index
-            .checked_sub(held.start)
-            .and_then(|at| held.rows.get(at))
-            .cloned()
-        else {
+        let Some(row) = self.focused_or_held(index, &held).cloned() else {
             return;
         };
         if !self.search.operable(&held, index) {
@@ -244,6 +260,9 @@ impl Picker {
 
     // In a save a file row names Filename with its stem selected; Enter, a double click and Space all land here.
     pub(super) fn name_from_row(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
+        if self.browse.refresh.is_some() {
+            return false;
+        }
         let Some(filename) = self.browse.filename.clone() else {
             return false;
         };
@@ -252,9 +271,8 @@ impl Picker {
             return false;
         }
         let held = view.listing().held();
-        let Some(row) = index
-            .checked_sub(held.start)
-            .and_then(|at| held.rows.get(at))
+        let Some(row) = self
+            .focused_or_held(index, &held)
             .filter(|row| !row.dir)
             .cloned()
         else {
@@ -295,9 +313,10 @@ impl Picker {
     // The listing owner's facts, copied once per landed line so the answer reads them without a frame-time walk.
     pub(super) fn sync_facts(&mut self, cx: &mut Context<Self>) {
         let view = self.browse.listing.read(cx);
-        let (facts, shown) = (view.facts(), view.shown().map(<[usize]>::len));
+        let (mut facts, shown) = (view.facts(), view.shown().map(<[usize]>::len));
         let search_target = self.search_target(cx);
         let moved = facts.location != self.listing.location;
+        self.refresh_facts(&mut facts, cx);
         let listing = &mut self.listing;
         listing.shown_total = shown.unwrap_or(facts.total);
         listing.location = facts.location;

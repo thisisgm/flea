@@ -249,6 +249,7 @@ impl Picker {
             "search" | "searchContents" => {
                 if self.backend_unavailable()
                     || self.folder_busy()
+                    || self.browse.refresh.is_some()
                     || self.accept_state().submitting()
                 {
                     return true;

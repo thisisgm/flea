@@ -36,6 +36,7 @@ pub mod process;
 mod query_menu;
 pub mod rail;
 mod rail_view;
+mod refresh;
 pub mod reply;
 mod restore;
 mod route;

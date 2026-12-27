@@ -127,7 +127,7 @@ impl Picker {
             "enter" if self.search.owner.active() && self.search.owner.session.live() => {
                 self.search_enter(cx)
             }
-            "enter" => self.activate_row(cursor, cx),
+            "enter" => self.activate_cursor(cx),
             "tab" if self.browse.filename.is_some() => {
                 self.browse.focus_filename = true;
                 cx.notify();

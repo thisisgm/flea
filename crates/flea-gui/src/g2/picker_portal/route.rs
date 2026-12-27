@@ -182,7 +182,7 @@ impl Picker {
             }
             Located::Row(row) => {
                 self.browse.route.leaf_index = row as i64;
-                self.host(cx).move_cursor(row);
+                self.place_cursor(row, self.browse.refresh.is_none(), cx);
                 self.take_leaf(cx);
             }
         }
@@ -196,6 +196,7 @@ impl Picker {
         match out {
             // PathBar.js hands a typed smb:// line back untouched, and the chooser peeks it as it peeks a path.
             Out::Open { path, .. } | Out::Network(path) => {
+                self.browse.refresh = None;
                 self.drop_paste();
                 self.search_exit(cx);
                 self.find_escape(cx);
@@ -215,7 +216,9 @@ impl Picker {
             Out::Closed => {
                 self.drop_paste();
                 self.browse.route.asked.clear();
-                self.browse.route.leaf.clear();
+                if self.browse.refresh.is_none() {
+                    self.browse.route.leaf.clear();
+                }
                 self.browse.focus_filename = self.browse.filename.is_some();
                 cx.notify();
             }

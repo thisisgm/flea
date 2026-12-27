@@ -120,19 +120,23 @@ impl Listing {
     pub fn open(&mut self, path: &str) {
         self.location = path.to_owned();
         self.search_base = None;
-        self.generation += 1;
-        self.pending = true;
-        self.cause = None;
-        self.said.clear();
+        self.refresh();
         self.cursor = 0;
-        self.pending_filter = None;
-        self.filtered = None;
         self.held = Rc::new(Held {
             listing: self.generation as usize,
             total: 0,
             start: 0,
             rows: Vec::new(),
         });
+    }
+
+    pub fn refresh(&mut self) {
+        self.generation += 1;
+        self.pending = true;
+        self.cause = None;
+        self.said.clear();
+        self.pending_filter = None;
+        self.filtered = None;
     }
 
     pub fn location(&self) -> &str {
@@ -263,6 +267,7 @@ impl Listing {
             return false;
         }
         self.pending = false;
+        self.cursor = self.cursor.min(total.saturating_sub(1));
         self.held = Rc::new(Held {
             listing: self.generation as usize,
             total,

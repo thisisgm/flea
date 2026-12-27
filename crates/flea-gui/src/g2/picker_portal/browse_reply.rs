@@ -16,7 +16,8 @@ impl Picker {
                 let generation = view.generation();
                 view.receive(generation, text)
             });
-            return self.sync_facts(cx);
+            self.sync_facts(cx);
+            return self.finish_refresh(cx);
         };
         if self
             .browse
@@ -48,8 +49,7 @@ impl Picker {
                     && !self.accept_state().submitting()
                     && !self.answered()
                 {
-                    let path = self.listing.location.clone();
-                    self.open_folder(&path, cx);
+                    self.refresh_folder(cx);
                 }
                 return;
             }
@@ -63,7 +63,10 @@ impl Picker {
             }
             "filtered" => return self.find_line(text, cx),
             "peeked" => return self.peeked(&document, cx),
-            "located" => return self.located(&document, cx),
+            "located" => {
+                self.located(&document, cx);
+                return self.finish_refresh(cx);
+            }
             "listed" => self.landing(&document, request_generation, cx),
             "error" if document.get("where").and_then(Json::as_str) == Some("scan") => {
                 self.landing(&document, request_generation, cx)
@@ -80,9 +83,17 @@ impl Picker {
             .update(cx, |view, _| view.receive(generation, text));
         self.sync_facts(cx);
         if taken && kind == "listed" {
-            self.find.stamp = flea::json::field_usize(text, "listing");
+            let stamp = flea::json::field_usize(text, "listing");
             self.navigation_landed();
             self.relocate();
+            if self.browse.refresh.is_some() {
+                self.find.stamp = None;
+                if let Some(stamp) = stamp {
+                    self.find_stamp(stamp, cx);
+                }
+            } else {
+                self.find.stamp = stamp;
+            }
         }
         if taken {
             if let Some(stamp) = (kind == "rows")
@@ -96,9 +107,13 @@ impl Picker {
             }
             self.take_leaf(cx);
             if kind == "rows" {
+                self.finish_refresh(cx);
                 self.find_window_landed(cx);
                 self.refill_grid(cx);
             }
+        }
+        if self.listing.failed {
+            self.finish_refresh(cx);
         }
     }
 
@@ -144,5 +159,6 @@ impl Picker {
             view.fail(generation, cause)
         });
         self.sync_facts(cx);
+        self.finish_refresh(cx);
     }
 }

@@ -153,6 +153,7 @@ impl Picker {
     ) -> bool {
         let stamp = self.find.stamp.unwrap_or(usize::MAX);
         let mut moved = false;
+        let before = self.listing.cursor;
         let selected = self.browse.listing.read(cx).selected_indices();
         let mut marks = Vec::new();
         let mut unmarked = false;
@@ -179,7 +180,12 @@ impl Picker {
         self.find_refresh(cx);
         if moved {
             let cursor = self.browse.listing.read(cx).listing().cursor();
-            self.move_cursor(cursor, cx);
+            if self.browse.refresh.is_some() {
+                let cursor = self.refresh_filter_cursor(before, cursor, cx);
+                self.place_cursor(cursor, false, cx);
+            } else {
+                self.move_cursor(cursor, cx);
+            }
         }
         if !marks.is_empty() {
             self.select_indices(marks, cx);
@@ -284,6 +290,7 @@ impl Picker {
                     self.find.enter_window = None;
                     self.find_enter(true, cx);
                 }
+                self.finish_refresh(cx);
             }
             Ok(Line::Other | Line::Stale) => {}
             Err(detail) => {

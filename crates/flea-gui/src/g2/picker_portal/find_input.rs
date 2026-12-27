@@ -46,7 +46,8 @@ impl Picker {
             return self.find.owner.up()
                 && self.find.owner.asked().is_some()
                 && event.keystroke.key == "enter"
-                && crate::window::input::modifiers(event.keystroke.modifiers) == 0;
+                && crate::window::input::modifiers(event.keystroke.modifiers) == 0
+                && self.browse.refresh.is_none();
         }
         let stroke = &event.keystroke;
         let name = stroke.key.as_str();
@@ -214,6 +215,10 @@ impl Picker {
             .stamp
             .and_then(|stamp| self.find.owner.drawn(stamp))
             .is_some();
+        if self.browse.refresh.is_some() && !self.find.owner.typing() {
+            self.activate_cursor(cx);
+            return;
+        }
         if !ready
             || !self.find.owner.up()
             || self.find.owner.typing()

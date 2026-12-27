@@ -33,6 +33,7 @@ impl Picker {
             || self.backend_unavailable()
             || self.accept_state().submitting()
             || self.folder_busy()
+            || self.browse.refresh.is_some()
             || self.find.owner.typing()
             || self.search.owner.typing()
             || self.chrome.menu_view.is_some()

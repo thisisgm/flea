@@ -22,6 +22,7 @@ struct R2NoopHarness {
     rx: Receiver<Event>,
     buffered: VecDeque<Event>,
     out: Vec<u8>,
+    _thumbs: TestDir,
 }
 
 impl R2NoopHarness {
@@ -41,10 +42,11 @@ impl R2NoopHarness {
         assert_eq!(session.partial_reason(), None, "watch must arm cleanly");
         let tb = Tables::load();
         let (results, _done) = channel();
+        let thumbs = TestDir::new("noop-r2-thumbs");
         let pool = Pool::new(
             1,
             results,
-            root.dir(".thumbs-tmp"),
+            thumbs.path().to_path_buf(),
             Arc::clone(&tb.aliases),
             Arc::clone(&tb.thumbs),
         );
@@ -64,6 +66,7 @@ impl R2NoopHarness {
             rx,
             buffered: VecDeque::new(),
             out,
+            _thumbs: thumbs,
         }
     }
 
@@ -205,7 +208,8 @@ fn unrelated_temp_directory_create_and_delete_suppress_while_matching_dir_delete
     std::fs::write(tmp_dir.join("scratch_a.bin"), "1").unwrap();
     std::fs::write(tmp_dir.join("scratch_b.bin"), "2").unwrap();
     h.watch_core().wait_structural();
-    assert!(h.drain_worker_delta().is_empty(), "unrelated temp dir create must suppress");
+    let out = h.drain_worker_delta();
+    assert!(out.is_empty(), "unrelated temp dir create must suppress: {out}");
     assert_eq!(h.st.generation, g1);
 
     // 2. Delete that temp directory and its unrelated children -> suppressed.
