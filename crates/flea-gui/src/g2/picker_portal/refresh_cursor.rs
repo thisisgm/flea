@@ -1,4 +1,6 @@
-use super::{filter, Activation, CursorMove, Drawn, Held, Refresh};
+use super::{filter, Activation, CursorMove, Drawn, Held, Picker, Refresh, Viewport};
+use crate::g2::picker_listing::{view::ListingView, Facts};
+use flea::protocol::RowFacts;
 use std::ops::Range;
 
 impl Refresh {
@@ -50,7 +52,6 @@ impl Refresh {
 
     pub(super) fn same_row(
         &self,
-        focused: Option<&str>,
         landed: Option<&str>,
         shown: Option<&[usize]>,
         cursor: usize,
@@ -66,9 +67,37 @@ impl Refresh {
                         && landed != previous.as_deref()
                 }
                 Some(CursorMove::End { .. }) => true,
-                None => focused == landed,
+                None => self.anchor_name.as_deref() == landed,
             }
     }
+}
+
+impl Viewport {
+    pub(super) fn reveals(
+        &self,
+        revision: u64,
+        same_row: bool,
+        shown: Option<&[usize]>,
+        cursor: usize,
+        query: &str,
+    ) -> bool {
+        match *self {
+            Self::Move(at) => at == revision && same_row,
+            Self::Filter { revision: at, rank } => {
+                at == revision
+                    && shown.is_some()
+                    && (!same_row
+                        || rank.is_some_and(|rank| filter::at(shown, rank) != Some(cursor)))
+            }
+            Self::Clear(at) => at == revision && query.is_empty(),
+            _ => false,
+        }
+    }
+}
+
+pub(super) fn visible_rank(view: &ListingView) -> Option<usize> {
+    view.visible_cursor_offset()?;
+    filter::view_of(view.shown(), view.listing().cursor())
 }
 
 pub(super) fn window_start(
@@ -97,4 +126,57 @@ pub(super) fn window_start(
         return None;
     }
     Some(first.saturating_sub((count - (last - first + 1)) / 2))
+}
+
+impl Picker {
+    pub(in super::super) fn refresh_facts(&mut self, facts: &mut Facts, cx: &gpui::App) {
+        if self.refresh_target_missing() {
+            facts.cursor_file = None;
+        }
+        if facts.failed || facts.total == 0 && self.browse.refresh.is_none() {
+            self.browse.focused = None;
+            return;
+        }
+        let view = self.browse.listing.read(cx);
+        let held = view.listing().held();
+        if self.browse.refresh.is_some() {
+            facts.state = "loading";
+            facts.cursor_file = if !self.refresh_target_missing()
+                && self.refresh_query_drawn()
+                && filter::cursor_shown(view.shown(), Some(facts.cursor))
+            {
+                self.focused_or_held(facts.cursor, &held)
+                    .filter(|row| !row.dir)
+                    .map(|row| row.name.clone())
+            } else {
+                None
+            };
+            return;
+        }
+        self.browse.focused = self
+            .focused_or_held(facts.cursor, &held)
+            .map(|row| (facts.cursor, row.clone()));
+        if !self.refresh_target_missing()
+            && !self.search.owner.active()
+            && filter::cursor_shown(view.shown(), Some(facts.cursor))
+            && let Some((_, row)) = &self.browse.focused
+            && !row.dir
+        {
+            facts.cursor_file = Some(row.name.clone());
+        }
+    }
+
+    pub(in super::super) fn focused_or_held<'a>(
+        &'a self,
+        index: usize,
+        held: &'a Held,
+    ) -> Option<&'a RowFacts> {
+        held.row(index).or_else(|| {
+            self.browse
+                .focused
+                .as_ref()
+                .filter(|(cursor, _)| *cursor == index && !self.search.owner.active())
+                .map(|(_, row)| row)
+        })
+    }
 }

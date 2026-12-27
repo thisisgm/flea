@@ -14,7 +14,7 @@ use std::{cell::RefCell, rc::Rc};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FindReturn {
     Answer(u64),
-    Refresh,
+    Refresh { exact: bool },
 }
 
 pub struct Find {
@@ -161,6 +161,7 @@ impl Picker {
     ) -> bool {
         let stamp = self.find.stamp.unwrap_or(usize::MAX);
         let mut moved = false;
+        let visible_rank = self.refresh_filter_visible_rank(cx);
         let had_query = self.find.holds_query();
         let selected = self.browse.listing.read(cx).selected_indices();
         let mut marks = Vec::new();
@@ -195,15 +196,11 @@ impl Picker {
             self.cancel_refresh_return();
         }
         self.find_refresh(cx);
-        if moved || cleared {
-            let cursor = self.browse.listing.read(cx).listing().cursor();
-            if self.browse.refresh.is_some() {
-                if cleared || cursor != previous {
-                    self.refresh_filter_cursor(cursor, cleared, cx);
-                }
-            } else {
-                self.move_cursor(cursor, cx);
-            }
+        let cursor = self.browse.listing.read(cx).listing().cursor();
+        if self.browse.refresh.is_some() {
+            self.refresh_filter_feedback(previous, cursor, visible_rank, cleared, cx);
+        } else if moved || cleared {
+            self.move_cursor(cursor, cx);
         }
         if !marks.is_empty() {
             self.select_indices(marks, cx);
@@ -279,7 +276,6 @@ impl Picker {
         }
         self.popup_menu.close();
         self.cancel_refresh_return();
-        self.find.enter_window = None;
         self.find_update(
             |filter, pane| {
                 filter.escape(pane);
@@ -320,8 +316,7 @@ impl Picker {
                     self.prune_filtered_marks(cx);
                 }
                 if landed && self.find.enter_after == Some(FindReturn::Answer(id)) {
-                    self.find.enter_after = None;
-                    self.find.enter_window = None;
+                    self.cancel_refresh_return();
                     self.find_enter(true, cx);
                 }
                 self.finish_refresh(cx);
@@ -372,7 +367,6 @@ impl Picker {
         self.popup_menu.close();
         self.find.entry.close();
         self.cancel_refresh_return();
-        self.find.enter_window = None;
         self.find.kept = None;
         let stamp = self.find.stamp.take().unwrap_or(usize::MAX);
         if !self.find.owner.up() {

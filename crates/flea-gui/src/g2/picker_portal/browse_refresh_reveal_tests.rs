@@ -8,7 +8,7 @@ fn begin(f: &mut Fixture, text: &str) {
     edit(f, text);
 }
 
-fn visible(f: &mut Fixture) -> bool {
+pub(super) fn visible(f: &mut Fixture) -> bool {
     draw(f);
     f.update(|picker, cx| {
         picker
@@ -232,3 +232,6 @@ fn r8_held_filter_answer_reveals_the_grid_match_unless_scrolled(cx: &mut TestApp
     filter_reveal(cx, true, true, true);
     filter_reveal(cx, true, true, false);
 }
+
+#[path = "browse_refresh_viewport_tests.rs"]
+mod viewport;

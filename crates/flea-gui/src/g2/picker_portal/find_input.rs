@@ -26,7 +26,6 @@ impl Picker {
 
     pub(super) fn find_begin(&mut self, cx: &mut Context<Self>) {
         self.cancel_refresh_return();
-        self.find.enter_window = None;
         crate::strips::query_input::reopen(&mut self.find.entry, self.find.owner.query());
         self.find_update(
             |filter, _| {
@@ -231,7 +230,9 @@ impl Picker {
         let pending = self
             .find_refresh_stamp()
             .and_then(|stamp| owner.ahead_drawn(stamp))
-            .map(|_| FindReturn::Refresh)
+            .map(|drawn| FindReturn::Refresh {
+                exact: !drawn.narrowed.exact.is_empty(),
+            })
             .or_else(|| owner.asked().map(|asked| FindReturn::Answer(asked.id)));
         self.cancel_refresh_return();
         self.find.enter_after = pending;
@@ -264,7 +265,10 @@ impl Picker {
         if !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(cursor)) {
             return;
         }
-        if view.listing().held().row(cursor).is_some() {
+        if self
+            .focused_or_held(cursor, &view.listing().held())
+            .is_some()
+        {
             self.find.enter_window = None;
             self.activate_row(cursor, cx);
         } else if let Some(stamp) = self.find.stamp {
@@ -281,12 +285,28 @@ impl Picker {
     }
 
     pub(super) fn find_window_landed(&mut self, cx: &mut Context<Self>) {
-        let Some((stamp, cursor)) = self.find.enter_window.take() else {
-            return;
-        };
-        if self.find.stamp == Some(stamp) && self.listing.cursor == cursor {
-            self.find_enter(true, cx);
+        if self.take_current_find_window(cx) {
+            self.find_enter(false, cx);
         }
+    }
+
+    pub(super) fn take_current_find_window(&mut self, cx: &mut Context<Self>) -> bool {
+        self.find
+            .enter_window
+            .take()
+            .is_some_and(|(stamp, cursor)| {
+                self.find.stamp == Some(stamp)
+                    && self.listing.cursor == cursor
+                    && self.listing_has_focus(cx)
+            })
+    }
+
+    pub(super) fn drawn_find_exact(&self) -> Option<bool> {
+        self.find
+            .stamp
+            .and_then(|stamp| self.find.owner.drawn(stamp))
+            .filter(|drawn| drawn.query == self.find.owner.query())
+            .map(|drawn| !drawn.narrowed.exact.is_empty())
     }
 
     pub(super) fn find_changed(&mut self, cx: &mut Context<Self>) {
@@ -302,7 +322,6 @@ impl Picker {
             return;
         }
         self.cancel_refresh_return();
-        self.find.enter_window = None;
         self.refresh_query_edited(cx);
         self.find_update(|filter, pane| filter.replace_query(text, pane), cx);
     }

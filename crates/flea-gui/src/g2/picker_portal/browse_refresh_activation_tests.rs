@@ -2,7 +2,13 @@
 use super::super::super::move_tests::reply_rows;
 use super::*;
 
-fn filter_rows(f: &mut Fixture, query: &str, total: usize, rows: &[usize], stamp: usize) {
+pub(super) fn filter_rows(
+    f: &mut Fixture,
+    query: &str,
+    total: usize,
+    rows: &[usize],
+    stamp: usize,
+) {
     let id = asked_filter(f);
     filter(
         f,
@@ -180,14 +186,16 @@ fn return_on_unheld_match(cx: &mut TestAppContext, early: bool, cancel: &str) {
         locate_requested_row(&mut f, &names);
     }
     let before = f.listing.sent().len();
-    if cancel != "escape" {
+    if cancel == "escape" {
+        assert_eq!(f.read(|picker| picker.listing.state), "loading");
+    } else {
         filter_rows(&mut f, "file-41", 44, &[41], 2);
         assert!(f.listing.sent()[before..]
             .iter()
             .any(|line| line.contains(r#""c":"window""#)));
         assert!(f.checks.sent().is_empty());
-        reply_rows(&mut f, 0, &names, 2);
     }
+    reply_rows(&mut f, 0, &names, 2);
     assert_eq!(f.read(|picker| picker.listing.state), "ready");
     if cancel.is_empty() {
         answer_for(&f, "file-41.txt");
@@ -211,3 +219,6 @@ fn r8_return_before_unheld_answer_waits_unless_cancelled(cx: &mut TestAppContext
 fn r8_return_after_unheld_answer_waits_for_the_window(cx: &mut TestAppContext) {
     return_on_unheld_match(cx, false, "");
 }
+
+#[path = "browse_refresh_unheld_tests.rs"]
+mod unheld;

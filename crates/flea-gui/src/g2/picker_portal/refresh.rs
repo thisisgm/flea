@@ -1,10 +1,7 @@
 //! A watch refresh keeps the chooser on its current folder and resolves its cursor by name.
-use super::Picker;
+use super::{find::FindReturn, Picker};
 use crate::{
-    g2::{
-        listing_filter::filter::Drawn,
-        picker_listing::{Facts, Listing},
-    },
+    g2::{listing_filter::filter::Drawn, picker_listing::Listing},
     list::pane::Held,
 };
 use flea::{protocol::RowFacts, ui_logic_listing_filter as filter};
@@ -43,7 +40,10 @@ enum Viewport {
         mode: &'static str,
     },
     Move(u64),
-    Filter(u64),
+    Filter {
+        revision: u64,
+        rank: Option<usize>,
+    },
     Clear(u64),
 }
 
@@ -54,7 +54,9 @@ enum CursorMove {
 }
 
 enum Activation {
-    Row,
+    Row {
+        exact: bool,
+    },
     Named {
         name: String,
         query: String,
@@ -79,12 +81,20 @@ impl Picker {
             return;
         }
         self.browse.refresh_after_route = false;
+        if self.take_current_find_window(cx)
+            && let Some(exact) = self.drawn_find_exact()
+        {
+            self.find.enter_after = Some(FindReturn::Refresh { exact });
+        }
         let view = self.browse.listing.read(cx);
         let visible_cursor = view
             .shown()
             .and_then(|rows| filter::view_of(Some(rows), self.listing.cursor));
         let viewport = if !self.refresh_query_drawn() {
-            Viewport::Filter(self.find.edit_scroll_revision)
+            Viewport::Filter {
+                revision: self.find.edit_scroll_revision,
+                rank: cursor::visible_rank(view),
+            }
         } else {
             view.visible_cursor_offset()
                 .map_or(Viewport::Stay, |offset| Viewport::Anchor {
@@ -120,7 +130,6 @@ impl Picker {
         }
         self.selection_reset();
         self.validate_marks(false);
-        self.find.enter_window = None;
         self.browse.refresh = Some(Refresh {
             query: self.find.owner.query().to_owned(),
             visible_cursor,
@@ -174,12 +183,7 @@ impl Picker {
                 .map(|(_, row)| row)
         });
         let landed = row.map(|row| row.name.as_str());
-        let focused = self
-            .browse
-            .focused
-            .as_ref()
-            .map(|(_, row)| row.name.as_str());
-        let same_row = refresh.same_row(focused, landed, shown, cursor, held.total);
+        let same_row = refresh.same_row(landed, shown, cursor, held.total);
         let view = self.browse.listing.read(cx);
         let offset = match refresh.viewport {
             Viewport::Anchor {
@@ -197,19 +201,24 @@ impl Picker {
             _ => None,
         };
         let revision = view.scroll_revision();
-        let reveal = match refresh.viewport {
-            Viewport::Move(at) => at == revision && same_row,
-            Viewport::Filter(at) => at == revision && !same_row && shown.is_some(),
-            Viewport::Clear(at) => at == revision && !self.find.holds_query(),
-            _ => false,
-        };
+        let reveal = refresh
+            .viewport
+            .reveals(revision, same_row, shown, cursor, query);
         let (scroll, visible) =
             view.refreshed_viewport(&held, shown, cursor, offset, reveal, refresh.tagged);
         let count = view.window_size();
         if !failed {
-            // An off-screen focus can be farther away than one backend window can hold.
-            let offscreen = same_row && !reveal && refresh.moved.is_none() && offset.is_none();
-            let visible = if same_row || reveal { visible } else { 0..0 };
+            let scrolled_after_move =
+                matches!(refresh.viewport, Viewport::Move(at) if at != revision) && shown.is_some();
+            // Once the off-screen cursor resolves, its row can be held apart from the viewport.
+            let offscreen = !reveal
+                && offset.is_none()
+                && (same_row && refresh.moved.is_none() || scrolled_after_move && row.is_some());
+            let visible = if same_row || reveal || scrolled_after_move {
+                visible
+            } else {
+                0..0
+            };
             let required_cursor = (!offscreen).then_some(cursor);
             if let Some(start) = cursor::window_start(&held, shown, required_cursor, visible, count)
             {
@@ -226,14 +235,25 @@ impl Picker {
             }
         }
 
+        let exact_replaced = drawn.is_none_or(|drawn| drawn.narrowed.exact.is_empty());
         let activate = match &refresh.activation {
             Some(Activation::Named {
                 name,
                 query: target,
                 ..
             }) => landed == Some(name.as_str()) && target == query,
-            _ => same_row && refresh.query == query,
+            Some(Activation::Row { exact }) => {
+                same_row && refresh.query == query && !(*exact && exact_replaced)
+            }
+            None => false,
         };
+        if matches!(
+            self.find.enter_after,
+            Some(FindReturn::Refresh { exact: true })
+        ) && exact_replaced
+        {
+            self.find.enter_after = None;
+        }
         if failed {
             self.cancel_refresh_return();
             self.browse.route.leaf.clear();
@@ -325,57 +345,6 @@ impl Picker {
 
     pub(super) fn refresh_target_missing(&self) -> bool {
         self.browse.refresh_target == RefreshTarget::Missing
-    }
-
-    pub(super) fn refresh_facts(&mut self, facts: &mut Facts, cx: &gpui::App) {
-        if self.refresh_target_missing() {
-            facts.cursor_file = None;
-        }
-        if facts.failed || facts.total == 0 && self.browse.refresh.is_none() {
-            self.browse.focused = None;
-            return;
-        }
-        let view = self.browse.listing.read(cx);
-        let held = view.listing().held();
-        if self.browse.refresh.is_some() {
-            facts.state = "loading";
-            facts.cursor_file = if !self.refresh_target_missing()
-                && self.refresh_query_drawn()
-                && filter::cursor_shown(view.shown(), Some(facts.cursor))
-            {
-                self.focused_or_held(facts.cursor, &held)
-                    .filter(|row| !row.dir)
-                    .map(|row| row.name.clone())
-            } else {
-                None
-            };
-            return;
-        }
-        self.browse.focused = self
-            .focused_or_held(facts.cursor, &held)
-            .map(|row| (facts.cursor, row.clone()));
-        if !self.refresh_target_missing()
-            && !self.search.owner.active()
-            && filter::cursor_shown(view.shown(), Some(facts.cursor))
-            && let Some((_, row)) = &self.browse.focused
-            && !row.dir
-        {
-            facts.cursor_file = Some(row.name.clone());
-        }
-    }
-
-    pub(super) fn focused_or_held<'a>(
-        &'a self,
-        index: usize,
-        held: &'a Held,
-    ) -> Option<&'a RowFacts> {
-        held.row(index).or_else(|| {
-            self.browse
-                .focused
-                .as_ref()
-                .filter(|(cursor, _)| *cursor == index && !self.search.owner.active())
-                .map(|(_, row)| row)
-        })
     }
 }
 
