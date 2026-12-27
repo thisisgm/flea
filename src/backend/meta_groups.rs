@@ -1,5 +1,6 @@
 //! The metadata pass over every open outline group in one batch, sharing the adaptive threading rule.
 use super::{
+    reach::Reach,
     stat_btime_one, stat_one, stat_workers, GioMeta, Listing, NameBuffer, Stat, StatDirectory,
     NAME_BUF_BYTES, READ_PARALLEL_ROWS, SLOW_PASS_MS,
 };
@@ -9,8 +10,9 @@ use std::time::Instant;
 type BornTime = Option<(i64, u32)>;
 
 // One pass over every open outline group's rows, on the caller while it looks cheap.
-pub(crate) fn stat_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<Stat>>, f64) {
+pub(crate) fn stat_groups(owner: (&Path, &Listing), groups: &[(&Path, &Listing)]) -> (Vec<Vec<Stat>>, f64) {
     read_groups(
+        owner,
         groups,
         Stat { size: 0, mtime: 0 },
         |g| Stat {
@@ -22,17 +24,22 @@ pub(crate) fn stat_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<Stat>>, f64)
 }
 
 // The birth-time pass over every open outline group's rows; gio rows carry no creation time.
-pub(crate) fn stat_btime_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<BornTime>>, f64) {
-    read_groups(groups, None, |_| None, stat_btime_one)
+pub(crate) fn stat_btime_groups(owner: (&Path, &Listing), groups: &[(&Path, &Listing)]) -> (Vec<Vec<BornTime>>, f64) {
+    read_groups(owner, groups, None, |_| None, stat_btime_one)
 }
 
-fn read_groups<'a, T: Clone + Send + Sync>(
-    groups: &[(&'a Path, &'a Listing)],
+fn read_groups<T: Clone + Default + PartialEq + Send + Sync + 'static>(
+    (top, listing): (&Path, &Listing),
+    groups: &[(&Path, &Listing)],
     empty: T,
     cached: impl Fn(&GioMeta) -> T + Sync,
-    read: impl Fn(&StatDirectory<'_>, &str, &mut NameBuffer) -> T + Sync,
+    read: fn(&StatDirectory<'_>, &str, &mut NameBuffer) -> T,
 ) -> (Vec<Vec<T>>, f64) {
     let t = Instant::now();
+    let reaches: Vec<_> = groups
+        .iter()
+        .map(|(base, l)| Reach::under(top, listing, base, l))
+        .collect();
     let pace = super::window::current_pace();
     let stopped = || pace.as_ref().is_some_and(|pace| pace.stopped());
     let mut offsets = Vec::with_capacity(groups.len() + 1);
@@ -55,7 +62,7 @@ fn read_groups<'a, T: Clone + Send + Sync>(
         let mut buf = [0; NAME_BUF_BYTES];
         let mut g = 0usize;
         let mut dir_g = usize::MAX;
-        let mut dir: Option<StatDirectory<'a>> = None;
+        let mut dir: Option<StatDirectory<'_>> = None;
         for f in 0..total {
             while f >= offsets[g + 1] {
                 g += 1;
@@ -71,7 +78,7 @@ fn read_groups<'a, T: Clone + Send + Sync>(
             } else {
                 if dir_g != g {
                     dir_g = g;
-                    dir = Some(StatDirectory::new(base));
+                    dir = Some(StatDirectory::reaching(base, reaches[g].as_ref()));
                 }
                 let Some(dir) = dir.as_ref() else {
                     unreachable!();
@@ -107,6 +114,7 @@ fn read_groups<'a, T: Clone + Send + Sync>(
         let cached_ref = &cached;
         let read_ref = &read;
         let offsets_ref = &offsets;
+        let reaches_ref = &reaches;
         let empty_ref = &empty;
         let pace_ref = pace.as_deref();
         std::thread::scope(|s| {
@@ -120,6 +128,7 @@ fn read_groups<'a, T: Clone + Send + Sync>(
                             end,
                             offsets_ref,
                             groups,
+                            reaches_ref,
                             empty_ref,
                             pace_ref,
                             cached_ref,
@@ -145,6 +154,11 @@ fn read_groups<'a, T: Clone + Send + Sync>(
             }
         });
     }
+    for ((reach, (_, l)), rows) in reaches.into_iter().zip(groups).zip(&mut out) {
+        if let Some(reach) = reach {
+            reach.fill(l, 0, rows, read);
+        }
+    }
     (out, t.elapsed().as_secs_f64() * 1000.0)
 }
 
@@ -164,11 +178,12 @@ fn early_threads_groups(groups: &[(&Path, &Listing)]) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn read_group_range<'a, T: Clone + Send>(
+fn read_group_range<T: Clone + Send>(
     start: usize,
     end: usize,
     offsets: &[usize],
-    groups: &[(&'a Path, &'a Listing)],
+    groups: &[(&Path, &Listing)],
+    reaches: &[Option<Reach<'_>>],
     empty: &T,
     pace: Option<&crate::backend::iomount::Pace>,
     cached: &(impl Fn(&GioMeta) -> T + Sync),
@@ -178,7 +193,7 @@ fn read_group_range<'a, T: Clone + Send>(
     let mut buf = [0; NAME_BUF_BYTES];
     let mut g = offsets.partition_point(|&o| o <= start).saturating_sub(1);
     let mut dir_g = usize::MAX;
-    let mut dir: Option<StatDirectory<'a>> = None;
+    let mut dir: Option<StatDirectory<'_>> = None;
     for f in start..end {
         while f >= offsets[g + 1] {
             g += 1;
@@ -197,7 +212,7 @@ fn read_group_range<'a, T: Clone + Send>(
         }
         if dir_g != g {
             dir_g = g;
-            dir = Some(StatDirectory::new(base));
+            dir = Some(StatDirectory::reaching(base, reaches[g].as_ref()));
         }
         let Some(dir) = dir.as_ref() else {
             unreachable!();

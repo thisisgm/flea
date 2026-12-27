@@ -155,6 +155,11 @@ pub(crate) fn target(path: &Path) -> Option<Facts> {
     facts(path, 0)
 }
 
+// Whether the filesystem itself still answers for this path, past what the kernel remembers of it.
+pub(super) fn answers(path: &Path) -> bool {
+    facts(path, AT_STATX_FORCE_SYNC).is_some()
+}
+
 pub(super) fn cached(path: &Path) -> Option<Facts> {
     facts(path, AT_STATX_DONT_SYNC)
 }

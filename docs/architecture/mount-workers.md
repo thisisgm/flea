@@ -45,7 +45,8 @@ each directory as one bound call returning (name, is_dir) pairs; `window` stats 
 listing clone on a local mount and moves only the window's rows to the worker on a remote one;
 `sort` re-sorts on the bulk worker. For a remote folder the loop does not wait for either: the listing
 gate holds the requests behind the read, see "Request order is what `Gate` keeps". `peek`, `thumb` and `listpaths` bound their per-row stats the
-same way; the search root's dev and writability go through the bound before any walk starts.
+same way; the search root's dev and writability go through the bound before any walk starts, behind the listing gate
+when the root is on a server.
 `listpaths`' first window goes through `write_window`, which runs `window_metas`: a local base stats
 inline on the loop's thread, a remote one moves its rows to the mount worker under `call_paced_capped_in`
 with a 5 s silence limit. A
@@ -65,6 +66,25 @@ waiting on the listing gate, `ReadCap` caps the active remote read's total runti
 an expired window or flat-folder sort refills the directory once via `drain_dir` when row 0 is slow and
 the recorded folder read time is plausible for a pipelined READDIR of the folder's entry count and under
 half the silence limit.
+A local listing can hold rows of a server: a mount point, a link to one, a Recent file, a match of a name or content
+search. `rowreach.rs` takes those rows, by the mount table alone, out of the pass over the local ones and reads them
+with the pass's own function on a reader of its own per mount (more threads once a pass turns slow, as for any pass),
+so an answering server gives the bytes and the order an inline read gives. Only network kinds
+(`netfs::is_network_fstype`) and idle automounts count, never a disk or a mergerfs pool. The wait of one pass is 500
+ms without a single answer, doubled after each miss up to 5 s and kept until a minute passes without a late answer;
+while the server is silent it is 50 ms. Past it the entry keeps zeroes, or a link its own facts. The shared stuck mark
+is neither set nor cleared, so a copy or an Undo keeps its 5 s. One mount holds at most two row passes in a
+backend, each until it really returns. A late pass reads the rows again with a 5 s silence limit between
+answers, then verifies that the filesystem answers. An idle automount trigger inode provides no such proof.
+Recovery clears the silent mark and can raise the wait to twice the longest observed gap, capped at
+5 s. Continuous progress can take more than 5 s overall. A read refused because both slots were
+occupied is rechecked when a slot is released if the listing still needs it. Recovery compares the
+answer with the published facts. A refresh covers overlapping windows and sort passes on the same
+mount, and a new miss can request another one. A quick answer beside a pass that is still out can come
+from a cache, so it leaves the silent mark in place. The same reader serves size, date and
+created sorts, tags and emblems. The walk of a folder with a server below it needs none: it asks for the mount point
+with `AT_STATX_DONT_SYNC`, which sends nothing. A search's link targets are left to its own probes there too, so a
+link on one server into a silent second one holds nobody. Search and Recents rows are read again with the next window.
 `contentsaway.rs` holds the requests behind a contents read, as the listing gate does for a folder, and
 a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
 Copies, moves and the menu's Trash check remote sources through `sourcereads.rs`. Up to two readers per mount
