@@ -218,8 +218,12 @@ impl Picker {
     }
 
     pub fn move_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.move_cursor_with_end(index, false, cx);
+    }
+
+    pub(super) fn move_cursor_with_end(&mut self, index: usize, end: bool, cx: &mut Context<Self>) {
         if self.browse.refresh.is_some() {
-            self.move_refresh_cursor(index, cx);
+            self.move_refresh_cursor(index, end, cx);
         } else {
             self.browse.refresh_target = RefreshTarget::Ready;
             self.place_cursor(index, true, cx);

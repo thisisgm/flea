@@ -25,6 +25,7 @@ pub(super) struct Refresh {
 enum CursorMove {
     Named(String),
     Position { previous: Option<String> },
+    End { previous: Option<String> },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,6 +107,7 @@ impl Picker {
         };
         let view = self.browse.listing.read(cx);
         let listing = view.listing();
+        let shown_total = filter::shown_total(view.shown(), listing.total());
         let mut cursor = listing.cursor();
         if !self.listing.failed {
             if listing.is_pending()
@@ -126,12 +128,14 @@ impl Picker {
                         cursor = self.refresh_filter_cursor(cursor, cursor);
                     }
                 }
-                Some(CursorMove::Position { .. }) => {
-                    let at = refresh.visible_cursor.unwrap_or(0);
-                    cursor = view.shown().map_or_else(
-                        || at.min(listing.total().saturating_sub(1)),
-                        |rows| refresh.ranked_cursor(rows).unwrap_or(cursor),
-                    );
+                Some(CursorMove::Position { .. } | CursorMove::End { .. }) => {
+                    let last = shown_total.saturating_sub(1);
+                    let at = if matches!(refresh.moved, Some(CursorMove::End { .. })) {
+                        last
+                    } else {
+                        refresh.visible_cursor.unwrap_or(0).min(last)
+                    };
+                    cursor = filter::at(view.shown(), at).unwrap_or(cursor);
                 }
                 None if refresh.anchor_missing => {
                     if let Some(drawn) = self
@@ -146,9 +150,8 @@ impl Picker {
                 }
                 None => {}
             }
-            let needs_window = listing.total() > 0
-                && !view.shown().is_some_and(<[usize]>::is_empty)
-                && listing.held().row(cursor).is_none();
+            let needs_window =
+                listing.total() > 0 && shown_total > 0 && listing.held().row(cursor).is_none();
             if cursor != listing.cursor() || needs_window {
                 self.place_cursor(cursor, false, cx);
             }
@@ -172,7 +175,11 @@ impl Picker {
                 && filter::cursor_shown(self.browse.listing.read(cx).shown(), Some(cursor))
                 && match target {
                     CursorMove::Named(name) => landed == Some(name.as_str()),
-                    CursorMove::Position { previous } => landed != previous.as_deref(),
+                    CursorMove::Position { previous } => {
+                        refresh.visible_cursor.is_some_and(|at| at < shown_total)
+                            && landed != previous.as_deref()
+                    }
+                    CursorMove::End { .. } => true,
                 }
         } else {
             landed.is_some() && focused.as_ref().map(|(_, row)| row.name.as_str()) == landed

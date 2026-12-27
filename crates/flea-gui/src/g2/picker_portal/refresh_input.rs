@@ -4,7 +4,12 @@ use flea::{ui_logic_listing_filter as filter, ui_logic_picker_portal as logic};
 use gpui::Context;
 
 impl Picker {
-    pub(in super::super) fn move_refresh_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub(in super::super) fn move_refresh_cursor(
+        &mut self,
+        index: usize,
+        end: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(refresh) = &mut self.browse.refresh else {
             return;
         };
@@ -20,19 +25,25 @@ impl Picker {
             route.leaf = logic::row_path(&self.listing.location, &row.name);
             CursorMove::Named(row.name.clone())
         } else {
-            // A move beyond the held window has a position but no filename yet.
+            // An unheld destination keeps its position or End intent until the new rows land.
             route.leaf.clear();
             let previous = held
                 .row(self.listing.cursor)
                 .map(|row| &row.name)
                 .or(match &refresh.moved {
                     Some(CursorMove::Named(name)) => Some(name),
-                    Some(CursorMove::Position { previous }) => previous.as_ref(),
+                    Some(CursorMove::Position { previous } | CursorMove::End { previous }) => {
+                        previous.as_ref()
+                    }
                     None => None,
                 })
                 .or_else(|| self.browse.focused.as_ref().map(|(_, row)| &row.name))
                 .cloned();
-            CursorMove::Position { previous }
+            if end {
+                CursorMove::End { previous }
+            } else {
+                CursorMove::Position { previous }
+            }
         };
         route.leaf_parent.clone_from(&self.listing.location);
         route.leaf_index = -1;

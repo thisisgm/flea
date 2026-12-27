@@ -77,9 +77,12 @@ impl Picker {
         if let Some(index) = route::take_row(&route.leaf, route.leaf_index, holds) {
             self.browse.route.leaf.clear();
             self.browse.route.leaf_index = -1;
-            self.browse.route.pasted = false;
+            let pasted = std::mem::take(&mut self.browse.route.pasted);
             if !std::mem::take(&mut self.browse.route.select_only) {
                 self.host(cx).activate_row(index);
+            } else if pasted && self.refresh_target_missing() {
+                self.browse.refresh_target = RefreshTarget::Ready;
+                self.sync_facts(cx);
             }
         }
     }

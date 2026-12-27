@@ -65,7 +65,7 @@ impl Picker {
         let at = if last { total - 1 } else { 0 };
         let target = shown.map_or(at, |rows| rows[at]);
         self.end_range();
-        self.move_cursor(target, cx);
+        self.move_cursor_with_end(target, last, cx);
     }
 
     // PickerList.qml moveCursor(±visibleRows): a page clamps to the first or last shown row.
@@ -255,7 +255,7 @@ impl Picker {
             self.extend_to(target, cx);
         } else {
             self.end_range();
-            self.move_cursor(target, cx);
+            self.move_cursor_with_end(target, delta.is_none() && action == "cursorLast", cx);
         }
         true
     }

@@ -206,7 +206,7 @@ impl Picker {
         };
         self.end_range();
         if let Some((row, _)) = target {
-            self.move_cursor(row, cx);
+            self.move_cursor_with_end(row, action == "cursorLast", cx);
         }
         true
     }
