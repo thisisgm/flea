@@ -80,8 +80,23 @@ impl SheetView {
 #[cfg(test)]
 mod tests {
     use super::super::palette_layout_tests::{get, mounted, palette, query, test_app};
-    use crate::g2::settings_pages::scroll_tests::{draw, stroke};
-    use gpui::px;
+    use super::super::Request;
+    use crate::g2::settings_pages::scroll_tests::{draw, send, stroke};
+    use flea::ui_logic_settings_pages::sheet::Decision;
+    use gpui::{point, px, KeyDownEvent, Keystroke, ScrollDelta, TouchPhase};
+    use std::{cell::Cell, rc::Rc};
+
+    #[test]
+    fn palette_sort_uses_sentence_case_without_relabeling_the_menu() {
+        let sheet = palette();
+        let sort = sheet
+            .ranked
+            .iter()
+            .find(|row| row.action == "sort")
+            .unwrap();
+        assert_eq!(sort.label.resolve(&sheet.catalog), "Sort by");
+        assert_eq!(sheet.catalog.tr("menu.row.sort"), "Sort By");
+    }
 
     #[test]
     fn palette_scroll_keyboard_pages_start_at_the_search_inset() {
@@ -138,5 +153,91 @@ mod tests {
                 assert_eq!(view.probe.bounds("palette-selected:mask"), Some(body));
             });
         }
+    }
+
+    fn enter_after_wheel(base: u32, height: f32, delta: ScrollDelta) -> (bool, f32) {
+        let mut app = test_app();
+        let (view, cx) = mounted(&mut app, palette(), 560., height, base);
+        let closed = Rc::new(Cell::new(false));
+        let _subscription = cx.update(|_, cx| {
+            let closed = Rc::clone(&closed);
+            cx.subscribe(&view, move |_, request, _| {
+                if *request == Request::Close {
+                    closed.set(true);
+                }
+            })
+        });
+        cx.simulate_keystrokes("pagedown down");
+        draw(cx);
+        let (body, cursor) = view.read_with(cx, |view, _| {
+            let cursor = view.sheet.cursor;
+            let row = &view.sheet.ranked[cursor];
+            assert_eq!(row.action, "focusPrevious");
+            assert!(!row.disabled);
+            (view.probe.bounds("body").unwrap(), cursor)
+        });
+        let decision = Decision::Action {
+            action: "focusPrevious".into(),
+        };
+        send(cx, body.center(), delta, TouchPhase::Moved);
+        draw(cx);
+        let visible = view.read_with(cx, |view, _| {
+            let row = view.probe.bounds("palette-selected");
+            row.map_or(px(0.), |row| body.bottom() - row.top())
+        });
+        cx.simulate_keystrokes("enter");
+        draw(cx);
+        let first = view.read_with(cx, |view, _| view.sheet.decided.clone());
+        if first.is_some() {
+            assert_eq!(first, Some(decision));
+            assert!(closed.get());
+        } else {
+            assert!(!closed.get());
+            view.read_with(cx, |view, _| {
+                let row = view.probe.bounds("palette-selected").expect("revealed row");
+                assert_eq!(view.sheet.cursor, cursor);
+                assert!(row.top() >= body.top() && row.bottom() <= body.bottom());
+            });
+            cx.simulate_event(KeyDownEvent {
+                keystroke: Keystroke::parse("enter").unwrap(),
+                is_held: true,
+                prefer_character_input: false,
+            });
+            assert!(!closed.get());
+            view.read_with(cx, |view, _| assert_eq!(view.sheet.decided, None));
+            cx.simulate_keystrokes("enter");
+            assert!(closed.get());
+            view.read_with(cx, |view, _| {
+                assert_eq!(view.sheet.decided, Some(decision));
+            });
+        }
+        (first.is_some(), f32::from(visible))
+    }
+
+    #[test]
+    fn palette_scroll_enter_reveals_hidden_selections() {
+        let results = [(14, 720.), (20, 510.)].map(|(base, height)| {
+            [
+                ScrollDelta::Lines(point(0., 1.)),
+                ScrollDelta::Pixels(point(px(0.), px(40.))),
+                ScrollDelta::Pixels(point(px(0.), px(36.))),
+            ]
+            .map(|delta| enter_after_wheel(base, height, delta))
+        });
+        assert_eq!(
+            results,
+            [
+                [(false, 0.), (false, 0.), (false, 2.)],
+                [(false, 0.), (false, 0.), (false, 3.)],
+            ]
+        );
+    }
+
+    #[test]
+    fn palette_scroll_enter_activates_after_a_readable_reverse_stroke() {
+        let results = [(14, 720.), (20, 510.)].map(|(base, height)| {
+            enter_after_wheel(base, height, ScrollDelta::Pixels(point(px(0.), px(3.))))
+        });
+        assert_eq!(results, [(true, 29.5), (true, 30.5)]);
     }
 }

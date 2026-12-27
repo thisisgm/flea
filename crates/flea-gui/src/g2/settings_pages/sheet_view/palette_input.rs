@@ -85,7 +85,12 @@ impl SheetView {
                     return true;
                 }
                 "enter" | "return" | "kp_enter" => {
-                    if self.sheet.activate_palette() {
+                    if event.is_held {
+                        return true;
+                    }
+                    if self.reveal_wheel_hidden_selection(window) {
+                        cx.notify();
+                    } else if self.sheet.activate_palette() {
                         self.flush(cx);
                     }
                     return true;

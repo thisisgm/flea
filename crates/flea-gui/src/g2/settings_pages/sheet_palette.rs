@@ -13,6 +13,13 @@ use flea::ui_logic_settings_pages::{
 use flea::ui_logic_trash_browser::host as trash_host;
 use std::sync::Arc;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::g2::settings_pages) enum PaletteScroll {
+    Selection,
+    // The wheel can move the viewport independently of the selected row.
+    Wheel,
+}
+
 // Off-sheet GUI listing actions that stay bound in keys.toml and belong in the Command Palette.
 const OFF_SHEET_ACTIONS: &[&str] = &[
     "print",
@@ -184,6 +191,9 @@ impl Sheet {
                     Some("menu.row.make_executable") => {
                         candidate.label = Text::Key("palette.action.make_executable");
                     }
+                    Some("menu.row.sort") => {
+                        candidate.label = Text::Key("palette.action.sort");
+                    }
                     Some("menu.sort.default") => {
                         candidate.label = Text::Key("palette.action.sort_default");
                     }
@@ -264,6 +274,7 @@ impl Sheet {
         let delta = delta - i64::from(!self.browsed && delta > 0);
         self.cursor = step_cursor(self.cursor as i64, delta, count) as usize;
         self.hover = None;
+        self.palette_scroll = PaletteScroll::Selection;
         self.moved = true;
         self.browsed = true;
     }
@@ -277,6 +288,7 @@ impl Sheet {
         }
         self.cursor = (self.cursor as i64 + delta).clamp(0, (count - 1) as i64) as usize;
         self.hover = None;
+        self.palette_scroll = PaletteScroll::Selection;
         self.moved = true;
         self.browsed = true;
     }

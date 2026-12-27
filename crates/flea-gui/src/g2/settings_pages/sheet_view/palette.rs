@@ -161,8 +161,15 @@ impl SheetView {
                 .border_1()
                 .border_color(chip_ink.border)
                 .rounded(px(radius))
-                .text_color(chip_ink.text)
-                .child(washed_runs(alt, &local, chip_ink.wash, matched));
+                .text_color(chip_ink.text);
+            let text = washed_runs(alt, &local, chip_ink.wash, matched);
+            let chip = if local.is_empty() {
+                chip.child(text)
+            } else {
+                let line = self.typeface.caption + px(1.);
+                let inset = div().h(line).line_height(line).overflow_hidden();
+                chip.child(inset.child(text))
+            };
             row = row.child(chip);
             offset += len + 3;
         }
