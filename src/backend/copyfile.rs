@@ -16,7 +16,7 @@ pub use movement::move_any;
 pub(crate) use movement::{finish_move, movable, remove_moved, Unremoved};
 pub(crate) use movement::force_exdev;
 #[cfg(test)]
-pub(crate) use movement::{move_cross_device, test_force_exdev};
+pub(crate) use movement::{move_cross_device, test_before_remove, test_force_exdev};
 use regular::{copy_file_with, report_landed, TreeFile};
 #[cfg(test)]
 pub use space::test_set_precheck;

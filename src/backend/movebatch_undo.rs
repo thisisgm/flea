@@ -30,11 +30,12 @@ pub(crate) struct UndoBatch {
     // The step in hand, by its place in the entry, and the steps that are done.
     pub(crate) at: usize,
     pub(crate) landed: Vec<usize>,
+    pub(crate) retry_safe: bool,
 }
 
 impl UndoBatch {
     pub(crate) fn new() -> Self {
-        Self { pending: Vec::new(), durability: None, source_remote: None, at: 0, landed: Vec::new() }
+        Self { pending: Vec::new(), durability: None, source_remote: None, at: 0, landed: Vec::new(), retry_safe: true }
     }
 
     // Records a recreated emptied directory when a durable destination context is already open.
@@ -201,8 +202,11 @@ impl UndoBatch {
             let s = item.staged;
             let name = s.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let finished = finish_staged(&s, &name, durability);
-            if matches!(finished, StagedFinish::Moved) {
-                self.landed.push(item.at);
+            // A staged copy may be the only remaining name even when another step supplied the first error.
+            match finished {
+                StagedFinish::Moved => self.landed.push(item.at),
+                StagedFinish::Gone(_) => self.retry_safe = false,
+                _ => {}
             }
             match finished {
                 StagedFinish::Moved if item.rebase => match ItemIdentity::inspect_in(&s.dst, mounts) {

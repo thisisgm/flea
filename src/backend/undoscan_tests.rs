@@ -127,6 +127,7 @@ impl Reference {
     fn finish_redone(&mut self, entry: &Entry, changes: &[(ItemIdentity, ItemIdentity)], failed: bool) {
         self.rebase(changes);
         if !entry.steps.is_empty() {
+            self.0.push_gen = self.0.push_gen.wrapping_add(1);
             self.0.job_gen = self.0.job_gen.wrapping_add(1);
             self.join(entry);
         }

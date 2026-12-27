@@ -431,9 +431,9 @@ fn undoing_a_new_folder_the_user_has_filled_refuses_and_keeps_what_is_inside() {
     let mut j = Journal::new();
     j.push(entry("mkdir", vec![Step::MadeDir { path: made.clone(), identity: ItemIdentity::inspect(&made).unwrap() }]));
     d.assert_contains(&made);
-    let e = j.undo().expect_err("must refuse rather than delete what the operation did not put there");
-    assert_eq!(e.where_, "undo");
-    assert_eq!(e.msg, "the new folder has been filled since, so undo left it in place; Undo can be tried again");
+    let e = j.undo_with_progress(None).expect_err("must refuse rather than delete what the operation did not put there");
+    assert_eq!(e.error.where_, "undo");
+    assert_eq!((e.error.msg.as_str(), e.progress.retry), ("the new folder has been filled since, so undo left it in place", true));
     assert_eq!(std::fs::read_to_string(made.join("theirs.txt")).unwrap(), "not ours to remove");
     // Spent when the second try fails as well, so the next undo reaches the operation before this one.
     assert!(j.undo().is_err() && j.is_empty() && made.join("theirs.txt").exists());

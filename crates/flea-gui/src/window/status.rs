@@ -137,12 +137,21 @@ impl Shell {
         named: &str,
         cx: &mut Context<Self>,
     ) {
+        self.status_refused_with_undo(operation, message, named, Default::default(), cx);
+    }
+
+    pub(super) fn status_refused_with_undo(
+        &mut self,
+        operation: &str,
+        message: &str,
+        named: &str,
+        undo: flea::protocol::UndoProgress,
+        cx: &mut Context<Self>,
+    ) {
         let catalog = &self.locale.catalog;
-        let say = |message: &str| {
-            flea::ui_logic_status_feedback::errors::sentence(operation, message, named)
-                .render(catalog)
-        };
-        let sentence = undo_again::said(message, catalog, say).unwrap_or_else(|| say(message));
+        let cause = flea::ui_logic_status_feedback::errors::sentence(operation, message, named)
+            .render(catalog);
+        let sentence = undo_again::append(cause, undo, catalog);
         self.status_messages(cx, |messages, now| {
             messages.say(&sentence, operation != "sort", "", Hint::None, now)
         });

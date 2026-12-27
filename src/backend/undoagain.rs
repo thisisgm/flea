@@ -1,11 +1,24 @@
 // What a refused Undo leaves for the next one: the steps still to do, as one entry on top of the history.
 use super::{Entry, ItemIdentity, Journal, PassOut, Step};
+use crate::backend::renamecompat::{KEPT, STRANDED};
 use crate::backend::undocodec::MAX_STEPS;
 use crate::backend::undorebase::RebaseMap;
 use crate::backend::undoshare::{self, Shared};
 use crate::error::FleaError;
-use flea::ui_logic_status_feedback::undo_again;
+use flea::protocol::UndoProgress;
 use std::collections::HashSet;
+
+#[derive(Debug)]
+pub(crate) struct UndoFailure {
+    pub(crate) error: FleaError,
+    pub(crate) progress: UndoProgress,
+}
+
+impl From<FleaError> for UndoFailure {
+    fn from(error: FleaError) -> Self {
+        Self { error, progress: UndoProgress::default() }
+    }
+}
 
 // A barrier before other steps marks what a refused Undo left. An older Flea reverses the rest and then stops at it.
 pub(super) fn take_mark(entry: &mut Entry) -> bool {
@@ -80,9 +93,14 @@ impl Journal {
         mut pass: PassOut,
         shared: Option<(&Shared, u64)>,
         mounts: &str,
-        mut error: FleaError,
-    ) -> FleaError {
-        let mut left = left(entry, tried, &mut pass, mounts);
+        error: FleaError,
+    ) -> UndoFailure {
+        // A copy may be the only complete version, or a stranded item may live under a third name.
+        let mut left = if pass.retry_safe && !matches!(error.where_.as_str(), KEPT | STRANDED) {
+            left(entry, tried, &mut pass, mounts)
+        } else {
+            None
+        };
         let kept = match shared {
             None => left.map(|left| self.entries.push(left)).is_some(),
             Some((shared, claimed)) => {
@@ -97,10 +115,8 @@ impl Journal {
                 undoshare::put_back(shared, left.as_ref(), &pass.changes, claimed).unwrap_or(false)
             }
         };
-        if kept {
-            let (back, all) = items(entry, pass.landed.as_deref().unwrap_or_default());
-            error.msg = undo_again::join(&error.msg, back, all);
-        }
-        error
+        let (completed, total) = pass.landed.as_deref()
+            .map_or((0, 0), |steps| items(entry, steps));
+        UndoFailure { error, progress: UndoProgress { retry: kept, completed, total } }
     }
 }

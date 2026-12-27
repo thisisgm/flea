@@ -25,6 +25,8 @@ mod omi;
 mod owners;
 #[path = "status_slow_tests.rs"]
 mod slow;
+#[path = "status_undo_tests.rs"]
+mod undo;
 
 fn open(cx: &mut TestAppContext) -> WindowHandle<Shell> {
     let (backend, _) = Backend::test_channel();

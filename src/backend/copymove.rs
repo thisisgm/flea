@@ -10,6 +10,7 @@ use std::path::Path;
 // Test builds only: move_any's rename answers EXDEV, so a folder takes the cross-device half on one filesystem.
 #[cfg(test)]
 thread_local! {
+    static BEFORE_REMOVE: std::cell::RefCell<Option<RemoveFault>> = const { std::cell::RefCell::new(None) };
     static FORCE_EXDEV: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -156,7 +157,19 @@ pub(crate) fn movable(src: &Path) -> Result<(), FleaError> {
 }
 
 // Whole only when the source is still there and nothing of it went; one already gone leaves its copy the whole one.
+#[cfg(test)]
+type RemoveFault = Box<dyn FnOnce(&Path) -> Unremoved>;
+
+#[cfg(test)]
+pub(crate) fn test_before_remove(fault: impl FnOnce(&Path) -> Unremoved + 'static) {
+    BEFORE_REMOVE.with(|hook| *hook.borrow_mut() = Some(Box::new(fault)));
+}
+
 pub(crate) fn remove_moved(src: &Path, seen: Option<&Stamps>) -> Result<(), Unremoved> {
+    #[cfg(test)]
+    if let Some(fault) = BEFORE_REMOVE.with(|hook| hook.borrow_mut().take()) {
+        return Err(fault(src));
+    }
     let mut gone = 0;
     let mut changed = false;
     let removed = movable(src).and_then(|()| {

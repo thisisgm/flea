@@ -9,6 +9,7 @@ use crate::error::FleaError;
 
 #[path = "undoagain.rs"]
 mod again;
+pub(crate) use again::UndoFailure;
 #[path = "undo_staged.rs"]
 mod staged;
 
@@ -69,6 +70,7 @@ struct PassOut {
     landed: Option<Vec<usize>>,
     // Where the item the pass stopped at must return, when the link in its place went before.
     folder: Option<ItemIdentity>,
+    retry_safe: bool,
     result: Result<(), FleaError>,
 }
 
@@ -86,6 +88,7 @@ fn run_undo_pass(
         restored: Vec::new(),
         landed: (entry.op != "bulkrename").then(Vec::new),
         folder: None,
+        retry_safe: true,
         result: Ok(()),
     };
     // Declared before the syncs, so a folder it holds is still open when they run.
@@ -133,6 +136,7 @@ fn run_undo_pass(
     // Nothing moved when the look failed, so nothing can be hidden.
     .map_err(|error| if ready { staged::name_hidden(entry, done, error) } else { error });
     out.landed = out.landed.map(|_| batch.landed);
+    out.retry_safe = batch.retry_safe;
     out.folder = freed.left.take();
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
@@ -148,6 +152,11 @@ impl Journal {
 
     #[cfg(test)]
     pub(super) fn undo_matching(&mut self, token: Option<&UndoToken>) -> Result<String, FleaError> {
+        self.undo_with_progress(token).map_err(|failure| failure.error)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn undo_with_progress(&mut self, token: Option<&UndoToken>) -> Result<String, UndoFailure> {
         let claimed = self.claim_undo_entry(token)?;
         self.reverse_claimed(claimed)
     }
@@ -234,7 +243,7 @@ impl Journal {
         })
     }
 
-    pub(crate) fn reverse_claimed(&mut self, claimed: ClaimedUndo) -> Result<String, FleaError> {
+    pub(crate) fn reverse_claimed(&mut self, claimed: ClaimedUndo) -> Result<String, UndoFailure> {
         // One mount table serves the whole pass, so a thousand steps never read it a thousand times.
         let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
         let ClaimedUndo {
@@ -288,7 +297,7 @@ impl Journal {
                         crate::backend::redo::left_in_place(&skipped)
                     ),
                 },
-            });
+            }.into());
         }
         let op = entry.op.clone();
         if !tried {

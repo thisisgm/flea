@@ -337,3 +337,23 @@ fn undo_hard_linked_moved_files_restores_both_cleanly() {
         assert_eq!(std::fs::read_to_string(src2.join(name)).unwrap(), "shared2");
     }
 }
+
+#[test]
+fn an_undo_batch_with_a_vanished_source_cannot_be_retried() {
+    let _reset = Reset;
+    let _force = ForceCopyGuard::hold();
+    let d = TestDir::new("xfs-undo-gone");
+    d.dir("from");
+    d.dir("to");
+    let source = d.file("to/file", "data");
+    let target = d.join("from/file");
+    let id = ItemIdentity::inspect(&source).unwrap();
+    let mut batch = UndoBatch::new();
+    batch.move_step(&target, &source, &id, "", &mut |_, _| {}).unwrap();
+    std::fs::remove_file(source).unwrap();
+    let error = batch.flush("", &mut |_, _| {}).unwrap_err();
+    assert!(error.msg.ends_with("was gone before the move finished; the copy stays"));
+    assert!(!batch.retry_safe);
+    assert!(batch.landed.is_empty());
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "data");
+}

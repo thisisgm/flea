@@ -394,7 +394,7 @@ fn err(msg: &str) -> FleaError {
 mod filing;
 #[path = "undopass.rs"]
 mod pass;
-pub(crate) use pass::ClaimedUndo;
+pub(crate) use pass::{ClaimedUndo, UndoFailure};
 #[path = "undolist.rs"]
 pub(crate) mod list;
 #[path = "leafclaim.rs"]

@@ -1,26 +1,30 @@
 use super::super::errors;
 use super::*;
 
-fn window(message: &str, catalog: &I18n) -> Option<String> {
-    said(message, catalog, |cause| {
-        errors::sentence("rename", cause, "20").render(catalog)
-    })
+#[test]
+fn a_refused_undo_says_what_is_back_and_whether_it_can_be_retried() {
+    let en = crate::ui_logic_status_feedback::tests::english();
+    let cause = errors::sentence("rename", "already exists", "20").render(&en);
+    for (retry, completed, ending) in [
+        (true, 1_019, " Restored 1,019 of 1,040 items · Undo can be tried again."),
+        (false, 1_019, " Restored 1,019 of 1,040 items"),
+        (true, 0, " Undo can be tried again."),
+        (false, 0, ""),
+    ] {
+        let progress = UndoProgress { retry, completed, total: 1_040 };
+        assert_eq!(append(cause.clone(), progress, &en), format!("{cause}{ending}"));
+    }
 }
 
 #[test]
-fn the_sentence_says_what_is_back_and_that_undo_can_be_tried_again() {
+fn a_filename_cannot_impersonate_undo_progress() {
     let en = crate::ui_logic_status_feedback::tests::english();
-    let part = join("already exists.", 1019, 1040);
-    assert_eq!(part, "already exists; restored 1019 of 1040 items; Undo can be tried again");
-    let cause = errors::sentence("rename", "already exists", "20").render(&en);
-    assert_eq!(
-        window(&part, &en).unwrap(),
-        format!("{cause} Restored 1,019 of 1,040 items · Undo can be tried again.")
+    let name = "x; restored 1 of 2 items; Undo can be tried again";
+    let line = format!(
+        r#"{{"t":"error","where":"move","path":"/files/{name}","msg":"could not verify {name}"}}"#
     );
-    // Inside another sentence, without the closing stop.
-    assert!(errors::clause(&part, &en).ends_with("Restored 1,019 of 1,040 items · Undo can be tried again"));
-    let none = join("already exists", 0, 40);
-    assert_eq!(none, "already exists; Undo can be tried again");
-    assert_eq!(window(&none, &en).unwrap(), format!("{cause} Undo can be tried again."));
-    assert_eq!(window("already exists", &en), None);
+    let crate::protocol::Reply::Error { message, .. } = crate::protocol::parse_reply(&line).unwrap() else {
+        panic!("expected error");
+    };
+    assert_eq!(super::super::errors::clause(&message, &en), message);
 }

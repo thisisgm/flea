@@ -56,6 +56,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let (event, undo) = match event {
+            BackendEvent::UndoRefused { refusal, progress } => (*refusal, progress),
+            event => (event, Default::default()),
+        };
         let Some((event, folder)) = self.routed_backend_event(side, event, window, cx) else {
             return true;
         };
@@ -215,7 +219,8 @@ impl Shell {
             }
             BackendEvent::Session { .. }
             | BackendEvent::FolderListed { .. }
-            | BackendEvent::Numbered { .. } => unreachable!(),
+            | BackendEvent::Numbered { .. }
+            | BackendEvent::UndoRefused { .. } => unreachable!(),
             BackendEvent::Garbled(_) => unreachable!("refused as parse above"),
             BackendEvent::ListDetails(reply) => {
                 let changed = self.list_details(side, reply, cx);
@@ -242,7 +247,7 @@ impl Shell {
                 message,
                 mode,
             } => {
-                if !self.backend_refused(side, operation, path, message, mode, window, cx) {
+                if !self.backend_refused(side, operation, path, message, mode, undo, window, cx) {
                     return true;
                 }
             }

@@ -5,7 +5,6 @@ use crate::backend::undo::{moved, Entry, ItemIdentity, Journal, Step};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-const AGAIN: &str = "; Undo can be tried again";
 const NOTHING: &str = "there is nothing to undo";
 
 fn window(d: &TestDir) -> Journal {
@@ -58,12 +57,12 @@ fn the_rest_of_a_move_goes_back_once_the_name_is_free() {
             let old = history(d, &mut journal, 6);
             let _copies = copies.then(ForceCopyGuard::hold);
             let theirs = d.file("from/f2", "theirs");
-            let refused = journal.undo().unwrap_err().msg;
+            let refused = journal.undo_with_progress(None).unwrap_err();
             assert_eq!((count(d.join("from")), count(d.join("to"))), (4, 3));
             assert!(journal.redo_info().is_err(), "half an operation is not for Redo");
             std::fs::rename(&theirs, d.join("kept")).unwrap();
             assert_eq!(journal.undo().unwrap(), "move");
-            assert!(refused.ends_with(&format!("; restored 3 of 6 items{AGAIN}")), "{refused}");
+            assert_eq!((refused.progress.retry, refused.progress.completed, refused.progress.total), (true, 3, 6));
             for n in 0..6 {
                 let name = format!("f{n}");
                 assert_eq!(std::fs::read_to_string(d.join("from").join(&name)).unwrap(), name);
@@ -81,9 +80,9 @@ fn a_second_try_without_progress_lets_older_steps_through() {
     both("stuck", |d, mut journal| {
         let old = history(d, &mut journal, 4);
         d.file("from/f1", "theirs");
-        assert!(journal.undo().unwrap_err().msg.ends_with(&format!("; restored 2 of 4 items{AGAIN}")));
-        let second = journal.undo().unwrap_err().msg;
-        assert!(!second.contains(AGAIN), "{second}");
+        let refused = journal.undo_with_progress(None).unwrap_err();
+        assert_eq!((refused.progress.retry, refused.progress.completed, refused.progress.total), (true, 2, 4));
+        assert!(!journal.undo_with_progress(None).unwrap_err().progress.retry);
         assert_eq!(journal.undo().unwrap(), "rename");
         assert!(old.exists());
         assert_eq!(journal.undo().unwrap_err().msg, NOTHING);
@@ -97,8 +96,9 @@ fn a_folder_that_was_away_takes_its_file_back() {
     both("away", |d, mut journal| {
         history(d, &mut journal, 1);
         std::fs::rename(d.join("from"), d.join("away")).unwrap();
-        let refused = journal.undo().unwrap_err().msg;
-        assert!(refused.ends_with(AGAIN) && !refused.contains("restored"), "{refused}");
+        let refused = journal.undo_with_progress(None).unwrap_err();
+        assert!(refused.progress.retry);
+        assert_eq!(refused.progress.completed, 0);
         std::fs::rename(d.join("away"), d.join("from")).unwrap();
         assert_eq!(journal.undo().unwrap(), "move");
         assert_eq!(count(d.join("from")), 1);
@@ -113,7 +113,7 @@ fn a_changed_copy_is_not_tried_again() {
         let source_id = ItemIdentity::inspect(&source).unwrap();
         journal.push(entry("copy", vec![crate::backend::undo::copied(&source, &copy, source_id).unwrap()]));
         std::fs::write(&copy, "edited").unwrap();
-        assert!(!journal.undo().unwrap_err().msg.contains(AGAIN));
+        assert!(!journal.undo_with_progress(None).unwrap_err().progress.retry);
         assert_eq!(journal.undo().unwrap_err().msg, NOTHING);
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "edited");
     });
@@ -131,12 +131,12 @@ fn a_copy_is_tried_again_when_its_folder_was_away_but_not_when_it_is_gone() {
         };
         let copy = copy_one(&mut journal);
         std::fs::rename(d.join("into"), d.join("away")).unwrap();
-        assert!(journal.undo().unwrap_err().msg.ends_with(AGAIN));
+        assert!(journal.undo_with_progress(None).unwrap_err().progress.retry);
         std::fs::rename(d.join("away"), d.join("into")).unwrap();
         assert_eq!(journal.undo().unwrap(), "copy");
         assert!(!copy.exists());
         std::fs::remove_file(copy_one(&mut journal)).unwrap();
-        assert!(!journal.undo().unwrap_err().msg.contains(AGAIN));
+        assert!(!journal.undo_with_progress(None).unwrap_err().progress.retry);
         assert_eq!(journal.undo().unwrap_err().msg, NOTHING);
     });
 }
@@ -152,9 +152,9 @@ fn a_half_removed_folder_is_not_tried_again() {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
         let source_id = ItemIdentity::inspect(&source).unwrap();
         journal.push(entry("copy", vec![crate::backend::undo::copied(&source, &d.join("copy"), source_id).unwrap()]));
-        let refused = journal.undo();
+        let refused = journal.undo_with_progress(None);
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(!refused.unwrap_err().msg.contains(AGAIN));
+        assert!(!refused.unwrap_err().progress.retry);
         assert_eq!(journal.undo().unwrap_err().msg, NOTHING);
         assert!(locked.join("f").exists());
     });
@@ -166,7 +166,7 @@ fn another_window_undoes_the_rest_and_a_newer_step_comes_first() {
     let (mut one, mut two) = (window(&d), window(&d));
     history(&d, &mut one, 4);
     let theirs = d.file("from/f1", "theirs");
-    assert!(one.undo().unwrap_err().msg.ends_with(AGAIN));
+    assert!(one.undo_with_progress(None).unwrap_err().progress.retry);
     std::fs::remove_file(&theirs).unwrap();
     assert_eq!(two.undo().unwrap(), "move");
     assert!(two.redo_info().is_err());
@@ -178,7 +178,7 @@ fn another_window_undoes_the_rest_and_a_newer_step_comes_first() {
     d.file("from/f0", "theirs");
     let claimed = one.claim_undo_entry(None).unwrap();
     two.push(entry("rename", vec![shift(&new, &d.join("newer"))]));
-    assert!(!one.reverse_claimed(claimed).unwrap_err().msg.contains(AGAIN));
+    assert!(!one.reverse_claimed(claimed).unwrap_err().progress.retry);
     assert_eq!(one.undo().unwrap(), "rename");
     assert!(new.exists());
 }
@@ -201,8 +201,29 @@ fn the_list_of_a_partial_copy_outlives_a_refusal() {
     let theirs = d.file("m", "theirs");
     // Somebody's own file inside: without the list the check of the whole folder would refuse.
     let stray = d.file("made/stray", "stray");
-    assert!(journal.undo().unwrap_err().msg.ends_with(AGAIN));
+    assert!(journal.undo_with_progress(None).unwrap_err().progress.retry);
     std::fs::remove_file(&theirs).unwrap();
     let _ = journal.undo();
     assert!(moved_from.exists() && stray.exists() && !file.exists());
 }
+
+#[test]
+fn a_redo_published_during_undo_stays_on_top() {
+    let d = TestDir::new("again-redo-order");
+    let (mut one, mut two) = (window(&d), window(&d));
+    history(&d, &mut one, 1);
+    let spare = d.file("from/spare", "later");
+    let target = d.join("from/f0");
+    one.push(entry("rename", vec![shift(&spare, &target)]));
+    assert_eq!(one.undo().unwrap(), "rename");
+    let claimed = one.claim_undo_entry(None).unwrap();
+    let (tx, _rx) = std::sync::mpsc::channel();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    assert_eq!(two.redo(1, &cancel, &tx).unwrap(), "rename");
+    one.reverse_claimed(claimed).unwrap_err();
+    assert_eq!(two.undo().unwrap(), "rename");
+    assert!(spare.exists() && !target.exists());
+}
+
+#[path = "undoagain_safety_tests.rs"]
+mod safety;
