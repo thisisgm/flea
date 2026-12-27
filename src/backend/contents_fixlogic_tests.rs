@@ -46,6 +46,7 @@ fn contentsreq_reports_oversized_match_and_keeps_unreadable_precedence() {
                 rule_hidden: Default::default(),
                 scanned: 2,
                 dev: 0,
+                root_inode: None,
                 writable: true,
                 ms: 0.,
                 partial,

@@ -102,7 +102,14 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
             let event = match generation {
                 0 if told => Event::FolderListed { reply, folder },
                 0 => Event::Reply(reply),
-                _ => Event::Session { generation, reply },
+                _ => match envelope.contents_window_count {
+                    Some(count) => Event::ContentsRefresh {
+                        generation,
+                        reply,
+                        count,
+                    },
+                    None => Event::Session { generation, reply },
+                },
             };
             Ok(ParsedLine {
                 event: event.numbered(envelope.request),

@@ -19,6 +19,7 @@ pub(crate) struct DoneRemote {
     pub(super) listing: Listing,
     pub(super) partial_reason: Option<&'static str>,
     pub(super) read: Result<(Vec<Meta>, f64), FleaError>,
+    pub(super) root_check: Result<Option<PathBuf>, String>,
 }
 
 pub(crate) enum Work {

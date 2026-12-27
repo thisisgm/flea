@@ -3,18 +3,22 @@
 pub(super) mod parse;
 #[path = "contentsworker.rs"]
 mod worker;
+#[path = "contentswatch.rs"]
+mod watch;
+use watch::Initial;
+pub(super) use watch::{check_root, Departure, ListingNotice};
 use super::events::{Event, Sender};
 use crate::jsondoc::{self, Json};
 use flea::ui_logic_file_search::ContentsMatch;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicBool, AtomicI32, Ordering},
+    atomic::{AtomicBool, Ordering},
     Arc,
 };
 use std::thread::JoinHandle;
 
-pub(super) const MAX_WINDOW: usize = 4096;
+pub(super) use flea::ui_logic_file_search::CONTENTS_MAX_WINDOW as MAX_WINDOW;
 
 #[derive(Clone)]
 pub struct Ask {
@@ -37,6 +41,7 @@ impl Ask {
             rule_hidden: HashSet::new(),
             scanned: 0,
             dev: 0,
+            root_inode: None,
             writable: false,
             ms: 0.,
             partial: false,
@@ -94,6 +99,7 @@ pub struct Snapshot {
     pub(super) rule_hidden: HashSet<usize>,
     pub scanned: usize,
     pub dev: u64,
+    pub(super) root_inode: Option<u64>,
     pub writable: bool,
     pub ms: f64,
     /// Some path under the root could not be read, so the matches cover only what could.
@@ -134,8 +140,8 @@ pub struct Slot {
     pending: Option<Ask>,
     watch: Option<super::watch::WatchLease>,
     refresh_due: bool,
-    // The worker records its descriptor before scanning, while the old view still owns its watch.
-    initial_watch: Option<Arc<AtomicI32>>,
+    initial: Option<Initial>,
+    pub(super) listing_notice: Option<ListingNotice>,
     cancelled: Option<Ask>,
     scope: Option<Ask>,
     closing: bool,
@@ -179,7 +185,7 @@ impl Slot {
         self.pending = Some(ask);
         self.watch = Some(watch);
         self.refresh_due = false;
-        self.initial_watch = None;
+        self.initial = Some(Initial::default());
         if let Some(live) = &self.live {
             live.stop.store(true, Ordering::Release);
         }
@@ -187,28 +193,13 @@ impl Slot {
     }
 
     pub fn refresh(&mut self, tx: &Sender<Event>) -> Result<(), String> {
-        if self.initial_watch.is_none() && !self.closing && !self.muted
+        if self.initial.is_none() && !self.closing && !self.muted
             && self.held.as_ref().is_some_and(|held| held.ask.r#gen == self.newest)
         {
             self.refresh_due = true;
             self.start(tx)?;
         }
         Ok(())
-    }
-
-    pub(super) fn dirty_initial(&mut self, wd: Option<i32>, hidden: bool) -> bool {
-        let Some(watch) = &self.initial_watch else { return false };
-        let armed = watch.load(Ordering::Acquire);
-        let observes = armed >= 0 && wd.is_none_or(|wd| wd == armed);
-        if observes && (!hidden || self.scope.as_ref().is_some_and(|ask| ask.hidden)) {
-            self.refresh_due = true;
-        }
-        observes
-    }
-
-    pub(super) fn initial_landed(&mut self, tx: &Sender<Event>) -> Result<(), String> {
-        self.initial_watch = None;
-        self.start(tx)
     }
 
     pub(super) fn start(&mut self, tx: &Sender<Event>) -> Result<(), String> {
@@ -224,8 +215,7 @@ impl Slot {
         };
         let Some(ask) = ask else { return Ok(()) };
         let watch = self.watch.take();
-        self.initial_watch = watch.as_ref().map(|_| Arc::new(AtomicI32::new(-1)));
-        let initial_watch = self.initial_watch.clone();
+        let initial_wd = self.initial.as_ref().map(|initial| initial.wd.clone());
         self.ticket += 1;
         let ticket = self.ticket;
         let stop = Arc::new(AtomicBool::new(false));
@@ -241,8 +231,8 @@ impl Slot {
         let join = std::thread::Builder::new()
             .name("flea-contents".into())
             .spawn(move || {
-                let armed = watch.and_then(|watch| arm(&work, &mounts, watch, &tx));
-                if let (Some(initial), Some((wd, _))) = (initial_watch, &armed) {
+                let armed = watch.and_then(|lease| watch::arm(&work, &mounts, lease, &tx));
+                if let (Some(initial), Some((wd, _))) = (initial_wd, &armed) {
                     initial.store(*wd, Ordering::Release);
                 }
                 let result = worker::run(
@@ -257,7 +247,7 @@ impl Slot {
                 let _ = tx.send(Event::Contents(Done { ticket, result, armed }));
             })
             .map_err(|error| {
-                self.initial_watch = None;
+                self.initial = None;
                 error.to_string()
             })?;
         self.live = Some(Live {
@@ -276,7 +266,7 @@ impl Slot {
         }
         self.watch = None;
         self.refresh_due = false;
-        self.initial_watch = None;
+        self.initial = None;
         let pending = self.pending.take();
         if self.cancelled.is_none() {
             self.cancelled = pending.or_else(|| self.live.as_ref().map(|live| live.ask.clone()));
@@ -329,7 +319,7 @@ impl Slot {
             self.start(tx)?;
         } else if cancelled || !matches!(done.result, Outcome::Ready(_)) {
             self.refresh_due = false;
-            self.initial_watch = None;
+            self.initial = None;
         }
         Ok(Some((
             self.cancelled.take().unwrap_or(live.ask),
@@ -350,9 +340,10 @@ impl Slot {
         self.pending = None;
         self.watch = None;
         self.refresh_due = false;
-        self.initial_watch = None;
+        self.initial = None;
         self.cancelled = None;
         self.scope = None;
+        self.listing_notice = None;
         self.away.clear_read();
         self.held = None;
         self.order = None;
@@ -361,25 +352,6 @@ impl Slot {
         self.newest = 0;
         self.muted = true;
     }
-}
-
-fn arm(
-    ask: &Ask,
-    mounts: &super::mountinfo::MountTable,
-    lease: super::watch::WatchLease,
-    tx: &Sender<Event>,
-) -> Option<(i32, PathBuf)> {
-    use super::{iomount, watch::Watch};
-    let path = flea::bytename::exact(&ask.path);
-    let mount = iomount::mount_key_plain_in(&path, mounts);
-    let root = path.clone();
-    let late = tx.clone();
-    let wd = iomount::call_with_flag_in(
-        &path, mounts, "searchcontents", iomount::CALL_DEADLINE, iomount::STUCK_TTL,
-        move |wd| { let _ = late.send(Event::AbandonWatch(wd)); },
-        move || Watch::add_raw(lease.raw_fd(), &root),
-    ).ok()?;
-    Some((wd, mount))
 }
 
 impl Drop for Slot {
@@ -392,7 +364,7 @@ impl Drop for Slot {
 }
 
 #[cfg(test)]
-pub(crate) use worker::rules::{root_dev as worker_root_dev, root_writable as worker_root_writable};
+pub(crate) use worker::rules::{root_identity as worker_root_identity, root_writable as worker_root_writable};
 
 pub fn message(key: &str, reason: &str) -> String {
     crate::i18n::I18n::load_for_current_session(crate::i18n::Paths::default()).tr_args(key, &[reason])

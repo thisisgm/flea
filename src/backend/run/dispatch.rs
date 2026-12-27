@@ -75,6 +75,7 @@ pub(super) fn dispatch_event(
     gate: &mut Gate,
     mut search_jobs: Option<&mut crate::backend::searchjobs::Gate>,
 ) -> Control {
+    st.contents.observe_departure(&event);
     if gate.reading() && rowsland::follows(&event) {
         gate.hold(event);
         return Control::Continue;
@@ -91,15 +92,18 @@ pub(super) fn dispatch_event(
         return Control::Continue;
     };
     match event {
-        Event::Contents(done) => crate::backend::contentsreq::done(
-            out,
-            st,
-            services.tb,
-            services.pool,
-            services.loop_tx,
-            done,
-            (services.watch, services.poller),
-        ),
+        Event::Contents(done) => {
+            crate::backend::contentsreq::done(
+                out,
+                st,
+                services.tb,
+                services.pool,
+                services.loop_tx,
+                done,
+                (services.watch, services.poller),
+            );
+            watch_events::contents_finished(out, st, services);
+        }
         Event::ContentsRows(landing) => {
             return contentsland::land(*landing, out, st, services, gate, search_jobs);
         }
@@ -250,7 +254,7 @@ pub(super) fn dispatch_event(
             .for_each(|late| services.watch.abandon_wd(late)),
         Event::Op(m) => {
             let write_paths = op_write_paths(&m);
-            watch_events::contents_written(out, st, services, &write_paths);
+            contents_written(out, st, services.watch.has_open(), services.loop_tx, &write_paths);
             let before_epoch = crate::backend::searchremap::session_epoch(st);
             let before_gen = st.generation;
             if !write_paths.is_empty() || wrote_unnamed(&m) {

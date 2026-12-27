@@ -52,6 +52,7 @@ pub(super) fn land(
     ) {
         return Control::Continue;
     }
+    watch_events::contents_finished(out, st, services);
     finish_request(out, services.ops);
     for held in st.contents.away.take_held() {
         dispatch_event(held, out, st, services, gate, search_jobs.as_deref_mut());

@@ -194,15 +194,11 @@ impl Shell {
         }
         host.prune_jump();
         let before = host.pane.path().to_owned();
-        let event = match event {
-            BackendEvent::Plugins(_) => unreachable!("plugins handled above"),
-            BackendEvent::Session { generation, reply } => {
-                self.receive_search_session(side, generation, reply, window, cx);
+        match event {
+            BackendEvent::Session { .. } | BackendEvent::ContentsRefresh { .. } => {
+                self.route_search_session(side, event, window, cx);
                 return true;
             }
-            event => event,
-        };
-        match event {
             BackendEvent::Plugins(_) => unreachable!("plugins handled above"),
             BackendEvent::FilesystemDetails { .. } | BackendEvent::FilesystemSystem { .. } => {
                 unreachable!("filesystem fanout handled above")
@@ -213,9 +209,7 @@ impl Shell {
             BackendEvent::Producer(_) | BackendEvent::Operations(_) => {
                 unreachable!("producer handled above")
             }
-            BackendEvent::Session { .. }
-            | BackendEvent::FolderListed { .. }
-            | BackendEvent::Numbered { .. } => unreachable!(),
+            BackendEvent::FolderListed { .. } | BackendEvent::Numbered { .. } => unreachable!(),
             BackendEvent::Garbled(_) => unreachable!("refused as parse above"),
             BackendEvent::ListDetails(reply) => {
                 let changed = self.list_details(side, reply, cx);

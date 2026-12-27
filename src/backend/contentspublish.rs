@@ -22,11 +22,18 @@ pub(super) fn ready(
     let base = flea::bytename::exact(&ask.path);
     let snap = iomount::mount_snapshot();
     let (start, count) = if refresh { st.contents.window } else { (0, ask.count) };
-    let window = (start.min(listing.len()), count);
+    let start = if start < listing.len() {
+        start
+    } else {
+        listing.len().saturating_sub(count.max(1))
+    };
+    let window = (start, count);
     let order = st.contents.order.clone().filter(|_| refresh);
     if let Ok(snap) = &snap
         && snap.table.is_remote(&base)
-        && (!snapshot.matches.is_empty() && count > 0 || order.is_some())
+        && (!refresh && snapshot.root_inode.is_some()
+            || !snapshot.matches.is_empty() && count > 0
+            || order.is_some())
     {
         let table = Arc::clone(&snap.table);
         let mime = Arc::clone(&tb.mime);
@@ -38,6 +45,7 @@ pub(super) fn ready(
                 partial_reason,
                 window,
                 read: Ok((Vec::new(), 0.0)),
+                root_check: Ok(None),
                 refresh,
             };
             read_remote(base, table, done, mime, order)
@@ -47,13 +55,24 @@ pub(super) fn ready(
     if let Some(line) = order {
         order::restore(&mut listing, &mut snapshot.matches, &base, &tb.mime, &line);
     }
-    let read = match snap {
-        _ if snapshot.matches.is_empty() || count == 0 => Ok((Vec::new(), 0.0)),
-        Err(err) => Err(away::mountinfo_failure("window", &base, err)),
-        Ok(snap) => Ok(crate::backend::meta::reach::with_mounts(
-            &snap.table,
-            || away::stat_local_window(&base, &listing, &snapshot.matches, window.0, count),
-        )),
+    let (read, root_check) = match snap {
+        Ok(snap) => {
+            let read = if snapshot.matches.is_empty() || count == 0 {
+                (Vec::new(), 0.0)
+            } else {
+                crate::backend::meta::reach::with_mounts(&snap.table, || {
+                    away::stat_local_window(&base, &listing, &snapshot.matches, window.0, count)
+                })
+            };
+            let root_check = if refresh {
+                Ok(None)
+            } else {
+                contents::check_root(&base, &snap.table, &snapshot)
+            };
+            (Ok(read), root_check)
+        }
+        Err(_) if snapshot.matches.is_empty() || count == 0 => (Ok((Vec::new(), 0.0)), Ok(None)),
+        Err(err) => (Err(away::mountinfo_failure("window", &base, err)), Ok(None)),
     };
     publish_done(
         out,
@@ -69,6 +88,7 @@ pub(super) fn ready(
             partial_reason,
             window,
             read,
+            root_check,
             refresh,
         },
     );
@@ -102,8 +122,8 @@ fn read_remote(
         done = sorted;
     }
     if let Some(stat) = away::prepare_remote_window(
-        base,
-        table,
+        base.clone(),
+        Arc::clone(&table),
         &done.listing,
         &done.snapshot.matches,
         done.window,
@@ -111,6 +131,9 @@ fn read_remote(
         away::Stage::Done,
     ) {
         done.read = stat();
+    }
+    if !done.refresh {
+        done.root_check = contents::check_root(&base, &table, &done.snapshot);
     }
     away::Work::Done(Box::new(done))
 }
@@ -145,6 +168,7 @@ pub(super) fn publish_done(
         partial_reason,
         window,
         read,
+        root_check,
         refresh,
     }: away::DoneRemote,
 ) {
@@ -155,9 +179,30 @@ pub(super) fn publish_done(
     {
         return;
     }
+    let base = flea::bytename::exact(&ask.path);
+    if !refresh {
+        use contents::Departure;
+        let departure = match (st.contents.incoming_departure(), root_check) {
+            (Some(Departure::Unmounted(wd)), _) => Some(LeftRoot::Unmounted(wd)),
+            (_, Ok(Some(parent))) => Some(LeftRoot::Gone(parent)),
+            (Some(Departure::Vanished), _) => Some(LeftRoot::Gone(
+                base.parent().unwrap_or(std::path::Path::new("/")).to_path_buf(),
+            )),
+            (None, Err(reason)) => {
+                watches.0.abandon();
+                st.contents.drop_initial();
+                error(out, Some(&ask), &reason);
+                return;
+            }
+            (None, Ok(None)) => None,
+        };
+        if let Some(departure) = departure {
+            incoming_departed(out, st, pool, watches, &ask, departure);
+            return;
+        }
+    }
     crate::backend::run::close_search_session(st);
     let _ = crate::backend::searchreq::finish_search(out, st, true);
-    let base = flea::bytename::exact(&ask.path);
     if !refresh {
         st.contents.order = None;
         watches.0.commit(Vec::new());
@@ -165,15 +210,13 @@ pub(super) fn publish_done(
         watches.0.ancestry.follow(&base);
         watches.1.set(base.clone());
         watches.1.set_children(std::iter::empty());
-    } else {
-        watches.1.rebase(&base);
     }
     forget_rows(st, pool);
     st.base = base;
     st.held = Held::Walk;
     st.listing = listing;
     let (n, scanned) = (snapshot.matches.len(), snapshot.scanned);
-    let listed = crate::backend::proto::listed_gen_line(
+    let mut listed = crate::backend::proto::listed_gen_line(
         n,
         snapshot.ms,
         0.,
@@ -182,6 +225,9 @@ pub(super) fn publish_done(
         snapshot.writable,
         ask.r#gen,
     );
+    if refresh {
+        listed.insert_str(listed.len() - 1, &format!(r#","windowCount":{}"#, window.1));
+    }
     st.contents.held = Some(snapshot);
     metadata(out, st, window.0, window.1);
     crate::backend::run::say(
@@ -204,6 +250,50 @@ pub(super) fn publish_done(
     if !refresh && let Err(reason) = st.contents.initial_landed(tx) {
         error(out, Some(&ask), &reason);
     }
+}
+
+pub(super) enum LeftRoot {
+    Gone(PathBuf),
+    Unmounted(i32),
+}
+
+pub(super) fn incoming_departed(
+    out: &mut impl Write,
+    st: &mut State,
+    pool: &Pool,
+    (watch, poller): Watches<'_>,
+    ask: &Ask,
+    departure: LeftRoot,
+) {
+    use crate::backend::{unmount, watch::{self, ancestry::Gone}};
+    let base = flea::bytename::view(&ask.path);
+    let base = &*base;
+    let current = st.base == base && (st.held == Held::List || st.contents.held.is_some());
+    let left = match departure {
+        LeftRoot::Unmounted(wd) if current && watch.is_open_folder(wd) => {
+            unmount::leave_mount(out, base, watch, poller, wd);
+            true
+        }
+        LeftRoot::Gone(parent) if current => {
+            unmount::leave_gone(out, st, watch, poller, Gone { path: base.to_path_buf(), parent })
+        }
+        LeftRoot::Unmounted(_) if !current => {
+            super::super::run::say(out, &watch::unmounted_line(base, &watch.incoming_mount_parent(base)));
+            false
+        }
+        LeftRoot::Gone(parent) => {
+            super::super::run::say(out, &watch::gone_line(base, &parent));
+            false
+        }
+        LeftRoot::Unmounted(_) => false,
+    };
+    watch.abandon();
+    st.contents.drop_initial();
+    if left && st.contents.held.is_some() {
+        super::super::run::forget_rows(st, pool);
+        st.listing = Listing::new();
+    }
+    error(out, Some(ask), "the search root is no longer available");
 }
 
 pub(super) fn cancel_line(out: &mut impl Write, ask: &Ask, close: bool) {

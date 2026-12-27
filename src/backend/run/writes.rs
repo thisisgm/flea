@@ -17,6 +17,31 @@ pub(in crate::backend::run) fn wrote_unnamed(message: &OpMsg) -> bool {
     )
 }
 
+pub(super) fn inline_write(
+    out: &mut impl Write,
+    st: &mut State,
+    watched: bool,
+    tx: &Sender<Event>,
+    touched: Vec<PathBuf>,
+) {
+    contents_written(out, st, watched, tx, &touched);
+    patch_session_paths(st, touched);
+}
+
+pub(super) fn contents_written(
+    out: &mut impl Write,
+    st: &mut State,
+    watched: bool,
+    tx: &Sender<Event>,
+    paths: &[PathBuf],
+) {
+    if !paths.is_empty()
+        && let Err(reason) = st.contents.written(paths, &st.base, watched, tx)
+    {
+        crate::backend::contentsreq::error(out, None, &reason);
+    }
+}
+
 // An own write's landed paths patch the session index; out-of-scope paths patch nothing.
 pub(crate) fn patch_session_paths(st: &mut State, touched: Vec<PathBuf>) {
     if !touched.is_empty() {

@@ -11,7 +11,7 @@ pub use session::{HomeScope, Session};
 pub use types::{Effect, Key, Kind, ListingState, Mode, Pane, Scope, Stamps};
 pub use text::{frame_kind, nothing_matches, note, status_line, scope_label, way_out, Frame};
 pub use wire::{parse_line, Line, Request, Wire};
-pub use contents::{contents_hex, ContentsMatch, ContentsMatches};
+pub use contents::{contents_hex, ContentsMatch, ContentsMatches, CONTENTS_MAX_WINDOW};
 
 #[cfg(test)]
 mod matching_tests;

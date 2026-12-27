@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::contents::ListingNotice;
 
 pub(super) fn landed(
     out: &mut impl Write,
@@ -11,7 +12,7 @@ pub(super) fn landed(
     }
     let mut visible = false;
     for wd in gate.take_changes() {
-        visible |= !st.contents.dirty_initial(Some(wd), false) && services.watch.is_current(wd);
+        visible |= visible_change(st, services.watch, wd, false);
     }
     if visible {
         changed(out, st, services);
@@ -35,12 +36,11 @@ pub(super) fn follow(
         Event::Changed(wd) | Event::Vanished(wd) => {
             #[cfg(test)]
             crate::backend::renametiming::mark("watch_begin");
-            if !st.contents.dirty_initial(Some(wd), false) {
-                if gate.holds() {
-                    gate.note_change(wd);
-                } else if services.watch.is_current(wd) {
-                    changed(out, st, services);
-                }
+            if gate.holds() {
+                st.contents.dirty_initial(Some(wd), false);
+                gate.note_change(wd);
+            } else if visible_change(st, services.watch, wd, false) {
+                changed(out, st, services);
             }
             #[cfg(test)]
             crate::backend::renametiming::mark("watch_end");
@@ -53,10 +53,7 @@ pub(super) fn follow(
             }
         }
         Event::HiddenChanged(wd) if !gate.holds() => {
-            if !st.contents.dirty_initial(Some(wd), true)
-                && services.watch.hidden
-                && services.watch.is_current(wd)
-            {
+            if visible_change(st, services.watch, wd, true) {
                 changed(out, st, services);
             }
         }
@@ -83,16 +80,45 @@ pub(super) fn follow(
         }
         Event::PeekOverflow(batch) if !gate.holds() => peek_overflow(out, st, services, &batch),
         Event::WatchOverflow if !gate.holds() => {
-            if st.contents.dirty_initial(None, false) || !services.watch.has_open() {
+            let incoming = st.contents.dirty_initial(None, false);
+            if !services.watch.has_open() {
                 return;
             }
-            if st.contents.held.is_some() {
+            if incoming && st.contents.held.is_none() {
+                st.contents.listing_notice.get_or_insert(ListingNotice::Overflow);
+            } else if st.contents.held.is_some() {
                 refresh_contents(out, st, services.loop_tx);
             } else if services.watch.claim_change() {
                 overflow(out, &st.base, services.watch.hidden);
             }
         }
         event => gate.hold(event),
+    }
+}
+
+// One descriptor can belong to the incoming scan and the listing that is still current.
+fn visible_change(st: &mut State, watch: &Watch, wd: i32, hidden: bool) -> bool {
+    let incoming = st.contents.dirty_initial(Some(wd), hidden);
+    if !watch.is_current(wd) || hidden && !watch.hidden {
+        return false;
+    }
+    if incoming && st.contents.held.is_none() {
+        st.contents.listing_notice = Some(ListingNotice::Changed(wd));
+        return false;
+    }
+    true
+}
+
+pub(super) fn contents_finished(out: &mut impl Write, st: &mut State, services: &mut Services<'_>) {
+    if st.contents.initial_active() {
+        return;
+    }
+    match st.contents.listing_notice.take() {
+        Some(ListingNotice::Changed(wd)) if services.watch.is_current(wd) => changed(out, st, services),
+        Some(ListingNotice::Overflow) if services.watch.has_open() && services.watch.claim_change() => {
+            overflow(out, &st.base, services.watch.hidden);
+        }
+        _ => {}
     }
 }
 
@@ -162,30 +188,6 @@ fn clear_contents(st: &mut State, pool: &Pool) {
     if st.contents.held.is_some() {
         forget_rows(st, pool);
         st.listing = Listing::new();
-    }
-}
-
-pub(super) fn contents_written(
-    out: &mut impl Write,
-    st: &mut State,
-    services: &Services<'_>,
-    paths: &[PathBuf],
-) {
-    let Some(held) = &st.contents.held else {
-        return;
-    };
-    // Root writes arrive through the same kernel batch as external writes. Deeper own writes
-    // and writes to a root whose watch could not be armed still need to recheck the query.
-    if paths.iter().any(|path| {
-        path.strip_prefix(&st.base).is_ok_and(|relative| {
-            (relative.components().count() > 1 || !services.watch.has_open())
-                && (held.ask.hidden
-                    || relative
-                        .components()
-                        .all(|part| !part.as_os_str().as_encoded_bytes().starts_with(b".")))
-        })
-    }) {
-        refresh_contents(out, st, services.loop_tx);
     }
 }
 

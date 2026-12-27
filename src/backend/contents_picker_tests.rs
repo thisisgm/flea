@@ -67,6 +67,7 @@ fn paths_resolves_all_windows_and_skips_nonoperable_contents_hits() {
         rule_hidden: Default::default(),
         scanned: 6,
         dev: 0,
+        root_inode: None,
         writable: true,
         ms: 0.,
         partial: false,

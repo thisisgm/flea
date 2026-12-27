@@ -30,10 +30,21 @@ impl super::super::Pane {
         )
     }
 
+    #[cfg(test)]
     pub fn receive_session(
         &mut self,
         reply: flea::protocol::Reply,
         generation: Generation,
+        now: u64,
+    ) -> Result<bool, String> {
+        self.receive_session_window(reply, generation, None, now)
+    }
+
+    pub(crate) fn receive_session_window(
+        &mut self,
+        reply: flea::protocol::Reply,
+        generation: Generation,
+        count: Option<usize>,
         now: u64,
     ) -> Result<bool, String> {
         if self.swap.session.drops(generation) {
@@ -46,17 +57,21 @@ impl super::super::Pane {
             if self.busy() {
                 return Ok(false);
             }
+            if count.is_some_and(|count| count > flea::ui_logic_file_search::CONTENTS_MAX_WINDOW) {
+                return Err("pane.reply_window".into());
+            }
             self.swap.unheld_total = None;
             self.swap.unheld_ready = None;
             self.swap.pending = Some(Pending {
                 path: path.clone(),
                 total: Some(*total),
                 folder: Default::default(),
-                first: self
-                    .swap
-                    .search_first
-                    .filter(|(sent, _)| *sent == generation)
-                    .map_or_else(|| self.first_count(), |(_, first)| first),
+                first: count.unwrap_or_else(|| {
+                    self.swap
+                        .search_first
+                        .filter(|(sent, _)| *sent == generation)
+                        .map_or_else(|| self.first_count(), |(_, first)| first)
+                }),
                 ready: None,
                 following: None,
                 parked_until: None,

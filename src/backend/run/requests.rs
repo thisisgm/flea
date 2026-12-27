@@ -154,7 +154,7 @@ fn route(
     gate: &mut Gate,
 ) -> Control {
     let Services {
-        tb, ops, loop_tx, ..
+        tb, ops, loop_tx, watch, ..
     } = services;
     match request {
         Request::SearchRemap {
@@ -251,7 +251,7 @@ fn route(
         Request::Rclone { line } => crate::backend::rclone::request(out, ops, &line),
         Request::Jobs { line } => {
             let reached = crate::backend::jobevents::request(out, ops, &line);
-            patch_session_paths(st, reached.dirs);
+            inline_write(out, st, watch.has_open(), loop_tx, reached.dirs);
             note_tag_writes(st, &reached.tags);
         }
         Request::Actions { line } => {

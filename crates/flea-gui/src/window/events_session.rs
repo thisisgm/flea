@@ -1,13 +1,37 @@
-use crate::{backend::Failure, pane::swap::Generation, state::Shell};
+use crate::{
+    backend::{Event, Failure},
+    pane::swap::Generation,
+    state::Shell,
+};
 use flea::protocol::Reply;
 use gpui::{Context, Window};
 
 impl Shell {
-    pub(super) fn receive_search_session(
+    pub(super) fn route_search_session(
+        &mut self,
+        side: usize,
+        event: Event,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (generation, reply, count) = match event {
+            Event::Session { generation, reply } => (generation, reply, None),
+            Event::ContentsRefresh {
+                generation,
+                reply,
+                count,
+            } => (generation, reply, Some(count)),
+            _ => unreachable!("only a search session reply reaches this handler"),
+        };
+        self.receive_search_session(side, generation, reply, count, window, cx);
+    }
+
+    fn receive_search_session(
         &mut self,
         side: usize,
         generation: usize,
         reply: Reply,
+        count: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -20,7 +44,7 @@ impl Shell {
         }
         match host
             .pane
-            .receive_session(reply, generation, host.pane.now())
+            .receive_session_window(reply, generation, count, host.pane.now())
         {
             Ok(true) => {
                 host.search.rows_generation = generation;

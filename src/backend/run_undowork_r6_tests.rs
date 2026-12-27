@@ -33,6 +33,7 @@ fn synthetic_contents(h: &Loop, root: &Path, r#gen: usize, file: &str) -> Event 
         rule_hidden: Default::default(),
         scanned: 1,
         dev: 0,
+        root_inode: None,
         writable: true,
         ms: 0.0,
         partial: false,

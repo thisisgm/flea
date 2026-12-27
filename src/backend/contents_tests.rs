@@ -201,6 +201,7 @@ fn m9_g2rows_01_cancel_reaps_and_stale_generation_is_ignored() {
         rule_hidden: Default::default(),
         scanned: 0,
         dev: 0,
+        root_inode: None,
         writable: false,
         ms: 0.,
         partial: false,
@@ -393,7 +394,6 @@ fn m9_g2rows_01_missing_rg_and_failure_never_publish_success() {
 
 #[path = "search_hidden_rows_tests.rs"]
 mod hidden_rows;
-
 #[path = "contents_longline_tests.rs"]
 mod longline;
 #[path = "contents_picker_tests.rs"]

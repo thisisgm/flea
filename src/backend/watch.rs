@@ -143,6 +143,11 @@ impl Watch {
             .unwrap_or_else(|| std::path::PathBuf::from("/"))
     }
 
+    pub(super) fn incoming_mount_parent(&self, root: &Path) -> std::path::PathBuf {
+        self.incoming_mount.parent().or_else(|| root.parent())
+            .unwrap_or(Path::new("/")).to_path_buf()
+    }
+
     // Keeps the inotify descriptor alive while off-loop or detached scan workers hold the lease.
     pub(crate) fn lease(&self) -> WatchLease {
         WatchLease::from_pump(Arc::clone(
@@ -260,6 +265,14 @@ pub(super) struct Burst {
     overflow: bool,
 }
 
+pub(super) fn quiet_hidden(name: &[u8]) -> bool {
+    name.starts_with(b".")
+        && !matches!(
+            name,
+            b".hidden" | b".git" | b".gitattributes" | b".gitignore" | b".ignore" | b".rgignore"
+        )
+}
+
 impl Burst {
     pub(super) fn add(&mut self, buf: &[u8]) {
         each_named(buf, |wd, mask, name| {
@@ -275,12 +288,7 @@ impl Burst {
                 Said::Vanished
             } else if mask & MASK == 0 {
                 return;
-            } else if name.starts_with(b".")
-                && !matches!(
-                    name,
-                    b".hidden" | b".git" | b".gitattributes" | b".gitignore" | b".ignore" | b".rgignore"
-                )
-            {
+            } else if quiet_hidden(name) {
                 Said::Hidden
             } else {
                 Said::Changed

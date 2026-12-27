@@ -113,6 +113,7 @@ pub fn done(
     watches: (&mut super::watch::Watch, &super::watchpoll::Poller),
 ) {
     let armed = done.armed.take();
+    let departure = st.contents.incoming_departure();
     let (ask, outcome, close, refresh) = match st.contents.finish(done, tx) {
         Ok(Some(finished)) => finished,
         result => {
@@ -125,6 +126,23 @@ pub fn done(
             return;
         }
     };
+    if !refresh && matches!(outcome, Outcome::Failed(_))
+        && let Some(departure) = departure
+    {
+        use publish::LeftRoot;
+        let path = flea::bytename::view(&ask.path);
+        let left = match departure {
+            contents::Departure::Vanished => LeftRoot::Gone(
+                path.parent().unwrap_or(std::path::Path::new("/")).to_path_buf(),
+            ),
+            contents::Departure::Unmounted(wd) => LeftRoot::Unmounted(wd),
+        };
+        if let Some((wd, mount)) = armed {
+            watches.0.set_incoming(wd, mount);
+        }
+        publish::incoming_departed(out, st, pool, watches, &ask, left);
+        return;
+    }
     if let Some((wd, mount)) = armed {
         if matches!(outcome, Outcome::Ready(_)) {
             watches.0.set_incoming(wd, mount);
