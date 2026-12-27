@@ -93,6 +93,9 @@ impl Shell {
             if let Some(host) = &self.panes[side] {
                 elig.set(Eligibility::HAS_ROWS, host.pane.held.total > 0);
                 elig.set(Eligibility::MULTI_SELECT, host.selected.len() > 1);
+                if self.outlined(side) {
+                    elig.set_creation_target(self.focused_creation_folder(side).map(|_| ()));
+                }
                 let searching = host.search.owner.active() || host.pane.state.search;
                 elig.set(Eligibility::IN_SEARCH, searching);
                 elig.set(

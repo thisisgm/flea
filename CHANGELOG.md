@@ -152,6 +152,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ### Fixed
 
+- New Folder and New File use the focused folder in List view when folders are open in place (#1084, @muellan).
 - Local hidden-file activity stays out of list and column refreshes when hidden files are off. Network folders can refresh when a hidden file is added or removed. A folder watched by both the list and columns refreshes once and leaves cleanly when moved or unmounted.
 - Name search keeps its current rows when only watch coverage changes. Copies and redo refresh search results once, and contents search follows edits, copies and removal of its folder.
 - Forgetting a pinned Shelf item leaves the state file untouched. Moving a pinned item updates its reference in one write.

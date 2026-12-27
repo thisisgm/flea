@@ -2,7 +2,10 @@
 
 /// Bitflags describing what the active pane currently supports.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Eligibility(u32);
+pub struct Eligibility {
+    bits: u32,
+    creation_target: Option<Result<(), &'static str>>,
+}
 
 impl Eligibility {
     pub const HAS_ROWS: u32 = 1 << 0;
@@ -31,11 +34,11 @@ impl Eligibility {
     pub const HAS_JUMP: u32 = 1 << 23;
 
     pub const fn new(bits: u32) -> Self {
-        Self(bits)
+        Self { bits, creation_target: None }
     }
 
     pub const fn all_available() -> Self {
-        Self(
+        Self::new(
             Self::HAS_ROWS
                 | Self::DIR_WRITABLE
                 | Self::HAS_CLIPBOARD
@@ -61,14 +64,18 @@ impl Eligibility {
 
     pub fn set(&mut self, flag: u32, on: bool) {
         if on {
-            self.0 |= flag;
+            self.bits |= flag;
         } else {
-            self.0 &= !flag;
+            self.bits &= !flag;
         }
     }
 
     pub const fn has(self, flag: u32) -> bool {
-        self.0 & flag != 0
+        self.bits & flag != 0
+    }
+
+    pub fn set_creation_target(&mut self, target: Result<(), &'static str>) {
+        self.creation_target = Some(target);
     }
 
     /// Returns the catalog reason key when `action` cannot run in the current pane state.
@@ -135,7 +142,11 @@ impl Eligibility {
                     None
                 }
             }
-            "newFolder" | "newFile" if !writable => Some("palette.reason.read_only"),
+            "newFolder" | "newFile" => match self.creation_target {
+                Some(target) => target.err(),
+                None if !writable => Some("palette.reason.read_only"),
+                None => None,
+            },
             "duplicate" => {
                 if !self.has(Self::HAS_ROWS) {
                     Some("palette.reason.no_items")

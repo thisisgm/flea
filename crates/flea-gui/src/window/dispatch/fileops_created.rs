@@ -1,5 +1,10 @@
 //! A created neighbour item may take focus only while its request's pane state remains current.
-use crate::{g2::context_menus::join::identity, state::Shell, window::navigate::Step};
+use crate::{
+    g2::context_menus::join::{identity, Chosen},
+    state::Shell,
+    window::navigate::Step,
+};
+use flea::json::escape;
 use gpui::{Context, Window};
 use std::collections::VecDeque;
 
@@ -11,6 +16,16 @@ struct Origin {
     parent: String,
     identity: String,
     background: bool,
+    outline: Option<OutlineOrigin>,
+}
+
+#[derive(PartialEq)]
+struct OutlineOrigin {
+    pane: u64,
+    tab: Option<u64>,
+    base: String,
+    cursor: String,
+    folder: (u64, u64),
 }
 
 #[derive(Default)]
@@ -27,6 +42,100 @@ impl Targets {
 }
 
 impl Shell {
+    /// A background menu owns its captured folder. A focused action follows the same cursor rule as Paste.
+    pub(crate) fn creation_folder(
+        &mut self,
+        side: usize,
+        chosen: Option<&Chosen>,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        if let Some(chosen) = chosen {
+            return Some(chosen.captured.path.to_owned());
+        }
+        match self.focused_creation_folder(side) {
+            Ok(path) => Some(path),
+            Err(key) => {
+                let text = self.locale.catalog.tr(key);
+                self.fileops_say(side, &text, false, cx);
+                None
+            }
+        }
+    }
+
+    pub(crate) fn focused_creation_folder(&self, side: usize) -> Result<String, &'static str> {
+        let host = self.panes[side]
+            .as_ref()
+            .ok_or("menu.refusal.unavailable")?;
+        if !self.outlined(side) {
+            return Ok(host.path.to_owned());
+        }
+        if host.pane.busy()
+            || (host.pane.held.total > 0 && host.pane.cursor >= host.pane.held.total)
+        {
+            return Err("pane.busy");
+        }
+        let folder = self.cursor_paste_folder(side).ok_or("pane.busy")?;
+        let writable = match folder.opened {
+            Some(opened) if opened.identity.is_none() => return Err("pane.busy"),
+            Some(opened) => opened.writable,
+            None => host
+                .backend
+                .as_ref()
+                .is_none_or(|backend| backend.dir_writable(&folder.path)),
+        };
+        if writable {
+            Ok(folder.path)
+        } else {
+            Err("palette.reason.read_only")
+        }
+    }
+
+    // A watch can renumber the outline during creation. Compare the pane, directory and cursor by identity.
+    fn creation_in_outline(&self, side: usize, parent: &str) -> Option<OutlineOrigin> {
+        let host = self.panes[side].as_ref()?;
+        if !self.outlined(side) || host.pane.place() != host.path {
+            return None;
+        }
+        let name = parent
+            .strip_prefix(host.path.trim_end_matches('/'))?
+            .strip_prefix('/')?;
+        let folder = host
+            .pane
+            .open_folders
+            .iter()
+            .find(|open| open.name == name)?;
+        let row = host.pane.held.row(host.pane.cursor)?;
+        Some(OutlineOrigin {
+            pane: host.pane.identity(),
+            tab: self.active_tab_identity(side),
+            base: host.path.to_owned(),
+            cursor: row.name.to_owned(),
+            folder: folder.identity?,
+        })
+    }
+
+    pub(super) fn fileops_new_folder(
+        &mut self,
+        side: usize,
+        chosen: Option<&Chosen>,
+        cx: &mut Context<Self>,
+    ) {
+        // Focus.js:271: Recent holds no folder, so the refusal lands before any mkdir.
+        if self.recent_refuses(side, "places.recent.new_folder_refused", cx) {
+            return;
+        }
+        let Some(path) = self.creation_folder(side, chosen, cx) else {
+            return;
+        };
+        let base = self.locale.catalog.tr("prompt.newFolder");
+        let line = format!(
+            "{{\"c\":\"mkdir\",\"path\":\"{}\",\"defaultBase\":\"{}\"}}",
+            escape(&path),
+            escape(&base)
+        );
+        self.fileops_send(side, line, cx);
+    }
+
     // Sample inputs: {"c":"duplicate","path":"/a/f"}, {"c":"mkdir","path":"/b"}.
     pub(super) fn fileops_creation_request(
         &mut self,
@@ -66,6 +175,9 @@ impl Shell {
             parent: parent.to_owned(),
             identity: identity(host, side, background),
             background,
+            outline: background
+                .then(|| self.creation_in_outline(side, parent))
+                .flatten(),
         };
         let pending = &mut self.operations.fileops.creations.0[side];
         // New File has one modal owner; a canceled card cannot leave an unbounded receipt queue.
@@ -106,14 +218,16 @@ impl Shell {
             || origin
                 .as_ref()
                 .is_some_and(|origin| origin.parent != parent)
-            || origin
-                .as_ref()
-                .is_some_and(|origin| origin.identity != identity(host, side, origin.background))
+            || origin.as_ref().is_some_and(|origin| match &origin.outline {
+                Some(outline) => self.creation_in_outline(side, &parent).as_ref() != Some(outline),
+                None => origin.identity != identity(host, side, origin.background),
+            })
             || (host.path != parent && origin.is_none())
         {
             return false;
         }
-        if host.path == parent {
+        let in_outline = origin.is_some_and(|origin| origin.outline.is_some());
+        if host.path == parent || in_outline {
             let arrived = (kind == "made")
                 .then(|| self.operations.fileops.arrival[side].replace(path.clone()));
             let landed = self.step(side, Step::Refresh(Some(path)), window, cx) == Ok(true);

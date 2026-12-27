@@ -16,16 +16,17 @@ impl Shell {
             }
             return;
         }
-        let Some(host) = self
+        if self
             .panes
             .get(side)
             .and_then(Option::as_ref)
-            .filter(|host| host.backend.is_some())
-        else {
+            .is_none_or(|host| host.backend.is_none())
+        {
+            return;
+        }
+        let Some(folder) = self.creation_folder(side, chosen, cx) else {
             return;
         };
-        let folder =
-            chosen.map_or_else(|| host.path.clone(), |chosen| chosen.captured.path.clone());
         let Some(view) = self.operation_overlay(side, window, cx) else {
             return;
         };
