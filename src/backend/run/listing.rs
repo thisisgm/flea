@@ -16,7 +16,7 @@ pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
     // A listing still shown after its freeze draws on the snapshot, which keeps the same rows for a remap.
     let chunk = if st.search_remap.unsent(st.generation) > 0 {
         st.search_remap
-            .extend(session, end)
+            .extend(session, end, adopted)
             .map(|rows| (rows, Vec::new()))
     } else {
         session.take_rest_chunk_with_gio(end, adopted)

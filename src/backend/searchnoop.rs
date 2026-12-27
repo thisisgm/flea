@@ -14,13 +14,15 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 // Keep only whether a changed row can match. Scratch is reused for each path.
-pub(crate) struct PatchImpact {
+pub(crate) struct PatchImpact<'a> {
     matcher: Option<(Matcher, FullScratch)>,
     child: Vec<u8>,
     pub matched: bool,
+    touched: Option<(&'a BTreeSet<PathBuf>, bool)>,
+    pub recheck: Vec<Vec<u8>>,
 }
 
-impl PatchImpact {
+impl<'a> PatchImpact<'a> {
     pub(crate) fn new(query: Option<&str>) -> Self {
         let matcher = query.filter(|query| !query.is_empty()).and_then(|query| {
             let terms = Tags::terms(query);
@@ -30,7 +32,19 @@ impl PatchImpact {
                 (matcher, scratch)
             })
         });
-        Self { matcher, child: Vec::new(), matched: false }
+        Self { matcher, child: Vec::new(), matched: false, touched: None, recheck: Vec::new() }
+    }
+
+    pub(super) fn track_tags(&mut self, touched: &'a BTreeSet<PathBuf>, all: bool) {
+        self.touched = Some((touched, all));
+    }
+
+    pub(crate) fn recheck_child(&mut self, rel: &Path, name: &[u8]) {
+        let Some((touched, all)) = self.touched else { return };
+        self.child_path(rel, name);
+        if all || touched.contains(Path::new(std::ffi::OsStr::from_bytes(&self.child))) {
+            self.recheck.push(std::mem::take(&mut self.child));
+        }
     }
 
     pub(crate) fn push_bytes(&mut self, bytes: &[u8]) {
@@ -43,6 +57,11 @@ impl PatchImpact {
         if self.matched {
             return;
         }
+        self.child_path(rel, name);
+        self.matched = Self::matches(self.matcher.as_mut(), &self.child);
+    }
+
+    fn child_path(&mut self, rel: &Path, name: &[u8]) {
         self.child.clear();
         let dir = rel.as_os_str().as_bytes();
         if !dir.is_empty() {
@@ -50,7 +69,6 @@ impl PatchImpact {
             self.child.push(b'/');
         }
         self.child.extend_from_slice(name);
-        self.matched = Self::matches(self.matcher.as_mut(), &self.child);
     }
 
     fn matches(matcher: Option<&mut (Matcher, FullScratch)>, path: &[u8]) -> bool {
@@ -62,6 +80,15 @@ impl PatchImpact {
             }
         })
     }
+}
+
+#[derive(Default)]
+pub(crate) struct Shown {
+    pub(crate) stamp: u64,
+    pub(crate) total: usize,
+    pub(crate) walking: bool,
+    pub(crate) cancelled: bool,
+    pub(crate) partial: Option<&'static str>,
 }
 
 #[derive(Default)]

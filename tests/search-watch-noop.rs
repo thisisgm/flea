@@ -62,3 +62,23 @@ fn hidden_typo_candidates_stay_quiet() {
 fn tagged_moves_publish_only_complete_transitions() {
     check("tagged-atomic");
 }
+
+#[test]
+fn round4_overwrite_drops_an_off_page_tag_match() {
+    check("overwrite-drops-tag");
+}
+
+#[test]
+fn round4_overwrite_moves_a_tag_match_to_the_target() {
+    check("overwrite-keeps-tag");
+}
+
+#[test]
+fn round4_incoming_overwrite_adds_a_tag_match() {
+    check("overwrite-incoming");
+}
+
+#[test]
+fn round4_only_new_post_settle_refusals_publish() {
+    check("post-settle-refusals");
+}

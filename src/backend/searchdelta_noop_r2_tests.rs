@@ -247,3 +247,68 @@ fn tag_rewrite_pending_is_not_consumed_by_suppression_check() {
     );
     h.close();
 }
+
+#[test]
+fn proto_search_remap_preserves_source_stamp_and_off_window_rows() {
+    match crate::backend::proto::parse_request(
+        r#"{"c":"searchremap","gen":7,"from":12,"rows":[0,900],"cursor":900}"#,
+    ) {
+        crate::backend::proto::Request::SearchRemap {
+            r#gen,
+            from,
+            rows,
+            cursor,
+        } => {
+            assert_eq!((r#gen, from, cursor), (7, 12, 900));
+            assert_eq!(rows, [0, 900]);
+        }
+        _ => panic!("searchremap must parse as its own request"),
+    }
+}
+
+#[test]
+fn round4_window_serves_previous_rows_during_tag_hold() {
+    let dir = TestDir::new("window-during-tag-hold");
+    for i in 0..500 {
+        let path = dir.file(&format!("needle_{i:03}"), "");
+        crate::backend::tags::write_names(&path, &["work".into()]).unwrap();
+    }
+    let mut h = R2NoopHarness::open(&dir, "tag:work needle", 40, false);
+    h.st.search_session.as_ref().unwrap().tags.wait_read();
+    crate::backend::searchremap::freeze(&mut h.st);
+    let session = h.st.search_session.as_mut().unwrap();
+    let answer = session.re_answer_standing().unwrap();
+    assert_eq!(answer.total, 500);
+    crate::backend::searchreq::emit_session_answer(&mut h.out, &mut h.st, &h.tb, &h.pool, &answer);
+    let stamp = h.st.generation;
+    assert_eq!(h.st.listing.len(), 40);
+
+    let hold = crate::backend::tagreadprobe::Hold::new(dir.join("needle_untagged"));
+    dir.file("needle_untagged", "");
+    h.watch_core().wait_structural();
+    assert!(h.drain_worker_delta().is_empty());
+    hold.wait();
+    assert!(h.st.search_session.as_ref().unwrap().pending_delta.is_some());
+    for offset in [200, 499] {
+        crate::backend::run::extend_search_listing(&mut h.st, offset + 1);
+        let mut out = Vec::new();
+        crate::backend::run::write_window(&mut out, &mut h.st, offset, 1, &h.tb);
+        let line = String::from_utf8(out).unwrap();
+        assert_eq!(crate::json::field_usize(&line, "start"), Some(offset), "{line}");
+        assert!(line.contains(&format!(r#""n":"needle_{offset:03}""#)), "{line}");
+    }
+    let session = h.st.search_session.as_mut().unwrap();
+    hold.release();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let answer = loop {
+        if let Some(answer) = session.re_answer_standing() { break answer; }
+        crate::backend::searchwalkhold::wait_landed(&h.rx, deadline.saturating_duration_since(Instant::now()));
+    };
+    let delta = session.pending_delta.take().unwrap();
+    assert_eq!(answer.total, 500);
+    let mut out = Vec::new();
+    publish_delta_answer(&mut out, &mut h.st, &h.tb, &h.pool, &answer, &delta);
+    assert!(out.is_empty(), "untagged arrivals stay silent");
+    assert_eq!(h.st.generation, stamp);
+    h.close();
+}

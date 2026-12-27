@@ -90,6 +90,7 @@ struct State {
     dirs: HashMap<c_int, PathBuf>,
     paths: BTreeMap<PathBuf, c_int>,
     retired: HashSet<c_int>,
+    refused: BTreeSet<PathBuf>,
     delta: Delta,
     signalled: bool,
 }
@@ -133,6 +134,7 @@ impl Watch {
                 dirs: HashMap::new(),
                 paths: BTreeMap::new(),
                 retired: HashSet::new(),
+                refused: BTreeSet::new(),
                 delta: Delta {
                     failed,
                     ..Delta::default()
@@ -229,7 +231,6 @@ impl Core {
         }
         #[cfg(test)]
         if self.refuse.load(Ordering::Relaxed) {
-            state.delta.failed = true;
             state.delta.dirs.insert(rel.to_path_buf());
             return false;
         }
@@ -253,7 +254,6 @@ impl Core {
             {
                 return true;
             }
-            state.delta.failed = true;
             state.delta.dirs.insert(rel.to_path_buf());
             return false;
         }
@@ -264,9 +264,22 @@ impl Core {
         true
     }
 
+    // A retry stays queued, but only a newly refused folder changes the reported scope.
+    pub(crate) fn note_refusal(&self, rel: &Path, failed: bool) -> bool {
+        let mut state = self.state.lock().unwrap();
+        if failed {
+            state.delta.dirs.insert(rel.to_path_buf());
+            state.refused.insert(rel.to_path_buf())
+        } else {
+            state.refused.remove(rel);
+            false
+        }
+    }
+
     // Retired descriptors ignore buffered payloads until their IN_IGNORED barrier, including a reused integer.
     pub(crate) fn forget(&self, rel: &Path) {
         let mut state = self.state.lock().unwrap();
+        state.refused.retain(|path| !path.starts_with(rel));
         let gone: Vec<_> = state
             .paths
             .range(rel.to_path_buf()..)

@@ -1,15 +1,13 @@
 // Tag terms inside a live search session: the names are read once per row on a worker thread, never on the loop; local rows read direct and remote rows read under the mount bound.
-use crate::backend::events::Event;
+use crate::backend::events::{Event, Sender};
 use crate::backend::search::{names_carry, split_query};
 use crate::backend::searchindex::{is_hidden, Index};
-use crate::backend::searchsession::Session;
 #[cfg(test)]
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use crate::backend::events::Sender;
 use std::sync::{Arc, Mutex};
 
 #[path = "searchtags_bound.rs"]
@@ -154,9 +152,11 @@ impl Tags {
         (survivors..index.len()).map(|row| index.raw(row)).collect()
     }
 
-    // Queues the rows a patch added, so their names are read off the loop and the standing query is re-run once they are in.
-    pub(crate) fn read_added(&mut self, added: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>, query: Option<&str>) {
-        if added.is_empty() { return; }
+    pub(crate) fn has_pass(&self) -> bool { !self.stopped && self.pass.is_some() }
+
+    // Reads added and replaced rows off the loop. A candidate for the standing query holds publication.
+    pub(crate) fn read_added(&mut self, added: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>, query: Option<&str>) -> bool {
+        if added.is_empty() || !self.has_pass() { return false; }
         let relevant = query.filter(|query| !Tags::terms(query).tags.is_empty()).is_some_and(|query| {
             let mut impact = super::searchdelta::PatchImpact::new(Some(query));
             added.iter().any(|path| {
@@ -165,6 +165,7 @@ impl Tags {
             })
         });
         self.enqueue(added, index, ADDED, relevant);
+        relevant
     }
 
     pub(super) fn added_pending(&self, query: &str) -> bool {
@@ -250,8 +251,7 @@ impl Tags {
         hits.retain(|&(_, row)| matches!(names.get(row as usize), Some(Some(have)) if names_carry(have, &terms.tags)));
     }
 
-    // An own tag write: the named files' rows get their names re-read off the loop and swapped in whole. With no pass open it reads nothing.
-    fn refresh(&mut self, rels: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>) {
+    pub(super) fn refresh(&mut self, rels: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>) {
         self.enqueue(rels, index, REFRESHED, false);
     }
 
@@ -317,17 +317,6 @@ impl Tags {
     pub(crate) fn poll_read(&self) -> bool {
         if self.stopped { return false; }
         self.pass.as_ref().is_some_and(|pass| pass.done.load(Ordering::Relaxed) && !pass.announced.swap(true, Ordering::Relaxed))
-    }
-}
-
-impl Session {
-    // Own tag writes: an open tag pass re-reads exactly these files' names, then the standing tagged query is re-run once; no pass reads nothing.
-    pub(crate) fn note_tags_written(&mut self, written: &[PathBuf]) {
-        let rels: Vec<Vec<u8>> =
-            written.iter().filter_map(|path| path.strip_prefix(&self.scope).ok()).map(|rel| rel.as_os_str().as_bytes().to_vec()).collect();
-        if !rels.is_empty() {
-            self.tags.refresh(rels, &self.index);
-        }
     }
 }
 

@@ -68,9 +68,10 @@ impl Index {
                 }
             }
             Ok(Ok(false)) => {}
-            _ => {
+            _ if watch.is_none_or(|watch| watch.note_refusal(rel, true)) => {
                 self.mark_partial("unreadable");
             }
+            _ => {}
         }
         self.reclaim();
         true
@@ -125,14 +126,7 @@ impl Index {
         if !hidden && !self.has_directory(parent) {
             return Patch::Skipped;
         }
-        let dir = root.join(rel);
-        if let Some(watch) = watch
-            && !watch.arm_local(rel, body)
-        {
-            self.mark_partial("watch_failed");
-        }
-        let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty()) else {
-            self.mark_partial("unreadable");
+        let Ok(listing) = self.read_watched(root, rel, body, watch) else {
             return Patch::Skipped;
         };
         self.apply_directory_patch_impact(parent, root, rel, hidden, body, watch, listing, impact)
@@ -267,6 +261,9 @@ impl Index {
                         }
                         mutated = true;
                     }
+                    if let Some(impact) = impact.as_deref_mut() {
+                        impact.recheck_child(rel, self.names.get(name));
+                    }
                     wanted.remove(&name);
                 } else {
                     if let Some(impact) = impact.as_deref_mut() {
@@ -316,6 +313,21 @@ impl Index {
         Patch::Changed
     }
 
+    fn read_watched(
+        &mut self, root: &Path, rel: &Path, body: &str,
+        watch: Option<&super::super::searchwatch::Core>,
+    ) -> Result<Option<super::super::searchread::Directory>, crate::error::FleaError> {
+        let watch_failed = watch.is_some_and(|watch| !watch.arm_local(rel, body));
+        let read = read_bounded(&root.join(rel), body, rel.as_os_str().is_empty());
+        let reason = if watch_failed { Some("watch_failed") } else if read.is_err() { Some("unreadable") } else { None };
+        if watch.is_none_or(|watch| watch.note_refusal(rel, reason.is_some()))
+            && let Some(reason) = reason
+        {
+            self.mark_partial(reason);
+        }
+        read
+    }
+
     fn fill_subtrees(
         &mut self,
         root: &Path,
@@ -330,12 +342,7 @@ impl Index {
                 return;
             }
             let rel = Path::new(OsStr::from_bytes(&raw));
-            if let Some(watch) = watch
-                && !watch.arm_local(rel, body)
-            {
-                self.mark_partial("watch_failed");
-            }
-            let entries = match read_bounded(&root.join(rel), body, rel.as_os_str().is_empty()) {
+            let entries = match self.read_watched(root, rel, body, watch) {
                 Ok(Some(entries)) => entries,
                 // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.
                 Ok(None)
@@ -344,10 +351,11 @@ impl Index {
                 {
                     continue
                 }
-                _ => {
+                Ok(None) => {
                     self.mark_partial("unreadable");
                     continue;
                 }
+                Err(_) => continue,
             };
             if let Some(reason) = entries.partial {
                 self.mark_partial(reason);

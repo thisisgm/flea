@@ -66,12 +66,12 @@ class Backend:
         replies = self.drain()
         assert not replies, replies
 
-    def transition(self, names, partial=None):
+    def transition(self, names, partial=None, total=None):
         replies = [line for line in self.drain() if line["t"] != "changed"]
         assert [line["t"] for line in replies] == ["listed", "rows", "searched"], replies
         assert {row["n"] for row in replies[1]["rows"]} == set(names), replies
         status = replies[-1]
-        assert (status["gen"], status["n"], status["walking"]) == (1, len(names), False), replies
+        assert (status["gen"], status["n"], status["walking"]) == (1, len(names) if total is None else total, False), replies
         assert (status["partial_reason"] or None) == partial, status
 
     def window(self, start):
@@ -97,6 +97,54 @@ def tag(path):
     os.setxattr(path, "user.xdg.tags", b"work")
 
 
+def tagged_replacement(backend, root, tree, other, case):
+    dest = other / "needle_dest"
+    source = (root if case == "overwrite-incoming" else other) / "needle_tmp"
+    source.touch()
+    dest.touch()
+    losing_tag = case == "overwrite-drops-tag"
+    tag(dest if losing_tag else source)
+    request = dict(c="searchopen", path=str(tree), folder=str(tree), hidden=False)
+    query = dict(c="searchquery", query="tag:work needle", gen=1, count=1)
+    backend.send(**request)
+    backend.send(**query)
+    before = 1 if case == "overwrite-incoming" else 2
+    backend.answer(before, lambda rows: [row["n"] for row in rows] == ["needle"])
+    backend.quiet()
+    source.replace(dest)
+    total = 1 if losing_tag else 2
+    backend.transition(["needle"], total=total)
+    if not losing_tag:
+        assert backend.window(1)["n"] == "other/needle_dest"
+    backend.send(c="searchclose")
+    backend.send(**request)
+    backend.send(**query)
+    backend.answer(total)
+    backend.quiet()
+    if not losing_tag:
+        assert backend.window(1)["n"] == "other/needle_dest"
+
+
+def post_settle_refusals(backend, tree, other):
+    first, second = tree / "blocked_one", tree / "blocked_two"
+    try:
+        first.mkdir(mode=0)
+        backend.transition(["needle"], partial="watch_failed")
+        for i in range(5):
+            (other / f"unrelated_{i}").touch()
+            backend.quiet()
+        second.mkdir(mode=0)
+        backend.transition(["needle"], partial="watch_failed")
+        first.rmdir()
+        backend.quiet()
+        first.mkdir(mode=0)
+        backend.transition(["needle"], partial="watch_failed")
+    finally:
+        for path in (first, second):
+            if path.exists():
+                path.chmod(0o700)
+
+
 def run(root, case):
     tree = root / "tree"
     other = tree / "other"
@@ -116,13 +164,16 @@ def run(root, case):
     else:
         needle.touch()
     tagged = case in ("tags", "excluded-tag", "tagged-atomic")
-    if tagged:
+    if tagged or case.startswith("overwrite-"):
         tag(needle)
     blocked = tree / "blocked"
     if case == "unreadable":
         blocked.mkdir(mode=0)
     backend = Backend(root)
     try:
+        if case.startswith("overwrite-"):
+            tagged_replacement(backend, root, tree, other, case)
+            return
         backend.send(c="searchopen", path=str(tree), folder=str(tree), hidden=False)
         backend.send(c="searchquery", query="tag:work needle" if tagged else "needle",
                      gen=1, count=1 if case == "scrolled-hardlink" else 40)
@@ -130,7 +181,9 @@ def run(root, case):
                        lambda rows: rows[0]["d"] is True if case == "symlink" else True,
                        partial="unreadable" if case == "unreadable" else None)
         backend.quiet()
-        if case == "burst":
+        if case == "post-settle-refusals":
+            post_settle_refusals(backend, tree, other)
+        elif case == "burst":
             paths = [other / f"xyz{i}" for i in range(5000)]
 
             def create_all():

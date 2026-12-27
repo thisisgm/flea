@@ -3,6 +3,7 @@ use super::searchsession::{AnswerDebt, Session};
 use super::searchwatch::Delta;
 use super::state::Held;
 use std::collections::BTreeSet;
+use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -11,7 +12,7 @@ mod noop;
 #[path = "searchwatchmeta.rs"]
 mod watch_meta;
 pub(super) use watch_meta::ShownWindow;
-pub(crate) use noop::{publish_delta_answer, PatchImpact, StructuralDelta};
+pub(crate) use noop::{publish_delta_answer, PatchImpact, Shown, StructuralDelta};
 
 pub(crate) enum DeltaOutcome {
     None,
@@ -20,6 +21,15 @@ pub(crate) enum DeltaOutcome {
 }
 
 impl Session {
+    // Own tag writes: an open tag pass re-reads exactly these files' names, then the standing tagged query is re-run once; no pass reads nothing.
+    pub(crate) fn note_tags_written(&mut self, written: &[PathBuf]) {
+        let rels: Vec<Vec<u8>> =
+            written.iter().filter_map(|path| path.strip_prefix(&self.scope).ok()).map(|rel| rel.as_os_str().as_bytes().to_vec()).collect();
+        if !rels.is_empty() {
+            self.tags.refresh(rels, &self.index);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn apply_watch_token(&mut self, token: usize) -> bool {
         matches!(self.apply_watch_token_outcome(token), DeltaOutcome::Structural(_))
@@ -86,6 +96,9 @@ impl Session {
             self.index.lock().unwrap().mark_partial("watch_overflow");
         }
         let mut impact = PatchImpact::new(self.standing.as_ref().map(|(_, query, _)| query.as_str()));
+        if self.tags.has_pass() && (delta.touched_all || !delta.touched.is_empty()) {
+            impact.track_tags(&delta.touched, delta.touched_all);
+        }
         let mut reset = Vec::new();
         for rel in delta.resets {
             if reset.iter().any(|parent: &PathBuf| rel.starts_with(parent)) {
@@ -110,8 +123,14 @@ impl Session {
                 changed = true;
             }
         }
+        let relevant_recheck = self.tags.read_added(
+            std::mem::take(&mut impact.recheck), &self.index,
+            self.standing.as_ref().map(|(_, query, _)| query.as_str()),
+        );
         let partial_changed = self.index.lock().unwrap().partial_epoch != before;
-        changed |= partial_changed;
+        changed |= partial_changed || relevant_recheck;
+        let hits_query = matches!(owed, AnswerDebt::Owed(true)) || impact.matched || relevant_recheck;
+        drop(impact);
         if changed {
             self.answer_debt = AnswerDebt::Clean;
             self.sizes.forget();
@@ -120,7 +139,7 @@ impl Session {
             return DeltaOutcome::Structural(StructuralDelta {
                 touched: delta.touched,
                 touched_all: delta.touched_all,
-                hits_query: matches!(owed, AnswerDebt::Owed(true)) || impact.matched,
+                hits_query,
                 force_emit: partial_changed,
             });
         }
