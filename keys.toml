@@ -1341,6 +1341,7 @@ keys = "i"
 action = "factsToggle"
 label = "Facts"
 
+# The listing's i shows Facts. This i is available with Quick Look open, including PDF and media.
 [[sheet]]
 keys = "i"
 action = "quickLookInfo"

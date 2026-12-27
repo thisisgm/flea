@@ -236,3 +236,96 @@ fn a_dropped_kitty_player_makes_the_next_draw_place_the_picture_again() {
     }
     wire::finish(wire, reader);
 }
+
+// Review probes for PR 1085: they name no new field, so the same text compiles on the base.
+mod rev1085 {
+    use super::*;
+    use crate::tui::{actions, input::{Key, Pointer, WHEEL_DOWN}, keymap::Map};
+
+    fn press(m: &mut Model, w: &mut Wire, key: Key) {
+        actions::key(m, &key, &Map::load(), w).unwrap();
+        crate::tui::layout::prepare(m);
+    }
+    fn text() -> Model {
+        let mut m = model();
+        m.preview_body = (1..=1000).map(|n| format!("line {n}\n")).collect();
+        m.quicklook = true;
+        crate::tui::layout::prepare(&mut m);
+        m
+    }
+
+    #[test]
+    fn rev1085_down_scrolls_text() {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = text();
+        let cursor = m.cursor;
+        press(&mut m, &mut w, Key::named("Down", ""));
+        press(&mut m, &mut w, Key::character('j', ""));
+        assert_eq!((m.preview_scroll, m.cursor), (2, cursor), "(scroll, cursor)");
+        wire::finish(w, reader);
+    }
+    #[test]
+    fn rev1085_wheel_scrolls_text() {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = text();
+        let cursor = m.cursor;
+        let mut key = Key::named("", "");
+        key.pointer = Some(Pointer { button: WHEEL_DOWN, x: 60, y: 12, released: false, motion: false });
+        press(&mut m, &mut w, key);
+        assert_eq!((m.preview_scroll, m.cursor), (1, cursor), "(scroll, cursor)");
+        wire::finish(w, reader);
+    }
+    #[test]
+    fn rev1085_space_keeps_pdf_card() {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = shown("application-pdf", "paper.pdf");
+        m.quicklook = true;
+        let mut pdf = pdf::Pdf::new(m.preview_path.clone(), Protocol::None, 80, 20, (0, 0), "#101315", false);
+        pdf.control = 3;
+        m.pdf = Some(pdf);
+        press(&mut m, &mut w, Key::character(' ', ""));
+        assert!(m.quicklook, "Space on the focused PDF zoom control closed the card");
+        wire::finish(w, reader);
+    }
+    fn playing(icon: &str, name: &str, probe: (usize, usize, usize)) {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = shown(icon, name);
+        m.quicklook = true;
+        m.capabilities.graphics = Protocol::Kitty;
+        m.preview_state.cell = Some((8, 16));
+        m.media_probe = Some(probe);
+        let place = picture::place(&m);
+        let geometry = (place.cells.0, place.cells.1, place.left, place.top);
+        let mut player = media::Player::resting(&m.preview_path.clone(), Protocol::Kitty, true, geometry, (130, 31), (geometry.0 * 8, geometry.1 * 16));
+        player.force_starting_for_test();
+        m.player = Some(player);
+        let (mut graphics, mut seen, mut frame) = (Graphics::new(), Shown::default(), String::new());
+        graphics.protocol = Protocol::Kitty;
+        step(&mut m, &mut graphics, &mut seen, &mut w, (130, 31), false, &mut frame).unwrap();
+        assert!(m.playback.is_none() && m.player.is_some(), "control: an idle pass keeps the player");
+        press(&mut m, &mut w, Key::character('i', ""));
+        let after = picture::place(&m);
+        step(&mut m, &mut graphics, &mut seen, &mut w, (130, 31), false, &mut frame).unwrap();
+        assert!(m.playback.is_none(), "i dropped the running player: {geometry:?} became {:?}", after.cells);
+        wire::finish(w, reader);
+    }
+    #[test]
+    fn rev1085_i_keeps_video_running() { playing("video-mp4", "clip.mp4", (800, 600, 10_000)); }
+    #[test]
+    fn rev1085_i_keeps_audio_running() { playing("audio-x-flac", "song.flac", (0, 0, 10_000)); }
+    #[test]
+    fn rev1085_space_toggles_media() {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = shown("video-mp4", "clip.mp4");
+        m.quicklook = true;
+        let mut player = media::Player::resting(&m.preview_path.clone(), Protocol::Kitty, true, (40, 30, 81, 3), (130, 31), (800, 600));
+        player.force_starting_for_test();
+        m.player = Some(player);
+        press(&mut m, &mut w, Key::character(' ', ""));
+        assert!(m.quicklook && m.player.as_ref().is_some_and(|p| !p.paused), "Space no longer plays: open {}", m.quicklook);
+        wire::finish(w, reader);
+    }
+}
+
+#[path = "stage_info_tests.rs"]
+mod info;

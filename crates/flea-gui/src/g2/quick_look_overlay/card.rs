@@ -346,13 +346,18 @@ impl QuickLook {
                 ),
             ],
         };
-        surface
-            .children(children)
-            .children(
-                (!is_held)
-                    .then(|| self.info_card(subject, &shown, card, look, cx))
-                    .flatten(),
-            )
-            .into_any_element()
+        let surface = surface.children(children);
+        if let Some(info) = (!is_held)
+            .then(|| self.info_card(subject, &shown, card, window.viewport_size(), look, cx))
+            .flatten()
+        {
+            return div()
+                .absolute()
+                .size_full()
+                .child(surface)
+                .child(info)
+                .into_any_element();
+        }
+        surface.into_any_element()
     }
 }

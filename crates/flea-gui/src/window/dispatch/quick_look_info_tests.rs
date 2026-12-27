@@ -79,3 +79,55 @@ fn quick_look_info_follows_the_drawn_file_and_resets_after_close(cx: &mut TestAp
     assert!(cx.debug_bounds("pv1-info").is_none());
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn round2_burst_info_recovers_when_the_listing_changes(cx: &mut TestAppContext) {
+    let (shell, cx, mut requests) = opened(cx);
+    cx.simulate_accessibility_activation();
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![
+            file("a.txt", "text-plain"),
+            file("b.txt", "text-plain"),
+            file("c.txt", "text-plain"),
+        ],
+        1,
+    );
+    set_cursor(&shell, cx, 0);
+    press(cx, "space");
+    land_text(&shell, cx, &mut requests);
+    press(cx, "down");
+    let code = sent(&mut requests, "code");
+    answer(&shell, cx, code_reply(token(&code[0]), &["Second file"], 1));
+
+    press(cx, "down");
+    assert_eq!(super::read(&shell, cx, "cursor", &[]), "2");
+    assert!(
+        sent(&mut requests, "code").is_empty(),
+        "burst waits to load c.txt"
+    );
+    shell.update(cx, |shell, _| {
+        let held = &mut shell.panes[0].as_mut().unwrap().pane.held;
+        *held = std::rc::Rc::new(crate::list::pane::Held {
+            listing: held.listing + 1,
+            total: held.total,
+            start: held.start,
+            rows: held.rows.clone(),
+        });
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(66));
+    super::draw(cx);
+    press(cx, "i");
+    assert!(
+        cx.debug_bounds("pv1-info").is_some(),
+        "the cancelled follow kept info hidden"
+    );
+    assert!(
+        tree(cx).contains("b.txt. Size: "),
+        "info stays with the drawn file"
+    );
+    close(&shell, cx);
+}

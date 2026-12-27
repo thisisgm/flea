@@ -208,11 +208,11 @@ fn quick_look_info_uses_current_row_and_keeps_the_frame_intact() {
     let info = Key::character('i', "");
     let screen = |m: &Model| grid(&frame(m, &theme, &map, 130, 31, Duration::ZERO), 130, 31);
 
-    assert!(!screen(&m).iter().any(|row| row.contains("Size  246 B")));
+    assert!(!screen(&m).iter().any(|row| row.contains("Size")));
     actions::key(&mut m, &info, &map, &mut w).expect("info key");
     let shown = screen(&m);
-    for value in ["Size  246 B", "Modified  ", "Pixels  640 × 480"] {
-        assert!(shown.iter().any(|row| row.contains(value)), "missing {value}: {shown:?}");
+    for value in ["Size 246 B", "Modified ", "Pixels 640 × 480"] {
+        assert!(shown.iter().any(|row| row.split_whitespace().collect::<Vec<_>>().join(" ").contains(value)), "missing {value}: {shown:?}");
     }
     assert!((3..28).all(|y| cells(&shown[y])[9] == '│' && cells(&shown[y])[120] == '│'));
 
@@ -220,7 +220,7 @@ fn quick_look_info_uses_current_row_and_keeps_the_frame_intact() {
     let next = screen(&m);
     assert!(m.quicklook && m.cursor == 7);
     assert!(next.iter().any(|row| row.contains("Size  ")));
-    assert!(!next.iter().any(|row| row.contains("Size  246 B") || row.contains("Pixels  640")));
+    assert!(!next.iter().any(|row| row.contains("246 B") || row.contains("640 × 480")));
 
     actions::key(&mut m, &Key::character(' ', ""), &map, &mut w).expect("close Quick Look");
     assert!(!m.quicklook);

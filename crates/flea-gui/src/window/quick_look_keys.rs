@@ -283,6 +283,8 @@ impl Shell {
                             })
                         {
                             shell.open_quick_look(side, window, cx);
+                        } else if let Some(host) = &shell.quick_look {
+                            host.view.update(cx, |view, cx| view.defer_info(false, cx));
                         }
                     });
                 }));

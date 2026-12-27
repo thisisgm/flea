@@ -28,6 +28,7 @@ const ROWS: &[Row] = &[
     ("move", &["quit"], "keys.quit", &["q"]),
     ("look", &["keymapSheet"], "keys.keymapSheet", &["?"]),
     ("look", &["preview"], "keys.preview", &["space"]),
+    // Inside Quick Look, the preview context owns i. Space stays with the active PDF or player.
     ("look", &["quickLookInfo"], "keys.action.quickLookInfo", &["i"]),
     ("look", &["toggleHidden"], "keys.toggleHidden", &["."]),
     ("look", &["detailNext"], "keys.detailNext", &["I"]),

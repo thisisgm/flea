@@ -1,6 +1,11 @@
 //! Quick Look facts assembled from a held row and its already loaded preview.
-use super::facts::Fact;
 use crate::i18n::I18n;
+
+pub struct Fact {
+    pub label: String,
+    pub value: String,
+    pub number: bool,
+}
 
 #[derive(Clone, Debug)]
 pub struct Info {
@@ -21,14 +26,15 @@ impl Info {
         let mut facts = vec![Fact {
             label: catalog.tr("preview.fact.size"),
             value: locale.format_size(self.size),
+            number: true,
         }];
         if let Some(value) = (self.modified != 0).then(|| locale.format_date(self.modified)).flatten() {
-            facts.push(Fact { label: catalog.tr("preview.fact.modified"), value });
+            facts.push(Fact { label: catalog.tr("preview.fact.modified"), value, number: true });
         }
         if let Some((key, value)) = detail.or_else(|| {
             (!self.kind.is_empty()).then(|| ("preview.fact.kind", self.kind.clone()))
         }) {
-            facts.push(Fact { label: catalog.tr(key), value });
+            facts.push(Fact { label: catalog.tr(key), value, number: key != "preview.fact.kind" });
         }
         facts
     }

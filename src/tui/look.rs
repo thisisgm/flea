@@ -9,7 +9,7 @@ use super::theme::Theme;
 use flea::ui_logic_preview_core::pixels::is_dxf_name;
 #[path = "look_info.rs"]
 mod info;
-pub use info::{body_area, close, key};
+pub use info::{close, key};
 #[cfg(test)]
 use std::time::Duration;
 
@@ -55,33 +55,31 @@ pub fn frame_at(m: &Model, theme: &Theme, map: &super::keymap::Map, size: super:
 
 pub fn card(m: &Model, theme: &Theme, columns: usize) -> String {
     let (x, width) = outer(columns);
-    let area = body_area(m, columns);
-    let info = info::lines(m, &area, theme);
+    let area = area(columns, m.height);
+    let info = info::band(m, &area, theme);
     let corners = super::render::cards::corners(m);
     let base = theme.base();
-    let edge = |row: usize, left: &str, right: &str| {
-        format!("\x1b[{row};{}H{base}{}{left}{}{right}{base}", x + 1, theme.frame, "\u{2500}".repeat(width.saturating_sub(2)))
+    let edge = |row: usize, left: &str, right: &str, ink: &str| {
+        format!("\x1b[{row};{}H{base}{}{left}{}{right}{base}", x + 1, ink, "\u{2500}".repeat(width.saturating_sub(2)))
     };
-    let mut out = edge(BODY_ROW, corners[0], corners[1]);
+    let band_in_header = info.as_ref().is_some_and(|band| band.first < ABOVE);
+    let mut out = edge(BODY_ROW, corners[0], corners[1], if band_in_header { &theme.rule } else { &theme.frame });
     let pad = " ".repeat(area.padding);
     for r in 1..m.height.saturating_sub(1) {
-        let inner = match r {
-            1 => format!("{base}{pad}{}{base}{pad}", bar(m, area.width(), theme)),
-            2 => format!("{base}{pad}{}{}{base}{pad}", theme.rule, "\u{2500}".repeat(area.width())),
-            3 => format!("{base}{}", " ".repeat(area.columns)),
-            _ => {
-                let row = r - ABOVE;
-                if row < area.height {
-                    super::pane::body(m, row, &area, theme)
-                } else {
-                    let content = info.get(row - area.height).map_or_else(|| fit("", area.width()), String::clone);
-                    format!("{base}{pad}{content}{base}{pad}")
-                }
+        let fact = info.as_ref().and_then(|band| r.checked_sub(band.first).and_then(|row| band.lines.get(row)));
+        let inner = if let Some(fact) = fact {
+            format!("{base}{pad}{fact}{base}{pad}")
+        } else {
+            match r {
+                1 => format!("{base}{pad}{}{base}{pad}", bar(m, area.width(), theme)),
+                2 => format!("{base}{pad}{}{}{base}{pad}", theme.rule, "\u{2500}".repeat(area.width())),
+                3 => format!("{base}{}", " ".repeat(area.columns)),
+                _ => super::pane::body(m, r - ABOVE, &area, theme),
             }
         };
         out.push_str(&format!("\x1b[{};{}H{base}{}\u{2502}{inner}{base}{}\u{2502}{base}", BODY_ROW + r, x + 1, theme.frame, theme.frame));
     }
-    out.push_str(&edge(BODY_ROW + m.height.saturating_sub(1), corners[2], corners[3]));
+    out.push_str(&edge(BODY_ROW + m.height.saturating_sub(1), corners[2], corners[3], &theme.frame));
     out
 }
 
@@ -142,12 +140,14 @@ fn plate_words(m: &Model, width: usize, theme: &Theme) -> (String, usize) {
 fn fact(m: &Model, row: &super::model::Row) -> String {
     let i18n = &m.preview_state.i18n;
     let probe = m.media_probe.unwrap_or((0, 0, 0));
-    match pane_state::kind(row) {
+    let kind = pane_state::kind(row);
+    match kind {
         Kind::Model3d => super::model3d::dimensions(m).unwrap_or_default(),
         Kind::Image | Kind::Video if probe.0 > 0 && probe.1 > 0 && !is_dxf_name(&row.name) => {
+            let (w, h) = super::picture::upright(m, kind, (probe.0, probe.1));
             i18n.tr_args(
                 "preview.pixels",
-                &[&i18n.locale().format_count(probe.0 as i64), &i18n.locale().format_count(probe.1 as i64)],
+                &[&i18n.locale().format_count(w as i64), &i18n.locale().format_count(h as i64)],
             )
         },
         Kind::Audio if probe.2 > 0 => super::media::localized_clock(probe.2 as f64 / 1000.0, i18n),

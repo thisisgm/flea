@@ -19,11 +19,15 @@ impl QuickLook {
             && self.svg.as_ref().is_none_or(|svg| svg.refusal.is_none())
     }
 
+    pub(super) fn expanded_close_size(&self) -> Pixels {
+        px(look::bar_height(self.scale) - 2.).max(px(crate::controls::HIT_MIN))
+    }
+
     /// Floating top-right close button shown on expanded barless images so full-bleed photos always have a visible exit.
     pub(super) fn expanded_image_close(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let focused = self.focused == Some(Hit::Close);
         let active_focus = focused && look.window_active;
-        let side = px(look::bar_height(self.scale) - 2.).max(px(crate::controls::HIT_MIN));
+        let side = self.expanded_close_size();
         let inset = self.scale.px(10.);
         let icon = self.scale.of(look::CHROME_MARK);
         let corner = px(crate::controls::control_radius(
@@ -97,6 +101,14 @@ impl QuickLook {
         at: Point<Pixels>,
         card: Bounds<Pixels>,
     ) -> bool {
+        if self
+            .observations
+            .borrow()
+            .info
+            .is_some_and(|rect| rect.contains(&at))
+        {
+            return true;
+        }
         if !inside || !self.expanded || self.zoom > 1. {
             return inside;
         }

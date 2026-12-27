@@ -1,7 +1,9 @@
 //! A read-only metadata card, driven by the subject that is actually on screen.
 use super::{look, Body, Look, QuickLook, Subject};
+use crate::palette::{color, role};
+use flea::theme::ensure_ratio;
 use flea::ui_logic_preview_core::quick_info::{self, Info};
-use gpui::{div, prelude::*, App, Bounds, IntoElement, Pixels, Role};
+use gpui::{div, prelude::*, px, App, Bounds, Hsla, IntoElement, Pixels, Role, Size};
 
 #[derive(Default)]
 pub(super) struct Overlay {
@@ -29,7 +31,8 @@ impl QuickLook {
         &self,
         subject: &Subject,
         body: &Body,
-        bounds: Bounds<Pixels>,
+        card: Bounds<Pixels>,
+        viewport: Size<Pixels>,
         look: &Look,
         cx: &App,
     ) -> Option<impl IntoElement> {
@@ -43,37 +46,54 @@ impl QuickLook {
         let inset = scale.px(10.);
         let pad = scale.px(9.);
         let line = scale.px(19.);
-        let top = if self.body_has_bar(body) || self.expanded_image_has_close(Some(body)) {
-            gpui::px(look::bar_height(scale)) + inset
+        let bar = px(look::bar_height(scale));
+        let local_top = if self.expanded_image_has_close(Some(body)) {
+            self.expanded_close_size() + inset * 2.
+        } else if self.body_has_bar(body) {
+            bar + inset
         } else {
             inset
         };
-        let width = scale.px(280.).min(bounds.size.width - inset - inset);
-        let height = line * (facts.len() + 1) as f32 + pad * 2. + gpui::px(2.);
-        // The lower bar may appear on pointer contact or when a picture is zoomed.
-        if width < scale.px(120.)
-            || top + height + gpui::px(look::bar_height(scale)) > bounds.size.height
-        {
-            return None;
-        }
+        let width = scale
+            .px(280.)
+            .min((viewport.width - inset * 2.).max(px(1.)));
+        let height = line * (facts.len() + 1) as f32 + pad * 2. + px(2.);
+        let bottom = (viewport.height - bar - inset - height).max(inset);
+        let trailing = (viewport.width - card.right() + inset)
+            .min(viewport.width - width - inset)
+            .max(px(0.));
+        let (top, extra_height) = if local_top + height + bar <= card.size.height {
+            let clearance = self.text_row_clearance(body, local_top + height, bar, cx);
+            let room = card.size.height - local_top - height - bar;
+            (card.origin.y + local_top, clearance.min(room))
+        } else {
+            ((card.bottom() + inset).min(bottom), px(0.))
+        };
 
-        let name = crate::row::shown_name(&subject.name).replace(char::is_control, " ");
+        let name = crate::row::shown_name(&subject.name);
+        let name = crate::row::filename::strip_bidi_controls(&name).replace(char::is_control, " ");
         let summary = facts
             .iter()
             .map(|fact| format!("{}: {}", fact.label, fact.value))
             .collect::<Vec<_>>()
             .join(". ");
-        let mut ground = look.surface;
-        ground.a = 1.;
-        let ink = crate::palette::controls::contrast_ink(ground);
+        let [ground, border, ink, muted] = panel_inks(look);
         let word = |value: String| {
             div()
                 .line_height(line)
                 .min_w_0()
                 .overflow_hidden()
+                .whitespace_nowrap()
                 .text_ellipsis()
                 .child(value)
         };
+        let title = div()
+            .line_height(line)
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis_middle()
+            .font_weight(gpui::FontWeight::SEMIBOLD);
         Some(
             div()
                 .id("pv1-info")
@@ -83,26 +103,48 @@ impl QuickLook {
                 .aria_description(format!("{name}. {summary}"))
                 .absolute()
                 .top(top)
-                .right(inset)
+                .right(trailing)
                 .w(width)
                 .p(pad)
+                .py(pad + extra_height * 0.5)
                 .rounded(look.control_corner)
                 .border_1()
-                .border_color(ink.opacity(0.26))
+                .border_color(border)
                 .bg(ground)
                 .overflow_hidden()
                 .text_size(gpui::px(scale.caption))
                 .text_color(ink)
-                .child(word(name).font_weight(gpui::FontWeight::SEMIBOLD))
+                .child(super::observations::bounds(
+                    &self.observations,
+                    |observed, bounds| {
+                        observed.info = Some(bounds);
+                    },
+                ))
+                .child(crate::row::filename::caption(title, name))
                 .children(facts.into_iter().map(|fact| {
                     div()
                         .flex()
                         .justify_between()
                         .gap(scale.px(7.))
-                        .child(word(fact.label))
+                        .child(word(fact.label).text_color(muted))
                         .child(word(fact.value).flex_shrink_0().max_w(gpui::relative(0.7)))
                 })),
         )
+    }
+
+    // The panel ends between lines in a resting code or plain text preview.
+    fn text_row_clearance(&self, body: &Body, bottom: Pixels, bar: Pixels, cx: &App) -> Pixels {
+        let Some(super::doc::View::Code(code)) = body.doc().map(|doc| &doc.view) else {
+            return px(0.);
+        };
+        let metrics = code.read(cx).metrics;
+        let border = if self.expanded {
+            0.
+        } else {
+            super::geometry::BORDER as f32
+        };
+        let text_top = f32::from(bar) + border + metrics.top;
+        px((text_top - f32::from(bottom)).rem_euclid(metrics.row.max(1.)))
     }
 
     fn info_detail(&self, subject: &Subject, cx: &App) -> Option<(&'static str, String)> {
@@ -127,15 +169,52 @@ impl QuickLook {
                         (duration > 0).then(|| quick_info::duration(&self.i18n, duration))
                     });
                 }
-                let pages = doc.pages(cx)?.read(cx).surface.page_count();
-                (pages > 0).then(|| {
-                    (
-                        "preview.fact.pages",
-                        self.i18n.locale().format_count(pages as i64),
-                    )
-                })
+                let pages = doc.pages(cx)?;
+                let pdf = pages.read(cx);
+                page_fact(&self.i18n, pdf.surface.page_count(), pdf.first)
             }
             _ => None,
         }
     }
 }
+
+fn page_fact(
+    i18n: &flea::i18n::I18n,
+    count: usize,
+    first: Option<usize>,
+) -> Option<(&'static str, String)> {
+    (count > 0).then(|| {
+        let plus = if flea::ui_logic_doc_preview::viewer::cut(count, first) {
+            "+"
+        } else {
+            ""
+        };
+        (
+            "preview.fact.pages",
+            format!("{}{plus}", i18n.locale().format_count(count as i64)),
+        )
+    })
+}
+
+fn panel_inks(look: &Look) -> [Hsla; 4] {
+    let surface = color(look.surface).alpha(1.);
+    let foreground = color(look.foreground).alpha(1.);
+    let ground = surface.mix(foreground, 0.08).quantized();
+    let on_panel = |ink, floor| {
+        role(ensure_ratio(
+            color(ink).alpha(1.).quantized(),
+            ground,
+            floor,
+        ))
+    };
+    [
+        role(ground),
+        on_panel(look.controls.bezel, 3.55),
+        on_panel(look.foreground, 7.),
+        on_panel(look.controls.muted, 5.55),
+    ]
+}
+
+#[cfg(test)]
+#[path = "info_tests.rs"]
+mod tests;
