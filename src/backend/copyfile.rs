@@ -13,7 +13,7 @@ pub(super) use super::copyread::test_take_buffers;
 #[cfg(test)]
 use super::copyread::CHUNK;
 pub use movement::move_any;
-pub(crate) use movement::{finish_move, movable, remove_moved, Unremoved};
+pub(crate) use movement::{finish_move, movable, move_cross_device_checked, remove_moved, Unmoved, Unremoved};
 pub(crate) use movement::force_exdev;
 #[cfg(test)]
 pub(crate) use movement::{move_cross_device, test_before_remove, test_force_exdev};

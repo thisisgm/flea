@@ -166,8 +166,8 @@ fn refused_undo_progress_is_localized_in_the_terminal_footer() {
     assert_eq!(m.i18n.language(), "de");
     let (mut wire, reader) = echo_wire();
     for (suffix, expected) in [
-        (r#","undo":{"retry":true,"completed":1,"total":2}"#, "1 von 2 Elementen wiederhergestellt · Rückgängig kann erneut versucht werden."),
-        (r#","undo":{"retry":false,"completed":1,"total":2}"#, "1 von 2 Elementen wiederhergestellt"),
+        (r#","undo":{"retry":true,"completed":1,"total":2}"#, "1 von 2 Elementen wiederhergestellt. Rückgängig kann erneut versucht werden."),
+        (r#","undo":{"retry":false,"completed":1,"total":2}"#, "1 von 2 Elementen wiederhergestellt."),
         ("", "x; restored 1 of 2 items; Undo can be tried again"),
     ] {
         let message = if suffix.is_empty() { expected } else { "already exists" };

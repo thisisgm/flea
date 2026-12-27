@@ -1,7 +1,7 @@
 // A document staged for the file: a record nothing changed keeps its bytes, so a write renders only what is new.
 use super::undocodec::{decode_entry, decode_pairs, decode_redo, decode_replay_step, decode_step, entry, get, replay_step, step, stored_redo, VERSION};
 use super::undorebase::{rebase_step, RebaseMap};
-use super::undoshare::{Doc, StoredRedo};
+use super::undoshare::{ClaimOrder, Doc, StoredRedo};
 use crate::backend::redo::Replay;
 use crate::backend::undo::{Entry, Step};
 use crate::jsondoc::{parse, render_at, Json, INDENT};
@@ -21,7 +21,7 @@ const WRITE_BUFFER: usize = 64 * 1024;
 
 // What one parse of the file says: a document, a file only a newer writer can own, or garbage.
 pub(crate) enum Read {
-    Doc(Doc),
+    Doc(Doc, Vec<Option<ClaimOrder>>),
     Newer,
     Malformed,
 }
@@ -42,7 +42,7 @@ pub(crate) fn read(text: &str) -> Read {
         _ => return Read::Malformed,
     }
     match decode_pairs(pairs) {
-        Some(doc) => Read::Doc(doc),
+        Some((doc, orders)) => Read::Doc(doc, orders),
         None => Read::Malformed,
     }
 }
@@ -64,6 +64,7 @@ enum Body {
 struct Piece {
     body: Body,
     nonces: Vec<u64>,
+    order: Option<ClaimOrder>,
 }
 
 fn nonces<'a>(steps: impl IntoIterator<Item = &'a Step>) -> Vec<u64> {
@@ -73,8 +74,15 @@ fn nonces<'a>(steps: impl IntoIterator<Item = &'a Step>) -> Vec<u64> {
     }).collect()
 }
 
-fn undo_piece(record: &Entry) -> Piece {
-    Piece { body: Body::Made(rendered(&entry(record), ITEM_DEPTH)), nonces: nonces(&record.steps) }
+fn undo_piece(record: &Entry, order: Option<ClaimOrder>) -> Piece {
+    let mut value = entry(record);
+    if let (Json::Obj(fields), Some(order)) = (&mut value, order) {
+        fields.push(("claim".into(), Json::Arr(vec![
+            Json::Num(order.generation.to_string()),
+            Json::Num(order.sequence.to_string()),
+        ])));
+    }
+    Piece { body: Body::Made(rendered(&value, ITEM_DEPTH)), nonces: nonces(&record.steps), order }
 }
 
 fn redo_piece(stored: &StoredRedo) -> Piece {
@@ -82,7 +90,7 @@ fn redo_piece(stored: &StoredRedo) -> Piece {
         StoredRedo::Ok(replay) => nonces(replay.steps()),
         StoredRedo::Err(_) => Vec::new(),
     };
-    Piece { body: Body::Made(rendered(&stored_redo(stored), ITEM_DEPTH)), nonces }
+    Piece { body: Body::Made(rendered(&stored_redo(stored), ITEM_DEPTH)), nonces, order: None }
 }
 
 fn rebased_undo(value: &Json, map: &RebaseMap) -> Option<Json> {
@@ -100,7 +108,7 @@ fn rebased_redo(value: &Json, map: &RebaseMap) -> Option<Json> {
 // Only the steps that name a moved item are read and rendered again; the bytes between them are copied.
 fn piece_of(text: &str, record: Record, map: &RebaseMap, rebased: fn(&Json, &RebaseMap) -> Option<Json>) -> Option<Piece> {
     if record.hits.is_empty() {
-        return Some(Piece { body: Body::Kept(record.at), nonces: record.nonces });
+        return Some(Piece { body: Body::Kept(record.at), nonces: record.nonces, order: record.order });
     }
     let mut out = String::with_capacity(record.at.len());
     let mut from = record.at.start;
@@ -110,7 +118,7 @@ fn piece_of(text: &str, record: Record, map: &RebaseMap, rebased: fn(&Json, &Reb
         from = hit.end;
     }
     out.push_str(&text[from..record.at.end]);
-    Some(Piece { body: Body::Made(out), nonces: record.nonces })
+    Some(Piece { body: Body::Made(out), nonces: record.nonces, order: record.order })
 }
 
 // The document's generations and its undo and redo records, in file order.
@@ -124,11 +132,15 @@ pub(crate) struct Staged {
 
 impl Staged {
     pub(crate) fn new(doc: &Doc) -> Staged {
+        Self::with_orders(doc, &[])
+    }
+
+    pub(crate) fn with_orders(doc: &Doc, orders: &[Option<ClaimOrder>]) -> Staged {
         Staged {
             push_gen: doc.push_gen,
             job_gen: doc.job_gen,
             text: String::new(),
-            undo: doc.undo.iter().map(undo_piece).collect(),
+            undo: doc.undo.iter().enumerate().map(|(at, entry)| undo_piece(entry, orders.get(at).copied().flatten())).collect(),
             redo: doc.redo.iter().map(redo_piece).collect(),
         }
     }
@@ -162,14 +174,30 @@ impl Staged {
         self.redo.last().map(|piece| parse(self.body(piece)).ok().and_then(|value| decode_redo(&value)).ok_or(())).transpose()
     }
 
-    pub(crate) fn drop_newest_undo(&mut self) {
-        self.undo.pop();
+    pub(crate) fn drop_newest_undo(&mut self) -> Option<ClaimOrder> {
+        self.undo.pop()?.order.filter(|order| order.generation == self.push_gen)
     }
 
     // Past `most` records the oldest go.
     pub(crate) fn push_undo(&mut self, record: &Entry, most: usize) {
-        self.undo.push(undo_piece(record));
+        self.undo.push(undo_piece(record, None));
         self.undo.drain(..self.undo.len().saturating_sub(most));
+    }
+
+    pub(crate) fn return_undo(&mut self, record: &Entry, order: ClaimOrder, most: usize) {
+        // The newest original entry was claimed first. Its place survives a later claim of the same remainder.
+        let age = self.job_gen.wrapping_sub(order.sequence);
+        let at = self.undo.iter().rposition(|piece| {
+            piece.order.is_none_or(|other| {
+                other.generation != order.generation || self.job_gen.wrapping_sub(other.sequence) < age
+            })
+        }).map_or(0, |at| at + 1);
+        self.undo.insert(at, undo_piece(record, Some(order)));
+        self.undo.drain(..self.undo.len().saturating_sub(most));
+    }
+
+    pub(crate) fn kept_claim(&self, order: ClaimOrder) -> bool {
+        self.undo.iter().any(|piece| piece.order == Some(order))
     }
 
     pub(crate) fn push_redo(&mut self, stored: &StoredRedo, most: usize) {

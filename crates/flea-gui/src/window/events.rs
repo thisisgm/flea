@@ -169,19 +169,7 @@ impl Shell {
         {
             host.pane.update(cx, |pane, cx| pane.transport_failed(cx));
         }
-        match &event {
-            BackendEvent::Drained | BackendEvent::Failed(_) => {
-                self.fileops_reset(side);
-                self.operation_failed(side, "backend", "", "", cx)
-            }
-            BackendEvent::Refused {
-                operation,
-                path,
-                message,
-                ..
-            } => self.operation_failed(side, operation, path, message, cx),
-            _ => {}
-        }
+        self.report_operation_failure(side, &event, undo, cx);
         let event = self.filesystem_details(side, event, cx);
         let Some(host) = &mut self.panes[side] else {
             return true;

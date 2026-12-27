@@ -15,7 +15,7 @@ mod staged;
 
 pub(crate) struct ClaimedUndo {
     pub(crate) entry: Entry,
-    shared: Option<(crate::backend::undoshare::Shared, u64)>,
+    shared: Option<(crate::backend::undoshare::Shared, crate::backend::undoshare::ClaimOrder)>,
     // Held from claim to reversal finish so sweep_lists never deletes a list in transit.
     _lists: Option<ListHold>,
 }
@@ -179,7 +179,7 @@ impl Journal {
         }
         self.recorded = None;
         if let Some(shared) = self.shared.clone() {
-            let (mut entry, r#gen) =
+            let (mut entry, order) =
                 match crate::backend::undoshare::claim_undo_matching(&shared, token) {
                     Ok(Some(pair)) => pair,
                     Ok(None) => {
@@ -224,7 +224,7 @@ impl Journal {
             }
             return Ok(ClaimedUndo {
                 entry,
-                shared: Some((shared, r#gen)),
+                shared: Some((shared, order)),
                 _lists: lists,
             });
         }
@@ -253,17 +253,17 @@ impl Journal {
         } = claimed;
         let tried = again::take_mark(&mut entry);
         self.last_touched = Reached::of(&entry.steps);
-        if let Some((shared, r#gen)) = shared {
+        if let Some((shared, order)) = shared {
             let op = entry.op.clone();
             let mut pass = run_undo_pass(self, &entry, &mounts, false);
             if let Err(error) = std::mem::replace(&mut pass.result, Ok(())) {
-                let error = self.refused(&entry, tried, pass, Some((&shared, r#gen)), &mounts, error);
+                let error = self.refused(&entry, tried, pass, Some((&shared, order)), &mounts, error);
                 self.prune();
                 return Err(error);
             }
             // Half an operation is never offered to Redo.
             let undone = (!tried).then_some((entry, pass.folders));
-            let _ = crate::backend::undoshare::finish_undone(&shared, undone, &pass.changes, r#gen);
+            let _ = crate::backend::undoshare::finish_undone(&shared, undone, &pass.changes, order.generation);
             self.prune();
             return Ok(op);
         }

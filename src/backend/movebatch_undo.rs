@@ -205,7 +205,8 @@ impl UndoBatch {
             // A staged copy may be the only remaining name even when another step supplied the first error.
             match finished {
                 StagedFinish::Moved => self.landed.push(item.at),
-                StagedFinish::Gone(_) => self.retry_safe = false,
+                StagedFinish::Gone(_) | StagedFinish::Unverified(_)
+                    | StagedFinish::Failed(crate::backend::copyfile::Unmoved { retry_safe: false, .. }) => self.retry_safe = false,
                 _ => {}
             }
             match finished {
@@ -217,7 +218,7 @@ impl UndoBatch {
                 StagedFinish::Changed(reason) | StagedFinish::Gone(reason) | StagedFinish::Unverified(reason) => {
                     first_err.get_or_insert(FleaError { where_: "move".into(), path: s.src.to_string_lossy().into(), msg: reason });
                 }
-                StagedFinish::Failed { error, .. } => { first_err.get_or_insert(error); }
+                StagedFinish::Failed(failure) => { first_err.get_or_insert(failure.error); }
             }
         }
         match first_err {

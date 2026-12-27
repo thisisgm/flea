@@ -39,6 +39,36 @@ impl Shell {
         Some((self.plugin_place_event(side, event)?, folder))
     }
 
+    pub(super) fn report_operation_failure(
+        &mut self,
+        side: usize,
+        event: &BackendEvent,
+        undo: UndoProgress,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            BackendEvent::Drained | BackendEvent::Failed(_) => {
+                self.fileops_reset(side);
+                self.operation_failed(side, "backend", "", "", cx)
+            }
+            BackendEvent::Refused {
+                operation,
+                path,
+                message,
+                ..
+            } => {
+                // The footer publishes a refused Undo with its progress.
+                let operation_message = if undo.retry || undo.completed > 0 {
+                    ""
+                } else {
+                    message
+                };
+                self.operation_failed(side, operation, path, operation_message, cx);
+            }
+            _ => {}
+        }
+    }
+
     fn backend_line(
         &mut self,
         side: usize,

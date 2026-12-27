@@ -110,6 +110,12 @@ pub(crate) enum StoredRedo {
     Err(FleaError),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ClaimOrder {
+    pub(crate) generation: u64,
+    pub(crate) sequence: u64,
+}
+
 pub(crate) struct Doc {
     pub undo: Vec<Entry>,
     pub redo: Vec<StoredRedo>,
@@ -190,9 +196,9 @@ fn load(shared: &Shared, map: &RebaseMap) -> Result<Staged, ()> {
         Err(text) => text,
     };
     match read(&text) {
-        Read::Doc(mut doc) => {
+        Read::Doc(mut doc, orders) => {
             rebase_doc(&mut doc, map);
-            Ok(Staged::new(&doc))
+            Ok(Staged::with_orders(&doc, &orders))
         }
         Read::Newer => Err(()),
         Read::Malformed => {
@@ -282,13 +288,13 @@ pub(crate) fn live_nonces(shared: &Shared) -> Option<std::collections::HashSet<u
 // One locked read-modify-write pops the newest entry; the generation lets finish drop a stale replay.
 #[cfg(test)]
 pub(crate) fn claim_undo(shared: &Shared) -> Result<Option<(Entry, u64)>, ()> {
-    claim_undo_matching(shared, None)
+    claim_undo_matching(shared, None).map(|claim| claim.map(|(entry, order)| (entry, order.generation)))
 }
 
 pub(crate) fn claim_undo_matching(
     shared: &Shared,
     token: Option<&super::undo::UndoToken>,
-) -> Result<Option<(Entry, u64)>, ()> {
+) -> Result<Option<(Entry, ClaimOrder)>, ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::unmoved())?;
     if token.is_some_and(|key| key.generation != Some(staged.job_gen)) {
@@ -298,12 +304,14 @@ pub(crate) fn claim_undo_matching(
     if token.is_some_and(|key| claimed.as_ref() != Some(&key.entry)) {
         return Ok(None);
     }
-    if claimed.is_some() {
-        staged.drop_newest_undo();
-        staged.job_gen = staged.job_gen.wrapping_add(1);
-        store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    }
-    Ok(claimed.map(|entry| (entry, staged.push_gen)))
+    let Some(entry) = claimed else { return Ok(None) };
+    staged.job_gen = staged.job_gen.wrapping_add(1);
+    let order = staged.drop_newest_undo().unwrap_or(ClaimOrder {
+        generation: staged.push_gen,
+        sequence: staged.job_gen,
+    });
+    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    Ok(Some((entry, order)))
 }
 
 // A replay lands only if neither a fresh operation nor a Redo added an entry since claim.
@@ -329,20 +337,20 @@ pub(crate) fn finish_undone(shared: &Shared, undone: Option<(Entry, Folders)>, c
     Ok(())
 }
 
-// What a refused Undo left goes on top again, but never over an entry that came since the claim. True when it did.
-pub(crate) fn put_back(shared: &Shared, left: Option<&Entry>, changes: &[(ItemIdentity, ItemIdentity)], claimed_gen: u64) -> Result<bool, ()> {
+// Returns a refused Undo at its place among concurrent claims. A push or Redo makes the claim stale.
+pub(crate) fn put_back(shared: &Shared, left: Option<&Entry>, changes: &[(ItemIdentity, ItemIdentity)], order: ClaimOrder) -> Result<bool, ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
-    let left = left.filter(|_| staged.push_gen == claimed_gen);
+    let left = left.filter(|_| staged.push_gen == order.generation);
     if let Some(entry) = left {
-        staged.push_undo(entry, DEPTH);
+        staged.return_undo(entry, order, DEPTH);
         staged.job_gen = staged.job_gen.wrapping_add(1);
     }
     if !trimmed_to_fit(&mut staged) {
         return Ok(false);
     }
     store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    Ok(left.is_some())
+    Ok(left.is_some() && staged.kept_claim(order))
 }
 
 // One constructor for every redo refusal, so the two sentences stay byte-identical.

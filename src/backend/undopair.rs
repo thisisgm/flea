@@ -64,7 +64,7 @@ impl Freed {
         trash::restore(&held).map(|()| self.left = None).map_err(|e| FleaError {
             path: path.exact_text().into(),
             msg: match folder.say(e.msg) {
-                taken if taken == RESTORE_TAKEN => taken,
+                why if why == RESTORE_TAKEN || e.where_ == crate::backend::homerestore::INCOMPLETE => why,
                 why => kept_in_trash(&why),
             },
             ..e

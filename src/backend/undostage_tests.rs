@@ -252,9 +252,9 @@ fn a_journal_with_a_merge_step_is_written_past_v2() {
         .and_then(|num| num.trim().parse().ok()).expect("the staged text carries a version");
     assert_eq!(version, 3, "a merge step is written past v2: {text}");
     assert!(version > 2, "a v2-only reader answers this file Newer");
-    assert!(matches!(super::undostage::read(&text), super::undostage::Read::Doc(_)), "this reader still reads it");
+    assert!(matches!(super::undostage::read(&text), super::undostage::Read::Doc(..)), "this reader still reads it");
     for old in [r#"{"v":1,"gen":0,"undo":[],"redo":[]}"#, r#"{"v":2,"gen":0,"undo":[],"redo":[]}"#] {
-        assert!(matches!(super::undostage::read(old), super::undostage::Read::Doc(_)), "a v1/v2 journal still reads: {old}");
+        assert!(matches!(super::undostage::read(old), super::undostage::Read::Doc(..)), "a v1/v2 journal still reads: {old}");
     }
     assert!(matches!(super::undostage::read(NEWER_JOURNAL), super::undostage::Read::Newer), "one past this reader is Newer");
 }

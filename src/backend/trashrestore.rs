@@ -16,12 +16,12 @@ pub fn restore(entry: &Entry) -> Result<(), FleaError> {
         if held.uri.is_empty() {
             held.uri = listed(entry)?.uri;
         }
-        return restore_held(&held).map_err(|msg| err(&msg));
+        return restore_held(&held);
     }
     if !entry.uri.is_empty() {
         // A home Trash entry whose own record names this path goes back in-process, so undo spawns no gio for it.
         if let Some(done) = restore_from_home(entry) {
-            return done.map_err(|msg| err(&msg));
+            return done;
         }
         // A topdir Trash entry on a mount gio refuses to name restores in-process the same way, on its own record's proof.
         if let Some(done) = restore_from_topdir(entry) {
@@ -72,21 +72,22 @@ fn listed(entry: &Entry) -> Result<Entry, FleaError> {
 
 // gio looks a name up again in its own process, so for a held folder it only says where the Trash keeps the item, and the
 // Trash view's checked claim moves that item back here.
-fn restore_held(entry: &Entry) -> Result<(), String> {
-    if let Some(done) = restore_from_home(entry).or_else(|| restore_from_topdir(entry)) {
+fn restore_held(entry: &Entry) -> Result<(), FleaError> {
+    if let Some(done) = restore_from_home(entry) {
         return done;
     }
-    let (backing, _at) = backing(&entry.uri).ok_or(NOT_RETURNED)?;
+    if let Some(done) = restore_from_topdir(entry) {
+        return done.map_err(|msg| err(&msg));
+    }
+    let (backing, _at) = backing(&entry.uri).ok_or_else(|| err(NOT_RETURNED))?;
     if entry.original.symlink_metadata().is_ok() {
-        return Err(RESTORE_TAKEN.into());
+        return Err(err(RESTORE_TAKEN));
     }
     #[cfg(not(test))]
-    let recovery = crate::backend::trashdelete::recovery_root()?;
+    let recovery = crate::backend::trashdelete::recovery_root().map_err(|msg| err(&msg))?;
     #[cfg(test)]
     let recovery = _at.with_file_name("recovery");
-    backing
-        .restore(&entry.original, &recovery)
-        .map_err(String::from)
+    backing.restore(&entry.original, &recovery).map_err(|failure| err(&String::from(failure)))
 }
 
 // The item a Trash entry keeps, checked against its record, and its path.
@@ -202,7 +203,7 @@ fn restore_uri(entry: &Entry) -> Result<(), FleaError> {
     }
 }
 
-fn err(msg: &str) -> FleaError {
+pub(crate) fn err(msg: &str) -> FleaError {
     FleaError {
         where_: "undo".to_string(),
         path: String::new(),

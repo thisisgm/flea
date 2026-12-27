@@ -1,6 +1,7 @@
 // Proves a journal text is byte for byte what undostage.rs writes and marks its records, building no value; any other text is the full parse's to judge.
 use crate::backend::undocodec::{checked_path, checked_text, KNOWN_KINDS, MAX_OP, MAX_PATH, MAX_READ_ENTRIES, MAX_STEPS, MAX_TEXT, VERSION};
 use crate::backend::undorebase::RebaseMap;
+use crate::backend::undoshare::ClaimOrder;
 use crate::json::escape;
 use crate::jsondoc::{Json, INDENT};
 use crate::jsonstring::parse_string;
@@ -51,6 +52,7 @@ pub(crate) struct Record {
     pub at: Range<usize>,
     pub nonces: Vec<u64>,
     pub hits: Vec<Range<usize>>,
+    pub order: Option<ClaimOrder>,
 }
 
 pub(crate) struct Scan {
@@ -303,8 +305,20 @@ impl<'a> Cursor<'a> {
                 Some(())
             })?;
         }
+        let order = if !refusals && self.key(",", inner, "claim").is_some() {
+            self.lit("[")?;
+            self.line(inner + 1)?;
+            let generation = self.number()?;
+            self.lit(",")?;
+            self.line(inner + 1)?;
+            let sequence = self.number()?;
+            self.close(inner, "]")?;
+            Some(ClaimOrder { generation, sequence })
+        } else {
+            None
+        };
         self.close(depth, "}")?;
-        Some(Record { at: start..self.at, nonces: std::mem::take(&mut self.nonces), hits })
+        Some(Record { at: start..self.at, nonces: std::mem::take(&mut self.nonces), hits, order })
     }
 
     fn document(&mut self) -> Option<Scan> {

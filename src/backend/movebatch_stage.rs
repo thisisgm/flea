@@ -1,6 +1,6 @@
 // Shared staging, confirmation, and source-verification helpers for cross-device move batches.
 use super::{inspect_source, source_gone, BOTH_KEPT, SYNCFS_MIN};
-use crate::backend::copyfile::{copy_any, finish_move, stamps, sync, Progress};
+use crate::backend::copyfile::{copy_any, finish_move, stamps, sync, Progress, Unmoved};
 use crate::backend::copymanifest::Writer;
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
@@ -30,7 +30,7 @@ pub(crate) enum StagedFinish {
     Changed(String),
     Gone(String),
     Unverified(String),
-    Failed { error: FleaError, copy_to_undo: bool },
+    Failed(Unmoved),
 }
 
 // True when path lives on a FUSE or network mount where an extra source lstat costs an RTT.
@@ -165,9 +165,6 @@ pub(crate) fn finish_staged(
             }
             StagedFinish::Moved
         }
-        Err(e) => StagedFinish::Failed {
-            error: e.error,
-            copy_to_undo: e.copy_to_undo,
-        },
+        Err(e) => StagedFinish::Failed(e),
     }
 }

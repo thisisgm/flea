@@ -338,6 +338,7 @@ pub(crate) fn trash_one_held(item: &Path) -> Result<trash::Entry, String> {
 // Puts a replaced item back below its held folder; what neither Trash can return in-process stays there for undo.
 pub(crate) fn put_back(entry: &trash::Entry) -> Result<(), String> {
     homerestore::restore_from_home(entry)
+        .map(|result| result.map_err(|error| error.msg))
         .or_else(|| topdirtrash::restore_from_topdir(entry))
         .unwrap_or_else(|| Err(NOT_RETURNED.to_string()))
 }

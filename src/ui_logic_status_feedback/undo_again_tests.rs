@@ -6,8 +6,8 @@ fn a_refused_undo_says_what_is_back_and_whether_it_can_be_retried() {
     let en = crate::ui_logic_status_feedback::tests::english();
     let cause = errors::sentence("rename", "already exists", "20").render(&en);
     for (retry, completed, ending) in [
-        (true, 1_019, " Restored 1,019 of 1,040 items · Undo can be tried again."),
-        (false, 1_019, " Restored 1,019 of 1,040 items"),
+        (true, 1_019, " Restored 1,019 of 1,040 items. Undo can be tried again."),
+        (false, 1_019, " Restored 1,019 of 1,040 items."),
         (true, 0, " Undo can be tried again."),
         (false, 0, ""),
     ] {

@@ -3,7 +3,7 @@ use super::{Entry, ItemIdentity, Journal, PassOut, Step};
 use crate::backend::renamecompat::{KEPT, STRANDED};
 use crate::backend::undocodec::MAX_STEPS;
 use crate::backend::undorebase::RebaseMap;
-use crate::backend::undoshare::{self, Shared};
+use crate::backend::undoshare::{self, ClaimOrder, Shared};
 use crate::error::FleaError;
 use flea::protocol::UndoProgress;
 use std::collections::HashSet;
@@ -91,12 +91,16 @@ impl Journal {
         entry: &Entry,
         tried: bool,
         mut pass: PassOut,
-        shared: Option<(&Shared, u64)>,
+        shared: Option<(&Shared, ClaimOrder)>,
         mounts: &str,
-        error: FleaError,
+        mut error: FleaError,
     ) -> UndoFailure {
         // A copy may be the only complete version, or a stranded item may live under a third name.
-        let mut left = if pass.retry_safe && !matches!(error.where_.as_str(), KEPT | STRANDED) {
+        let incomplete = error.where_ == crate::backend::homerestore::INCOMPLETE;
+        if incomplete {
+            error.where_ = "undo".into();
+        }
+        let mut left = if pass.retry_safe && !incomplete && !matches!(error.where_.as_str(), KEPT | STRANDED) {
             left(entry, tried, &mut pass, mounts)
         } else {
             None

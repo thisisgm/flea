@@ -151,9 +151,9 @@ impl Shell {
         let catalog = &self.locale.catalog;
         let cause = flea::ui_logic_status_feedback::errors::sentence(operation, message, named)
             .render(catalog);
-        let sentence = undo_again::append(cause, undo, catalog);
+        let detail = undo_again::detail(undo, catalog);
         self.status_messages(cx, |messages, now| {
-            messages.say(&sentence, operation != "sort", "", Hint::None, now)
+            messages.say(&cause, operation != "sort", &detail, Hint::None, now)
         });
     }
 

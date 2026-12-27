@@ -225,5 +225,26 @@ fn a_redo_published_during_undo_stays_on_top() {
     assert!(spare.exists() && !target.exists());
 }
 
+#[test]
+fn concurrent_refusals_keep_newer_undo_on_top() {
+    let d = TestDir::new("again-concurrent-refusals");
+    let (mut one, mut two) = (window(&d), window(&d));
+    let older = history(&d, &mut one, 1);
+    let older_blocker = d.file("old", "older blocker");
+    let newer_blocker = d.file("from/f0", "newer blocker");
+    let newer = one.claim_undo_entry(None).unwrap();
+    let older_claim = two.claim_undo_entry(None).unwrap();
+    assert!(one.reverse_claimed(newer).unwrap_err().progress.retry);
+    assert!(two.reverse_claimed(older_claim).unwrap_err().progress.retry);
+
+    std::fs::remove_file(newer_blocker).unwrap();
+    std::fs::remove_file(older_blocker).unwrap();
+    assert_eq!(two.undo().unwrap(), "move");
+    assert_eq!(std::fs::read_to_string(d.join("from/f0")).unwrap(), "f0");
+    assert!(!older.exists());
+    assert_eq!(one.undo().unwrap(), "rename");
+    assert!(older.exists());
+}
+
 #[path = "undoagain_safety_tests.rs"]
 mod safety;

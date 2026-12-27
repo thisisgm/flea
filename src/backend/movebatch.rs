@@ -326,7 +326,7 @@ fn finish_item(
             counts.failed += 1;
             retry.push((s.src.clone(), s.source.clone()));
         }
-        StagedFinish::Failed { error, copy_to_undo } => {
+        StagedFinish::Failed(crate::backend::copyfile::Unmoved { error, copy_to_undo, .. }) => {
             if copy_to_undo { steps.extend(undo::copied(&s.src, &s.dst, s.source.clone())); }
             counts.failed += 1;
             retry.push((s.src.clone(), s.source.clone()));

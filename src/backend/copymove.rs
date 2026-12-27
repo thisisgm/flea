@@ -64,18 +64,26 @@ pub fn move_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
 
 // The copy's folders are confirmed before the source goes, or a crash before the caller's flush loses the file.
 pub(crate) fn move_cross_device(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
-    copy_any(src, dst, p)?;
+    move_cross_device_checked(src, dst, p).map_err(|failure| failure.error)
+}
+
+pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), Unmoved> {
+    copy_any(src, dst, p).map_err(|error| Unmoved {
+        error,
+        copy_to_undo: false,
+        retry_safe: p.partial.is_none(),
+    })?;
     let seen = stamps::take();
     // An unconfirmed copy is journaled like a partial one, so undo can take it back while the source stays whole.
     if let Err(e) = confirm_dest(p, dst) {
         p.partial = Some(dst.to_path_buf());
-        return Err(e);
+        return Err(Unmoved { error: e, copy_to_undo: true, retry_safe: false });
     }
     if let Err(e) = finish_move(src, dst, seen.as_ref(), p.durability.as_deref_mut()) {
         if e.copy_to_undo {
             p.partial = Some(dst.to_path_buf());
         }
-        return Err(e.error);
+        return Err(e);
     }
     if let Some(parent) = src.parent() {
         touch(p, parent);
@@ -95,6 +103,8 @@ pub(crate) enum Unremoved {
 pub(crate) struct Unmoved {
     pub error: FleaError,
     pub copy_to_undo: bool,
+    // A retry needs the whole source and a destination the failed move did not leave behind.
+    pub retry_safe: bool,
 }
 
 // A source wholly kept takes its copy back; one removed partway leaves the copy as the only whole one.
@@ -109,6 +119,7 @@ pub(crate) fn finish_move(
         return Err(Unmoved {
             error: e.error("move", dst),
             copy_to_undo: true,
+            retry_safe: false,
         });
     }
     // Anything added or edited since the copy read it has no other home, so both names stay.
@@ -116,6 +127,7 @@ pub(crate) fn finish_move(
         return Err(Unmoved {
             error: both_kept(src, &e),
             copy_to_undo: true,
+            retry_safe: false,
         });
     }
     match remove_moved(src, seen) {
@@ -123,6 +135,7 @@ pub(crate) fn finish_move(
         Err(Unremoved::Unsure(error) | Unremoved::Part(error)) => Err(Unmoved {
             error,
             copy_to_undo: false,
+            retry_safe: false,
         }),
         Err(Unremoved::Whole(error)) => {
             let copy_to_undo = deep::remove_deep(dst, true).is_err();
@@ -132,6 +145,7 @@ pub(crate) fn finish_move(
             Err(Unmoved {
                 error,
                 copy_to_undo,
+                retry_safe: !copy_to_undo,
             })
         }
     }

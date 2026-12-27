@@ -199,9 +199,9 @@ impl Render for MessageLine {
         let spoken = if drawn.announce {
             crate::accessibility::join_parts([
                 drawn.primary.as_ref(),
+                drawn.detail.as_ref(),
                 drawn.hint.as_ref(),
                 drawn.undo.as_ref(),
-                drawn.detail.as_ref(),
             ])
         } else {
             String::new()

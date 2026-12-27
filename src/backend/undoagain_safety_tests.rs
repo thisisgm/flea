@@ -65,6 +65,77 @@ fn rename_stranded_spends_the_undo_when_source_removal_is_uncertain() {
 }
 
 #[test]
+fn a_staged_source_lost_at_removal_spends_the_entry() {
+    both("late-source", |d, mut journal| {
+        let old = super::history(d, &mut journal, 1);
+        let _force = crate::backend::movebatch::ForceCopyGuard::hold();
+        let aside = d.join("aside");
+        test_before_remove(move |src| {
+            std::fs::rename(src, &aside).unwrap();
+            Unremoved::Part(crate::backend::copyfile::movable(src).unwrap_err())
+        });
+        let (reply, mut journal) = refuse(journal);
+        assert_eq!(std::fs::read_to_string(d.join("from/f0")).unwrap(), "f0");
+        assert!(!d.join("to/f0").exists());
+        assert!(reply.get("undo").is_none(), "{reply:?}");
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(old.exists());
+    });
+}
+
+#[test]
+fn a_staged_source_kept_whole_can_be_retried() {
+    both("source-kept", |d, mut journal| {
+        super::history(d, &mut journal, 1);
+        let _force = crate::backend::movebatch::ForceCopyGuard::hold();
+        test_before_remove(|src| Unremoved::Whole(FleaError {
+            where_: "move".into(),
+            path: src.to_string_lossy().into_owned(),
+            msg: "could not remove the whole source".into(),
+        }));
+        let (reply, mut journal) = refuse(journal);
+        assert_eq!(reply.get("undo").and_then(|undo| undo.get("retry")).and_then(Json::as_bool), Some(true));
+        assert!(!d.join("from/f0").exists());
+        assert_eq!(std::fs::read_to_string(d.join("to/f0")).unwrap(), "f0");
+        assert_eq!(journal.undo().unwrap(), "move");
+    });
+}
+
+#[test]
+fn a_partly_removed_home_trash_source_spends_the_entry() {
+    both("trash-remnant", |d, mut journal| {
+        let old = d.file("old", "older");
+        journal.push(entry("rename", vec![shift(&old, &d.join("renamed"))]));
+        let original = d.dir("to/folder");
+        d.file("to/folder/data", "whole file");
+        d.file("to/folder/remnant", "other file");
+        crate::backend::hometrash::set_test_trash_root(Some(d.join("Trash")));
+        let mut trashed = crate::backend::hometrash::trash_to_home(&original, &AtomicBool::new(false)).unwrap();
+        let stored = d.join("Trash/files").join(trashed.uri.strip_prefix("trash:///").unwrap());
+        trashed.folder = Some(Box::new(ItemIdentity::inspect(original.parent().unwrap()).unwrap()));
+        journal.push(entry("link", vec![Step::Trashed(trashed)]));
+
+        renamecompat::test_fail_renameat2(18);
+        test_before_remove(|src| {
+            std::fs::remove_file(src.join("data")).unwrap();
+            Unremoved::Part(FleaError {
+                where_: "move".into(),
+                path: src.to_string_lossy().into_owned(),
+                msg: "the copy holds all of it".into(),
+            })
+        });
+        let (reply, mut journal) = refuse(journal);
+        crate::backend::hometrash::set_test_trash_root(None);
+        assert_eq!(std::fs::read_to_string(original.join("data")).unwrap(), "whole file");
+        assert!(stored.join("remnant").exists());
+        assert!(!stored.join("data").exists());
+        assert!(reply.get("undo").is_none(), "{reply:?}");
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(old.exists());
+    });
+}
+
+#[test]
 fn a_spent_copy_with_replace_still_reports_the_completed_restore() {
     both("spent-restores", |d, mut journal| {
         let trash_root = d.join("Trash");
