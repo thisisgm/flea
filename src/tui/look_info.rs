@@ -58,12 +58,15 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
         }
     }
     let label_width = facts.iter().map(|fact| text_width(&fact.label)).max().unwrap_or(0);
+    let fact_width = |fact: &quick_info::Fact| text_width(&fact.label) + 2 + text_width(&fact.value);
     let paint = |fact: &quick_info::Fact, width: usize, label_width: usize| {
-        let label_width = label_width.min(width.saturating_sub(3));
+        let max_label = width.saturating_sub(3);
+        let label_span = text_width(&fact.label).min(max_label);
+        // Use only the spare cells to align this label with the other row.
+        let value_span = text_width(&fact.value).min(width.saturating_sub(label_span + 2));
+        let label_width = label_width.min(max_label.min(width.saturating_sub(value_span + 2)));
         let gap = 2.min(width - label_width);
         let value_width = width - label_width - gap;
-        let label_span = text_width(&fact.label).min(label_width);
-        let value_span = text_width(&fact.value).min(value_width);
         let label = pane::direction(&fact.label, label_span, catalog, false);
         let value = pane::direction(&fact.value, value_span, catalog, fact.number);
         let label_pad = " ".repeat(label_width - label_span);
@@ -80,19 +83,22 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
     let detail = (facts.len() == 3).then(|| facts.pop()).flatten();
     for (index, fact) in facts.iter().enumerate() {
         if let Some(detail) = detail.as_ref().filter(|_| index == 0) {
-            let detail_width = (text_width(&detail.label) + 2 + text_width(&detail.value)).min(width / 2);
-            let lead = width.saturating_sub(detail_width + 3);
-            let left = paint(fact, lead, label_width);
-            let right = paint(detail, detail_width, text_width(&detail.label));
-            let separator = format!(" {}│ ", theme.rule);
-            lines.push(if catalog.locale().right_to_left {
-                format!("{right}{separator}{left}")
-            } else {
-                format!("{left}{separator}{right}")
-            });
-        } else {
-            lines.push(paint(fact, width, label_width));
+            let detail_label = text_width(&detail.label);
+            let detail_width = fact_width(detail).min(width / 2).min(width.saturating_sub(fact_width(fact) + 3));
+            if detail_width > detail_label + 2 {
+                let lead = width - detail_width - 3;
+                let left = paint(fact, lead, label_width);
+                let right = paint(detail, detail_width, detail_label);
+                let separator = format!(" {}│ ", theme.rule);
+                lines.push(if catalog.locale().right_to_left {
+                    format!("{right}{separator}{left}")
+                } else {
+                    format!("{left}{separator}{right}")
+                });
+                continue;
+            }
         }
+        lines.push(paint(fact, width, label_width));
     }
     Some(lines)
 }

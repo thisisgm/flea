@@ -250,3 +250,23 @@ fn round3_info_keeps_all_four_lines_of_a_short_text_file() {
     }
     wire::finish(wire, reader);
 }
+
+#[test]
+fn round4_info_preserves_size_and_date_at_52x31() {
+    let (mut wire, reader) = wire::echo_wire();
+    let theme = Theme::from_text("");
+    let mut m = round3_text_model(31, 100);
+    m.columns = 52;
+    let row = m.rows.get_mut(&m.cursor).unwrap();
+    row.size = 462;
+    row.kind = "Plain text document".into();
+    let date = m.preview_state.i18n.locale().format_date(row.modified).unwrap();
+    press(&mut m, &mut wire, Input::character('i', ""));
+    let card = plain(&look::card(&m, &theme, m.columns));
+    assert!(card.contains("Size  462 B"), "the full size must fit: {card}");
+    assert!(card.contains(&format!("Modified  {date}")), "{card}");
+    assert_eq!(shown_line_numbers(&m, &theme, 31), (1..=22).collect::<Vec<_>>());
+    press(&mut m, &mut wire, Input::named("PageDown", ""));
+    assert_eq!(shown_line_numbers(&m, &theme, 31), (23..=44).collect::<Vec<_>>());
+    wire::finish(wire, reader);
+}

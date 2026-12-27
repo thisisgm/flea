@@ -291,6 +291,9 @@ impl Shell {
                 }));
             } else {
                 self.open_quick_look(side, window, cx);
+                if let Some(host) = &self.quick_look {
+                    host.view.update(cx, |view, cx| view.defer_info(false, cx));
+                }
             }
         }
         cx.notify();

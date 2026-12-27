@@ -77,12 +77,18 @@ fn check_picture(look: &Entity<QuickLook>, cx: &mut VisualTestContext, w: u32, h
         info.left() >= px(0.) && info.right() <= viewport.width && info.bottom() < viewport.height
     );
     assert_eq!(cx.debug_bounds("pv1-card"), Some(card));
-    let a11y = cx.update(|window, _| window.debug_a11y_tree_json().expect("accessible facts"));
-    let (w, h) = (separated(w), separated(h));
-    assert!(a11y.contains(&format!("Pixels: {w} × {h}")), "{a11y}");
+    check_picture_facts(cx, w, h);
     toggle(look, cx);
     assert!(cx.debug_bounds("pv1-info").is_none());
     assert_eq!(cx.debug_bounds("pv1-card"), Some(card));
+}
+
+fn check_picture_facts(cx: &mut VisualTestContext, w: u32, h: u32) {
+    let a11y = cx.update(|window, _| window.debug_a11y_tree_json().expect("accessible facts"));
+    let (w, h) = (separated(w), separated(h));
+    for fact in ["Size: 246 B", "Modified: ", &format!("Pixels: {w} × {h}")] {
+        assert!(a11y.contains(fact), "{a11y}");
+    }
 }
 
 fn separated(number: u32) -> String {
@@ -347,4 +353,47 @@ fn round3_wide_info_stays_clear_of_the_picture_border(cx: &mut TestAppContext) {
 #[gpui::test]
 fn round3_portrait_info_is_inset_or_centered_below(cx: &mut TestAppContext) {
     round3_picture_layout(cx, (180, 700), true);
+}
+
+#[gpui::test]
+fn round4_info_keeps_barless_portrait_facts_readable(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (look, cx) =
+        cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+    cx.simulate_accessibility_activation();
+    cx.simulate_scale_factor_change(2.);
+    let mut narrow = Vec::new();
+    for (w, h, text) in [(1280., 800., 14), (560., 720., 20)] {
+        cx.simulate_resize(size(px(w), px(h)));
+        cx.update(|_, cx| cx.set_global(crate::list::Typeface::omarchy_default().at_base(text)));
+        for (iw, ih) in [(100, 2000), (1080, 8000), (800, 3200), (1170, 2532)] {
+            picture(&look, cx, iw, ih);
+            let card = cx.debug_bounds("pv1-card").expect("picture card");
+            let raster = cx.debug_bounds("pv1-picture").expect("picture raster");
+            assert!(cx.debug_bounds("pv1-bar").is_none(), "default name bar");
+            assert!(cx.debug_bounds("pv1-close").is_none(), "default expansion");
+            toggle(&look, cx);
+            let info = cx.debug_bounds("pv1-info").expect("picture info");
+            let (width, inset) =
+                look.read_with(cx, |look, _| (look.scale.px(280.), look.scale.px(10.)));
+            let case = format!("{iw}x{ih} at {w}x{h} text {text}: {info:?}, {card:?}");
+            if f32::from(info.size.width - width).abs() > 0.5 {
+                narrow.push(case.clone());
+            } else if width + inset * 2. > card.size.width {
+                let shift = f32::from(info.center().x - card.center().x);
+                assert!(shift.abs() <= 0.5, "{case}");
+            }
+            assert!(info.left() >= px(0.) && info.top() >= px(0.), "{case}");
+            assert!(info.right() <= px(w) && info.bottom() <= px(h), "{case}");
+            assert_eq!(cx.debug_bounds("pv1-card"), Some(card));
+            assert_eq!(cx.debug_bounds("pv1-picture"), Some(raster));
+            check_picture_facts(cx, iw, ih);
+            toggle(&look, cx);
+        }
+    }
+    assert!(
+        narrow.is_empty(),
+        "portrait facts need the full panel width: {narrow:#?}"
+    );
+    cx.update(|window, _| window.remove_window());
 }

@@ -64,20 +64,12 @@ impl QuickLook {
         let max_top = (viewport.height - inset - height).max(inset);
         let below = (card.bottom() + inset).min(max_top);
         let above = card.top() - inset - height;
-        let detached_fits = below >= card.bottom() || above >= inset;
-        let in_card_width = if detached_fits {
-            compact_width
-        } else {
-            compact_width.min(card_room)
-        };
-        let (width, trailing, top, extra_height) = if in_card_width >= px(1.)
-            && in_card_width + inset * 2. <= card.size.width
-            && local_top + height + bar <= card.size.height
-        {
+        let fits_card = compact_width <= card_room && local_top + height + bar <= card.size.height;
+        let (width, trailing, top, extra_height) = if fits_card {
             let clearance = self.text_row_clearance(body, local_top + height, bar, cx);
             let room = card.size.height - local_top - height - bar;
             (
-                in_card_width,
+                compact_width,
                 viewport.width - card.right() + inset,
                 card.top() + local_top,
                 clearance.min(room),

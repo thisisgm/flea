@@ -134,7 +134,6 @@ fn round2_burst_info_recovers_when_the_listing_changes(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn round3_refused_burst_info_recovers_after_a_transfer_refresh(cx: &mut TestAppContext) {
-    use crate::backend::Event;
     use std::time::Duration;
 
     let (shell, cx, mut requests) = opened(cx);
@@ -160,20 +159,7 @@ fn round3_refused_burst_info_recovers_after_a_transfer_refresh(cx: &mut TestAppC
             (pane.busy(), pane.cursor, pane.held.listing)
         })
     };
-    cx.update(|window, cx| {
-        shell.update(cx, |shell, cx| {
-            shell.receive(
-                0,
-                Event::Operations(
-                    r#"{"t":"transferdone","id":7,"ok":1,"failed":0,"skipped":0,"cancelled":false}"#
-                        .into(),
-                ),
-                window,
-                cx,
-            );
-        });
-    });
-    cx.run_until_parked();
+    transfer_refresh(&shell, cx);
     assert_eq!(
         refresh_state(cx),
         (true, 2, 1),
@@ -194,6 +180,90 @@ fn round3_refused_burst_info_recovers_after_a_transfer_refresh(cx: &mut TestAppC
     assert!(
         cx.debug_bounds("pv1-info").is_some(),
         "the refused follow kept info hidden after the refresh"
+    );
+    let a11y = tree(cx);
+    assert!(a11y.contains("b.txt. Size: "), "{a11y}");
+    close(&shell, cx);
+}
+
+fn transfer_refresh(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    use crate::backend::Event;
+
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.receive(
+                0,
+                Event::Operations(
+                    r#"{"t":"transferdone","id":7,"ok":1,"failed":0,"skipped":0,"cancelled":false}"#
+                        .into(),
+                ),
+                window,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn round4_refused_direct_open_releases_burst_info(cx: &mut TestAppContext) {
+    let (shell, cx, mut requests) = opened(cx);
+    cx.simulate_accessibility_activation();
+    let rows = ["a.txt", "b.txt", "c.txt", "d.txt"].map(|name| file(name, "text-plain"));
+    land(&shell, cx, "/files", rows.to_vec(), 1);
+
+    // A standing filter can still step through the drawn rows during the refresh.
+    press(cx, "/ t");
+    let filter = sent(&mut requests, "filter");
+    let id = filter
+        .last()
+        .and_then(|ask| ask.get("id"))
+        .expect("filter id");
+    let id = flea::jsondoc::render_at(id, 0);
+    answer(
+        &shell,
+        cx,
+        format!(r#"{{"t":"filtered","id":{id},"query":"t","n":4,"rows":[0,1,2,3],"listing":1}}"#),
+    );
+    press(cx, "enter");
+
+    set_cursor(&shell, cx, 0);
+    press(cx, "space");
+    land_text(&shell, cx, &mut requests);
+    press(cx, "down");
+    let code = sent(&mut requests, "code");
+    answer(&shell, cx, code_reply(token(&code[0]), &["Second file"], 1));
+    press(cx, "i");
+    assert!(cx.debug_bounds("pv1-info").is_some());
+    press(cx, "down down");
+    assert_eq!(super::read(&shell, cx, "cursor", &[]), "3");
+    assert!(
+        cx.debug_bounds("pv1-info").is_none(),
+        "the burst defers info"
+    );
+    assert!(
+        sent(&mut requests, "code").is_empty(),
+        "the burst defers opens"
+    );
+
+    transfer_refresh(&shell, cx);
+    press(cx, "up");
+    shell.read_with(cx, |shell, _| {
+        let pane = &shell.panes[0].as_ref().expect("the refreshing pane").pane;
+        assert_eq!((pane.busy(), pane.cursor, pane.held.listing), (true, 2, 1));
+        assert_eq!(shell.quick_look.as_ref().expect("open card").row, Some(1));
+    });
+    assert!(
+        sent(&mut requests, "code").is_empty(),
+        "the direct open was refused"
+    );
+
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(66));
+    land(&shell, cx, "/files", rows.to_vec(), 2);
+    assert!(
+        cx.debug_bounds("pv1-info").is_some(),
+        "the refused direct open kept info hidden after the refresh"
     );
     let a11y = tree(cx);
     assert!(a11y.contains("b.txt. Size: "), "{a11y}");
