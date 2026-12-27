@@ -186,19 +186,17 @@ impl Sheet {
         );
         self.extend_places_and_recents(&mut all);
         for candidate in &mut all {
-            if self.catalog.language() == "en" {
-                match candidate.label.key() {
-                    Some("menu.row.make_executable") => {
-                        candidate.label = Text::Key("palette.action.make_executable");
-                    }
-                    Some("menu.row.sort") => {
-                        candidate.label = Text::Key("palette.action.sort");
-                    }
-                    Some("menu.sort.default") => {
-                        candidate.label = Text::Key("palette.action.sort_default");
-                    }
-                    _ => {}
+            match candidate.label.key() {
+                Some("menu.row.make_executable") => {
+                    candidate.label = Text::Key("palette.action.make_executable");
                 }
+                Some("menu.row.sort") => {
+                    candidate.label = Text::Key("palette.action.sort");
+                }
+                Some("menu.sort.default") => {
+                    candidate.label = Text::Key("palette.action.sort_default");
+                }
+                _ => {}
             }
             candidate.keys = keycaps::chord(&candidate.keys, self.keycaps.as_ref(), false);
             if candidate.section == 0
