@@ -62,6 +62,22 @@ impl SheetView {
             cx.notify();
             return true;
         }
+        // Use the same modifier policy as the text editor's Enter command.
+        let modifiers = stroke.modifiers;
+        if matches!(key, "enter" | "return" | "kp_enter")
+            && !modifiers.platform
+            && (!modifiers.control || modifiers.alt)
+        {
+            if event.is_held {
+                return true;
+            }
+            if self.reveal_wheel_hidden_selection(window) {
+                cx.notify();
+            } else if self.sheet.activate_palette() {
+                self.flush(cx);
+            }
+            return true;
+        }
         if held == 0 {
             match key {
                 "down" => {
@@ -82,17 +98,6 @@ impl SheetView {
                 "pageup" => {
                     self.sheet.page_palette(-PAGE_STEP);
                     cx.notify();
-                    return true;
-                }
-                "enter" | "return" | "kp_enter" => {
-                    if event.is_held {
-                        return true;
-                    }
-                    if self.reveal_wheel_hidden_selection(window) {
-                        cx.notify();
-                    } else if self.sheet.activate_palette() {
-                        self.flush(cx);
-                    }
                     return true;
                 }
                 "backspace" if self.sheet.query.is_empty() => {

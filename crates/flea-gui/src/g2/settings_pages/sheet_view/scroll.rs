@@ -119,7 +119,7 @@ impl SheetView {
         let center = bottom - layout.row / 2.;
         let half = f32::from(self.typeface.caption) / 2.;
         let scroll = self.sheet.scroll.min(layout.scroll_limit);
-        let hidden = (center + half).min(scroll + layout.body) <= (center - half).max(scroll);
+        let hidden = center - half < scroll || center + half > scroll + layout.body;
         self.sheet.moved |= hidden;
         hidden
     }
@@ -167,3 +167,7 @@ impl SheetView {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "scroll_enter_tests.rs"]
+mod tests;
