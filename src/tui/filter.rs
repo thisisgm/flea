@@ -63,7 +63,10 @@ pub fn change(m: &mut Model, query: String, wire: &mut Wire) -> io::Result<()> {
     let remapping = super::contents::remapping(m);
     if query != m.filter {
         m.name_filter.refreshed = false;
-        if remapping { m.name_filter.top = 0; }
+        if remapping {
+            m.name_filter.top = 0;
+            super::contents::reveal_after_remap(m);
+        }
     }
     m.filter = query;
     if remapping { return Ok(()); }
@@ -75,6 +78,7 @@ pub(super) fn refresh(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
 }
 
 pub fn window(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
+    if super::contents::remapping(m) { return Ok(()); }
     if m.name_filter.asked != m.filter {
         m.name_filter.asked = m.filter.clone();
         m.name_filter.id = m.name_filter.id.wrapping_add(1);

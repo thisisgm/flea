@@ -11,7 +11,7 @@ mod failure;
 mod marks;
 mod refresh;
 pub(super) use marks::Mark;
-pub(super) use refresh::{fetch_cursor, remapping};
+pub(super) use refresh::{fetch_cursor, remapping, reveal_after_remap};
 
 #[derive(Clone)]
 pub(super) struct Query {

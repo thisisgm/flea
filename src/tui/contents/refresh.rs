@@ -11,6 +11,7 @@ use std::{collections::{BTreeMap, BTreeSet}, io};
 pub(super) struct State {
     pending: Option<Pending>,
     extra_cursor: Option<usize>,
+    reveal_after_remap: bool,
 }
 
 #[derive(Default)]
@@ -49,6 +50,10 @@ impl State {
 
 pub(in crate::tui) fn remapping(m: &Model) -> bool {
     m.find.refresh.restoring()
+}
+
+pub(in crate::tui) fn reveal_after_remap(m: &mut Model) {
+    m.find.refresh.reveal_after_remap = true;
 }
 
 pub(super) struct Anchors {
@@ -168,7 +173,9 @@ pub(super) fn remapped(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resu
         m.selected_rows.clear();
         m.remember_visible_selection();
     }
-    if pending.needs_cursor || pending.needs_marks || !m.rows.contains_key(&m.cursor) {
+    if std::mem::take(&mut m.find.refresh.reveal_after_remap) {
+        m.window(wire)?;
+    } else if pending.needs_cursor || pending.needs_marks || !m.rows.contains_key(&m.cursor) {
         fill(m, wire)?;
     }
     Ok(true)
@@ -240,7 +247,9 @@ pub(super) fn replace(
     wire: &mut Wire,
 ) -> io::Result<()> {
     let listed = m.find.block.listed.take().unwrap();
+    let enter_after = refresh && m.name_filter.enter_after;
     m.invalidate_rows();
+    m.name_filter.enter_after = enter_after;
     m.find.matches.clear();
     m.search_path(ask.root.clone(), wire)?;
     m.total = total;

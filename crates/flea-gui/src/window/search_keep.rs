@@ -14,6 +14,7 @@ pub(crate) struct Kept {
     anchor: Anchor,
     lone: bool,
     contents_refresh: bool,
+    cursor_visible: bool,
 }
 
 impl super::super::pane::PaneHost {
@@ -54,6 +55,9 @@ impl super::super::pane::PaneHost {
             return Ok(());
         };
         let mut anchor = Anchor::capture(&self.pane, &[], false, false);
+        let cursor_visible = self.pane.held.row(anchor.index).is_some()
+            && anchor.offset + self.pane.row_height() > 0.
+            && anchor.offset < self.pane.viewport_height();
         anchor.grid_offset = self
             .grid_anchor_viewport()
             .map(|view| view.offset(self.pane.cursor));
@@ -75,6 +79,7 @@ impl super::super::pane::PaneHost {
             anchor,
             lone: self.input.selection.is_lone(),
             contents_refresh,
+            cursor_visible,
         });
         Ok(())
     }
@@ -141,9 +146,14 @@ impl Shell {
             .collect();
         host.selected.sort_unstable();
         host.selected.dedup();
-        let cursor = json::field_usize(line, "cursor").unwrap_or(kept.anchor.index);
+        let remapped = json::field_usize(line, "cursor");
+        let cursor = remapped.unwrap_or(kept.anchor.index);
         if kept.contents_refresh {
-            host.pane.cursor = cursor.min(total.saturating_sub(1));
+            if kept.cursor_visible && remapped.is_some_and(|index| index < total) {
+                kept.anchor.land(&mut host.pane, cursor);
+            } else {
+                host.pane.cursor = cursor.min(total.saturating_sub(1));
+            }
         } else {
             kept.anchor.land(&mut host.pane, cursor);
             host.nav.grid_landing = kept.anchor.grid_offset.map(|offset| Landing {

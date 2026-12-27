@@ -8,9 +8,28 @@ fn window_reply(
     (size, mtime): (usize, usize),
     listed: Option<(usize, usize)>,
 ) {
+    shifted_window_reply(
+        cx,
+        handle,
+        (listing, start, count),
+        (size, mtime),
+        listed,
+        0,
+    );
+}
+
+fn shifted_window_reply(
+    cx: &mut TestAppContext,
+    handle: Handle,
+    (listing, start, count): (u64, usize, usize),
+    (size, mtime): (usize, usize),
+    listed: Option<(usize, usize)>,
+    shift: isize,
+) {
     let matches: Vec<_> = (start..start + count)
         .map(|row| {
-            let path = format!("file-{row:04}.txt");
+            let name_index = row.checked_add_signed(-shift).unwrap();
+            let path = format!("result-{name_index:04}.txt");
             ContentsMatch {
                 row,
                 path_bytes: path.as_bytes().to_vec(),
@@ -57,6 +76,14 @@ fn window_reply(
 }
 
 fn scrolled(cx: &mut TestAppContext) -> (Handle, usize, usize) {
+    let (handle, start, count, _) = scrolled_at(cx, 600);
+    (handle, start, count)
+}
+
+fn scrolled_at(
+    cx: &mut TestAppContext,
+    first_row: usize,
+) -> (Handle, usize, usize, impl FnMut() -> Option<String> + use<>) {
     let (handle, mut read) = contents_needle(cx);
     let first = std::iter::from_fn(&mut read)
         .filter(|line| field_usize(line, "gen") == Some(6))
@@ -69,7 +96,7 @@ fn scrolled(cx: &mut TestAppContext) -> (Handle, usize, usize) {
         pane.requests.cancel();
         let visible = pane.visible_rows();
         pane.requests
-            .wanted(&pane.held, 600, visible)
+            .wanted(&pane.held, first_row, visible)
             .expect("a scroll beyond the first rows requests a new window")
     });
     assert!(request.start > 100 && request.count > first);
@@ -88,7 +115,7 @@ fn scrolled(cx: &mut TestAppContext) -> (Handle, usize, usize) {
         );
         assert_eq!((held.rows[0].size, held.rows[0].mtime), (7, 100));
     });
-    (handle, request.start, request.count)
+    (handle, request.start, request.count, read)
 }
 
 #[gpui::test]
@@ -196,5 +223,88 @@ fn contents_refresh_releases_crossing_scroll_request(cx: &mut TestAppContext) {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         assert_eq!(pane.held.row(100).unwrap().size, 42);
         assert!(pane.requests.outstanding.is_none());
+    });
+}
+
+#[gpui::test]
+fn contents_refresh_anchors_visible_cursor_when_hits_insert_above(cx: &mut TestAppContext) {
+    refresh_shifted_viewport(cx, 2, true);
+}
+
+#[gpui::test]
+fn contents_refresh_anchors_visible_cursor_when_hits_leave_above(cx: &mut TestAppContext) {
+    refresh_shifted_viewport(cx, -2, true);
+}
+
+#[gpui::test]
+fn contents_refresh_keeps_scroll_when_cursor_is_offscreen(cx: &mut TestAppContext) {
+    refresh_shifted_viewport(cx, 2, false);
+}
+
+fn refresh_shifted_viewport(cx: &mut TestAppContext, shift: isize, visible: bool) {
+    let cursor = 435;
+    let (handle, start, count, mut read) = scrolled_at(cx, cursor);
+    let (scroll, offset) = edit(cx, handle, |shell, _, _| {
+        let pane = &mut shell.panes[0].as_mut().unwrap().pane;
+        pane.cursor = cursor;
+        let bottom = (cursor + 1) as f32 * pane.row_height();
+        pane.scroll_to(if visible {
+            bottom - pane.viewport_height()
+        } else {
+            bottom + pane.row_height()
+        });
+        assert_eq!(pane.held.row(cursor).unwrap().name, "result-0435.txt");
+        (
+            pane.scroll_y,
+            cursor as f32 * pane.row_height() - pane.scroll_y,
+        )
+    });
+
+    let total = 1000usize.checked_add_signed(shift).unwrap();
+    shifted_window_reply(
+        cx,
+        handle,
+        (17, start, count),
+        (7, 100),
+        Some((total, count)),
+        shift,
+    );
+    let request = std::iter::from_fn(&mut read)
+        .find(|line| flea::json::field_str(line, "c").as_deref() == Some("searchremap"))
+        .expect("the refresh requests a remap");
+    assert_eq!(field_usize(&request, "from"), Some(16));
+    assert_eq!(field_usize(&request, "cursor"), Some(cursor));
+    let remapped = cursor.checked_add_signed(shift).unwrap();
+    reply(
+        cx,
+        handle,
+        0,
+        &format!(
+            r#"{{"t":"searchremap","ok":true,"gen":6,"from":16,"listing":17,"rows":[],"cursor":{remapped}}}"#
+        ),
+    );
+
+    edit(cx, handle, |shell, _, _| {
+        let host = shell.panes[0].as_mut().unwrap();
+        assert!(host.error.is_none(), "{:?}", host.error);
+        let pane = &mut host.pane;
+        assert_eq!(pane.cursor, remapped);
+        assert_eq!(pane.held.row(remapped).unwrap().name, "result-0435.txt");
+        if visible {
+            assert_eq!(
+                remapped as f32 * pane.row_height() - pane.scroll_y,
+                offset,
+                "visible focus must keep its screen Y"
+            );
+        } else {
+            assert_eq!(
+                pane.scroll_y, scroll,
+                "offscreen focus must leave scroll alone"
+            );
+        }
+        let first = (pane.scroll_y / pane.row_height()).floor() as usize;
+        let end = ((pane.scroll_y + pane.viewport_height()) / pane.row_height()).ceil() as usize;
+        assert!((first..end).all(|index| pane.held.row(index).is_some()));
+        assert!(shell.contents_blocks(0).is_some());
     });
 }

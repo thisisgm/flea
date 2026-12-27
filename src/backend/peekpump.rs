@@ -51,6 +51,7 @@ pub(crate) struct Pump {
 impl Pump {
     // The body gets the watch descriptor and the stop descriptor; a box with no inotify gets no thread.
     pub(crate) fn start(body: impl FnOnce(c_int, c_int) + Send + 'static) -> Self {
+        // SAFETY: Both flags are valid, and the return value is checked before taking ownership of the descriptor.
         let fd = unsafe { inotify_init1(IN_CLOEXEC | libc::IN_NONBLOCK) };
         let stop = if fd >= 0 {
             unsafe { eventfd(0, EFD_CLOEXEC) }

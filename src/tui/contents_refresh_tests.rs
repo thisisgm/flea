@@ -299,16 +299,14 @@ fn filter_changes_in_flight(query: &str) {
     metadata(&mut m, &mut w, r#gen, 52, 3, &before[3..]);
     refreshing(&mut m, &mut w, r#gen, 52, 5);
     rows(&mut m, &mut w, r#gen, 52, 3, &before[3..]);
-    remap_marks(&mut m, &mut w, r#gen, 52, &[(0, "keep-first")], Some(4), false);
-    let sent = drain(&mut w);
-    let old = sent.iter().find(|v| text(v, "c") == "filter").unwrap();
     m.apply_filter(query.into(), &mut w).unwrap();
-    answer_filter(&mut m, &mut w, old, 52, &[0, 1, 2, 3, 4]);
+    remap_marks(&mut m, &mut w, r#gen, 52, &[(0, "keep-first")], Some(4), false);
     if !query.is_empty() {
         let sent = drain(&mut w);
         let new = sent.iter().find(|v| text(v, "c") == "filter").unwrap();
         answer_filter(&mut m, &mut w, new, 52, &[0, 2, 4]);
     }
+    assert!(m.visible().contains(&m.cursor), "the cursor stays revealed");
     assert!(!super::contents::guarded(&m));
     assert_eq!(m.single_row().unwrap().1.name, "keep-first");
     let fixture = crate::backend::testdir::TestDir::new("tui-filter-rename");
@@ -350,3 +348,7 @@ fn window_requests(wire: &mut wire::Wire) -> Vec<(usize, usize)> {
         .map(|line| (count(line, "start"), count(line, "count")))
         .collect()
 }
+
+
+#[path = "contents_filter_enter_tests.rs"]
+mod filter_enter_tests;
