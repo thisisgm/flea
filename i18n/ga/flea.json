@@ -1127,6 +1127,9 @@
   "jobs.button.move": "Bog",
   "jobs.button.retry": "Atriail",
   "jobs.button.dismiss": "Dún",
+  "jobs.stop.title": "Stop an oibríocht seo?",
+  "jobs.stop.keep_running": "Lean ar aghaidh",
+  "jobs.stop.stop": "Stop",
   "jobs.esc": "esc",
   "jobs.working": "Ag obair…",
   "jobs.items": {
@@ -3252,6 +3255,7 @@
   "palette.title": "Pailéad Orduithe",
   "palette.placeholder": "Clóscríobh ordú",
   "palette.action.make_executable": "Déan inrite",
+  "palette.action.stop_job": "Stop an oibríocht reatha",
   "palette.action.sort": "Sórtáil de réir",
   "palette.action.sort_default": "Úsáid an tsórtáil réamhshocraithe",
   "palette.group.actions": "Gníomhartha",

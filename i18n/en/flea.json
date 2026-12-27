@@ -1074,6 +1074,9 @@
   "jobs.button.move": "Move",
   "jobs.button.retry": "Retry",
   "jobs.button.dismiss": "Dismiss",
+  "jobs.stop.title": "Stop this operation?",
+  "jobs.stop.keep_running": "Keep running",
+  "jobs.stop.stop": "Stop",
   "jobs.esc": "esc",
   "jobs.working": "Working…",
   "jobs.items": {
@@ -2904,6 +2907,7 @@
   "palette.title": "Command Palette",
   "palette.placeholder": "Type a command",
   "palette.action.make_executable": "Make executable",
+  "palette.action.stop_job": "Stop running operation",
   "palette.action.sort": "Sort by",
   "palette.action.sort_default": "Use the default sort",
   "palette.group.actions": "Actions",

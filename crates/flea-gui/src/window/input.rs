@@ -95,23 +95,18 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
-        // Every modal key belongs to the card; a cardless Escape still reaches the window.
         if let Some(overlay) = self.overlay.clone() {
             let modal = overlay.read_with(cx, |card, cx| card.modal(cx));
             let menu = self.menu_opened() || self.menu.presentation.at.is_some();
-            if modal
-                || (!menu
-                    && event.keystroke.key == "escape"
-                    && modifiers(event.keystroke.modifiers) == 0)
-            {
-                let taken = overlay.update(cx, |card, cx| card.dispatch_key(event, window, cx));
-                // A folded Jobs card shows nothing, yet the footer's count still opens it.
-                let still =
-                    overlay.read_with(cx, |card, cx| card.showing(cx) || card.model.jobs.visible());
-                if !still {
-                    self.overlay = None;
+            let plain_escape =
+                event.keystroke.key == "escape" && modifiers(event.keystroke.modifiers) == 0;
+            if modal || (!menu && plain_escape) {
+                let taken =
+                    modal && overlay.update(cx, |card, cx| card.dispatch_key(event, window, cx));
+                self.retire_closed_overlay(cx);
+                if modal {
+                    cx.notify();
                 }
-                cx.notify();
                 if taken {
                     cx.stop_propagation();
                     return;

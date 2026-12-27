@@ -130,6 +130,10 @@ fn jobs_whitespace_blocks_columns_left_and_right_press_but_keeps_cancel() {
         while received().is_some() {}
         let cancel = point(job.right() - px(5.), job.bottom() - px(10.));
         press(&mut cx, handle, cancel, MouseButton::Left);
+        assert!(received().is_none(), "Cancel only asks for confirmation");
+        frame(&mut cx, handle);
+        let stop = bounds(&mut cx, handle, "op1-button-1").center();
+        press(&mut cx, handle, stop, MouseButton::Left);
         assert_eq!(
             received().as_deref(),
             Some(r#"{"c":"jobs","op":"cancel","id":13}"#),

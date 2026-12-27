@@ -1073,6 +1073,9 @@
   "jobs.button.move": "Teisalda",
   "jobs.button.retry": "Proovi uuesti",
   "jobs.button.dismiss": "Sulge",
+  "jobs.stop.title": "Kas peatada see toiming?",
+  "jobs.stop.keep_running": "Jätka",
+  "jobs.stop.stop": "Peata",
   "jobs.esc": "esc",
   "jobs.working": "Töötlemine…",
   "jobs.items": {
@@ -2904,6 +2907,7 @@
   "palette.title": "Käsualus",
   "palette.placeholder": "Sisesta käsk",
   "palette.action.make_executable": "Muuda käivitatavaks",
+  "palette.action.stop_job": "Peata käimasolev toiming",
   "palette.action.sort": "Sortimise alus",
   "palette.action.sort_default": "Kasuta vaikesortimist",
   "palette.group.actions": "Toimingud",

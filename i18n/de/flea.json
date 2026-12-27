@@ -1073,6 +1073,9 @@
   "jobs.button.move": "Verschieben",
   "jobs.button.retry": "Erneut versuchen",
   "jobs.button.dismiss": "Schließen",
+  "jobs.stop.title": "Diesen Vorgang stoppen?",
+  "jobs.stop.keep_running": "Weiterlaufen lassen",
+  "jobs.stop.stop": "Stoppen",
   "jobs.esc": "esc",
   "jobs.working": "Wird ausgeführt…",
   "jobs.items": {
@@ -2904,6 +2907,7 @@
   "palette.title": "Befehlspalette",
   "palette.placeholder": "Befehl eingeben",
   "palette.action.make_executable": "Ausführbar machen",
+  "palette.action.stop_job": "Laufenden Vorgang stoppen",
   "palette.action.sort": "Sortieren nach",
   "palette.action.sort_default": "Standardsortierung verwenden",
   "palette.group.actions": "Aktionen",

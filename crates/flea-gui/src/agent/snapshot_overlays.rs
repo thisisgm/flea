@@ -266,6 +266,7 @@ pub(super) fn collect_dialogs(shell: &Shell, cx: &App) -> SurfaceState {
                     OpsDialog::Collide { .. } => "collide",
                     OpsDialog::Fat { .. } => "fat_rename",
                     OpsDialog::Delete { .. } => "delete_confirm",
+                    OpsDialog::StopJob { .. } => "stop_job",
                     OpsDialog::CopyTo { .. } => "copy_to",
                     OpsDialog::SendTo { .. } => "send_to",
                     OpsDialog::NewFile { .. } => "new_file",
