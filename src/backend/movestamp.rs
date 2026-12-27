@@ -1,6 +1,9 @@
 // What a move copied: one keyed hash per entry, so a source goes only while every entry in it is still the one the copy read.
 use super::deep;
-use std::cell::RefCell;
+use crate::backend::copyread::{FUSE_MAGIC, NFS_MAGIC};
+use crate::backend::iomount::mountinfo;
+use crate::backend::statx::fresh::Share;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::Metadata;
 use std::hash::{BuildHasher, RandomState};
@@ -24,6 +27,10 @@ pub(crate) struct Stamps {
     // By that first stamp, the names not yet removed, and how the last removal left the file.
     names: RefCell<HashMap<u64, BTreeSet<PathBuf>>>,
     left: RefCell<HashMap<u64, Left>>,
+    pub(super) share: Share,
+    pub(super) undo: bool,
+    // A look at an entry on a share failed or found another item, so nobody knows whose the copy's folder is by now.
+    pub(crate) unsure: Cell<bool>,
 }
 
 // A file's ctime and count of names right after this move took one name away: any later edit moves the ctime again.
@@ -40,6 +47,22 @@ thread_local! {
 
 pub(crate) fn begin() {
     OPEN.with(|open| *open.borrow_mut() = Some(Stamps::default()));
+}
+
+// The share the entries are on, so the look each one goes by asks its server.
+pub(crate) fn on(undo: bool, share: impl FnOnce() -> Share) {
+    OPEN.with_borrow_mut(|open| {
+        if let Some(stamps) = open.as_mut().filter(|stamps| stamps.share == Share::Other) {
+            (stamps.share, stamps.undo) = (share(), undo);
+        }
+    });
+}
+
+// The same for what a copy reads. Its magic comes first, so a local disk costs no look at the mounts.
+pub(super) fn reads(magic: Option<i64>, dev: u64) {
+    if matches!(magic, Some(NFS_MAGIC | FUSE_MAGIC)) {
+        on(false, || Share::on(dev, &mountinfo().unwrap_or_default()));
+    }
 }
 
 // Each entry is noted from the metadata its own copy started from, before a byte of it is read.

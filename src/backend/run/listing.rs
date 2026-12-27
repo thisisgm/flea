@@ -175,7 +175,8 @@ fn adopt_listed_as(
     let retired_sizes = st.settled.listed(&st.base, |parent| {
         !st.outline.disabled && st.outline.open.contains(parent)
     });
-    let replaced = std::mem::replace(&mut st.listing, done.listing);
+    let mut replaced = std::mem::replace(&mut st.listing, done.listing);
+    replaced.row_recovery.take();
     let retired = retire::Retired::new(retired_sizes, replaced);
     // A list holds a directory now, so only its own re-read counts.
     st.held = Held::List;

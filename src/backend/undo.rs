@@ -363,13 +363,23 @@ pub fn moved(
     to: &std::path::Path,
     before: ItemIdentity,
 ) -> Result<Step, FleaError> {
-    Ok(Step::Moved {
+    let after = ItemIdentity::inspect(to)?;
+    Ok(moved_with_identity(from, to, before, after))
+}
+
+pub(super) fn moved_with_identity(
+    from: &std::path::Path,
+    to: &std::path::Path,
+    before: ItemIdentity,
+    after: ItemIdentity,
+) -> Step {
+    Step::Moved {
         from: from.to_path_buf(),
         to: to.to_path_buf(),
         before,
-        after: ItemIdentity::inspect(to)?,
+        after,
         rename_fat: false,
-    })
+    }
 }
 
 fn err(msg: &str) -> FleaError {

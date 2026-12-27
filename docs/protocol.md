@@ -1138,8 +1138,8 @@ present, and an index past the end of the listing is dropped in silence.
 **Copies, moves, archive compressions and extractions queue by destination drive.** Each request
 gets its own id and start line, including a request that waits behind another write to the same drive.
 Waiting jobs run in arrival order and name their predecessor and its target in the jobs `reason`.
-Writes to different drives run together; another running job never causes a busy refusal for these
-requests. An extraction writes to the filesystem holding its destination, just as compression does.
+Writes to different drives run together. The destination queue accepts valid jobs while other jobs run.
+An extraction writes to the filesystem holding its destination, just as compression does.
 Ordinary `trash`, `duplicate`, `link` and menu deletion share one non-job operation slot.
 Reviewed Trash deletion also claims that slot and refuses while its previous Trash journal is settling;
 destination-queued transfers do not hold it. Single-item `rename`, `mkdir` and menu `newFile` refuse
@@ -1147,6 +1147,12 @@ only when the item, its parent, or a folder above or below it overlaps an active
 unfinished job, or when the conflict cannot be ruled out; they do not claim the slot themselves. Other non-job mutations, including `permissionsBatch`,
 `undo`, `redo`, `trash`, `duplicate`, `link`, and menu deletion, refuse while the slot or an unfinished
 job is active, and `convert` remains independent.
+
+Cancel releases a transfer waiting on its first check of a remote source item. A copy from a responsive
+source can then use the same destination. A cancelled move with already landed items finishes those
+items first. Up to two readers can check source items concurrently on the same mount. Waiting checks
+are dropped on Cancel, and an item whose source queue is full fails with a busy message. Once four
+size passes are held on a mount, a further transfer touching that mount reports no size total.
 
 The answer is a `transferstarted` line for a file transfer, then per top-level item a bounded stream of
 `transferprogress` lines and exactly one `transferitem`, then one `transferdone`. An archive `extract`
@@ -1630,7 +1636,9 @@ An accepted request first flushes `{"t":"trashstarted","id":<uint>,"n":<uint>,"c
 before the worker touches the Trash or the client re-lists. `n` counts the resolved top-level paths.
 This acknowledgment lets the client draw its pending operation immediately. It is followed by the
 existing `trashed` outcome; journal settlement and its ordering are unchanged. Ordinary trashing does
-not poll a cancel flag, so this acknowledgment must not expose a Cancel action.
+not poll a cancel flag, so this acknowledgment must not expose a Cancel action. Menu Trash waits up
+to 5 s for a source reader and up to 5 s for the started lookup to answer. A full queue or a queue timeout
+reports a busy source check without marking the mount stuck.
 
 ### trashbrowse
 
@@ -1741,7 +1749,9 @@ with no account of how far it got cannot tell a whole source from a remnant or f
 rename through the same call, so a reversal that half succeeds answers this same `where`. A case twin
 whose move-back from its temp sibling fails answers `rename-stranded` instead: its `path` is the
 source, its `msg` names the temp leaf and the move-back's cause, and the file stays under that
-hidden name.
+hidden name. The same `where` answers a rename that left both names because the server could not
+confirm it: on NFS its `path` is the new name, after a copy it is the source, and nothing is hidden.
+A client ends the rename on either kind and reads the folder again.
 
 Unlike the three above, this answers on the loop's own thread on a local mount: the ordinary
 case is one `renameat2`, which costs less than spawning a thread. On a remote mount it runs on its
@@ -1750,6 +1760,11 @@ write lands, journaled exactly as the in-time path would journal it; see `slow`.
 paths above are not one syscall, and on a remote mount they run on that worker too, so a directory
 rename on rclone or MEGA no longer holds the loop while it copies. See
 [Write operations and the undo journal](architecture/write-operations-and-the-undo-journal.md).
+
+A rename that landed but cannot be journaled answers an `error` whose `where` is `journal` and whose `path` is the new
+path, with `msg` `renamed, but undo cannot reverse this rename`. After a failed final lookup, Flea declines
+recovery on FUSE drives such as SSHFS and GVfs. On eligible remote filesystems, a fresh lookup must confirm
+the original item at its new name. A successful first lookup journals the rename in the usual way.
 
 ### bulkrename
 

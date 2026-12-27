@@ -4,7 +4,8 @@ use crate::backend::bulkrename::TEMP_PREFIX;
 use crate::backend::renamecompat::batch::{first_alone, side_by_side, workers_for};
 use crate::backend::iomount;
 use crate::backend::mountinfo::{ByParent, MountTable};
-use crate::error::{from_io, io_message, FleaError};
+use crate::backend::statx::fresh::Share;
+use crate::error::{from_io, io_message, path_in_message, FleaError};
 use flea::bytename::path_text;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -104,9 +105,14 @@ fn check(entry: &Entry, mounts: &str) -> Result<(), FleaError> {
     for (source, _) in &ours {
         given.remove(source);
     }
-    let Some((first, _)) = ours.first().copied() else {
+    let Some((first, item)) = ours.first().copied() else {
         return Ok(());
     };
+    // Another computer can have changed a name since. A bulk rename stays in one folder.
+    if let (share @ Share::Nfs, Some(folder)) = (item.share(mounts), first.parent()) {
+        let at = folder.to_path_buf();
+        iomount::call_nofollow(folder, mounts, "undo", move || share.ask_folder(&at))?;
+    }
     // Which drive each name is on, asked here because only this thread holds the mount table.
     let mut drives = ByParent::new(iomount::cached_table_for(mounts).unwrap_or_else(|| Arc::new(MountTable::parse_shared(mounts.into()))));
     let mut look = |path| {
@@ -177,8 +183,8 @@ pub(super) fn name_hidden(entry: &Entry, done: usize, mut error: FleaError) -> F
     };
     // The window shows the lines after the first one in full, for "undo" only. A bulk rename stays in one folder.
     let line = match places.len() {
-        1 => place.display().to_string(),
-        count => format!("{}* ({count} items)", place.with_file_name(TEMP_PREFIX).display()),
+        1 => path_in_message(place),
+        count => format!("{}* ({count} items)", path_in_message(&place.with_file_name(TEMP_PREFIX))),
     };
     error.where_ = "undo".into();
     error.msg.push_str(&format!("\nfiles may remain under hidden names:\n{line}"));

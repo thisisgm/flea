@@ -246,7 +246,7 @@ fn read_touched(
         && st.base == session.scope
         && !remote
     {
-        let (metas, ms) = match touched {
+        let (metas, ms) = super::meta::reach::with_mounts(&snap.table, || match touched {
             Some(touched) => session.row_cache.window_touched(
                 &st.base,
                 &st.listing,
@@ -258,7 +258,7 @@ fn read_touched(
             None => session
                 .row_cache
                 .window(&st.base, &st.listing, start, count, &snap.body),
-        };
+        });
         return Ok(Read::Here(metas, ms));
     }
     read_with_snapshot(&st.base, &st.listing, start, count, remote, &snap)
@@ -334,7 +334,9 @@ fn read_with_snapshot(
             table: std::sync::Arc::clone(&snap.table),
         }))
     } else {
-        let (metas, ms) = super::meta::stat_range(base, listing, start, count);
+        let (metas, ms) = super::meta::reach::with_mounts(&snap.table, || {
+            super::meta::stat_range(base, listing, start, count)
+        });
         Ok(Read::Here(metas, ms))
     }
 }

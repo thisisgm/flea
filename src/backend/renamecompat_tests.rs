@@ -1,6 +1,6 @@
 use super::renamecompat::{
     needs_fuse_fallback_in, rename_path, test_fail_hard_link, test_fail_plain_rename,
-    test_force_fallback, test_rename_mount, EINVAL,
+    test_force_fallback, test_rename_mount, EINVAL, STRANDED,
 };
 use crate::backend::testdir::TestDir;
 use std::io;
@@ -175,4 +175,91 @@ fn megafs_einval_rename_onto_a_taken_name_refuses_every_kind() {
     assert!(empty.is_dir() && std::fs::read_dir(&empty).unwrap().next().is_none(), "the empty folder was not replaced");
     assert_eq!(std::fs::read_to_string(full.join("keep.txt")).unwrap(), "full body");
     assert_eq!(std::fs::read_to_string(folder.join("keep.txt")).unwrap(), "folder body");
+}
+
+// One rename on NFS. Another computer takes its step as the server is asked about the old name, and until that question is out
+// a plain stat answers what was there before.
+fn renamed_on_nfs(d: &TestDir, other: impl FnOnce() + Send + 'static) -> Result<(), crate::error::FleaError> {
+    let from = d.join("a1.txt");
+    let info = format!("1 0 {} / / rw - nfs4 nas:/ rw\n", crate::backend::mountinfo::dev_majmin(from.metadata().unwrap().dev()));
+    let _mount = crate::backend::iomount::test_hold_body(info);
+    crate::backend::opsreq::destdir::test_hook::after_check(&d.join("a1.asked"), 1, other);
+    renamed_on_einval(&from, &d.join("c1.txt")).0
+}
+
+fn saved(at: &Path) {
+    let new = at.with_extension("new");
+    std::fs::write(&new, "newer").unwrap();
+    std::fs::rename(new, at).unwrap();
+}
+
+fn read(d: &TestDir, name: &str) -> Option<String> {
+    std::fs::read_to_string(d.join(name)).ok()
+}
+
+// NFS links by the handle of a file, which another computer can have moved aside: its new file stays where it is.
+#[test]
+fn an_nfs_rename_keeps_the_file_that_took_the_old_name() {
+    let d = TestDir::new("nfs-rename-fresh");
+    let (at, aside) = (d.file("a1.txt", "old"), d.join("aside.txt"));
+    // The newer file has two names as well, so its count of names does not tell it apart.
+    let two = d.join("two.txt");
+    let renamed = renamed_on_nfs(&d, move || {
+        std::fs::rename(&at, aside).unwrap();
+        saved(&at);
+        std::fs::hard_link(&at, two).unwrap();
+    });
+    let stopped = renamed.unwrap_err();
+    assert!(stopped.msg.contains("look at both names"));
+    // The window ends the edit and reads the folder again for this kind, once the path is the asked one.
+    assert_eq!((stopped.where_.as_str(), stopped.path), (STRANDED, d.join("c1.txt").display().to_string()));
+    assert_eq!((read(&d, "a1.txt"), read(&d, "aside.txt")), (Some("newer".into()), Some("old".into())));
+}
+
+// The new name was taken over at once, so the old one is the last name of that text.
+#[test]
+fn an_nfs_rename_keeps_a_file_whose_new_name_was_taken() {
+    let d = TestDir::new("nfs-rename-taken");
+    let (_, to) = (d.file("a1.txt", "old"), d.join("c1.txt"));
+    renamed_on_nfs(&d, move || saved(&to)).unwrap_err();
+    assert_eq!((read(&d, "a1.txt"), read(&d, "c1.txt")), (Some("old".into()), Some("newer".into())));
+}
+
+// Another computer can save at the new name at any moment, so a rename that stops never removes that name.
+#[test]
+fn an_nfs_rename_that_stops_leaves_the_new_name() {
+    let d = TestDir::new("nfs-rename-gone");
+    let at = d.file("a1.txt", "old");
+    renamed_on_nfs(&d, move || std::fs::remove_file(at).unwrap()).unwrap_err();
+    assert_eq!(read(&d, "c1.txt").as_deref(), Some("old"));
+}
+
+// A save just before the link: both names hold the new file, which is the one that was renamed.
+#[test]
+fn an_nfs_rename_takes_a_file_saved_just_before_its_link() {
+    let d = TestDir::new("nfs-rename-saved");
+    let held = super::renamecompat::batch::fake::serve(None, 0, false);
+    let at = d.file("a1.txt", "old");
+    held.0.at_link(move |_| saved(&at));
+    renamed_on_nfs(&d, || {}).unwrap();
+    assert_eq!((read(&d, "a1.txt"), read(&d, "c1.txt")), (None, Some("newer".into())));
+}
+
+// Two names of one file: the rename goes by a third one, which the message has to name, and the request is known by the old one.
+#[test]
+fn an_nfs_case_rename_that_stops_answers_for_the_old_name() {
+    let d = TestDir::new("nfs-rename-case");
+    let (at, twin) = (d.file("a1.txt", "old"), d.join("A1.txt"));
+    std::fs::hard_link(&at, &twin).unwrap();
+    let info = format!("1 0 {} / / rw - nfs4 nas:/ rw\n", crate::backend::mountinfo::dev_majmin(at.metadata().unwrap().dev()));
+    let _mount = crate::backend::iomount::test_hold_body(info);
+    let newer = at.clone();
+    crate::backend::opsreq::destdir::test_hook::after_check(&d.join("a1.asked"), 1, move || saved(&newer));
+    test_force_fallback(true);
+    let stopped = rename_path(&at, &twin).unwrap_err();
+    assert_eq!((stopped.where_.as_str(), stopped.path.as_str()), (STRANDED, at.to_str().unwrap()));
+    let temp = std::fs::read_dir(d.path()).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).find(|name| name.starts_with(".flea-case-")).unwrap();
+    assert!(stopped.msg.contains(&temp) && stopped.msg.contains("look at both names"), "{}", stopped.msg);
+    let old = Some("old".to_string());
+    assert_eq!((read(&d, "a1.txt"), read(&d, "A1.txt"), read(&d, &temp)), (Some("newer".into()), old.clone(), old));
 }

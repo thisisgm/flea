@@ -1,5 +1,5 @@
 use flea::bytename::ExactText as _;
-use super::{terminal::Terminal, wire::{number, word, Wire}};
+use super::{model::Model, terminal::Terminal, wire::{number, word, Wire}};
 use crate::backend::{ops::valid_name, regfile};
 use crate::oflags::O_NOFOLLOW;
 use std::collections::{BTreeSet, VecDeque};
@@ -102,6 +102,37 @@ impl Batch {
         self.last = Some(expected);
         Ok(())
     }
+}
+
+// A file can have both names after these refusals, so the rename is over and must not be tried again. The window groups them the same way.
+pub fn both_names(kind: &str) -> bool { matches!(kind, "rename-kept" | "rename-stranded") }
+// The backend refused a rename: a batch sends no more names, and where both names can be there the editor closes and the folder is read again.
+// Undo answers these kinds too, so its path decides: an editor or a batch that did not ask for this rename goes on.
+pub fn refused(m: &mut Model, kind: &str, path: &str, wire: &mut Wire) -> io::Result<()> {
+    let both = both_names(kind);
+    let asked = |from: &Path, name: &str| [from, &from.with_file_name(name)].iter().any(|at| *at == flea::bytename::view(path) || at.to_string_lossy() == path);
+    if let Some(batch) = m.bulk.as_mut().filter(|batch| {
+        matches!(kind, "rename" | "journal") || both && batch.pending.front().is_some_and(|(from, name)| asked(from, name))
+    }) {
+        batch.cancelled = true;
+        return m.next_rename(wire);
+    }
+    if !both { return Ok(()); }
+    let matches_editor = m.editor.as_ref().is_some_and(|editor| editor.kind == "rename" && editor.pending && asked(&editor.path, &editor.value));
+    if matches_editor {
+        m.editor = None;
+    }
+    let showing_folder = m.prompts.trash.is_none()
+        && m.find.active.is_none()
+        && m.search.is_empty()
+        && !m.searching
+        && m.pending.is_none();
+    if matches_editor
+        || (showing_folder && flea::bytename::view(path).parent() == Some(m.path.as_path()))
+    {
+        m.refresh(wire)?;
+    }
+    Ok(())
 }
 
 // The edited names read back, refused past what the selection could name: Linux filename components hold at most 255 bytes, plus one newline per name.
@@ -246,3 +277,6 @@ mod tests {
         assert_eq!(fs::read_to_string(path).unwrap(), "replacement");
     }
 }
+#[cfg(test)]
+#[path = "rename_refusal_tests.rs"]
+mod refusal_tests;

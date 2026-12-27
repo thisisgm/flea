@@ -1,4 +1,4 @@
-#[derive(Clone)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Meta {
     pub ino: Option<u64>,
     pub size: u64,
