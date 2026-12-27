@@ -78,7 +78,7 @@ impl Shell {
     }
 
     /// The keyboard cards that stand over the panes.
-    fn pane_card_showing(&self, cx: &App) -> bool {
+    pub(crate) fn pane_card_showing(&self, cx: &App) -> bool {
         self.operations.archive.card_open()
             || self.output_showing(cx)
             || self.permissions_showing(cx)
@@ -131,6 +131,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.menu.launching.retain(|&(owner, _)| owner != side);
         if let Some(footer) = &self.surfaces[0].footer {
             let line = footer.read_with(cx, |footer, _| footer.line.clone());
             line.update(cx, |line, cx| {

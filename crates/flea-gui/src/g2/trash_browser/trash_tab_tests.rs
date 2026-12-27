@@ -121,3 +121,33 @@ fn altgr_text_inside_trash_keeps_it_where_the_plain_bracket_switches_tabs() {
         "ü switches tabs and leaves Trash"
     );
 }
+
+#[test]
+fn number_keys_inside_trash_switch_tabs_as_the_bracket_does_in_every_preset() {
+    for preset in flea::keys::PRESETS {
+        let mut cx = real_cx();
+        let window = root(&mut cx);
+        shell(&mut cx, window, |shell, window, cx| {
+            shell.launch.settings.data =
+                flea::jsondoc::parse(&format!(r#"{{"keys":"{preset}"}}"#)).unwrap();
+            assert!(shell.tab_action("tabNew", window, cx));
+            assert!(shell.tab_action("tabNew", window, cx));
+        });
+        draw(&mut cx, window);
+        for (key, tab) in [("1", "0"), ("3", "2"), ("2", "1"), ("]", "2")] {
+            opened(&mut cx, window);
+            assert!(shell(&mut cx, window, |shell, _, cx| shell.trash_opened(cx)));
+            cx.simulate_keystrokes(window.into(), key);
+            draw(&mut cx, window);
+            assert_eq!(
+                call(&mut cx, window, "tabIndex", &[]),
+                tab,
+                "{preset}: {key} inside Trash"
+            );
+            assert!(
+                !shell(&mut cx, window, |shell, _, cx| shell.trash_opened(cx)),
+                "{preset}: {key} leaves Trash as every tab switch does"
+            );
+        }
+    }
+}

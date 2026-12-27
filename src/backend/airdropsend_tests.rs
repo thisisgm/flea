@@ -294,9 +294,12 @@ fn the_windows_send_line_parses_as_an_airdrop_request_and_the_facts_carry_cli() 
         "86:08:04:8a:2b:f4",
         "Jane's \"iPhone\"",
         &["/a/b c.png".to_string()],
+        0,
     );
     match crate::backend::proto::parse_request(&line) {
-        crate::backend::proto::Request::AirDrop {
+        crate::backend::proto::Request::PeerSend {
+            transport: crate::backend::jobwork::SendTransport::AirDrop,
+            menu_id: 0,
             peer,
             name,
             paths,

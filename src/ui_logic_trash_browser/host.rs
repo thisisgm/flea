@@ -88,7 +88,7 @@ pub const OWN_SHEET_KEYS: &[&str] = &[
 
 /// The keys sheet lists the window actions Trash forwards and the listing keys it answers itself.
 pub fn sheet_action(action: &str) -> bool {
-    words::route(action) != Route::Trash || action == "quit" || OWN_SHEET_KEYS.contains(&action)
+    words::route(action) != Route::Trash || matches!(action, "quit" | "windowNew") || OWN_SHEET_KEYS.contains(&action)
 }
 
 /// How a sweep reply ended.

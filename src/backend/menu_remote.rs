@@ -119,7 +119,7 @@ pub(super) fn mounts_for(
     let follow_links = matches!(op, "applications" | "openWith");
     let check_submounts = matches!(
         op,
-        "prepareDelete" | "refreshDelete" | "checkDelete" | "delete"
+        "prepareDelete" | "refreshDelete" | "checkDelete"
     );
     let remote_points = if check_submounts {
         mountinfo::mounts_in(body)

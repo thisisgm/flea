@@ -18,6 +18,9 @@ mod peer_tests;
 #[path = "activation_destination_tests.rs"]
 mod destination_tests;
 
+#[path = "activation_palette_tests.rs"]
+mod palette_tests;
+
 struct NoWire;
 impl Wire for NoWire {
     fn send(&self, _: String) -> bool {

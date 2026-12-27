@@ -104,6 +104,7 @@ fn command_palette_new_file_and_background_menu_work_in_empty_writable_folder(
         shell.settings_sheet_decision(
             Decision::Menu {
                 menu_action: "newFile".into(),
+                leaf: String::new(),
             },
             window,
             cx,

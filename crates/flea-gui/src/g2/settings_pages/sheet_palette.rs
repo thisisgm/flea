@@ -13,6 +13,13 @@ use flea::ui_logic_settings_pages::{
 use flea::ui_logic_trash_browser::host as trash_host;
 use std::sync::Arc;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::g2::settings_pages) enum PaletteScroll {
+    Selection,
+    // The wheel can move the viewport independently of the selected row.
+    Wheel,
+}
+
 // Off-sheet GUI listing actions that stay bound in keys.toml and belong in the Command Palette.
 const OFF_SHEET_ACTIONS: &[&str] = &[
     "print",
@@ -60,6 +67,19 @@ fn canonical_key_for(preset: &str, action: &str) -> String {
 }
 
 impl Sheet {
+    pub(in crate::g2::settings_pages) fn palette_row_key(row: &Candidate) -> String {
+        let target = match row.section {
+            0 => &row.action,
+            1 => &row.menu_action,
+            2 => row
+                .place
+                .as_ref()
+                .map_or("", |place| place.identity.as_str()),
+            _ => &row.path,
+        };
+        format!("palette:{}:{target}", row.section)
+    }
+
     pub fn new_palette(
         preset: &str,
         catalog: Arc<I18n>,
@@ -79,6 +99,7 @@ impl Sheet {
     ) -> Self {
         let mut sheet = Self::new_unranked(preset, catalog, sources);
         sheet.mode = SheetMode::Palette;
+        sheet.browsed = true;
         sheet.eligibility = eligibility;
         sheet
     }
@@ -110,7 +131,7 @@ impl Sheet {
     }
 
     /// Builds all executable candidates for the Command Palette with live shortcuts and eligibility.
-    pub(super) fn palette_candidates(&self) -> Vec<Candidate> {
+    pub(in crate::g2::settings_pages) fn palette_candidates(&self) -> Vec<Candidate> {
         let mut all: Vec<Candidate> = sheet::action_candidates(&self.rows)
             .into_iter()
             .filter(|row| self.palette_allows_action(&row.action))
@@ -165,6 +186,20 @@ impl Sheet {
         );
         self.extend_places_and_recents(&mut all);
         for candidate in &mut all {
+            if self.catalog.language() == "en" {
+                match candidate.label.key() {
+                    Some("menu.row.make_executable") => {
+                        candidate.label = Text::Key("palette.action.make_executable");
+                    }
+                    Some("menu.row.sort") => {
+                        candidate.label = Text::Key("palette.action.sort");
+                    }
+                    Some("menu.sort.default") => {
+                        candidate.label = Text::Key("palette.action.sort_default");
+                    }
+                    _ => {}
+                }
+            }
             candidate.keys = keycaps::chord(&candidate.keys, self.keycaps.as_ref(), false);
             if candidate.section == 0
                 && !candidate.disabled
@@ -235,8 +270,11 @@ impl Sheet {
             self.cursor = 0;
             return;
         }
+        // After a device left, the cursor already rests on the row below it.
+        let delta = delta - i64::from(!self.browsed && delta > 0);
         self.cursor = step_cursor(self.cursor as i64, delta, count) as usize;
         self.hover = None;
+        self.palette_scroll = PaletteScroll::Selection;
         self.moved = true;
         self.browsed = true;
     }
@@ -250,6 +288,7 @@ impl Sheet {
         }
         self.cursor = (self.cursor as i64 + delta).clamp(0, (count - 1) as i64) as usize;
         self.hover = None;
+        self.palette_scroll = PaletteScroll::Selection;
         self.moved = true;
         self.browsed = true;
     }
@@ -259,7 +298,7 @@ impl Sheet {
         let Some(row) = self.ranked.get(self.cursor) else {
             return false;
         };
-        if row.disabled {
+        if !self.browsed || row.disabled {
             return false;
         }
         let decided = sheet::dispatch(row);

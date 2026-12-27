@@ -64,7 +64,8 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
     assert_eq!(
         sheet.decided,
         Some(Decision::Menu {
-            menu_action: "permissions".into()
+            menu_action: "permissions".into(),
+            leaf: String::new()
         })
     );
     assert_eq!(sheet.requests, [Request::Close]);

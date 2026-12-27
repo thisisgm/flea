@@ -37,6 +37,7 @@ impl Snapshot {
             self.deletion = None;
             self.provider_destination = None;
             self.provider_transfer = false;
+            self.validated_send = None;
             if id == 0 || paths.is_empty() {
                 Err("There are no selected items to inspect.".into())
             } else {

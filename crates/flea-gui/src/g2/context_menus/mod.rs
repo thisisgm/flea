@@ -32,6 +32,7 @@ mod menu_settle_tests;
 mod menured_tests;
 mod notice;
 mod owners;
+mod palette_menu;
 mod place_host;
 pub(crate) mod presentation;
 #[cfg(test)]

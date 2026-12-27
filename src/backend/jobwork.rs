@@ -14,7 +14,7 @@ pub(crate) mod airdropsend;
 #[path = "taildropsend.rs"]
 pub(crate) mod taildropsend;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SendTransport {
     LocalSend,
     Taildrop,

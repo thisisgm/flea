@@ -91,6 +91,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let mut delivered = false;
         let mut received = false;
         let ended = deliver(first, replies, |event| {
             let current = self.panes[side]
@@ -98,11 +99,15 @@ impl Shell {
                 .and_then(|host| host.backend_reader_token.as_ref())
                 .is_some_and(|current| Rc::ptr_eq(current, token));
             if current {
+                delivered = true;
                 let terminal = matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained);
                 received |= self.receive_one(side, event, window, cx) || terminal;
             }
             current
         });
+        if delivered {
+            self.refresh_sheet_after_reply(side, window, cx);
+        }
         if received {
             cx.notify();
         }

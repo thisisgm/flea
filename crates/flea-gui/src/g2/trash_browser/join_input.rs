@@ -230,12 +230,14 @@ impl Shell {
         let Some(action) = keys::PRESET_KEYS
             .iter()
             .chain(keys::SHARED_KEYS)
-            .find(|candidate| candidate.action == action)
+            .map(|row| row.action)
+            .chain(keys::DIGITS.iter().map(|row| row.action))
+            .find(|candidate| *candidate == action)
         else {
             return;
         };
         let event = ActionEvent {
-            action: action.action,
+            action,
             context: KeyContext::Listing,
             seat: Default::default(),
             pair_armed: false,

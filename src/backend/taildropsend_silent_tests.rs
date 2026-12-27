@@ -129,7 +129,15 @@ fn a_send_refused_by_a_silent_server_is_sent_whole_on_retry() {
         iomount::mark_stuck(&mount);
         let case = match transport {
             SendTransport::Taildrop => {
-                request(&mut out, &mut ops, "nas".into(), "NAS".into(), paths.clone(), 9);
+                request(
+                    &mut out,
+                    &mut ops,
+                    SendTransport::Taildrop,
+                    "NAS".into(),
+                    9,
+                    "nas".into(),
+                    (paths.clone(), 0),
+                );
                 "taildrop"
             }
             SendTransport::LocalSend => {

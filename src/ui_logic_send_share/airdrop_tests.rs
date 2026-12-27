@@ -218,6 +218,7 @@ fn the_send_request_and_its_answer_round_trip_and_each_answer_has_its_sentence()
         "86:08:04:8a:2b:f4",
         "Jane's \"iPhone\"",
         &["/a/b c.png".to_string()],
+        0,
     );
     assert_eq!(
         line,

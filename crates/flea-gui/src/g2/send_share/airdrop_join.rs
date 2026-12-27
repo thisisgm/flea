@@ -66,8 +66,13 @@ impl Shell {
         if self.menu.providers.sides[side].row_on(Role::AirDrop) {
             self.airdrop_status(false, window, cx);
             let menus = self.menu.providers.airdrop.menus;
+            let once = self.menu.from_sheet;
             self.airdrop_look(window, cx, move |shell, seen, window, cx| {
-                let acts = (shell.menu.providers.airdrop).menu_looked(now_ms(), seen, menus);
+                let air = &mut shell.menu.providers.airdrop;
+                let acts = air.menu_looked(now_ms(), seen, menus);
+                if once && air.menus == menus {
+                    air.listen_once();
+                }
                 shell.airdrop_acts(side, acts, window, cx);
             });
         }
@@ -144,12 +149,12 @@ impl Shell {
     // A flyout leaf: Turn On AirDrop, or a device to send the chosen files to.
     pub(crate) fn airdrop_chosen(
         &mut self,
-        side: usize,
-        leaf: &str,
-        paths: &[String],
+        chosen: &crate::g2::context_menus::join::Chosen,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let side = chosen.captured.side;
+        let leaf = chosen.leaf.as_str();
         let catalog = self.locale.catalog.clone();
         let acts = match flea::ui_logic_context_menus::airdrop::peer_id(leaf) {
             Some(peer) => {
@@ -157,10 +162,13 @@ impl Shell {
                     .as_ref()
                     .and_then(|host| host.backend.as_ref());
                 let wire = super::join::Pipe(backend);
-                self.menu
-                    .providers
-                    .airdrop
-                    .send(&wire, peer, paths, &catalog)
+                self.menu.providers.airdrop.send(
+                    &wire,
+                    peer,
+                    &chosen.paths,
+                    chosen.captured.id,
+                    &catalog,
+                )
             }
             None if leaf == flea::ui_logic_context_menus::airdrop::TURN_ON => {
                 let folder = self.airdrop_folder();
