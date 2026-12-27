@@ -185,13 +185,15 @@ fn m9_integ_stream_progress_and_watch_landing_preserve_generation() {
 fn a_refresh_held_behind_the_folder_scan_answers_once_the_scan_lands() {
     let mut l = Loop::new("rungate-heldrefresh");
     l.dir.dir("scope");
-    for i in 0..3 {
+    for i in 0..2 {
         l.dir.file(&format!("scope/alpha{i}.txt"), "a");
     }
     let scope = text(&l.dir.join("scope"));
     let mut session = Session::open_async(&scope, &scope, false, l.tx.clone());
     session.join_walk();
     session.query(2, "alpha", 10).expect("gen 2 answers");
+    let added = l.dir.file("scope/alpha2.txt", "a");
+    assert!(session.patch_after_write(&added));
     l.st.search_session = Some(session);
     while l.rx.try_recv().is_ok() {}
     let (mut jobs, mut buffered) = (Jobs::default(), VecDeque::new());

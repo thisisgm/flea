@@ -95,14 +95,14 @@ impl<'a> Directories<'a> {
     }
 }
 
-// The device of the folder searched, or why it cannot be one.
-pub(crate) fn root_dev(root: &Path, mounts: &MountTable) -> Result<u64, String> {
+// The identity of the folder searched, or why it cannot be one.
+pub(crate) fn root_identity(root: &Path, mounts: &MountTable) -> Result<(u64, u64), String> {
     let owned = root.to_path_buf();
     let meta = iomount::call_in(root, mounts, "searchcontents", move || owned.metadata())
         .map_err(|error| error.msg)?
         .map_err(|error| error.to_string())?;
     meta.is_dir()
-        .then(|| meta.dev())
+        .then(|| (meta.dev(), meta.ino()))
         .ok_or_else(|| "not a directory".into())
 }
 

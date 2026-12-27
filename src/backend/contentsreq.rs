@@ -7,7 +7,6 @@ use crate::error::FleaError;
 use crate::json::{escape, field_str};
 use flea::ui_logic_file_search::ContentsMatches;
 use std::io::Write;
-use std::sync::Arc;
 #[path = "contentsaway.rs"]
 pub(crate) mod away;
 #[path = "contentsguard.rs"]
@@ -16,6 +15,9 @@ mod guard;
 pub(super) mod order;
 
 pub use away::Landing;
+#[path = "contentspublish.rs"]
+mod publish;
+use publish::{publish_done, cancel_line};
 
 const METADATA_CHUNK_BYTES: usize = 128 * 1024;
 // One text byte may become six bytes in a JSON Unicode escape.
@@ -31,14 +33,14 @@ pub fn forget_rows(st: &mut State, pool: &Pool) {
     st.contents = contents;
 }
 
-pub fn start(line: &str, out: &mut impl Write, st: &mut State, tx: &Sender<Event>) {
+pub fn start(line: &str, out: &mut impl Write, st: &mut State, tx: &Sender<Event>, watch: &super::watch::Watch) {
     match Ask::parse(line) {
         Err(reason) => error(out, None, &reason),
         Ok(ask) => {
             if !st.contents.accepts(ask.r#gen) {
                 return;
             }
-            if let Err(reason) = st.contents.submit(ask.clone(), tx) {
+            if let Err(reason) = st.contents.submit(ask.clone(), tx, watch.lease()) {
                 error(out, Some(&ask), &reason);
             }
         }
@@ -107,92 +109,53 @@ pub fn done(
     tb: &Tables,
     pool: &Pool,
     tx: &Sender<Event>,
-    done: Done,
+    mut done: Done,
     watches: (&mut super::watch::Watch, &super::watchpoll::Poller),
 ) {
-    let finished = match st.contents.finish(done, tx) {
-        Ok(finished) => finished,
-        Err(reason) => {
-            error(out, None, &reason);
+    let armed = done.armed.take();
+    let departure = st.contents.incoming_departure();
+    let (ask, outcome, close, refresh) = match st.contents.finish(done, tx) {
+        Ok(Some(finished)) => finished,
+        result => {
+            if let Some((wd, _)) = armed {
+                watches.0.abandon_wd(wd);
+            }
+            if let Err(reason) = result.and_then(|_| st.contents.start(tx)) {
+                error(out, None, &reason);
+            }
             return;
         }
     };
-    let Some((ask, outcome, close)) = finished else {
-        return;
-    };
-    match outcome {
-        Outcome::Ready(mut snapshot) => {
-            let (listing, partial_reason) = away::filter_snapshot(&ask, &mut snapshot, &tb.mime);
-            let base = flea::bytename::exact(&ask.path);
-            let snap = (!snapshot.matches.is_empty() && ask.count > 0)
-                .then(super::iomount::mount_snapshot);
-            if let Some(Ok(snap)) = snap
-                .as_ref()
-                .filter(|s| s.as_ref().is_ok_and(|s| s.table.is_remote(&base)))
-                && let Some(stat) = away::prepare_remote_window(
-                    base.clone(), Arc::clone(&snap.table), &listing, &snapshot.matches, (0, ask.count),
-                    #[cfg(test)] away::Stage::Done,
-                )
-            {
-                st.contents.away.read(tx, move || {
-                    away::Work::Done(Box::new(away::DoneRemote {
-                        ask, snapshot, listing, partial_reason, read: stat(),
-                    }))
-                });
-                return;
-            }
-            let read = match snap {
-                None => Ok((Vec::new(), 0.0)),
-                Some(Err(err)) => Err(away::mountinfo_failure("window", &base, err)),
-                Some(Ok(snap)) => Ok(super::meta::reach::with_mounts(&snap.table, || {
-                    away::stat_local_window(&base, &listing, &snapshot.matches, 0, ask.count)
-                })),
-            };
-            publish_done(out, st, tb, pool, watches, away::DoneRemote {
-                ask, snapshot, listing, partial_reason, read,
-            });
+    if !refresh && matches!(outcome, Outcome::Failed(_))
+        && let Some(departure) = departure
+    {
+        use publish::LeftRoot;
+        let path = flea::bytename::view(&ask.path);
+        let left = match departure {
+            contents::Departure::Vanished => LeftRoot::Gone(
+                path.parent().unwrap_or(std::path::Path::new("/")).to_path_buf(),
+            ),
+            contents::Departure::Unmounted(wd) => LeftRoot::Unmounted(wd),
+        };
+        if let Some((wd, mount)) = armed {
+            watches.0.set_incoming(wd, mount);
         }
-        Outcome::Failed(reason) => error(out, Some(&ask), &reason),
-        Outcome::Cancelled => cancel_line(out, &ask, close),
+        publish::incoming_departed(out, st, pool, watches, &ask, left);
+        return;
     }
-}
-
-fn publish_done(
-    out: &mut impl Write,
-    st: &mut State,
-    tb: &Tables,
-    pool: &Pool,
-    watches: (&mut super::watch::Watch, &super::watchpoll::Poller),
-    away::DoneRemote { ask, snapshot, listing, partial_reason, read }: away::DoneRemote,
-) {
-    super::run::close_search_session(st);
-    let _ = super::searchreq::finish_search(out, st, true);
-    watches.0.stop();
-    watches.1.clear();
-    forget_rows(st, pool);
-    st.base = flea::bytename::exact(&ask.path);
-    st.held = Held::Walk;
-    st.listing = listing;
-    let (n, scanned) = (snapshot.matches.len(), snapshot.scanned);
-    let listed = super::proto::listed_gen_line(
-        n, snapshot.ms, 0., snapshot.dev, &ask.path, snapshot.writable, ask.r#gen,
-    );
-    st.contents.held = Some(snapshot);
-    metadata(out, st, 0, ask.count);
-    super::run::say(out, &super::rowguard::stamped(listed, st.generation));
-    emit_first_rows(out, st, tb, ask.count, read);
-    let ms = st.contents.held.as_ref().map_or(0., |held| held.ms);
-    let unsafe_n = st.contents.held.as_ref().map_or(0, |held| {
-        held.matches.iter().filter(|hit| !hit.operable).count()
-    });
-    let (partial, reason) = (partial_reason.is_some(), partial_reason.unwrap_or_default());
-    super::run::say(
-        out,
-        &format!(
-            r#"{{"t":"searched","n":{n},"scanned":{scanned},"ms":{ms:.3},"cancelled":false,"gen":{},"walking":false,"partial":{partial},"partial_reason":"{reason}","nonoperable":{unsafe_n}}}"#,
-            ask.r#gen
-        ),
-    );
+    if let Some((wd, mount)) = armed {
+        if matches!(outcome, Outcome::Ready(_)) {
+            watches.0.set_incoming(wd, mount);
+        } else {
+            watches.0.abandon_wd(wd);
+        }
+    }
+    match outcome {
+        Outcome::Ready(snapshot) => publish::ready(out, st, tb, pool, tx, watches, (snapshot, refresh)),
+        Outcome::Failed(reason) if !refresh => error(out, Some(&ask), &reason),
+        Outcome::Cancelled if !refresh || close => cancel_line(out, &ask, close),
+        _ => {}
+    }
 }
 
 pub fn land(
@@ -201,31 +164,17 @@ pub fn land(
     st: &mut State,
     tb: &Tables,
     pool: &Pool,
+    tx: &Sender<Event>,
     watches: (&mut super::watch::Watch, &super::watchpoll::Poller),
 ) -> bool {
     match st.contents.away.landed(landing) {
         None => return false,
         Some(away::Work::Window { start, count, read }) => land_window(out, st, tb, start, count, read),
         Some(away::Work::Sort(remote)) => order::land(out, st, tb, pool, *remote),
-        Some(away::Work::Done(done)) => publish_done(out, st, tb, pool, watches, *done),
+        Some(away::Work::Done(done)) => publish_done(out, st, tb, pool, tx, watches, *done),
+        Some(away::Work::Discard) => {}
     }
     true
-}
-
-fn cancel_line(out: &mut impl Write, ask: &Ask, close: bool) {
-    let line = if close {
-        format!(
-            r#"{{"t":"searchclosed","path":"{}","gen":{}}}"#,
-            escape(&ask.path),
-            ask.r#gen
-        )
-    } else {
-        format!(
-            r#"{{"t":"searched","n":0,"scanned":0,"ms":0.000,"cancelled":true,"gen":{},"walking":false}}"#,
-            ask.r#gen
-        )
-    };
-    super::run::say(out, &line);
 }
 
 pub fn cancel(out: &mut impl Write, st: &mut State, close: bool) {
@@ -283,8 +232,8 @@ fn emit_rows(
     out: &mut impl Write,
     st: &mut State,
     tb: &Tables,
-    start: usize,
-    metas: &[super::meta::Meta],
+    window: (usize, usize),
+    metas: Vec<super::meta::Meta>,
     ms: f64,
     cache_meta: bool,
 ) {
@@ -292,6 +241,7 @@ fn emit_rows(
         return;
     };
     let r#gen = held.ask.r#gen;
+    let start = window.0;
     st.window_meta.clear();
     if cache_meta {
         for (offset, meta) in metas.iter().enumerate() {
@@ -299,23 +249,25 @@ fn emit_rows(
                 .insert(start + offset, (meta.mode, meta.mtime, meta.target_is_dir));
         }
     }
-    let line = tb.rows_line(&st.base, &st.listing, metas, start, ms);
+    let line = tb.rows_line(&st.base, &st.listing, &metas, start, ms);
+    st.contents.window = window;
+    st.contents.window_rows = metas;
     super::run::say(out, &super::rowguard::stamped_gen(line, st.generation, r#gen));
 }
 
-pub(super) fn emit_first_rows(
+pub(super) fn emit_window_rows(
     out: &mut impl Write,
     st: &mut State,
     tb: &Tables,
-    count: usize,
+    window: (usize, usize),
     read: Result<(Vec<super::meta::Meta>, f64), FleaError>,
 ) {
     match read {
-        Ok((metas, ms)) => emit_rows(out, st, tb, 0, &metas, ms, true),
+        Ok((metas, ms)) => emit_rows(out, st, tb, window, metas, ms, true),
         // A failed first-window stat still answers zeroed rows to end the listing hold, then reports the mount error.
         Err(error) => {
-            let metas = super::meta::lost_window(&st.listing, 0, count);
-            emit_rows(out, st, tb, 0, &metas, 0.0, false);
+            let metas = super::meta::lost_window(&st.listing, window.0, window.1);
+            emit_rows(out, st, tb, window, metas, 0.0, false);
             super::run::say(out, &super::proto::error_line(&error));
         }
     }
@@ -324,7 +276,7 @@ pub(super) fn emit_first_rows(
 pub(super) fn rows_local(out: &mut impl Write, st: &mut State, tb: &Tables, start: usize, count: usize) {
     let Some(held) = &st.contents.held else { return };
     let (metas, ms) = away::stat_local_window(&st.base, &st.listing, &held.matches, start, count);
-    emit_rows(out, st, tb, start, &metas, ms, true);
+    emit_rows(out, st, tb, (start, count), metas, ms, true);
 }
 
 pub(crate) fn land_window(
@@ -338,7 +290,7 @@ pub(crate) fn land_window(
     match read {
         Ok((metas, ms)) => {
             metadata(out, st, start, count);
-            emit_rows(out, st, tb, start, &metas, ms, true);
+            emit_rows(out, st, tb, (start, count), metas, ms, true);
         }
         Err(error) => super::run::say(out, &super::proto::error_line(&error)),
     }
@@ -364,11 +316,11 @@ pub fn window(out: &mut impl Write, st: &mut State, tb: &Tables, start: usize, c
         });
     }
     let Some(stat) = away::prepare_remote_window(
-        st.base.clone(), Arc::clone(&snap.table), &st.listing, &held.matches, (start, count),
+        st.base.clone(), std::sync::Arc::clone(&snap.table), &st.listing, &held.matches, (start, count),
         #[cfg(test)] away::Stage::Window,
     ) else {
         metadata(out, st, start, count);
-        return emit_rows(out, st, tb, start, &[], 0.0, true);
+        return emit_rows(out, st, tb, (start, count), Vec::new(), 0.0, true);
     };
     st.contents.away.read(tx, move || away::Work::Window { start, count, read: stat() });
 }

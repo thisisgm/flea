@@ -37,7 +37,7 @@ impl Picker {
             return;
         }
         match kind.as_str() {
-            "changed" => {
+            "changed" | "watchoverflow" => {
                 if document.get("path").and_then(Json::as_str)
                     == Some(self.listing.location.as_str())
                     && !self.search.owner.active()

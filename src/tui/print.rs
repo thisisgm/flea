@@ -101,10 +101,7 @@ pub fn offered(m: &Model) -> bool {
     !indices.is_empty()
         && indices.len() <= MAX_ITEMS
         && indices.iter().all(|index| {
-            m.selected_rows
-                .get(index)
-                .or_else(|| m.rows.get(index))
-                .is_none_or(|row| kind(m, row).printable())
+            m.target_row(*index).is_none_or(|row| kind(m, &row).printable())
         })
 }
 pub fn open(m: &mut Model, w: &mut Wire, from_menu: bool) -> io::Result<()> {

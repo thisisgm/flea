@@ -213,8 +213,8 @@ fn search_delta_against_reused_rows_reuses_the_unchanged_and_rereads_the_changed
         root.file(&format!("scope/alpha{i}.txt"), "a");
     }
     let mut lp = Loop::open(&root, "alpha", 10);
-    lp.route(Event::SearchRefresh);
-    lp.ready();
+    let answer = lp.session().re_answer_now().expect("the standing query has an answer");
+    super::super::searchdelta::publish_answer(&mut lp.out, &mut lp.st, &lp.tb, &lp.pool, &answer);
     let rows = lp.said();
     assert_eq!(kinds(&rows), ["listed", "rows", "searched"]);
     let misses = lp.session().row_cache.misses;
@@ -252,7 +252,7 @@ fn search_delta_against_reused_rows_reuses_the_unchanged_and_rereads_the_changed
 }
 
 #[test]
-fn search_refresh_after_a_delta_answers_the_patched_index_with_a_valid_remainder() {
+fn search_refresh_after_a_delta_keeps_the_patched_listing_and_valid_remainder() {
     let root = TestDir::new("search-delta-refresh");
     root.dir("scope");
     for i in 0..40 {
@@ -279,13 +279,10 @@ fn search_refresh_after_a_delta_answers_the_patched_index_with_a_valid_remainder
     assert!(matches!(refresh, Event::SearchRefresh));
     lp.route(refresh);
     lp.ready();
-    let refreshed = lp.said();
-    assert_eq!(kinds(&refreshed), ["listed", "rows", "searched"]);
-    assert_eq!(crate::json::field_usize(&refreshed[2], "n"), Some(39));
-    assert!(refreshed
-        .iter()
-        .all(|line| crate::json::field_usize(line, "gen") == Some(1)));
-    assert!(!refreshed[1].contains("alpha00.txt"));
+    assert!(lp.said().is_empty(), "replaying the refresh must not replace the same listing");
+    assert_eq!(crate::json::field_usize(&patched[2], "gen"), Some(1));
+    assert_eq!(crate::json::field_usize(&patched[1], "listing"), Some(lp.st.generation as usize));
+    assert!(!patched[1].contains("alpha00.txt"));
     let session = lp.session();
     let rest = session
         .take_rest_chunk(usize::MAX, 2)

@@ -237,8 +237,9 @@ def run(root, case):
                         (other / f"xyz{i}").touch()
 
                 backend.batch(overflow_queue)
-                backend.answer(1, partial=partial)
-                backend.quiet()
+                coverage, = backend.drain()
+                assert coverage == dict(t="searchcoverage", gen=1, partial=True,
+                                        partial_reason=partial), coverage
             for i in range(5):
                 (other / f"unrelated_{i}").touch()
                 backend.quiet()

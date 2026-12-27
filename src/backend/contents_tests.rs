@@ -201,14 +201,15 @@ fn m9_g2rows_01_cancel_reaps_and_stale_generation_is_ignored() {
         rule_hidden: Default::default(),
         scanned: 0,
         dev: 0,
+        root_inode: None,
         writable: false,
         ms: 0.,
         partial: false,
     };
-    f.event(Event::Contents(super::super::contents::Done {
-        ticket: 1,
-        result: super::super::contents::Outcome::Ready(stale),
-    }));
+    f.event(Event::Contents(super::super::contents::Done::unarmed(
+        1,
+        super::super::contents::Outcome::Ready(stale),
+    )));
     assert!(
         f.out.is_empty(),
         "a delivered stale completion cannot publish"
@@ -393,7 +394,6 @@ fn m9_g2rows_01_missing_rg_and_failure_never_publish_success() {
 
 #[path = "search_hidden_rows_tests.rs"]
 mod hidden_rows;
-
 #[path = "contents_longline_tests.rs"]
 mod longline;
 #[path = "contents_picker_tests.rs"]

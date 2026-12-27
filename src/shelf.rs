@@ -61,22 +61,35 @@ impl Shelf {
         items.iter().filter_map(|item| item.get("path").and_then(Json::as_str)).map(String::from).collect()
     }
 
-    // Rule 3: the shelf changes only after completion. A copy leaves every reference, a move removes
-    // the ones the transfer engine reported moved, and a failure or a cancel leaves the rest. Rule
-    // 10: a pinned row is never consumed, so its entry is re-pointed by `repoint` instead.
+    // Only successful moves consume references. Pinned references follow the landed path.
     pub fn settle(&self, moved: &[String]) -> Result<(), String> {
+        self.settle_move(moved, &[])
+    }
+
+    pub(crate) fn settle_move(&self, moved: &[String], followed: &[(String, String)]) -> Result<(), String> {
         if moved.is_empty() {
             return Ok(());
         }
         let gone: HashSet<&str> = moved.iter().map(String::as_str).collect();
+        let mut targets = HashMap::with_capacity(followed.len());
+        for (from, to) in followed {
+            targets.entry(from.as_str()).or_insert(to.as_str());
+        }
         self.write_pile(|items| {
-            items
-                .into_iter()
-                .filter(|item| match item.get("path").and_then(Json::as_str) {
-                    Some(path) => !gone.contains(path) || is_pinned(item),
-                    None => false,
-                })
-                .collect()
+            items.into_iter().filter_map(|item| {
+                let path = item.get("path").and_then(Json::as_str)?;
+                if !gone.contains(path) {
+                    return Some(item);
+                }
+                if !is_pinned(&item) {
+                    return None;
+                }
+                if let Some(to) = targets.get(path).filter(|to| **to != path) {
+                    Some(with_path(&item, to))
+                } else {
+                    Some(item)
+                }
+            }).collect()
         })
     }
 
@@ -265,9 +278,14 @@ impl Shelf {
         let dir = self.pile.parent().ok_or("the shelf has no folder to write in")?;
         uistore::make_dir(dir)?;
         let lock = uistore::take_lock(&self.pile_lock)?;
-        let held = self.held()?;
-        let next = Json::Obj(vec![("items".to_string(), Json::Arr(change(held)))]);
-        let written = uistore::replace(&self.pile, &jsondoc::render(&next));
+        let written = self.held().and_then(|held| {
+            let next = change(held.clone());
+            if next == held {
+                return Ok(());
+            }
+            let next = Json::Obj(vec![("items".to_string(), Json::Arr(next))]);
+            uistore::replace(&self.pile, &jsondoc::render(&next))
+        });
         uistore::unlock(&lock).map_err(|e| format!("{} could not be unlocked: {}", self.pile_lock.display(), io_message(&e)))?;
         written
     }

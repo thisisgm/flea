@@ -59,7 +59,7 @@ impl Job {
                     );
                     let _ = self
                         .tx
-                        .send(Event::PeekArmed(wd, flea::bytename::exact(&self.path)));
+                        .send(Event::PeekArmed(wd, flea::bytename::exact(&self.path), self.hidden));
                 }
                 scan(self)
             };

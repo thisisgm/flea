@@ -242,7 +242,7 @@ fn remote_contents_worker_bounds_root_dev_and_writable_through_iomount() {
     let table = iomount::mount_table().unwrap();
 
     iomount::test_reset();
-    let meta_err = contents::worker_root_dev(&root, &table)
+    let meta_err = contents::worker_root_identity(&root, &table)
         .expect_err("stuck mount must refuse root metadata");
     let write_err = contents::worker_root_writable(&root, &table)
         .expect_err("stuck mount must refuse root dir_writable");
@@ -254,7 +254,7 @@ fn remote_contents_worker_bounds_root_dev_and_writable_through_iomount() {
     drop(_body);
     let local_table = iomount::mount_table().unwrap();
     iomount::test_reset();
-    contents::worker_root_dev(&root, &local_table).expect("a local folder names its device");
+    contents::worker_root_identity(&root, &local_table).expect("a local folder names its device");
     let writable = contents::worker_root_writable(&root, &local_table).unwrap();
     assert!(writable);
     assert_eq!(iomount::test_calls(), 2);

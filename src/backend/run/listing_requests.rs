@@ -160,7 +160,7 @@ pub(in crate::backend::run) fn route(
             }
         }
         Request::SearchContents { line } => {
-            crate::backend::contentsreq::start(&line, out, st, loop_tx)
+            crate::backend::contentsreq::start(&line, out, st, loop_tx, watch)
         }
         Request::SearchCancel => {
             if st.search_session.is_some() {
