@@ -1141,9 +1141,9 @@ job is active, and `convert` remains independent.
 
 Cancel releases a transfer waiting on its first check of a remote source item. A copy from a responsive
 source can then use the same destination. A cancelled move with already landed items finishes those
-items first. An abandoned source read leaves room for a second reader on the same mount. Waiting
-checks are dropped on Cancel, and an item whose source queue is full fails with a busy message. Once
-four size passes are held on a mount, a further transfer touching that mount reports no size total.
+items first. Up to two readers can check source items concurrently on the same mount. Waiting checks
+are dropped on Cancel, and an item whose source queue is full fails with a busy message. Once four
+size passes are held on a mount, a further transfer touching that mount reports no size total.
 
 The answer is a `transferstarted` line for a file transfer, then per top-level item a bounded stream of
 `transferprogress` lines and exactly one `transferitem`, then one `transferdone`. An archive `extract`
@@ -1751,10 +1751,9 @@ rename on rclone or MEGA no longer holds the loop while it copies. See
 [Write operations and the undo journal](architecture/write-operations-and-the-undo-journal.md).
 
 A rename that landed but cannot be journaled answers an `error` whose `where` is `journal` and whose `path` is the new
-path, with `msg` `renamed, but undo cannot reverse this rename`. This happens when the look at the new name after the
-rename failed and a fresh lookup cannot confirm the original item at its new name. SSHFS recovery
-is refused after a failed final lookup, including for unreadable files. A successful first lookup
-journals the rename in the usual way.
+path, with `msg` `renamed, but undo cannot reverse this rename`. After a failed final lookup, Flea declines
+recovery on FUSE drives such as SSHFS and GVfs. On eligible remote filesystems, a fresh lookup must confirm
+the original item at its new name. A successful first lookup journals the rename in the usual way.
 
 ### bulkrename
 

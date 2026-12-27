@@ -72,7 +72,7 @@ fn a_dozen_cancelled_copies_hold_at_most_two_readers_and_write_nothing_later() {
     }
     let all = servers();
     let server = all.iter().find(|(mount, _)| mount.0 == share).unwrap().1;
-    assert_eq!((server.readers, server.in_flight.len(), server.pending.len()), (2, 2, 0));
+    assert_eq!((server.readers, server.in_flight, server.pending.len()), (2, 2, 0));
     drop(all);
     let near = Selected::inspect(local.to_str().unwrap()).unwrap();
     assert_eq!(copy(13, &local, near, &dest, &Arc::default()), (1, 0, false));
@@ -111,8 +111,7 @@ fn a_look_whose_job_was_cancelled_is_never_taken() {
     shares(&mut body, &share, "0:4508");
     let mut reads = SourceReads::new(Arc::new(MountTable::parse(&body)));
     let mount = reads.named(share.clone());
-    let (release, held) = channel::<()>();
-    assert!(reads.hand_over(&mount, Arc::new(Delivery::queued()), Box::new(move || { let _ = held.recv(); })).is_ok());
+    let holds = hold_readers(&mut reads, &mount);
     let shown = Selected::inspect(file.to_str().unwrap()).unwrap();
     let (_hold, hits, _started, _release) = HoldGuard::install(file.clone(), Some(share));
     // Cancel arrives once the look waits behind the held one.
@@ -122,7 +121,7 @@ fn a_look_whose_job_was_cancelled_is_never_taken() {
     assert_eq!(error, crate::backend::collide::CANCELLED);
     let (tx, rx) = channel();
     assert!(reads.hand_over(&mount, Arc::new(Delivery::queued()), Box::new(move || tx.send(()).unwrap())).is_ok());
-    drop(release);
+    drop(holds);
     assert!(rx.recv_timeout(Duration::from_secs(2)).is_ok(), "the reader passes the cancelled look");
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
@@ -138,9 +137,16 @@ fn a_batch_reuses_its_reader_and_a_panic_does_not_end_it() {
     let (tx, rx) = channel();
     let first = tx.clone();
     assert!(reads.hand_over(&mount, Arc::new(Delivery::queued()), Box::new(move || first.send(std::thread::current().id()).unwrap())).is_ok());
+    let first = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let idle = || {
+        let all = servers();
+        all[&mount].in_flight == 0 && all[&mount].pending.is_empty()
+    };
+    assert!(soon(idle));
     assert!(reads.hand_over(&mount, Arc::new(Delivery::queued()), Box::new(|| panic!("a look that panics"))).is_ok());
+    assert!(soon(idle));
     assert!(reads.hand_over(&mount, Arc::new(Delivery::queued()), Box::new(move || tx.send(std::thread::current().id()).unwrap())).is_ok());
-    assert_eq!(rx.recv().unwrap(), rx.recv().unwrap());
+    assert_eq!(first, rx.recv_timeout(Duration::from_secs(2)).unwrap());
     drop(reads);
     assert!(gone(&share));
 }
@@ -203,6 +209,42 @@ fn hold_selected_read(
 }
 
 #[test]
+fn a_live_held_read_does_not_block_a_healthy_sibling_copy() {
+    let dir = TestDir::new("live-sibling");
+    let (share, dest) = (dir.dir("share"), dir.dir("dest"));
+    let a = dir.file("share/a", "a");
+    let b = dir.file("share/b", "sibling");
+    let selected_a = Selected::inspect(a.to_str().unwrap()).unwrap();
+    let selected_b = Selected::inspect(b.to_str().unwrap()).unwrap();
+    let mut body = String::new();
+    shares(&mut body, &share, "0:4513");
+    let table = Arc::new(MountTable::parse(&body));
+    let (hold, _, entered, _release) = HoldGuard::install(a, Some(share.clone()));
+    let cancel = Arc::new(AtomicBool::new(false));
+    let first = hold_selected_read(selected_a, table, Arc::clone(&cancel));
+    entered.recv_timeout(Duration::from_secs(2)).unwrap();
+    let (sent, done) = channel();
+    let target = dest.clone();
+    let sibling = std::thread::spawn(move || {
+        let _body = test_hold_body(body);
+        let result = copy(1, &b, selected_b, &target, &Arc::default());
+        sent.send(result).unwrap();
+    });
+    let result = done.recv_timeout(Duration::from_secs(2));
+    let a_still_live = !first.is_finished() && !cancel.load(Ordering::Acquire);
+    let mount = (share.clone(), "0:4513".to_string());
+    let readers = servers()[&mount].readers;
+    drop(hold);
+    assert!(first.join().unwrap().is_ok());
+    sibling.join().unwrap();
+    assert_eq!(result, Ok((1, 0, false)), "the sibling must finish before releasing A");
+    assert!(a_still_live);
+    assert_eq!(readers, MAX_READERS);
+    assert_eq!(std::fs::read_to_string(dest.join("b")).unwrap(), "sibling");
+    assert!(gone(&share));
+}
+
+#[test]
 fn a_cancelled_held_read_does_not_block_a_healthy_sibling() {
     let dir = TestDir::new("healthy-sibling");
     let share = dir.dir("share");
@@ -224,56 +266,64 @@ fn a_cancelled_held_read_does_not_block_a_healthy_sibling() {
     assert!(!is_stuck(&share, STUCK_TTL));
 }
 
+fn hold_readers(reads: &mut SourceReads, mount: &Mount) -> Vec<std::sync::mpsc::Sender<()>> {
+    (0..MAX_READERS).map(|_| {
+        let (release, held) = channel::<()>();
+        let (started, running) = channel();
+        let call = Arc::new(Delivery::queued());
+        assert!(reads.hand_over(mount, Arc::clone(&call), Box::new(move || {
+            assert!(call.begin());
+            started.send(()).unwrap();
+            let _ = held.recv();
+        })).is_ok());
+        running.recv_timeout(Duration::from_secs(2)).unwrap();
+        release
+    }).collect()
+}
+
 #[test]
-fn a_thousand_cancelled_waiters_leave_only_the_held_read() {
+fn a_thousand_cancelled_waiters_leave_only_the_held_reads() {
     let dir = TestDir::new("cancelled-waiters");
     let share = dir.dir("share");
-    let a = dir.file("share/a", "a");
     let b = dir.file("share/b", "b");
-    let selected_a = Selected::inspect(a.to_str().unwrap()).unwrap();
     let selected = Selected::inspect(b.to_str().unwrap()).unwrap();
     let mut body = String::new();
     shares(&mut body, &share, "0:4510");
     let table = Arc::new(MountTable::parse(&body));
-    let (hold, _, entered, _release) = HoldGuard::install(a.clone(), Some(share.clone()));
-    let first = hold_selected_read(selected_a, Arc::clone(&table), Arc::default());
-    entered.recv_timeout(Duration::from_secs(2)).unwrap();
     let mut reads = SourceReads::new(table);
+    let mount = reads.named(share.clone());
+    let holds = hold_readers(&mut reads, &mount);
     for _ in 0..1000 {
         let asked = std::cell::Cell::new(false);
         let stop = || asked.replace(true);
         assert_eq!(reads.metadata(&b, Some(&selected), "transfer", Some(&stop)).unwrap_err(), crate::backend::collide::CANCELLED);
     }
-    let mount = reads.named(share);
     let all = servers();
     let server = &all[&mount];
-    assert_eq!(server.pending.len() + server.in_flight.len(), 1, "only the held read can remain");
+    assert_eq!((server.pending.len(), server.in_flight), (0, MAX_READERS));
     drop(all);
-    drop(hold);
-    assert!(first.join().unwrap().is_ok());
+    drop((holds, reads));
+    assert!(gone(&share));
 }
 
 #[test]
 fn a_queued_trash_lookup_times_out_without_marking_the_mount() {
     let dir = TestDir::new("queued-trash");
     let share = dir.dir("share");
-    let a = dir.file("share/a", "a");
     let b = dir.file("share/b", "b");
-    let selected_a = Selected::inspect(a.to_str().unwrap()).unwrap();
     let selected = Selected::inspect(b.to_str().unwrap()).unwrap();
     let mut body = String::new();
     shares(&mut body, &share, "0:4511");
-    let table = Arc::new(MountTable::parse(&body));
-    let (hold, _, entered, _release) = HoldGuard::install(a.clone(), Some(share.clone()));
-    let first = hold_selected_read(selected_a, Arc::clone(&table), Arc::default());
-    entered.recv_timeout(Duration::from_secs(2)).unwrap();
+    let mut reads = SourceReads::new(Arc::new(MountTable::parse(&body)));
+    let mount = reads.named(share.clone());
+    let holds = hold_readers(&mut reads, &mount);
     let (_sibling, hits, _, _release_b) = HoldGuard::install(b.clone(), None);
-    let result = SourceReads::new(table).metadata(&b, Some(&selected), "trash", None);
+    let result = reads.metadata(&b, Some(&selected), "trash", None);
     assert_eq!(result.unwrap_err(), "Other file checks are still waiting. Try again.");
     assert_eq!(hits.load(Ordering::Acquire), 0);
     assert!(!is_stuck(&share, STUCK_TTL));
-    drop(hold);
-    assert!(first.join().unwrap().is_ok());
+    drop((holds, reads));
+    assert!(gone(&share));
 }
 
 #[test]
@@ -285,14 +335,7 @@ fn a_full_source_queue_refuses_an_extra_check_and_a_dropped_ticket_frees_a_slot(
     shares(&mut body, &share, "0:4512");
     let mut reads = SourceReads::new(Arc::new(MountTable::parse(&body)));
     let mount = reads.named(share.clone());
-    let (release, held) = channel::<()>();
-    let (started, running) = channel();
-    let active = Arc::new(Delivery::queued());
-    assert!(reads.hand_over(&mount, Arc::clone(&active), Box::new(move || {
-        started.send(()).unwrap();
-        let _ = held.recv();
-    })).is_ok());
-    running.recv_timeout(Duration::from_secs(2)).unwrap();
+    let holds = hold_readers(&mut reads, &mount);
 
     let mut tickets = Vec::new();
     for _ in 0..MAX_PENDING {
@@ -309,7 +352,6 @@ fn a_full_source_queue_refuses_an_extra_check_and_a_dropped_ticket_frees_a_slot(
     assert_eq!(servers()[&mount].pending.len(), MAX_PENDING - 1);
     assert!(reads.hand_over(&mount, Arc::new(Delivery::queued()), Box::new(|| {})).is_ok());
     drop(tickets);
-    drop(release);
-    drop(reads);
+    drop((holds, reads));
     assert!(gone(&share));
 }

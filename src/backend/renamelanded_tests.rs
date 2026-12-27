@@ -142,10 +142,40 @@ fn a_slow_server_keeps_undo_for_an_item_that_was_just_edited() {
         assert!(from.exists() && !to.exists(), "{fstype}, folder: {folder}");
     };
     std::thread::scope(|scope| {
-        for (fstype, folder) in [("fuse.sshfs", false), ("fuse.sshfs", true), ("nfs4", false), ("nfs4", true)] {
+        for (fstype, folder) in [("fuse.sshfs", false), ("fuse.sshfs", true), ("fuse.gvfsd-fuse", false), ("nfs4", false), ("nfs4", true)] {
             scope.spawn(move || edited(fstype, folder));
         }
     });
+}
+
+#[test]
+fn gvfs_recovery_refuses_a_replacement_with_the_same_reported_identity() {
+    let dir = TestDir::new("gvfs-equal-replacement");
+    let _body = share(&dir, "fuse.gvfsd-fuse");
+    let (from, to, saved) = (dir.file("before", "payload"), dir.join("after"), dir.join("saved"));
+    let original = from.metadata().unwrap();
+    let (dev, _, kind, size, mtime, ctime, _) = ItemIdentity::record(&original).to_parts();
+    std::fs::rename(&from, &to).unwrap();
+    std::fs::rename(&to, &saved).unwrap();
+    std::fs::write(&to, "another").unwrap();
+    std::fs::File::options().write(true).open(&to).unwrap().set_modified(original.modified().unwrap()).unwrap();
+    let replacement = to.metadata().unwrap();
+    // GVfs reports the same inode for the new name after replacement, and supplies no birth time.
+    let before = ItemIdentity::from_parts(dev, replacement.ino(), kind, size, mtime, ctime, None);
+    assert!(before.unedited(&ItemIdentity::record(&replacement)));
+
+    mark_stuck(dir.path());
+    let result = step(&from, &to, before);
+    clear_stuck(dir.path());
+    let mut journal = Journal::new();
+    if let Ok(step) = &result {
+        journal.push(Entry { op: "rename".into(), steps: vec![step.clone()] });
+    }
+    let undo = journal.undo();
+    assert_eq!(std::fs::read_to_string(&to).ok().as_deref(), Some("another"), "{undo:?}");
+    assert!(!from.exists());
+    assert_eq!(std::fs::read_to_string(saved).unwrap(), "payload");
+    assert_eq!(result.unwrap_err().msg, NOT_UNDOABLE);
 }
 
 #[test]

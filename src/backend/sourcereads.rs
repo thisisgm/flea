@@ -22,7 +22,7 @@ const SIZE_PASSES: usize = 4;
 struct Server {
     wake: Arc<Condvar>,
     pending: VecDeque<Request>,
-    in_flight: Vec<Arc<Delivery>>,
+    in_flight: usize,
     readers: usize,
     batches: usize,
     sizing: usize,
@@ -44,8 +44,7 @@ impl Server {
     }
 
     fn start_reader(&mut self, mount: &Mount) -> Result<(), ReadLaunchError> {
-        let held = self.in_flight.iter().any(|call| call.is_abandoned());
-        if self.readers == 0 || (held && self.readers < MAX_READERS) {
+        if self.readers < MAX_READERS && self.in_flight + self.pending.len() >= self.readers {
             let key = mount.clone();
             let wake = Arc::clone(&self.wake);
             std::thread::Builder::new().spawn(move || serve(&key, &wake))
@@ -74,7 +73,7 @@ fn settle(mount: &Mount, change: impl FnOnce(&mut Server)) {
     }
 }
 
-fn next_read(mount: &Mount, wake: &Condvar) -> Option<Request> {
+fn next_read(mount: &Mount, wake: &Condvar) -> Option<ReadTask> {
     let mut all = servers();
     loop {
         let server = all.get_mut(mount).expect("a reader owns its server entry");
@@ -85,21 +84,18 @@ fn next_read(mount: &Mount, wake: &Condvar) -> Option<Request> {
             }
             return None;
         }
-        // Only an abandoned read can overlap the next live request.
-        if server.in_flight.iter().all(|call| !call.is_live())
-            && let Some((call, task)) = server.pending.pop_front()
-        {
-            server.in_flight.push(Arc::clone(&call));
-            return Some((call, task));
+        if let Some((_, task)) = server.pending.pop_front() {
+            server.in_flight += 1;
+            return Some(task);
         }
         all = wake.wait(all).unwrap_or_else(|poisoned| poisoned.into_inner());
     }
 }
 
 fn serve(mount: &Mount, wake: &Condvar) {
-    while let Some((call, task)) = next_read(mount, wake) {
+    while let Some(task) = next_read(mount, wake) {
         let _ = catch_unwind(AssertUnwindSafe(task));
-        settle(mount, |server| server.in_flight.retain(|running| !Arc::ptr_eq(running, &call)));
+        settle(mount, |server| server.in_flight -= 1);
     }
 }
 
@@ -115,9 +111,6 @@ impl Drop for ReadTicket<'_> {
         }
         settle(self.mount, |server| {
             server.pending.retain(|(call, _)| !Arc::ptr_eq(call, &self.call));
-            if !server.pending.is_empty() {
-                let _ = server.start_reader(self.mount);
-            }
         });
     }
 }

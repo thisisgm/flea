@@ -67,9 +67,9 @@ the recorded folder read time is plausible for a pipelined READDIR of the folder
 half the silence limit.
 `contentsaway.rs` holds the requests behind a contents read, as the listing gate does for a folder, and
 a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
-Copies, moves and the menu's Trash check remote sources through `sourcereads.rs`. Up to 32 pending checks
-share a reader per mount and device. If a caller abandons a read still inside the filesystem, a second reader
-can take another check. A responsive sibling can proceed while the first path is blocked. A full queue returns
+Copies, moves and the menu's Trash check remote sources through `sourcereads.rs`. Up to two readers per mount
+and device share a queue of up to 32 pending checks. A second reader can check a responsive sibling while
+the first path is still blocked, even if the first job is still waiting for its result. A full queue returns
 a busy message. Cancel or a waiter dropping removes its queued check immediately. In-flight checks only read
 and drop late answers. The readers exit when their last batch and check are done.
 
@@ -82,9 +82,9 @@ no total. A server that goes silent in the middle of a file still holds that cop
 
 A rename is journaled from the successful final lookup at its new name. If that lookup fails, `renamelanded.rs`
 asks eligible remote filesystems for fresh metadata and compares the device, inode, kind, size, modification
-time and birth time where available. SSHFS synthesizes inode numbers and may supply stale attributes from its
-own cache, including when an unreadable file cannot be opened. Flea declines SSHFS recovery after a failed
-final lookup. A refused recovery returns the `journal` error with the new name. A pause that ends before the
+time and birth time where available. Flea declines recovery on FUSE drives such as SSHFS and GVfs after a
+failed final lookup. They can supply stale attributes or give a replacement the original item's inode number.
+A refused recovery returns the `journal` error with the new name. A pause that ends before the
 final lookup may go unnoticed. An answered retry clears the stuck mark for its mount.
 A Taildrop, LocalSend or AirDrop job looks at its files before its program starts (sizes, identities, the check of the
 selection and, for Taildrop and LocalSend, is it a folder) through `printtool::asked`: every look is a call of

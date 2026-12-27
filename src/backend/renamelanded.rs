@@ -1,5 +1,6 @@
 // The undo step of a rename that landed.
 use crate::backend::iomount;
+use crate::backend::mountinfo::is_fuse_fstype;
 use crate::backend::undo::{self, ItemIdentity, Step};
 use crate::error::FleaError;
 use flea::bytename::ExactText as _;
@@ -19,8 +20,10 @@ pub(super) fn step(from: &Path, to: &Path, before: ItemIdentity) -> Result<Step,
 fn after_silence(from: &Path, to: &Path, before: ItemIdentity) -> Option<Step> {
     let mounts = iomount::mount_snapshot().ok()?;
     let (mount, remote) = mounts.table.classify_io_nofollow(to);
-    // SSHFS synthesizes inode numbers and may answer from its own cache, including after a denied open.
-    if !remote || before.on_sshfs(&mounts.body) || iomount::is_sshfs_in(&mount, &mounts.table) {
+    // FUSE can reuse a synthetic inode for a different item or answer from its own cache.
+    if !remote || before.on_fuse(&mounts.body)
+        || mounts.table.enclosing_raw(&mount).is_some_and(|entry| is_fuse_fstype(entry.fstype()))
+    {
         return None;
     }
     let after = read_again(to, &mount)?;
