@@ -67,6 +67,25 @@ the recorded folder read time is plausible for a pipelined READDIR of the folder
 half the silence limit.
 `contentsaway.rs` holds the requests behind a contents read, as the listing gate does for a folder, and
 a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
+Copies, moves and the menu's Trash check remote sources through `sourcereads.rs`. Up to two readers per mount
+and device share a queue of up to 32 pending checks. A second reader can check a responsive sibling while
+the first path is still blocked, even if the first job is still waiting for its result. A full queue returns
+a busy message. Cancel or a waiter dropping removes its queued check immediately. In-flight checks only read
+and drop late answers. The readers exit when their last batch and check are done.
+
+A copy or move waits for an answer or Cancel or quit. Menu Trash has a 5 s wait for a reader and a separate 5 s
+silence limit once its check starts. A queue timeout reports the delay without marking the mount stuck. These
+checks probe even when another request marked the mount stuck. Cancel frees the destination for a copy from a
+responsive source. A cancelled move does so only before any file lands. Once files land, `close_cancelled`
+finishes them first and can wait for the server. Once four size passes are held on a mount, a further copy shows
+no total. A server that goes silent in the middle of a file still holds that copy.
+
+A rename is journaled from the successful final lookup at its new name. If that lookup fails, `renamelanded.rs`
+asks eligible remote filesystems for fresh metadata and compares the device, inode, kind, size, modification
+time and birth time where available. Flea declines recovery on FUSE drives such as SSHFS and GVfs after a
+failed final lookup. They can supply stale attributes or give a replacement the original item's inode number.
+A refused recovery returns the `journal` error with the new name. A pause that ends before the
+final lookup may go unnoticed. An answered retry clears the stuck mark for its mount.
 A Taildrop, LocalSend or AirDrop job looks at its files before its program starts (sizes, identities, the check of the
 selection and, for Taildrop and LocalSend, is it a folder) through `printtool::asked`: every look is a call of
 its own with the 5 s silence limit, and Cancel ends the wait without marking the mount stuck.
