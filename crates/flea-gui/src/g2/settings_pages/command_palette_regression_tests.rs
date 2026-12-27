@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{backend::Backend, g2::file_ops::model::Dialog, state::Shell};
 use flea::{
+    i18n::{I18n, Paths},
     keys::PRESETS,
     ui_logic_settings_pages::{
         palette::Eligibility,
@@ -14,6 +15,68 @@ use flea::{
     },
 };
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use std::{path::Path, sync::Arc};
+
+#[test]
+fn command_palette_uses_action_label_keys_in_translated_catalogs() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let paths = Paths {
+        omarchy: root.join("src/i18n/fixtures/standalone"),
+        language_file: root.join("src/i18n/fixtures/standalone/language"),
+        catalogs: vec![root.join("i18n")],
+    };
+    let sources = Sources {
+        menus: vec![MenuEntry {
+            label: Text::Key("menu.row.make_executable"),
+            action: "makeExecutable".into(),
+            ..MenuEntry::default()
+        }],
+        ..Sources::default()
+    };
+    let mut missing_matches = Vec::new();
+    for (language, menu_search) in [
+        ("ar", Some(("جعله", "makeExecutable"))),
+        ("ur", Some(("اس کے لحاظ سے", "sort"))),
+        ("de", None),
+    ] {
+        let session = vec![("LANG".into(), language.into())];
+        let catalog = I18n::load_with_session(paths.clone(), session);
+        assert_eq!(catalog.language(), language);
+        let mut sheet = Sheet::new_palette(
+            PRESETS[0],
+            Arc::new(catalog),
+            sources.clone(),
+            Eligibility::all_available(),
+        );
+        for (action, key) in [
+            ("makeExecutable", "palette.action.make_executable"),
+            ("sort", "palette.action.sort"),
+            ("sortDefault", "palette.action.sort_default"),
+        ] {
+            let row = sheet
+                .ranked
+                .iter()
+                .find(|row| row.action == action || row.menu_action == action)
+                .unwrap_or_else(|| panic!("{language}: missing palette action {action}"));
+            assert_eq!(row.label.key(), Some(key), "{language}: {action}");
+        }
+        let Some((query, action)) = menu_search else {
+            continue;
+        };
+        sheet.query_changed(query.into());
+        if !sheet
+            .ranked
+            .iter()
+            .any(|row| row.action == action || row.menu_action == action)
+        {
+            missing_matches.push((language, action));
+        }
+    }
+    assert!(
+        missing_matches.is_empty(),
+        "menu wording missed {missing_matches:?}"
+    );
+}
 
 fn dialog_on_pane(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Dialog> {
     shell.read_with(cx, |shell, cx| {
