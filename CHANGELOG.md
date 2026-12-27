@@ -153,6 +153,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 ### Fixed
 
 - In the file chooser, folder changes keep the focused item, scroll position, and typed filter in List and Grid.
+- Compress places archives beside the selected files in expanded folders and search results, including password-protected archives (#1079, @muellan).
 - When Undo stops because a name is taken, a drive is full or a folder is unavailable, it reports how many items went back and keeps the rest for another try. If that try makes no progress, the next Undo reaches the older operation.
 - A successful file open clears the terminal footer error that was visible when the open started. Failures reported during the open stay visible.
 - The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.

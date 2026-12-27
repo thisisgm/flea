@@ -45,31 +45,25 @@ pub struct Compress {
 }
 
 impl Compress {
-    /// Opens over the resolved paths, 7z first, keys on Password; the archive lands in the pane's search base.
+    /// Opens over the resolved paths, 7z first, keys on Password; the archive lands in the selection folder.
     pub fn open(
         paths: Vec<String>,
-        pane_base: &str,
+        base: &str,
         parent_leaf: &str,
         menu_id: u64,
         reported: &[&str],
     ) -> (Self, Vec<Effect>) {
-        let base = pane_base.to_string();
-        let leaves: Vec<&str> = paths.iter().map(String::as_str).collect();
-        let leaves = flea::ui_logic_archive_flash::cards::path_leaves(&leaves);
-        let stem = archive::archive_stem(
-            &leaves.iter().map(String::as_str).collect::<Vec<_>>(),
-            parent_leaf,
-        );
+        let stem = archive::archive_stem(&paths, parent_leaf);
         let formats = archive::board_formats(reported);
         let format = if formats.iter().any(|f| f == "7z") {
             "7z".into()
         } else {
             formats[0].clone()
         };
-        let name = format!("{stem}.{format}");
+        let name = flea::bytename::display(&archive::archive_name(&stem, &format)).into_owned();
         let card = Self {
             paths,
-            base,
+            base: base.to_owned(),
             menu_id,
             formats,
             format,
@@ -157,8 +151,8 @@ impl Compress {
         if next == self.format {
             return;
         }
-        self.format = next.clone();
-        self.name = format!("{}.{next}", self.stem);
+        self.name = flea::bytename::display(&archive::archive_name(&self.stem, &next)).into_owned();
+        self.format = next;
     }
 
     fn commit(&mut self, i18n: &I18n) -> Vec<Effect> {
@@ -181,7 +175,14 @@ impl Compress {
             return Vec::new();
         }
         let paths: Vec<&str> = self.paths.iter().map(String::as_str).collect();
-        let dest = join(&self.base, &self.name);
+        // Keep the original bytes when the suggested name is accepted as displayed.
+        let default_name = archive::archive_name(&self.stem, &self.format);
+        let name = if self.name == flea::bytename::display(&default_name) {
+            &default_name
+        } else {
+            &self.name
+        };
+        let dest = join(&self.base, name);
         let line = ops::submit_compress_password(
             i18n,
             &ops::CompressRequest {
