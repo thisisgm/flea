@@ -144,9 +144,9 @@ pub fn done(
             let read = match snap {
                 None => Ok((Vec::new(), 0.0)),
                 Some(Err(err)) => Err(away::mountinfo_failure("window", &base, err)),
-                Some(Ok(_)) => Ok(away::stat_local_window(
-                    &base, &listing, &snapshot.matches, 0, ask.count,
-                )),
+                Some(Ok(snap)) => Ok(super::meta::reach::with_mounts(&snap.table, || {
+                    away::stat_local_window(&base, &listing, &snapshot.matches, 0, ask.count)
+                })),
             };
             publish_done(out, st, tb, pool, watches, away::DoneRemote {
                 ask, snapshot, listing, partial_reason, read,
@@ -359,7 +359,9 @@ pub fn window(out: &mut impl Write, st: &mut State, tb: &Tables, start: usize, c
     };
     if !snap.table.is_remote(&st.base) {
         metadata(out, st, start, count);
-        return rows_local(out, st, tb, start, count);
+        return super::meta::reach::with_mounts(&snap.table, || {
+            rows_local(out, st, tb, start, count);
+        });
     }
     let Some(stat) = away::prepare_remote_window(
         st.base.clone(), Arc::clone(&snap.table), &st.listing, &held.matches, (start, count),
