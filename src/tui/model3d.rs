@@ -187,7 +187,8 @@ pub fn key(m: &mut Model, key: &super::input::Key, action: &str, wire: &mut Wire
     if !m.rows.get(&m.cursor).is_some_and(|r| super::pane_state::kind(r) == super::pane_state::Kind::Model3d) { return Ok(false); }
     let plain = matches!(key.mods.as_str(), "" | "shift");
     if plain && (key.name == "Escape" || key.name == "Space") || action == "focusPreview" {
-        (m.quicklook, m.preview_focus) = (false, false);
+        super::look::close(m);
+        m.preview_focus = false;
         return Ok(true);
     }
     if matches!(action, "tabNext" | "tabPrevious") { return Ok(false); }

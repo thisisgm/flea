@@ -312,12 +312,16 @@ impl Shell {
                 pane.cancel_pending_input();
             }
         }
-        let context = keys::context(&subject);
         let side = host.side;
+        let row = host
+            .row
+            .and_then(|i| self.panes[side].as_ref()?.pane.held.row(i));
+        let context = keys::context(&subject);
         host.view.update(cx, |view, cx| {
             if opening {
                 view.expanded = start_expanded;
             }
+            view.set_info_facts(row.filter(|row| row.name == subject.name).map(Into::into));
             view.open(subject, revealed, cx);
         });
         self.keyboard.context = context;

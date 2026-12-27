@@ -143,7 +143,7 @@ pub fn open(m: &mut Model, w: &mut Wire, from_menu: bool) -> io::Result<()> {
         return Ok(());
     }
     m.dismiss_error();
-    m.quicklook = false;
+    super::look::close(m);
     m.preview_focus = false;
     m.menu = false;
     m.combining.card = Some(Form::new());

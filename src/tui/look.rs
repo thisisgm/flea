@@ -7,6 +7,9 @@ use super::pane::Area;
 use super::pane_state::{self, Kind};
 use super::theme::Theme;
 use flea::ui_logic_preview_core::pixels::is_dxf_name;
+#[path = "look_info.rs"]
+mod info;
+pub use info::{body_area, close, key};
 #[cfg(test)]
 use std::time::Duration;
 
@@ -52,7 +55,8 @@ pub fn frame_at(m: &Model, theme: &Theme, map: &super::keymap::Map, size: super:
 
 pub fn card(m: &Model, theme: &Theme, columns: usize) -> String {
     let (x, width) = outer(columns);
-    let area = area(columns, m.height);
+    let area = body_area(m, columns);
+    let info = info::lines(m, &area, theme);
     let corners = super::render::cards::corners(m);
     let base = theme.base();
     let edge = |row: usize, left: &str, right: &str| {
@@ -65,7 +69,15 @@ pub fn card(m: &Model, theme: &Theme, columns: usize) -> String {
             1 => format!("{base}{pad}{}{base}{pad}", bar(m, area.width(), theme)),
             2 => format!("{base}{pad}{}{}{base}{pad}", theme.rule, "\u{2500}".repeat(area.width())),
             3 => format!("{base}{}", " ".repeat(area.columns)),
-            _ => super::pane::body(m, r - ABOVE, &area, theme),
+            _ => {
+                let row = r - ABOVE;
+                if row < area.height {
+                    super::pane::body(m, row, &area, theme)
+                } else {
+                    let content = info.get(row - area.height).map_or_else(|| fit("", area.width()), String::clone);
+                    format!("{base}{pad}{content}{base}{pad}")
+                }
+            }
         };
         out.push_str(&format!("\x1b[{};{}H{base}{}\u{2502}{inner}{base}{}\u{2502}{base}", BODY_ROW + r, x + 1, theme.frame, theme.frame));
     }
@@ -150,7 +162,8 @@ fn fact(m: &Model, row: &super::model::Row) -> String {
 pub fn press(m: &mut Model, pointer: &super::input::Pointer) -> bool {
     let closing = m.quicklook && pointer.button == 0 && !pointer.motion && !pointer.released && closes(m, pointer.x, pointer.y);
     if closing {
-        (m.quicklook, m.preview_focus) = (false, false);
+        close(m);
+        m.preview_focus = false;
     }
     closing
 }

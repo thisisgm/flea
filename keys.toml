@@ -827,7 +827,7 @@ move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "page
         "focusLeftPane", "focusRightPane", "openInOtherPane",
         "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape",
         "carry"]
-look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack",
+look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "quickLookInfo", "previewPageForward", "previewPageBack",
         "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown",
         "textSizeReset", "keymapSheet", "commandPalette"]
 find = ["filter", "search", "searchContents", "jumpTo", "nextJumpMatch", "prevJumpMatch", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"]
@@ -1092,6 +1092,7 @@ viewGrid = "Grid view"
 viewDual = "Dual pane"
 togglePreview = "Preview pane"
 factsToggle = "Facts"
+quickLookInfo = "Quick Look info"
 loadPreview = "Preview"
 preview = "Quick Look"
 previewPageForward = "Page preview forward"
@@ -1339,6 +1340,11 @@ label = "Tags"
 keys = "i"
 action = "factsToggle"
 label = "Facts"
+
+[[sheet]]
+keys = "i"
+action = "quickLookInfo"
+label = "Quick Look info"
 
 [[sheet]]
 keys = "^N"
@@ -2832,6 +2838,17 @@ key = "l"
 keys = "l"
 action = "pageForward"
 label = "pageForward"
+frontend = "all"
+context = "preview,pdf,media"
+
+# The open Quick Look card keeps this separate from the listing's extended facts.
+[[preset]]
+name = "all"
+mods = "text"
+key = "i"
+keys = "i"
+action = "quickLookInfo"
+label = "Quick Look info"
 frontend = "all"
 context = "preview,pdf,media"
 

@@ -132,7 +132,7 @@ pub fn open(m: &mut Model, w: &mut Wire, from_menu: bool) -> io::Result<()> {
     if !from_menu {
         m.menu_path = m.current_path().unwrap_or_default();
     }
-    m.quicklook = false;
+    super::look::close(m);
     m.preview_focus = false;
     m.menu = false;
     m.printing.card = Some(Form {

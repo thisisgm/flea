@@ -19,6 +19,7 @@ mod doc_keys;
 mod geometry;
 pub mod glyph;
 mod hold;
+mod info;
 pub mod jail;
 mod lifetime;
 pub mod look;
@@ -114,6 +115,7 @@ pub struct QuickLook {
     pub(crate) device_scale: f64,
     pub(crate) subject: Option<Subject>,
     chrome_generation: u64,
+    info: info::Overlay,
     svg: Option<SvgPicture>,
     /// An animated GIF or WebP's frame clock; the file plays whatever Flea's motion switch says.
     gif: Option<crate::gif_clock::GifClock>,
@@ -183,6 +185,7 @@ impl QuickLook {
             device_scale: 1.,
             subject: None,
             chrome_generation: 0,
+            info: Default::default(),
             svg: None,
             gif: None,
             trace: None,

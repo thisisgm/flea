@@ -151,9 +151,9 @@ pub fn place(m: &Model) -> Place {
 // The body area, its first content column (zero-based) and its first body row (one-based) in the pane or the card.
 fn frame(m: &Model) -> (Area, usize, usize) {
     if m.quicklook {
-        let card = super::look::area(m.columns, m.height);
+        let card = super::look::body_area(m, m.columns);
         let x0 = super::look::left(m.columns) + card.padding;
-        return (Area { height: super::look::text_rows(m.height), ..card }, x0, super::layout::BODY_ROW + 4);
+        return (card, x0, super::layout::BODY_ROW + 4);
     }
     let (start, _) = super::render::preview_area(m.columns, false);
     let columns = super::layout::panes(m.columns, true).2;

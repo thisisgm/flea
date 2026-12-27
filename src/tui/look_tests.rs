@@ -188,3 +188,43 @@ fn dxf_layout_aspect_is_hidden_in_pane_metadata_and_quick_look() {
         assert_eq!(title.contains(&pixels), has_dimensions, "{title}");
     }
 }
+
+#[test]
+fn quick_look_info_uses_current_row_and_keeps_the_frame_intact() {
+    use crate::tui::{actions, input::Key, wire};
+    let mut m = model();
+    let mut image = entry("photo.png", false, 246);
+    image.icon = "image-png".into();
+    image.modified = 1_700_000_000;
+    m.rows.insert(6, image);
+    m.cursor = 6;
+    m.preview_path = m.path.join("photo.png");
+    m.preview_body.clear();
+    m.media_probe = Some((640, 480, 0));
+    m.quicklook = true;
+    let theme = Theme::from_text(BENCH);
+    let map = Map::load();
+    let (mut w, replies) = wire::echo_wire();
+    let info = Key::character('i', "");
+    let screen = |m: &Model| grid(&frame(m, &theme, &map, 130, 31, Duration::ZERO), 130, 31);
+
+    assert!(!screen(&m).iter().any(|row| row.contains("Size  246 B")));
+    actions::key(&mut m, &info, &map, &mut w).expect("info key");
+    let shown = screen(&m);
+    for value in ["Size  246 B", "Modified  ", "Pixels  640 × 480"] {
+        assert!(shown.iter().any(|row| row.contains(value)), "missing {value}: {shown:?}");
+    }
+    assert!((3..28).all(|y| cells(&shown[y])[9] == '│' && cells(&shown[y])[120] == '│'));
+
+    actions::key(&mut m, &Key::named("Right", ""), &map, &mut w).expect("next file");
+    let next = screen(&m);
+    assert!(m.quicklook && m.cursor == 7);
+    assert!(next.iter().any(|row| row.contains("Size  ")));
+    assert!(!next.iter().any(|row| row.contains("Size  246 B") || row.contains("Pixels  640")));
+
+    actions::key(&mut m, &Key::character(' ', ""), &map, &mut w).expect("close Quick Look");
+    assert!(!m.quicklook);
+    actions::key(&mut m, &Key::character(' ', ""), &map, &mut w).expect("reopen Quick Look");
+    assert!(m.quicklook && !screen(&m).iter().any(|row| row.contains("Size  ")));
+    wire::finish(w, replies);
+}

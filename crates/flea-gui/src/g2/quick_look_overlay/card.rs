@@ -346,6 +346,13 @@ impl QuickLook {
                 ),
             ],
         };
-        surface.children(children).into_any_element()
+        surface
+            .children(children)
+            .children(
+                (!is_held)
+                    .then(|| self.info_card(subject, &shown, card, look, cx))
+                    .flatten(),
+            )
+            .into_any_element()
     }
 }

@@ -100,7 +100,9 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
             "preview"
         };
         let action = map.in_context(key, &model.preset, context);
-        if super::model3d::key(model, key, &action, wire)? {
+        if super::look::key(model, key, &action, wire)?
+            || super::model3d::key(model, key, &action, wire)?
+        {
             return Ok(());
         }
         if matches!(action.as_str(), "tabNext" | "tabPrevious") {
@@ -111,7 +113,7 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
         }
         if action == "escape" || action == "focusPreview" {
             model.preview_focus = false;
-            model.quicklook = false;
+            super::look::close(model);
             if let Some(pdf) = &mut model.pdf
                 && pdf.control >= 5 {
                     pdf.control = 0;
@@ -142,9 +144,9 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
                     3 => pdf.zoom(1),
                     4 => model.quicklook = true,
                     5 => {
-                        model.quicklook = false;
-                        model.preview_focus = false;
                         pdf.control = 0;
+                        super::look::close(model);
+                        model.preview_focus = false;
                     }
                     _ => {}
                 },
