@@ -9,6 +9,9 @@ const MANIFEST: &str = r#"{"schemaVersion":1,"id":"example.pile","name":"Pile","
 // Answers hello, then writes each request beside it and answers done.
 const RUN: &str = "#!/bin/sh\nread hello\nprintf '%s\\n' '{\"op\":\"ready\"}'\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> requests.jsonl; printf '%s\\n' '{\"op\":\"done\"}'; done\n";
 
+// As RUN, but it answers hello only once the test has put `go` beside it.
+const HELD: &str = "#!/bin/sh\nread hello\nuntil [ -e go ]; do sleep 0.01; done\nprintf '%s\\n' '{\"op\":\"ready\"}'\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> requests.jsonl; printf '%s\\n' '{\"op\":\"done\"}'; done\n";
+
 // Counts each start in the plugin's folder, then exits before hello.
 const CRASH: &str = "#!/bin/sh\necho start >> starts\nexit 4\n";
 
@@ -186,7 +189,7 @@ fn a_shelf_plugin_that_cannot_start_is_started_once_across_menu_opens(cx: &mut T
 fn bound_add_to_shelf_reaches_added_shelf_plugin_before_any_menu(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let root = scratch();
-    let (plugin, folder) = pile(&root, RUN);
+    let (plugin, folder) = pile(&root, HELD);
     let mut fixture = open(cx, root.clone(), plugin);
     real_host(cx, &mut fixture, &root);
     update(cx, fixture.handle, |shell, window, cx| {
@@ -257,6 +260,7 @@ fn bound_add_to_shelf_reaches_added_shelf_plugin_before_any_menu(cx: &mut TestAp
         "added shelf plugin must still be unready at shelve dispatch"
     );
     fixture.validated(cx, &validate, &[root.join("notes.txt")]);
+    std::fs::write(folder.join("go"), "").unwrap();
 
     wait(cx, |cx| {
         !receipt(&folder, "shelf").is_empty()

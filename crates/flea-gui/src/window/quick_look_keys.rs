@@ -2,7 +2,10 @@
 use super::{Body, Subject};
 use crate::{
     state::Shell,
-    window::{dispatch::Order, input::ActionEvent},
+    window::{
+        dispatch::Order,
+        input::{run::held_blocked, ActionEvent},
+    },
 };
 use flea::{
     i18n::I18n,
@@ -138,7 +141,9 @@ impl Shell {
         let mirrored = window.layout_mirrored();
         let pair_armed = self.keyboard.pair_armed(name, seat);
         let resolved = self.keyboard.resolve(name, event, held, mirrored, seat);
-        if let crate::window::input::Dispatch::Action(action) = resolved {
+        if let crate::window::input::Dispatch::Action(action) = resolved
+            && !(event.is_held && held_blocked(action))
+        {
             let context = self.keyboard.context;
             let event = ActionEvent {
                 action,

@@ -61,6 +61,15 @@ impl Model {
             self.dismiss_error();
         }
     }
+    // An error of more than one line, such as one that names a hidden file: the footer has one row, so all of it goes above the footer.
+    pub(super) fn error_rows(&self, columns: usize, room: usize) -> Vec<&str> {
+        if !self.error.contains('\n') {
+            return Vec::new();
+        }
+        let rows = |line| super::cells::Wrapped::new(line, columns);
+        let mut rows: Vec<_> = self.error.lines().flat_map(rows).collect();
+        rows.split_off(rows.len().saturating_sub(room))
+    }
     pub fn dismiss_error(&mut self) {
         self.words.sync_errors(self.errors.len());
         self.error = self.errors.pop_front().unwrap_or_default();

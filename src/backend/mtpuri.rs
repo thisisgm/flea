@@ -53,7 +53,7 @@ pub(in crate::backend::copyfile) enum GvfsRoute {
 }
 
 // Supported GVFS network mounts for native gio copy: sftp and smb-share (WebDAV stays on FUSE).
-fn gvfs_network_path(path: &Path) -> bool {
+fn gvfs_network_path(path: &Path, allow_sftp: bool) -> bool {
     let Some(rel) = relative(path) else {
         return false;
     };
@@ -66,8 +66,8 @@ fn gvfs_network_path(path: &Path) -> bool {
         return false;
     };
     let scheme = &bytes[..colon];
-    let supported =
-        scheme.eq_ignore_ascii_case(b"sftp") || scheme.eq_ignore_ascii_case(b"smb-share");
+    let supported = (allow_sftp && scheme.eq_ignore_ascii_case(b"sftp"))
+        || scheme.eq_ignore_ascii_case(b"smb-share");
     if !supported || colon + 1 >= bytes.len() {
         return false;
     }
@@ -83,10 +83,18 @@ fn gvfs_network_path(path: &Path) -> bool {
 
 // Native gio runs only when one side is a supported GVFS network share and the other is outside GVFS.
 pub(in crate::backend::copyfile) fn gvfs_route(src: &Path, dst: &Path) -> Option<GvfsRoute> {
+    gvfs_copy_route(src, dst, true)
+}
+
+pub(in crate::backend::copyfile) fn gvfs_copy_route(
+    src: &Path,
+    dst: &Path,
+    allow_sftp_download: bool,
+) -> Option<GvfsRoute> {
     let any_gvfs = |path: &Path| crate::backend::gvfsroot::gvfs_class(path).is_some();
-    if gvfs_network_path(dst) && !any_gvfs(src) {
+    if gvfs_network_path(dst, true) && !any_gvfs(src) {
         Some(GvfsRoute::Upload)
-    } else if gvfs_network_path(src) && !any_gvfs(dst) {
+    } else if gvfs_network_path(src, allow_sftp_download) && !any_gvfs(dst) {
         Some(GvfsRoute::Download)
     } else {
         None

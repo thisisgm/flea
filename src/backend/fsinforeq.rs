@@ -69,7 +69,7 @@ impl FsInfo {
 
     // Never blocked on a slow mount: class, last known figures and, for a local dir, the system flag now; fresh figures later.
     pub fn answer(&mut self, path: &Path) -> (Option<Info>, &'static str, bool) {
-        let body = if gvfs_root(path).is_some() { String::new() } else { std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default() };
+        let body = if gvfs_root(path).is_some() { String::new() } else { flea::mount_table::read().unwrap_or_default() };
         self.answer_in(path, &body)
     }
 

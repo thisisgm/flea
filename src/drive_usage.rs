@@ -13,7 +13,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-const MOUNTINFO: &str = "/proc/self/mountinfo";
 /// Upper bound spent waiting on any mount statfs in one refresh batch.
 pub const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
 /// Process-wide upper bound on concurrent in-flight probe threads.
@@ -109,7 +108,7 @@ impl Drop for ProbeGuard {
 
 /// Read storage usage for active local mounted drive paths; intended strictly for off-UI-thread callers.
 pub fn read_mounted_usages(paths: &[String]) -> Vec<MountProbe> {
-    let Ok(mountinfo) = std::fs::read_to_string(MOUNTINFO) else {
+    let Ok(mountinfo) = crate::mount_table::read() else {
         let mut seen = HashSet::new();
         return paths
             .iter()

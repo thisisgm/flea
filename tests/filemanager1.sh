@@ -286,7 +286,7 @@ case_packaged() {
         || fail "packaged: the service file execs $exec_line, not $install_path"
     grep -Fq 'Name=org.freedesktop.FileManager1' "$service_file" \
         || fail "packaged: the service file does not claim org.freedesktop.FileManager1"
-    grep -Fq "install -Dm755 tools/flea-filemanager1 \"\$(DESTDIR)$install_path\"" "$root/Makefile" \
+    grep -Fq "install -Dm755 \$(TOOL_DIR)/flea-filemanager1 \"\$(DESTDIR)$install_path\"" "$root/Makefile" \
         || fail "packaged: make install does not install the service to $install_path"
     grep -Fq 'install -Dm644 packaging/com.thisisgm.flea.FileManager1.service -t "$(DESTDIR)/usr/share/dbus-1/services"' "$root/Makefile" \
         || fail "packaged: make install does not install the D-Bus registration"

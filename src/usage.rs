@@ -20,6 +20,7 @@ const LINES: &[&str] = &[
     "       flea plugin list [--json] | add <git url|folder> | enable|disable|update|remove <id> | validate <folder>",
     "       flea --action <id> [--window <pid>] | --actions [--window <pid>]",
     "       flea ipc [--pid N|--any] call <target> <function> [args...] | show",
+    "       flea mcp [--pid PID] [--read-only]",
     "       flea --version | -V",
     "       flea --help | -h",
 ];

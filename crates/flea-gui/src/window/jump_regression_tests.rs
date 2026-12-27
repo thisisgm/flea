@@ -159,6 +159,7 @@ fn late_answer_after_cursor_move_lands_matches_without_moving_cursor(cx: &mut Te
     let (handle, _read, _) = open_sample(cx);
     press(cx, handle, ";", Some(";"), false, false);
     press(cx, handle, "n", Some("n"), false, false);
+    press(cx, handle, "enter", None, false, false);
     for _ in 0..5 {
         press(cx, handle, "down", None, false, false);
     }

@@ -86,6 +86,11 @@ pub(crate) fn modes_are_real_for_dev_in(dev: u64, table: &MountTable) -> Option<
     table.by_dev(dev).map(MountRef::modes_real)
 }
 
+// Block-backed fuseblk keeps inode numbers on NTFS and exFAT.
+pub(crate) fn is_fuse_fstype(fstype: &str) -> bool {
+    fstype == "fuse" || fstype.starts_with("fuse.")
+}
+
 // Sample input: cifs with "rw,cifsacl" or "rw,modefromsid" keeps modes, while "rw,cifsacl=0,modefromsid=0" does not.
 pub(super) fn modes_for_mount(fstype: &str, options: &str) -> bool {
     match fstype {
@@ -342,7 +347,7 @@ pub(crate) fn enclosing<'a>(
 pub(crate) fn read_body() -> String {
     #[cfg(test)]
     count_read();
-    std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
+    flea::mount_table::read().unwrap_or_default()
 }
 
 // Thread-local, so parallel suites never see each other's reads; tests reset it with test_reset.

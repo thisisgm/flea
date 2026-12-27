@@ -1,7 +1,7 @@
 //! A Linux Trash watch with an indefinite idle poll and one scan per settled burst.
 use crate::ui_logic_trash_browser::monitor::SETTLE_MS;
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Seek, SeekFrom};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -108,8 +108,7 @@ impl Watch {
     ) -> Result<Scan, ScanError> {
         check_stopped(stopped)?;
         mounts.seek(SeekFrom::Start(0))?;
-        let mut body = String::new();
-        mounts.read_to_string(&mut body)?;
+        let body = crate::mount_table::read_from(mounts)?;
         Watches::new()?.scan(home, &body, stopped)
     }
 

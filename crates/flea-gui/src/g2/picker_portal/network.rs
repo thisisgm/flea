@@ -117,7 +117,7 @@ impl Picker {
         let fstab = network.fstab.clone();
         let read = cx.background_spawn(async move {
             let marks = std::fs::read_to_string(bookmarks).unwrap_or_default();
-            let info = std::fs::read_to_string(mountinfo).unwrap_or_default();
+            let info = flea::mount_table::read_path(mountinfo).unwrap_or_default();
             share_rows(&gio, &marks, &info, &cloud::read_fstab(&fstab))
         });
         network.read = Some(cx.spawn(async move |this, cx| {

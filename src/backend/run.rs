@@ -129,6 +129,7 @@ pub fn run() -> i32 {
             return 1;
         }
     };
+    super::meta::reach::tell(tx.clone());
     let mut st = State::new(super::dirsizeworker::Worker::new(tx.clone()));
     let (op_tx, op_rx) = channel::<OpMsg>();
     let mut ops = Ops::new_shared(op_tx.clone());
@@ -248,25 +249,6 @@ pub fn run() -> i32 {
     0
 }
 
-// A burst answers only its newest query, in its own place; a held burst collapses too, as the session a deferred searchopen opens is not visible yet.
-fn collapse_burst(
-    rx: &Receiver<Event>,
-    event: Event,
-    buffered: &mut VecDeque<Event>,
-    session: bool,
-    held: bool,
-    jobs: &mut super::searchjobs::Gate,
-) -> Option<Event> {
-    match event {
-        Event::Request(line) if is_search_query_line(&line) && (session || held) => {
-            let (now, r#gen) = collapse_query_burst(rx, line, buffered);
-            jobs.supersede(r#gen);
-            now.map(Event::Request)
-        }
-        other => Some(other),
-    }
-}
-
 mod dispatch;
 mod drain;
 mod landing;
@@ -284,9 +266,11 @@ use dispatch::dispatch_event;
 use dispatch::{dispatch, dispatch_inner};
 #[cfg(test)]
 pub(crate) use drain::drain;
-use drain::drain_buffered;
+use drain::{collapse_burst, drain_buffered};
 pub use drain::let_go_of_client;
+#[cfg(test)]
 pub(crate) use drain::search_root_info;
+pub(crate) use drain::SearchRoot;
 pub(crate) use landing::say;
 use landing::land;
 #[cfg(test)]

@@ -17,7 +17,7 @@ fn rclone_child_targets_distinguish_the_remote_root_from_a_colon_folder() {
 #[test]
 fn rclone_commands_force_source_traversal_and_skip_reporting_despite_backend_overrides() {
     for op in ["copy", "copyto", "check"] {
-        let args = arguments(op, "/source", "gdrive:target", false);
+        let args = arguments(op, "/source", "gdrive:target", false, &[]);
         for flag in [
             "--copy-links=false",
             "--links=false",
@@ -141,7 +141,7 @@ fn rclone_batch_plan_groups_regular_files_per_folder_and_keeps_folders_singles_a
 
 #[test]
 fn rclone_batch_arguments_pass_files_from_raw_and_keep_safety_flags() {
-    let copy_args = batch::batch_arguments("copy", "/src", "gdrive:dest", false, true);
+    let copy_args = batch::batch_arguments("copy", "/src", "gdrive:dest", false, true, &[]);
     assert!(copy_args.iter().any(|a| a == "--ignore-times"));
     assert!(!copy_args.iter().any(|a| a == "--create-empty-src-dirs"));
     let pos = copy_args.iter().position(|a| a == "--files-from-raw").unwrap();
@@ -150,7 +150,7 @@ fn rclone_batch_arguments_pass_files_from_raw_and_keep_safety_flags() {
     assert_eq!(copy_args[pos + 3], "/src");
     assert_eq!(copy_args[pos + 4], "gdrive:dest");
 
-    let check_args = batch::batch_arguments("check", "/src", "gdrive:dest", true, false);
+    let check_args = batch::batch_arguments("check", "/src", "gdrive:dest", true, false, &[]);
     assert!(check_args.iter().any(|a| a == "--one-way"));
     assert!(check_args.iter().any(|a| a == "--size-only=true"));
     let pos = check_args.iter().position(|a| a == "--files-from-raw").unwrap();

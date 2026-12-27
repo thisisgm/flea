@@ -178,6 +178,7 @@ impl Shell {
     ) {
         self.cancel_pending_input();
         self.retire_cursor_waits(cx);
+        self.retire_copy_other(cx);
         self.middle_tab_pointer(event, window, cx);
         if event.button != MouseButton::Left
             || self.jobs_card_at(event.position, cx)

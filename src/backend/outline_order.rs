@@ -72,11 +72,11 @@ pub fn ordered(
                 .collect();
             match kind {
                 StatKind::Stats => {
-                    let (all, ms) = stat_groups(&refs);
+                    let (all, ms) = stat_groups((base, listing), &refs);
                     (PreparedGroups::Stats(all), ms)
                 }
                 StatKind::Born => {
-                    let (all, ms) = stat_btime_groups(&refs);
+                    let (all, ms) = stat_btime_groups((base, listing), &refs);
                     (PreparedGroups::Born(all), ms)
                 }
             }

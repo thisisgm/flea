@@ -234,7 +234,7 @@ impl UserKeys {
 
 #[path = "user_projection.rs"]
 mod projection;
-pub use projection::{Projection, Sample};
+pub use projection::{upgrade_default, Projection, Sample};
 
 #[path = "user_parse.rs"]
 mod parse;

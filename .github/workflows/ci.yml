@@ -26,10 +26,14 @@ jobs:
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       packaging: ${{ steps.filter.outputs.packaging }}
       scripts: ${{ steps.filter.outputs.scripts }}
+      tree: ${{ steps.tree.outputs.tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
@@ -37,13 +41,55 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+      - id: tree
+        if: github.event_name == 'pull_request'
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"; }
+          # True only when a pull request run passed every job on this exact tree. Any doubt means a full run.
+          passed_in_pull_request() {
+            local last changed status=0 tree runs run
+            # Only main saves the shared caches, so what fills them must not have changed since main last passed.
+            last=$(api 'actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1' '.workflow_runs[0].head_sha // empty') || return 1
+            [ -n "$last" ] || return 1
+            changed=$(api "compare/$last...$GITHUB_SHA" '.files[] | .filename, (.previous_filename // empty)') || return 1
+            # The API lists at most 300 files, so a full page may be cut short.
+            [ -n "$changed" ] && [ "$(wc -l <<< "$changed")" -lt 300 ] || return 1
+            grep -Eq '(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml|JetBrainsMono-Regular\.ttf)$|^\.github/|^packaging/flea-(ci-tools|release-build)$' <<< "$changed" || status=$?
+            [ "$status" -eq 1 ] || return 1
+            tree=$(api "git/commits/$GITHUB_SHA" .tree.sha) || return 1
+            [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || return 1
+            # ci-ok leaves this artifact. A fork can make one too, so only this repository's own count.
+            runs=$(api "actions/artifacts?name=tested-$tree&per_page=100" '[.artifacts[] | select(.expired == false and .workflow_run.repository_id != null and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id][:5][]') || return 1
+            for run in $runs; do
+              # A later attempt that failed leaves the artifact in place, so the run itself must be green.
+              run=$(api "actions/runs/$run" 'select(.path == ".github/workflows/ci.yml" and .event == "pull_request" and .conclusion == "success") | .id') || return 1
+              if [ -n "$run" ]; then
+                echo "tree $tree already passed in run $run"
+                return 0
+              fi
+            done
+            return 1
+          }
+          if passed_in_pull_request; then tested=true; else tested=false; fi
+          echo "tested=$tested" | tee -a "$GITHUB_OUTPUT"
       - id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
+          TESTED: ${{ steps.tested.outputs.tested }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          if [ "$TESTED" = true ]; then
+            printf 'rust=false\npackaging=true\nscripts=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$EVENT_NAME" != pull_request ]; then
             printf 'rust=true\npackaging=true\nscripts=true\n' >> "$GITHUB_OUTPUT"
             exit 0
@@ -71,7 +117,7 @@ jobs:
   fast:
     name: Fast checks
     needs: [changes]
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.X86_64_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,7 +159,7 @@ jobs:
           # Using the file as its own baseline skips cross-revision findings and still rejects duplicate chords within a layer.
           tools/flea-keymap-lint keys.toml --baseline keys.toml
           tools/flea-slop-ratchet
-          python3 -B -m unittest tools/test_determinism_tools.py tests/test_searchbench_parity.py tests/test_usage_kdl.py
+          python3 -B -m unittest tools/test_determinism_tools.py tests/test_searchbench_parity.py tests/test_usage_kdl.py tests/test_ci_distro_smoke.py
 
       - name: Python syntax checks
         if: needs.changes.outputs.scripts == 'true'
@@ -172,7 +218,7 @@ jobs:
     name: Clippy
     needs: [changes, fast]
     if: needs.changes.outputs.rust == 'true'
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.X86_64_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:
       CARGO_INCREMENTAL: "0"
@@ -216,7 +262,7 @@ jobs:
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.arch == 'x86_64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || matrix.runner }}
+    runs-on: ${{ matrix.arch == 'x86_64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.X86_64_RUNNER || matrix.runner }}
     timeout-minutes: 55
     env:
       CARGO_INCREMENTAL: "0"
@@ -254,7 +300,7 @@ jobs:
       - name: Install native build and test dependencies
         run: packaging/flea-release-build install-deps
 
-      - name: Enable bubblewrap on snapshot-restored VMs
+      - name: Enable bubblewrap
         if: matrix.arch == 'x86_64'
         run: |
           set -euo pipefail
@@ -264,8 +310,12 @@ jobs:
           # reveals the kernel's own boot_id and restores full bwrap support.
           if grep -q ' /proc/sys/kernel/random/boot_id ' /proc/self/mountinfo; then
             sudo -n umount /proc/sys/kernel/random/boot_id
-            bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
           fi
+          # GitHub's Ubuntu 24.04 machines refuse the sandbox's network namespace, and its tests would skip.
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
 
       - name: Workspace tests
         run: |
@@ -309,15 +359,20 @@ jobs:
 
           is_pr = os.environ["EVENT_NAME"] == "pull_request"
           entries = [
-              {"name": "archlinux", "image": "public.ecr.aws/docker/library/archlinux:latest", "manager": "pacman", "pr": True},
-              {"name": "ubuntu-24.04", "image": "public.ecr.aws/docker/library/ubuntu:24.04", "manager": "apt", "pr": True},
-              {"name": "fedora-latest", "image": "public.ecr.aws/docker/library/fedora:latest", "manager": "dnf", "pr": True},
-              {"name": "opensuse-tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest", "manager": "zypper", "pr": True},
-              {"name": "debian-trixie", "image": "public.ecr.aws/docker/library/debian:trixie", "manager": "apt", "pr": False},
-              {"name": "almalinux-10", "image": "public.ecr.aws/docker/library/almalinux:10", "manager": "dnf", "pr": False},
+              {"name": "archlinux", "image": "quay.io/archlinux/archlinux:latest", "fallback_image": "mirror.gcr.io/library/archlinux:latest", "manager": "pacman", "pr": True},
+              {"name": "ubuntu-24.04", "image": "mirror.gcr.io/library/ubuntu:24.04", "fallback_image": "public.ecr.aws/docker/library/ubuntu:24.04", "manager": "apt", "pr": True},
+              {"name": "fedora-latest", "image": "quay.io/fedora/fedora:latest", "fallback_image": "mirror.gcr.io/library/fedora:latest", "manager": "dnf", "pr": True},
+              {"name": "opensuse-tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest", "fallback_image": "", "manager": "zypper", "pr": True},
+              {"name": "debian-trixie", "image": "mirror.gcr.io/library/debian:trixie", "fallback_image": "public.ecr.aws/docker/library/debian:trixie", "manager": "apt", "pr": False},
+              {"name": "almalinux-10", "image": "quay.io/almalinuxorg/almalinux:10", "fallback_image": "mirror.gcr.io/library/almalinux:10", "manager": "dnf", "pr": False},
           ]
           chosen = [
-              {"name": e["name"], "image": e["image"], "manager": e["manager"]}
+              {
+                  "name": e["name"],
+                  "image": e["image"],
+                  "fallback_image": e["fallback_image"],
+                  "manager": e["manager"],
+              }
               for e in entries
               if not is_pr or e["pr"]
           ]
@@ -328,7 +383,7 @@ jobs:
     name: Distro smoke (${{ matrix.name }})
     needs: [changes, test, distros-plan]
     if: needs.changes.outputs.rust == 'true' && needs.test.result == 'success'
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.X86_64_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -342,25 +397,39 @@ jobs:
       - name: Verify standalone binaries start without Omarchy
         env:
           IMAGE: ${{ matrix.image }}
+          FALLBACK_IMAGE: ${{ matrix.fallback_image }}
           MANAGER: ${{ matrix.manager }}
         run: |
           set -euo pipefail
           pull_tries=3
           pull_backoff_seconds=5
-          for ((attempt = 1; attempt <= pull_tries; attempt++)); do
-            pull_status=0
-            docker pull "$IMAGE" || pull_status=$?
-            if [ "$pull_status" -eq 0 ]; then
-              break
-            fi
-            if [ "$attempt" -eq "$pull_tries" ]; then
-              exit "$pull_status"
-            fi
-            sleep "$((attempt * pull_backoff_seconds))"
+          pulled_image=""
+          last_pull_status=1
+          candidates=("$IMAGE")
+          if [ -n "$FALLBACK_IMAGE" ]; then
+            candidates+=("$FALLBACK_IMAGE")
+          fi
+          for candidate in "${candidates[@]}"; do
+            for ((attempt = 1; attempt <= pull_tries; attempt++)); do
+              pull_status=0
+              docker pull "$candidate" || pull_status=$?
+              if [ "$pull_status" -eq 0 ]; then
+                pulled_image="$candidate"
+                break 2
+              fi
+              last_pull_status="$pull_status"
+              if [ "$attempt" -lt "$pull_tries" ]; then
+                sleep "$((attempt * pull_backoff_seconds))"
+              fi
+            done
+            echo "failed to pull $candidate after $pull_tries attempts" >&2
           done
+          if [ -z "$pulled_image" ]; then
+            exit "$last_pull_status"
+          fi
           mkdir -p unpacked
           tar -xzf dist/flea-v*-linux-x86_64.tar.gz -C unpacked
-          docker run --rm -v "$PWD/unpacked:/unpacked:ro" -e MANAGER "$IMAGE" sh -eu -c '
+          docker run --rm -v "$PWD/unpacked:/unpacked:ro" -e MANAGER "$pulled_image" sh -eu -c '
             mkdir -p /tmp/home
             export HOME=/tmp/home XDG_CONFIG_HOME=/tmp/home/.config XDG_DATA_HOME=/tmp/home/.local/share LC_ALL=C
             dir=$(echo /unpacked/flea-*-linux-x86_64)
@@ -414,7 +483,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - env:
+      - id: gate
+        env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           FAST_RESULT: ${{ needs.fast.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
@@ -430,3 +500,17 @@ jobs:
               exit 1
             fi
           done
+          touch passed || true
+          case " $RESULTS " in *' skipped '*) all=false ;; *) all=true ;; esac
+          echo "all=$all" >> "$GITHUB_OUTPUT"
+
+      # Names the tree that passed every job, so that main need not test it again.
+      - if: github.event_name == 'pull_request' && steps.gate.outputs.all == 'true' && needs.changes.outputs.tree != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tested-${{ needs.changes.outputs.tree }}
+          path: passed
+          overwrite: true
+          retention-days: 14

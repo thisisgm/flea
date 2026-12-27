@@ -81,7 +81,7 @@ pub fn collect(settings: &Json, snap: &Snapshot) -> Vec<Entry> {
         snap.downloads,
         &mut entries,
     );
-    let network_rows = collect_network_rows(snap, &mount_map);
+    let network_rows = collect_network_rows(snap);
     collect_favourites(
         &saved.favourites,
         &snap.bookmarks,
@@ -328,10 +328,7 @@ fn invalid_fav(label: &str, raw_path: &str, reason: RecordError) -> (Target, Str
     )
 }
 
-fn collect_network_rows(
-    snap: &Snapshot,
-    mount_map: &HashMap<String, PathBuf>,
-) -> Vec<(String, String, String, Target)> {
+fn collect_network_rows(snap: &Snapshot) -> Vec<(String, String, String, Target)> {
     let marks = parse_network_bookmarks(&snap.bookmarks);
     let mut out = Vec::new();
     let (mut seen_paths, mut seen_uris) = (HashSet::new(), HashSet::new());
@@ -340,10 +337,7 @@ fn collect_network_rows(
             continue;
         }
         if !row.path.is_empty() {
-            let path = mount_map
-                .get(&row.path)
-                .cloned()
-                .unwrap_or_else(|| bytename::exact(&row.path));
+            let path = bytename::exact(&row.path);
             if seen_paths.insert(path.clone()) {
                 let detail = shorten(&path, snap.home.as_deref());
                 out.push((

@@ -241,7 +241,7 @@ fn rename_source(
     match try_rename_noreplace(from, to) {
         Ok(()) => Ok(()),
         Err(RenameFail::CopyEligible(_)) => copy_then_remove_with(from, to, cancel, source),
-        Err(RenameFail::Hard(error)) => Err(from_io("rename", &to.to_string_lossy(), &error)),
+        Err(RenameFail::Hard(error)) => Err(link::refused(to, &error)),
     }
 }
 
@@ -268,7 +268,9 @@ pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
         if temp.symlink_metadata().is_ok() {
             continue;
         }
-        rename_inner(from, &temp)?;
+        if let Err(error) = rename_inner(from, &temp) {
+            return Err(if error.where_ == STRANDED { kept_temp(&temp, from, error) } else { error });
+        }
         if to.symlink_metadata().is_ok() {
             // A hardlink twin is a real second name, so the temp goes back and the rename is refused.
             if let Err(back) = move_back(&temp, from) {
@@ -340,7 +342,7 @@ fn rename_mountinfo() -> String {
     if let Some(fstype) = TEST_MOUNT_TYPE.with(|mount| mount.get()) {
         return format!("1 0 0:1 / / rw - {fstype} remote: rw\n");
     }
-    std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
+    flea::mount_table::read().unwrap_or_default()
 }
 
 // Sample input: "/run/user/1000/gvfs/dav:host=slot,ssl=true/notes.txt" with EIO.

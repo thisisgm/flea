@@ -24,10 +24,10 @@ static MOUNTS: Mutex<Option<Snapshot>> = Mutex::new(None);
 
 fn read_mountinfo(path: &Path) -> Option<String> {
     let file = fs::File::open(path).ok()?;
-    let mut body = String::new();
+    let mut body = Vec::new();
     let read = file
         .take(MAX_MOUNTINFO + 1)
-        .read_to_string(&mut body)
+        .read_to_end(&mut body)
         .ok()? as u64;
     if read > MAX_MOUNTINFO {
         eprintln!(
@@ -36,7 +36,7 @@ fn read_mountinfo(path: &Path) -> Option<String> {
         );
         return None;
     }
-    Some(body)
+    Some(crate::mount_table::decode(body))
 }
 
 #[derive(Clone)]

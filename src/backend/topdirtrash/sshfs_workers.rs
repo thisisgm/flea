@@ -19,16 +19,16 @@ pub(in crate::backend::topdirtrash) fn is_in_flight(path: &Path) -> bool {
         .contains(path)
 }
 
-struct InFlightGuard(PathBuf);
+pub(in crate::backend::topdirtrash) struct InFlightGuard(PathBuf);
 
 impl InFlightGuard {
-    fn enter(path: &Path) -> Self {
+    pub(in crate::backend::topdirtrash) fn try_enter(path: &Path) -> Option<Self> {
         let owned = path.to_path_buf();
         IN_FLIGHT
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(owned.clone());
-        Self(owned)
+            .insert(owned.clone())
+            .then(|| Self(owned))
     }
 }
 
@@ -115,8 +115,10 @@ fn run_workers_with<F>(
                 let Some((idx, original)) = work.get(pos) else {
                     break;
                 };
-                let _guard = InFlightGuard::enter(original);
-                let outcome = move_fn(original, &stop);
+                let outcome = match InFlightGuard::try_enter(original) {
+                    Some(_guard) => move_fn(original, &stop),
+                    None => ItemOutcome::Cancelled,
+                };
                 if tx.send((*idx, outcome)).is_err() {
                     break;
                 }
@@ -210,10 +212,11 @@ mod tests {
         let sub = d.dir("mnt/sub").canonicalize().unwrap();
         let replies = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&replies);
-        let setup = run_bounded(Duration::from_millis(120), move |answered| {
+        // Ten replies take longer than the bound, and one may come 400 ms late on a busy machine.
+        let setup = run_bounded(Duration::from_millis(500), move |answered| {
             let hooked = || {
                 seen.fetch_add(1, Ordering::Relaxed);
-                std::thread::sleep(Duration::from_millis(35));
+                std::thread::sleep(Duration::from_millis(60));
                 answered();
             };
             prepare_mount(top, vec![sub], None, &hooked)
@@ -309,10 +312,10 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(false));
         let trip = Arc::clone(&stop);
         let info_dir = locations::fd_path(&loc.info);
-        super::super::test_before_rename(Some(Box::new(move || {
+        super::super::test_before_rename(&file, move || {
             assert_eq!(std::fs::read_dir(&info_dir).unwrap().count(), 1, "reserve created .trashinfo");
             trip.store(true, Ordering::Release);
-        })));
+        });
         let mount_refused = AtomicBool::new(false);
         let outcome = move_one(&loc, &file, &refused, &mount_refused, &stop);
         assert!(matches!(outcome, ItemOutcome::Cancelled));

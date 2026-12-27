@@ -70,6 +70,7 @@ pub struct Listing {
     pub base_writable: Option<bool>,
     // The slow-pass answer, read from mountinfo once when a pass first crosses SLOW_PASS_MS.
     thread_hint: OnceLock<bool>,
+    pub(super) row_recovery: OnceLock<std::sync::Arc<super::meta::reach::Recovery>>,
     // Folder read time (or full search walk upper bound) in ms, used to judge whether one sshfs refill pays safely.
     pub(crate) read_ms: Option<f64>,
     // Entry count paired with read_ms to reject cached sshfs replays: scan counts all entries
@@ -100,6 +101,7 @@ impl Listing {
             base_ino: None,
             base_writable: None,
             thread_hint: OnceLock::new(),
+            row_recovery: OnceLock::new(),
             read_ms: None,
             read_rows: 0,
             refill_skip: OnceLock::new(),
@@ -117,6 +119,7 @@ impl Listing {
     // An outline rebuilds the rows; the folder they came from stays the same.
     pub fn keep_base(&mut self, from: &Listing) {
         (self.base_dev, self.base_ino, self.base_writable) = (from.base_dev, from.base_ino, from.base_writable);
+        self.row_recovery = from.row_recovery.clone();
     }
 
     // Whether dropping this listing closes an inotify descriptor.
@@ -354,7 +357,7 @@ impl Listing {
             let dev = std::fs::metadata(base)
                 .map(|m| std::os::unix::fs::MetadataExt::dev(&m))
                 .unwrap_or(0);
-            let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+            let body = flea::mount_table::read().unwrap_or_default();
             decide(dev, &body)
         })
     }

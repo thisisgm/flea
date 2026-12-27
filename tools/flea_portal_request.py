@@ -1,6 +1,14 @@
-"""Decode FileChooser options into Flea picker requests."""
+"""Decode FileChooser requests and replies, and resolve SaveFiles destinations."""
+from contextlib import closing, suppress
+from itertools import chain
+import json
 import os
 import re
+import signal
+import sys
+from urllib.parse import quote_from_bytes, unquote_to_bytes, urlsplit
+
+NAME_MAX = 255
 
 
 def text_option(options, key):
@@ -28,18 +36,35 @@ def flag_option(options, key):
 
 # current_folder, current_file and each files element are D-Bus `ay`, which PyGObject 3.56.3 on
 # Python 3.14 unpacks as a list of ints and older ones as bytes; anything else is refused, not guessed.
-def bytestring(value):
+def byte_array(value):
     if isinstance(value, bytes):
-        raw = value
-    elif isinstance(value, list):
+        return value
+    if isinstance(value, list):
         # bytes() is the range and type check: a non-int raises TypeError, one outside 0-255 ValueError.
         try:
-            raw = bytes(value)
+            return bytes(value)
         except (TypeError, ValueError):
-            return ""
-    else:
-        return ""
-    return raw.split(b"\0", 1)[0].decode("utf-8", "replace")
+            pass
+    return b""
+
+
+def bytestring(value):
+    return byte_array(value).split(b"\0", 1)[0].decode("utf-8", "replace")
+
+
+def save_names(files):
+    if not isinstance(files, list) or not files:
+        raise ValueError("SaveFiles requires an array of file names")
+    names = []
+    for value in files:
+        raw = byte_array(value)
+        name = raw[:-1]
+        if not raw.endswith(b"\0") or name in (b"", b".", b"..") or b"/" in name or b"\0" in name:
+            raise ValueError("SaveFiles requires NUL-terminated basenames")
+        if len(name) > NAME_MAX:
+            raise ValueError("SaveFiles names may have at most 255 bytes")
+        names.append(name)
+    return names
 
 
 def path_option(options, key):
@@ -110,3 +135,133 @@ def request_for(method, title, app_id, options, parent_window=""):
     if mode == "save" and os.path.isabs(request["file"]):
         request["folder"], request["name"] = os.path.split(request["file"])
     return request
+
+
+def cut_stem(stem, limit):
+    limit = min(limit, len(stem))
+    # Like ops::utf8_cut, back up over at most three continuation bytes.
+    for end in range(limit, max(-1, limit - 4), -1):
+        if end == len(stem) or stem[end] & 0xC0 != 0x80:
+            return stem[:end]
+    return stem[:limit]
+
+
+def copy_name(name, number):
+    # Match ops::copy_name: last extension, Linux NAME_MAX, and a bare "copy" on the first try.
+    suffix = b" copy" if number == 1 else b" copy %d" % number
+    dot = name.rfind(b".")
+    room = NAME_MAX - len(suffix)
+    ext = name[dot:] if dot > 0 and len(name) - dot < room else b""
+    stem = cut_stem(name[:dot] if ext else name, room - len(ext))
+    return stem + suffix + ext if stem else cut_stem(name, room) + suffix
+
+
+def free_names(directory, own, names, made):
+    # `own` lies in the same file system and keeps every chosen name, so that file system says which names are one file.
+    seen = set(names)
+    for name in names:
+        copies = (copy_name(name, number) for number in range(1, 1000))
+        for candidate in chain([name], (copy for copy in copies if copy not in seen)):
+            seen.add(candidate)
+            with suppress(FileNotFoundError):
+                os.lstat(candidate, dir_fd=directory)
+                continue
+            try:
+                os.close(os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC, 0o600, dir_fd=own))
+            except FileExistsError:
+                continue
+            made.append(candidate)
+            yield candidate
+            break
+        else:
+            raise ValueError("every copy name for a requested file is taken")
+
+
+def save_file_uris(folder, names):
+    directory = os.open(folder, os.O_PATH | os.O_DIRECTORY)
+    # Nothing under a name that others can use is ever made or removed: the worker's files stay in a folder of its own.
+    own_name = b".flea-save-" + os.urandom(8).hex().encode()
+    os.mkdir(own_name, 0o700, dir_fd=directory)
+    made = []
+    try:
+        own = os.open(own_name, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+        try:
+            for name in free_names(directory, own, names, made):
+                yield "file://" + quote_from_bytes(os.path.join(folder, name))
+        finally:
+            for name in made:
+                with suppress(OSError):
+                    os.unlink(name, dir_fd=own)
+                # An empty line restarts the portal's timeout. The portal may have closed the pipe.
+                with suppress(OSError):
+                    os.write(1, b"\n")
+            os.close(own)
+    finally:
+        try:
+            os.rmdir(own_name, dir_fd=directory)
+        except OSError as error:
+            say(f"could not remove {os.fsdecode(own_name)} ({error})")
+
+
+def valid_uri(uri):
+    if not isinstance(uri, str) or any(ord(char) <= 32 or ord(char) == 127 for char in uri):
+        return False
+    try:
+        parsed = urlsplit(uri)
+    except ValueError:
+        return False
+    if parsed.scheme != "file" or parsed.netloc or not parsed.path.startswith("/") or parsed.query or parsed.fragment:
+        return False
+    # A literal percent is encoded by the picker; malformed escapes and encoded NUL cannot name its reviewed file.
+    for suffix in parsed.path.split("%")[1:]:
+        if len(suffix) < 2 or any(char not in "0123456789abcdefABCDEF" for char in suffix[:2]):
+            return False
+    return b"\0" not in unquote_to_bytes(parsed.path)
+
+
+def read_picker_reply(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            reply = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return reply if isinstance(reply, dict) else None
+
+
+def read_lookup_results(fd, pending):
+    data = os.read(fd, 65536)
+    if not data:
+        return None, pending
+    *lines, pending = (pending + data).split(b"\n")
+    uris = [line.decode("ascii") for line in lines if line]
+    if not all(map(valid_uri, uris)):
+        raise ValueError("invalid SaveFiles lookup URI")
+    return uris, pending
+
+
+def spawn_lookup(launcher, argv, folder_uri, names):
+    folder = unquote_to_bytes(urlsplit(folder_uri).path)
+    with os.fdopen(os.memfd_create("flea-save-files"), "w+b") as source:
+        source.write(b"\0".join([folder, *names]))
+        source.seek(0)
+        launcher.take_stdin_fd(os.dup(source.fileno()))
+    return launcher.spawnv(argv)
+
+
+def say(message):
+    print(f"flea-portal: {message}", file=sys.stderr, flush=True)
+
+
+def save_lookup_main():
+    # Only a closed pipe ends a running lookup, so a SIGTERM cannot leave the worker's folder behind.
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    try:
+        with sys.stdin.buffer as source:
+            folder, *names = source.read().split(b"\0")
+        with closing(save_file_uris(folder, names)) as uris:
+            for uri in uris:
+                os.write(1, uri.encode("ascii") + b"\n")
+    except (OSError, ValueError) as error:
+        say(f"could not choose SaveFiles destinations ({error})")
+        return 1
+    return 0

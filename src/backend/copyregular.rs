@@ -122,6 +122,7 @@ pub(super) fn copy_file_with(
     let source_fs = space::SourceFs::read(r.as_file(), src_meta.dev(), source);
     learned.source = Some(source_fs);
     let source_magic = source_fs.magic();
+    stamps::reads(source_magic, src_meta.dev());
     let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
     let mut r = Reader::new(r, src_meta.len(), src_meta.blksize(), source_magic);
     // The bytes go to a hidden sibling, which takes the name only once they are whole; see copystage.rs.
@@ -160,6 +161,9 @@ pub(super) fn copy_file_with(
     // A source another program cut short or rewrote while it was read gives a torn copy, so the copy goes and the item fails.
     if r.changed(&src_meta, src.at) {
         return Err(torn(p, dst, &stage, w));
+    }
+    if super::gvfs::streams_with_mode(src.named, dst.named, src_meta.len(), dest_magic) {
+        let _ = w.set_permissions(std::fs::Permissions::from_mode(mode));
     }
     // The copy carries the source mtime, best effort, so a copied tree still sorts by its own history.
     let refuses_times = dest_dev.is_some() && learned.no_times == dest_dev;

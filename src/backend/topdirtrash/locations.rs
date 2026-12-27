@@ -119,7 +119,7 @@ pub(super) fn child(
     ours
 }
 
-fn build_location(
+fn build_location<const REMOTE: bool>(
     top: &Path,
     volume: &File,
     top_dev: u64,
@@ -128,13 +128,23 @@ fn build_location(
     create: bool,
     answered: &(dyn Fn() + Sync),
 ) -> Option<Location> {
+    let open = |name| child(dir, top_dev, OsStr::new(name), create, answered);
+    let (files, info) = if REMOTE {
+        let (files, info) = std::thread::scope(|scope| {
+            let info = scope.spawn(|| open("info"));
+            (open("files"), info.join().ok().flatten())
+        });
+        (files?, info?)
+    } else {
+        (open("files")?, open("info")?)
+    };
     Some(Location {
         top: top.to_path_buf(),
         root,
         dev: top_dev,
         volume: volume.try_clone().ok()?,
-        files: child(dir, top_dev, OsStr::new("files"), create, answered)?,
-        info: child(dir, top_dev, OsStr::new("info"), create, answered)?,
+        files,
+        info,
     })
 }
 
@@ -297,7 +307,7 @@ pub(super) fn open_for_uri(
 
 // Surfaces transport errors opening the mount root itself and reports each answered setup step so silence, not cumulative latency, bounds setup.
 // skip_dev names a device left alone, so nothing is made on it.
-pub(super) fn at_checked_reporting(
+pub(super) fn at_checked_reporting<const REMOTE: bool>(
     top: &Path,
     create: bool,
     skip_dev: Option<u64>,
@@ -324,7 +334,7 @@ pub(super) fn at_checked_reporting(
                 create,
                 answered,
             )
-            && let Some(loc) = build_location(
+            && let Some(loc) = build_location::<REMOTE>(
                 top,
                 &volume,
                 top_dev,
@@ -343,7 +353,7 @@ pub(super) fn at_checked_reporting(
     }
     let name = format!(".Trash-{uid}");
     if let Some(own) = child(&volume, top_dev, OsStr::new(&name), create, answered)
-        && let Some(loc) = build_location(
+        && let Some(loc) = build_location::<REMOTE>(
             top,
             &volume,
             top_dev,
@@ -360,7 +370,7 @@ pub(super) fn at_checked_reporting(
 
 // Read-only discovery never creates a Trash; moves try the administrator's directory first.
 pub(super) fn at(top: &Path, create: bool) -> Vec<Location> {
-    at_checked_reporting(top, create, None, &|| {}).unwrap_or_default()
+    at_checked_reporting::<false>(top, create, None, &|| {}).unwrap_or_default()
 }
 
 // Only mounts a move could have used are opened, so a stalled network mount or an automount point is never touched.
