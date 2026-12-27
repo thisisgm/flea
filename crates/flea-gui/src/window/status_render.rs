@@ -14,7 +14,19 @@ impl Render for Footer {
             font_size: typeface.caption.into(),
             ..window.text_style()
         };
-        let (count_width, disk, counts_text) = {
+        let line = self.message_line();
+        let message = line.read(cx);
+        let reserve = message.jobs_min_room(&typeface, window);
+        let undo_room = message.jobs_undo_room(&typeface, window);
+        let with_jobs = reserve.is_some();
+        let receipt_reserve = undo_room
+            .zip(reserve)
+            .map(|(undo, reserve)| undo.max(reserve));
+        let disk_reserve = receipt_reserve.or(reserve);
+        let width = self.width;
+        let gutter = 14.;
+        let room_for = |counts: f32| (width - 4. * gutter - counts).max(0.);
+        let (mut available, disk, disk_label, counts_label, counts_text) = {
             let mut measure = self.lines.prepare(
                 (self.counts.clone(), self.filesystem.clone()),
                 self.width,
@@ -23,20 +35,64 @@ impl Render for Footer {
                 window,
             );
             let count_width = measure(&self.counts).min(self.zone_width);
-            let disk = measure(&self.filesystem);
-            (
-                count_width,
-                disk,
-                counts::elided(&self.counts, self.zone_width, measure),
-            )
+            // HIG locked-menu lets the full notice use the count zone's unpainted space.
+            let mut available = room_for(count_width);
+            let full = measure(&self.filesystem);
+            let compact_disk = self.disk_capacity.as_ref().filter(|_| {
+                disk_reserve.is_some_and(|reserve| {
+                    full.ceil() > Self::jobs_disk_cap(self.zone_width, available)
+                        || full.ceil() + reserve > available
+                })
+            });
+            let label = compact_disk.unwrap_or(&self.filesystem).clone();
+            let disk = measure(&label);
+            let mut counts_label = &self.counts;
+            // Give an Undo receipt the space reclaimed by the shorter selection label.
+            if receipt_reserve.is_some_and(|reserve| disk.ceil() + reserve > available)
+                && let Some(compact) = &self.compact_counts
+            {
+                let compact_width = measure(compact);
+                if compact_width < count_width {
+                    counts_label = compact;
+                    available = room_for(compact_width);
+                }
+            }
+            let counts = counts::elided(counts_label, self.zone_width, measure);
+            (available, disk, label, counts_label.clone(), counts)
         };
-        // HIG locked-menu lets the full notice use the count zone's unpainted space.
-        let available = (self.width - 4. * 14. - count_width).max(0.);
-        let disk_zone = self.disk_zone(disk, available, cx);
+        let disk_zone = self.disk_zone(disk, available, with_jobs, cx);
         let disk_width = disk.min(disk_zone);
+        let (mut disk_width, plate_outset) = if with_jobs {
+            (
+                disk_width.ceil(),
+                crate::g2::status_feedback::line::JOBS_PAD_X,
+            )
+        } else {
+            (disk_width, 0.)
+        };
+        // The painted lane rounds to whole pixels, including when counts have a fractional width.
+        let show_disk = undo_room.is_none_or(|needed| needed <= (available - disk_width).round());
+        let right = if show_disk {
+            2. * gutter
+        } else {
+            disk_width = 0.;
+            available += gutter;
+            gutter
+        };
+        let show_counts = undo_room.is_none_or(|needed| needed <= available.round());
+        if !show_counts {
+            available = (width - gutter - right).max(0.);
+        }
         let room = (available - disk_width).max(0.);
+        if with_jobs {
+            line.update(cx, |line, _| line.set_jobs_room(room));
+        }
         let hair = theme.rule(ink.foreground, crate::list::HAIRLINE);
-        self.counts_text = counts_text.layout().clone();
+        self.counts_text = if show_counts {
+            counts_text.layout().clone()
+        } else {
+            Default::default()
+        };
         // A block zone, not a flex row: only a text given its zone's width is cut with the ellipsis StatusBar.qml draws.
         let text = |name, width, value: SharedString, child: gpui::AnyElement| {
             let element = self.painted.watch(
@@ -80,35 +136,39 @@ impl Render for Footer {
             .text_size(typeface.caption)
             .text_color(ink.foreground)
             .child(div().absolute().top_0().w_full().h(px(1.)).bg(hair))
-            .child(
-                text(
-                    "counts",
-                    self.zone_width,
-                    self.counts.clone(),
-                    counts_text.into_any_element(),
+            .when(show_counts, |root| {
+                root.child(
+                    text(
+                        "counts",
+                        self.zone_width,
+                        counts_label,
+                        counts_text.into_any_element(),
+                    )
+                    .absolute()
+                    .left(px(14.)),
                 )
-                .absolute()
-                .left(px(14.)),
-            )
-            .child(
-                text(
-                    "disk",
-                    disk_zone,
-                    self.filesystem.clone(),
-                    self.filesystem.clone().into_any_element(),
+            })
+            .when(show_disk, |root| {
+                root.child(
+                    text(
+                        "disk",
+                        disk_zone,
+                        disk_label.clone(),
+                        disk_label.into_any_element(),
+                    )
+                    .absolute()
+                    .right(px(14.))
+                    .text_right(),
                 )
-                .absolute()
-                .right(px(14.))
-                .text_right(),
-            )
+            })
             .child(
                 self.painted.watch(
                     div()
                         .absolute()
-                        .right(px(28. + disk_width))
-                        .w(px(room))
+                        .right(px(right + disk_width - plate_outset))
+                        .w(px(room + plate_outset))
                         .h(px(height))
-                        .child(self.message_line()),
+                        .child(line),
                     "lane",
                     SharedString::default(),
                 ),

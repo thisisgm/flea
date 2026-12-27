@@ -2416,6 +2416,10 @@
     "one": "Na-reload · %1 item ang nagbago",
     "other": "Na-reload · %1 item ang nagbago"
   },
+  "status.host.selected_count": {
+    "one": "%1 ang napili",
+    "other": "%1 ang napili"
+  },
   "status.host.selected": {
     "one": "%1 sa %2 ang napili",
     "other": "%1 sa %2 ang napili"

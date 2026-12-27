@@ -93,6 +93,12 @@ impl Messages {
     pub fn activities(&self) -> &[Activity] {
         &self.activities
     }
+
+    /// The undo advice for this preset even when no receipt currently shows it.
+    pub fn undo_hint(&self, catalog: &crate::i18n::I18n) -> String {
+        Hint::Undo.text(catalog, &self.preset).undo
+    }
+
     pub fn arm(&self) -> Option<Arm> {
         self.arm
     }

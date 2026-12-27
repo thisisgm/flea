@@ -7,12 +7,11 @@ use super::palette::CardPalette;
 use super::press::Press;
 use super::view::{button, rule, Scene};
 use crate::feedback::spinner::{self, Mode};
-use flea::i18n::I18n;
 use flea::ui_logic_file_ops::{
     card::{self, ButtonState},
-    jobs::{self, Block, State},
+    jobs::{Block, State},
 };
-use gpui::{div, prelude::*, px, Div, Hsla, SharedString};
+use gpui::{div, prelude::*, px, Div, Hsla};
 
 fn bar(palette: &CardPalette, track: f32, share: f64) -> Div {
     let (remaining, played) =
@@ -199,25 +198,6 @@ pub(super) fn jobs_snapshot(
             );
         }
         out = out.child(block(scene, track, built, Mode::for_job(&row.kind)));
-    }
-    Some(out)
-}
-
-// The strip's two runs, one padding before the disk facts: the oldest unfinished head in the foreground, the count muted.
-pub fn strip(model: &Operations, palette: &CardPalette, catalog: &I18n) -> Option<Div> {
-    let (head, count) = jobs::strip(catalog, &model.jobs)?;
-    let mut out = div()
-        .flex()
-        .flex_row()
-        .whitespace_nowrap()
-        .mr(px(card::STRIP_GAP))
-        .child(
-            div()
-                .text_color(palette.foreground)
-                .child(SharedString::from(head)),
-        );
-    if !count.is_empty() {
-        out = out.child(div().text_color(palette.muted).child(count));
     }
     Some(out)
 }

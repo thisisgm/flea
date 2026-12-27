@@ -44,6 +44,15 @@ impl Rates {
         }
     }
 
+    pub fn sample_due(&self, now: u64) -> bool {
+        self.rows.iter().any(|(_, window)| {
+            window
+                .samples
+                .back()
+                .is_some_and(|(at, ..)| now.saturating_sub(*at) >= PUBLISH_MS)
+        })
+    }
+
     // An expired beat has already requested a frame; only its committed publication arms the next one.
     pub fn due(&self, now: u64) -> Option<u64> {
         self.rows

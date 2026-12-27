@@ -67,6 +67,10 @@ fn count_arg(value: usize) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
+pub fn selection_count(i18n: &I18n, selected: usize) -> String {
+    i18n.trn("status.host.selected_count", count_arg(selected))
+}
+
 /// The selection head, board filter-select-all: 10 of 80 selected, with the byte total while every selected row is held with a known size.
 pub fn selection_head(
     i18n: &I18n,

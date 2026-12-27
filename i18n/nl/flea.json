@@ -2483,6 +2483,10 @@
   "settings.update.source": "Gebouwd vanuit broncode",
   "settings.update.release": "Releaseversie",
   "status.host.free": "%1 · %2 vrij",
+  "status.host.selected_count": {
+    "one": "%1 geselecteerd",
+    "other": "%1 geselecteerd"
+  },
   "status.host.selected": {
     "one": "%1 van %2 geselecteerd",
     "other": "%1 van %2 geselecteerd"

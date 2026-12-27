@@ -1,20 +1,22 @@
 //! The status line's message lane: the window's one message service, drawn as primary, hint, the rest of the lane and the undo target.
 use super::{bump, now_ms, Counters, Ink};
-use crate::list::{Palette, Typeface};
+use crate::list::Typeface;
 use flea::i18n::I18n;
 use flea::ui_logic_status_feedback::messages::{Line, Messages};
-use flea::ui_logic_status_feedback::status::{Arm, SEP};
-use gpui::{
-    div, prelude::*, px, App, Context, EventEmitter, IntoElement, Render, SharedString, Task,
-    Window,
-};
+use flea::ui_logic_status_feedback::status::Arm;
+use gpui::{App, Context, EventEmitter, SharedString, Task, Window};
 use std::{rc::Rc, sync::Arc, time::Instant};
 
 #[path = "line_busy.rs"]
 mod busy;
 #[path = "line_detail.rs"]
 mod detail;
+#[path = "line_jobs.rs"]
+mod jobs;
+#[path = "line_render.rs"]
+mod render;
 pub use detail::{Detail, DETAIL_LINE, DETAIL_PAD_X, DETAIL_PAD_Y};
+pub(crate) use jobs::JOBS_PAD_X;
 
 /// The bar ended an arm on its own clock or by a move, so its owner must zero that stamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +87,8 @@ pub struct MessageLine {
     base: Instant,
     timer: Option<(u64, Task<()>)>,
     undo: Option<Undo>,
+    jobs: jobs::JobsStrip,
+    jobs_room: Option<f32>,
     pub counters: Rc<Counters>,
     pub painted: super::observe::Paint,
 }
@@ -112,6 +116,8 @@ impl MessageLine {
             base: cx.background_executor().now(),
             timer: None,
             undo: None,
+            jobs: Default::default(),
+            jobs_room: None,
             counters: Rc::default(),
             painted: Default::default(),
         }
@@ -148,7 +154,11 @@ impl MessageLine {
 
     /// A new language re-joins the hint words; standing sentences keep the words they were said in.
     pub fn translated(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
+        if Arc::ptr_eq(&self.catalog, &catalog) {
+            return;
+        }
         self.catalog = catalog;
+        self.refresh_jobs(true, cx);
         self.refresh(cx);
     }
 
@@ -248,130 +258,5 @@ impl MessageLine {
             cx.emit(NoticeEnded);
         }
         self.refresh(cx);
-    }
-}
-
-impl Render for MessageLine {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.typeface = Typeface::for_window(window, cx);
-        bump(&self.counters.renders);
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
-        let palette = Palette::inherited(&window.text_style(), theme);
-        let ink = Ink::on_surface(&palette);
-        self.spinner.show(self.drawn.busy, palette.accent_frame);
-        let drawn = &self.drawn;
-        self.painted.clear();
-        let text = |name, value: SharedString, color| {
-            self.painted.watch(
-                div()
-                    .relative()
-                    .font_family(self.typeface.font.family.clone())
-                    .text_size(self.typeface.caption)
-                    .text_color(color)
-                    .whitespace_nowrap()
-                    .child(value.clone()),
-                name,
-                value,
-            )
-        };
-        let width = |text: &str| {
-            let font = self.typeface.font.clone();
-            super::caption::measure(
-                text.to_owned().into(),
-                font,
-                self.typeface.caption,
-                px(0.),
-                window,
-            )
-            .ceil()
-        };
-        let undo = self.undo.clone();
-        let spoken = if drawn.announce {
-            crate::accessibility::join_parts([
-                drawn.primary.as_ref(),
-                drawn.hint.as_ref(),
-                drawn.undo.as_ref(),
-                drawn.detail.as_ref(),
-            ])
-        } else {
-            String::new()
-        };
-        div()
-            .relative()
-            .size_full()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_end()
-            .min_w_0()
-            .overflow_hidden()
-            .child(crate::accessibility::announcement(
-                "fb1-live",
-                spoken,
-                drawn.error,
-            ))
-            .when(drawn.busy, |row| {
-                row.child(busy::element(self.spinner.clone()))
-            })
-            .when(!drawn.primary.is_empty(), |row| {
-                row.child(
-                    text(
-                        "primary",
-                        drawn.primary.clone(),
-                        if drawn.error {
-                            ink.error
-                        } else {
-                            ink.foreground
-                        },
-                    )
-                    .flex_shrink(1.)
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis_middle()
-                    .text_color(if drawn.error {
-                        ink.error
-                    } else {
-                        ink.foreground
-                    }),
-                )
-            })
-            .when(!drawn.hint.is_empty(), |row| {
-                row.child(text("hint", drawn.hint.clone(), ink.muted).flex_none())
-            })
-            .when(!drawn.extra.is_empty(), |row| {
-                // StatusBar.qml: the rest gives way before the notice does, down to " · …", and never draws past its own width.
-                let whole = width(&drawn.extra);
-                row.child(
-                    text("extra", drawn.extra.clone(), ink.muted)
-                        .flex_1()
-                        .min_w(px(width(&format!("{SEP}\u{2026}")).min(whole)))
-                        .max_w(px(whole))
-                        .overflow_hidden()
-                        .text_ellipsis(),
-                )
-            })
-            .when(!drawn.undo.is_empty(), |row| {
-                row.child(text("undo-dot", SEP.into(), ink.muted).flex_none())
-                    .child(
-                        crate::accessibility::button(
-                            text("undo", drawn.undo.clone(), ink.muted)
-                                .id("fb1-undo")
-                                .debug_selector(|| "fb1-undo".into()),
-                            drawn.undo.clone(),
-                            None,
-                            true,
-                        )
-                        .flex_none()
-                        .map(|button| crate::controls::toolbar(button, palette.controls))
-                        .on_click(move |_, window, cx| {
-                            if let Some(undo) = &undo {
-                                undo(window, cx);
-                            }
-                        }),
-                    )
-            })
     }
 }

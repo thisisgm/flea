@@ -2508,6 +2508,11 @@
     "other": "Pārlādēts · mainījušies %1 vienumi",
     "zero": "Pārlādēts · mainījies %1 vienumu"
   },
+  "status.host.selected_count": {
+    "one": "Atlasīts %1",
+    "other": "Atlasīti %1",
+    "zero": "Atlasīti %1"
+  },
   "status.host.selected": {
     "one": "Atlasīts %1 no %2",
     "other": "Atlasīti %1 no %2",

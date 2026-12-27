@@ -1545,6 +1545,9 @@
   "search.scope.contents_in": "kandungan dalam %1",
   "search.scope.contents_everywhere": "kandungan di mana-mana",
   "search.nothing_matches": "Tiada padanan untuk %1",
+  "status.host.selected_count": {
+    "other": "%1 dipilih"
+  },
   "status.host.selected": {
     "other": "%1 daripada %2 dipilih"
   },

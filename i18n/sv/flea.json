@@ -2456,6 +2456,10 @@
     "one": "Läste in på nytt · %1 objekt ändrades",
     "other": "Läste in på nytt · %1 objekt ändrades"
   },
+  "status.host.selected_count": {
+    "one": "%1 markerad",
+    "other": "%1 markerade"
+  },
   "status.host.selected": {
     "one": "%1 av %2 markerat",
     "other": "%1 av %2 markerade"

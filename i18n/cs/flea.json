@@ -2508,6 +2508,11 @@
     "few": "Znovu načteno · změněny %1 položky",
     "other": "Znovu načteno · změněno %1 položek"
   },
+  "status.host.selected_count": {
+    "few": "Vybráno %1",
+    "one": "Vybráno %1",
+    "other": "Vybráno %1"
+  },
   "status.host.selected": {
     "one": "Vybráno %1 z %2",
     "few": "Vybráno %1 z %2",
