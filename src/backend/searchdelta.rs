@@ -75,7 +75,7 @@ impl Session {
             return DeltaOutcome::None;
         }
         self.sync_refreshed_body();
-        let before = self.index.lock().unwrap().partial;
+        let before = self.index.lock().unwrap().partial_epoch;
         let delta = core.drain();
         let owed = std::mem::take(&mut self.answer_debt);
         let mut changed = delta.failed || delta.overflow || owed != AnswerDebt::Clean;
@@ -106,12 +106,11 @@ impl Session {
                 let added = self.tags.carry(&index);
                 index.release_patch();
                 drop(index);
-                self.tags.read_added(added, &self.index);
+                self.tags.read_added(added, &self.index, self.standing.as_ref().map(|(_, query, _)| query.as_str()));
                 changed = true;
             }
         }
-        let partial = self.index.lock().unwrap().partial;
-        let partial_changed = partial != before;
+        let partial_changed = self.index.lock().unwrap().partial_epoch != before;
         changed |= partial_changed;
         if changed {
             self.answer_debt = AnswerDebt::Clean;
@@ -122,7 +121,7 @@ impl Session {
                 touched: delta.touched,
                 touched_all: delta.touched_all,
                 hits_query: matches!(owed, AnswerDebt::Owed(true)) || impact.matched,
-                force_emit: delta.failed || delta.overflow || partial_changed || partial.is_some(),
+                force_emit: partial_changed,
             });
         }
         if delta.touched_all || !delta.touched.is_empty() {
@@ -136,9 +135,48 @@ impl Session {
         DeltaOutcome::None
     }
 
+    pub(crate) fn answer_watch_delta(&mut self, mut delta: StructuralDelta) -> Option<super::searchreq::Answer> {
+        let (_, query, _) = self.standing.as_ref()?;
+        if let Some(previous) = self.pending_delta.take() {
+            delta.force_emit |= previous.force_emit;
+            delta.hits_query |= previous.hits_query;
+            delta.merge_touches(previous.touched, previous.touched_all);
+        }
+        if query.is_empty() { return None; }
+        if self.tags.added_pending(query) {
+            self.pending_delta = Some(delta);
+            return None;
+        }
+        delta.force_emit |= self.tags.take_rewrite(query) == super::searchtags::Rewrite::Refreshed;
+        let answer = self.re_answer_now()?;
+        if delta.hits_query {
+            delta.hits_query = !self.index.lock().unwrap().visible.unchanged;
+        }
+        self.standing_while_walking = answer.walking;
+        self.pending_delta = Some(delta);
+        Some(answer)
+    }
+
     #[cfg(test)]
     pub(crate) fn watch_token(&self) -> usize {
         self.watch.as_ref().expect("local watch").core.token
+    }
+}
+
+impl StructuralDelta {
+    fn merge_touches(&mut self, paths: BTreeSet<PathBuf>, all: bool) {
+        let mut delta = Delta {
+            touched: std::mem::take(&mut self.touched),
+            touched_all: self.touched_all || all,
+            ..Delta::default()
+        };
+        for path in paths {
+            delta.record_touched(path);
+        }
+        self.touched_all = delta.touched_all;
+        if !delta.touched_all {
+            self.touched = delta.touched;
+        }
     }
 }
 
@@ -208,6 +246,10 @@ pub(crate) fn apply_meta_delta(
     } else {
         session.sizes.forget_ancestors(&session.scope, &delta.touched);
     }
+    if let Some(pending) = &mut session.pending_delta {
+        pending.merge_touches(delta.touched, delta.touched_all);
+        return;
+    }
     let Some((r#gen, ref query, count)) = session.standing else {
         return;
     };
@@ -249,13 +291,13 @@ pub(crate) fn on_delta(
     let answer = st.search_session.as_mut().and_then(|session| {
         match session.apply_watch_token_outcome(token) {
             DeltaOutcome::Structural(delta) => {
-                let answer = session.re_answer_now();
+                let answer = session.answer_watch_delta(delta);
                 if answer.is_none() {
                     empty = session.landing_empty().map(|(r#gen, n, scanned, ms)| {
                         (r#gen, n, scanned, ms, session.partial_reason())
                     });
                 }
-                answer.map(|answer| (answer, delta))
+                answer.map(|answer| (answer, session.pending_delta.take().unwrap()))
             }
             DeltaOutcome::Meta(delta) => {
                 meta = Some(delta);

@@ -77,6 +77,7 @@ pub(crate) struct Session {
     pub(crate) pending_patches: std::collections::BTreeSet<PathBuf>,
     // Set when a patch mutates the index before a standing query answer reflects it.
     pub(crate) answer_debt: AnswerDebt,
+    // A watch change may wait for tags, then travel with the completed answer.
     pub(crate) pending_delta: Option<super::searchdelta::StructuralDelta>,
     pub(crate) folder_n: usize,
     pub(super) folder_listing: Option<super::listwork::folder::Folder>,
@@ -209,6 +210,7 @@ impl Session {
         if r#gen <= self.last_answered_gen {
             return None;
         }
+        self.pending_delta = None;
         self.tags.arm();
         let answer = self.answer(query, count);
         Some(self.record_answer(r#gen, query, count, answer))
@@ -253,21 +255,23 @@ impl Session {
         Some((r#gen, self.folder_n, self.folder_n, self.walk_ms))
     }
 
-    // Re-runs the standing query once when the walk lands, with its own gen and the walk's ms.
     pub(crate) fn re_answer_standing(&mut self) -> Option<Answer> {
         let (r#gen, query, count) = self.standing.clone()?;
         use super::searchtags::Rewrite;
+        if self.pending_delta.is_some() {
+            return self.answer_watch_delta(Default::default());
+        }
+        if self.tags.added_pending(&query) {
+            return None;
+        }
         let rewrite = self.tags.take_rewrite(&query);
         let was_walking = self.standing_while_walking;
         if self.held.is_some() || query.is_empty() || !(was_walking || rewrite != Rewrite::None) {
             return None;
         }
         self.standing_while_walking = false;
-        let previous = (!was_walking && rewrite == Rewrite::Added && self.last_query == query)
-            .then(|| std::mem::take(&mut self.last_matches));
         let mut answer = self.answer_walked(&query, count);
-        // No patch renumbered the previous matches, and only new entries had their tags read.
-        if previous.is_some_and(|matches| matches == answer.all) {
+        if !was_walking && rewrite == Rewrite::Added && self.index.lock().unwrap().visible.unchanged {
             self.pending_delta = Some(Default::default());
         }
         answer.r#gen = r#gen;
@@ -283,7 +287,6 @@ impl Session {
         Some(answer)
     }
 
-    // Re-runs the standing query for an own-write push; None when no query stands.
     pub(crate) fn re_answer_now(&mut self) -> Option<Answer> {
         let (r#gen, query, count) = self.standing.clone()?;
         if query.is_empty() {
@@ -312,6 +315,7 @@ impl Session {
         self.held = None;
         // A folder listing replaces the result rows, so no held rest survives it.
         self.pending_rest = None;
+        self.pending_delta = None;
         self.answer_debt = AnswerDebt::Clean;
         true
     }

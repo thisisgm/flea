@@ -49,6 +49,10 @@ pub(super) fn land(pass: &Pass, index: &Mutex<Index>, events: &Sender<Event>, fi
         let (rels, kind) = {
             let mut rewrites = pass.rewrites.lock().unwrap();
             if rewrites.queue.is_empty() {
+                // Publish the landed writes before clearing the hold, under the same lock.
+                pass.rewritten.fetch_or(landed, Ordering::Relaxed);
+                pass.announced.store(false, Ordering::Relaxed);
+                rewrites.relevant_add = false;
                 rewrites.busy = false;
                 if first {
                     pass.done.store(true, Ordering::Relaxed);
@@ -59,11 +63,6 @@ pub(super) fn land(pass: &Pass, index: &Mutex<Index>, events: &Sender<Event>, fi
         };
         reread(pass, index, rels);
         landed |= kind;
-    }
-    // Raised only now that the names are in, so an earlier landing cannot spend the re-run on the old ones.
-    pass.rewritten.fetch_or(landed, Ordering::Relaxed);
-    if !first {
-        pass.announced.store(false, Ordering::Relaxed);
     }
     let _ = events.send(Event::SearchWalked);
 }

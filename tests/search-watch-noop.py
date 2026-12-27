@@ -34,7 +34,7 @@ class Backend:
         self.process.stdin.write(json.dumps(request) + "\n")
         self.process.stdin.flush()
 
-    def answer(self, expected, predicate=lambda rows: True, gen=1):
+    def answer(self, expected, predicate=lambda rows: True, gen=1, partial=None):
         rows = []
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
@@ -47,11 +47,11 @@ class Backend:
                 rows = line["rows"]
             if (line["t"] == "searched" and line["gen"] == gen and not line["walking"]
                     and line["n"] == expected and predicate(rows)):
-                assert not line["partial"], line
+                assert (line["partial_reason"] or None) == partial, line
                 return
         raise AssertionError(f"missing settled answer for {expected} matches, last rows: {rows}")
 
-    def quiet(self):
+    def drain(self):
         replies = []
         while True:
             try:
@@ -60,7 +60,19 @@ class Backend:
                 break
             assert line is not None, "backend closed"
             replies.append(line)
+        return replies
+
+    def quiet(self):
+        replies = self.drain()
         assert not replies, replies
+
+    def transition(self, names, partial=None):
+        replies = [line for line in self.drain() if line["t"] != "changed"]
+        assert [line["t"] for line in replies] == ["listed", "rows", "searched"], replies
+        assert {row["n"] for row in replies[1]["rows"]} == set(names), replies
+        status = replies[-1]
+        assert (status["gen"], status["n"], status["walking"]) == (1, len(names), False), replies
+        assert (status["partial_reason"] or None) == partial, status
 
     def window(self, start):
         self.send(c="window", start=start, count=1)
@@ -103,15 +115,20 @@ def run(root, case):
         os.link(alias, needle)
     else:
         needle.touch()
-        if case == "tags":
-            tag(needle)
+    tagged = case in ("tags", "excluded-tag", "tagged-atomic")
+    if tagged:
+        tag(needle)
+    blocked = tree / "blocked"
+    if case == "unreadable":
+        blocked.mkdir(mode=0)
     backend = Backend(root)
     try:
         backend.send(c="searchopen", path=str(tree), folder=str(tree), hidden=False)
-        backend.send(c="searchquery", query="tag:work needle" if case == "tags" else "needle",
+        backend.send(c="searchquery", query="tag:work needle" if tagged else "needle",
                      gen=1, count=1 if case == "scrolled-hardlink" else 40)
         backend.answer(2 if case == "scrolled-hardlink" else 1,
-                       lambda rows: rows[0]["d"] is True if case == "symlink" else True)
+                       lambda rows: rows[0]["d"] is True if case == "symlink" else True,
+                       partial="unreadable" if case == "unreadable" else None)
         backend.quiet()
         if case == "burst":
             paths = [other / f"xyz{i}" for i in range(5000)]
@@ -158,6 +175,41 @@ def run(root, case):
             backend.answer(2)
             row = backend.window(1)
             assert (row["n"], row["s"]) == ("needle_z", 32), row
+        elif case in ("unreadable", "overflow"):
+            partial = "unreadable" if case == "unreadable" else "watch_overflow"
+            if case == "overflow":
+                def overflow_queue():
+                    # Distinct create events while the reader is stopped cannot coalesce.
+                    for i in range(30000):
+                        (other / f"xyz{i}").touch()
+
+                backend.batch(overflow_queue)
+                backend.answer(1, partial=partial)
+                backend.quiet()
+            for i in range(5):
+                (other / f"unrelated_{i}").touch()
+                backend.quiet()
+            (other / "needle_2").touch()
+            backend.transition(["needle", "other/needle_2"], partial=partial)
+        elif case in ("excluded-tag", "excluded-typo"):
+            candidate = other / ("needle_2" if tagged else "needlf")
+            candidate.touch()
+            backend.quiet()
+            if tagged:
+                candidate = candidate.rename(other / "needle_3")
+                backend.quiet()
+            candidate.unlink()
+            backend.quiet()
+        elif case == "tagged-atomic":
+            staged = root / "tagged"
+            staged.touch()
+            tag(staged)
+            moved = staged.rename(other / "needle_2")
+            backend.transition(["needle", "other/needle_2"])
+            moved = moved.rename(other / "needle_4")
+            backend.transition(["needle", "other/needle_4"])
+            moved.unlink()
+            backend.transition(["needle"])
         else:
             (other / "xyz").touch()
             backend.quiet()
@@ -175,6 +227,8 @@ def run(root, case):
     finally:
         backend.process.kill()
         backend.process.wait(timeout=10)
+        if case == "unreadable":
+            blocked.chmod(0o700)
 
 
 for case in sys.argv[2:]:

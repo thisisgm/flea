@@ -58,7 +58,7 @@ impl Session {
         drop(index);
         self.clear_matches();
         self.pending_rest = None;
-        self.tags.read_added(added, &self.index);
+        self.tags.read_added(added, &self.index, self.standing.as_ref().map(|(_, query, _)| query.as_str()));
         if let Some(impact) = own_impact {
             let prior_match = matches!(self.answer_debt, AnswerDebt::Owed(true));
             self.answer_debt = AnswerDebt::Owed(prior_match || impact.matched);

@@ -37,3 +37,28 @@ fn a_hard_link_row_refreshes_on_a_sibling_write() {
 fn tagged_text_suppresses_unrelated_additions() {
     check("tags");
 }
+
+#[test]
+fn unreadable_scope_stays_quiet_on_unrelated_creates() {
+    check("unreadable");
+}
+
+#[test]
+fn overflowed_scope_stays_quiet_on_later_unrelated_creates() {
+    check("overflow");
+}
+
+#[test]
+fn untagged_candidates_stay_quiet() {
+    check("excluded-tag");
+}
+
+#[test]
+fn hidden_typo_candidates_stay_quiet() {
+    check("excluded-typo");
+}
+
+#[test]
+fn tagged_moves_publish_only_complete_transitions() {
+    check("tagged-atomic");
+}

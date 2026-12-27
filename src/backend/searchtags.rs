@@ -48,6 +48,7 @@ struct Rewrites {
     queue: Vec<Vec<u8>>,
     kind: usize,
     busy: bool,
+    relevant_add: bool,
 }
 
 // The row-keyed names the worker has read so far: None is not read yet, an empty list is an untagged entry.
@@ -77,7 +78,7 @@ impl Pass {
         Arc::new(Pass {
             names: Mutex::new(vec![None; len]),
             bound,
-            rewrites: Mutex::new(Rewrites { queue: Vec::new(), kind: 0, busy: true }),
+            rewrites: Mutex::new(Rewrites { queue: Vec::new(), kind: 0, busy: true, relevant_add: false }),
             done: AtomicBool::new(false),
             announced: AtomicBool::new(false),
             rewritten: AtomicUsize::new(0),
@@ -154,10 +155,22 @@ impl Tags {
     }
 
     // Queues the rows a patch added, so their names are read off the loop and the standing query is re-run once they are in.
-    pub(crate) fn read_added(&mut self, added: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>) {
-        if !added.is_empty() {
-            self.enqueue(added, index, ADDED);
-        }
+    pub(crate) fn read_added(&mut self, added: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>, query: Option<&str>) {
+        if added.is_empty() { return; }
+        let relevant = query.filter(|query| !Tags::terms(query).tags.is_empty()).is_some_and(|query| {
+            let mut impact = super::searchdelta::PatchImpact::new(Some(query));
+            added.iter().any(|path| {
+                impact.push_bytes(path);
+                impact.matched
+            })
+        });
+        self.enqueue(added, index, ADDED, relevant);
+    }
+
+    pub(super) fn added_pending(&self, query: &str) -> bool {
+        !self.stopped && self.pass.as_ref().is_some_and(|pass| {
+            pass.rewrites.lock().unwrap().relevant_add && !Tags::terms(query).tags.is_empty()
+        })
     }
 
     // Sample input: "TAG:red holiday" answers tags ["red"], text "holiday"; "bench" answers no tags and text "bench".
@@ -239,15 +252,16 @@ impl Tags {
 
     // An own tag write: the named files' rows get their names re-read off the loop and swapped in whole. With no pass open it reads nothing.
     fn refresh(&mut self, rels: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>) {
-        self.enqueue(rels, index, REFRESHED);
+        self.enqueue(rels, index, REFRESHED, false);
     }
 
-    fn enqueue(&mut self, rels: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>, kind: usize) {
+    fn enqueue(&mut self, rels: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>, kind: usize, relevant_add: bool) {
         if self.stopped { return; }
         let Some(pass) = &self.pass else { return };
         let mut rewrites = pass.rewrites.lock().unwrap();
         rewrites.queue.extend(rels);
         rewrites.kind |= kind;
+        rewrites.relevant_add |= relevant_add;
         // A worker already running drains this too, before it lands, so a write during the first read is never lost.
         if !rewrites.busy {
             rewrites.busy = true;

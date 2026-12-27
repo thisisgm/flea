@@ -23,6 +23,8 @@ pub(crate) struct Index {
     rows: Vec<Row>,
     postings: Option<postings::Postings>,
     pub(crate) partial: Option<Refusal>,
+    pub(crate) partial_epoch: u64,
+    pub(crate) visible: patch::rows::VisibleMatches,
     moves: Vec<(usize, usize)>,
     survivors: usize,
     pub(crate) epoch: u64,
@@ -69,6 +71,8 @@ impl Index {
             rows: Vec::new(),
             postings: None,
             partial: None,
+            partial_epoch: 0,
+            visible: Default::default(),
             moves: Vec::new(),
             survivors: 0,
             epoch: 0,
@@ -106,6 +110,7 @@ impl Index {
     }
 
     pub(crate) fn mark_partial(&mut self, reason: Refusal) {
+        self.partial_epoch = self.partial_epoch.wrapping_add(1);
         if matches!(reason, "capacity" | "allocation") {
             self.partial = Some(reason);
         } else {

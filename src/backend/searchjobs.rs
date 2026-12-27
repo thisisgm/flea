@@ -79,16 +79,12 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
                 session.answer_held()
             } else { None }
         }
-        Work::Refresh => session.re_answer_now(),
+        Work::Refresh => session.answer_watch_delta(super::searchdelta::StructuralDelta::forced()),
         // A recursive watch delta is reconciled before its standing query is re-run, as on the loop before.
         Work::Delta(token) => match session.apply_watch_token_outcome(token) {
             super::searchdelta::DeltaOutcome::Structural(structural) => {
-                let answer = session.re_answer_now();
-                if answer.is_some() {
-                    session.pending_delta = Some(structural);
-                } else {
-                    empty = session.landing_empty();
-                }
+                let answer = session.answer_watch_delta(structural);
+                if answer.is_none() { empty = session.landing_empty(); }
                 answer
             }
             super::searchdelta::DeltaOutcome::Meta(delta) => {
@@ -284,6 +280,7 @@ impl Gate {
             done.session.last_answered_gen = previous.r#gen;
             done.session.clear_matches();
             done.session.pending_delta = None;
+            done.session.index.lock().unwrap().visible.forget();
             // Only a landing not yet announced owes the standing generation an answer after replay.
             done.session.announced = previous.announced;
         } else if done.answer.is_none() && done.cancelled.is_none() {

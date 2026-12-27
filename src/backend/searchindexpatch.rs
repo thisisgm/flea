@@ -2,7 +2,7 @@
 use super::*;
 
 #[path = "searchindexpatch_rows.rs"]
-mod rows;
+pub(super) mod rows;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Patch {
@@ -251,6 +251,7 @@ impl Index {
                     .filter(|flags| flags.is_dir() == entry.flags().is_dir())
                 {
                     if entry.flags().0 != flags.0 {
+                        self.visible.invalidate(row as usize);
                         self.set_flags(row as usize, flags);
                         if let Some(impact) = impact.as_deref_mut() {
                             impact.push_child(rel, self.names.get(name));
@@ -260,6 +261,7 @@ impl Index {
                     if let Some((stat, target)) = wanted_gio.remove(&name)
                         && self.gio.insert(parent, name, stat, &target)
                     {
+                        self.visible.invalidate(row as usize);
                         if let Some(impact) = impact.as_deref_mut() {
                             impact.push_child(rel, self.names.get(name));
                         }
