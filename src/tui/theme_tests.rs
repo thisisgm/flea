@@ -77,9 +77,8 @@ fn t3_selection_plate_keeps_text_contrast_and_grey_error_roles_fall_back() {
     );
 }
 
-// A soft theme's own text can miss 4.5:1 on its ground, so the fills stay as strong as elsewhere and the text gives way.
 #[test]
-fn soft_themes_keep_their_row_fills_and_a_readable_focused_name() {
+fn focused_names_keep_readable_ink_and_lift_ink_on_soft_themes() {
     use crate::tui::{cells::{self, RowStyle}, render::frame_tests::entry};
 
     let entry = entry("alpha.txt", false, 0);
@@ -89,7 +88,16 @@ fn soft_themes_keep_their_row_fills_and_a_readable_focused_name() {
         ("#002b36", "#839496", "#268bd2"),
     ] {
         let theme = Theme::from_text(&format!("background='{ground}'\nforeground='{text}'\naccent='{accent}'"));
-        assert_eq!(theme.cursor, ansi(&blend(accent, ground, 0.18), true));
+        let readable_on_ground = ratio(rgb(text), rgb(ground)) >= TEXT_CONTRAST;
+        if readable_on_ground {
+            assert_eq!(theme.cursor_ink, theme.foreground, "{ground}");
+            assert_ne!(theme.cursor, ansi(ground, true), "{ground}");
+            if ground == "#101315" {
+                assert_eq!(theme.cursor, ansi("#202224", true));
+            }
+        } else {
+            assert_eq!(theme.cursor, ansi(&blend(accent, ground, 0.18), true));
+        }
         assert_ne!(theme.marked, ansi(ground, true), "{ground}");
         for dimmed in [false, true] {
             let style = RowStyle { cursor: true, focused: true, dimmed, ..Default::default() };

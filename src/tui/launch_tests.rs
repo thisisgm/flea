@@ -301,6 +301,7 @@ fn scope_probe_child() {
     actions::key(&mut model, &Key::character('?', ""), &map, &mut wire).unwrap();
     assert!(model.sheet, "{route}: second key must dispatch before OK");
     assert!(!root.join("launch").exists(), "{route}: still awaiting OK");
+    if route == "open" { model.fail("Previous operation failed".into()); }
     stream.write_all(b"OK 0123456789abcdef\r\n").unwrap();
     model.wait_for_terminal_launches();
     assert!(root.join("scope").is_file(), "{route}: scope probe timed out");

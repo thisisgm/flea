@@ -150,7 +150,11 @@ pub(super) fn poll(model: &mut Model) {
         let LaunchJob { label, worker, .. } = model.pending_launches.0.swap_remove(index);
         match worker.join() {
             Ok(Ok(Some(child))) => model.launched(label, child),
-            Ok(Ok(None)) => {}
+            Ok(Ok(None)) => {
+                if !model.error.is_empty() {
+                    model.dismiss_error();
+                }
+            }
             Ok(Err(error)) => model.fail_io(&error),
             Err(_) => model.fail_text(super::words::args(
                 "tui.launch.could_not_finish",

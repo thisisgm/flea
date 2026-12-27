@@ -152,6 +152,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ### Fixed
 
+- The terminal's focus highlight preserves readable filename colors, and a successful file open clears the previous footer error.
 - The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.
 - The sidebar keeps watching for network mounts when their runtime folders appear during startup.
 
