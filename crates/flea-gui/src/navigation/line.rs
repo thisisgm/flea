@@ -164,6 +164,7 @@ impl Navigator {
     }
 
     pub(super) fn drop_select(&mut self) {
+        self.rename_select = None;
         self.pending_select = None;
         self.select_locate = None;
         self.climb = None;

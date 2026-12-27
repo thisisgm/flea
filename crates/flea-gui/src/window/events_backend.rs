@@ -222,9 +222,11 @@ impl Shell {
         } else {
             crate::path::crumbs::failed_name(&path, &self.chrome.aliases)
         };
-        let ended = host
-            .pane
-            .fail(&operation, &path, &message, mode, host.pane.now());
+        // A delayed New Folder refusal reports the write without ending an in-flight listing.
+        let ended = operation != "mkdir"
+            && host
+                .pane
+                .fail(&operation, &path, &message, mode, host.pane.now());
         host.prune_jump();
         if ended {
             if matches!(

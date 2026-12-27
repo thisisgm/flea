@@ -288,7 +288,6 @@ impl Shell {
         self.fileops_send(side, line, cx);
     }
 
-    // The backend takes the first free name from the client catalog's suggestion.
     // The rows an action takes, or the sentence that says why it takes none.
     pub(super) fn fileops_targets(&self, side: usize) -> Result<(usize, Vec<usize>), String> {
         let catalog = &self.locale.catalog;
@@ -336,6 +335,9 @@ impl Shell {
         self.operations.fileops.deleting[side] = None;
         self.operations.fileops.copying_other[side] = None;
         self.operations.fileops.arrival[side] = None;
+        if let Some(host) = self.panes[side].as_mut() {
+            host.nav.cancel_refresh_rename();
+        }
     }
 
     pub(crate) fn fileops_say(

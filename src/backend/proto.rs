@@ -1,3 +1,4 @@
+use super::opsreq::destdir::Asked;
 #[path = "dircount.rs"]
 pub mod dircount;
 #[path = "protoparse.rs"]
@@ -85,8 +86,8 @@ pub enum Request {
     BulkRename { paths: Vec<String>, names: Vec<String> },
     Duplicate { path: String, menu_id: usize },
     // One new empty directory inside parent path; an empty name asks for the first free "New Folder".
-    MkDir { path: String, name: String, default_base: Option<String> },
-    NewFile { path: String, name: String, id: usize },
+    MkDir { path: String, name: String, default_base: Option<String>, into: Asked },
+    NewFile { path: String, name: String, id: usize, into: Asked },
     Undo,
     Redo,
     // Resolves row indices to absolute paths for clipboard selections wider than the rendered window (see docs/protocol.md "paths").

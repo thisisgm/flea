@@ -189,20 +189,27 @@ impl Shell {
         // Retained hidden panes finish backend replies without opening an editor on the visible pane.
         if side == 1 && self.view != View::Dual {
             self.operations.fileops.arrival[side] = None;
+            if let Some(host) = self.panes[side].as_mut() {
+                host.nav.cancel_refresh_rename();
+            }
             return;
         }
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
+        let landed = host.nav.take_refresh_rename(&host.pane);
         let arrival = &mut self.operations.fileops.arrival[side];
-        if arrival.is_none() || host.pane.busy() || host.nav.pending_select.is_some() {
+        if (landed.is_none() && arrival.is_none())
+            || host.pane.busy()
+            || host.nav.pending_select.is_some()
+        {
             // An ended listing never delivers the folder, so its editor is dropped rather than opened over a later one.
             if matches!(host.pane.state.kind, Kind::Error | Kind::Locked) && !host.pane.busy() {
                 *arrival = None;
             }
             return;
         }
-        let Some(target) = arrival.take() else {
+        let Some(target) = landed.or(arrival.take()) else {
             return;
         };
         let names = host.pane.held.rows.iter().map(|row| row.name.as_str());

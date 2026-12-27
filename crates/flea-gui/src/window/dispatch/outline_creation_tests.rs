@@ -8,6 +8,9 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::{land, open, reply, row, sent, set_cursor, FolderFacts, Reply, RowFacts, Shell};
 
+#[path = "outline_creation_receipt_tests.rs"]
+mod receipt_tests;
+
 fn command(name: &str) -> String {
     let lines = sent();
     let mut commands = lines

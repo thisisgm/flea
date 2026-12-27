@@ -195,25 +195,26 @@ pub(in crate::backend::run) fn route(
             path,
             name,
             default_base,
+            into,
         } => {
             let request = crate::json::field_usize(line, "request").unwrap_or(0);
-            let default_base = default_base.as_deref();
-            let touched = if request == 0 {
-                do_mkdir(out, ops, &path, &name, default_base)
+            let touched = if into == Ok(None) && request == 0 {
+                do_mkdir(out, ops, &path, &name, default_base.as_deref())
             } else {
-                crate::backend::opsdispatch::do_mkdir_requested(
-                    out,
-                    ops,
-                    &path,
-                    &name,
-                    default_base,
-                    request,
+                crate::backend::opsdispatch::created_request::mkdir_into(
+                    out, ops, &path, name, default_base, request, into,
                 )
             };
             inline_write(out, st, watch.has_open(), loop_tx, touched);
         }
-        Request::NewFile { path, name, id } => {
-            let touched = do_newfile(out, ops, &path, &name, id);
+        Request::NewFile { path, name, id, into } => {
+            let touched = if into == Ok(None) {
+                do_newfile(out, ops, &path, &name, id)
+            } else {
+                crate::backend::opsdispatch::created_request::newfile_into(
+                    out, ops, &path, name, id, into,
+                )
+            };
             inline_write(out, st, watch.has_open(), loop_tx, touched);
         }
         Request::Duplicate { path, menu_id } => {

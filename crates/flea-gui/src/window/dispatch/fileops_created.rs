@@ -26,6 +26,7 @@ struct OutlineOrigin {
     base: String,
     cursor: String,
     folder: (u64, u64),
+    selection_edit: u64,
 }
 
 #[derive(Default)]
@@ -41,18 +42,32 @@ impl Targets {
     }
 }
 
+pub(crate) struct CreationFolder {
+    pub(crate) path: String,
+    pub(crate) expected: Option<(u64, u64)>,
+}
+
 impl Shell {
+    pub(crate) fn creation_destination_fields(expected: Option<(u64, u64)>) -> String {
+        expected.map_or_else(String::new, |(dev, ino)| {
+            format!(r#","destDev":{dev},"destIno":{ino}"#)
+        })
+    }
+
     /// A background menu owns its captured folder. A focused action follows the same cursor rule as Paste.
     pub(crate) fn creation_folder(
         &mut self,
         side: usize,
         chosen: Option<&Chosen>,
         cx: &mut Context<Self>,
-    ) -> Option<String> {
+    ) -> Option<CreationFolder> {
         if let Some(chosen) = chosen {
-            return Some(chosen.captured.path.to_owned());
+            return Some(CreationFolder {
+                path: chosen.captured.path.to_owned(),
+                expected: None,
+            });
         }
-        match self.focused_creation_folder(side) {
+        match self.focused_creation_destination(side) {
             Ok(path) => Some(path),
             Err(key) => {
                 let text = self.locale.catalog.tr(key);
@@ -63,11 +78,19 @@ impl Shell {
     }
 
     pub(crate) fn focused_creation_folder(&self, side: usize) -> Result<String, &'static str> {
+        self.focused_creation_destination(side)
+            .map(|folder| folder.path)
+    }
+
+    fn focused_creation_destination(&self, side: usize) -> Result<CreationFolder, &'static str> {
         let host = self.panes[side]
             .as_ref()
             .ok_or("menu.refusal.unavailable")?;
         if !self.outlined(side) {
-            return Ok(host.path.to_owned());
+            return Ok(CreationFolder {
+                path: host.path.to_owned(),
+                expected: None,
+            });
         }
         if host.pane.busy()
             || (host.pane.held.total > 0 && host.pane.cursor >= host.pane.held.total)
@@ -84,7 +107,10 @@ impl Shell {
                 .is_none_or(|backend| backend.dir_writable(&folder.path)),
         };
         if writable {
-            Ok(folder.path)
+            Ok(CreationFolder {
+                path: folder.path,
+                expected: folder.opened.and_then(|open| open.identity),
+            })
         } else {
             Err("palette.reason.read_only")
         }
@@ -111,6 +137,7 @@ impl Shell {
             base: host.path.to_owned(),
             cursor: row.name.to_owned(),
             folder: folder.identity?,
+            selection_edit: host.input.selection.user_edit(),
         })
     }
 
@@ -124,13 +151,14 @@ impl Shell {
         if self.recent_refuses(side, "places.recent.new_folder_refused", cx) {
             return;
         }
-        let Some(path) = self.creation_folder(side, chosen, cx) else {
+        let Some(folder) = self.creation_folder(side, chosen, cx) else {
             return;
         };
         let base = self.locale.catalog.tr("prompt.newFolder");
+        let expected = Self::creation_destination_fields(folder.expected);
         let line = format!(
-            "{{\"c\":\"mkdir\",\"path\":\"{}\",\"defaultBase\":\"{}\"}}",
-            escape(&path),
+            r#"{{"c":"mkdir","path":"{}","defaultBase":"{}"{expected}}}"#,
+            escape(&folder.path),
             escape(&base)
         );
         self.fileops_send(side, line, cx);
@@ -227,6 +255,9 @@ impl Shell {
             return false;
         }
         let in_outline = origin.is_some_and(|origin| origin.outline.is_some());
+        if in_outline && kind == "made" {
+            return self.step(side, Step::RefreshCreated(path), window, cx) == Ok(true);
+        }
         if host.path == parent || in_outline {
             let arrived = (kind == "made")
                 .then(|| self.operations.fileops.arrival[side].replace(path.clone()));

@@ -5,6 +5,7 @@ use std::rc::Rc;
 pub struct Selection {
     pub snapshot: Option<Rc<[usize]>>,
     lone: bool,
+    user_edit: u64,
     /// Set by a click on blank ground; the next plain move selects its row (FINDER-BEHAVIOR, v0.3.12).
     ground: bool,
     anchor: usize,
@@ -12,6 +13,14 @@ pub struct Selection {
 }
 
 impl Selection {
+    pub(crate) fn user_edit(&self) -> u64 {
+        self.user_edit
+    }
+
+    pub(crate) fn user_marked(&mut self) {
+        self.user_edit += 1;
+    }
+
     pub fn sync(&mut self, rows: &[usize]) {
         if self.snapshot.as_deref().unwrap_or(&[]) != rows {
             self.reset();
@@ -27,22 +36,33 @@ impl Selection {
     }
     pub(super) fn band_changed(&mut self, rows: &[usize], replacing: bool) {
         self.lone &= !replacing;
+        self.user_marked();
         self.changed(rows);
     }
     pub(super) fn restore(&mut self, rows: &mut Vec<usize>, lone: bool) {
         if let (true, &[row]) = (lone, rows.as_slice()) {
-            self.only(rows, row);
+            self.land_only(rows, row);
         } else {
-            self.band_changed(rows, true);
+            self.lone = false;
+            self.changed(rows);
         }
     }
     pub fn is_lone(&self) -> bool {
         self.lone
     }
     pub fn reset(&mut self) {
-        *self = Self::default();
+        let user_edit = self.user_edit;
+        *self = Self {
+            user_edit,
+            ..Self::default()
+        };
     }
     pub fn only(&mut self, rows: &mut Vec<usize>, row: usize) {
+        self.user_marked();
+        self.land_only(rows, row);
+    }
+
+    pub(crate) fn land_only(&mut self, rows: &mut Vec<usize>, row: usize) {
         rows.clear();
         rows.push(row);
         self.lone = true;
@@ -51,6 +71,7 @@ impl Selection {
         self.changed(rows);
     }
     pub fn toggle(&mut self, rows: &mut Vec<usize>, row: usize) {
+        self.user_marked();
         match rows.binary_search(&row) {
             Ok(at) => {
                 rows.remove(at);
@@ -65,6 +86,7 @@ impl Selection {
     pub fn promote(&mut self, rows: &[usize], row: usize) -> bool {
         let promote = self.lone && rows == [row];
         if promote {
+            self.user_marked();
             self.lone = false;
             self.shift = None;
         }
@@ -72,8 +94,7 @@ impl Selection {
     }
     /// A click on blank ground clears the marks, and the next plain move selects the row it lights.
     pub fn ground(&mut self, rows: &mut Vec<usize>) {
-        rows.clear();
-        self.reset();
+        self.clear(rows);
         self.ground = true;
     }
     pub fn follow(&mut self, rows: &mut Vec<usize>, row: usize) {
@@ -97,6 +118,7 @@ impl Selection {
         pulled: Option<usize>,
         shown: &super::positions::Rows,
     ) {
+        self.user_marked();
         if self.shift.as_ref().is_none_or(|(_, last, _)| *last != from) {
             self.anchor = pulled.unwrap_or(from);
             self.shift = Some((self.anchor, from, rows.clone()));
@@ -126,6 +148,7 @@ impl Selection {
         self.changed(rows);
     }
     pub fn clear(&mut self, rows: &mut Vec<usize>) {
+        self.user_marked();
         rows.clear();
         self.reset();
     }
@@ -136,6 +159,7 @@ impl Selection {
         shown: Option<&[usize]>,
         invert: bool,
     ) {
+        self.user_marked();
         let before = std::mem::take(rows);
         if let Some(shown) = shown {
             rows.extend(
