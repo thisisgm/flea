@@ -23,7 +23,8 @@ impl Shell {
         if capture.background
             || capture.rows.is_empty()
             || capture.rows.len() > MAX_SELECTION
-            || (is_hidden(&self.menu_hidden(), ACTIONS) && self.flyout_keep() != "runScript")
+            || (is_hidden(&self.effective_menu_hidden(), ACTIONS)
+                && self.flyout_keep() != "runScript")
         {
             self.discover_menu_apps(window, cx);
         } else {
@@ -66,6 +67,7 @@ impl Shell {
                         shell.menu.context.open_with_late = true;
                         shell.menu.context.open_with_apps.clear();
                         shell.refresh_menu(window, cx);
+                        shell.activate_menu(window, cx);
                     }
                 })
             });

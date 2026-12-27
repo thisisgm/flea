@@ -137,7 +137,7 @@ fn multi_file_taildrop_batches_into_one_backend_request() {
     send.taildrop_done(FIRST_RUN, 0, &ready_status(), "", &i18n);
     wire.lines.borrow_mut().clear();
     let paths = vec!["/home/gm/a.txt".to_string(), "/home/gm/b.txt".to_string()];
-    let actions = send.send_taildrop(&wire, "nodekey:owned", &paths, &i18n);
+    let actions = send.send_taildrop(&wire, "nodekey:owned", &paths, 41, &i18n);
     assert_eq!(
         actions,
         vec![Action::Say("Sending 2 items to laptop.".into(), false)]
@@ -150,7 +150,7 @@ fn multi_file_taildrop_batches_into_one_backend_request() {
     );
     assert_eq!(
         lines[0],
-        r#"{"c":"taildrop","op":"send","peer":"laptop.ts.net","name":"laptop","paths":["/home/gm/a.txt","/home/gm/b.txt"],"id":2}"#
+        r#"{"c":"taildrop","op":"send","peer":"laptop.ts.net","name":"laptop","paths":["/home/gm/a.txt","/home/gm/b.txt"],"id":2,"menuId":41}"#
     );
     assert_eq!(send.live_sends(), 1);
     let done = send.line(
@@ -192,11 +192,11 @@ fn a_taildrop_send_carries_its_failure_sentence_and_a_stale_peer_refuses() {
     assert_eq!(send.taildrop_code(), "");
     wire.lines.borrow_mut().clear();
     let paths = vec!["/home/gm/a.txt".to_string()];
-    let actions = send.send_taildrop(&wire, "nodekey:owned", &paths, &i18n);
+    let actions = send.send_taildrop(&wire, "nodekey:owned", &paths, 41, &i18n);
     assert_eq!(
         wire.lines.borrow().as_slice(),
         [
-            r#"{"c":"taildrop","op":"send","peer":"laptop.ts.net","name":"laptop","paths":["/home/gm/a.txt"],"id":2}"#
+            r#"{"c":"taildrop","op":"send","peer":"laptop.ts.net","name":"laptop","paths":["/home/gm/a.txt"],"id":2,"menuId":41}"#
         ]
     );
     assert_eq!(
@@ -212,7 +212,7 @@ fn a_taildrop_send_carries_its_failure_sentence_and_a_stale_peer_refuses() {
         cancelled,
         vec![Action::Say("Taildrop \u{b7} Send cancelled.".into(), false)]
     );
-    let refused = send.send_taildrop(&wire, "nodekey:gone", &paths, &i18n);
+    let refused = send.send_taildrop(&wire, "nodekey:gone", &paths, 41, &i18n);
     assert_eq!(
         refused,
         vec![Action::Say(
@@ -220,7 +220,13 @@ fn a_taildrop_send_carries_its_failure_sentence_and_a_stale_peer_refuses() {
             true
         )]
     );
-    let stale = send.send_taildrop(&wire, "nodekey:owned", &["relative.txt".to_string()], &i18n);
+    let stale = send.send_taildrop(
+        &wire,
+        "nodekey:owned",
+        &["relative.txt".to_string()],
+        41,
+        &i18n,
+    );
     assert_eq!(
         stale,
         vec![Action::Say(
@@ -243,6 +249,7 @@ fn r1_10b_a_pick_while_the_status_runs_says_checking() {
         &wire,
         "nodekey:owned",
         &["/home/gm/a.txt".to_string()],
+        41,
         &i18n,
     );
     assert_eq!(
@@ -264,6 +271,7 @@ fn r1_10_an_empty_status_failure_names_the_check() {
         &wire,
         "nodekey:owned",
         &["/home/gm/a.txt".to_string()],
+        41,
         &i18n,
     );
     assert_eq!(
@@ -304,6 +312,7 @@ fn a_timed_out_status_run_reads_as_a_failure_with_its_code() {
             &wire,
             "nodekey:owned",
             &["/home/gm/a.txt".to_string()],
+            41,
             &i18n
         ),
         vec![Action::Say(
@@ -325,69 +334,5 @@ fn a_timed_out_status_run_reads_as_a_failure_with_its_code() {
     assert!(
         send.peers_for(Role::Tailscale).is_empty(),
         "a wrongly applied duplicate added its peer"
-    );
-}
-
-// r2-3: the status run is a host process, so a backend death neither starts a second run nor drops its answer.
-#[test]
-fn r2_f_a_backend_death_never_starts_a_second_status_run() {
-    let (mut send, wire) = (ProviderSend::default(), Fake::default());
-    assert_eq!(
-        status_runs(&send.menu_opened(&wire, &facts(), Some(&states()), &[], 0)),
-        1
-    );
-    send.backend_dead();
-    let again = send.menu_opened(&wire, &facts(), Some(&states()), &[], 3000);
-    assert_eq!(
-        status_runs(&again),
-        0,
-        "a second tailscale status run started while the first still runs"
-    );
-}
-
-#[test]
-fn r2_g_a_status_answer_after_a_backend_death_still_lands() {
-    let (mut send, wire, i18n) = (ProviderSend::default(), Fake::default(), english());
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
-    send.backend_dead();
-    send.taildrop_done(FIRST_RUN, 0, &ready_status(), "", &i18n);
-    assert_eq!(
-        send.peers_for(Role::Tailscale).len(),
-        1,
-        "the host's status answer was dropped"
-    );
-}
-
-// A missing send script starts no status run, so a stale pick reads the gone peer, never "checking".
-#[test]
-fn a_missing_send_script_never_reads_as_checking() {
-    let mut send = ProviderSend::default();
-    let facts = Facts {
-        send_command: String::new(),
-        ..facts()
-    };
-    let opened = send.menu_opened(&Fake::default(), &facts, Some(&states()), &[], 0);
-    assert_eq!(
-        status_runs(&opened),
-        0,
-        "a missing send script starts no status run"
-    );
-    assert!(
-        !send.taildrop_refreshing(),
-        "a missing send script leaves no run in flight"
-    );
-    let i18n = english();
-    let wire = Fake::default();
-    assert_eq!(
-        send.send_taildrop(
-            &wire,
-            "nodekey:owned",
-            &["/home/gm/a.txt".to_string()],
-            &i18n
-        ),
-        vec![Action::Say(
-            "That Taildrop peer is no longer available.".into(),
-            true
-        )]
     );
 }

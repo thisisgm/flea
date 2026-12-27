@@ -25,6 +25,8 @@ pub(super) mod remote;
 mod selection;
 #[path = "menu_worker.rs"]
 mod worker;
+#[path = "menu_deleting.rs"]
+mod deleting;
 
 pub struct MenuActions {
     slot: Arc<MenuSlot>,
@@ -32,6 +34,8 @@ pub struct MenuActions {
     replies: Sender<OpMsg>,
     snapshot: Arc<Mutex<Snapshot>>,
     cancellation: Mutex<Cancellation>,
+    // The claimed delete's own menu id and cancellation, which another menu never moves.
+    deleting: Mutex<(usize, Cancellation)>,
     cancel_wake: remote::CancelWake,
     registry: Registry,
     catalogue_registry: Registry,
@@ -55,21 +59,17 @@ impl MenuActions {
         }
         Ok(None)
     }
-    pub(crate) fn selected_path(&self, id: usize, path: &Path) -> Result<Selected, String> {
-        let snapshot = self.snapshot.lock().map_err(|_| MENU_STOPPED)?;
-        if id == 0 || snapshot.id != id { return Err(SELECTION_CHANGED.into()); }
-        snapshot.items.iter().find(|item| item.path == path).cloned()
-            .ok_or_else(|| "That item is no longer selected; reopen the menu.".into())
-    }
     #[cfg(test)]
     pub fn request(&self, line: String, paths: Vec<String>, cursor: Option<String>) -> bool {
         self.request_listed(line, paths, cursor, Listed::default())
     }
     pub(crate) fn request_listed(&self, line: String, paths: Vec<String>, cursor: Option<String>, listed: Listed) -> bool {
         let op = field_str(&line, "op").unwrap_or_default();
+        if op == "delete" { return self.start_delete(line); }
         let mut cancellation = self.cancellation.lock().unwrap();
         if op == "snapshot" || op == "close" {
             let id = field_usize(&line, "id").unwrap_or(0);
+            if op == "close" { self.cancel_delete(id); }
             if op == "close" && self.requested_id.load(Ordering::Relaxed) != id {
                 let _ = self.replies.send(OpMsg::Meta { line: response(&line, Ok(String::new())) });
                 return false;
@@ -108,6 +108,7 @@ impl MenuActions {
 impl Drop for MenuActions {
     fn drop(&mut self) {
         self.cancellation.lock().unwrap().next();
+        self.deleting.lock().unwrap().1.next();
         self.cancel_wake.notify();
         self.slot.close();
         self.catalogue.close();
@@ -125,6 +126,7 @@ pub(super) struct Snapshot {
     pub(super) deletion: Option<Arc<super::menudelete::Review>>,
     pub(super) provider_destination: Option<Selected>,
     provider_transfer: bool,
+    validated_send: Option<(super::jobwork::SendTransport, Vec<Selected>)>,
 }
 
 // The lock must already be held when cancellation is checked, or close can be followed by a stale publication.
@@ -244,13 +246,8 @@ impl Snapshot {
         if id == 0 || id != self.id || self.items.is_empty() {
             return Err(SELECTION_CHANGED.into());
         }
-        if op == "delete" {
-            let review = self.take_deletion(field_usize(line, "token").unwrap_or(0))?;
-            let recovery = super::trashdelete::recovery_root()?;
-            return match review.delete(&recovery, cancel) {
-                Ok(result) => Ok(result),
-                Err(error) => Ok(format!(r#""stale":true,"error":"{}""#, escape(&error))),
-            }
+        if let Some((action, transport)) = selection::send_validation(op, line) {
+            return self.validate_send(&action, transport, cancel);
         }
         if op == "checkDelete" {
             let token = field_usize(line, "token").unwrap_or(0);
@@ -417,6 +414,7 @@ mod tests {
             replies: tx,
             snapshot: Arc::new(Mutex::new(Snapshot::default())),
             cancellation: Mutex::new(Cancellation::default()),
+            deleting: Mutex::default(),
             cancel_wake: remote::CancelWake::default(),
             registry: Registry::default(),
             catalogue_registry: Registry::default(),

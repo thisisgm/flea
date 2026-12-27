@@ -330,6 +330,7 @@ impl Shell {
         match request {
             Request::Close => {
                 let decision = self.closing_sheet_decision(cx);
+                self.release_palette_menu(decision.as_ref().map(|(chosen, _)| chosen), window, cx);
                 self.settings.opened = false;
                 self.settings.about_open = false;
                 self.settings.sheet = None;

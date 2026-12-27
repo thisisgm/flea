@@ -32,11 +32,21 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.receive_one(side, event, window, cx);
-        if self.settings.sheet.is_some() && side == self.focus_side {
-            self.refresh_sheet_sources(cx);
-        }
+        self.refresh_sheet_after_reply(side, window, cx);
         self.cancel_covered_input(cx);
         cx.notify();
+    }
+
+    fn refresh_sheet_after_reply(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.settings.sheet.is_some() && side == self.focus_side {
+            self.sync_palette_menu(window, cx);
+            self.refresh_sheet_sources(cx);
+        }
     }
 
     fn receive_one(

@@ -221,7 +221,7 @@ impl Shell {
                     .plugin_runtime
                     .target_due
                     .get(&p.manifest.id)
-                    .is_none_or(|due| now >= *due)
+                    .is_none_or(|due| !self.menu.from_sheet && now >= *due)
             })
             .map(|p| {
                 (

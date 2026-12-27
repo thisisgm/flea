@@ -5,7 +5,23 @@ use flea::ui_logic_context_menus::build::Peer;
 use flea::ui_logic_send_share::airdrop::{Adapter, Readiness};
 use flea::ui_logic_send_share::airdrop_ask::{self, Heard};
 
+// Who waits for devices: nobody, the command palette for one browse, or a drawn menu for as long as it shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Listen {
+    #[default]
+    Shut,
+    Once,
+    Open,
+}
+
 impl AirDrop {
+    /// The command palette hears one browse out; it never keeps the radio listening while it stays open.
+    pub(in crate::g2::send_share) fn listen_once(&mut self) {
+        if self.listen == Listen::Open {
+            self.listen = Listen::Once;
+        }
+    }
+
     pub(super) fn radio_line(&mut self, text: &str, now_ms: u64, i18n: &I18n) -> Vec<Act> {
         if let Some(reason) = cli::radio_end(text) {
             let failed = !matches!(reason.as_str(), "expired" | "released" | "cancelled");

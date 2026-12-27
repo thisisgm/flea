@@ -213,24 +213,30 @@ impl SettingsView {
         typeface: &Typeface,
         s: Scale,
         window: &Window,
-        clear: gpui::Stateful<Div>,
+        (clear, placeholder): (Option<gpui::Stateful<Div>>, Option<&str>),
     ) -> Div {
         let focused = host.input_focus(window).is_focused(window) && window.is_window_active();
         let colors = ink.controls;
         let icon = search_icon(colors);
-        let clear = crate::controls::button_plate(
-            clear
-                .size(px(s.of(24.).max(crate::controls::HIT_MIN)))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center(),
-            corner,
-            icon,
-            (colors.hover_fill, colors.hover_ink),
-        )
-        .child(inherited_mark("x", s.of(12.)));
+        let placeholder = placeholder
+            .filter(|_| clear.is_none())
+            .map(|label| gpui::SharedString::from(label.to_owned()));
+        let clear = clear.map(|button| {
+            crate::controls::button_plate(
+                button
+                    .size(px(s.of(24.).max(crate::controls::HIT_MIN)))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center(),
+                corner,
+                icon,
+                (colors.hover_fill, colors.hover_ink),
+            )
+            .child(inherited_mark("x", s.of(12.)))
+        });
         let focus_view = view.downgrade();
+        let input = Field::mount(view, host, typeface, true, window, None);
         let field = div()
             .h(px(s.search_height()))
             .flex()
@@ -250,8 +256,30 @@ impl SettingsView {
                 });
             })
             .child(mark("search", s.of(14.), icon))
-            .child(Field::mount(view, host, typeface, true, window, None))
-            .child(clear);
+            .map(|field| match placeholder {
+                Some(label) => field.child(
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .child(
+                            div()
+                                .debug_selector(|| "palette-placeholder".into())
+                                .absolute()
+                                .inset_0()
+                                .pl(px(3.))
+                                .flex()
+                                .items_center()
+                                .text_color(ink.muted)
+                                .child(div().min_w_0().truncate().child(label)),
+                        )
+                        .child(input),
+                ),
+                None => field.child(input),
+            })
+            .children(clear);
         crate::controls::text_field(field, colors, corner, focused)
     }
 }
@@ -286,10 +314,7 @@ impl SheetView {
         let in_results = self.results_focus.is_focused(window);
         let composing = self.editor.entry.marked.is_some();
         if !composing && self.searching() && !self.sheet.ranked.is_empty() {
-            if matches!(key, "pagedown" | "pageup")
-                && !event.keystroke.modifiers.modified()
-                && self.page_shortcuts(key, window, cx)
-            {
+            if self.page_shortcuts(event, window, cx) {
                 cx.stop_propagation();
                 return;
             }

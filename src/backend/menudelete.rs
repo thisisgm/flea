@@ -79,6 +79,8 @@ impl Review {
 
     pub fn delete(&self, recovery: &Path, cancel: &Cancellation) -> Result<String, String> {
         self.validate(cancel)?;
+        #[cfg(test)]
+        super::menu_actions::remote::test_seams::hold_path(&self.roots[0].path);
         let mut deleted = 0;
         let mut failed = 0;
         let mut first_error = String::new();

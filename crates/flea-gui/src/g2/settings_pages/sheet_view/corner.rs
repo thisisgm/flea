@@ -1,7 +1,8 @@
 //! The title's corner: what the keyboard shows held or looked up, the key that opens its search, Escape and the close
 //! mark; and the card's hint when the window is too small for the keyboard.
-use super::super::{SheetView, TITLE_H};
+use super::super::{fit, SheetView, TITLE_H};
 use super::held;
+use crate::controls::HIT_MIN;
 use crate::g2::settings_pages::{
     marks::mark,
     seams::{Ink, Request},
@@ -28,10 +29,17 @@ impl SheetView {
         ink: &Ink,
         cx: &mut Context<Self>,
     ) -> Div {
+        let palette = self.sheet.is_palette();
+        let scale = if palette {
+            fit::text_scale(&self.typeface).max(1.)
+        } else {
+            1.
+        };
+        let mark_size = 16. * scale;
         div()
             .flex()
             .items_center()
-            .gap(px(10.))
+            .gap(px(if palette { 2. } else { 10. }))
             .child(self.corner_hint(window, ink))
             .child(
                 div()
@@ -39,11 +47,14 @@ impl SheetView {
                     .role(gpui::Role::Button)
                     .aria_label(self.sheet.catalog.tr("card.close"))
                     .debug_selector(|| "sheet-close".into())
-                    .size(px(TITLE_H))
+                    .size(px(if palette { HIT_MIN * scale } else { TITLE_H }))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(mark("x", 16., ink.foreground))
+                    .child(mark("x", mark_size, ink.foreground).when(palette, |icon| {
+                        // The SVG's visible stroke ends at about 81% of its view box.
+                        icon.ml_auto().mr(px(-(mark_size * 0.19).round()))
+                    }))
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.sheet.requests.push(Request::Close);
                         view.flush(cx);

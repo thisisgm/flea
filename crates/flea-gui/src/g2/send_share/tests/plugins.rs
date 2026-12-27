@@ -94,6 +94,7 @@ fn r2_a_a_disabled_tailscale_plugin_never_spawns_a_send() {
         &wire,
         "nodekey:owned",
         &["/home/gm/a.txt".to_string()],
+        41,
         &i18n,
     );
     assert_eq!(
@@ -125,6 +126,7 @@ fn r2_b_an_uninstalled_tailscale_keeps_no_peer_to_send_to() {
         &wire,
         "nodekey:owned",
         &["/home/gm/a.txt".to_string()],
+        41,
         &i18n,
     );
     assert_eq!(
@@ -239,6 +241,7 @@ fn a_taildrop_send_without_a_backend_says_it_failed() {
         "nas.ts.net",
         "nas",
         &["/files/a.txt".into()],
+        0,
         &english(),
     );
     assert_eq!(

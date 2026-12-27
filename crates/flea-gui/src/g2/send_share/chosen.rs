@@ -36,7 +36,7 @@ impl Shell {
                 )
             }
             "airdrop" => {
-                self.airdrop_chosen(side, &chosen.leaf, &chosen.paths, window, cx);
+                self.airdrop_chosen(chosen, window, cx);
                 Vec::new()
             }
             "flux" => {
@@ -50,6 +50,7 @@ impl Shell {
                     &Pipe(backend),
                     &chosen.leaf,
                     &chosen.paths,
+                    id,
                     &catalog,
                 )
             }
@@ -79,11 +80,18 @@ impl Shell {
                 }
             }
         };
-        self.menu_send(
-            side,
-            format!("{{\"c\":\"menuaction\",\"op\":\"close\",\"id\":{id}}}"),
-            cx,
-        );
+        if self
+            .menu
+            .captured
+            .as_ref()
+            .is_none_or(|capture| capture.id != id || capture.side != side)
+        {
+            self.menu_send(
+                side,
+                format!("{{\"c\":\"menuaction\",\"op\":\"close\",\"id\":{id}}}"),
+                cx,
+            );
+        }
         self.provider_actions(side, actions, window, cx);
     }
 }

@@ -146,10 +146,8 @@ pub enum Request {
         paths: Vec<String>,
         id: usize,
     },
-    // One AirDrop send to the device named, by its handle, headed by its name; see docs/protocol.md "airdrop".
-    AirDrop { peer: String, name: String, paths: Vec<String>, id: usize },
-    // One Taildrop send to the peer named, headed by its display name; see docs/protocol.md "taildrop".
-    Taildrop { peer: String, name: String, paths: Vec<String>, id: usize },
+    // One AirDrop or Taildrop send, optionally backed by a validated menu.
+    PeerSend { transport: super::jobwork::SendTransport, peer: String, name: String, paths: Vec<String>, id: usize, menu_id: usize },
     Nearby { op: String, id: usize },
     Plugins { line: String },
     NetworkAddress { address: String, id: usize },

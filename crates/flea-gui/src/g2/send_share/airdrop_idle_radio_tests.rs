@@ -25,7 +25,7 @@ fn a_radio_that_is_up_browses_and_sends_without_turn_on() {
     );
     assert_eq!(air.devices().len(), 1);
     let wire = Lines::default();
-    let said = air.send(&wire, "86:08:04:8a:2b:f4", &["/a".into()], &i18n);
+    let said = air.send(&wire, "86:08:04:8a:2b:f4", &["/a".into()], 41, &i18n);
     assert!(matches!(&said[..], [Act::Say(_, false)]), "{said:?}");
     assert_eq!(wire.0.borrow().len(), 1);
 }

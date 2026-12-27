@@ -28,9 +28,9 @@ fn supersedeable(line: &str) -> bool {
     matches!(field_str(line, "op").as_deref(), Some("snapshot"))
 }
 
-// A request waits behind its own menu's pending snapshot. A delete never does: its token comes from a later review.
+// A request waits behind its own menu's pending snapshot.
 fn follows(line: &str, snapshot: &str) -> bool {
-    field_usize(line, "id") == field_usize(snapshot, "id") && field_str(line, "op").as_deref() != Some("delete")
+    field_usize(line, "id") == field_usize(snapshot, "id")
 }
 
 #[derive(Default)]
@@ -121,7 +121,6 @@ mod tests {
         let slot = MenuSlot::default();
         assert!(matches!(slot.send(snapshot(8)), Sent::Queued));
         assert!(matches!(slot.send(request("validate", 7)), Sent::Busy(_)), "an older menu's request has no snapshot to wait for");
-        assert!(matches!(slot.send(request("delete", 8)), Sent::Busy(_)), "a delete names a review this snapshot has not had");
         assert!(matches!(slot.send(request("validate", 8)), Sent::Queued), "its own snapshot is not a request still running");
         assert!(matches!(slot.send(request("validate", 8)), Sent::Busy(_)), "only one request waits");
         assert_eq!(taken(&slot), Some((Some("snapshot".into()), Some(8))));

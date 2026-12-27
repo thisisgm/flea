@@ -257,6 +257,11 @@ impl Shell {
         self.menu.plugin_runtime.target_due.clear();
         self.ask_plugin_targets(cx);
         self.load_menu_mimes(window, cx);
+        // An open palette asks once and lists each answer as it lands; only a drawn menu keeps asking.
+        if self.menu.from_sheet {
+            self.menu.plugin_runtime.refresh = None;
+            return;
+        }
         let id = self.menu.captured.as_ref().map(|c| c.id);
         self.menu.plugin_runtime.refresh = Some(cx.spawn_in(window, async move |this, cx| loop {
             cx.background_executor().timer(super::limits::RETRY).await;

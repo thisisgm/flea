@@ -324,6 +324,7 @@ fn taildrop_backend_verdicts_report_receipt_error_and_cancel(cx: &mut TestAppCon
             "nas.ts.net",
             "nas",
             &["/files/a.txt".into(), "/files/b.txt".into()],
+            0,
             &cat,
         );
         let a2 = shell.menu.providers.sides[0].send_taildrop_direct(
@@ -331,6 +332,7 @@ fn taildrop_backend_verdicts_report_receipt_error_and_cancel(cx: &mut TestAppCon
             "nas.ts.net",
             "nas",
             &["/files/c.txt".into()],
+            0,
             &cat,
         );
         shell.provider_actions(0, a1, window, cx);

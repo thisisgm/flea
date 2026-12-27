@@ -151,6 +151,10 @@ are returned for `validate`, and for `activate` when the action needs resolved p
 dispatch; other activations return an empty array. `taildrop:*` and `sharelink` return the captured
 cursor path instead.
 The client also rechecks its listing identity and current action eligibility before dispatch.
+A Taildrop or AirDrop menu send supplies the successful validation's id as `menuId`.
+That send takes the validated file identities before the menu is closed. Its worker
+refuses changed files or different paths before starting the provider helper.
+Direct sends such as a Taildrop drag to the rail can omit `menuId`.
 
 An optional `menuId` on `transfer`, `trash`, `duplicate`, `rename`, `archive`, or `convert`
 binds that operation to the captured selection. An expired selection, replacement object,
@@ -184,7 +188,9 @@ it does not delete any item. A completed attempt returns `deleted`, `failed`, `c
 `error`, and `remaining` absolute paths whose original identities survive. Results report partial
 completion rather than implying rollback. The caller can use the identity-checked batched
 `locate` form to select survivors after refreshing the listing.
-`close` expires the token and cancels pending work. An already claimed deletion root completes
+`close` expires the token and cancels pending work. A delete that has started keeps running
+beside later menus: a `snapshot`, or a `close` with another `id`, does not stop it, and a `close` with
+its own `id` does. An already claimed deletion root completes
 or restores its survivors before cancellation stops the next root. The undo journal does not
 cover permanent deletion.
 

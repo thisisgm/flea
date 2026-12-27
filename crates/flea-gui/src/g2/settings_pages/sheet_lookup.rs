@@ -245,11 +245,9 @@ impl Sheet {
     }
 
     /// The headings' height over the first `count` results.
-    pub(super) fn headed(&self, count: usize) -> f32 {
+    pub(in crate::g2::settings_pages) fn headed(&self, count: usize) -> f32 {
         (0..count.min(self.ranked.len()))
-            .filter(|index| {
-                self.result_head(*index).is_some() || self.palette_head(*index).is_some()
-            })
+            .filter(|index| self.result_head(*index).is_some())
             .map(result_heading)
             .sum()
     }

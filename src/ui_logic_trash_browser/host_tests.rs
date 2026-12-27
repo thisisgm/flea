@@ -26,7 +26,7 @@ fn trash_menus_hold_their_rows_and_states() {
     assert_eq!(ids(&host::selection_menu(true, &["restoreTrashSelection".into()])), ["delete-!"], "no separator leads");
     assert_eq!(ids(&host::sheet_menu(0, 2, false)), ["restoreTrashSelection-", "|", "delete-!", "open", "|", "restoreAll", "|", "emptyTrash!"],
         "the sheet disables the selection rows with nothing marked");
-    assert!(host::sheet_action("settings") && host::sheet_action("quit"), "the sheet lists the forwarded window keys");
+    assert!(["settings", "quit", "windowNew"].into_iter().all(host::sheet_action), "the sheet lists the forwarded window keys");
     for own in ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "toggleSelect", "selectAll", "deletePermanently", "menu", "escape"] {
         assert!(host::sheet_action(own), "EY-310: the sheet lists {own}, a key Trash answers itself");
     }

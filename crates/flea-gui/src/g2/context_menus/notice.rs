@@ -54,6 +54,10 @@ impl Shell {
     }
 
     pub(crate) fn menu_refuse(&mut self, key: &str, cx: &mut Context<Self>) {
+        // Nobody chose a row yet: the palette drops its capture and lists what the pane holds.
+        if self.palette_menu_held(cx) {
+            return;
+        }
         let key = if key == "menu.refusal.moved"
             && self.menu.captured.as_ref().is_some_and(|capture| {
                 self.panes[capture.side].as_ref().is_some_and(|host| {

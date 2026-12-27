@@ -210,17 +210,15 @@ impl Shell {
             probe.asked = None;
             probe.path.clear();
         }
-        if self.settings.sheet.is_some() {
-            self.refresh_sheet_sources(cx);
-        }
         let capture_matches = self
             .menu
             .captured
             .as_ref()
             .is_some_and(|capture| capture.side == side && capture.target.is_none());
-        // An undrawn menu takes the answer and draws once; a drawn one keeps its rows so nothing jumps under the pointer.
+        // An undrawn menu or the palette takes the answer; a drawn menu keeps its rows so nothing jumps under the pointer.
         let waiting = capture_matches
             && (self.menu.zip_waiting
+                || self.palette_menu_held(cx)
                 || (!self.menu.presentation.pointer_menu
                     && self
                         .menu
@@ -236,6 +234,9 @@ impl Shell {
         });
         if waiting && row.as_deref() == Some(path.as_str()) {
             self.menu.context.flash_zip_member = member;
+        }
+        if self.settings.sheet.is_some() {
+            self.refresh_sheet_sources(cx);
         }
         // Release the wait whenever the probed row finishes, even when cursor row_name differs (e.g. a marked zip).
         if capture_matches && finished_wait && std::mem::take(&mut self.menu.zip_waiting) {

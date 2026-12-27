@@ -269,39 +269,8 @@ fn route(
         Request::TrashBrowse { line } => {
             crate::backend::trashbrowse::request(out, ops, line);
         }
-        // An AirDrop send is a job like LocalSend's, so it shows in the jobs list with its progress and its Cancel.
-        Request::AirDrop {
-            peer,
-            name,
-            paths,
-            id,
-        } => {
-            let job = ops.claim_id();
-            let (spec, work) = (
-                crate::backend::jobwork::Spec {
-                    kind: "send",
-                    label: "Sending",
-                    target: None,
-                },
-                crate::backend::jobwork::Work::Send {
-                    peer,
-                    name,
-                    paths,
-                    request: id,
-                    selection: None,
-                    transport: crate::backend::jobwork::SendTransport::AirDrop,
-                },
-            );
-            ops.jobs
-                .submit(out, job, spec, work, &ops.detached, &ops.tx);
-        }
-        Request::Taildrop {
-            peer,
-            name,
-            paths,
-            id,
-        } => {
-            crate::backend::jobwork::taildropsend::request(out, ops, peer, name, paths, id);
+        Request::PeerSend { transport, peer, name, paths, id, menu_id } => {
+            crate::backend::jobwork::taildropsend::request(out, ops, transport, name, id, peer, (paths, menu_id));
         }
         rest => return listing_requests::route((rest, line), out, st, services, gate),
     }

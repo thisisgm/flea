@@ -32,7 +32,7 @@ impl SettingsView {
                 &self.typeface,
                 s,
                 window,
-                clear,
+                (Some(clear), None),
             );
             rail = rail.child(
                 div()

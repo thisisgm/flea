@@ -51,11 +51,17 @@ fn a_stale_menu_selection_says_what_changed_and_what_to_do() {
 fn an_expired_delete_confirmation_says_to_confirm_again() {
     let sandbox = TestDir::new("menu-delete-expired");
     let path = sandbox.file("item", "preserved");
-    let mut snapshot = Snapshot::default();
-    snapshot.handle(r#"{"op":"snapshot","id":14}"#, vec![path.to_string_lossy().into()]);
-    for op in ["checkDelete", "delete"] {
-        let reply = snapshot.handle(&format!(r#"{{"op":"{}","id":14,"token":99}}"#, op), vec![]);
-        assert_eq!(field_str(&reply, "error").as_deref(), Some(CONFIRM_AGAIN), "{}", op);
+    let (menu, rx) = unstarted_menu();
+    let checked = {
+        let mut snapshot = menu.snapshot.lock().unwrap();
+        snapshot.handle(r#"{"op":"snapshot","id":14}"#, vec![path.to_string_lossy().into()]);
+        snapshot.handle(r#"{"op":"checkDelete","id":14,"token":99}"#, vec![])
+    };
+    assert_eq!(field_str(&checked, "error").as_deref(), Some(CONFIRM_AGAIN));
+    assert!(menu.request(r#"{"c":"menuaction","op":"delete","id":14,"token":99}"#.into(), vec![], None));
+    match rx.try_recv().expect("an expired delete must answer") {
+        OpMsg::MenuDeleteDone { line } => assert_eq!(field_str(&line, "error").as_deref(), Some(CONFIRM_AGAIN)),
+        _ => panic!("a delete must answer as MenuDeleteDone"),
     }
     assert_eq!(std::fs::read_to_string(path).unwrap(), "preserved");
 }

@@ -12,7 +12,7 @@ const NOTHING_TO_PASTE: &str = "paste.nothing";
 const READ_ONLY: &str = "palette.reason.read_only";
 
 impl Shell {
-    fn sheet_menu_context(&self) -> Option<(usize, bool, MenuContext)> {
+    pub(crate) fn sheet_menu_context(&self) -> Option<(usize, bool, MenuContext)> {
         let side = self.focus_side;
         let host = self.panes[side].as_ref()?;
         let cursor = host.pane.cursor;
@@ -33,14 +33,21 @@ impl Shell {
     /// The focused pane's cursor-row menu as the sheet searches it, so a row Settings hides is still found.
     pub(crate) fn sheet_menus(&self) -> Vec<MenuEntry> {
         let mut ignored = Eligibility::default();
-        self.sheet_menu_snapshot(&mut ignored)
-    }
-
-    /// Computes the focused pane's menu rows and populates folder/paste eligibility from the same menu verdict.
-    pub(crate) fn sheet_menu_snapshot(&self, elig: &mut Eligibility) -> Vec<MenuEntry> {
         let Some((side, background, context)) = self.sheet_menu_context() else {
             return Vec::new();
         };
+        let rows = self.listing_menu_entries(side, background, context.clone(), Vec::new());
+        self.sheet_menu_snapshot(side, &context, &rows, &mut ignored)
+    }
+
+    /// Computes the focused pane's menu rows and populates folder/paste eligibility from the same menu verdict.
+    pub(crate) fn sheet_menu_snapshot(
+        &self,
+        side: usize,
+        context: &MenuContext,
+        rows: &[Entry],
+        elig: &mut Eligibility,
+    ) -> Vec<MenuEntry> {
         let dir_writable = context.dir_writable;
         let files_clip = context.clipboard_available;
         let move_clip =
@@ -53,9 +60,8 @@ impl Shell {
             .and_then(|host| host.sizes.class())
             .is_some_and(|class| matches!(class, "network" | "phone" | "usb"));
         let has_update = !self.menu_update_version().is_empty();
-        let raw = self.listing_menu_entries(side, background, context, Vec::new());
-        let paste_entry = raw.iter().find(|entry| entry.action == "paste");
-        let paste_as_entry = raw.iter().find(|entry| entry.action == "pasteAs");
+        let paste_entry = rows.iter().find(|entry| entry.action == "paste");
+        let paste_as_entry = rows.iter().find(|entry| entry.action == "pasteAs");
         elig.set(Eligibility::DIR_WRITABLE, dir_writable);
         elig.set(Eligibility::HAS_CLIPBOARD, files_clip);
         elig.set(Eligibility::HAS_PASTE_CLIPBOARD, paste_clip);
@@ -74,7 +80,7 @@ impl Shell {
         );
         elig.set(Eligibility::HAS_EXT_THUMBS, has_ext_thumbs);
         elig.set(Eligibility::HAS_UPDATE, has_update);
-        sheet_entries(&raw, paste_clip, sheet_files_clip)
+        sheet_entries(rows, paste_clip, sheet_files_clip)
     }
 }
 

@@ -179,13 +179,14 @@ pub fn radio_failed(i18n: &I18n, why: &str) -> String {
 }
 
 // Sample output: {"c":"airdrop","op":"send","id":3,"peer":"86:08:04:8a:2b:f4","name":"Jane's iPhone","paths":["/a/b.png"]}, sent by handle.
-pub fn send_line(id: u64, peer: &str, name: &str, paths: &[String]) -> String {
+pub fn send_line(id: u64, peer: &str, name: &str, paths: &[String], menu_id: u64) -> String {
     let files: Vec<String> = paths
         .iter()
         .map(|p| format!("\"{}\"", crate::json::escape(p)))
         .collect();
+    let menu = if menu_id == 0 { String::new() } else { format!(r#","menuId":{menu_id}"#) };
     format!(
-        r#"{{"c":"airdrop","op":"send","id":{id},"peer":"{}","name":"{}","paths":[{}]}}"#,
+        r#"{{"c":"airdrop","op":"send","id":{id},"peer":"{}","name":"{}","paths":[{}]{menu}}}"#,
         crate::json::escape(peer),
         crate::json::escape(name),
         files.join(",")

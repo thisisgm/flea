@@ -1,7 +1,8 @@
 //! The sheet's scroll: the resting grid or the results under the wheel, and the highlighted result kept in view.
 use super::{card_rect, results::ResultRows, SheetView, FIELD_H, PAD, STACK_GAP, TITLE_H};
+use crate::g2::settings_pages::sheet::PaletteScroll;
 use crate::g2::settings_pages::wheel::travel;
-use gpui::{div, prelude::*, px, Context, Div, ScrollEvent, Window};
+use gpui::{div, prelude::*, px, Context, Div, KeyDownEvent, ScrollEvent, Window};
 
 /// What the last frame laid out, read before the probe clears for this one.
 pub(super) struct Measured {
@@ -88,6 +89,41 @@ impl SheetView {
         })
     }
 
+    pub(super) fn laid_out_palette(&mut self, layout: &super::palette_layout::Layout) {
+        if std::mem::take(&mut self.sheet.moved)
+            && let Some((top, bottom)) = layout.selected
+        {
+            self.sheet.palette_scroll = PaletteScroll::Selection;
+            let scroll = self.sheet.scroll;
+            self.sheet.scroll = if top < scroll {
+                top
+            } else if bottom > scroll + layout.body {
+                bottom - layout.body
+            } else {
+                scroll
+            };
+        }
+        self.sheet.scroll = self.sheet.scroll.min(layout.scroll_limit);
+        self.probe.clear();
+    }
+
+    pub(super) fn reveal_wheel_hidden_selection(&mut self, window: &Window) -> bool {
+        if self.sheet.palette_scroll != PaletteScroll::Wheel || !self.sheet.browsed {
+            return false;
+        }
+        let layout = self.palette_layout(window);
+        let Some((_, bottom)) = layout.selected else {
+            return false;
+        };
+        // Row labels use the caption font and sit centered in the result slot.
+        let center = bottom - layout.row / 2.;
+        let half = f32::from(self.typeface.caption) / 2.;
+        let scroll = self.sheet.scroll.min(layout.scroll_limit);
+        let hidden = center - half < scroll || center + half > scroll + layout.body;
+        self.sheet.moved |= hidden;
+        hidden
+    }
+
     /// Before a frame it reveals a moved key's row, clamps the scroll and returns what the last frame measured.
     pub(super) fn laid_out(
         &mut self,
@@ -130,10 +166,14 @@ impl SheetView {
 
     pub(in crate::g2::settings_pages) fn page_shortcuts(
         &mut self,
-        key: &str,
+        event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let key = event.keystroke.key.as_str();
+        if !matches!(key, "pagedown" | "pageup") || event.keystroke.modifiers.modified() {
+            return false;
+        }
         let rows = self.result_rows(self.card(window).2);
         if !rows.stacked() {
             return false;
@@ -150,9 +190,25 @@ impl SheetView {
         true
     }
 
-    fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let palette = self.sheet.is_palette();
+        let most = if palette {
+            self.palette_layout(window).scroll_limit
+        } else {
+            self.most()
+        };
         self.sheet.hover = None;
-        self.sheet.scroll = (self.sheet.scroll + travel(event.delta)).clamp(0., self.most());
+        let travel = travel(event.delta);
+        let scroll = (self.sheet.scroll + travel).clamp(0., most);
+        if palette && travel != 0. && scroll != self.sheet.scroll {
+            self.sheet.palette_scroll = PaletteScroll::Wheel;
+            self.sheet.moved = false;
+        }
+        self.sheet.scroll = scroll;
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "scroll_enter_tests.rs"]
+mod tests;

@@ -16,8 +16,8 @@ fn shell_command(script: &str) -> Command {
 #[test]
 fn taildrop_request_parses_and_emits_roots_and_provider() {
     let line = r#"{"c":"taildrop","op":"send","id":11,"peer":"nas.tail.ts.net","name":"NAS","paths":["/tmp/a.txt","/tmp/b.txt"]}"#;
-    let Request::Taildrop { peer, name, paths, id } = parse_request(line) else {
-        panic!("expected Request::Taildrop");
+    let Request::PeerSend { transport: SendTransport::Taildrop, peer, name, paths, id, menu_id: 0 } = parse_request(line) else {
+        panic!("expected a Taildrop peer send");
     };
     assert_eq!(peer, "nas.tail.ts.net");
     assert_eq!(name, "NAS");

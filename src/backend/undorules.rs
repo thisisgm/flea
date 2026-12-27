@@ -144,8 +144,7 @@ pub(super) fn is_write(request: &Request, line: &str) -> bool {
         | Request::PermissionsBatch { .. }
         | Request::SetTags { .. }
         | Request::Archive { .. }
-        | Request::AirDrop { .. }
-        | Request::Taildrop { .. }
+        | Request::PeerSend { .. }
         | Request::Convert { check: false, .. } => true,
         // Sample input: {"c":"convertbatch","paths":["/d/a.png"]}; only the printer's own facts read no file.
         Request::PrintConvert(_) => field_str(line, "c").as_deref() != Some("printoptions"),
