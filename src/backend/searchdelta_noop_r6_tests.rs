@@ -1,5 +1,5 @@
 use super::{R2NoopHarness, TestDir};
-use crate::backend::{iomount, run, searchremap, searchreq, searchwalkhold, tagreadprobe, tags};
+use crate::backend::{events::Event, iomount, run, searchremap, searchreq, searchwalkhold, tagreadprobe, tags};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
@@ -69,20 +69,110 @@ fn added_tag_rewrite_after_new_query(swap_membership: bool) {
     assert_eq!(h.st.listing.len(), 50);
     if swap_membership {
         assert_eq!(h.st.listing.name(49), "needle_050", "the off-page match must be corrected");
-        assert_eq!(out.matches(r#""t":"listed""#).count(), 1, "{out}");
-        let searched: Vec<_> = out.lines().filter(|line| line.contains(r#""t":"searched""#)).collect();
-        assert_eq!(searched.len(), 1, "{out}");
-        assert_eq!(crate::json::field_usize(searched[0], "gen"), Some(2), "{out}");
-        assert_eq!(crate::json::field_usize(searched[0], "n"), Some(50), "{out}");
-        let remap = searchremap::answer(&mut h.st, 2, stamp as usize, &[48, 49], 49);
-        assert_eq!(crate::json::field_usize_array(&remap, "rows"), [48], "{remap}");
-        let remap = flea::jsondoc::parse(&remap).expect("valid remap reply");
-        assert_eq!(remap.get("ok"), Some(&flea::jsondoc::Json::Bool(true)));
-        assert_eq!(remap.get("cursor"), Some(&flea::jsondoc::Json::Null));
+        assert_search_result(&out);
+        assert_off_page_remap(&mut h, stamp);
     } else {
         assert!(out.is_empty(), "unchanged membership stays silent: {out}");
         assert_eq!(h.st.generation, stamp);
         assert_eq!(h.st.listing.name(49), "needle_049");
+    }
+    h.close();
+}
+
+fn assert_search_result(out: &str) {
+    assert_eq!(out.matches(r#""t":"listed""#).count(), 1, "{out}");
+    let searched: Vec<_> = out.lines().filter(|line| line.contains(r#""t":"searched""#)).collect();
+    assert_eq!(searched.len(), 1, "{out}");
+    assert_eq!(crate::json::field_usize(searched[0], "gen"), Some(2), "{out}");
+    assert_eq!(crate::json::field_usize(searched[0], "n"), Some(50), "{out}");
+}
+
+fn assert_off_page_remap(h: &mut R2NoopHarness, stamp: u64) {
+    let remap = searchremap::answer(&mut h.st, 2, stamp as usize, &[48, 49], 49);
+    assert_eq!(crate::json::field_usize_array(&remap, "rows"), [48], "{remap}");
+    let remap = flea::jsondoc::parse(&remap).expect("valid remap reply");
+    assert_eq!(remap.get("ok"), Some(&flea::jsondoc::Json::Bool(true)));
+    assert_eq!(remap.get("cursor"), Some(&flea::jsondoc::Json::Null));
+}
+
+#[test]
+fn queued_tag_reads_publish_changed_off_page_membership() {
+    queued_tag_reads(true);
+}
+
+#[test]
+fn queued_tag_reads_keep_unchanged_membership_silent() {
+    queued_tag_reads(false);
+}
+
+fn queued_tag_reads(swap_membership: bool) {
+    let dir = TestDir::new("queued-tag-reads");
+    let work = ["work".to_string()];
+    for i in 0..51 {
+        let path = dir.file(&format!("needle_{i:03}"), "");
+        if i != 50 {
+            tags::write_names(&path, &work).expect("tag a match");
+        }
+    }
+    dir.dir("local");
+    let noise = dir.file("local/scratch", "");
+
+    let initial_read = tagreadprobe::Hold::new(dir.join("needle_000"));
+    let mut h = R2NoopHarness::open(&dir, "tag:work zzzzzzzzz", 5, false);
+    initial_read.wait();
+    drop(initial_read);
+    searchwalkhold::wait_landed(&h.rx, Duration::from_secs(5));
+    h.send(Event::SearchWalked);
+
+    let first_read = tagreadprobe::Hold::new(dir.join("needle_049"));
+    for (name, tagged) in [("needle_049", !swap_membership), ("needle_050", swap_membership)] {
+        let file = dir.file(".incoming", "");
+        if tagged {
+            tags::write_names(&file, &work).expect("tag the replacement");
+        }
+        std::fs::rename(file, dir.join(name)).expect("atomically replace the entry");
+    }
+    h.watch_core().wait_structural();
+    h.drain_worker_delta();
+    first_read.wait();
+
+    let query = h.send(Event::Request(
+        r#"{"c":"searchquery","query":"tag:work needle","gen":2,"count":5}"#.into(),
+    ));
+    assert_search_result(&query);
+    assert_eq!(h.st.listing.len(), 5);
+    run::extend_search_listing(&mut h.st, usize::MAX);
+    assert_eq!(h.st.listing.len(), 50);
+    assert_eq!(h.st.listing.name(49), "needle_049");
+    let stamp = h.st.generation;
+
+    let second_read = tagreadprobe::Hold::new(dir.join("local/fresh"));
+    dir.file("local/fresh", "");
+    h.watch_core().wait_structural();
+    assert!(h.drain_worker_delta().is_empty(), "queueing the read leaves the listing alone");
+    first_read.release();
+    second_read.wait();
+
+    // The first read has installed its tags, but the worker reports the rewrite only when its queue drains.
+    dir.assert_contains(&noise);
+    std::fs::remove_file(noise).expect("delete an unrelated file");
+    h.watch_core().wait_structural();
+    let delta = h.drain_worker_delta();
+    second_read.release();
+    searchwalkhold::wait_landed(&h.rx, Duration::from_secs(5));
+    let landing = h.send(Event::SearchWalked);
+
+    run::extend_search_listing(&mut h.st, usize::MAX);
+    assert_eq!(h.st.listing.len(), 50);
+    let expected = if swap_membership { "needle_050" } else { "needle_049" };
+    assert_eq!(h.st.listing.name(49), expected, "the off-page match must reflect the tag reads");
+    assert!(landing.is_empty(), "the landing must not publish again: {landing}");
+    if swap_membership {
+        assert_search_result(&delta);
+        assert_off_page_remap(&mut h, stamp);
+    } else {
+        assert!(delta.is_empty(), "unchanged membership stays silent: {delta}");
+        assert_eq!(h.st.generation, stamp);
     }
     h.close();
 }

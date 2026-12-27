@@ -160,7 +160,6 @@ impl Session {
         let (_, query, _) = self.standing.as_ref()?;
         if let Some(previous) = self.pending_delta.take() {
             delta.force_emit |= previous.force_emit;
-            delta.hits_query |= previous.hits_query;
             delta.merge_touches(previous.touched, previous.touched_all);
         }
         if query.is_empty() { return None; }
@@ -172,9 +171,8 @@ impl Session {
         let rewrite = self.tags.take_rewrite(query);
         delta.force_emit |= rewrite == Rewrite::Refreshed;
         let mut answer = self.re_answer_now()?;
-        if delta.hits_query || rewrite == Rewrite::Added {
-            delta.hits_query = !self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).visible.unchanged;
-        }
+        // Tag names can change before the worker finishes its queue and reports a rewrite.
+        delta.hits_query = !self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).visible.unchanged;
         self.standing_while_walking = answer.walking;
         answer.watch_delta = Some(delta);
         Some(answer)

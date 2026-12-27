@@ -87,10 +87,13 @@ impl R2NoopHarness {
     }
 
     fn drain_worker_delta(&mut self) -> String {
+        self.send(Event::SearchDelta(self.token()))
+    }
+
+    fn send(&mut self, event: Event) -> String {
         self.out.clear();
-        let token = self.token();
         let _ = self.gate.route(
-            Event::SearchDelta(token),
+            event,
             &mut self.st,
             &mut self.out,
             &self.tb,
