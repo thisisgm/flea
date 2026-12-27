@@ -1,5 +1,7 @@
 //! Which rows get an Extract and what a new archive is called; the backend sends no is-archive flag, so this is the mechanism.
 
+use crate::bytename::{self, ExactText as _};
+
 // Longest form first, so ".tar.gz" matches before ".gz"; .rar is read here and never offered to write.
 pub const EXTENSIONS: [&str; 9] =
     [".tar.zst", ".tar.bz2", ".tar.gz", ".tar.xz", ".tgz", ".tar", ".zip", ".7z", ".rar"];
@@ -43,19 +45,31 @@ fn matched_cut(name: &str, ext: &str) -> Option<usize> {
     None
 }
 
+/// Use the resolved selection's folder. The backend checks that all items share it.
+pub fn selection_parent<'a>(paths: &'a [String], fallback: &'a str) -> &'a str {
+    let first = paths.first().map(|path| path.trim_end_matches('/'));
+    match first.and_then(|path| path.rsplit_once('/')) {
+        Some(("", _)) => "/",
+        Some((parent, _)) => parent,
+        None => fallback,
+    }
+}
+
 // Sample input: one row compresses under "notes", several under the directory holding them.
-pub fn archive_stem(names: &[&str], parent_leaf: &str) -> String {
-    if names.len() == 1 {
-        return strip_extension(names[0]);
+pub fn archive_stem(paths: &[impl AsRef<str>], parent_leaf: &str) -> String {
+    if let [path] = paths {
+        let path = bytename::text_path(path.as_ref());
+        return path.file_stem().unwrap_or_default().exact_text().into_owned();
     }
     if parent_leaf.is_empty() { "archive".into() } else { parent_leaf.into() }
 }
 
-pub fn strip_extension(name: &str) -> String {
-    match name.rfind('.') {
-        Some(cut) if cut > 0 => name[..cut].to_string(),
-        _ => name.to_string(),
-    }
+/// Add the extension to the filesystem name before encoding it for the wire.
+pub fn archive_name(stem: &str, format: &str) -> String {
+    let mut name = bytename::text_name(stem).into_owned();
+    name.push(".");
+    name.push(format);
+    name.exact_text().into_owned()
 }
 
 fn has_suffix(lower: &str, suffix: &str) -> bool {

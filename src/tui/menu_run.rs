@@ -1,5 +1,8 @@
 //! The file menu's keys, pointer and rows at work: opening it, stepping it, and each row's request and answer.
-use flea::bytename::ExactText as _;
+use flea::{
+    bytename::{self, ExactText as _},
+    ui_logic_archive_flash::{archive, cards::leaf_of},
+};
 use super::menu_layout::{entries, hit, place, Entry, Sub};
 use crate::tui::{input::{Key, Pointer, WHEEL_DOWN, WHEEL_UP}, keymap::Map, model::Model, wire::{count, flag, number, text, word, Wire}};
 use crate::jsondoc::Json;
@@ -261,23 +264,11 @@ pub fn reply(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
                 .strip_prefix("compress:")
                 .unwrap_or_default()
                 .to_owned();
-            let name = |path: &str| {
-                flea::bytename::display(path.rsplit('/').next().unwrap_or_default()).into_owned()
-            };
-            let stem = match paths.as_slice() {
-                [one] => {
-                    let leaf = name(one);
-                    leaf.rfind('.')
-                        .filter(|cut| *cut > 0)
-                        .map_or(leaf.clone(), |cut| leaf[..cut].to_owned())
-                }
-                _ => m
-                    .menu_view
-                    .folder
-                    .file_name()
-                    .map_or("archive".into(), |leaf| leaf.to_string_lossy().into_owned()),
-            };
-            let dest = m.menu_view.folder.join(format!("{stem}.{format}"));
+            let fallback = m.menu_view.folder.exact_text();
+            let base = archive::selection_parent(&paths, &fallback);
+            let stem = archive::archive_stem(&paths, &leaf_of(base));
+            let name = archive::archive_name(&stem, &format);
+            let dest = bytename::text_path(base).join(bytename::text_name(&name));
             m.say_text(crate::tui::words::Text::Plural(
                 "menu.compressing",
                 paths.len(),
