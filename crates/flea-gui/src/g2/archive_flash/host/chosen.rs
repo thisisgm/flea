@@ -28,24 +28,16 @@ impl Shell {
         if host.backend.is_none() || !chosen.claim() {
             return false;
         }
-        let base = host.path.clone();
+        let base = archive::selection_parent(&chosen.paths, &host.path);
         let menu = chosen.captured.id;
         let catalog = self.locale.catalog.clone();
         let password = action == "compressPassword" || chosen.leaf == "compressPassword";
         if action == "compress" && !password {
             let paths: Vec<&str> = chosen.paths.iter().map(String::as_str).collect();
-            let leaves = logic::path_leaves(&paths);
-            let stem = archive::archive_stem(
-                &leaves.iter().map(String::as_str).collect::<Vec<_>>(),
-                &logic::leaf_of(&base),
-            );
+            let stem = archive::archive_stem(&paths, &logic::leaf_of(base));
             let format = chosen.leaf.as_str();
-            let line = wire::compress_request(
-                &paths,
-                &join(&base, &format!("{stem}.{format}")),
-                format,
-                menu,
-            );
+            let dest = join(base, &archive::archive_name(&stem, format));
+            let line = wire::compress_request(&paths, &dest, format, menu);
             let sticky = logic::compress_sticky(&catalog, paths.len(), format);
             self.archive_effects(
                 side,
@@ -75,8 +67,8 @@ impl Shell {
                 .collect();
             let (card, effects) = Compress::open(
                 chosen.paths.clone(),
-                &base,
-                &logic::leaf_of(&base),
+                base,
+                &logic::leaf_of(base),
                 menu,
                 &reported,
             );
