@@ -124,16 +124,19 @@ class Recovery(unittest.TestCase):
             f"30 1 0:45 {source} {path} rw - fuse.sshfs test:/ rw\n"
         )
 
+    def hold_readers(self, wire):
+        for name in ["hold-a", "hold-b"]:
+            folder = self.root / f"{name}-folder"
+            folder.mkdir()
+            (folder / name).symlink_to(self.share / "folder")
+            assert wire.listed(folder)[0]["i"] != "folder"
+            wait_for_file(self.root / name)
+
     def busy(self, target):
         third = f"third-{target}"
         (self.work / third).symlink_to(self.share / ("folder" if target == "dir" else "file"))
         with backend(BINARY, self.root, self.env) as wire:
-            for name in ["hold-a", "hold-b"]:
-                folder = self.root / f"{name}-folder"
-                folder.mkdir()
-                (folder / name).symlink_to(self.share / "folder")
-                assert wire.listed(folder)[0]["i"] != "folder"
-                wait_for_file(self.root / name)
+            self.hold_readers(wire)
             obsolete = self.root / "obsolete"
             obsolete.mkdir()
             (obsolete / "third-obsolete").symlink_to(self.share / "folder")
@@ -153,6 +156,91 @@ class Recovery(unittest.TestCase):
 
     def test_busy_file_link(self):
         self.busy("file")
+
+    def slide(self, wire, final_directory):
+        for index in range(700):
+            target = "folder" if final_directory and index == 699 else "file"
+            (self.work / f"slide-{index:03}").symlink_to(self.share / target)
+        (self.work / "slide-live").symlink_to(self.share / "folder")
+        self.hold_readers(wire)
+
+        def rss():
+            status = Path(f"/proc/{wire.child.pid}/status").read_text()
+            return int(re.search(r"^VmRSS:\s+(\d+)", status, re.M)[1])
+
+        wire.send("list", path=str(self.work), first=350)
+        assert len(wire.next("rows")["rows"]) == 350
+        before = rss()
+        for start in range(1, 351):
+            wire.send("window", start=start, count=350)
+            newest = wire.next("rows")["rows"]
+            assert len(newest) == 350 and newest[-1]["n"] == f"slide-{start + 349:03}"
+        calls = self.root / "slide-calls"
+        assert not calls.exists()
+        growth = rss() - before
+        (self.root / "release-busy").touch()
+        return calls, growth
+
+    def test_sliding_windows_coalesce(self):
+        with backend(BINARY, self.root, self.env) as wire:
+            calls, growth = self.slide(wire, final_directory=False)
+            wait_for_file(calls)
+            deadline = time.monotonic() + 4
+            while len(calls.read_text().splitlines()) < 700 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            wire.quiet(0.75)
+            reads = calls.read_text().splitlines()
+            print(f"Sliding windows: {len(reads)} calls for {len(set(reads))} rows, RSS growth {growth} KiB")
+            assert len(reads) == len(set(reads)) == 700, "refused rows were duplicated or lost"
+            assert growth < 24 * 1024, f"overlapping windows retained {growth} KiB"
+
+    def test_newest_window_and_live_request(self):
+        (self.root / "hold-newest").touch()
+        with backend(BINARY, self.root, self.env) as wire:
+            calls, _ = self.slide(wire, final_directory=True)
+            wait_for_file(calls)
+            deadline = time.monotonic() + 1
+            while not (reads := calls.read_text().splitlines()) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert reads and reads[0] == "slide-699", f"first recovered rows: {reads[:4]}"
+            wire.send("window", start=700, count=1)
+            live = wire.next("rows", timeout=2)["rows"][0]
+            assert (live["n"], live["i"]) == ("slide-live", "folder"), live
+            (self.root / "release-newest").touch()
+            assert wire.next("changed", timeout=4)["path"] == str(self.work)
+            wire.send("window", start=699, count=1)
+            assert wire.next("rows")["rows"][0]["i"] == "folder"
+            wire.quiet(0.5)
+
+    def test_outline_sort_recovers_offscreen_row(self):
+        group = self.work / "open"
+        group.mkdir()
+        (group / "local").write_text("four")
+        bound = group / "z-outline"
+        bound.write_text("hello world")
+        self.mount(bound, "/file")
+        with backend(BINARY, self.root, self.env) as wire:
+            wire.send("list", path=str(self.work), first=1)
+            first = wire.next("rows")
+            assert first["rows"][0]["n"] == "open"
+            wire.send("outline", rows=[0], open=True, listing=first["listing"], first=1)
+            drew = wire.next("outlinedrew")
+            assert drew["drawn"], drew
+            assert wire.next("rows")["rows"][0]["n"] == "open"
+            wire.send("outline", settle=drew["drawn"])
+            order = {"by": "size", "desc": False, "first": 1, "foldersByName": True}
+            wire.send("sort", **order)
+            assert wire.next("rows")["rows"][0]["n"] == "open"
+            wait_for_file(self.root / "z-outline")
+            wire.send("window", start=2, count=1)
+            assert wire.next("rows")["rows"][0]["n"] == "open/local"
+            (self.root / "release-outline").touch()
+            assert wire.next("changed", timeout=4)["path"] == str(self.work)
+            wire.send("sort", **order)
+            assert wire.next("rows")["rows"][0]["n"] == "open"
+            wire.send("window", start=1, count=2)
+            rows = wire.next("rows")["rows"]
+            assert [(row["n"], row["s"]) for row in rows] == [("open/local", 4), ("open/z-outline", 11)]
 
     def test_second_overlapping_miss(self):
         (self.work / "stall-dir").symlink_to(self.share / "folder")

@@ -41,11 +41,24 @@ static void stall(const char *leaf, int flags) {
         usleep(700000);
         return;
     }
+    if (strcmp(leaf, "z-outline") == 0) {
+        mark(leaf);
+        held_until("release-outline");
+        return;
+    }
     if (flags & AT_SYMLINK_NOFOLLOW)
         return;
     if (strcmp(leaf, "hold-a") == 0 || strcmp(leaf, "hold-b") == 0) {
         mark(leaf);
         held_until("release-busy");
+    } else if (strncmp(leaf, "slide-", 6) == 0) {
+        int fd = open64("slide-calls", O_CREAT | O_WRONLY | O_APPEND, 0600);
+        if (fd >= 0) {
+            dprintf(fd, "%s\n", leaf);
+            close(fd);
+        }
+        if (strcmp(leaf, "slide-699") == 0 && access("hold-newest", F_OK) == 0)
+            held_until("release-newest");
     } else if (strncmp(leaf, "third-", 6) == 0) {
         mark(leaf);
     } else if (strcmp(leaf, "to-dir") == 0 || strcmp(leaf, "to-file") == 0) {

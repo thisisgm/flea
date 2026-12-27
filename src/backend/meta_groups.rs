@@ -10,8 +10,9 @@ use std::time::Instant;
 type BornTime = Option<(i64, u32)>;
 
 // One pass over every open outline group's rows, on the caller while it looks cheap.
-pub(crate) fn stat_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<Stat>>, f64) {
+pub(crate) fn stat_groups(owner: (&Path, &Listing), groups: &[(&Path, &Listing)]) -> (Vec<Vec<Stat>>, f64) {
     read_groups(
+        owner,
         groups,
         Stat { size: 0, mtime: 0 },
         |g| Stat {
@@ -23,21 +24,21 @@ pub(crate) fn stat_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<Stat>>, f64)
 }
 
 // The birth-time pass over every open outline group's rows; gio rows carry no creation time.
-pub(crate) fn stat_btime_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<BornTime>>, f64) {
-    read_groups(groups, None, |_| None, stat_btime_one)
+pub(crate) fn stat_btime_groups(owner: (&Path, &Listing), groups: &[(&Path, &Listing)]) -> (Vec<Vec<BornTime>>, f64) {
+    read_groups(owner, groups, None, |_| None, stat_btime_one)
 }
 
 fn read_groups<T: Clone + Default + PartialEq + Send + Sync + 'static>(
+    (top, listing): (&Path, &Listing),
     groups: &[(&Path, &Listing)],
     empty: T,
     cached: impl Fn(&GioMeta) -> T + Sync,
     read: fn(&StatDirectory<'_>, &str, &mut NameBuffer) -> T,
 ) -> (Vec<Vec<T>>, f64) {
     let t = Instant::now();
-    // The first group is the folder the listing shows.
     let reaches: Vec<_> = groups
         .iter()
-        .map(|(base, l)| Reach::under(groups[0].0, groups[0].1, base, l))
+        .map(|(base, l)| Reach::under(top, listing, base, l))
         .collect();
     let pace = super::window::current_pace();
     let stopped = || pace.as_ref().is_some_and(|pace| pace.stopped());

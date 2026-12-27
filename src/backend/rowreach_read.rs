@@ -1,6 +1,6 @@
 //! Bounded row reads and recovery after a server has stopped answering.
 use super::super::{remote, statx, NameBuffer, StatDirectory, SLOW_PASS_MS};
-use super::recovery::{Pending, Recovery, Row};
+use super::recovery::{Fact, Pending, Recovery, Row};
 use crate::backend::events::{Event, Sender};
 use crate::backend::iomount::{self, CALL_DEADLINE};
 use crate::backend::mountinfo::MountTable;
@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 #[cfg(test)]
 pub(super) use super::slots::{servers, wait_for_readers, FIRST_WAIT, SILENT_WAIT};
-use super::slots::{went_without, Reader, Retry};
+use super::slots::{went_without, Reader};
 
 static LOOP: OnceLock<Sender<Event>> = OnceLock::new();
 
@@ -99,6 +99,49 @@ thread_local! {
     pub(super) static TEST_NOTICES: std::cell::RefCell<Option<Sender<Event>>> = const { std::cell::RefCell::new(None) };
 }
 
+pub(super) type Table = Arc<dyn Fn() -> Option<Arc<MountTable>> + Send + Sync>;
+type ReadFact = dyn Fn(&StatDirectory<'_>, &mut NameBuffer) -> Fact + Send + Sync;
+
+pub(super) struct Work {
+    base: Arc<PathBuf>,
+    defer_links: bool,
+    read: Box<ReadFact>,
+}
+
+pub(super) struct Deferred {
+    pub(super) rows: Vec<(Row, Work)>,
+    pub(super) events: Sender<Event>,
+    pub(super) table: Table,
+}
+
+pub(super) fn recover_refused(
+    reader: Reader,
+    pending: Arc<Pending>,
+    jobs: Vec<Option<Work>>,
+    table: Table,
+) {
+    if pending.listing.strong_count() == 0 {
+        return;
+    }
+    let mut dirs = BTreeMap::new();
+    for job in jobs.iter().flatten() {
+        dirs.entry((job.base.as_path(), job.defer_links))
+            .or_insert_with(|| {
+                let mut dir = StatDirectory::new(&job.base);
+                dir.defer_links = job.defer_links;
+                dir
+            });
+    }
+    let read = |k: usize, buf: &mut NameBuffer| {
+        let job = jobs[k].as_ref()?;
+        Some((job.read)(&dirs[&(job.base.as_path(), job.defer_links)], buf))
+    };
+    if let Some((gap, values)) = second_look(&reader.mount, jobs.len(), || table(), read) {
+        reader.recovered(gap);
+        pending.recovered(values.into_iter().map(Option::flatten).collect());
+    }
+}
+
 type Jobs<J, T> = Vec<(PathBuf, J, T)>;
 type MountJobs<J, T> = (Vec<usize>, Vec<(J, T)>);
 
@@ -140,7 +183,8 @@ where
         if let Some((gap, values)) = result {
             reader.recovered(gap);
             if let Some(pending) = pending {
-                pending.recovered(values);
+                let values = values.into_iter().map(|value| value.map(Fact::new));
+                pending.recovered(values.collect());
             }
         }
     }
@@ -182,37 +226,46 @@ pub(in crate::backend) fn read<
                 .collect();
             Arc::new(Pending::new(listing, mount.clone(), rows, events.clone()))
         });
+        #[cfg(test)]
+        let (table, retry_table) = {
+            let fixture = fixture.clone();
+            let retry = fixture.clone();
+            (move || fixture, move || retry.clone())
+        };
+        #[cfg(not(test))]
+        let (table, retry_table) = (|| iomount::mount_table().ok(), || iomount::mount_table().ok());
+        let mut jobs = jobs;
+        let (reader, wait) = Reader::open(&mount, || {
+            let (pending, listing) = pending.as_ref().zip(listing)?;
+            pending.deferred(listing, jobs.iter().map(|(_, fallback)| fallback));
+            let base = Arc::new(base.to_path_buf());
+            let rows = pending.rows.iter().cloned()
+                .zip(std::mem::take(&mut jobs))
+                .map(|(key, (job, _))| {
+                    let one = Arc::clone(&one);
+                    let work = Work {
+                        base: Arc::clone(&base),
+                        defer_links,
+                        read: Box::new(move |dir, buf| Fact::new(one(dir, &job, buf))),
+                    };
+                    (key, work)
+                })
+                .collect();
+            Some((
+                listing,
+                Deferred {
+                    rows,
+                    events: events.as_ref()?.clone(),
+                    table: Arc::new(retry_table),
+                },
+            ))
+        })?;
         let batch = Arc::new(Batch {
             base: base.to_path_buf(),
             defer_links,
             jobs,
             one: Arc::clone(&one),
         });
-        #[cfg(test)]
-        let table = {
-            let fixture = fixture.clone();
-            move || fixture
-        };
-        #[cfg(not(test))]
-        let table = || iomount::mount_table().ok();
-        let (reader, wait) = Reader::open(&mount, || {
-            let (pending, listing) = pending.as_ref().zip(listing)?;
-            pending.missed(listing, batch.jobs.iter().map(|(_, fallback)| fallback));
-            let (batch, pending) = (Arc::clone(&batch), Arc::clone(pending));
-            #[cfg(test)]
-            let table = table.clone();
-            Some((
-                listing,
-                Retry {
-                    pending,
-                    run: Box::new(move |reader, pending| {
-                        if pending.needed() {
-                            batch.recover(reader, Some(&pending), table);
-                        }
-                    }),
-                },
-            ))
-        })?;
         // The late callback waits until the caller has recorded the miss before clearing it.
         let (recorded, missed) = mpsc::channel::<()>();
         let asked = Instant::now();

@@ -7,9 +7,28 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
+// One pass marker per queued row, shared by all overlapping refusals.
+const DEFERRED: u64 = 0;
+static NEXT: AtomicU64 = AtomicU64::new(1);
 
-type Fact = Box<dyn Any + Send + Sync>;
+#[derive(Debug)]
+pub(super) struct Fact {
+    value: Box<dyn Any + Send + Sync>,
+    equal: fn(&dyn Any, &dyn Any) -> bool,
+}
+
+impl Fact {
+    pub(super) fn new<T: PartialEq + Send + Sync + 'static>(value: T) -> Self {
+        Self {
+            value: Box::new(value),
+            equal: |a, b| a.downcast_ref::<T>() == b.downcast_ref::<T>(),
+        }
+    }
+
+    fn differs(&self, other: &Self) -> bool {
+        !(self.equal)(self.value.as_ref(), other.value.as_ref())
+    }
+}
 
 #[derive(Debug)]
 struct Published {
@@ -58,30 +77,42 @@ impl Pending {
         }
     }
 
-    pub(super) fn missed<'a, T: Clone + Send + Sync + 'static>(
+    pub(super) fn missed<'a, T: Clone + PartialEq + Send + Sync + 'static>(
         &self,
         listing: &Recovery,
         fallbacks: impl Iterator<Item = &'a T>,
     ) {
-        let id = *self
-            .missed
-            .get_or_init(|| NEXT.fetch_add(1, Ordering::Relaxed));
-        let mut mounts = listing
-            .mounts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let id = *self.missed.get_or_init(|| NEXT.fetch_add(1, Ordering::Relaxed));
+        self.publish(listing, fallbacks, id);
+    }
+
+    pub(super) fn deferred<'a, T: Clone + PartialEq + Send + Sync + 'static>(
+        &self,
+        listing: &Recovery,
+        fallbacks: impl Iterator<Item = &'a T>,
+    ) {
+        self.publish(listing, fallbacks, DEFERRED);
+    }
+
+    fn publish<'a, T: Clone + PartialEq + Send + Sync + 'static>(
+        &self,
+        listing: &Recovery,
+        fallbacks: impl Iterator<Item = &'a T>,
+        id: u64,
+    ) {
+        let mut mounts = listing.mounts.lock().unwrap_or_else(PoisonError::into_inner);
         let mount = mounts.entry(self.mount.clone()).or_default();
         for (row, fallback) in self.rows.iter().zip(fallbacks) {
-            let fact = Box::new(fallback.clone());
+            let fact = Fact::new(fallback.clone());
             match mount.entry(row.clone()) {
-                std::collections::btree_map::Entry::Occupied(mut found) => {
-                    let row = found.get_mut();
-                    row.passes.insert(id);
-                    row.fact = fact;
-                    row.fallback = true;
+                std::collections::btree_map::Entry::Occupied(mut entry) => {
+                    let published = entry.get_mut();
+                    published.passes.insert(id);
+                    published.fact = fact;
+                    published.fallback = true;
                 }
-                std::collections::btree_map::Entry::Vacant(slot) => {
-                    slot.insert(Published {
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(Published {
                         passes: BTreeSet::from([id]),
                         fact,
                         fallback: true,
@@ -91,7 +122,34 @@ impl Pending {
         }
     }
 
-    pub(super) fn answered<T: Clone + Send + Sync + 'static>(
+    pub(super) fn resume(&self, listing: &Recovery) -> Vec<bool> {
+        let id = *self.missed.get_or_init(|| NEXT.fetch_add(1, Ordering::Relaxed));
+        let mut mounts = listing.mounts.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(mount) = mounts.get_mut(&self.mount) else {
+            return vec![false; self.rows.len()];
+        };
+        self.rows
+            .iter()
+            .map(|row| {
+                let Some(published) = mount.get_mut(row) else {
+                    return false;
+                };
+                if !published.passes.remove(&DEFERRED) {
+                    return false;
+                }
+                if published.fallback {
+                    published.passes.insert(id);
+                    return true;
+                }
+                if published.passes.is_empty() {
+                    mount.remove(row);
+                }
+                false
+            })
+            .collect()
+    }
+
+    pub(super) fn answered<T: Clone + PartialEq + Send + Sync + 'static>(
         &self,
         listing: &Recovery,
         rows: &[T],
@@ -103,31 +161,14 @@ impl Pending {
         if let Some(mount) = mounts.get_mut(&self.mount) {
             for (row, fact) in self.rows.iter().zip(rows) {
                 if let Some(published) = mount.get_mut(row) {
-                    published.fact = Box::new(fact.clone());
+                    published.fact = Fact::new(fact.clone());
                     published.fallback = false;
                 }
             }
         }
     }
 
-    pub(super) fn needed(&self) -> bool {
-        self.listing.upgrade().is_some_and(|listing| {
-            let mounts = listing
-                .mounts
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            mounts.get(&self.mount).is_some_and(|mount| {
-                self.rows
-                    .iter()
-                    .any(|row| mount.get(row).is_some_and(|seen| seen.fallback))
-            })
-        })
-    }
-
-    pub(super) fn recovered<T: PartialEq + Send + Sync + 'static>(
-        self: &Arc<Self>,
-        values: Vec<Option<T>>,
-    ) {
+    pub(super) fn recovered(self: &Arc<Self>, values: Vec<Option<Fact>>) {
         let Some(listing) = self.listing.upgrade() else {
             return;
         };
@@ -139,10 +180,10 @@ impl Pending {
         }
     }
 
-    fn differs<T: PartialEq + 'static>(
+    fn differs(
         &self,
         listing: &Recovery,
-        values: &[Option<T>],
+        values: &[Option<Fact>],
         claim: bool,
     ) -> bool {
         let mut mounts = listing
@@ -151,12 +192,8 @@ impl Pending {
             .unwrap_or_else(PoisonError::into_inner);
         let changed = mounts.get(&self.mount).is_some_and(|mount| {
             self.rows.iter().zip(values).any(|(row, value)| {
-                let published = mount
-                    .get(row)
-                    .and_then(|seen| seen.fact.downcast_ref::<T>());
-                published
-                    .zip(value.as_ref())
-                    .is_some_and(|(seen, value)| seen != value)
+                mount.get(row).zip(value.as_ref())
+                    .is_some_and(|(seen, value)| seen.fact.differs(value))
             })
         });
         if changed && claim {

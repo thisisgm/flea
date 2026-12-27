@@ -355,7 +355,7 @@ fn early_threads_skips_empty_and_cached_and_reuses_mount_table_cache() {
         let _ = stat_all(&path, &gio);
         let _ = stat_all_btime(&path, &empty);
         let _ = stat_all_btime(&path, &gio);
-        let _ = stat_groups(&[(path.as_path(), &empty), (path.as_path(), &gio)]);
+        let _ = stat_groups((&path, &empty), &[(path.as_path(), &empty), (path.as_path(), &gio)]);
         let skip = crate::backend::mountinfo::test_reads();
 
         // Even a single regular entry can be a file bind mount.
@@ -370,7 +370,7 @@ fn early_threads_skips_empty_and_cached_and_reuses_mount_table_cache() {
         let batch = crate::backend::mountinfo::test_reads();
 
         for _ in 0..10 {
-            let _ = stat_groups(&[(path.as_path(), &two), (path.as_path(), &two)]);
+            let _ = stat_groups((&path, &two), &[(path.as_path(), &two), (path.as_path(), &two)]);
         }
         let grouped = crate::backend::mountinfo::test_reads();
         (skip, single, batch, grouped)
