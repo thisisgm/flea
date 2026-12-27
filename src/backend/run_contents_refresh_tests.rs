@@ -353,3 +353,6 @@ fn contents_publication_preserves_the_poll_baseline() {
     let unchanged = completion(&l, &root, &["hit.txt"], 7);
     assert!(land(&mut l, unchanged).is_empty());
 }
+
+#[path = "run_contents_refresh_r4_tests.rs"]
+mod first_poll_and_permissions;

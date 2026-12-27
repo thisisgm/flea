@@ -185,6 +185,7 @@ fn apply_sorted(
     reorder(&mut held.matches, old_offs, &listing);
     let count = held.ask.count;
     st.listing = listing;
+    st.contents.remap_source = None;
     forget_rows(st, pool);
     count
 }

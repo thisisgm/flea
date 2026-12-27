@@ -39,7 +39,7 @@ impl Shell {
             return;
         };
         let generation = Generation::from_wire(generation as u64);
-        if host.search_reply_dropped(generation, &reply, &self.locale) {
+        if host.search_reply_dropped(generation, &reply, count.is_some(), &self.locale) {
             return;
         }
         match host

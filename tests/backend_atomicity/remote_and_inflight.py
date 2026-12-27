@@ -131,11 +131,12 @@ def scrolled_remote_window(flea, root, offscreen):
 
 
 @contextmanager
-def held_rg(root):
+def held_rg(root, pane=None):
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    pane = root / "pane"
-    pane.mkdir()
+    if pane is None:
+        pane = root / "pane"
+        pane.mkdir()
     for name in (".ready", ".release"):
         os.mkfifo(pane / name)
     rg = shutil.which("rg")
@@ -207,18 +208,18 @@ CASES = {
 }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(cases=CASES, description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("flea", type=Path)
     parser.add_argument("cases", nargs="*", metavar="case")
     args = parser.parse_args()
     failed = 0
-    for name in args.cases or CASES:
+    for name in args.cases or cases:
         try:
             with TemporaryDirectory(prefix="flea-atomicity-") as temp:
                 root = Path(temp)
                 (root / "fixture-marker").touch()
-                CASES[name](args.flea.resolve(), root)
+                cases[name](args.flea.resolve(), root)
         except (AssertionError, OSError, subprocess.SubprocessError) as exc:
             print(f"FAIL {name}: {exc}", flush=True)
             failed += 1

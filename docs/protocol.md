@@ -674,7 +674,7 @@ its index. Closing mid-walk cancels it: no directory opens after close.
 
 `{"c":"searchremap","gen":7,"from":12,"rows":[0,900],"cursor":900}`
 
-A client displaying a same-generation Search replacement can remap its marks and cursor from
+A client displaying a same-generation name or contents search replacement can remap its marks and cursor from
 the old `from` listing stamp. The backend keeps one immutable source listing, including names
 outside the first window, until it answers a remap. It resolves full paths into the current
 result listing, never basenames. The reply is bounded by the requested selection:
@@ -684,7 +684,7 @@ result listing, never basenames. The reply is bounded by the requested selection
 Missing files are omitted from `rows`; an absent cursor is `null`. Rows are unique and ascending.
 `listing` names the current answer, which can be newer than the replacement that prompted the
 request. Repeated replacements retain the source until a successful remap, which releases it;
-the next index change snapshots the answered listing again before it mutates anything.
+the next replacement then snapshots the answered listing before it renumbers the rows.
 Stream order puts that reply before later replacements.
 The frontend keeps one request in flight and applies it only to its matching generation, source
 and current listing. A stale source, query generation, closed search or different scope answers
@@ -3806,7 +3806,8 @@ writes under the root update hits at the standing query generation.
 A refresh's `listed` carries `windowCount`, the requested count used for its
 following `rows`. The refresh keeps the last displayed start while it remains
 in range. If the hits shrink past it, the start moves back enough to show the last
-window, or to zero when there are no hits. Changes that preserve the hits, order
+window, or to zero when there are no hits. Clients can use `searchremap` to carry
+their marks and cursor into the refreshed listing. Changes that preserve the hits, order
 and displayed metadata are silent. A moved or unmounted root loses its cached
 hits. If it departs during the first search, that search fails without adopting
 its hits and the backend reports `gone` or `unmounted`.

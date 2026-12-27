@@ -208,13 +208,19 @@ pub(super) fn publish_done(
         watches.0.commit(Vec::new());
         watches.0.hidden = ask.hidden;
         watches.0.ancestry.follow(&base);
-        watches.1.set(base.clone());
+        watches.1.follow(base.clone());
         watches.1.set_children(std::iter::empty());
+    }
+    let old = std::mem::replace(&mut st.listing, listing);
+    if refresh {
+        // Keep the listing the client can still be reading until it asks to remap.
+        st.contents.remap_source.get_or_insert((st.generation, old));
+    } else {
+        st.contents.remap_source = None;
     }
     forget_rows(st, pool);
     st.base = base;
     st.held = Held::Walk;
-    st.listing = listing;
     let (n, scanned) = (snapshot.matches.len(), snapshot.scanned);
     let mut listed = crate::backend::proto::listed_gen_line(
         n,

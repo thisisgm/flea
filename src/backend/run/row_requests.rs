@@ -165,7 +165,8 @@ pub(in crate::backend::run) fn route(
             crate::backend::linkheld::target(ops, &path, id, expected)
         }
         Request::PermissionsBatch { paths, modes, id } => {
-            do_permissions_batch(out, ops, paths, modes, id)
+            let touched = do_permissions_batch(out, ops, paths, modes, id);
+            inline_write(out, st, watch.has_open(), loop_tx, touched);
         }
         Request::TransferCancel { id } => cancel_transfer(out, ops, id),
         Request::Trash {

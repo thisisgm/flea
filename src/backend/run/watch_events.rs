@@ -58,6 +58,11 @@ pub(super) fn follow(
             }
         }
         Event::PollChanged(path) if !gate.holds() => {
+            if st.contents.initial_active()
+                && st.contents.scope_path().is_some_and(|scope| *flea::bytename::view(scope) == path)
+            {
+                st.contents.dirty_initial(None, false);
+            }
             if !services.watch.departed
                 && crate::backend::outline::watched(&st.listing, &st.base, &path)
             {

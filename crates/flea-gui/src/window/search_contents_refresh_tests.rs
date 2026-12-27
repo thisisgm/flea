@@ -94,6 +94,12 @@ fn scrolled(cx: &mut TestAppContext) -> (Handle, usize, usize) {
 #[gpui::test]
 fn contents_refresh_lands_scrolled_metadata(cx: &mut TestAppContext) {
     let (handle, start, count) = scrolled(cx);
+    let scroll = edit(cx, handle, |shell, _, _| {
+        let pane = &mut shell.panes[0].as_mut().unwrap().pane;
+        pane.scroll_to(600. * pane.row_height());
+        pane.cursor = 605;
+        pane.scroll_y
+    });
     window_reply(
         cx,
         handle,
@@ -105,6 +111,8 @@ fn contents_refresh_lands_scrolled_metadata(cx: &mut TestAppContext) {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.error.is_none(), "{:?}", host.error);
         assert!(host.pane.swap.pending.is_none());
+        assert_eq!(host.pane.scroll_y, scroll, "row 600 stays at the top");
+        assert_eq!(host.pane.cursor, 605);
         let held = &host.pane.held;
         assert_eq!(
             (held.listing, held.start, held.rows.len()),
@@ -118,6 +126,11 @@ fn contents_refresh_lands_scrolled_metadata(cx: &mut TestAppContext) {
 #[gpui::test]
 fn contents_refresh_lands_after_shrinking_past_the_scrolled_start(cx: &mut TestAppContext) {
     let (handle, _, count) = scrolled(cx);
+    edit(cx, handle, |shell, _, _| {
+        let pane = &mut shell.panes[0].as_mut().unwrap().pane;
+        pane.scroll_to(600. * pane.row_height());
+        pane.cursor = 605;
+    });
     let remaining = 100;
     window_reply(
         cx,
@@ -135,6 +148,10 @@ fn contents_refresh_lands_after_shrinking_past_the_scrolled_start(cx: &mut TestA
             (held.listing, held.total, held.start, held.rows.len()),
             (17, remaining, 0, remaining)
         );
+        assert_eq!(host.pane.cursor, remaining - 1);
+        let bottom =
+            (remaining as f32 * host.pane.row_height() - host.pane.viewport_height()).max(0.);
+        assert_eq!(host.pane.scroll_y, bottom);
         assert_eq!(shell.contents_blocks(0).unwrap().total, remaining);
     });
 
@@ -144,5 +161,40 @@ fn contents_refresh_lands_after_shrinking_past_the_scrolled_start(cx: &mut TestA
         assert!(host.error.is_none(), "{:?}", host.error);
         assert!(host.pane.swap.pending.is_none());
         assert_eq!((host.pane.held.listing, host.pane.held.total), (18, 0));
+    });
+}
+
+#[gpui::test]
+fn contents_refresh_releases_crossing_scroll_request(cx: &mut TestAppContext) {
+    let (handle, start, count) = scrolled(cx);
+    let (old_start, old_count) = edit(cx, handle, |shell, _, _| {
+        let pane = &mut shell.panes[0].as_mut().unwrap().pane;
+        pane.requests.cancel();
+        pane.scroll_to(100. * pane.row_height());
+        let asked = pane.wanted_window().expect("row 100 needs a new window");
+        pane.scroll_to(600. * pane.row_height());
+        asked
+    });
+    window_reply(
+        cx,
+        handle,
+        (17, start, count),
+        (42, 200),
+        Some((1000, count)),
+    );
+    window_reply(cx, handle, (17, old_start, old_count), (42, 200), None);
+    let (next_start, next_count) = edit(cx, handle, |shell, _, _| {
+        let pane = &mut shell.panes[0].as_mut().unwrap().pane;
+        assert_eq!(pane.held.listing, 17);
+        assert!(pane.held.row(100).is_none());
+        pane.scroll_to(100. * pane.row_height());
+        pane.wanted_window()
+            .expect("the new listing can request row 100")
+    });
+    window_reply(cx, handle, (17, next_start, next_count), (42, 200), None);
+    edit(cx, handle, |shell, _, _| {
+        let pane = &shell.panes[0].as_ref().unwrap().pane;
+        assert_eq!(pane.held.row(100).unwrap().size, 42);
+        assert!(pane.requests.outstanding.is_none());
     });
 }

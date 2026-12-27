@@ -1,0 +1,228 @@
+//! Keep the viewport and remap row identities in a standing contents listing.
+use super::{Model, Query, Wire};
+use crate::{
+    jsondoc::Json,
+    tui::wire::{count, flag, number, text, word},
+};
+use flea::bytename::ExactText as _;
+use std::{collections::BTreeSet, io};
+
+#[derive(Default)]
+pub(super) struct State {
+    pending: Option<Pending>,
+    extra_page: Option<usize>,
+}
+
+struct Pending {
+    from: usize,
+    cursor: usize,
+    marks: BTreeSet<usize>,
+    shown_cursor: usize,
+    shown_marks: BTreeSet<usize>,
+    needs_cursor: bool,
+    needs_marks: bool,
+}
+
+impl State {
+    pub(super) fn restoring(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|pending| pending.needs_cursor || pending.needs_marks)
+    }
+
+    pub(super) fn takes_page(&mut self, start: usize) -> bool {
+        if self.extra_page == Some(start) {
+            self.extra_page = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+pub(super) struct Anchors {
+    names: BTreeSet<String>,
+    cursor_name: Option<String>,
+    filtered_top: usize,
+    pending: Pending,
+    sent: bool,
+}
+
+pub(super) fn capture(m: &mut Model) -> Anchors {
+    let previous = m.find.refresh.pending.take();
+    Anchors {
+        names: m
+            .selected
+            .iter()
+            .filter_map(|i| {
+                m.rows
+                    .get(i)
+                    .or_else(|| m.selected_rows.get(i))
+                    .map(|row| row.name.clone())
+            })
+            .collect(),
+        cursor_name: (!previous
+            .as_ref()
+            .is_some_and(|pending| pending.needs_cursor))
+        .then(|| m.rows.get(&m.cursor).map(|row| row.name.clone()))
+        .flatten(),
+        filtered_top: m.name_filter.top,
+        sent: previous.is_some(),
+        pending: previous.unwrap_or_else(|| Pending {
+            from: m.find.listing,
+            cursor: m.cursor,
+            marks: m.selected.clone(),
+            shown_cursor: m.cursor,
+            shown_marks: BTreeSet::new(),
+            needs_cursor: m.total > 0,
+            needs_marks: false,
+        }),
+    }
+}
+
+pub(super) fn land(m: &mut Model, mut anchors: Anchors, wire: &mut Wire) -> io::Result<()> {
+    m.top = m.top.min(m.total.saturating_sub(1));
+    m.name_filter.top = anchors.filtered_top;
+    let mut cursor_found = false;
+    for (&index, row) in &m.rows {
+        if anchors.cursor_name.as_ref() == Some(&row.name) {
+            m.cursor = index;
+            cursor_found = true;
+        }
+        if anchors.names.contains(&row.name) {
+            m.selected.insert(index);
+        }
+    }
+    m.remember_selection();
+    let pending = &mut anchors.pending;
+    pending.shown_cursor = m.cursor;
+    pending.shown_marks = m.selected.clone();
+    pending.needs_cursor = m.total > 0 && !cursor_found;
+    pending.needs_marks = m.total > 0 && m.selected.len() < pending.marks.len();
+    if !anchors.sent {
+        wire.send(vec![
+            ("c", word("searchremap")),
+            (
+                "gen",
+                number(m.find.active.as_ref().expect("standing contents").r#gen),
+            ),
+            ("from", number(pending.from)),
+            ("cursor", number(pending.cursor)),
+            (
+                "rows",
+                Json::Arr(pending.marks.iter().copied().map(number).collect()),
+            ),
+        ])?;
+    }
+    m.find.refresh.pending = Some(anchors.pending);
+    if m.find.refresh.restoring() {
+        return Ok(());
+    }
+    fill(m, wire)
+}
+
+pub(super) fn remapped(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<bool> {
+    if m.find
+        .active
+        .as_ref()
+        .is_none_or(|active| active.r#gen != count(value, "gen"))
+        || m.find
+            .refresh
+            .pending
+            .as_ref()
+            .is_none_or(|pending| pending.from != count(value, "from"))
+    {
+        return Ok(true);
+    }
+    let pending = m.find.refresh.pending.take().expect("checked remap");
+    if flag(value, "ok") && count(value, "listing") == m.find.listing {
+        let index = |number: &Json| {
+            number
+                .as_f64()
+                .filter(|i| i.fract() == 0. && *i >= 0. && *i < m.total as f64)
+                .map(|i| i as usize)
+        };
+        if pending.shown_cursor == m.cursor {
+            m.cursor = value.get("cursor").and_then(index).unwrap_or(m.cursor);
+        }
+        if pending.shown_marks == m.selected {
+            let visible = super::super::filter::answered(m);
+            m.selected = value
+                .get("rows")
+                .and_then(Json::as_array)
+                .unwrap_or(&[])
+                .iter()
+                .filter_map(index)
+                .filter(|i| visible.is_none_or(|rows| rows.binary_search(i).is_ok()))
+                .collect();
+            m.remember_selection();
+        }
+    }
+    if pending.needs_cursor || pending.needs_marks || !m.rows.contains_key(&m.cursor) {
+        fill(m, wire)?;
+    }
+    Ok(true)
+}
+
+fn fill(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
+    let end = (m.top + m.file_capacity()).min(m.total);
+    // Fetch offscreen identities before the viewport so its range stays the backend's standing window.
+    let cursor = m.cursor;
+    let extra = cursor < m.total
+        && !m.rows.contains_key(&cursor)
+        && (!m.filter.is_empty() || !(m.top..end).contains(&cursor));
+    if extra {
+        wire.send(vec![
+            ("c", word("window")),
+            ("start", number(cursor)),
+            ("count", number(1)),
+        ])?;
+        m.find.refresh.extra_page = Some(cursor);
+    }
+    if !m.filter.is_empty() {
+        return super::super::filter::refresh(m, wire);
+    }
+    if (m.top..end).any(|i| !m.rows.contains_key(&i)) || extra && end > m.top {
+        wire.send(vec![
+            ("c", word("window")),
+            ("start", number(m.top)),
+            ("count", number(end - m.top)),
+        ])?;
+    }
+    Ok(())
+}
+
+pub(super) fn replace(
+    m: &mut Model,
+    ask: &Query,
+    (total, listing): (usize, usize),
+    refresh: bool,
+    wire: &mut Wire,
+) -> io::Result<()> {
+    let listed = m.find.block.listed.take().unwrap();
+    m.invalidate_rows();
+    m.search_path(ask.root.clone(), wire)?;
+    m.total = total;
+    m.cursor = if refresh {
+        m.cursor.min(total.saturating_sub(1))
+    } else {
+        m.top = 0;
+        m.filter.clear();
+        m.sort_anchor
+            .as_ref()
+            .filter(|p| p.exact_text() == text(&listed, "anchor"))
+            .and_then(|_| listed.get("anchorIndex").and_then(Json::as_f64))
+            .filter(|index| *index >= 0.0 && *index < total as f64)
+            .map_or(0, |index| index as usize)
+    };
+    if refresh {
+        m.find.refresh.extra_page = None;
+    } else {
+        m.find.refresh = State::default();
+    }
+    m.search_query = ask.query.clone();
+    m.find.active = Some(ask.clone());
+    m.find.listing = listing;
+    wire.listing = Some(listing);
+    Ok(())
+}

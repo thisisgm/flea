@@ -211,7 +211,8 @@ pub(crate) fn apply_batch_with<F>(
     id: usize,
     deadline: Duration,
     work: F,
-) where
+) -> Vec<PathBuf>
+where
     F: FnOnce(Vec<(PathBuf, String)>) -> Result<Vec<Step>, super::BatchError> + Send + 'static,
 {
     if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
@@ -222,7 +223,7 @@ pub(crate) fn apply_batch_with<F>(
         )
         .ok();
         out.flush().ok();
-        return;
+        return Vec::new();
     }
     if paths.len() != modes.len() {
         writeln!(
@@ -237,7 +238,7 @@ pub(crate) fn apply_batch_with<F>(
         )
         .ok();
         out.flush().ok();
-        return;
+        return Vec::new();
     }
     let items: Vec<(PathBuf, String)> = paths
         .into_iter()
@@ -254,7 +255,7 @@ pub(crate) fn apply_batch_with<F>(
         )
         .ok();
         out.flush().ok();
-        return;
+        return Vec::new();
     }
     if let Some((first, mount)) = first_remote(&sources) {
         let slow_path = first
@@ -287,11 +288,24 @@ pub(crate) fn apply_batch_with<F>(
                 result,
             },
         );
-        return;
+        return Vec::new();
     }
     let result = work(items);
+    let paths = batch_write_paths(&result);
     land_batch(out, ops, 0, (id, &shown), result);
     out.flush().ok();
+    paths
+}
+
+pub(crate) fn batch_write_paths(result: &Result<Vec<Step>, super::BatchError>) -> Vec<PathBuf> {
+    let steps = match result {
+        Ok(steps) => steps,
+        Err(failure) => &failure.applied,
+    };
+    steps.iter().filter_map(|step| match step {
+        Step::Mode { path, .. } => Some(path.clone()),
+        _ => None,
+    }).collect()
 }
 
 pub(crate) fn land_batch(

@@ -13,6 +13,7 @@ pub(crate) struct Kept {
     listing: usize,
     anchor: Anchor,
     lone: bool,
+    contents_refresh: bool,
 }
 
 impl super::super::pane::PaneHost {
@@ -20,21 +21,23 @@ impl super::super::pane::PaneHost {
         &mut self,
         generation: Generation,
         reply: &Reply,
+        contents_refresh: bool,
         locale: &crate::window::locale::Snapshot,
     ) -> bool {
         if self.pane.swap.session.drops(generation) {
             return true;
         }
-        if let Err(error) = self.keep_search(generation, reply) {
+        if let Err(error) = self.keep_search(generation, reply, contents_refresh) {
             self.record_error(error, locale);
         }
         false
     }
 
-    pub(crate) fn keep_search(
+    fn keep_search(
         &mut self,
         generation: Generation,
         reply: &Reply,
+        contents_refresh: bool,
     ) -> Result<(), Failure> {
         let Reply::Listed { path, .. } = reply else {
             return Ok(());
@@ -71,6 +74,7 @@ impl super::super::pane::PaneHost {
             listing: self.pane.held.listing,
             anchor,
             lone: self.input.selection.is_lone(),
+            contents_refresh,
         });
         Ok(())
     }
@@ -138,13 +142,17 @@ impl Shell {
         host.selected.sort_unstable();
         host.selected.dedup();
         let cursor = json::field_usize(line, "cursor").unwrap_or(kept.anchor.index);
-        kept.anchor.land(&mut host.pane, cursor);
-        host.nav.grid_landing = kept.anchor.grid_offset.map(|offset| Landing {
-            listing: host.pane.held.listing,
-            cursor: host.pane.cursor,
-            offset,
-            whole: false,
-        });
+        if kept.contents_refresh {
+            host.pane.cursor = cursor.min(total.saturating_sub(1));
+        } else {
+            kept.anchor.land(&mut host.pane, cursor);
+            host.nav.grid_landing = kept.anchor.grid_offset.map(|offset| Landing {
+                listing: host.pane.held.listing,
+                cursor: host.pane.cursor,
+                offset,
+                whole: false,
+            });
+        }
         if kept.lone && host.selected == [host.pane.cursor] {
             host.input
                 .selection

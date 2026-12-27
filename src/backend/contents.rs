@@ -147,6 +147,7 @@ pub struct Slot {
     closing: bool,
     muted: bool,
     pub held: Option<Snapshot>,
+    pub(super) remap_source: Option<(u64, super::listing::Listing)>,
     pub(super) order: Option<String>,
     pub(super) window: (usize, usize),
     pub(super) window_rows: Vec<super::meta::Meta>,
@@ -346,6 +347,7 @@ impl Slot {
         self.listing_notice = None;
         self.away.clear_read();
         self.held = None;
+        self.remap_source = None;
         self.order = None;
         self.window = (0, 0);
         self.window_rows.clear();
