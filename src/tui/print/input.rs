@@ -121,7 +121,7 @@ pub fn key(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
                     f.choice = (f.choice + if key.name == "Up" { n - 1 } else { 1 }) % n;
                 }
             }
-            "Return" | "Enter" | "Space" => return choose(m, w),
+            "Return" | "Enter" | "Space" if key.mods.is_empty() => return choose(m, w),
             _ => {}
         }
         return Ok(());
@@ -140,7 +140,8 @@ pub fn key(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             })
             % order.len()];
         f.edit_fresh = true;
-    } else if matches!(key.name.as_str(), "Return" | "Enter" | "Space")
+    } else if key.mods.is_empty()
+        && matches!(key.name.as_str(), "Return" | "Enter" | "Space")
         && !(f.focus == 2 && key.name == "Space")
     {
         return activate(m, w);
@@ -157,7 +158,7 @@ pub fn key(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
     } else if f.focus == 1 || f.focus == 2 {
         let copies = f.focus == 1;
         let value = if copies { &mut f.copies } else { &mut f.pages };
-        if key.name == "Backspace" {
+        if key.name == "Backspace" || key.is_ctrl_h() {
             value.pop();
             f.edit_fresh = false;
         } else if key.mods == "ctrl" && matches!(key.name.as_str(), "a" | "A" | "u" | "U") {

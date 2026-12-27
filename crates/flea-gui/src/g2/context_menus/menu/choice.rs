@@ -48,7 +48,7 @@ impl Menu {
         Outcome::Redraw
     }
 
-    pub(super) fn step(&mut self, in_flyout: bool, delta: isize) -> Outcome {
+    pub(in crate::g2::context_menus) fn step(&mut self, in_flyout: bool, delta: isize) -> Outcome {
         if !in_flyout {
             self.retire_flyout();
         }

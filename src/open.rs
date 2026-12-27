@@ -15,6 +15,35 @@ pub use selection::open_selected;
 pub const FAILED: i32 = 2;
 pub const IS_DIRECTORY: i32 = 3;
 
+#[derive(Debug)]
+pub struct Refusal {
+    pub code: i32,
+    message: &'static str,
+    pub key: &'static str,
+}
+
+impl Refusal {
+    pub fn report(self) -> i32 {
+        eprintln!("flea: {}", self.message);
+        self.code
+    }
+}
+
+type Outcome = Result<i32, Refusal>;
+
+// Missing, unreadable and swapped files all end here, so the sentence names no cause.
+const UNOPENED: Refusal = Refusal {
+    code: FAILED,
+    message: "that file could not be opened, check that it still exists",
+    key: "tui.model.could_not_open_selected_file",
+};
+pub const PROGRAM_REFUSAL_KEY: &str = "dialogs.file.run.title";
+const PROGRAM: Refusal = Refusal {
+    code: FAILED,
+    message: "that file is a program, so it was not opened",
+    key: PROGRAM_REFUSAL_KEY,
+};
+
 // xdg-open's generic mode runs the handler in the foreground, so a still-running child is a handoff.
 const XDG_HANDOFF_BOUND: Duration = Duration::from_secs(2);
 const XDG_HANDOFF_POLL: Duration = Duration::from_millis(25);
@@ -37,50 +66,37 @@ pub fn prepare(child: &mut Command) {
     tearoff::drop_env(child);
 }
 
-// In-process callers (the TUI, the shelf) read any nonzero status as a refusal, 7 and 10 included; only the main.rs --open path asks the card, through open_ask.
-pub fn open(path: &str) -> i32 {
+// Only the window's CLI path asks the card. Other callers choose how to show a refusal.
+pub fn open(path: &str) -> Outcome {
     open_inner(path, false, &[])
 }
 
 // The window's own entrance: a program asks once on the run card instead of reaching a handler.
 pub fn open_ask(path: &str) -> i32 {
-    open_inner(path, true, &[])
+    open_inner(path, true, &[]).unwrap_or_else(Refusal::report)
 }
 
 // The ordered image handoff shares every first-target run decision with a single open.
 pub fn open_many(paths: &[String]) -> i32 {
     match paths.first() {
         Some(path) if paths.len() == 1 => open_ask(path),
-        Some(path) => open_inner(path, true, paths),
+        Some(path) => open_inner(path, true, paths).unwrap_or_else(Refusal::report),
         None => FAILED,
     }
 }
 
 // gio open is the OEM route: it asks the desktop database, so Terminal=true is honoured; see AGENTS.md "Opening a file".
-fn open_inner(path: &str, ask: bool, images: &[String]) -> i32 {
-    let target = match resolved(path) {
-        Some(p) => p,
-        // The reason is elided, never shown raw, and the path is the user's own input.
-        None => {
-            eprintln!("flea: that file could not be opened, check that it still exists");
-            return FAILED;
-        }
-    };
+fn open_inner(path: &str, ask: bool, images: &[String]) -> Outcome {
+    let target = resolved(path).ok_or(UNOPENED)?;
     if target.is_dir() {
-        return IS_DIRECTORY;
+        return Ok(IS_DIRECTORY);
     }
     // A FIFO, socket or device is never a program and never blocks here: it skips the snapshot and the run decision and opens the way it always did.
     if !target.is_file() {
         return open_normally(&target, ask, &[]);
     }
     // One open for the kind and the identity together, so a swap between them cannot pair two files.
-    let opened = match crate::runid::snapshot(&target) {
-        Some(o) => o,
-        None => {
-            eprintln!("flea: that file could not be opened, check that it still exists");
-            return FAILED;
-        }
-    };
+    let opened = crate::runid::snapshot(&target).ok_or(UNOPENED)?;
     // A program asks once on the run card instead of reaching a handler, and a file no application claims asks Open with.
     let mounts = flea::mount_table::read().unwrap_or_default();
     open_snapshot(&target, &opened, ask, &mounts, images)
@@ -93,12 +109,11 @@ fn open_snapshot(
     ask: bool,
     mounts: &str,
     images: &[String],
-) -> i32 {
+) -> Outcome {
     match runfile::decide_opened(opened, target, mounts) {
         runfile::Decision::Ask(kind) => {
             if !ask {
-                eprintln!("flea: that file is a program, so it was not opened");
-                return FAILED;
+                return Err(PROGRAM);
             }
             let handler = if matches!(kind, runfile::Kind::AppImage) {
                 crate::desktopid::handler(target)
@@ -109,19 +124,21 @@ fn open_snapshot(
                 "{}",
                 runfile::ask_line(kind, handler.as_ref(), &opened.id, target)
             );
-            return runfile::ASK_RUN;
+            return Ok(runfile::ASK_RUN);
         }
         // A script missing its bit opens with its handler the way it always did; the menu's Make executable is the one route to the bit.
         runfile::Decision::MakeExecutable(runfile::Kind::Script) => {}
         // A binary missing its bit is refused for every caller, since an AppImage launcher would run it; its own status names that cause, not a missing application.
         runfile::Decision::MakeExecutable(_) => {
-            eprintln!("flea: that file is a program, so it was not opened");
-            return runfile::NOT_EXECUTABLE;
+            return Err(Refusal { code: runfile::NOT_EXECUTABLE, ..PROGRAM });
         }
         // A program on a noexec volume answers the run card's own status, so the window names the volume and not a missing application.
         runfile::Decision::RefuseNoExec => {
-            eprintln!("flea: that program is on a volume that does not allow running files");
-            return runfile::RUN_NOEXEC;
+            return Err(Refusal {
+                code: runfile::RUN_NOEXEC,
+                message: "that program is on a volume that does not allow running files",
+                key: "dialogs.file.run.noexec",
+            });
         }
         runfile::Decision::OpenNormally => {}
     }
@@ -129,7 +146,7 @@ fn open_snapshot(
 }
 
 // Past every run decision: handed to GIO and waited on, the way the opener always did.
-fn open_normally(target: &Path, ask: bool, images: &[String]) -> i32 {
+fn open_normally(target: &Path, ask: bool, images: &[String]) -> Outcome {
     // corner: waited for, not detached, and on an archive that wait is a cold handler start; see AGENTS.md "Opening a file".
     let launcher = crate::imageopen::launcher(target, images)
         .or_else(|| empty_by_name(target))
@@ -143,22 +160,26 @@ fn open_normally(target: &Path, ask: bool, images: &[String]) -> i32 {
     };
     match finished {
         // A still-running xdg-open handed off to the application it started.
-        Ok(None) => 0,
-        Ok(Some(status)) if status.success() => 0,
+        Ok(None) => Ok(0),
+        Ok(Some(status)) if status.success() => Ok(0),
         // A launcher that refused, which a spawn nobody waited on used to report as a clean handoff.
         Ok(Some(_)) => {
             // A file no application claims opens the approved Open with dialog instead, on the window's path alone.
             if ask && crate::desktopid::unclaimed(target) {
                 println!(r#"{{"ask":"openWith"}}"#);
-                return runfile::ASK_OPEN_WITH;
+                return Ok(runfile::ASK_OPEN_WITH);
             }
-            eprintln!("flea: no application on this system opened that file");
-            FAILED
+            Err(Refusal {
+                code: FAILED,
+                message: "no application on this system opened that file",
+                key: "dialogs.file.open.failed",
+            })
         }
-        Err(_) => {
-            eprintln!("flea: nothing on this system could be asked to open that file");
-            FAILED
-        }
+        Err(_) => Err(Refusal {
+            code: FAILED,
+            message: "nothing on this system could be asked to open that file",
+            key: "dialogs.file.run.spawn_handler",
+        }),
     }
 }
 

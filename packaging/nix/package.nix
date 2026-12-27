@@ -92,8 +92,8 @@ rustPlatform.buildRustPackage {
   cargoLock = {
     lockFile = ../../Cargo.lock;
     outputHashes = {
-      # gpui-omarchy 2b349037af3ca315120ede312e22fad0fca8183e; a new pin needs a new hash, or Nix cannot build.
-      "gpui-0.3.0" = "sha256-CokIrOyRQTFGpVON5TWtciZUc8l2cGZ57IGszb3a5do=";
+      # gpui-omarchy 1f6cb747ecbb12137d1b2b4ed061105572431e88; a new pin needs a new hash, or Nix cannot build.
+      "gpui-0.3.0" = "sha256-yTRBvj6CrVXhe29PSodJ52hsdcxjGHOlHHHU1qH/drk=";
     };
   };
 
