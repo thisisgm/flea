@@ -223,6 +223,7 @@ fn an_edit_after_the_walk_that_puts_the_mtime_back_is_never_deleted() {
     for (name, edit) in edits {
         let (d, seen, msg) = edited_after_the_walk("stamp-gap", edit);
         assert!(msg.starts_with("changed during the move"), "{name}: {msg}");
+        assert!(!seen.unsure.get(), "{name}: a look at a local disk is sure, so the copy can go back");
         let at = d.join("album").join(name);
         assert_eq!(text(&at), "z", "{name} stays");
         assert!(!seen.holds(&at, &at.symlink_metadata().unwrap()), "{name}");

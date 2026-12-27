@@ -18,12 +18,14 @@ pub(crate) struct Table {
 
 impl Table {
     pub(crate) fn read(dest: &Path) -> Table {
+        Self::read_with_real(dest, None)
+    }
+
+    pub(crate) fn read_with_real(dest: &Path, real: Option<&Path>) -> Table {
         #[cfg(test)]
         crate::backend::opsprobe::table_read(dest);
-        Table::from_snapshot(
-            iomount::mount_snapshot().unwrap_or_else(|_| MountSnapshot::from_body(String::new())),
-            dest,
-        )
+        let snap = iomount::mount_snapshot().unwrap_or_else(|_| MountSnapshot::from_body(String::new()));
+        Self::from_path(snap, dest, real.is_some_and(|path| path.as_os_str() == dest.as_os_str()))
     }
 
     #[cfg(test)]
@@ -32,8 +34,13 @@ impl Table {
     }
 
     pub(crate) fn from_snapshot(snap: Arc<MountSnapshot>, dest: &Path) -> Table {
+        Self::from_path(snap, dest, false)
+    }
+
+    fn from_path(snap: Arc<MountSnapshot>, dest: &Path, canonical: bool) -> Table {
+        let dest_remote = if canonical { snap.table.classify_resolved(dest).1 } else { snap.table.is_remote(dest) };
         Table {
-            dest_remote: snap.table.is_remote(dest),
+            dest_remote,
             points: crate::backend::mountinfo::wedge_points_in(&snap.body),
             snap,
         }

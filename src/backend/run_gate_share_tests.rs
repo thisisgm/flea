@@ -189,3 +189,24 @@ fn a_list_out_over_no_write_lands_with_its_figures() {
     assert!(l.feed(landed) == Control::Continue);
     assert!(l.st.listing.sort_stats.is_some(), "nothing was written while it was out");
 }
+
+// Finding a plain search's root asks its server, so a list of another folder passes it as it passes a window.
+#[test]
+fn a_list_of_a_local_folder_passes_a_plain_search_of_a_share() {
+    let mut l = Loop::new("rungate-share-search");
+    let local = TestDir::new("rungate-share-search-local");
+    let _body = crate::backend::iomount::test_hold_body(remote_body(l.dir.path()));
+    let search = format!(r#"{{"c":"search","path":"{}","query":"a"}}"#, crate::json::escape(&text(l.dir.path())));
+    assert!(l.request(&search) == Control::Continue);
+    assert!(l.gate.holds() && l.said().is_empty(), "the root is out on its own thread");
+    assert!(l.request(&list(local.path())) == Control::Continue);
+    let said = l.said();
+    assert!(said.contains(&text(local.path())) && !l.gate.holds(), "the folder is listed at once: {said}");
+    land_rows(&mut l);
+    assert!(l.said().is_empty() && l.st.search.is_none(), "the root that was passed starts no walk");
+    // Nothing passed it this time: the same listed line as before, then the walk.
+    assert!(l.request(&search) == Control::Continue);
+    land_rows(&mut l);
+    let said = l.said();
+    assert!(said.starts_with(r#"{"t":"listed","n":0"#) && l.st.search.is_some(), "{said}");
+}

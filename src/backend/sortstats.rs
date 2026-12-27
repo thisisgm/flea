@@ -1,6 +1,6 @@
 //! Sizes and dates kept with the listing they sorted, so a new direction or a return to that column reads no file again.
 use super::{
-    stat_all, stat_all_at, stat_one, statx, NameBuffer, Stat, StatDirectory, NAME_BUF_BYTES,
+    reach, stat_all, stat_all_at, stat_one, statx, NameBuffer, Stat, NAME_BUF_BYTES,
 };
 use crate::backend::listing::Listing;
 use crate::backend::listwork::folder::FolderWatch;
@@ -109,26 +109,27 @@ fn sees_every_write(base: &Path, body: &str) -> bool {
 
 // The pass, and the hard-linked files it met; None when too many rows would need reading again.
 fn stat_linked(base: &Path, l: &Listing) -> (Vec<Stat>, f64, Option<Vec<u32>>) {
-    let dir = StatDirectory::new(base);
     let room = REREAD_LIMIT.saturating_sub(folders(l));
     let met = AtomicUsize::new(0);
     let linked = Mutex::new(Vec::new());
-    let (stats, ms) = stat_all_at(Some(base), l, true, |row, name, buf| {
-        if l.is_dir(row) {
-            return stat_one(&dir, name, buf);
-        }
-        let read = dir.with_entry(name, buf, |fd, name| {
-            statx::statx_at(fd, name, statx::STATX_SORT_LINKS)
-        });
-        let Some(read) = read else {
-            return Stat { size: 0, mtime: 0 };
-        };
-        if read.links() > 1 && met.fetch_add(1, Ordering::Relaxed) < room {
-            let mut linked = linked.lock().unwrap_or_else(PoisonError::into_inner);
-            linked.push(l.spans[row].off);
-        }
-        let (size, mtime) = read.size_and_mtime();
-        Stat { size, mtime }
+    let (stats, ms) = reach::pass(base, l, 0..l.len(), stat_one, |dir| {
+        stat_all_at(Some(base), l, true, |row, name, buf| {
+            if l.is_dir(row) {
+                return stat_one(&dir, name, buf);
+            }
+            let read = dir.with_entry(name, buf, |fd, name| {
+                statx::statx_at(fd, name, statx::STATX_SORT_LINKS)
+            });
+            let Some(read) = read else {
+                return Stat { size: 0, mtime: 0 };
+            };
+            if read.links() > 1 && met.fetch_add(1, Ordering::Relaxed) < room {
+                let mut linked = linked.lock().unwrap_or_else(PoisonError::into_inner);
+                linked.push(l.spans[row].off);
+            }
+            let (size, mtime) = read.size_and_mtime();
+            Stat { size, mtime }
+        })
     });
     if met.into_inner() > room {
         return (stats, ms, None);
@@ -178,13 +179,16 @@ impl SortStats {
             stats[row] = *stat;
         }
         if reread {
-            let dir = StatDirectory::new(base);
-            let mut buf: NameBuffer = [0; NAME_BUF_BYTES];
-            for (row, span) in l.spans.iter().enumerate() {
-                if span.is_dir || self.linked.binary_search(&span.off).is_ok() {
-                    stats[row] = stat_one(&dir, l.name(row), &mut buf);
+            stats = reach::pass(base, l, 0..l.len(), stat_one, |dir| {
+                let mut buf: NameBuffer = [0; NAME_BUF_BYTES];
+                for (row, span) in l.spans.iter().enumerate() {
+                    if span.is_dir || self.linked.binary_search(&span.off).is_ok() {
+                        stats[row] = stat_one(&dir, l.name(row), &mut buf);
+                    }
                 }
-            }
+                (stats, 0.0)
+            })
+            .0;
         }
         Some(stats)
     }

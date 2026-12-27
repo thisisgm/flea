@@ -88,7 +88,7 @@ fn columns_items_mode_reserves_derived_width_with_positive_gap_beside_long_filen
 }
 
 #[test]
-fn columns_items_mode_truncates_seven_digit_count_with_zero_overlap_and_preserves_five_digit() {
+fn columns_items_mode_drops_the_word_then_elides_with_zero_overlap_and_preserves_five_digit() {
     use crate::columns::cache::{Row, Shaping, TrackCache};
     use crate::navigation::sort::Size;
     use flea::protocol::RowFacts;
@@ -147,25 +147,36 @@ fn columns_items_mode_truncates_seven_digit_count_with_zero_overlap_and_preserve
             );
             assert_eq!(normal.size_label, "12,345 items");
 
-            // 7-digit count is right-elided inside items_w with zero overlap against the long filename.
-            let huge = cache.get(
-                1,
+            // A count too wide with its word draws the number alone.
+            let million = cache.get(
+                2,
                 Row::Listing(&facts),
                 false,
                 Some(Size::items(1_234_567, false)),
                 &shaping,
                 window,
             );
+            assert_eq!(million.size_label, "1,234,567");
+
+            // A number wider than items_w is right-elided with zero overlap against the long filename.
+            let huge = cache.get(
+                1,
+                Row::Listing(&facts),
+                false,
+                Some(Size::items(123_456_789_012, false)),
+                &shaping,
+                window,
+            );
             assert!(
                 huge.size_label.ends_with('\u{2026}'),
-                "expected 7-digit count to elide, got {:?}",
+                "expected a 12-digit count to elide, got {:?}",
                 huge.size_label
             );
             let size_run = huge.size.as_ref().expect("size glyph run");
             let drawn_size_w = f32::from(size_run.line().width);
             assert!(
                 drawn_size_w <= items_w + crate::row::FIT_SLACK,
-                "elided 7-digit count ({drawn_size_w} px) exceeded reserved items_w ({items_w} px)"
+                "elided 12-digit count ({drawn_size_w} px) exceeded reserved items_w ({items_w} px)"
             );
             for chevron in [false, true] {
                 let cells = cells_in(track_w, track_lane, true, chevron, items_w);
@@ -174,7 +185,7 @@ fn columns_items_mode_truncates_seven_digit_count_with_zero_overlap_and_preserve
                 let size_left_px = cells.size_right.unwrap() - drawn_size_w;
                 assert!(
                     size_left_px - name_right_px >= GAP - 0.5,
-                    "7-digit count overlapped filename (chevron={chevron}): name_right={name_right_px}, size_left={size_left_px}, drawn_size_w={drawn_size_w}, items_w={items_w}"
+                    "12-digit count overlapped filename (chevron={chevron}): name_right={name_right_px}, size_left={size_left_px}, drawn_size_w={drawn_size_w}, items_w={items_w}"
                 );
             }
         })
@@ -182,7 +193,7 @@ fn columns_items_mode_truncates_seven_digit_count_with_zero_overlap_and_preserve
 }
 
 #[test]
-fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_elides_seven_digit() {
+fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_drops_the_word() {
     use crate::columns::{
         element::TrackElement,
         geometry::Slot,
@@ -261,10 +272,11 @@ fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_eli
             ..RowFacts::default()
         },
     ]);
+    let track_width = 520.;
     let views: Rc<[TrackView]> = vec![TrackView {
         slot: Slot::Active,
         x: 0.,
-        width: 360.,
+        width: track_width,
         path: "/docs".into(),
         rows: TrackRows::Listing,
         dim: false,
@@ -285,7 +297,7 @@ fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_eli
         Some(Size::bytes(123_400_000, true)),
         Some(Size::bytes(123_400_000_000, false)),
     ]));
-    let window = cx.open_window(size(px(360.), px(260.)), |_, _| Track {
+    let window = cx.open_window(size(px(track_width), px(260.)), |_, _| Track {
         views: views.clone(),
         held: rows.clone(),
         focus: Rc::default(),
@@ -334,7 +346,7 @@ fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_eli
         }
     }
 
-    // Switching to Items mode at text size 20 still elides 7-digit counts cleanly
+    // Switching to Items mode at text size 20 draws a 7-digit count as its number alone
     // while keeping 5-digit counts and file byte sizes whole.
     let item_walks: Rc<dyn FolderSizes> = Rc::new(StaticSizes(vec![
         None,
@@ -370,14 +382,10 @@ fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_eli
         "12,345 items"
     );
     let huge = drawn.prepared(4).expect("7-digit folder");
-    assert!(
-        huge.size_label.ends_with('\u{2026}'),
-        "expected 7-digit count in Items mode to elide, got {:?}",
-        huge.size_label
-    );
+    assert_eq!(huge.size_label, "1,234,567");
     let drawn_w = f32::from(huge.size.as_ref().expect("size glyph run").line().width);
     assert!(
         drawn_w <= items_w + crate::row::FIT_SLACK,
-        "elided 7-digit count ({drawn_w} px) exceeded items_w ({items_w} px)"
+        "7-digit count ({drawn_w} px) exceeded items_w ({items_w} px)"
     );
 }

@@ -2,9 +2,11 @@
 use super::leafclaim::{self, Refused};
 use super::pair::Freed;
 use super::{ItemIdentity, Step, PASTE_OP};
+use crate::backend::copyfile::{deep, stamps};
 use crate::backend::link::{self, LinkKind, Unlike};
 use crate::backend::redo::undone_in;
 use crate::backend::renamecompat::rename_path;
+use crate::backend::statx::fresh::Share;
 use crate::error::{from_io, FleaError};
 use std::fs::File;
 use std::os::unix::fs::MetadataExt;
@@ -94,7 +96,7 @@ pub(super) fn reverse_in(
             if let Some(handle) = manifest {
                 // The manifest names only what the copy made, so the coarse whole-tree checks below are skipped.
 
-                match crate::backend::copymanifest::remove_owned(handle) {
+                match crate::backend::copymanifest::remove_owned_in(handle, mounts) {
                     crate::backend::copymanifest::Outcome::Done(report)
                         if report.kept.is_empty() => {}
                     crate::backend::copymanifest::Outcome::Done(report) => {
@@ -130,7 +132,9 @@ pub(super) fn reverse_in(
             }
             remove_empty(path)?;
         }
-        Step::MadeFile { path, identity } => remove_new_file(path, identity, op == PASTE_OP)?,
+        Step::MadeFile { path, identity } => {
+            remove_new_file(path, identity, op == PASTE_OP, mounts)?
+        }
         Step::Trashed(entry) => freed.restore(name, entry)?,
         Step::Mode {
             path,
@@ -170,34 +174,56 @@ pub(super) fn reverse_in(
 
 // Today's whole-tree check, kept for successes and for a manifest that never verified a record.
 fn remove_copied(to: &PathBuf, created: &ItemIdentity, mounts: &str) -> Result<(), FleaError> {
-    if !created.unchanged_for_move(&ItemIdentity::inspect_in(to, mounts)?) {
-        return Err(FleaError {
-            where_: "undo".into(),
-            path: to.to_string_lossy().into(),
-            msg: "the copied item changed since this operation, so undo left it in place".into(),
-        });
+    let left = |path: &Path, what: &str| FleaError {
+        where_: "undo".into(),
+        path: path.display().to_string(),
+        msg: format!("{what} changed since this operation, so undo left it in place"),
+    };
+    if !created.unchanged_for_move(&created.asked_in(to, mounts)?) {
+        return Err(left(to, "the copied item"));
     }
-    if let Some(newer) = newer_inside(to, created.changed)? {
-        return Err(FleaError { where_: "undo".into(), path: newer.to_string_lossy().into(),
-            msg: "something inside the copied folder changed since this operation, so undo left it in place".into() });
+    let share = created.share(mounts);
+    if created.is_dir() && share != Share::Other {
+        // What the walk below notes is asked for again right before each item goes.
+        stamps::begin();
+        stamps::on(true, || share);
     }
-    remove(to)
+    let newer = newer_inside(to, created.changed);
+    let seen = stamps::take();
+    let inside = "something inside the copied folder";
+    if let Some(newer) = newer? {
+        return Err(left(&newer, inside));
+    }
+    if seen.is_none() {
+        return remove(to);
+    }
+    deep::remove_counting(to, false, &mut 0, seen.as_ref()).map_err(|e| match deep::is_changed(&e) {
+        true => left(to, inside),
+        false => from_io("undo", &to.display().to_string(), &e),
+    })
 }
 
-fn remove_new_file(path: &Path, identity: &ItemIdentity, pasted: bool) -> Result<(), FleaError> {
+fn remove_new_file(
+    path: &Path,
+    identity: &ItemIdentity,
+    pasted: bool,
+    mounts: &str,
+) -> Result<(), FleaError> {
     let refuse = |msg: String| FleaError {
         where_: "undo".into(),
         path: path.to_string_lossy().into(),
         msg,
     };
     let changed = || refuse("the new file changed since creation, so undo left it in place".into());
-    let meta = path
-        .symlink_metadata()
-        .map_err(|e| from_io("undo", &path.to_string_lossy(), &e))?;
+    let now = match identity.share(mounts) {
+        Share::Other => path
+            .symlink_metadata()
+            .map(|meta| ItemIdentity::record(&meta))
+            .map_err(|e| from_io("undo", &path.to_string_lossy(), &e))?,
+        _ => identity.asked_in(path, mounts)?,
+    };
     // New File reads its identity after creation, so a writer may already be in it: only an empty one goes.
-    if !meta.is_file()
-        || (!pasted && meta.len() != 0)
-        || !identity.unchanged_for_move(&ItemIdentity::record(&meta))
+    if !now.is_file() || (!pasted && now.len() != 0) || !identity.unchanged_for_move(&now)
     {
         return Err(changed());
     }
@@ -232,6 +258,7 @@ pub(crate) fn newer_inside(
         let meta = path
             .symlink_metadata()
             .map_err(|e| from_io("undo", &path.to_string_lossy(), &e))?;
+        stamps::note(&path, &meta);
         // corner: a change after this walk, or inside the filesystem timestamp granularity such as tmpfs, goes unseen.
         if (meta.ctime(), meta.ctime_nsec()) > copied {
             return Ok(Some(path));
@@ -322,3 +349,7 @@ pub(crate) fn restore_mode(
         },
     )
 }
+
+#[cfg(test)]
+#[path = "undofresh_tests.rs"]
+mod fresh_tests;

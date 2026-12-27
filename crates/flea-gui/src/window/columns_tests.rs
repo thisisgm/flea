@@ -33,6 +33,8 @@ mod review;
 pub(crate) mod scroll;
 #[path = "columns_scrolloff_tests.rs"]
 mod scrolloff;
+#[path = "columns_size_cell_tests.rs"]
+mod size_cell;
 #[path = "columns_state_tests.rs"]
 mod state;
 #[path = "columns_tap_tests.rs"]

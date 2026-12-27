@@ -30,7 +30,7 @@ trashthumb-backend uistate media filemanager1 markdown-figures acceptance-matrix
 fs-matrix-smoke touchpad-tool hyprdispatch pointer-glide-proof menu-backend-hunt figure-package
 remote-start shelf-add-queue trash-locations shelf-mark grid-tag-scroll html-preview
 g1-12 g2-mn1 g2-pl3 g2-sr1 g2-pv2-md g2-pv2-web g2-pv2-office
-raw-corpus gpui-spinner gui-ipc gpui-theme-gate tui-cwd tui-battery tui-detail tui-owner-stall
+raw-corpus gpui-spinner gui-ipc gpui-theme-gate tui-cwd tui-battery tui-detail tui-owner-stall slow-server-recovery
 rename-lag field-write-guard field-perf-gate field-prefetch-park tui-wake field-entrant-sweep field-tui-frame
 spinner-still unlock-lsblk-shim field-instant search-rawnames portal-startup
 portal-startup-abort tui-quit-playing tui-editor-stop mountfail-image mpris code-engine
@@ -84,6 +84,7 @@ done
 # is printed here and it is what the audit below checks, so a suite cannot be quietly excluded.
 not_run="
 native-transport-gpui|needs a native display or Xvfb and the stage native picker entry
+x11-held-keys|needs Xvfb, xdotool and the built GPUI window
 rename-timing|is a manual twenty-run protocol timing diagnosis through the host broker
 bench|is a separate headless benchmark-contract suite
 package|needs a real makepkg archive in FLEA_PACKAGE_FILE

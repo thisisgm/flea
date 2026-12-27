@@ -124,3 +124,27 @@ fn properties_and_a_failed_transfer_read_the_lossy_name() {
     assert_eq!(Path::new(&path).parent(), Some(Path::new("/fx")));
     wire::finish(w, reader);
 }
+
+// A rename that landed without an undo step closes the field; one whose first look failed keeps the typed name, whatever bytes the old one has.
+#[test]
+fn a_journal_error_ends_a_rename_only_when_it_names_the_new_path() {
+    let (mut w, reader) = wire::echo_wire();
+    let dir = crate::backend::testdir::TestDir::new("tui-rename-journal");
+    for name in ["old.txt".to_string(), raw_name()] {
+        let old = dir.path().join(exact(name));
+        let missing = crate::backend::ops::rename(&old, "fixed.txt").unwrap_err();
+        assert_eq!(missing.where_, "journal");
+        let silent = crate::backend::iomount::not_responding("journal", &old, dir.path());
+        let new = dir.path().join("fixed.txt").exact_text().into_owned();
+        for (path, pending) in [(missing.path, Some(false)), (silent.path, Some(false)), (new, None), ("/other".into(), Some(true))] {
+            let mut m = listing(&mut w, "default");
+            m.editor = Some(super::editor::Editor::new("rename", "fixed.txt".into(), old.clone()));
+            m.editor.as_mut().unwrap().pending = true;
+            told(&mut m, &mut w, vec![
+                ("t", wire::word("error")), ("where", wire::word("journal")), ("path", wire::word(&path)), ("msg", wire::word("no answer")),
+            ]);
+            assert_eq!(m.editor.as_ref().map(|editor| (editor.pending, editor.value.as_str())), pending.map(|pending| (pending, "fixed.txt")), "{path:?}");
+        }
+    }
+    wire::finish(w, reader);
+}

@@ -1,10 +1,12 @@
 //! What a track paints with: palette rungs, clip marks and each slot's retained paint state.
 use super::cache::{Prepared, TrackCache};
 pub use super::focus_paint::Focus;
-use super::geometry::Slot;
+use super::geometry::{
+    cells_in, name_budget_in, Slot, COUNT_DEFAULT, COUNT_NARROW_AT, NAME_MIN_CELLS, SIZE_W,
+};
 use super::tracks::TrackView;
 use crate::grid::element::Thumbnail;
-use crate::list::Typeface;
+use crate::list::{columns::SIZE_CHARS, Typeface};
 use crate::navigation::sort::{DirSizes, Size};
 use crate::palette::Theme;
 use gpui::{Hsla, Pixels, TextStyle, Window};
@@ -20,6 +22,9 @@ pub const EDGE: f32 = 2.;
 pub const CLIP: f32 = 12.;
 // Rows kept shaped past the viewport, so a short scroll back reshapes nothing.
 pub const CACHE_SCREENS: usize = 3;
+
+// The narrowest default track of three columns, rounded as fractional scales draw it a little under; no wider window hides the size cell.
+const SIZE_ALWAYS_AT: f32 = COUNT_NARROW_AT / COUNT_DEFAULT as f32;
 
 /// The roles a track draws with, interim from the inherited text style until the theme tokens land.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -230,6 +235,30 @@ impl TrackPaint {
         advance
     }
 
+    /// Whether the active track shows its size cell, and the width kept for it.
+    pub fn size_cell(
+        &mut self,
+        width: f32,
+        lane: f32,
+        advance: f32,
+        mode: flea::ui_logic_settings_pages::FolderSize,
+        words: &Rc<crate::row::format::Words>,
+        window: &Window,
+    ) -> (bool, f32) {
+        let full = self.size_width(mode, words, window);
+        let fits = name_budget_in(width, lane, true, true, full, advance) >= NAME_MIN_CELLS;
+        if fits || width.round() < SIZE_ALWAYS_AT {
+            return (fits, full);
+        }
+        // A long count drops its word before the name gives way; the cell never holds less than a byte size.
+        let face = &self.typeface;
+        let caption = f32::from(digit_advance(&face.font, face.caption, window));
+        let bare = cells_in(width, lane, true, true, 0.);
+        let room = bare.name_right - bare.name_x - NAME_MIN_CELLS as f32 * advance;
+        let kept = (room / caption).floor().max(SIZE_CHARS) * caption;
+        (true, kept.max(SIZE_W).min(full))
+    }
+
     /// Reserved size-cell width on the active track: SIZE_W in byte mode, localized 5-digit item width in item mode.
     pub fn size_width(
         &mut self,
@@ -238,7 +267,7 @@ impl TrackPaint {
         window: &Window,
     ) -> f32 {
         if mode != flea::ui_logic_settings_pages::FolderSize::Items {
-            return super::geometry::SIZE_W;
+            return SIZE_W;
         }
         if let Some((cached, width)) = &self.items_size
             && Rc::ptr_eq(cached, words)
@@ -257,7 +286,7 @@ impl TrackPaint {
         ));
         let width =
             crate::list::measure::items_size_width(words, &self.typeface, small, caption, window)
-                .max(super::geometry::SIZE_W);
+                .max(SIZE_W);
         self.items_size = Some((Rc::clone(words), width));
         width
     }
@@ -291,6 +320,7 @@ pub struct Drawn {
     pub lane: f32,
     /// The reserved size-cell width on this track (SIZE_W in byte mode, widened in item-count mode).
     pub size_w: f32,
+    pub shows_size: bool,
 }
 
 impl Drawn {

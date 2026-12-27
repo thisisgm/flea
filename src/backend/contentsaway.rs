@@ -190,20 +190,21 @@ fn zero_cached_row() -> CachedRow {
     }
 }
 
-pub(super) fn stat_local_window(
+// The rows of a local folder, whose hits can still be on a server mounted below it.
+pub(in crate::backend) fn stat_local_window(
     base: &Path,
     listing: &Listing,
     matches: &[ContentsMatch],
     start: usize,
     count: usize,
 ) -> (Vec<Meta>, f64) {
-    let mut rows = crate::backend::meta::window_rows(listing, start, count);
-    for (offset, row) in rows.iter_mut().enumerate() {
+    let (mut metas, ms) = crate::backend::meta::stat_range(base, listing, start, count);
+    for (offset, meta) in metas.iter_mut().enumerate() {
         if !matches[start + offset].operable {
-            row.cached = Some(zero_cached_row());
+            *meta = Meta::default();
         }
     }
-    crate::backend::meta::stat_window_rows(base, &rows, false)
+    (metas, ms)
 }
 
 pub(super) fn prepare_remote_window(
