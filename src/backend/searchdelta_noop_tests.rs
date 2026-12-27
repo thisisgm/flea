@@ -250,7 +250,7 @@ fn matching_changes_and_off_window_matching_rename_still_emit() {
 }
 
 #[test]
-fn partial_transition_still_emits_even_with_identical_results() {
+fn partial_transition_updates_coverage_without_replacing_identical_results() {
     let dir = TestDir::new("noop-partial-emits");
     for i in 0..20 {
         dir.file(&format!("needle_{i:02}.txt"), "v");
@@ -268,7 +268,9 @@ fn partial_transition_still_emits_even_with_identical_results() {
         out.contains(r#""partial":true"#) && out.contains("watch_overflow"),
         "partial transition must emit even if rows match: {out}"
     );
-    assert!(h.st.generation > g1);
+    assert_eq!(out.lines().count(), 1, "{out}");
+    assert!(out.contains(r#""t":"searchcoverage""#), "{out}");
+    assert_eq!(h.st.generation, g1);
     h.close();
 }
 

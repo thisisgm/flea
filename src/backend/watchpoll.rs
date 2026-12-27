@@ -285,7 +285,7 @@ impl Poller {
         )
     }
 
-    fn with_interval(
+    pub(super) fn with_interval(
         tx: Sender<Event>,
         classify: Classify,
         stat: Stat,
@@ -315,16 +315,6 @@ impl Poller {
         Self { startup }
     }
 
-    pub fn set(&self, path: PathBuf) {
-        self.startup.change(|state| {
-            if let Some(previous) = state.open.replace(Folder::new(path)) {
-                previous.close();
-                state.retired.extend(previous.recheck());
-            }
-            true
-        });
-    }
-
     pub fn set_children(&self, paths: impl IntoIterator<Item = PathBuf>) {
         let wanted: HashSet<_> = paths.into_iter().collect();
         let schedule = if wanted.is_empty() {
@@ -336,6 +326,17 @@ impl Poller {
             &*self.startup
         };
         schedule.change(|state| state.set_children(wanted));
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_finish_round(&self) {
+        let (send, done) = std::sync::mpsc::channel();
+        self.startup.change(|state| {
+            state.settled = Some(send);
+            true
+        });
+        done.recv_timeout(Duration::from_secs(STAT_TIMEOUT_SECS))
+            .expect("post-update round finished");
     }
 
     pub fn clear(&self) {

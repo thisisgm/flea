@@ -87,7 +87,13 @@ fn tui_contents_fix2_filtered_capacity_scroll_and_window() {
     receive(
         &mut m,
         &mut wire,
-        &format!(r#"{{"t":"filtered","id":{id},"query":"needle","rows":[0,1,2,3,4,5]}}"#),
+        &format!(r#"{{"t":"filtered","id":{id},"query":"needle","listing":50,"rows":[0]}}"#),
+    );
+    assert!(m.name_filter.waiting);
+    receive(
+        &mut m,
+        &mut wire,
+        &format!(r#"{{"t":"filtered","id":{id},"query":"needle","listing":51,"rows":[0,1,2,3,4,5]}}"#),
     );
     assert_eq!(m.visible().len(), 6);
     m.resize_body(6);

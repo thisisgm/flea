@@ -203,6 +203,10 @@ impl Core {
         self.unmounted.load(Ordering::Acquire)
     }
 
+    pub(crate) fn covers_directory(&self, rel: &Path) -> bool {
+        self.state.lock().unwrap().paths.contains_key(rel)
+    }
+
     // Registration and decoding share a lock, so no reader resolves a new descriptor through an old path.
     pub(crate) fn arm(&self, rel: &Path) -> bool {
         if self.stopped.load(Ordering::Acquire) {

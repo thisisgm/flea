@@ -16,6 +16,7 @@ pub fn leave_mount(out: &mut impl Write, base: &Path, watch: &mut Watch, poller:
         poller.clear();
         // The volume's own line moved the pane, so its folder vanishing with it is not said again.
         watch.ancestry.forget();
+        watch.depart();
     } else if watch.is_current(wd) {
         // An expanded child's volume went, so the open folder stays and re-lists without it.
         say(out, &changed_line(base));
@@ -29,13 +30,18 @@ pub fn leave_gone(
     watch: &mut Watch,
     poller: &Poller,
     gone: Gone,
-) {
-    if st.held != Held::List || !watch.ancestry.owes(&gone.path, &st.base) {
-        return;
+) -> bool {
+    if (st.held != Held::List && st.contents.held.is_none())
+        || (watch.departed && watch.ancestry.crossed(&st.base).is_none())
+        || !watch.ancestry.owes(&gone.path, &st.base)
+    {
+        return false;
     }
     say(out, &gone_line(&gone.path, &gone.parent));
     watch.ancestry.left_for(&gone);
+    watch.depart();
     poller.clear();
+    true
 }
 
 // A re-list that found its folder gone answers gone instead of an error, so the pane never draws a folder that could not be read on its way out.

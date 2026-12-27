@@ -13,6 +13,8 @@ mod pvset_reveal;
 mod quick_look_match;
 #[path = "search_contents_real_paint_tests.rs"]
 mod real_paint;
+#[path = "search_contents_refresh_tests.rs"]
+mod refresh;
 #[path = "search_contents_regression_tests.rs"]
 mod regressions;
 

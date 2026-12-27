@@ -3,6 +3,22 @@ use flea::bytename::ExactText as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+// CHANGES.md search-ranked: nearest the searched folder first, then by the file's own name, then by its folders.
+pub(in crate::backend) fn ranked(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
+    use crate::backend::sort::name_order;
+
+    fn depth(path: &[u8]) -> usize {
+        path.iter().filter(|&&byte| byte == b'/').count()
+    }
+    fn name(path: &[u8]) -> &[u8] {
+        path.rsplit(|&byte| byte == b'/').next().unwrap_or(path)
+    }
+    depth(a)
+        .cmp(&depth(b))
+        .then_with(|| name_order(name(a), name(b)))
+        .then_with(|| name_order(a, b))
+}
+
 type Sorted = (
     super::super::listing::Listing,
     f64,
@@ -12,6 +28,7 @@ type Sorted = (
 
 pub(crate) struct Remote {
     by: String,
+    order: String,
     anchor: Option<String>,
     outcome: Result<Result<Sorted, String>, FleaError>,
 }
@@ -48,13 +65,18 @@ pub fn sort(
     };
     if !snap.table.is_remote(&st.base) {
         let old_offs: Vec<u32> = st.listing.spans.iter().map(|span| span.off).collect();
-        let mut listing =
-            std::mem::replace(&mut st.listing, super::super::listing::Listing::with_reserve(0, 0));
+        let mut listing = std::mem::replace(
+            &mut st.listing,
+            super::super::listing::Listing::with_reserve(0, 0),
+        );
         match super::super::ordering::request(&mut listing, &st.base, &tb.mime, line) {
             Ok((pass_ms, sort_ms, _)) => {
+                st.contents.order = Some(line.to_owned());
                 let count = apply_sorted(st, pool, &old_offs, listing);
                 emit_sorted_head(out, st, anchor, pass_ms, sort_ms, count);
-                rows_local(out, st, tb, 0, count);
+                let held = st.contents.held.as_ref().expect("contents sort snapshot");
+                let read = away::stat_local_window(&st.base, &st.listing, &held.matches, 0, count);
+                emit_window_rows(out, st, tb, (0, count), Ok(read));
             }
             Err(msg) => {
                 st.listing = listing;
@@ -79,6 +101,7 @@ pub fn sort(
     let table = Arc::clone(&snap.table);
     let anchor = anchor.map(str::to_owned);
     st.contents.away.read(tx, move || {
+        let order = request.clone();
         let sort_base = base.clone();
         let sorted = super::super::iomount::call_paced_in(
             &sort_base,
@@ -97,13 +120,19 @@ pub fn sort(
         );
         let outcome = sorted.map(|inner| {
             inner.map(|(listing, pass_ms, sort_ms)| {
-                let first =
-                    away::stat_remote_sorted_first(sort_base, table, &listing, &non_operable, count);
+                let first = away::stat_remote_sorted_first(
+                    sort_base,
+                    table,
+                    &listing,
+                    &non_operable,
+                    count,
+                );
                 (listing, pass_ms, sort_ms, first)
             })
         });
         away::Work::Sort(Box::new(Remote {
             by,
+            order,
             anchor,
             outcome,
         }))
@@ -117,6 +146,7 @@ pub(super) fn land(
     pool: &Pool,
     Remote {
         by,
+        order,
         anchor,
         outcome,
     }: Remote,
@@ -130,9 +160,10 @@ pub(super) fn land(
         return;
     }
     let old_offs: Vec<u32> = st.listing.spans.iter().map(|span| span.off).collect();
+    st.contents.order = Some(order);
     let count = apply_sorted(st, pool, &old_offs, listing);
     emit_sorted_head(out, st, anchor.as_deref(), pass_ms, sort_ms, count);
-    emit_first_rows(out, st, tb, count, first);
+    emit_window_rows(out, st, tb, (0, count), first);
 }
 
 fn refuse(out: &mut impl Write, by: String, msg: &str) {
@@ -151,12 +182,40 @@ fn apply_sorted(
     listing: super::super::listing::Listing,
 ) -> usize {
     let held = st.contents.held.as_mut().expect("contents sort snapshot");
-    let mut matches: HashMap<_, _> = old_offs
-        .iter()
-        .copied()
-        .zip(held.matches.drain(..))
-        .collect();
-    held.matches = listing
+    reorder(&mut held.matches, old_offs, &listing);
+    let count = held.ask.count;
+    st.listing = listing;
+    st.contents.remap_source = None;
+    forget_rows(st, pool);
+    count
+}
+
+pub(super) fn restore(
+    listing: &mut crate::backend::listing::Listing,
+    hits: &mut Vec<flea::ui_logic_file_search::ContentsMatch>,
+    base: &std::path::Path,
+    mime: &crate::backend::mime::Db,
+    line: &str,
+) {
+    let by = field_str(line, "by").unwrap_or_default();
+    if ["size", "mtime", "date", "btime", "created"].contains(&by.as_str())
+        && hits.iter().any(|hit| !hit.operable)
+    {
+        return;
+    }
+    let offs: Vec<_> = listing.spans.iter().map(|span| span.off).collect();
+    if crate::backend::ordering::request(listing, base, mime, line).is_ok() {
+        reorder(hits, &offs, listing);
+    }
+}
+
+fn reorder(
+    hits: &mut Vec<flea::ui_logic_file_search::ContentsMatch>,
+    old_offs: &[u32],
+    listing: &crate::backend::listing::Listing,
+) {
+    let mut matches: HashMap<_, _> = old_offs.iter().copied().zip(hits.drain(..)).collect();
+    *hits = listing
         .spans
         .iter()
         .enumerate()
@@ -166,10 +225,6 @@ fn apply_sorted(
             hit
         })
         .collect();
-    let count = held.ask.count;
-    st.listing = listing;
-    forget_rows(st, pool);
-    count
 }
 
 fn emit_sorted_head(

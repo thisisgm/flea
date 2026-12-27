@@ -2,6 +2,9 @@ use super::*;
 use crate::backend::testdir::TestDir;
 use crate::json::{field_str, field_usize};
 
+#[path = "run_inline_permissions_tests.rs"]
+mod inline_permissions;
+
 const DEADLINE: Duration = Duration::from_secs(30);
 
 struct Wire {
@@ -27,10 +30,14 @@ impl Wire {
         d.dir("docs");
         // A sibling fork holding this write open would land its IN_CLOSE_WRITE in the session armed below, after the landing.
         external_file(d, "bench.txt", "");
+        let probes = Arc::new(crate::backend::searchwalk::WalkProbes::new());
+        Self::with_probes(d, probes)
+    }
+
+    fn with_probes(d: &TestDir, probes: Arc<crate::backend::searchwalk::WalkProbes>) -> Self {
         let root = d.path().to_str().expect("utf-8 sandbox path");
         let (events, receiver) = crate::backend::events::channel();
         let mut st = State::new(super::super::dirsizeworker::Worker::new(events.clone()));
-        let probes = Arc::new(crate::backend::searchwalk::WalkProbes::new());
         let (parked, release) = probes.test_hold_walk_in("docs");
         st.search_session = Some(Session::open_async_with_probes(
             root,
@@ -62,9 +69,17 @@ impl Wire {
     }
 
     fn event(&mut self, event: Event) -> Vec<String> {
+        self.event_with_jobs(event, None)
+    }
+
+    fn event_with_jobs(
+        &mut self,
+        event: Event,
+        jobs: Option<&mut crate::backend::searchjobs::Gate>,
+    ) -> Vec<String> {
         let mut out = Vec::new();
         assert!(
-            dispatch(
+            dispatch::dispatch_inner(
                 event,
                 &mut out,
                 &mut self.st,
@@ -78,7 +93,8 @@ impl Wire {
                 &mut self.fsinfo,
                 &self.poller,
                 &self.events,
-                &mut self.gate
+                &mut self.gate,
+                jobs,
             ) == Control::Continue
         );
         String::from_utf8(out)
@@ -115,6 +131,29 @@ impl Wire {
         self.next(|event| {
             matches!(event, Event::SearchWalked) && done.load(std::sync::atomic::Ordering::Acquire)
         })
+    }
+
+    fn finish_search_job(&mut self, jobs: &mut crate::backend::searchjobs::Gate) -> Vec<String> {
+        let ready = self.next(|event| matches!(event, Event::SearchReady));
+        let mut out = Vec::new();
+        assert!(
+            jobs.route(
+                ready,
+                &mut self.st,
+                &mut out,
+                &self.tb,
+                &self.pool,
+                &self.events,
+                &mut self.pending,
+                false,
+            )
+            .is_none()
+        );
+        String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect()
     }
 
     fn delta_queue_is_empty(&mut self) -> bool {

@@ -190,6 +190,8 @@ pub struct ReplyEnvelope<'a> {
     pub writable: bool,
     /// The root `"changed"` field when present as a valid `usize`.
     pub changed: Option<usize>,
+    /// The row count a contents refresh will use for its following window.
+    pub contents_window_count: Option<usize>,
     /// The root `"pickerGen"` field: the number of the listing request this line answers.
     pub request: Option<usize>,
     /// The root `"folderDev"`, `"folderIno"`, `"open"` and `"class"` fields.

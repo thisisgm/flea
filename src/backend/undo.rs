@@ -136,7 +136,7 @@ impl Entry {
 // The operations design's own number: a 50-entry ring; the cap also bounds the session file.
 pub(crate) const DEPTH: usize = 50;
 
-// What one journal entry's steps reached: the paths whose directory changed, and the files whose tags changed alone.
+// What one journal entry's steps touched, with tag-only changes tracked separately.
 #[derive(Default)]
 pub(crate) struct Reached {
     pub dirs: Vec<std::path::PathBuf>,
@@ -198,7 +198,7 @@ pub struct Journal {
 }
 
 impl Journal {
-    // The paths one journal entry's steps touch; a tag step leaves every directory as it was, so Reached carries it apart.
+    // The paths one journal entry's steps touch, with tag changes tracked separately.
     pub(crate) fn touched_paths(steps: &[Step]) -> Vec<std::path::PathBuf> {
         let mut out = Vec::new();
         for step in steps {
@@ -213,10 +213,11 @@ impl Journal {
                 Step::MadeDir { path, .. }
                 | Step::MadeFile { path, .. }
                 | Step::Created { path, .. }
-                | Step::RemovedEmptyDir { path, .. } => out.push(path.clone()),
-                Step::Linked { path, .. } => out.push(path.clone()),
+                | Step::RemovedEmptyDir { path, .. }
+                | Step::Linked { path, .. }
+                | Step::Mode { path, .. } => out.push(path.clone()),
                 Step::Trashed(entry) => out.push(entry.original.clone()),
-                Step::Mode { .. } | Step::Tags { .. } | Step::Barrier => {}
+                Step::Tags { .. } | Step::Barrier => {}
             }
         }
         out

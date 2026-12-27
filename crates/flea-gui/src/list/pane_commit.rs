@@ -185,7 +185,7 @@ impl Pane {
         if retained {
             self.scroll_y = cursor as f32 * self.row_height
                 - (self.cursor as f32 * self.row_height - self.scroll_y);
-        } else {
+        } else if !pending.options.contents_refresh {
             self.scroll_y = held.start as f32 * self.row_height;
         }
         self.cursor = cursor;

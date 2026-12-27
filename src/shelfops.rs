@@ -12,6 +12,7 @@ use crate::shelf::{now_ms, Shelf};
 use crate::shelfplaces;
 use crate::shelfundo;
 use crate::uistore;
+use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
@@ -87,23 +88,19 @@ pub fn transfer(moving: bool, rest: &[String]) -> i32 {
         failed += 1;
     }
     drop(run);
-    // Main rule 10: a pinned row survives its own move, so its entry follows the file to the new
-    // path while every other moved reference leaves the pile.
-    let pinned = shelf.pinned_among(&moved);
-    let followed: Vec<(String, String)> = pinned
-        .iter()
-        .filter_map(|from| landed(&landing, from).map(|to| (from.clone(), to)))
-        .collect();
-    // Rule 4: a move empties what it moved and nothing else; a copy leaves the pile exactly as it was.
-    let mut kept = true;
-    if let Err(e) = shelf.settle(&moved) {
+    // Use the transfer's recorded paths first, including moves whose destination was renamed.
+    let mut followed: Vec<(String, String)> = steps.iter().filter_map(|step| match step {
+        Step::Moved { from, to, .. } => Some((from.exact_text().into_owned(), to.exact_text().into_owned())),
+        _ => None,
+    }).collect();
+    let recorded: std::collections::HashSet<_> = followed.iter().map(|(from, _)| from.as_str()).collect();
+    let unrecorded: Vec<_> = moved.iter().filter(|from| !recorded.contains(from.as_str())).cloned().collect();
+    followed.extend(shelf.pinned_among(&unrecorded).into_iter().filter_map(|from| {
+        landed(&landing, &from).map(|to| (from, to))
+    }));
+    let kept = shelf.settle_move(&moved, &followed).map_err(|e| {
         eprintln!("flea: the shelf kept its references ({})", e);
-        kept = false;
-    }
-    if let Err(e) = shelf.repoint(&followed) {
-        eprintln!("flea: a pin stayed on the old path ({})", e);
-        kept = false;
-    }
+    }).is_ok();
     if let Err(e) = shelfplaces::remember(&dest_name) {
         eprintln!("flea: the destination was not remembered ({})", e);
     }
@@ -116,8 +113,7 @@ pub fn transfer(moving: bool, rest: &[String]) -> i32 {
     i32::from(failed > 0 || !kept)
 }
 
-// Where a moved file landed, and None when nothing of that name is there: the engine renames on a
-// collision and says so to nobody, so a pin follows only a path this can see for itself.
+// A successful merged folder can lack its own Moved step, so fall back to its destination name.
 fn landed(dest: &Path, from: &str) -> Option<String> {
     let from = flea::bytename::view(from);
     let to = dest.join(from.file_name()?);

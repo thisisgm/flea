@@ -38,6 +38,7 @@ pub struct Options {
     pub clear_at_once: bool,
     pub kept_query: String,
     pub search: bool,
+    pub(crate) contents_refresh: bool,
     pub hold_walk: bool,
     pub restore_name: Option<String>,
     // The Esc relist a search exit arms; only its failure drops the cursor file armed for the next listing.

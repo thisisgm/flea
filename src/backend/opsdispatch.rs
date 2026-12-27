@@ -714,10 +714,10 @@ fn link_target_parts(absolute: &Path) -> (String, String) {
 }
 
 // Permissions batch: one entry holds every path Apply changed, so one undo restores all.
-pub(crate) fn do_permissions_batch(out: &mut impl Write, ops: &mut Ops, paths: Vec<String>, modes: Vec<String>, id: usize) {
+pub(crate) fn do_permissions_batch(out: &mut impl Write, ops: &mut Ops, paths: Vec<String>, modes: Vec<String>, id: usize) -> Vec<PathBuf> {
     super::permissions::work::apply_batch_with(out, ops, paths, modes, id, CALL_DEADLINE, |items| {
         super::permissions::apply_many(&items)
-    });
+    })
 }
 
 pub(crate) fn do_newfile(out: &mut impl Write, ops: &mut Ops, parent: &str, name: &str, id: usize) -> Vec<PathBuf> {

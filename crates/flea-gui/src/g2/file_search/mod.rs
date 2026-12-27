@@ -187,6 +187,7 @@ impl Search {
             return Ok(false);
         };
         match parsed {
+            Line::Coverage { r#gen, partial } => self.session.update_coverage(r#gen, partial),
             Line::Searched { .. } => {
                 let now = host.pane().now;
                 let effects = self.session.searched(&parsed, now);
