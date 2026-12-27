@@ -153,6 +153,14 @@ fn a_pattern_with_wildcards_shows_item_70_to_79_and_a_plain_query_stays_a_substr
 }
 
 #[test]
+fn a_wildcard_filter_keeps_files_with_a_star_in_the_name() {
+    let listing = names(&["ab.txt", "a*b.txt", "a?b.txt", "a*b.png"]);
+    let shown = narrow("a*.txt", listing).unwrap();
+    assert_eq!(shown.exact, vec![0, 1, 2]);
+    assert_eq!(run("a*b.txt", "a*.txt"), Some(Run { start: 0, len: 7 }));
+}
+
+#[test]
 fn a_typo_lists_its_close_match_only_while_nothing_matches_exactly() {
     let work = names(&[
         "A",

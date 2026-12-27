@@ -150,6 +150,10 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Stop the listing watch reader thread and close its inotify descriptor when a backend watch drops, preventing inotify instance leaks across backend lifetimes.
 - The file dialog filters a large folder faster when the filter has many patterns: 100,000 files against 67 patterns take about 20 ms instead of 100.
 
+### Fixed
+
+- The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.
+
 ## [0.6.1] - 2026-12-24
 
 - Shorten the Sinhala `Swap panes` shortcut label so the Keyboard Shortcuts sheet stays within its column width budget with newer Noto Sans Sinhala font metrics (`noto-fonts` 2026.12) (#869).
