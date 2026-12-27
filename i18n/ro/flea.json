@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 rămâne neatribuită deoarece Flea nu are nicio acțiune numită %2.",
   "mime.png": "imagine PNG",
   "mime.plain": "document text simplu",
+  "feedback.undo.again": "Poți încerca din nou Anulează.",
   "feedback.unheld.links": "Această unitate nu acceptă legături.",
   "feedback.unheld.nodes": "Această unitate nu acceptă fișiere speciale.",
   "feedback.unheld.name": "Această unitate nu permite acel nume.",

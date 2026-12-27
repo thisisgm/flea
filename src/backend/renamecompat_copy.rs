@@ -12,7 +12,7 @@ use super::FAIL_TAKE_BACK;
 // The tests drive the copy fallback uncancelled through this name.
 #[cfg(test)]
 pub(crate) fn copy_then_remove(from: &Path, to: &Path) -> Result<(), FleaError> {
-    copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item)
+    copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item, &mut true)
 }
 
 // Exclusive copy creation refuses an existing destination and cleans up its own files on cancel.
@@ -21,6 +21,7 @@ pub(super) fn copy_then_remove_with(
     to: &Path,
     cancel: &AtomicBool,
     source: Source,
+    retry_safe: &mut bool,
 ) -> Result<(), FleaError> {
     let mut sink = |_: u64, _: u64| {};
     // EXDEV and a GVFS WebDAV rename land here too, and a dav share is a durable destination.
@@ -35,31 +36,30 @@ pub(super) fn copy_then_remove_with(
         for_move: source == Source::Item,
     };
     if let Err(error) = copy_any(from, to, &mut progress) {
-        if progress.partial.as_deref() == Some(to)
-            && let Err(cleanup) = take_back(to) {
-                return Err(FleaError {
-                    where_: "rename".to_string(),
-                    path: to.to_string_lossy().to_string(),
-                    msg: format!(
-                        "{}; the partial copy could not be removed: {}",
-                        error.msg, cleanup.msg,
-                    ),
-                });
+        *retry_safe &= !progress.unverified_remnant();
+        return Err(match progress.partial.as_deref() {
+            Some(partial) if partial == to => rollback(to, rename_error(error), "the partial copy could not be removed", retry_safe),
+            Some(_) => {
+                *retry_safe = false;
+                rename_error(error)
             }
-        return Err(rename_error(error));
+            None => rename_error(error),
+        });
     }
     drop(progress);
     let seen = stamps::take();
     // Roll back the landed copy if its containing directory could not be confirmed.
     if durability.flush_dirs().and_then(|()| settle(&mut durability, to, source)).is_err() {
-        // A failed rollback leaves a copy the rename response cannot name. See AGENTS.md.
         let msg = match take_back(to) {
             Ok(()) => RENAME_UNCONFIRMED.to_string(),
-            Err(cleanup) => format!(
-                "{}; the new copy could not be removed: {}",
-                crate::backend::durable::DIR_UNCONFIRMED,
-                cleanup.msg,
-            ),
+            Err(cleanup) => {
+                *retry_safe = false;
+                format!(
+                    "{}; the new copy could not be removed: {}",
+                    crate::backend::durable::DIR_UNCONFIRMED,
+                    cleanup.msg,
+                )
+            }
         };
         return Err(FleaError {
             where_: "rename".to_string(),
@@ -67,7 +67,7 @@ pub(super) fn copy_then_remove_with(
             msg,
         });
     }
-    remove_source(from, to, source, seen.as_ref())
+    remove_source(from, to, source, seen.as_ref(), retry_safe)
 }
 
 // A stage is this job's own copy of an item still in place, so only an item's own bytes are worth the wait.
@@ -84,12 +84,13 @@ pub(super) fn remove_source(
     to: &Path,
     source: Source,
     seen: Option<&Stamps>,
+    retry_safe: &mut bool,
 ) -> Result<(), FleaError> {
     if let Err(e) = crate::backend::copyfile::landed::same_as_source(from, to) {
-        return Err(undo_the_copy(to, e.error("rename", to)));
+        return Err(undo_the_copy(to, e.error("rename", to), retry_safe));
     }
     if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(from)) {
-        return Err(undo_the_copy(to, from_io("rename", &from.to_string_lossy(), &e)));
+        return Err(undo_the_copy(to, from_io("rename", &from.to_string_lossy(), &e), retry_safe));
     }
     use crate::backend::copyfile::Unremoved;
     match crate::backend::copyfile::remove_moved(from, seen) {
@@ -98,9 +99,10 @@ pub(super) fn remove_source(
         Err(Unremoved::Whole(error) | Unremoved::Unsure(error) | Unremoved::Part(error))
             if source == Source::Stage =>
         {
+            *retry_safe = false;
             Err(kept_error(from, error))
         }
-        Err(unremoved) => Err(after_failed_removal(from, to, unremoved)),
+        Err(unremoved) => Err(after_failed_removal(from, to, unremoved, retry_safe)),
     }
 }
 
@@ -109,14 +111,20 @@ pub(super) fn after_failed_removal(
     from: &Path,
     to: &Path,
     unremoved: crate::backend::copyfile::Unremoved,
+    retry_safe: &mut bool,
 ) -> FleaError {
+    use crate::backend::copyfile::Unremoved;
     match unremoved {
-        crate::backend::copyfile::Unremoved::Whole(error) => undo_the_copy(to, error),
+        Unremoved::Whole(error) => undo_the_copy(to, error, retry_safe),
         // The window words KEPT as partly removed. Here both names are whole, so it shows this message and reads the folder again.
-        crate::backend::copyfile::Unremoved::Unsure(error) => {
+        Unremoved::Unsure(error) => {
+            *retry_safe = false;
             FleaError { where_: STRANDED.to_string(), ..kept_error(from, error) }
         }
-        crate::backend::copyfile::Unremoved::Part(error) => kept_error(from, error),
+        Unremoved::Part(error) => {
+            *retry_safe = false;
+            kept_error(from, error)
+        }
     }
 }
 
@@ -149,18 +157,17 @@ fn kept_error(from: &Path, error: FleaError) -> FleaError {
 }
 
 // Nothing of the source went, so the copy is a duplicate this operation takes back.
-fn undo_the_copy(to: &Path, error: FleaError) -> FleaError {
-    match remove_copy(to) {
-        Ok(()) => rename_error(error),
-        Err(cleanup) => FleaError {
-            where_: "rename".to_string(),
-            path: to.to_string_lossy().to_string(),
-            msg: format!(
-                "{}; the copy left behind could not be removed: {}",
-                error.msg, cleanup.msg,
-            ),
-        },
+fn undo_the_copy(to: &Path, error: FleaError, retry_safe: &mut bool) -> FleaError {
+    rollback(to, rename_error(error), "the copy left behind could not be removed", retry_safe)
+}
+
+fn rollback(to: &Path, mut error: FleaError, reason: &str, retry_safe: &mut bool) -> FleaError {
+    if let Err(cleanup) = take_back(to) {
+        *retry_safe = false;
+        error.path = to.to_string_lossy().to_string();
+        error.msg = format!("{}; {reason}: {}", error.msg, cleanup.msg);
     }
+    error
 }
 
 fn rename_error(mut error: FleaError) -> FleaError {

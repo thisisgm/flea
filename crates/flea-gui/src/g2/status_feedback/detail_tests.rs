@@ -38,6 +38,7 @@ fn say_error(cx: &mut TestAppContext, line: &Entity<MessageLine>, detail: &str) 
 #[gpui::test]
 fn an_error_detail_is_drawn_wrapped_and_capped_at_a_third_of_the_window(cx: &mut TestAppContext) {
     let catalog = Arc::new(english());
+    cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
     let handle = cx.add_window(|_, cx| {
         let line = cx.new(|cx| MessageLine::new("default", catalog, cx));
         let _watch = cx.observe(&line, |_, _, cx| cx.notify());

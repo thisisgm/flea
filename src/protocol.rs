@@ -152,6 +152,32 @@ pub enum Reply {
     Other,
 }
 
+/// Outcome of a refused Undo, kept separate from the underlying error message.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UndoProgress {
+    pub retry: bool,
+    pub completed: usize,
+    pub total: usize,
+}
+
+impl UndoProgress {
+    pub fn from_wire(value: &crate::jsondoc::Json) -> Option<Self> {
+        use crate::jsondoc::Json;
+        let count = |key| match value.get(key)? {
+            Json::Num(text) => text.parse::<usize>().ok(),
+            _ => None,
+        };
+        let retry = value.get("retry")?.as_bool()?;
+        let completed = count("completed")?;
+        let total = count("total")?;
+        Self::checked(retry, completed, total)
+    }
+
+    pub fn checked(retry: bool, completed: usize, total: usize) -> Option<Self> {
+        (completed <= total).then_some(Self { retry, completed, total })
+    }
+}
+
 /// One decoded reply line paired with root envelope metadata read in the same pass.
 #[derive(Debug, PartialEq)]
 pub struct ReplyEnvelope<'a> {
@@ -170,6 +196,8 @@ pub struct ReplyEnvelope<'a> {
     pub request: Option<usize>,
     /// The root `"folderDev"`, `"folderIno"`, `"open"` and `"class"` fields.
     pub folder: FolderFacts,
+    /// Optional structured progress on an error from reversing an Undo entry.
+    pub undo: UndoProgress,
 }
 
 /// Reads fields from their own object, so nested row keys cannot impersonate the envelope.

@@ -165,6 +165,7 @@ fn self_descendant_moves_fail_hard_before_any_copy() {
             match try_rename_noreplace(&from, &to) {
                 Err(RenameFail::Hard(error)) => assert_eq!(error.raw_os_error(), Some(EINVAL), "{fstype} {}", to.display()),
                 Err(RenameFail::CopyEligible(_)) => panic!("{fstype} {} must never copy", to.display()),
+                Err(RenameFail::Linked(_)) => panic!("{fstype} {} must never link", to.display()),
                 Ok(()) => panic!("{fstype} {} must not move inside itself", to.display()),
             }
             assert_eq!(std::fs::read_to_string(from.join("inside.txt")).unwrap(), "body");

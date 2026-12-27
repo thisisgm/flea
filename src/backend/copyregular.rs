@@ -6,7 +6,7 @@ use super::{kernel, space, stream};
 use crate::backend::{
     copyread::{Reader, FUSE_MAGIC},
     copystage::Stage,
-    regfile,
+    regfile, renamecompat::RenameFail,
     unheld::{self, Kind},
 };
 use crate::error::{from_io, FleaError};
@@ -153,9 +153,9 @@ pub(super) fn copy_file_with(
         .charge(result.as_ref().map_or(src_meta.len(), |&(done, _)| done));
     let (done, inflight) = result?;
     if cancelled(p) {
+        let seen = seen_open(p, &w);
         drop(w);
-        let _ = stage.discard();
-        return Err(cancel_err(dst.named));
+        return Err(discard_copy(p, dst, &stage, seen, cancel_err(dst.named)));
     }
     w.flush().map_err(|e| target.failure(p, &w, dst, e))?;
     // A source another program cut short or rewrote while it was read gives a torn copy, so the copy goes and the item fails.
@@ -299,9 +299,32 @@ fn left_half_written(
     seen: Option<std::io::Result<Metadata>>,
     e: FleaError,
 ) -> FleaError {
-    if stage.staged() && stage.discard().is_ok() {
+    if stage.staged() {
+        return discard_copy(p, dst, stage, seen, e);
+    }
+    record_partial(p, dst, stage, seen, e)
+}
+
+fn discard_copy(
+    p: &mut Progress,
+    dst: At,
+    stage: &Stage,
+    seen: Option<std::io::Result<Metadata>>,
+    e: FleaError,
+) -> FleaError {
+    if stage.discard().is_ok() {
         return e;
     }
+    record_partial(p, dst, stage, seen, e)
+}
+
+fn record_partial(
+    p: &mut Progress,
+    dst: At,
+    stage: &Stage,
+    seen: Option<std::io::Result<Metadata>>,
+    e: FleaError,
+) -> FleaError {
     let named = match stage.sibling_leaf() {
         Some(leaf) => dst.named.with_file_name(leaf),
         None => dst.named.to_path_buf(),
@@ -325,18 +348,28 @@ pub(super) fn torn_error(p: &Progress, dst: At) -> FleaError {
 
 fn torn(p: &mut Progress, dst: At, stage: &Stage, w: std::fs::File) -> FleaError {
     let e = torn_error(p, dst);
-    if stage.discard().is_ok() {
-        return e;
-    }
     let seen = seen_open(p, &w);
-    left_half_written(p, dst, stage, seen, e)
+    drop(w);
+    discard_copy(p, dst, stage, seen, e)
 }
 
 // The whole file takes its name; a name taken meanwhile, or one the drive refuses, answers as the create would have.
-fn publish(p: &Progress, src: At, dst: At, stage: &Stage) -> Result<(), FleaError> {
-    stage.publish(dst.at).map_err(|e| {
-        let _ = stage.discard();
-        unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at))
+fn publish(p: &mut Progress, src: At, dst: At, stage: &Stage) -> Result<(), FleaError> {
+    stage.publish(dst.at).map_err(|failure| {
+        let e = match failure {
+            RenameFail::Hard(e) | RenameFail::CopyEligible(e) => e,
+            RenameFail::Linked(e) => {
+                p.note_unverified_remnant();
+                e
+            }
+        };
+        let error = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
+        if stage.discard().is_err()
+            && let Some(leaf) = stage.sibling_leaf()
+        {
+            return left_partial(p, &dst.named.with_file_name(leaf), error);
+        }
+        error
     })
 }
 

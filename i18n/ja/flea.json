@@ -2712,6 +2712,7 @@
   "mime.markdown": "Markdown 文書",
   "mime.png": "PNG 画像",
   "mime.plain": "プレーンテキスト文書",
+  "feedback.undo.again": "「元に戻す」は再試行できます。",
   "feedback.unheld.links": "このドライブにはリンクを保存できません。",
   "feedback.unheld.nodes": "このドライブには特殊ファイルを保存できません。",
   "feedback.unheld.name": "このドライブではその名前を使用できません。",

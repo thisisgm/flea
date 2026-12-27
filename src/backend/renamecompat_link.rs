@@ -181,7 +181,7 @@ pub(super) fn link_step(from: &Path, to: &Path, batch: Option<&BatchLinks>) -> R
             }
             return take_old_name(from, to)
                 .map(|()| Linked::Landed)
-                .map_err(RenameFail::Hard);
+                .map_err(RenameFail::Linked);
         }
         Err(link) => link,
     };
@@ -211,9 +211,9 @@ pub(super) fn rename_unflagged(from: &Path, to: &Path) -> Result<(), FleaError> 
     match noreplace_fallback(from, to, false) {
         Ok(()) => Ok(()),
         Err(RenameFail::CopyEligible(_)) => {
-            copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item)
+            copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item, &mut true)
         }
-        Err(RenameFail::Hard(error)) => Err(refused(to, &error)),
+        Err(RenameFail::Hard(error) | RenameFail::Linked(error)) => Err(refused(to, &error)),
     }
 }
 

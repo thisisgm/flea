@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 paliek nepiešķirta, jo Flea nav darbības ar nosaukumu %2.",
   "mime.png": "PNG attēls",
   "mime.plain": "Vienkārša teksta dokuments",
+  "feedback.undo.again": "Atsaukšanu var mēģināt vēlreiz.",
   "feedback.unheld.links": "Šis disks neatbalsta saites.",
   "feedback.unheld.nodes": "Šis disks neatbalsta īpašos failus.",
   "feedback.unheld.name": "Šis disks neatļauj šo nosaukumu.",

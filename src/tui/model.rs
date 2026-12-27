@@ -1247,10 +1247,7 @@ impl Model {
                     match kind {
                         "scan" if msg == "permission denied" => self.fail_key("pane.locked"),
                         "scan" => self.fail(msg.into()),
-                        _ => {
-                            let label = if super::batch::both_names(kind) { "rename" } else { kind };
-                            self.fail_text(super::words::Text::Joined(vec![format!("{label}: ").into(), super::words::Text::Cause(msg.into())]));
-                        }
+                        _ => self.fail_text(super::words::refused(kind, msg, &value)),
                     }
                 }
                 if landed.is_some() {

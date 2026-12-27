@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 forbliver uden tildeling, fordi Flea ikke har en handling med navnet %2.",
   "mime.png": "PNG-billede",
   "mime.plain": "Almindeligt tekstdokument",
+  "feedback.undo.again": "Du kan prøve Fortryd igen.",
   "feedback.unheld.links": "Dette drev understøtter ikke links.",
   "feedback.unheld.nodes": "Dette drev understøtter ikke specialfiler.",
   "feedback.unheld.name": "Dette drev tillader ikke det navn.",

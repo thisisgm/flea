@@ -19,7 +19,7 @@ struct Key {
 
 impl DetailLayout {
     fn height(&mut self, key: Key, window: &Window) -> f32 {
-        use crate::g2::status_feedback::line::{DETAIL_LINE, DETAIL_PAD_Y};
+        use crate::g2::status_feedback::line::{detail_line_height, DETAIL_PAD_Y};
         if self.key.as_ref() != Some(&key) {
             let run = gpui::TextRun {
                 len: key.text.len(),
@@ -38,7 +38,8 @@ impl DetailLayout {
                         .map(|line| line.wrap_boundaries().len() + 1)
                         .sum()
                 });
-            self.height = lines as f32 * DETAIL_LINE + 2. * DETAIL_PAD_Y;
+            self.height =
+                lines as f32 * f32::from(detail_line_height(key.size)) + 2. * DETAIL_PAD_Y;
             self.key = Some(key);
         }
         self.height

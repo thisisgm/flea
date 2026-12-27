@@ -2711,6 +2711,7 @@
   "settings.hint.key_unknown": "%1 仍未绑定，因为 Flea 没有名为 %2 的操作。",
   "mime.png": "PNG 图像",
   "mime.plain": "纯文本文档",
+  "feedback.undo.again": "可以再次尝试“撤销”。",
   "feedback.unheld.links": "此驱动器不支持链接。",
   "feedback.unheld.nodes": "此驱动器不支持特殊文件。",
   "feedback.unheld.name": "此驱动器不允许使用该名称。",

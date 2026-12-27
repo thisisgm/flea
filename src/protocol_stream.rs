@@ -5,10 +5,10 @@ use crate::protocol::row::{
     Field, RowsState,
 };
 use crate::protocol::scan::{expect_colon, scan_str, skip_value, skip_ws, step_delim, NumVal};
-use crate::protocol::{open_folders, FolderFacts, Reply, ReplyEnvelope};
+use crate::protocol::{open_folders, FolderFacts, Reply, ReplyEnvelope, UndoProgress};
 use std::borrow::Cow;
 
-#[path = "protocol_stream_sizes.rs"]
+#[path = "protocol_sizes.rs"]
 mod sizes;
 use sizes::{decode_z, ZState};
 
@@ -38,6 +38,7 @@ struct Root<'a> {
     folder_dev: Option<u64>,
     folder_ino: Option<u64>,
     folder: FolderFacts,
+    undo: UndoProgress,
 }
 
 impl Default for Root<'_> {
@@ -62,6 +63,7 @@ impl Default for Root<'_> {
             folder_dev: None,
             folder_ino: None,
             folder: FolderFacts::default(),
+            undo: UndoProgress::default(),
         }
     }
 }
@@ -163,6 +165,12 @@ fn parse_root_field<'a>(
                 None => Field::Err("mode must be an unsigned integer"),
             };
         }
+        "undo" => {
+            let from = *at;
+            skip_value(line, at, 1)?;
+            root.undo = crate::jsondoc::parse(&line[from..*at]).ok()
+                .and_then(|value| UndoProgress::from_wire(&value)).unwrap_or_default();
+        }
         "gen" => {
             root.generation = Some(
                 read_opt_num(line, at, 1)?
@@ -204,6 +212,7 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         folder_dev,
         folder_ino,
         folder,
+        undo,
     } = root;
     let kind = require_field(kind, "t must be a string")?;
     let (reply, other_kind) = match kind.as_ref() {
@@ -231,6 +240,11 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         _ => (Reply::Other, Some(kind)),
     };
     let listed = matches!(reply, Reply::Listed { .. });
+    let undo = if matches!(reply, Reply::Error { .. }) {
+        undo
+    } else {
+        UndoProgress::default()
+    };
     Ok(ReplyEnvelope {
         reply,
         other_kind,
@@ -243,6 +257,7 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
             _ => None,
         },
         request,
+        undo,
         folder: FolderFacts {
             identity: folder_dev.zip(folder_ino),
             ..folder

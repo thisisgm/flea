@@ -69,6 +69,11 @@ pub enum Event {
         message: String,
         mode: u32,
     },
+    /// Supplemental Undo progress, carried alongside the usual refusal through request routing.
+    UndoRefused {
+        refusal: Box<Event>,
+        progress: flea::protocol::UndoProgress,
+    },
     Failed(Failure),
     /// One invalid reply line; the session continues, but a listing in flight fails as v0.3.12's parse refusal.
     Garbled(Failure),

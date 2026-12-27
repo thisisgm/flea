@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "Flea dasturida %2 nomli amal yoʻqligi uchun %1 tugmalar ketma-ketligi tayinlanmagan holda qoladi.",
   "mime.png": "PNG tasviri",
   "mime.plain": "Oddiy matn hujjati",
+  "feedback.undo.again": "Amalni bekor qilishni qayta urinish mumkin.",
   "feedback.unheld.links": "Bu disk havolalarni saqlay olmaydi.",
   "feedback.unheld.nodes": "Bu disk maxsus fayllarni saqlay olmaydi.",
   "feedback.unheld.name": "Bu disk bu nomga ruxsat bermaydi.",

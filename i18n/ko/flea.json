@@ -2711,6 +2711,7 @@
   "settings.hint.key_unknown": "Flea에 이름이 %2인 동작이 없으므로 %1 키는 지정되지 않은 상태로 남습니다.",
   "mime.png": "PNG 이미지",
   "mime.plain": "일반 텍스트 문서",
+  "feedback.undo.again": "실행 취소를 다시 시도할 수 있습니다.",
   "feedback.unheld.links": "이 드라이브는 링크를 저장할 수 없습니다.",
   "feedback.unheld.nodes": "이 드라이브는 특수 파일을 저장할 수 없습니다.",
   "feedback.unheld.name": "이 드라이브에서는 해당 이름을 사용할 수 없습니다.",

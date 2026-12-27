@@ -2533,6 +2533,7 @@
   "mime.markdown": "Markdown document",
   "mime.png": "PNG image",
   "mime.plain": "Plain text document",
+  "feedback.undo.again": "Undo can be tried again.",
   "feedback.unheld.links": "This drive cannot hold links.",
   "feedback.unheld.nodes": "This drive cannot hold special files.",
   "feedback.unheld.name": "This drive does not allow that name.",

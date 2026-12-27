@@ -2711,6 +2711,7 @@
   "settings.hint.key_unknown": "%1 tetap tanpa penetapan karena Flea tidak memiliki tindakan bernama %2.",
   "mime.png": "Citra PNG",
   "mime.plain": "Dokumen teks biasa",
+  "feedback.undo.again": "Urungkan dapat dicoba lagi.",
   "feedback.unheld.links": "Drive ini tidak mendukung tautan.",
   "feedback.unheld.nodes": "Drive ini tidak mendukung berkas khusus.",
   "feedback.unheld.name": "Drive ini tidak mengizinkan nama tersebut.",

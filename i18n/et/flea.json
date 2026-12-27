@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 jääb määramata, sest Fleas pole toimingut nimega %2.",
   "mime.png": "PNG pilt",
   "mime.plain": "Lihttekstidokument",
+  "feedback.undo.again": "Tagasivõtmist saab uuesti proovida.",
   "feedback.unheld.links": "See ketas ei toeta linke.",
   "feedback.unheld.nodes": "See ketas ei toeta erifaile.",
   "feedback.unheld.name": "See ketas ei luba seda nime.",

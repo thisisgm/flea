@@ -127,6 +127,7 @@ impl Reference {
     fn finish_redone(&mut self, entry: &Entry, changes: &[(ItemIdentity, ItemIdentity)], failed: bool) {
         self.rebase(changes);
         if !entry.steps.is_empty() {
+            self.0.push_gen = self.0.push_gen.wrapping_add(1);
             self.0.job_gen = self.0.job_gen.wrapping_add(1);
             self.join(entry);
         }
@@ -262,7 +263,7 @@ fn an_older_version_and_another_spelling_still_take_the_push() {
     let whole = history(sandbox.path());
     let mkdir = small_entry(sandbox.path(), &[3]);
     for text in [whole.replacen("\"v\": 3", "\"v\": 2", 1), whole.replace('\n', "\n "), whole.trim_end().to_string(), whole.replacen("\"op\"", "\"\\u006fp\"", 1)] {
-        assert!(!accepted(&text) && matches!(read(&text), Read::Doc(_)), "only the parse takes it:\n{text}");
+        assert!(!accepted(&text) && matches!(read(&text), Read::Doc(..)), "only the parse takes it:\n{text}");
         std::fs::write(runtime.join(JOURNAL_FILE), &text).unwrap();
         assert!(push_entry(&shared, &mkdir).is_ok());
         let mut old = Reference(decode(&whole).unwrap());

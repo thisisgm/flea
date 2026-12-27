@@ -151,11 +151,12 @@ fn undo_of_a_replace_that_cannot_return_the_original_says_it_is_in_the_trash() {
             swap();
             std::fs::write(taken, "second").unwrap();
         });
-        let refused = made.journal.undo();
+        let refused = made.journal.undo_with_progress(None);
         assert!(names(&made.at("A")).is_empty(), "{what} reached the new A");
         let refused = refused.unwrap_err();
-        assert_eq!(refused.msg, RESTORE_TAKEN, "{what}");
-        assert_eq!(refused.path, text(&made.shown.path.join("one")), "{what}");
+        assert_eq!(refused.error.msg, RESTORE_TAKEN, "{what}");
+        assert!(refused.progress.retry, "{what}");
+        assert_eq!(refused.error.path, text(&made.shown.path.join("one")), "{what}");
         assert_eq!(read(&made.shown.moved().join("one")), "second", "{what}");
         assert_eq!(read(&made.at("Trash/files/one")), "original", "{what}");
     });

@@ -14,7 +14,14 @@ use std::time::Duration;
 #[test]
 fn mtp_leftover_preserves_cancel_and_restore_outcomes() {
     let path = Path::new("/Storage/file; the item it replaced is still in the Trash");
-    let error = with_leftover(cancel_err(path));
+    let cancel = AtomicBool::new(false);
+    let mut sink = |_, _| {};
+    let mut durability = crate::backend::durable::Durability::begin(path);
+    let mut progress = crate::backend::copystage_tests::quiet(&cancel, &mut sink);
+    progress.durability = Some(&mut durability);
+    let error = with_leftover(&mut progress, cancel_err(path));
+    assert!(progress.unverified_remnant());
+    assert!(progress.partial.is_none());
     assert!(cancelled(&error.msg));
     assert!(cancelled_without_failed_restore(&error.msg));
     let restore_failed = format!("{}{STILL_IN_TRASH} (permission denied)", error.msg);

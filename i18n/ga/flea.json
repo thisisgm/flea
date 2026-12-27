@@ -3167,6 +3167,7 @@
   "settings.hint.key_unknown": "Fanann %1 gan cheangal mar níl aon ghníomh darbh ainm %2 ag Flea.",
   "mime.png": "íomhá PNG",
   "mime.plain": "cáipéis gnáth-théacs",
+  "feedback.undo.again": "Is féidir triail eile a bhaint as Cealaigh.",
   "feedback.unheld.links": "Ní féidir naisc a stóráil ar an tiomántán seo.",
   "feedback.unheld.nodes": "Ní féidir comhaid speisialta a stóráil ar an tiomántán seo.",
   "feedback.unheld.name": "Ní cheadaíonn an tiomántán seo an t-ainm sin.",

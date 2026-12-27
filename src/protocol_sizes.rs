@@ -1,4 +1,4 @@
-//! Inline directory sizes carried beside a row window.
+//! Row-size pairs carried in a `rows` reply's optional `z` field.
 use crate::protocol::row::read_opt_num;
 use crate::protocol::scan::{skip_value, skip_ws, step_delim, NumVal};
 
