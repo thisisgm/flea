@@ -259,26 +259,32 @@ fn a_late_undo_refusal_keeps_settled_find_and_navigation_alive() {
                     &mut w,
                 )
                 .unwrap();
+                m.receive(
+                    jsondoc::parse(
+                        r#"{"t":"searched","gen":1,"n":2,"scanned":2,"ms":1,"cancelled":false,"walking":false}"#,
+                    )
+                    .unwrap(),
+                    &mut w,
+                )
+                .unwrap();
             }
             assert!(m.find.active.is_some(), "contents={contents}");
             assert!(!m.find.waiting, "contents={contents}");
             assert_eq!(m.total, 2, "contents={contents}");
-            let _ = sent(&mut w, "list");
+            let _ = drain(&mut w);
 
             actions::act(&mut m, "undo", &mut w).unwrap();
             refuse(&mut m, &mut w, kind, &root.join("original"));
             press(&mut m, &mut w, "Down");
 
-            let open_restarts = sent(&mut w, "searchopen");
-            let query_restarts = sent(&mut w, "searchquery");
-            let content_restarts = sent(&mut w, "searchcontents");
-            let list_restarts = sent(&mut w, "list");
+            let lines = drain(&mut w);
+            let count = |command| lines.iter().filter(|line| text(line, "c") == command).count();
             assert_eq!(
                 (
-                    open_restarts,
-                    query_restarts,
-                    content_restarts,
-                    list_restarts,
+                    count("searchopen"),
+                    count("searchquery"),
+                    count("searchcontents"),
+                    count("list"),
                     m.find.waiting,
                     m.cursor,
                 ),
