@@ -1,4 +1,4 @@
-//! Reports consumed keys so a finished Jobs card leaves Escape to the window footer.
+//! Only modal operations cards consume keys.
 use super::*;
 
 impl Overlay {
@@ -23,14 +23,6 @@ impl Overlay {
         }
         let keys = &event.keystroke;
         if self.copy_key(event, window, cx) {
-            return true;
-        }
-        if keys.key == "escape" && !self.model.open() {
-            if !self.cancel_drawn_activity() {
-                return false;
-            }
-            cx.stop_propagation();
-            cx.notify();
             return true;
         }
         let held = keys.modifiers.control || keys.modifiers.alt || keys.modifiers.platform;

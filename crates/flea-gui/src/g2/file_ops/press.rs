@@ -14,6 +14,24 @@ pub enum Press {
     NewFileCancel,
     NewFileConfirm,
     Job(u64, jobs::Action),
+    StopJob(u64, StopButton),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopButton {
+    KeepRunning,
+    Stop,
+}
+
+impl StopButton {
+    pub(super) const ALL: [Self; 2] = [Self::KeepRunning, Self::Stop];
+
+    pub(super) fn label_key(self) -> &'static str {
+        match self {
+            Self::KeepRunning => "jobs.stop.keep_running",
+            Self::Stop => "jobs.stop.stop",
+        }
+    }
 }
 
 impl Press {
@@ -27,6 +45,7 @@ impl Press {
             Press::CopyConfirm => 0x31,
             Press::NewFileCancel => 0x32,
             Press::NewFileConfirm => 0x33,
+            Press::StopJob(_, button) => 0x34 + button as u64,
             Press::Job(id, a) => 0x100 + (id << 2) + a as u64,
         }
     }

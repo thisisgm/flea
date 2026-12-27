@@ -102,6 +102,9 @@ mod focus_async_tests;
 mod i50_fit_tests;
 
 #[cfg(test)]
+mod jobs_stop_fit_tests;
+
+#[cfg(test)]
 mod i50_new_file_tests;
 
 #[cfg(test)]

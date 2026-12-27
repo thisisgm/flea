@@ -82,20 +82,6 @@ impl Overlay {
             if self.pressed_review == Some(session) && self.drawn_review() == Some(session))
     }
 
-    pub(super) fn cancel_drawn_activity(&mut self) -> bool {
-        if let Some(id) = self.progress.jobs.oldest().map(|job| job.id) {
-            self.model.job_action(id, jobs::Action::Cancel);
-            return true;
-        }
-        if let Some(id) = *self.progress.transfer.shown() {
-            if self.model.wire.transfer.id == id {
-                self.model.cancel_transfer();
-            }
-            return true;
-        }
-        false
-    }
-
     pub fn modal(&self, cx: &App) -> bool {
         self.model.open() || self.progress.dialog.holding(self.now(cx))
     }

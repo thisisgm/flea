@@ -1073,6 +1073,9 @@
   "jobs.button.move": "Áthelyezés",
   "jobs.button.retry": "Újra",
   "jobs.button.dismiss": "Bezárás",
+  "jobs.stop.title": "Leállítja ezt a műveletet?",
+  "jobs.stop.keep_running": "Folytatás",
+  "jobs.stop.stop": "Leállítás",
   "jobs.esc": "esc",
   "jobs.working": "Feldolgozás…",
   "jobs.items": {
@@ -2902,6 +2905,7 @@
   "palette.title": "Parancspaletta",
   "palette.placeholder": "Írjon be egy parancsot",
   "palette.action.make_executable": "Futtathatóvá tétel",
+  "palette.action.stop_job": "Futó művelet leállítása",
   "palette.action.sort": "Rendezés alapja",
   "palette.action.sort_default": "Alapértelmezett rendezés használata",
   "palette.group.actions": "Műveletek",
