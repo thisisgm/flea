@@ -18,7 +18,7 @@ pub(super) enum RefreshTarget {
 #[derive(PartialEq, Eq)]
 pub(super) enum RefreshRows {
     AwaitingListing,
-    AwaitingWindow,
+    AwaitingWindow(Vec<usize>),
     Ready,
 }
 
@@ -31,6 +31,7 @@ pub(super) struct Refresh {
     pub(super) stamp: Option<usize>,
     pub(super) rows: RefreshRows,
     cursor_row: Option<(usize, RowFacts)>,
+    pub(super) resolved: Option<cursor::ResolvedCursor>,
     visible_rows: BTreeMap<usize, RowFacts>,
     pub(super) tagged: bool,
     viewport: Viewport,
@@ -146,6 +147,7 @@ impl Picker {
             stamp: None,
             rows: RefreshRows::AwaitingListing,
             cursor_row: None,
+            resolved: None,
             visible_rows: BTreeMap::new(),
             tagged: false,
             viewport,
@@ -181,7 +183,13 @@ impl Picker {
         let held = refresh.listing.held();
         let shown = drawn.map(Drawn::rows);
         let query = self.find.owner.query();
-        let cursor = refresh.cursor(self.listing.cursor, drawn, held.total, query);
+        let view = self.browse.listing.read(cx);
+        let cursor::ResolvedCursor {
+            cursor,
+            rank,
+            layout,
+            ..
+        } = refresh.resolve_cursor(self.listing.cursor, drawn, held.total, query, view);
         let window_row = held.row(cursor);
         let row = window_row.or_else(|| {
             refresh
@@ -191,8 +199,7 @@ impl Picker {
                 .map(|(_, row)| row)
         });
         let landed = row.map(|row| row.name.as_str());
-        let same_row = refresh.same_row(landed, shown, cursor, held.total);
-        let view = self.browse.listing.read(cx);
+        let same_row = refresh.same_row(landed, shown, rank, held.total);
         let offset = match refresh.viewport {
             Viewport::Anchor {
                 offset,
@@ -212,8 +219,7 @@ impl Picker {
         let reveal = refresh
             .viewport
             .reveals(revision, same_row, shown, cursor, query);
-        let (scroll, visible) =
-            view.refreshed_viewport(&held, shown, cursor, offset, reveal, refresh.tagged);
+        let (scroll, visible) = layout.drawn(view.scroll_y(), rank.unwrap_or(0), offset, reveal);
         let count = view.window_size();
         if !failed {
             let offscreen = !reveal && offset.is_none() && row.is_some();
@@ -223,7 +229,11 @@ impl Picker {
                     .as_ref()
                     .is_none_or(|(index, _)| *index != cursor))
             .then_some(cursor);
-            if let Some((start, count)) = window::required_window(
+            if let Some(window::Request {
+                start,
+                count,
+                missing,
+            }) = window::required_window(
                 &held,
                 shown,
                 needed_cursor,
@@ -235,7 +245,7 @@ impl Picker {
                     refresh.cursor_row = Some((cursor, row.clone()));
                 }
                 if let Some(line) = refresh.listing.window_request(start, count) {
-                    refresh.rows = RefreshRows::AwaitingWindow;
+                    refresh.rows = RefreshRows::AwaitingWindow(missing);
                     if !self.send_listing(&self.listing_request(line, cx)) {
                         self.listing_failed(cx);
                     }
@@ -317,10 +327,7 @@ impl Picker {
             && !self.answered()
             && !self.accept_state().submitting()
         {
-            if let Some(line) = self.browse.listing.read(cx).list_window_request() {
-                self.send_listing(&self.listing_request(line, cx));
-            }
-            self.refill_grid(cx);
+            self.refill_viewport(cx);
             if refresh.dirty {
                 self.delay_refresh(cx);
             }
@@ -367,6 +374,8 @@ impl Picker {
 
 #[path = "refresh_cursor.rs"]
 mod cursor;
+#[cfg(test)]
+pub(super) use cursor::RESOLUTIONS;
 #[path = "refresh_input.rs"]
 mod input;
 #[path = "refresh_window.rs"]

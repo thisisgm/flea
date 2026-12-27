@@ -280,7 +280,10 @@ impl Picker {
             self.persist_thumbnail(size, cx);
         }
         if !zooming || next.is_some() {
-            self.refill_grid(cx);
+            let view = self.browse.listing.read(cx);
+            if !zooming || view.shown().is_none() || view.listing().held().indexed() {
+                self.refill_grid(cx);
+            }
             cx.notify();
         }
         cx.stop_propagation();
@@ -308,6 +311,15 @@ impl Picker {
         }
         cx.notify();
         cx.stop_propagation();
+    }
+
+    pub(super) fn refill_viewport(&self, cx: &mut Context<Self>) {
+        if !self.answered()
+            && !self.backend_unavailable()
+            && let Some(line) = self.browse.listing.read(cx).visible_window_request()
+        {
+            self.send_listing(&self.listing_request(line, cx));
+        }
     }
 
     pub(super) fn refill_grid(&self, cx: &mut Context<Self>) {

@@ -204,6 +204,7 @@ impl Picker {
                 self.browse.route.leaf_index = row as i64;
                 if let Some(refresh) = &mut self.browse.refresh {
                     refresh.anchor_row = Some(row);
+                    refresh.resolved = None;
                     self.browse.route.leaf.clear();
                     self.browse.route.leaf_index = -1;
                     self.browse.route.select_only = false;

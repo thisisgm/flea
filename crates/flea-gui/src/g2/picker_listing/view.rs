@@ -260,6 +260,7 @@ impl Render for ListingView {
         crate::g2::plugins::file_icons::register_owner(window, cx.entity_id(), cx);
         crate::g2::plugins::custom_icons::begin_frame(window, cx);
         self.sync_pictures(window, cx);
+        self.refill_after_layout(window, cx);
         // A dead backend keeps usable rows; the chooser status already names its failure (EY-479).
         let failure = if self.listing.state() == "dead" && !self.listing.held().rows.is_empty() {
             String::new()

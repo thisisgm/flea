@@ -1,5 +1,7 @@
 use super::view::ListingView;
-use crate::{grid::Shown, list::pane::Held};
+use crate::grid::Shown;
+#[cfg(test)]
+use crate::list::pane::Held;
 use flea::ui_logic_listing_filter as filter;
 use std::ops::Range;
 
@@ -30,6 +32,7 @@ impl ListingView {
         (viewport > 0. && offset < viewport && offset + height > 0.).then_some(offset)
     }
 
+    #[cfg(test)]
     pub(crate) fn refreshed_viewport(
         &self,
         held: &Held,
@@ -39,9 +42,28 @@ impl ListingView {
         reveal: bool,
         tagged: bool,
     ) -> (f32, Range<usize>) {
-        let total = filter::shown_total(shown, held.total);
-        let at = filter::view_of(shown, cursor).unwrap_or(0);
-        let current = self.scroll_y();
+        self.viewport_at(
+            filter::shown_total(shown, held.total),
+            filter::view_of(shown, cursor).unwrap_or(0),
+            offset,
+            reveal,
+            tagged,
+        )
+    }
+
+    pub(crate) fn viewport_at(
+        &self,
+        total: usize,
+        at: usize,
+        offset: Option<f32>,
+        reveal: bool,
+        tagged: bool,
+    ) -> (f32, Range<usize>) {
+        self.viewport_layout(total, tagged)
+            .drawn(self.scroll_y(), at, offset, reveal)
+    }
+
+    pub(crate) fn viewport_layout(&self, total: usize, tagged: bool) -> ViewportLayout {
         if self.view_mode() == "grid" {
             let mut grid = self.grid_view();
             grid.tag_mark = if tagged {
@@ -49,17 +71,52 @@ impl ListingView {
             } else {
                 0.
             };
-            let layout = grid.layout(Shown::All(total));
-            let scroll = if reveal {
-                layout.reveal(current, at)
-            } else {
-                layout.clamp(offset.map_or(current, |y| layout.row_top(at / layout.columns) - y))
-            };
-            return (scroll, layout.drawn(scroll));
+            ViewportLayout::Grid(grid.layout(Shown::All(total)))
+        } else {
+            let state = self.drawn();
+            ViewportLayout::List {
+                row: state.file_metrics().row,
+                height: f32::from(state.drawn.bounds.size.height),
+                total,
+            }
         }
-        let state = self.drawn();
-        let row = state.file_metrics().row;
-        let height = f32::from(state.drawn.bounds.size.height);
+    }
+
+    pub(crate) fn land_refresh_scroll(&mut self, scroll: f32, tagged: bool) {
+        if tagged {
+            self.surface.tagged = Some(self.listing().held().listing);
+        }
+        self.settle_tags();
+        self.set_scroll_y(scroll);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum ViewportLayout {
+    List { row: f32, height: f32, total: usize },
+    Grid(crate::grid::layout::Layout),
+}
+
+impl ViewportLayout {
+    pub(crate) fn drawn(
+        self,
+        current: f32,
+        at: usize,
+        offset: Option<f32>,
+        reveal: bool,
+    ) -> (f32, Range<usize>) {
+        let (row, height, total) = match self {
+            Self::Grid(layout) => {
+                let scroll = if reveal {
+                    layout.reveal(current, at)
+                } else {
+                    layout
+                        .clamp(offset.map_or(current, |y| layout.row_top(at / layout.columns) - y))
+                };
+                return (scroll, layout.drawn(scroll));
+            }
+            Self::List { row, height, total } => (row, height, total),
+        };
         let top = at as f32 * row;
         let scroll = if reveal && top < current {
             top
@@ -72,13 +129,5 @@ impl ListingView {
         let start = (scroll / row).floor() as usize;
         let end = ((scroll + height) / row).ceil() as usize;
         (scroll, start.min(total)..end.min(total))
-    }
-
-    pub(crate) fn land_refresh_scroll(&mut self, scroll: f32, tagged: bool) {
-        if tagged {
-            self.surface.tagged = Some(self.listing().held().listing);
-        }
-        self.settle_tags();
-        self.set_scroll_y(scroll);
     }
 }

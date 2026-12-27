@@ -32,6 +32,11 @@ impl Listing {
         }
     }
 
+    pub(crate) fn abort_refresh(&mut self, notice: String) {
+        self.pending = false;
+        self.said = notice;
+    }
+
     pub(crate) fn hold_visible_rows(&mut self, rows: Vec<RowFacts>) {
         self.held = Rc::new(Held {
             listing: self.held.listing,

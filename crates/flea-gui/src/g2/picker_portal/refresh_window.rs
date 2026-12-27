@@ -2,6 +2,12 @@
 use super::{filter, Held, RowFacts};
 use std::{collections::BTreeMap, ops::Range};
 
+pub(super) struct Request {
+    pub(super) start: usize,
+    pub(super) count: usize,
+    pub(super) missing: Vec<usize>,
+}
+
 pub(super) fn required_window(
     held: &Held,
     shown: Option<&[usize]>,
@@ -9,7 +15,7 @@ pub(super) fn required_window(
     visible: Range<usize>,
     count: usize,
     retained: &mut BTreeMap<usize, RowFacts>,
-) -> Option<(usize, usize)> {
+) -> Option<Request> {
     if filter::shown_total(shown, held.total) == 0 {
         retained.clear();
         return None;
@@ -35,17 +41,25 @@ pub(super) fn required_window(
             }
         }
         if let Some(cursor) = cursor.filter(|&index| held.row(index).is_none()) {
-            return Some((cursor.saturating_sub(count / 2), count));
+            return Some(Request {
+                start: cursor.saturating_sub(count / 2),
+                count,
+                missing: vec![cursor],
+            });
         }
         let mut missing = indices
             .into_iter()
             .filter(|index| !retained.contains_key(index));
         let start = missing.next()?;
-        let end = missing
-            .take_while(|&index| index - start < count)
-            .last()
-            .unwrap_or(start);
-        return Some((start, end - start + 1));
+        let missing: Vec<_> = std::iter::once(start)
+            .chain(missing.take_while(|&index| index - start < count))
+            .collect();
+        let end = missing.last().copied().unwrap_or(start);
+        return Some(Request {
+            start,
+            count: end - start + 1,
+            missing,
+        });
     }
 
     retained.clear();
@@ -67,5 +81,12 @@ pub(super) fn required_window(
     if held.row(lo).is_some() && held.row(hi).is_some() {
         return None;
     }
-    Some((lo.saturating_sub((count - (hi - lo + 1)) / 2), count))
+    let missing = (lo..=hi)
+        .filter(|&index| held.row(index).is_none())
+        .collect();
+    Some(Request {
+        start: lo.saturating_sub((count - (hi - lo + 1)) / 2),
+        count,
+        missing,
+    })
 }

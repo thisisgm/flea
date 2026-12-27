@@ -1,20 +1,63 @@
 use super::{filter, Activation, CursorMove, Drawn, Held, Picker, Refresh, Viewport};
-use crate::g2::picker_listing::{view::ListingView, Facts};
+use crate::g2::picker_listing::{refresh_viewport::ViewportLayout, view::ListingView, Facts};
 use flea::protocol::RowFacts;
 
+#[cfg(test)]
+thread_local! {
+    pub(in super::super) static RESOLUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Clone, Copy)]
+pub(in super::super) struct ResolvedCursor {
+    pub(super) layout: ViewportLayout,
+    scroll: f32,
+    revision: u64,
+    pub(super) cursor: usize,
+    pub(super) rank: Option<usize>,
+}
+
 impl Refresh {
-    pub(super) fn cursor(
-        &self,
+    pub(super) fn resolve_cursor(
+        &mut self,
         previous: usize,
         drawn: Option<&Drawn>,
         total: usize,
         query: &str,
-    ) -> usize {
+        view: &ListingView,
+    ) -> ResolvedCursor {
+        let layout = view.viewport_layout(
+            filter::shown_total(drawn.map(Drawn::rows), total),
+            self.tagged,
+        );
+        let scroll = view.scroll_y();
+        let revision = view.scroll_revision();
+        if let Some(at) = self.resolved
+            && at.layout == layout
+            && at.scroll == scroll
+            && at.revision == revision
+        {
+            return at;
+        }
+        let cursor = self.cursor(previous, drawn, total, query);
+        let at = ResolvedCursor {
+            layout,
+            scroll,
+            revision,
+            cursor,
+            rank: rank_of(drawn, cursor),
+        };
+        self.resolved = Some(at);
+        at
+    }
+
+    fn cursor(&self, previous: usize, drawn: Option<&Drawn>, total: usize, query: &str) -> usize {
+        #[cfg(test)]
+        RESOLUTIONS.with(|count| count.set(count.get() + 1));
         let shown = drawn.map(Drawn::rows);
         if matches!(&self.activation, Some(Activation::Named { query: target, .. }) if target == query)
             && let Some(row) = self.anchor_row
             && row < total
-            && filter::cursor_shown(shown, Some(row))
+            && rank_of(drawn, row).is_some()
         {
             return row;
         }
@@ -37,7 +80,7 @@ impl Refresh {
                 filter::at(shown, ranked).unwrap_or(cursor)
             }
             Some(CursorMove::Named(_)) => shown
-                .filter(|rows| !rows.contains(&cursor))
+                .filter(|_| rank_of(drawn, cursor).is_none())
                 .and_then(|rows| {
                     let at = if drawn.is_some_and(|hits| hits.narrowed.exact.is_empty()) {
                         ranked
@@ -47,7 +90,8 @@ impl Refresh {
                     rows.get(at).copied()
                 })
                 .unwrap_or(cursor),
-            None => filter::cursor_after(shown, cursor).unwrap_or(cursor),
+            None if rank_of(drawn, cursor).is_none() => filter::at(shown, 0).unwrap_or(cursor),
+            None => cursor,
         }
     }
 
@@ -55,11 +99,11 @@ impl Refresh {
         &self,
         landed: Option<&str>,
         shown: Option<&[usize]>,
-        cursor: usize,
+        rank: Option<usize>,
         total: usize,
     ) -> bool {
         landed.is_some()
-            && filter::cursor_shown(shown, Some(cursor))
+            && rank.is_some()
             && match &self.moved {
                 Some(CursorMove::Named(name)) => landed == Some(name.as_str()),
                 Some(CursorMove::Position { previous }) => {
@@ -70,6 +114,14 @@ impl Refresh {
                 Some(CursorMove::End { .. }) => true,
                 None => self.anchor_name.as_deref() == landed,
             }
+    }
+}
+
+fn rank_of(drawn: Option<&Drawn>, row: usize) -> Option<usize> {
+    match drawn {
+        None => Some(row),
+        Some(hits) if !hits.narrowed.exact.is_empty() => hits.rows().binary_search(&row).ok(),
+        Some(hits) => hits.rows().iter().position(|&index| index == row),
     }
 }
 

@@ -26,6 +26,7 @@ use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 pub struct Surface {
     pub mode: &'static str,
+    pub(super) refill_after_layout: Option<u64>,
     pub grid: GridView,
     pub state: Rc<RefCell<GridState>>,
     pub marks: Rc<HashSet<String>>,
@@ -42,6 +43,7 @@ impl Default for Surface {
     fn default() -> Self {
         Self {
             mode: "list",
+            refill_after_layout: None,
             grid: GridView::new(Metrics::board(), (720., 290.)),
             state: Rc::new(RefCell::new(GridState::omarchy_default())),
             marks: Rc::default(),
@@ -98,9 +100,11 @@ impl ListingView {
     }
 
     pub fn grid_window_request(&self) -> Option<String> {
-        // GridArea.qml canAsk: a narrowing filter keeps its own rows, so only the whole listing asks for a window.
-        if self.surface.mode != "grid" || self.shown.is_some() {
+        if self.surface.mode != "grid" {
             return None;
+        }
+        if self.shown.is_some() || self.listing().held().indexed() {
+            return self.visible_window_request();
         }
         let grid = self.grid_view();
         let total = self.listing().total();
@@ -112,7 +116,7 @@ impl ListingView {
             first,
             last,
             held.start,
-            if held.indexed() { 0 } else { held.rows.len() },
+            held.rows.len(),
             total,
         )?;
         self.listing().window_request(start, count)
@@ -137,25 +141,11 @@ impl ListingView {
 
     /// The window request for List rows the scrolled body shows but the held window does not hold.
     pub fn list_window_request(&self) -> Option<String> {
-        if self.surface.mode != "list" || self.shown.is_some() {
-            return None;
+        if self.surface.mode == "list" {
+            self.visible_window_request()
+        } else {
+            None
         }
-        let (height, row) = {
-            let state = self.state.borrow();
-            (
-                f32::from(state.drawn.bounds.size.height),
-                state.file_metrics().row,
-            )
-        };
-        let first = (self.scroll_y / row).floor() as usize;
-        let end = (((self.scroll_y + height) / row).ceil() as usize).min(self.listing().total());
-        let held = self.listing().held();
-        if !held.indexed() && first >= held.start && end <= held.start + held.rows.len() {
-            return None;
-        }
-        let count = self.window_size();
-        let start = first.saturating_sub(count.saturating_sub(end - first) / 2);
-        self.listing().window_request(start, count)
     }
 
     pub fn set_selection_fill(&mut self, fill: gpui::Hsla) {
@@ -175,7 +165,11 @@ impl ListingView {
     }
 
     pub fn set_view(&mut self, mode: &str) {
-        self.surface.mode = if mode == "grid" { "grid" } else { "list" };
+        let mode = if mode == "grid" { "grid" } else { "list" };
+        if self.surface.mode != mode {
+            self.surface.refill_after_layout = Some(self.generation());
+        }
+        self.surface.mode = mode;
         self.reveal();
     }
 

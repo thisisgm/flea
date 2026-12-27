@@ -88,6 +88,7 @@ pub struct Facts {
     pub first: usize,
     pub held: usize,
     pub names: Vec<String>,
+    pub indices: Option<Vec<usize>>,
     pub cursor: usize,
     pub state: &'static str,
     pub failed: bool,
@@ -378,6 +379,11 @@ impl Listing {
             first: self.held.start,
             held: self.held.rows.len(),
             names: self.held.rows.iter().map(|row| row.name.clone()).collect(),
+            indices: self.held.indexed().then(|| {
+                (0..self.held.rows.len())
+                    .map(|at| self.held.index_at(at))
+                    .collect()
+            }),
             cursor: self.cursor,
             state: self.state(),
             failed: self.cause.is_some(),

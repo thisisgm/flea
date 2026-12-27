@@ -73,16 +73,19 @@ impl Picker {
             _ => {}
         }
         if self.browse.refresh.is_some() {
-            return self.refresh_reply(&kind, text, cx);
+            return self.refresh_reply(&kind, text, request_generation, cx);
         }
         if kind == "rows" && !self.folder_rows_current(text, cx) {
             return;
         }
         let generation = self.browse.reply_gen;
-        let taken = self
-            .browse
-            .listing
-            .update(cx, |view, _| view.receive(generation, text));
+        let (taken, progress) = self.browse.listing.update(cx, |view, _| {
+            let previous =
+                (kind == "rows" && view.shown().is_some()).then(|| view.listing().held());
+            let taken = view.receive(generation, text);
+            let progress = taken && previous.is_some_and(|held| view.retain_filtered_window(&held));
+            (taken, progress)
+        });
         self.sync_facts(cx);
         if taken && kind == "listed" {
             let stamp = flea::json::field_usize(text, "listing");
@@ -103,7 +106,11 @@ impl Picker {
             self.take_leaf(cx);
             if kind == "rows" {
                 self.find_window_landed(cx);
-                self.refill_grid(cx);
+                if progress {
+                    self.refill_viewport(cx);
+                } else if self.browse.listing.read(cx).shown().is_none() {
+                    self.refill_grid(cx);
+                }
             }
         }
         self.finish_route_refresh(cx);
@@ -133,7 +140,13 @@ impl Picker {
         }
     }
 
-    fn refresh_reply(&mut self, kind: &str, text: &str, cx: &mut Context<Self>) {
+    fn refresh_reply(
+        &mut self,
+        kind: &str,
+        text: &str,
+        generation: Option<u64>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(refresh) = &mut self.browse.refresh else {
             return;
         };
@@ -145,7 +158,18 @@ impl Picker {
         {
             return;
         }
+        if matches!(refresh.rows, RefreshRows::AwaitingWindow(_))
+            && kind == "error"
+            && generation == Some(refresh.listing.generation())
+            && flea::json::field_str(text, "where").as_deref() == Some("window")
+        {
+            let notice = flea::json::field_str(text, "msg").unwrap_or_default();
+            return self.abort_refresh_window(notice, cx);
+        }
         if !refresh.listing.receive(self.browse.reply_gen, text) {
+            if kind == "rows" && matches!(refresh.rows, RefreshRows::AwaitingWindow(_)) {
+                self.abort_refresh_window(String::new(), cx);
+            }
             return;
         }
         match kind {
@@ -155,6 +179,12 @@ impl Picker {
                 self.find_ask_refresh();
             }
             "rows" => {
+                if let RefreshRows::AwaitingWindow(missing) = &refresh.rows {
+                    let held = refresh.listing.held();
+                    if !missing.iter().any(|&index| held.row(index).is_some()) {
+                        return self.abort_refresh_window(String::new(), cx);
+                    }
+                }
                 refresh.rows = RefreshRows::Ready;
                 refresh.tagged |= refresh
                     .listing

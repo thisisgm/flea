@@ -299,6 +299,7 @@ impl Picker {
                     .owner
                     .asked()
                     .is_some_and(|asked| asked.id == id && Some(asked.listing) == staged);
+                let cursor = self.listing.cursor;
                 let mut landed = false;
                 let pruned = self.find_update(
                     |filter, pane| {
@@ -316,6 +317,9 @@ impl Picker {
                 }
                 if landed && !pruned {
                     self.prune_filtered_marks(cx);
+                }
+                if landed && self.listing.cursor == cursor && self.browse.refresh.is_none() {
+                    self.refill_viewport(cx);
                 }
                 if landed && self.find.enter_after == Some(FindReturn::Answer(id)) {
                     self.cancel_refresh_return();

@@ -71,6 +71,12 @@ impl Filter {
         self.ask_ahead(listing)
     }
 
+    pub(crate) fn discard_ahead(&mut self) {
+        if let Some(Ahead::Out(asked)) = self.ahead.take() {
+            self.asked.retain(|out| out.id != asked.id);
+        }
+    }
+
     /// A broken answer cannot be matched to its request, so the one ahead is given up and the pane commits without it.
     pub fn refuse_ahead(&mut self) {
         if let Some(Ahead::Out(asked)) = self.ahead.take() {

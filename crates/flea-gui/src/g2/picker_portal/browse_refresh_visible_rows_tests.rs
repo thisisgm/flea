@@ -238,3 +238,6 @@ fn r11_sparse_filtered_list_keeps_all_drawn_matches(cx: &mut TestAppContext) {
 fn r11_sparse_filtered_grid_keeps_all_drawn_matches(cx: &mut TestAppContext) {
     sparse_hits(cx, true);
 }
+
+#[path = "browse_refresh_r12_tests.rs"]
+mod r12;

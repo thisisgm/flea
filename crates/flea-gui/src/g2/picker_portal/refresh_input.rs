@@ -58,6 +58,7 @@ impl Picker {
         refresh.query = self.find.owner.query().to_owned();
         refresh.anchor_row = None;
         refresh.cursor_row = None;
+        refresh.resolved = None;
         self.browse.refresh_target = RefreshTarget::Ready;
 
         let locate = !refresh.listing.is_pending();
@@ -113,6 +114,7 @@ impl Picker {
         let Some(refresh) = &mut self.browse.refresh else {
             return;
         };
+        refresh.resolved = None;
         refresh.activation = Some(Activation::Named {
             name,
             query: self.find.owner.query().to_owned(),
@@ -137,6 +139,7 @@ impl Picker {
         refresh.anchor_name = name.map(str::to_owned);
         refresh.anchor_row = None;
         refresh.cursor_row = None;
+        refresh.resolved = None;
         if !refresh.listing.is_pending() {
             self.relocate();
         }
@@ -147,6 +150,7 @@ impl Picker {
         let revision = view.scroll_revision();
         self.find.edit_scroll_revision = revision;
         if let Some(refresh) = &mut self.browse.refresh {
+            refresh.resolved = None;
             if !self.find.entry.text.is_empty() {
                 refresh.moved = None;
             }
@@ -173,6 +177,9 @@ impl Picker {
         cleared: bool,
         cx: &mut Context<Self>,
     ) {
+        if let Some(refresh) = &mut self.browse.refresh {
+            refresh.resolved = None;
+        }
         let view = self.browse.listing.read(cx);
         let rank = view
             .shown()
@@ -265,11 +272,35 @@ impl Picker {
         })
     }
 
+    pub(in super::super) fn abort_refresh_window(
+        &mut self,
+        notice: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(refresh) = self.browse.refresh.take() else {
+            return;
+        };
+        self.cancel_refresh_return();
+        self.find.owner.discard_ahead();
+        self.browse.route.leaf.clear();
+        self.browse.route.leaf_index = -1;
+        self.browse.route.select_only = false;
+        self.browse
+            .listing
+            .update(cx, |view, _| view.listing_mut().abort_refresh(notice));
+        self.sync_facts(cx);
+        if refresh.dirty {
+            self.delay_refresh(cx);
+        }
+    }
+
     pub(in super::super) fn cancel_refresh_return(&mut self) {
         self.find.enter_after = None;
         self.find.enter_window = None;
-        if let Some(refresh) = &mut self.browse.refresh {
-            refresh.activation = None;
+        if let Some(refresh) = &mut self.browse.refresh
+            && refresh.activation.take().is_some()
+        {
+            refresh.resolved = None;
         }
     }
 }

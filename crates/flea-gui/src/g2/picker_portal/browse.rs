@@ -233,26 +233,26 @@ impl Picker {
 
     pub(super) fn place_cursor(&mut self, index: usize, reveal: bool, cx: &mut Context<Self>) {
         self.search.clear_cursor_window();
+        let search = self.search.landed == Some(self.search.owner.session.r#gen);
         let (ask, stamp, cursor) = self.browse.listing.update(cx, |view, _| {
             view.listing_mut().move_cursor(index);
             if reveal {
                 view.reveal();
             }
             let (held, cursor) = (view.listing().held(), view.listing().cursor());
-            let inside = held.row(cursor).is_some();
-            let count = view.window_size();
-            let ask = (!inside)
-                .then(|| {
-                    view.listing()
-                        .window_request(cursor.saturating_sub(count / 2), count)
-                })
-                .flatten();
+            let ask = if held.row(cursor).is_none() {
+                let count = view.window_size();
+                view.listing()
+                    .window_request(cursor.saturating_sub(count / 2), count)
+            } else if reveal && !search {
+                view.visible_window_request()
+            } else {
+                None
+            };
             (ask, held.listing, cursor)
         });
-        if let Some(line) = ask
-            && self.send_listing(&self.listing_request(line, cx))
-            && self.search.landed == Some(self.search.owner.session.r#gen)
-        {
+        let sent = ask.is_some_and(|line| self.send_listing(&self.listing_request(line, cx)));
+        if sent && search {
             self.search.cursor_window = Some((stamp, cursor));
         }
         self.sync_facts(cx);
@@ -327,14 +327,12 @@ impl Picker {
         self.invalidate_save(cx);
     }
 
-    // Escape clears a standing name filter before it refuses the request.
     pub(super) fn escape_listing(&mut self, cx: &mut Context<Self>) -> Escape {
         self.browse
             .listing
             .update(cx, |view, _| view.listing_mut().escape())
     }
 
-    // The listing owner's facts, copied once per landed line so the answer reads them without a frame-time walk.
     pub(super) fn sync_facts(&mut self, cx: &mut Context<Self>) {
         let view = self.browse.listing.read(cx);
         let (mut facts, shown) = (view.facts(), view.shown().map(<[usize]>::len));
@@ -347,6 +345,7 @@ impl Picker {
         listing.total = facts.total;
         listing.held = facts.first;
         listing.names = facts.names;
+        listing.indices = facts.indices;
         listing.cursor = facts.cursor;
         listing.state = facts.state;
         listing.failed = facts.failed;

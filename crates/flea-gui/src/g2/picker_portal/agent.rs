@@ -124,17 +124,16 @@ impl Picker {
     fn collect_agent_snapshot(&self, presented_frame: u64) -> Collected {
         let listing = &self.listing;
         let state = self.accept_state();
-        let (start, end) = cursor_window_bounds(
-            listing.names.len(),
-            listing.held,
-            listing.cursor,
-            MAX_ROW_LIMIT,
+        let cursor = listing.indices.as_ref().map_or_else(
+            || listing.cursor.saturating_sub(listing.held),
+            |rows| rows.partition_point(|&index| index < listing.cursor),
         );
+        let (start, end) = cursor_window_bounds(listing.names.len(), 0, cursor, MAX_ROW_LIMIT);
         let rows: Vec<Json> = listing.names[start..end]
             .iter()
             .enumerate()
             .map(|(offset, name)| {
-                let idx = listing.held + start + offset;
+                let idx = listing.index_at(start + offset);
                 object([
                     ("idx", number(idx)),
                     ("name", Json::Str(sanitize_text(name))),
@@ -211,10 +210,12 @@ impl Picker {
                 if !query::matches_query(&name, params.text.as_deref()) {
                     continue;
                 }
+                let idx = self.listing.index_at(offset);
                 matches.push(object([
                     ("surface", Json::Str("picker".into())),
                     ("kind", Json::Str("row".into())),
-                    ("idx", number(self.listing.held + offset)),
+                    ("idx", number(idx)),
+                    ("cursor", Json::Bool(idx == self.listing.cursor)),
                     ("name", Json::Str(name)),
                 ]));
             }
