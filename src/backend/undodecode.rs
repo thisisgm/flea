@@ -5,7 +5,7 @@ use super::{
 };
 use crate::backend::redo::Replay;
 use crate::backend::undo::{Entry, ItemIdentity, Step};
-use crate::backend::undoshare::{ClaimOrder, Doc, StoredRedo};
+use crate::backend::undoshare::{Doc, StoredRedo};
 #[cfg(test)]
 use crate::backend::undostage;
 use crate::backend::{fatnames, filegen, link, mergeapply, redo, tagsundo, trash};
@@ -130,7 +130,7 @@ pub(crate) fn decode_step(value: &Json) -> Option<Step> {
 
 pub(crate) fn decode_entry(value: &Json) -> Option<Entry> {
     let pairs = value.as_object()?;
-    shape::fields(pairs, &["op", "steps", "claim"])?;
+    shape::fields(pairs, &["op", "steps"])?;
     let steps = get(pairs, "steps")?.as_array()?;
     if steps.len() > MAX_STEPS {
         return None;
@@ -201,12 +201,12 @@ pub(crate) fn decode_redo(value: &Json) -> Option<StoredRedo> {
 #[cfg(test)]
 pub(crate) fn decode(text: &str) -> Option<Doc> {
     match undostage::read(text) {
-        undostage::Read::Doc(doc, _) => Some(doc),
+        undostage::Read::Doc(doc) => Some(doc),
         _ => None,
     }
 }
 
-pub(crate) fn decode_pairs(pairs: &[(String, Json)]) -> Option<(Doc, Vec<Option<ClaimOrder>>)> {
+pub(crate) fn decode_pairs(pairs: &[(String, Json)]) -> Option<Doc> {
     let push_gen = match get(pairs, "gen") {
         Some(value) => parse_u64(value)?,
         None => 0,
@@ -221,25 +221,17 @@ pub(crate) fn decode_pairs(pairs: &[(String, Json)]) -> Option<(Doc, Vec<Option<
         return None;
     }
     let mut undo = Vec::with_capacity(undo_items.len());
-    let mut orders = Vec::with_capacity(undo_items.len());
     for item in undo_items {
         undo.push(decode_entry(item)?);
-        orders.push(match item.get("claim") {
-            Some(value) => {
-                let [generation, sequence] = value.as_array()? else { return None };
-                Some(ClaimOrder { generation: parse_u64(generation)?, sequence: parse_u64(sequence)? })
-            }
-            None => None,
-        });
     }
     let mut redo = Vec::with_capacity(redo_items.len());
     for item in redo_items {
         redo.push(decode_redo(item)?);
     }
-    Some((Doc {
+    Some(Doc {
         undo,
         redo,
         push_gen,
         job_gen,
-    }, orders))
+    })
 }

@@ -84,6 +84,26 @@ fn a_staged_source_lost_at_removal_spends_the_entry() {
 }
 
 #[test]
+fn a_stuck_staging_sibling_spends_the_move() {
+    use crate::backend::{copyfile, copystage, copystage_tests, movebatch};
+    both("stuck-sibling", |d, mut journal| {
+        let old = super::history(d, &mut journal, 1);
+        let _force = movebatch::ForceCopyGuard::hold();
+        let _seams = copystage_tests::sibling_only();
+        copyfile::test_fail_write(Some((0, 28)));
+        copystage::test_fail_discard(Some(5));
+        let (reply, mut journal) = refuse(journal);
+        copyfile::test_fail_write(None);
+        assert_eq!(copystage_tests::parts(&d.join("from")).len(), 1);
+        assert!(!d.join("from/f0").exists());
+        assert_eq!(std::fs::read_to_string(d.join("to/f0")).unwrap(), "f0");
+        assert!(reply.get("undo").is_none(), "{reply:?}");
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(old.exists());
+    });
+}
+
+#[test]
 fn a_staged_source_kept_whole_can_be_retried() {
     both("source-kept", |d, mut journal| {
         super::history(d, &mut journal, 1);

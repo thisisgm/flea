@@ -226,6 +226,38 @@ fn a_redo_published_during_undo_stays_on_top() {
 }
 
 #[test]
+fn shared_undo_retry_keeps_the_strict_v3_schema() {
+    fn assert_v3(path: &Path, expected: &[&str]) {
+        let bytes = std::fs::read_to_string(path).unwrap();
+        let root = flea::jsondoc::parse(&bytes).unwrap();
+        let fields = root.as_object().unwrap();
+        assert!(fields.iter().all(|(key, _)| ["v", "gen", "jobGen", "undo", "redo"].contains(&key.as_str())));
+        assert_eq!(root.get("v").unwrap().as_f64(), Some(3.0));
+        let undo = root.get("undo").unwrap().as_array().unwrap();
+        assert_eq!(undo.len(), expected.len());
+        for (entry, &op) in undo.iter().zip(expected) {
+            let fields = entry.as_object().unwrap();
+            assert_eq!(fields.len(), 2, "v3 Undo entry must only contain op and steps: {fields:?}");
+            assert_eq!(entry.get("op").unwrap().as_str(), Some(op));
+            assert!(entry.get("steps").unwrap().as_array().is_some());
+        }
+        assert!(crate::backend::undocodec::decode(&bytes).is_some());
+    }
+
+    let d = TestDir::new("again-v3-schema");
+    let mut journal = window(&d);
+    history(&d, &mut journal, 1);
+    let blocker = d.file("from/f0", "occupied");
+    assert!(journal.undo_with_progress(None).unwrap_err().progress.retry);
+    let path = d.join("history/undo-journal");
+    assert_v3(&path, &["rename", "move"]);
+
+    std::fs::remove_file(blocker).unwrap();
+    assert_eq!(journal.undo().unwrap(), "move");
+    assert_v3(&path, &["rename"]);
+}
+
+#[test]
 fn concurrent_refusals_keep_newer_undo_on_top() {
     let d = TestDir::new("again-concurrent-refusals");
     let (mut one, mut two) = (window(&d), window(&d));

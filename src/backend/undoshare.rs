@@ -103,6 +103,8 @@ fn validate_dir(dir: &Path) -> Result<(), String> {
 #[path = "undosharelock.rs"]
 mod sharelock;
 use sharelock::lock;
+#[path = "undoclaims.rs"]
+mod claims;
 
 // A stored Err replay answers its error when taken, exactly as the in-memory pop answers it.
 pub(crate) enum StoredRedo {
@@ -119,7 +121,7 @@ pub(crate) struct ClaimOrder {
 pub(crate) struct Doc {
     pub undo: Vec<Entry>,
     pub redo: Vec<StoredRedo>,
-    // Counts new pushes; overlapping Undo claims must each keep their Redo.
+    // Counts new operations and Redos; overlapping Undo claims must each keep their Redo.
     pub push_gen: u64,
     // Job offers expire on claims and replay publication as well as new pushes.
     pub job_gen: u64,
@@ -191,21 +193,22 @@ fn load(shared: &Shared, map: &RebaseMap) -> Result<Staged, ()> {
         }
     };
     // Bytes this writer rendered need no parse; an older version, another spelling and damage take the parse and its answer.
-    let text = match Staged::over(text, map) {
-        Ok(staged) => return Ok(staged),
-        Err(text) => text,
+    let mut staged = match Staged::over(text, map) {
+        Ok(staged) => staged,
+        Err(text) => match read(&text) {
+            Read::Doc(mut doc) => {
+                rebase_doc(&mut doc, map);
+                Staged::new(&doc)
+            }
+            Read::Newer => return Err(()),
+            Read::Malformed => {
+                diagnostic(format_args!("the shared undo journal is malformed, so it was ignored"));
+                return Err(());
+            }
+        },
     };
-    match read(&text) {
-        Read::Doc(mut doc, orders) => {
-            rebase_doc(&mut doc, map);
-            Ok(Staged::with_orders(&doc, &orders))
-        }
-        Read::Newer => Err(()),
-        Read::Malformed => {
-            diagnostic(format_args!("the shared undo journal is malformed, so it was ignored"));
-            Err(())
-        }
-    }
+    claims::load(&shared.dir, &meta, &mut staged);
+    Ok(staged)
 }
 
 // Exclusive temp plus rename last, so a reader sees a complete file or none at all.
@@ -224,9 +227,10 @@ fn store(shared: &Shared, staged: &Staged) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp);
         return Err("the undo history could not be saved".to_string());
     }
-    drop(file);
     std::fs::rename(&tmp, &dest)
-        .map_err(|e| format!("the shared undo journal could not be published ({:?})", e.kind()))
+        .map_err(|e| format!("the shared undo journal could not be published ({:?})", e.kind()))?;
+    claims::store(&shared.dir, &file, staged);
+    Ok(())
 }
 
 // One walk of the document for the whole batch of moves, however many there are.

@@ -151,16 +151,17 @@ impl UndoBatch {
                 Ok(())
             }
             Err(mut fail) => {
-                if fail.partial.as_deref() == Some(from)
-                    && let Err(cleanup) = deep::remove_deep(from, true)
-                {
-                    fail.error = FleaError {
-                        where_: "rename".into(),
-                        path: from.to_string_lossy().into(),
-                        msg: format!("{}; the partial copy could not be removed: {}", fail.error.msg, crate::error::io_message(&cleanup)),
-                    };
-                } else {
-                    fail.error.where_ = "rename".into();
+                fail.error.where_ = "rename".into();
+                match fail.partial.as_deref() {
+                    Some(partial) if partial == from => {
+                        if let Err(cleanup) = deep::remove_deep(from, true) {
+                            self.retry_safe = false;
+                            fail.error.path = from.to_string_lossy().into();
+                            fail.error.msg = format!("{}; the partial copy could not be removed: {}", fail.error.msg, crate::error::io_message(&cleanup));
+                        }
+                    }
+                    Some(_) => self.retry_safe = false,
+                    None => {}
                 }
                 self.flush(mounts, on_moved)?;
                 Err(fail.error)
@@ -193,7 +194,10 @@ impl UndoBatch {
             }
             let msg = match cleanup_err {
                 None => RENAME_UNCONFIRMED.to_string(),
-                Some(why) => format!("{DIR_UNCONFIRMED}; the new copy could not be removed: {why}"),
+                Some(why) => {
+                    self.retry_safe = false;
+                    format!("{DIR_UNCONFIRMED}; the new copy could not be removed: {why}")
+                }
             };
             return Err(FleaError { where_: "rename".into(), path: first, msg });
         }

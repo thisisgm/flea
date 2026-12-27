@@ -21,7 +21,7 @@ const WRITE_BUFFER: usize = 64 * 1024;
 
 // What one parse of the file says: a document, a file only a newer writer can own, or garbage.
 pub(crate) enum Read {
-    Doc(Doc, Vec<Option<ClaimOrder>>),
+    Doc(Doc),
     Newer,
     Malformed,
 }
@@ -42,7 +42,7 @@ pub(crate) fn read(text: &str) -> Read {
         _ => return Read::Malformed,
     }
     match decode_pairs(pairs) {
-        Some((doc, orders)) => Read::Doc(doc, orders),
+        Some(doc) => Read::Doc(doc),
         None => Read::Malformed,
     }
 }
@@ -75,14 +75,7 @@ fn nonces<'a>(steps: impl IntoIterator<Item = &'a Step>) -> Vec<u64> {
 }
 
 fn undo_piece(record: &Entry, order: Option<ClaimOrder>) -> Piece {
-    let mut value = entry(record);
-    if let (Json::Obj(fields), Some(order)) = (&mut value, order) {
-        fields.push(("claim".into(), Json::Arr(vec![
-            Json::Num(order.generation.to_string()),
-            Json::Num(order.sequence.to_string()),
-        ])));
-    }
-    Piece { body: Body::Made(rendered(&value, ITEM_DEPTH)), nonces: nonces(&record.steps), order }
+    Piece { body: Body::Made(rendered(&entry(record), ITEM_DEPTH)), nonces: nonces(&record.steps), order }
 }
 
 fn redo_piece(stored: &StoredRedo) -> Piece {
@@ -108,7 +101,7 @@ fn rebased_redo(value: &Json, map: &RebaseMap) -> Option<Json> {
 // Only the steps that name a moved item are read and rendered again; the bytes between them are copied.
 fn piece_of(text: &str, record: Record, map: &RebaseMap, rebased: fn(&Json, &RebaseMap) -> Option<Json>) -> Option<Piece> {
     if record.hits.is_empty() {
-        return Some(Piece { body: Body::Kept(record.at), nonces: record.nonces, order: record.order });
+        return Some(Piece { body: Body::Kept(record.at), nonces: record.nonces, order: None });
     }
     let mut out = String::with_capacity(record.at.len());
     let mut from = record.at.start;
@@ -118,7 +111,7 @@ fn piece_of(text: &str, record: Record, map: &RebaseMap, rebased: fn(&Json, &Reb
         from = hit.end;
     }
     out.push_str(&text[from..record.at.end]);
-    Some(Piece { body: Body::Made(out), nonces: record.nonces, order: record.order })
+    Some(Piece { body: Body::Made(out), nonces: record.nonces, order: None })
 }
 
 // The document's generations and its undo and redo records, in file order.
@@ -132,15 +125,11 @@ pub(crate) struct Staged {
 
 impl Staged {
     pub(crate) fn new(doc: &Doc) -> Staged {
-        Self::with_orders(doc, &[])
-    }
-
-    pub(crate) fn with_orders(doc: &Doc, orders: &[Option<ClaimOrder>]) -> Staged {
         Staged {
             push_gen: doc.push_gen,
             job_gen: doc.job_gen,
             text: String::new(),
-            undo: doc.undo.iter().enumerate().map(|(at, entry)| undo_piece(entry, orders.get(at).copied().flatten())).collect(),
+            undo: doc.undo.iter().map(|entry| undo_piece(entry, None)).collect(),
             redo: doc.redo.iter().map(redo_piece).collect(),
         }
     }
@@ -198,6 +187,24 @@ impl Staged {
 
     pub(crate) fn kept_claim(&self, order: ClaimOrder) -> bool {
         self.undo.iter().any(|piece| piece.order == Some(order))
+    }
+
+    // Returned claims form a suffix, indexed from the top of the undo stack.
+    pub(super) fn claim_sequences(&self) -> impl Iterator<Item = u64> + '_ {
+        self.undo.iter().rev().map_while(|piece| {
+            piece.order.filter(|order| order.generation == self.push_gen).map(|order| order.sequence)
+        })
+    }
+
+    pub(super) fn restore_claim_sequences(&mut self, sequences: Vec<u64>) {
+        if sequences.len() > crate::backend::undo::DEPTH.min(self.undo.len())
+            || sequences.windows(2).any(|pair| self.job_gen.wrapping_sub(pair[0]) <= self.job_gen.wrapping_sub(pair[1]))
+        {
+            return;
+        }
+        for (piece, sequence) in self.undo.iter_mut().rev().zip(sequences) {
+            piece.order = Some(ClaimOrder { generation: self.push_gen, sequence });
+        }
     }
 
     pub(crate) fn push_redo(&mut self, stored: &StoredRedo, most: usize) {

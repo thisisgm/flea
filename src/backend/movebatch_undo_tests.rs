@@ -104,9 +104,10 @@ fn undo_failed_confirm_keeps_every_source_whole_and_rolls_back_copies() {
     let mut journal = Journal::new();
     journal.push(Entry { op: "move".to_string(), steps: u_steps });
     durable::test_set_syncfs_errno(EIO);
-    let u_err = journal.undo().expect_err("failed confirm must fail undo");
+    let u_err = journal.undo_with_progress(None).expect_err("failed confirm must fail undo");
     durable::test_set_syncfs_errno(0);
-    assert!(u_err.msg.contains(RENAME_UNCONFIRMED), "got: {}", u_err.msg);
+    assert!(u_err.error.msg.contains(RENAME_UNCONFIRMED), "got: {}", u_err.error.msg);
+    assert!(u_err.progress.retry);
     for i in 0..SYNCFS_MIN {
         assert_eq!(
             std::fs::read_to_string(u_to.join(format!("f{i:03}.txt"))).unwrap(),
@@ -129,6 +130,33 @@ fn undo_failed_confirm_keeps_every_source_whole_and_rolls_back_copies() {
         assert_eq!(std::fs::read_to_string(st.join(format!("f{i:03}.txt"))).unwrap(), format!("val-{i}"));
         assert!(!sf.join(format!("f{i:03}.txt")).exists());
     }
+}
+
+#[test]
+fn undo_failed_confirm_with_a_copy_left_behind_is_unsafe_to_retry() {
+    if crate::backend::manifestdir::current_uid() == 0 {
+        return;
+    }
+    let _reset = Reset;
+    durable::test_reset();
+    let _force = ForceCopyGuard::hold();
+    let d = TestDir::new("xfs-undo-confirm-cleanup-fail");
+    let from = d.dir("from");
+    d.dir("to");
+    let source = d.file("to/file", "whole");
+    let target = from.join("file");
+    let id = ItemIdentity::inspect(&source).unwrap();
+    let mut batch = UndoBatch::new();
+    batch.move_step(&target, &source, &id, "", &mut |_, _| {}).unwrap();
+
+    durable::test_set_fail_files(true);
+    std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let result = batch.flush("", &mut |_, _| {});
+    std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(result.unwrap_err().msg.contains("the new copy could not be removed"));
+    assert!(!batch.retry_safe);
+    assert_eq!(std::fs::read_to_string(source).unwrap(), "whole");
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "whole");
 }
 
 #[test]
