@@ -11,7 +11,6 @@ impl Picker {
         end: bool,
         cx: &mut Context<Self>,
     ) {
-        self.cancel_refresh_return();
         let Some(refresh) = &mut self.browse.refresh else {
             return;
         };
@@ -142,7 +141,9 @@ impl Picker {
         let revision = view.scroll_revision();
         self.find.edit_scroll_revision = revision;
         if let Some(refresh) = &mut self.browse.refresh {
-            refresh.moved = None;
+            if !self.find.entry.text.is_empty() {
+                refresh.moved = None;
+            }
             refresh.viewport = Viewport::Filter {
                 revision,
                 rank: visible_rank(view),
@@ -167,10 +168,16 @@ impl Picker {
         cx: &mut Context<Self>,
     ) {
         let view = self.browse.listing.read(cx);
-        let rank_changed = previous_rank.is_some_and(|rank| {
-            view.shown().is_some()
-                && filter::view_of(view.shown(), cursor).is_some_and(|current| current != rank)
-        });
+        let rank = view
+            .shown()
+            .and_then(|rows| filter::view_of(Some(rows), cursor));
+        let rank_changed = previous_rank.zip(rank).is_some_and(|(old, new)| old != new);
+        if let Some(rank) = rank.filter(|_| self.refresh_query_drawn())
+            && let Some(refresh) = &mut self.browse.refresh
+        {
+            refresh.visible_cursor = Some(rank);
+            self.find.owner.query().clone_into(&mut refresh.query);
+        }
         if !cleared && cursor == previous && !rank_changed {
             return;
         }
@@ -185,7 +192,12 @@ impl Picker {
             self.find.edit_scroll_revision = view.scroll_revision();
         }
         let refresh = self.browse.refresh.as_mut().unwrap();
-        if !cleared {
+        if cleared {
+            refresh.visible_cursor = None;
+            if !matches!(refresh.moved, Some(CursorMove::Named(_))) {
+                refresh.moved = None;
+            }
+        } else {
             refresh.moved = None;
             self.browse.refresh_target = RefreshTarget::Ready;
         }

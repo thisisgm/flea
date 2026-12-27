@@ -194,9 +194,8 @@ impl Picker {
         } else if action == "selectAll" && !text_focus {
             self.select_all(cx);
         } else if key == "space" && !text_focus {
-            if self.browse.refresh.is_some() {
-                self.cancel_refresh_return();
-            } else if !self.name_from_row(self.listing.cursor, cx) {
+            self.cancel_refresh_return();
+            if self.browse.refresh.is_none() && !self.name_from_row(self.listing.cursor, cx) {
                 self.toggle_mark(self.listing.cursor, cx);
             }
         } else if self.browse.listing.read(cx).view_mode() == "grid" && !text_focus {

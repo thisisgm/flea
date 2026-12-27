@@ -1,5 +1,6 @@
 //! "/" in the chooser: the main window's Filter040 line over the chooser's listing, its strip under the column titles (picker-filter board).
 use super::picker::Picker;
+use super::refresh::RefreshTarget;
 use crate::g2::listing_filter::{
     filter::{Asked, Filter, PaneSeam},
     present,
@@ -200,7 +201,8 @@ impl Picker {
         if self.browse.refresh.is_some() {
             self.refresh_filter_feedback(previous, cursor, visible_rank, cleared, cx);
         } else if moved || cleared {
-            self.move_cursor(cursor, cx);
+            self.browse.refresh_target = RefreshTarget::Ready;
+            self.place_cursor(cursor, true, cx);
         }
         if !marks.is_empty() {
             self.select_indices(marks, cx);

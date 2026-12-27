@@ -30,7 +30,9 @@ impl Refresh {
             Some(CursorMove::Position { .. }) => filter::at(shown, ranked).unwrap_or(cursor),
             _ if self.anchor_row.is_none()
                 && drawn.is_some_and(|hits| {
-                    hits.query == self.query && hits.narrowed.exact.is_empty()
+                    hits.query == self.query
+                        && (hits.narrowed.exact.is_empty()
+                            || self.anchor_name.is_none() && self.visible_cursor.is_some())
                 }) =>
             {
                 filter::at(shown, ranked).unwrap_or(cursor)

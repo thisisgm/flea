@@ -87,10 +87,12 @@ impl Picker {
             self.find.enter_after = Some(FindReturn::Refresh { exact });
         }
         let view = self.browse.listing.read(cx);
+        let query_drawn = self.refresh_query_drawn();
         let visible_cursor = view
             .shown()
+            .filter(|_| query_drawn)
             .and_then(|rows| filter::view_of(Some(rows), self.listing.cursor));
-        let viewport = if !self.refresh_query_drawn() {
+        let viewport = if !query_drawn {
             Viewport::Filter {
                 revision: self.find.edit_scroll_revision,
                 rank: cursor::visible_rank(view),
@@ -208,13 +210,15 @@ impl Picker {
             view.refreshed_viewport(&held, shown, cursor, offset, reveal, refresh.tagged);
         let count = view.window_size();
         if !failed {
-            let scrolled_after_move =
-                matches!(refresh.viewport, Viewport::Move(at) if at != revision) && shown.is_some();
+            let scrolled_after_input = matches!(
+                refresh.viewport,
+                Viewport::Move(at) | Viewport::Filter { revision: at, .. } if at != revision
+            );
             // Once the off-screen cursor resolves, its row can be held apart from the viewport.
             let offscreen = !reveal
                 && offset.is_none()
-                && (same_row && refresh.moved.is_none() || scrolled_after_move && row.is_some());
-            let visible = if same_row || reveal || scrolled_after_move {
+                && (same_row && refresh.moved.is_none() || scrolled_after_input && row.is_some());
+            let visible = if same_row || reveal || scrolled_after_input {
                 visible
             } else {
                 0..0

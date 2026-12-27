@@ -16,7 +16,7 @@ fn requested_window(f: &Fixture, after: usize) -> (usize, usize) {
     )
 }
 
-fn filtered_end_then_drag(cx: &mut TestAppContext, grid: bool) {
+fn end_then_drag(cx: &mut TestAppContext, grid: bool, filtered: bool) {
     let names: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
     let matches: Vec<_> = (0..names.len()).collect();
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
@@ -33,17 +33,19 @@ fn filtered_end_then_drag(cx: &mut TestAppContext, grid: bool) {
     if grid {
         set_grid(&mut f);
     }
-    begin(&mut f, "file-");
-    filter_rows(&mut f, "file-", names.len(), &matches, 1);
-    f.update(|picker, cx| {
-        picker.find_update(
-            |owner, pane| {
-                owner.commit(pane);
-                None
-            },
-            cx,
-        );
-    });
+    if filtered {
+        begin(&mut f, "file-");
+        filter_rows(&mut f, "file-", names.len(), &matches, 1);
+        f.update(|picker, cx| {
+            picker.find_update(
+                |owner, pane| {
+                    owner.commit(pane);
+                    None
+                },
+                cx,
+            );
+        });
+    }
     changed(&mut f);
     keys(&mut f, "end");
     assert_eq!(f.read(|picker| picker.listing.cursor), 999);
@@ -53,7 +55,9 @@ fn filtered_end_then_drag(cx: &mut TestAppContext, grid: bool) {
 
     let before = f.listing.sent().len();
     first_window(&mut f, 2);
-    filter_rows(&mut f, "file-", names.len(), &matches, 2);
+    if filtered {
+        filter_rows(&mut f, "file-", names.len(), &matches, 2);
+    }
     let mut window = requested_window(&f, before);
     assert!((window.0..window.0 + window.1).contains(&999));
     for _ in 0..2 {
@@ -91,12 +95,128 @@ fn filtered_end_then_drag(cx: &mut TestAppContext, grid: bool) {
 
 #[gpui::test]
 fn r9_filtered_list_keeps_visible_rows_after_end_and_drag(cx: &mut TestAppContext) {
-    filtered_end_then_drag(cx, false);
+    end_then_drag(cx, false, true);
 }
 
 #[gpui::test]
 fn r9_filtered_grid_keeps_visible_rows_after_end_and_drag(cx: &mut TestAppContext) {
-    filtered_end_then_drag(cx, true);
+    end_then_drag(cx, true, true);
+}
+
+#[gpui::test]
+fn r10_unfiltered_list_keeps_visible_rows_after_end_and_drag(cx: &mut TestAppContext) {
+    end_then_drag(cx, false, false);
+}
+
+#[gpui::test]
+fn r10_unfiltered_grid_keeps_visible_rows_after_end_and_drag(cx: &mut TestAppContext) {
+    end_then_drag(cx, true, false);
+}
+
+fn edit_then_scroll(cx: &mut TestAppContext, grid: bool, cursor_held: bool) {
+    let mut names: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
+    let (old_cursor, target, matches) = if cursor_held {
+        names[0] = "a-000.txt".into();
+        (0, 1, (1..1000).collect::<Vec<_>>())
+    } else {
+        names[999] = "other.txt".into();
+        (999, 0, (0..999).collect())
+    };
+    let mut f = ready(cx, &names);
+    if grid {
+        set_grid(&mut f);
+    }
+    f.update(|picker, cx| picker.move_cursor(old_cursor, cx));
+    assert!(visible(&mut f));
+    changed(&mut f);
+    begin(&mut f, "file-");
+    draw(&mut f);
+    if cursor_held {
+        drag_scrollbar(&mut f, true);
+    } else {
+        let before = scroll(&mut f);
+        notch(&mut f, 3., false);
+        assert!(scroll(&mut f) < before);
+    }
+    let (count, expected_scroll, top) = f.update(|picker, cx| {
+        let view = picker.browse.listing.read(cx);
+        let (scroll, drawn) = view.refreshed_viewport(
+            &view.listing().held(),
+            Some(&matches),
+            target,
+            None,
+            false,
+            false,
+        );
+        (view.window_size(), scroll, matches[drawn.start])
+    });
+    assert!(top > count);
+
+    let start = if cursor_held { 0 } else { names.len() - count };
+    f.listing.say(Line::Reply(
+        r#"{"t":"listed","n":1000,"path":"/d","listing":2}"#.into(),
+    ));
+    reply_rows(&mut f, start, &names[start..start + count], 2);
+    locate_requested_row(&mut f, &names);
+    let mut before = f.listing.sent().len();
+    filter_rows(&mut f, "file-", names.len(), &matches, 2);
+    if !cursor_held {
+        let (start, count) = requested_window(&f, before);
+        assert_eq!(start, target);
+        before = f.listing.sent().len();
+        reply_rows(&mut f, start, &names[start..start + count], 2);
+    }
+    assert_eq!(
+        f.read(|picker| picker.listing.state),
+        "loading",
+        "visible rows are still out"
+    );
+    let (start, count) = requested_window(&f, before);
+    assert!((start..start + count).contains(&top));
+    reply_rows(
+        &mut f,
+        start,
+        &names[start..(start + count).min(names.len())],
+        2,
+    );
+
+    assert_eq!(f.read(|picker| picker.listing.state), "ready");
+    assert_eq!(scroll(&mut f), expected_scroll);
+    assert_eq!(f.read(|picker| picker.listing.cursor), target);
+    assert_eq!(
+        f.read(|picker| picker.listing.cursor_file.clone())
+            .as_deref(),
+        Some(names[target].as_str())
+    );
+    assert!(f.update(|picker, cx| picker
+        .browse
+        .listing
+        .read(cx)
+        .listing()
+        .held()
+        .row(top)
+        .is_some()));
+    assert!(!visible(&mut f));
+}
+
+#[gpui::test]
+fn r10_list_edit_waits_for_visible_rows_with_cursor_held(cx: &mut TestAppContext) {
+    edit_then_scroll(cx, false, true);
+}
+
+#[gpui::test]
+fn r10_grid_edit_waits_for_visible_rows_with_cursor_held(cx: &mut TestAppContext) {
+    edit_then_scroll(cx, true, true);
+}
+
+#[gpui::test]
+fn r10_list_edit_waits_for_visible_rows_after_resolving_cursor(cx: &mut TestAppContext) {
+    edit_then_scroll(cx, false, false);
+}
+
+#[gpui::test]
+fn r10_grid_edit_waits_for_visible_rows_after_resolving_cursor(cx: &mut TestAppContext) {
+    edit_then_scroll(cx, true, false);
 }
 
 fn edit_reveal(

@@ -61,6 +61,10 @@ fn r8_backspace_keeps_the_held_highlight_after_the_old_locate(cx: &mut TestAppCo
 }
 
 fn drag_scrollbar_to_top(f: &mut Fixture) {
+    drag_scrollbar(f, false);
+}
+
+fn drag_scrollbar(f: &mut Fixture, bottom: bool) {
     let lane = f.update(|picker, cx| {
         picker.browse.listing.update(cx, |view, _| {
             view.overlay()
@@ -77,7 +81,14 @@ fn drag_scrollbar_to_top(f: &mut Fixture) {
         })
     });
     let from = bar.knob.center();
-    let to = point(from.x, bar.lane.top() + px(1.));
+    let to = point(
+        from.x,
+        if bottom {
+            bar.lane.bottom() - px(1.)
+        } else {
+            bar.lane.top() + px(1.)
+        },
+    );
     f.cx.simulate_mouse_move(from, None, Modifiers::none());
     f.cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
     f.cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());

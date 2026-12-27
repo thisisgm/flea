@@ -222,6 +222,7 @@ impl Picker {
     }
 
     pub(super) fn move_cursor_with_end(&mut self, index: usize, end: bool, cx: &mut Context<Self>) {
+        self.cancel_refresh_return();
         if self.browse.refresh.is_some() {
             self.move_refresh_cursor(index, end, cx);
         } else {
