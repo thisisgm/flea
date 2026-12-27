@@ -15,6 +15,7 @@ pub(crate) struct Kept {
     lone: bool,
     contents_refresh: bool,
     cursor_visible: bool,
+    waiting_rows: Option<Reply>,
 }
 
 impl super::super::pane::PaneHost {
@@ -43,8 +44,13 @@ impl super::super::pane::PaneHost {
         let Reply::Listed { path, .. } = reply else {
             return Ok(());
         };
-        if self.search.kept.is_some()
-            || !self.pane.state.search
+        if let Some(kept) = self.search.kept.as_mut() {
+            // The newest listed reply replaces any unpublished pair.
+            kept.waiting_rows = None;
+            kept.anchor.landed = false;
+            return Ok(());
+        }
+        if !self.pane.state.search
             || self.path != *path
             || self.search.rows_generation != generation
             || self.stopped
@@ -80,8 +86,46 @@ impl super::super::pane::PaneHost {
             lone: self.input.selection.is_lone(),
             contents_refresh,
             cursor_visible,
+            waiting_rows: None,
         });
         Ok(())
+    }
+
+    pub(in crate::window) fn search_rows_to_publish(&mut self, reply: Reply) -> Option<Reply> {
+        if let Reply::Rows { listing, rows, .. } = &reply
+            && let Some(kept) = self.search.kept.as_mut()
+            && kept.contents_refresh
+            && kept.cursor_visible
+            && *listing > kept.listing
+            && self
+                .pane
+                .swap
+                .pending
+                .as_ref()
+                .is_some_and(|pending| pending.options.contents_refresh)
+            && !rows.iter().any(|row| row.name == kept.anchor.name)
+        {
+            // A visible hit outside the replacement window needs the backend's identity answer.
+            kept.waiting_rows = Some(reply);
+            return None;
+        }
+        Some(reply)
+    }
+
+    pub(in crate::window) fn anchor_published_search_rows(&mut self) {
+        let cursor = self.pane.cursor;
+        if let Some(kept) = self.search.kept.as_mut()
+            && kept.contents_refresh
+            && kept.cursor_visible
+            && self.pane.held.listing > kept.listing
+            && self
+                .pane
+                .held
+                .row(cursor)
+                .is_some_and(|row| row.name == kept.anchor.name)
+        {
+            kept.anchor.land(&mut self.pane, cursor);
+        }
     }
 }
 
@@ -131,11 +175,18 @@ impl Shell {
         let Some(mut kept) = host.search.kept.take() else {
             return;
         };
+        if !host.pane.state.search || host.pane.swap.session.drops(kept.generation) || host.stopped
+        {
+            return;
+        }
+        if let Some(rows) = kept.waiting_rows.take() {
+            self.receive_search_session(side, kept.generation, rows, None, window, cx);
+        }
+        let Some(host) = self.panes[side].as_mut() else {
+            return;
+        };
         if !json::field_bool(line, "ok")
-            || !host.pane.state.search
             || json::field_usize(line, "listing") != Some(host.pane.held.listing)
-            || host.pane.swap.session.drops(kept.generation)
-            || host.stopped
         {
             return;
         }
@@ -148,13 +199,7 @@ impl Shell {
         host.selected.dedup();
         let remapped = json::field_usize(line, "cursor");
         let cursor = remapped.unwrap_or(kept.anchor.index);
-        if kept.contents_refresh {
-            if kept.cursor_visible && remapped.is_some_and(|index| index < total) {
-                kept.anchor.land(&mut host.pane, cursor);
-            } else {
-                host.pane.cursor = cursor.min(total.saturating_sub(1));
-            }
-        } else {
+        if !kept.contents_refresh {
             kept.anchor.land(&mut host.pane, cursor);
             host.nav.grid_landing = kept.anchor.grid_offset.map(|offset| Landing {
                 listing: host.pane.held.listing,
@@ -162,6 +207,12 @@ impl Shell {
                 offset,
                 whole: false,
             });
+        } else if !kept.anchor.landed {
+            if kept.cursor_visible && remapped.is_some_and(|index| index < total) {
+                kept.anchor.land(&mut host.pane, cursor);
+            } else {
+                host.pane.cursor = cursor.min(total.saturating_sub(1));
+            }
         }
         if kept.lone && host.selected == [host.pane.cursor] {
             host.input

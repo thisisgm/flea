@@ -23,13 +23,14 @@ impl Shell {
             } => (generation, reply, Some(count)),
             _ => unreachable!("only a search session reply reaches this handler"),
         };
+        let generation = Generation::from_wire(generation as u64);
         self.receive_search_session(side, generation, reply, count, window, cx);
     }
 
-    fn receive_search_session(
+    pub(in crate::window) fn receive_search_session(
         &mut self,
         side: usize,
-        generation: usize,
+        generation: Generation,
         reply: Reply,
         count: Option<usize>,
         window: &mut Window,
@@ -38,15 +39,18 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
-        let generation = Generation::from_wire(generation as u64);
         if host.search_reply_dropped(generation, &reply, count.is_some(), &self.locale) {
             return;
         }
+        let Some(reply) = host.search_rows_to_publish(reply) else {
+            return;
+        };
         match host
             .pane
             .receive_session_window(reply, generation, count, host.pane.now())
         {
             Ok(true) => {
+                host.anchor_published_search_rows();
                 host.search.rows_generation = generation;
                 host.changed(&self.locale);
                 self.surfaces[side].filesystem.enter(&host.path);

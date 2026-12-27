@@ -118,6 +118,14 @@ fn scrolled_at(
     (handle, request.start, request.count, read)
 }
 
+fn check_remap(read: &mut impl FnMut() -> Option<String>, from: usize, cursor: usize) {
+    let request = std::iter::from_fn(read)
+        .find(|line| flea::json::field_str(line, "c").as_deref() == Some("searchremap"))
+        .expect("the refresh requests a remap");
+    assert_eq!(field_usize(&request, "from"), Some(from));
+    assert_eq!(field_usize(&request, "cursor"), Some(cursor));
+}
+
 #[gpui::test]
 fn contents_refresh_lands_scrolled_metadata(cx: &mut TestAppContext) {
     let (handle, start, count) = scrolled(cx);
@@ -152,11 +160,13 @@ fn contents_refresh_lands_scrolled_metadata(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn contents_refresh_lands_after_shrinking_past_the_scrolled_start(cx: &mut TestAppContext) {
-    let (handle, _, count) = scrolled(cx);
-    edit(cx, handle, |shell, _, _| {
+    let (handle, _, count, mut read) = scrolled_at(cx, 600);
+    frame(cx, handle);
+    let scroll = edit(cx, handle, |shell, _, _| {
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;
         pane.scroll_to(600. * pane.row_height());
         pane.cursor = 605;
+        pane.scroll_y
     });
     let remaining = 100;
     window_reply(
@@ -165,6 +175,21 @@ fn contents_refresh_lands_after_shrinking_past_the_scrolled_start(cx: &mut TestA
         (17, 0, remaining),
         (7, 100),
         Some((remaining, count)),
+    );
+    check_remap(&mut read, 16, 605);
+    frame(cx, handle);
+    edit(cx, handle, |shell, _, _| {
+        let pane = &shell.panes[0].as_ref().unwrap().pane;
+        assert_eq!(pane.held.listing, 16);
+        assert_eq!(pane.held.row(pane.cursor).unwrap().name, "result-0605.txt");
+        assert_eq!(pane.scroll_y, scroll);
+        assert_eq!(shell.contents_blocks(0).unwrap().listing, 16);
+    });
+    reply(
+        cx,
+        handle,
+        0,
+        r#"{"t":"searchremap","ok":true,"gen":6,"from":16,"listing":17,"rows":[],"cursor":null}"#,
     );
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();
@@ -183,6 +208,13 @@ fn contents_refresh_lands_after_shrinking_past_the_scrolled_start(cx: &mut TestA
     });
 
     window_reply(cx, handle, (18, 0, 0), (0, 0), Some((0, count)));
+    check_remap(&mut read, 17, remaining - 1);
+    reply(
+        cx,
+        handle,
+        0,
+        r#"{"t":"searchremap","ok":true,"gen":6,"from":17,"listing":18,"rows":[],"cursor":null}"#,
+    );
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.error.is_none(), "{:?}", host.error);
@@ -244,6 +276,7 @@ fn contents_refresh_keeps_scroll_when_cursor_is_offscreen(cx: &mut TestAppContex
 fn refresh_shifted_viewport(cx: &mut TestAppContext, shift: isize, visible: bool) {
     let cursor = 435;
     let (handle, start, count, mut read) = scrolled_at(cx, cursor);
+    frame(cx, handle);
     let (scroll, offset) = edit(cx, handle, |shell, _, _| {
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;
         pane.cursor = cursor;
@@ -269,12 +302,37 @@ fn refresh_shifted_viewport(cx: &mut TestAppContext, shift: isize, visible: bool
         Some((total, count)),
         shift,
     );
-    let request = std::iter::from_fn(&mut read)
-        .find(|line| flea::json::field_str(line, "c").as_deref() == Some("searchremap"))
-        .expect("the refresh requests a remap");
-    assert_eq!(field_usize(&request, "from"), Some(16));
-    assert_eq!(field_usize(&request, "cursor"), Some(cursor));
+    check_remap(&mut read, 16, cursor);
     let remapped = cursor.checked_add_signed(shift).unwrap();
+    let check_frame = |cx: &mut TestAppContext| {
+        frame(cx, handle);
+        edit(cx, handle, |shell, _, _| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.error.is_none(), "{:?}", host.error);
+            let pane = &host.pane;
+            assert_eq!(pane.held.listing, 17);
+            assert_eq!(pane.cursor, remapped);
+            assert_eq!(pane.held.row(remapped).unwrap().name, "result-0435.txt");
+            if visible {
+                assert_eq!(
+                    remapped as f32 * pane.row_height() - pane.scroll_y,
+                    offset,
+                    "visible focus must keep its screen Y on every draw"
+                );
+            } else {
+                assert_eq!(
+                    pane.scroll_y, scroll,
+                    "offscreen focus must leave scroll alone"
+                );
+            }
+            let first = (pane.scroll_y / pane.row_height()).floor() as usize;
+            let end =
+                ((pane.scroll_y + pane.viewport_height()) / pane.row_height()).ceil() as usize;
+            assert!((first..end).all(|index| pane.held.row(index).is_some()));
+            assert_eq!(shell.contents_blocks(0).unwrap().listing, 17);
+        });
+    };
+    check_frame(cx);
     reply(
         cx,
         handle,
@@ -284,27 +342,5 @@ fn refresh_shifted_viewport(cx: &mut TestAppContext, shift: isize, visible: bool
         ),
     );
 
-    edit(cx, handle, |shell, _, _| {
-        let host = shell.panes[0].as_mut().unwrap();
-        assert!(host.error.is_none(), "{:?}", host.error);
-        let pane = &mut host.pane;
-        assert_eq!(pane.cursor, remapped);
-        assert_eq!(pane.held.row(remapped).unwrap().name, "result-0435.txt");
-        if visible {
-            assert_eq!(
-                remapped as f32 * pane.row_height() - pane.scroll_y,
-                offset,
-                "visible focus must keep its screen Y"
-            );
-        } else {
-            assert_eq!(
-                pane.scroll_y, scroll,
-                "offscreen focus must leave scroll alone"
-            );
-        }
-        let first = (pane.scroll_y / pane.row_height()).floor() as usize;
-        let end = ((pane.scroll_y + pane.viewport_height()) / pane.row_height()).ceil() as usize;
-        assert!((first..end).all(|index| pane.held.row(index).is_some()));
-        assert!(shell.contents_blocks(0).is_some());
-    });
+    check_frame(cx);
 }
