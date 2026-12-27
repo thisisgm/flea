@@ -131,3 +131,94 @@ fn round2_burst_info_recovers_when_the_listing_changes(cx: &mut TestAppContext) 
     );
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn round3_refused_burst_info_recovers_after_a_transfer_refresh(cx: &mut TestAppContext) {
+    use crate::backend::Event;
+    use std::time::Duration;
+
+    let (shell, cx, mut requests) = opened(cx);
+    cx.simulate_accessibility_activation();
+    let rows = ["a.txt", "b.txt", "c.txt"].map(|name| file(name, "text-plain"));
+    land(&shell, cx, "/files", rows.to_vec(), 1);
+    set_cursor(&shell, cx, 0);
+    press(cx, "space");
+    land_text(&shell, cx, &mut requests);
+    press(cx, "down");
+    let code = sent(&mut requests, "code");
+    answer(&shell, cx, code_reply(token(&code[0]), &["Second file"], 1));
+
+    press(cx, "down");
+    assert_eq!(super::read(&shell, cx, "cursor", &[]), "2");
+    assert!(
+        sent(&mut requests, "code").is_empty(),
+        "burst waits to load c.txt"
+    );
+    let refresh_state = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| {
+            let pane = &shell.panes[0].as_ref().expect("the refreshing pane").pane;
+            (pane.busy(), pane.cursor, pane.held.listing)
+        })
+    };
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.receive(
+                0,
+                Event::Operations(
+                    r#"{"t":"transferdone","id":7,"ok":1,"failed":0,"skipped":0,"cancelled":false}"#
+                        .into(),
+                ),
+                window,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        refresh_state(cx),
+        (true, 2, 1),
+        "the refresh holds the old rows"
+    );
+    cx.executor().advance_clock(Duration::from_millis(66));
+    cx.run_until_parked();
+    assert_eq!(
+        refresh_state(cx),
+        (true, 2, 1),
+        "the reply is still held at settle"
+    );
+    assert!(sent(&mut requests, "code").is_empty(), "c.txt was refused");
+
+    land(&shell, cx, "/files", rows.to_vec(), 2);
+    assert!(!refresh_state(cx).0, "the transfer refresh finished");
+    press(cx, "i");
+    assert!(
+        cx.debug_bounds("pv1-info").is_some(),
+        "the refused follow kept info hidden after the refresh"
+    );
+    let a11y = tree(cx);
+    assert!(a11y.contains("b.txt. Size: "), "{a11y}");
+    close(&shell, cx);
+}
+
+#[gpui::test]
+fn round3_empty_text_info_has_no_extra_line_clearance(cx: &mut TestAppContext) {
+    use gpui::px;
+
+    let (shell, cx, mut requests) = opened(cx);
+    let mut row = file("empty.txt", "text-plain");
+    row.size = 0;
+    row.mtime = 1_700_000_000;
+    row.kind = "Plain text document".into();
+    land(&shell, cx, "/files", vec![row], 1);
+    set_cursor(&shell, cx, 0);
+    press(cx, "space");
+    let code = sent(&mut requests, "code");
+    answer(&shell, cx, code_reply(token(&code[0]), &[], 0));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(300));
+    super::draw(cx);
+    press(cx, "i");
+    let info = cx.debug_bounds("pv1-info").expect("empty file info");
+    assert_eq!(info.size.height, px(96.), "empty text has no rows to clear");
+    close(&shell, cx);
+}

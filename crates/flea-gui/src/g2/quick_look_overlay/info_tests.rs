@@ -282,3 +282,69 @@ fn round2_panel_paints_an_elevated_contrast_border_in_stock_and_tinted_themes(
     }
     cx.update(|window, _| window.remove_window());
 }
+
+fn round3_picture_layout(cx: &mut TestAppContext, image: (u32, u32), inside_at_default: bool) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (look, cx) =
+        cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+    cx.simulate_scale_factor_change(2.);
+    let settings = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).expect("name bar");
+    for (w, h, text, inside) in [
+        (1280., 800., 14, inside_at_default),
+        (560., 720., 20, false),
+    ] {
+        cx.simulate_resize(size(px(w), px(h)));
+        cx.update(|_, cx| {
+            cx.set_global(crate::list::Typeface::omarchy_default().at_base(text));
+        });
+        look.update(cx, |look, cx| look.apply_preview_settings(&settings, cx));
+        picture(&look, cx, image.0, image.1);
+        toggle(&look, cx);
+        let card = cx.debug_bounds("pv1-card").expect("picture card");
+        let info = cx.debug_bounds("pv1-info").expect("picture info");
+        let inset = look.read_with(cx, |look, _| look.scale.px(10.));
+        let label = format!("{image:?} at {w}x{h} text {text}: {info:?}, {card:?}");
+        if inside {
+            assert!(info.bottom() < card.bottom(), "{label}");
+            assert_eq!(info.left() - card.left(), inset, "{label}");
+            assert_eq!(card.right() - info.right(), inset, "{label}");
+        } else {
+            assert!(info.top() >= card.bottom(), "{label}");
+            assert!(
+                f32::from(info.center().x - card.center().x).abs() <= 0.5,
+                "{label}"
+            );
+            assert!(
+                info.left() >= inset && info.right() <= px(w) - inset,
+                "{label}"
+            );
+        }
+        toggle(&look, cx);
+    }
+    cx.update(|window, _| window.remove_window());
+}
+
+#[gpui::test]
+fn round3_square_info_is_inset_or_centered_below(cx: &mut TestAppContext) {
+    round3_picture_layout(cx, (300, 300), true);
+}
+
+#[gpui::test]
+fn round3_small_info_is_centered_below(cx: &mut TestAppContext) {
+    round3_picture_layout(cx, (64, 64), false);
+}
+
+#[gpui::test]
+fn round3_icon_info_is_centered_below(cx: &mut TestAppContext) {
+    round3_picture_layout(cx, (256, 256), false);
+}
+
+#[gpui::test]
+fn round3_wide_info_stays_clear_of_the_picture_border(cx: &mut TestAppContext) {
+    round3_picture_layout(cx, (2400, 300), false);
+}
+
+#[gpui::test]
+fn round3_portrait_info_is_inset_or_centered_below(cx: &mut TestAppContext) {
+    round3_picture_layout(cx, (180, 700), true);
+}

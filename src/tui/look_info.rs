@@ -1,9 +1,9 @@
-//! Quick Look metadata shares the card's text layer with the preview.
+//! Quick Look metadata fits in the two rows below the card title.
 use crate::tui::{
     cells::text_width,
     input::Key,
     model::{Model, Row},
-    pane::{self, Area},
+    pane,
     pane_state::{self, Kind},
     picture,
     theme::Theme,
@@ -44,13 +44,8 @@ fn model(m: &Model) -> bool {
     m.rows.get(&m.cursor).is_some_and(|row| pane_state::kind(row) == Kind::Model3d)
 }
 
-pub(super) struct Band {
-    pub first: usize,
-    pub lines: Vec<String>,
-}
-
-pub(super) fn band(m: &Model, area: &Area, theme: &Theme) -> Option<Band> {
-    let row = m.rows.get(&m.cursor).filter(|_| m.quicklook_info)?;
+pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<String>> {
+    let row = m.rows.get(&m.cursor).filter(|_| m.quicklook_info && m.height >= 5)?;
     let catalog = &m.preview_state.i18n;
     let detail = (m.current_path().as_ref() == Some(&m.preview_path))
         .then(|| detail(m, row)).flatten();
@@ -62,7 +57,6 @@ pub(super) fn band(m: &Model, area: &Area, theme: &Theme) -> Option<Band> {
             facts.remove(0);
         }
     }
-    let width = area.width();
     let label_width = facts.iter().map(|fact| text_width(&fact.label)).max().unwrap_or(0);
     let paint = |fact: &quick_info::Fact, width: usize, label_width: usize| {
         let label_width = label_width.min(width.saturating_sub(3));
@@ -81,35 +75,26 @@ pub(super) fn band(m: &Model, area: &Area, theme: &Theme) -> Option<Band> {
             format!("{}{label}{label_pad}{gap}{}{value}{value_pad}", theme.meta, theme.foreground)
         }
     };
-    let rule = |width: usize| format!("{}{}", theme.rule, "─".repeat(width));
-
-    // The fixed header leaves native graphics and the media/PDF controls clear of the band.
-    if m.height >= 5 && (matches!(pane_state::kind(row), Kind::Image | Kind::Pdf | Kind::Office
-        | Kind::Audio | Kind::Video | Kind::Model3d) || area.height <= facts.len())
-    {
-        let mut lines = Vec::with_capacity(2);
-        let detail = (facts.len() == 3).then(|| facts.pop()).flatten();
-        for (index, fact) in facts.iter().enumerate() {
-            if let Some(detail) = detail.as_ref().filter(|_| index == 0) {
-                let detail_width = (text_width(&detail.label) + 2 + text_width(&detail.value)).min(width / 2);
-                let lead = width.saturating_sub(detail_width + 3);
-                let left = paint(fact, lead, label_width);
-                let right = paint(detail, detail_width, text_width(&detail.label));
-                let separator = format!(" {}│ ", theme.rule);
-                lines.push(if catalog.locale().right_to_left {
-                    format!("{right}{separator}{left}")
-                } else {
-                    format!("{left}{separator}{right}")
-                });
+    // The fixed header leaves all preview rows available for paging and native graphics.
+    let mut lines = Vec::with_capacity(2);
+    let detail = (facts.len() == 3).then(|| facts.pop()).flatten();
+    for (index, fact) in facts.iter().enumerate() {
+        if let Some(detail) = detail.as_ref().filter(|_| index == 0) {
+            let detail_width = (text_width(&detail.label) + 2 + text_width(&detail.value)).min(width / 2);
+            let lead = width.saturating_sub(detail_width + 3);
+            let left = paint(fact, lead, label_width);
+            let right = paint(detail, detail_width, text_width(&detail.label));
+            let separator = format!(" {}│ ", theme.rule);
+            lines.push(if catalog.locale().right_to_left {
+                format!("{right}{separator}{left}")
             } else {
-                lines.push(paint(fact, width, label_width));
-            }
+                format!("{left}{separator}{right}")
+            });
+        } else {
+            lines.push(paint(fact, width, label_width));
         }
-        return Some(Band { first: 2, lines });
     }
-    let mut lines = vec![rule(width)];
-    lines.extend(facts.iter().map(|fact| paint(fact, width, label_width)));
-    Some(Band { first: super::ABOVE, lines })
+    Some(lines)
 }
 
 fn detail(m: &Model, row: &Row) -> Option<(&'static str, String)> {

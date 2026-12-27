@@ -18,6 +18,7 @@ const MARGIN: usize = 9;
 const NARROWEST: usize = 24;
 // The bar, the rule and one blank row sit above the content, and the frame takes a row at each end.
 const ABOVE: usize = 4;
+const INFO_ROW: usize = 2;
 
 fn outer(columns: usize) -> (usize, usize) {
     let margin = MARGIN.min(columns.saturating_sub(NARROWEST) / 2);
@@ -56,17 +57,16 @@ pub fn frame_at(m: &Model, theme: &Theme, map: &super::keymap::Map, size: super:
 pub fn card(m: &Model, theme: &Theme, columns: usize) -> String {
     let (x, width) = outer(columns);
     let area = area(columns, m.height);
-    let info = info::band(m, &area, theme);
+    let info = info::header(m, area.width(), theme);
     let corners = super::render::cards::corners(m);
     let base = theme.base();
     let edge = |row: usize, left: &str, right: &str, ink: &str| {
         format!("\x1b[{row};{}H{base}{}{left}{}{right}{base}", x + 1, ink, "\u{2500}".repeat(width.saturating_sub(2)))
     };
-    let band_in_header = info.as_ref().is_some_and(|band| band.first < ABOVE);
-    let mut out = edge(BODY_ROW, corners[0], corners[1], if band_in_header { &theme.rule } else { &theme.frame });
+    let mut out = edge(BODY_ROW, corners[0], corners[1], if info.is_some() { &theme.rule } else { &theme.frame });
     let pad = " ".repeat(area.padding);
     for r in 1..m.height.saturating_sub(1) {
-        let fact = info.as_ref().and_then(|band| r.checked_sub(band.first).and_then(|row| band.lines.get(row)));
+        let fact = r.checked_sub(INFO_ROW).and_then(|row| info.as_ref()?.get(row));
         let inner = if let Some(fact) = fact {
             format!("{base}{pad}{fact}{base}{pad}")
         } else {

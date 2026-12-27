@@ -36,7 +36,7 @@ fn round2_terminal_info_keeps_line_and_wheel_scroll_on_the_same_file() {
 
 fn wheel(button: u32) -> Input {
     let mut key = Input::named("", "");
-    key.pointer = Some(Pointer { button, x: 60, y: 12, released: false, motion: false });
+    key.pointer = Some(Pointer { button, x: 60, y: 8, released: false, motion: false });
     key
 }
 
@@ -162,7 +162,7 @@ fn round2_terminal_info_uses_lri_for_numbers_and_fsi_for_kind() {
     assert!(card.contains(&format!("\u{2066}{size}\u{2069}")), "{card}");
     assert!(card.contains(&format!("\u{2066}{date}\u{2069}")), "{card}");
     assert!(card.contains("\u{2068}ملف TXT\u{2069}"), "{card}");
-    assert!(card.contains(&format!("{}─", theme.rule)));
+    assert!(card.contains(&format!(" {}│ ", theme.rule)), "{card}");
 }
 
 #[test]
@@ -175,4 +175,78 @@ fn round2_terminal_info_uses_the_listed_folder_size() {
     row.size = 4096;
     let card = plain(&look::card(&m, &Theme::from_text(""), 130));
     assert!(card.contains("Size  462 B"), "{card}");
+}
+
+fn round3_text_model(height: usize, lines: usize) -> Model {
+    let mut m = model();
+    m.height = crate::tui::render::body_height(height);
+    m.quicklook = true;
+    m.rows.get_mut(&m.cursor).unwrap().modified = 1_700_000_000;
+    m.preview_body = (1..=lines).map(|n| format!("sample {n}\n")).collect();
+    crate::tui::layout::prepare(&mut m);
+    m
+}
+
+fn shown_line_numbers(m: &Model, theme: &Theme, height: usize) -> Vec<usize> {
+    use crate::tui::render::frame_tests::grid;
+
+    let card = look::card(m, theme, m.columns);
+    grid(&card, m.columns, height)
+        .iter()
+        .filter_map(|line| {
+            let (_, text) = line.split_once("sample ")?;
+            text.split_whitespace().next()?.parse().ok()
+        })
+        .collect()
+}
+
+fn round3_text_paging(height: usize, page: usize) {
+    let (mut wire, reader) = wire::echo_wire();
+    let theme = Theme::from_text("");
+    let mut m = round3_text_model(height, 100);
+    let cursor = m.cursor;
+    let original = look::card(&m, &theme, m.columns);
+    let shown = |m: &Model| shown_line_numbers(m, &theme, height);
+    let numbers = |first| (first..first + page).collect::<Vec<_>>();
+    assert_eq!(shown(&m), numbers(1));
+    press(&mut m, &mut wire, Input::character('i', ""));
+    assert!(plain(&look::card(&m, &theme, m.columns)).contains("Plain text document"));
+    assert_eq!(shown(&m), numbers(1), "line one and the whole first page remain visible");
+    press(&mut m, &mut wire, Input::named("PageDown", ""));
+    assert_eq!(shown(&m), numbers(page + 1), "Page Down skips no lines");
+    press(&mut m, &mut wire, wheel(WHEEL_DOWN));
+    assert_eq!(shown(&m), numbers(page + 2), "wheel scrolls one visible line");
+    press(&mut m, &mut wire, wheel(WHEEL_UP));
+    assert_eq!(shown(&m), numbers(page + 1), "wheel scrolls back one line");
+    press(&mut m, &mut wire, Input::named("Home", ""));
+    assert_eq!(shown(&m), numbers(1), "Home shows line one");
+    assert_eq!(m.cursor, cursor);
+    press(&mut m, &mut wire, Input::character('i', ""));
+    assert_eq!(look::card(&m, &theme, m.columns), original, "i restores the exact frame");
+    wire::finish(wire, reader);
+}
+
+#[test]
+fn round3_info_preserves_every_text_row_at_130x13() {
+    round3_text_paging(13, 4);
+}
+
+#[test]
+fn round3_info_preserves_every_text_row_at_130x31() {
+    round3_text_paging(31, 22);
+}
+
+#[test]
+fn round3_info_keeps_all_four_lines_of_a_short_text_file() {
+    let (mut wire, reader) = wire::echo_wire();
+    let theme = Theme::from_text("");
+    for height in [13, 31] {
+        let mut m = round3_text_model(height, 4);
+        let original = look::card(&m, &theme, m.columns);
+        press(&mut m, &mut wire, Input::character('i', ""));
+        assert_eq!(shown_line_numbers(&m, &theme, height), [1, 2, 3, 4], "short text at 130x{height}");
+        press(&mut m, &mut wire, Input::character('i', ""));
+        assert_eq!(look::card(&m, &theme, m.columns), original);
+    }
+    wire::finish(wire, reader);
 }

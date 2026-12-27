@@ -58,16 +58,39 @@ impl QuickLook {
             .px(280.)
             .min((viewport.width - inset * 2.).max(px(1.)));
         let height = line * (facts.len() + 1) as f32 + pad * 2. + px(2.);
-        let bottom = (viewport.height - bar - inset - height).max(inset);
-        let trailing = (viewport.width - card.right() + inset)
-            .min(viewport.width - width - inset)
-            .max(px(0.));
-        let (top, extra_height) = if local_top + height + bar <= card.size.height {
+        let card_room = card.size.width - inset * 2.;
+        // The compact width keeps both insets on a minimum-width name-bar card at text 14.
+        let compact_width = width.min(card_room.max(scale.px(260.)));
+        let max_top = (viewport.height - inset - height).max(inset);
+        let below = (card.bottom() + inset).min(max_top);
+        let above = card.top() - inset - height;
+        let detached_fits = below >= card.bottom() || above >= inset;
+        let in_card_width = if detached_fits {
+            compact_width
+        } else {
+            compact_width.min(card_room)
+        };
+        let (width, trailing, top, extra_height) = if in_card_width >= px(1.)
+            && in_card_width + inset * 2. <= card.size.width
+            && local_top + height + bar <= card.size.height
+        {
             let clearance = self.text_row_clearance(body, local_top + height, bar, cx);
             let room = card.size.height - local_top - height - bar;
-            (card.origin.y + local_top, clearance.min(room))
+            (
+                in_card_width,
+                viewport.width - card.right() + inset,
+                card.top() + local_top,
+                clearance.min(room),
+            )
         } else {
-            ((card.bottom() + inset).min(bottom), px(0.))
+            let trailing = viewport.width - card.center().x - width * 0.5;
+            let trailing = trailing.min(viewport.width - width - inset).max(inset);
+            let top = if below >= card.bottom() || above < inset {
+                below
+            } else {
+                above
+            };
+            (width, trailing, top, px(0.))
         };
 
         let name = crate::row::shown_name(&subject.name);
@@ -137,7 +160,11 @@ impl QuickLook {
         let Some(super::doc::View::Code(code)) = body.doc().map(|doc| &doc.view) else {
             return px(0.);
         };
-        let metrics = code.read(cx).metrics;
+        let code = code.read(cx);
+        if code.lines.total == 0 {
+            return px(0.);
+        }
+        let metrics = code.metrics;
         let border = if self.expanded {
             0.
         } else {
