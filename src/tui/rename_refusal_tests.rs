@@ -162,6 +162,48 @@ fn a_foreign_undo_refusal_preserves_navigation_and_selection() {
     assert_eq!(outcomes, [("rename-stranded", 0, 1, true), ("rename-kept", 0, 1, true)]);
 }
 
+#[test]
+fn a_late_undo_refusal_for_the_return_folder_keeps_trash_open_and_navigation_alive() {
+    let outcomes = ["rename-stranded", "rename-kept"].map(|kind| {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = listing(&mut w, "default");
+        let return_path = m.path.clone();
+        actions::act(&mut m, "undo", &mut w).unwrap();
+        actions::act(&mut m, "openTrash", &mut w).unwrap();
+        m.receive(
+            jsondoc::parse(
+                r#"{"t":"trashbrowse","id":1,"op":"list","ok":true,"total":2,"start":0,"rows":[{"uri":"trash:///a.txt","original":"/tmp/a.txt","size":1,"deleted":"2025-06-14T09:30:00","directory":false,"icon":"text-plain"},{"uri":"trash:///b.txt","original":"/tmp/b.txt","size":1,"deleted":"2025-06-14T09:30:00","directory":false,"icon":"text-plain"}]}"#,
+            )
+            .unwrap(),
+            &mut w,
+        )
+        .unwrap();
+        assert!(m.prompts.trash.is_some());
+        assert_eq!(m.total, 2);
+        let _ = sent(&mut w, "list");
+
+        refuse(&mut m, &mut w, kind, &return_path.join("original"));
+        press(&mut m, &mut w, "Down");
+        let lists = sent(&mut w, "list");
+        let pending = m.pending.is_some();
+        let cursor = m.cursor;
+        if lists > 0 {
+            m.receive(jsondoc::parse(r#"{"t":"listed","n":2}"#).unwrap(), &mut w).unwrap();
+        }
+        let trash_open = m.prompts.trash.is_some();
+        assert_eq!(m.error, format!("rename: {LOOK}"));
+        wire::finish(w, reader);
+        (kind, lists, pending, cursor, trash_open)
+    });
+    assert_eq!(
+        outcomes,
+        [
+            ("rename-stranded", 0, false, 1, true),
+            ("rename-kept", 0, false, 1, true),
+        ]
+    );
+}
+
 // The refusal as the backend really words it for a new spelling of one file with two names.
 #[test]
 fn a_case_rename_that_nfs_cannot_confirm_closes_the_editor() {

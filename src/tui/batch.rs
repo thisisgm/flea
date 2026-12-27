@@ -120,7 +120,10 @@ pub fn refused(m: &mut Model, kind: &str, path: &str, wire: &mut Wire) -> io::Re
     if matches_editor {
         m.editor = None;
     }
-    if matches_editor || flea::bytename::view(path).parent() == Some(m.path.as_path()) {
+    if matches_editor
+        || (m.prompts.trash.is_none()
+            && flea::bytename::view(path).parent() == Some(m.path.as_path()))
+    {
         m.refresh(wire)?;
     }
     Ok(())
