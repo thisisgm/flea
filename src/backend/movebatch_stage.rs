@@ -22,6 +22,7 @@ pub(crate) struct CopyFail {
     pub(crate) error: FleaError,
     pub(crate) partial: Option<PathBuf>,
     pub(crate) manifest: Option<Writer>,
+    pub(crate) unverified_remnant: bool,
 }
 
 // Outcome of verifying and removing one staged source after its batch confirmed.
@@ -41,6 +42,10 @@ pub(crate) fn is_remote_mount(path: &Path, mounts: &str) -> bool {
 
 // Tries a same-fs no-clobber rename; returns Ok(true) if renamed, Ok(false) if copy is needed.
 pub(crate) fn rename_or_copy(src: &Path, dst: &Path, force: bool) -> Result<bool, FleaError> {
+    try_rename_or_copy(src, dst, force, &mut true)
+}
+
+fn try_rename_or_copy(src: &Path, dst: &Path, force: bool, retry_safe: &mut bool) -> Result<bool, FleaError> {
     if force {
         return Ok(false);
     }
@@ -48,6 +53,10 @@ pub(crate) fn rename_or_copy(src: &Path, dst: &Path, force: bool) -> Result<bool
         Ok(()) => Ok(true),
         Err(RenameFail::CopyEligible(_)) => Ok(false),
         Err(RenameFail::Hard(e)) => Err(from_io("rename", &dst.to_string_lossy(), &e)),
+        Err(RenameFail::Linked(e)) => {
+            *retry_safe = false;
+            Err(from_io("rename", &dst.to_string_lossy(), &e))
+        }
     }
 }
 
@@ -63,13 +72,14 @@ pub(crate) fn rename_or_stage<'a>(
     carried: Option<&mut u64>,
     before_copy: impl FnOnce() -> Result<&'a mut Durability, FleaError>,
 ) -> Result<Option<StagedFile>, Box<CopyFail>> {
-    match rename_or_copy(src, dst, force) {
+    let mut retry_safe = true;
+    match try_rename_or_copy(src, dst, force, &mut retry_safe) {
         Ok(true) => return Ok(None),
         Ok(false) => {}
-        Err(error) => return Err(Box::new(CopyFail { error, partial: None, manifest: None })),
+        Err(error) => return Err(Box::new(CopyFail { error, partial: None, manifest: None, unverified_remnant: !retry_safe })),
     }
     let durability = before_copy()
-        .map_err(|error| Box::new(CopyFail { error, partial: None, manifest: None }))?;
+        .map_err(|error| Box::new(CopyFail { error, partial: None, manifest: None, unverified_remnant: false }))?;
     stage_copy_file(src, dst, source, cancel, sink, carried, None, durability)
         .map(|(staged, _)| Some(staged))
 }
@@ -100,6 +110,7 @@ pub(crate) fn stage_copy_file(
         *total = p.tree.unwrap_or(*total);
     }
     let (partial, seen, manifest) = (p.partial.take(), stamps::take(), p.manifest.take());
+    let unverified_remnant = p.unverified_remnant();
     drop(p);
     match outcome {
         Ok(()) => Ok((
@@ -111,7 +122,7 @@ pub(crate) fn stage_copy_file(
             },
             manifest,
         )),
-        Err(error) => Err(Box::new(CopyFail { error, partial, manifest })),
+        Err(error) => Err(Box::new(CopyFail { error, partial, manifest, unverified_remnant })),
     }
 }
 

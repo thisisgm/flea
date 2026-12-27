@@ -5,7 +5,7 @@ use super::stage::{
 use super::{force_copy, BATCH_ITEMS};
 use crate::backend::copyfile::deep;
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
-use crate::backend::renamecompat::{is_same_item_for_move, rename_path, RENAME_UNCONFIRMED};
+use crate::backend::renamecompat::{is_same_item_for_move, rename_path_with_retry, RENAME_UNCONFIRMED};
 use crate::backend::undo::ItemIdentity;
 use crate::error::FleaError;
 use std::os::unix::fs::MetadataExt;
@@ -119,7 +119,7 @@ impl UndoBatch {
             || is_same_item_for_move(to, from)
         {
             self.flush(mounts, on_moved)?;
-            rename_path(to, from)?;
+            rename_path_with_retry(to, from, &mut self.retry_safe)?;
             self.landed.push(self.at);
             if rebase {
                 on_moved(current, ItemIdentity::inspect_in(from, mounts)?);
@@ -152,6 +152,7 @@ impl UndoBatch {
             }
             Err(mut fail) => {
                 fail.error.where_ = "rename".into();
+                self.retry_safe &= !fail.unverified_remnant;
                 match fail.partial.as_deref() {
                     Some(partial) if partial == from => {
                         if let Err(cleanup) = deep::remove_deep(from, true) {

@@ -92,14 +92,20 @@ pub(super) fn copy_dir_at(
     let folder = unheld::fault(dst.named, Kind::Entry)
         .and_then(|()| Folder::create(dst.at, keep.unwrap_or(0o700) | 0o700, in_place))
         .map_err(|e| unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at)))?;
-    // A staged folder is still empty here, so it goes at once rather than wait for a sweep after this backend.
-    let into = open_dir(folder.at())
-        .inspect_err(|_| {
-            if folder.staged() {
-                let _ = std::fs::remove_dir(folder.at());
+    let into = open_dir(folder.at()).map_err(|e| {
+        let error = from_io("copy", &dst.named.to_string_lossy(), &e);
+        if folder.staged() {
+            if let Err(e) = std::fs::remove_dir(folder.at())
+                && e.kind() != io::ErrorKind::NotFound
+                && let Some(leaf) = folder.at().file_name()
+            {
+                return super::left_partial(p, &dst.named.with_file_name(leaf), error);
             }
-        })
-        .map_err(|e| from_io("copy", &dst.named.to_string_lossy(), &e))?;
+        } else {
+            return super::left_partial(p, dst.named, error);
+        }
+        error
+    })?;
     super::super::tags::copy_tags(src.at, folder.at());
     record_folder(p, dst.named, &into);
     // Set once at the top of the tree, so a directory inside it goes on counting rather than starting again.
@@ -139,6 +145,7 @@ pub(super) fn copy_dir_at(
         }
         // A failed MTP tree can contain an unverified upload target, so leave it out of recursive cleanup and undo.
         if native_mtp {
+            p.note_unverified_remnant();
             return Err(e);
         }
         if cancelled(p) {

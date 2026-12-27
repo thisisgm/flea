@@ -56,12 +56,13 @@ unsafe extern "C" {
 pub(crate) enum RenameFail {
     CopyEligible(io::Error),
     Hard(io::Error),
+    Linked(io::Error),
 }
 
 // Callers that only rename receive the original error.
 pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     try_rename_noreplace(from, to).map_err(|fail| match fail {
-        RenameFail::CopyEligible(error) | RenameFail::Hard(error) => error,
+        RenameFail::CopyEligible(error) | RenameFail::Hard(error) | RenameFail::Linked(error) => error,
     })
 }
 
@@ -165,6 +166,11 @@ pub(crate) fn test_fail_plain_rename(code: i32) { FAIL_PLAIN_RENAME.with(|f| f.s
 pub fn test_force_fallback(force: bool) { FAIL_RENAMEAT2.with(|f| f.set(force.then_some(EINVAL))); }
 #[cfg(test)]
 pub(crate) fn test_fail_renameat2(code: i32) { FAIL_RENAMEAT2.with(|f| f.set(Some(code))); }
+
+#[cfg(test)]
+pub(crate) fn test_fail_take_back() {
+    FAIL_TAKE_BACK.with(|fail| fail.set(true));
+}
 #[cfg(test)]
 pub(crate) fn test_fail_target_stat(code: i32) { FAIL_TARGET_STAT.with(|f| f.set(Some(code))); }
 #[cfg(test)]
@@ -216,20 +222,25 @@ fn take_forced_rename_error() -> Option<i32> {
 
 // Rename uses the atomic syscall everywhere except a measured fallback, which copies exclusively before removing the source.
 pub(crate) fn rename_path(from: &Path, to: &Path) -> Result<(), FleaError> {
+    rename_path_with_retry(from, to, &mut true)
+}
+
+// Carry cleanup failures to Undo without changing the error kind sent to callers.
+pub(crate) fn rename_path_with_retry(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
     if is_same_item_for_move(from, to) {
-        return case_twin_move(from, to);
+        return case_twin_move_with_retry(from, to, retry_safe);
     }
-    rename_inner(from, to)
+    rename_inner(from, to, retry_safe)
 }
 
 // One rename without the case-twin check, so the twin's own temp steps never recurse.
-fn rename_inner(from: &Path, to: &Path) -> Result<(), FleaError> {
-    rename_source(from, to, &AtomicBool::new(false), Source::Item)
+fn rename_inner(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
+    rename_source(from, to, &AtomicBool::new(false), Source::Item, retry_safe)
 }
 
 // A job's staged result lands here, so its copy fallback stops on the job's own cancel, and a stage that will not go still publishes (issue 370).
 pub(crate) fn rename_cancellable(from: &Path, to: &Path, cancel: &AtomicBool) -> Result<(), FleaError> {
-    rename_source(from, to, cancel, Source::Stage)
+    rename_source(from, to, cancel, Source::Stage, &mut true)
 }
 
 fn rename_source(
@@ -237,11 +248,16 @@ fn rename_source(
     to: &Path,
     cancel: &AtomicBool,
     source: Source,
+    retry_safe: &mut bool,
 ) -> Result<(), FleaError> {
     match try_rename_noreplace(from, to) {
         Ok(()) => Ok(()),
-        Err(RenameFail::CopyEligible(_)) => copy_then_remove_with(from, to, cancel, source),
+        Err(RenameFail::CopyEligible(_)) => copy_then_remove_with(from, to, cancel, source, retry_safe),
         Err(RenameFail::Hard(error)) => Err(link::refused(to, &error)),
+        Err(RenameFail::Linked(error)) => {
+            *retry_safe = false;
+            Err(link::refused(to, &error))
+        }
     }
 }
 
@@ -261,6 +277,10 @@ static CASE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 // A case twin moves via a temp sibling, so undo and redo share the path the rename took.
 pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
+    case_twin_move_with_retry(from, to, &mut true)
+}
+
+fn case_twin_move_with_retry(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
     let parent = from.parent().unwrap_or(Path::new("/"));
     let twin = CASE_SEQ.fetch_add(1, Ordering::Relaxed);
     for n in 0..CASE_TRIES {
@@ -268,18 +288,20 @@ pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
         if temp.symlink_metadata().is_ok() {
             continue;
         }
-        if let Err(error) = rename_inner(from, &temp) {
+        if let Err(error) = rename_inner(from, &temp, retry_safe) {
             return Err(if error.where_ == STRANDED { kept_temp(&temp, from, error) } else { error });
         }
         if to.symlink_metadata().is_ok() {
             // A hardlink twin is a real second name, so the temp goes back and the rename is refused.
-            if let Err(back) = move_back(&temp, from) {
+            if let Err(back) = move_back(&temp, from, retry_safe) {
+                *retry_safe = false;
                 return Err(kept_temp(&temp, from, back));
             }
             return Err(FleaError { where_: "rename".to_string(), path: from.to_string_lossy().to_string(), msg: "an item with that name is already here".to_string() });
         }
-        if let Err(error) = move_forward(&temp, to) {
-            if let Err(back) = move_back(&temp, from) {
+        if let Err(error) = move_forward(&temp, to, retry_safe) {
+            if let Err(back) = move_back(&temp, from, retry_safe) {
+                *retry_safe = false;
                 return Err(kept_temp(&temp, from, back));
             }
             return Err(error);
@@ -290,21 +312,21 @@ pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
 }
 
 // The move-back a twin strands on, injectable in tests so a failed restore needs no sick filesystem.
-fn move_back(temp: &Path, from: &Path) -> Result<(), FleaError> {
+fn move_back(temp: &Path, from: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
     #[cfg(test)]
     if FAIL_TWIN_BACK.with(|flag| flag.replace(false)) {
         return Err(from_io("rename", &from.to_string_lossy(), &std::io::Error::from_raw_os_error(EIO)));
     }
-    rename_inner(temp, from)
+    rename_inner(temp, from, retry_safe)
 }
 
 // The forward step a twin strands on, injectable in tests like the move-back beside it.
-fn move_forward(temp: &Path, to: &Path) -> Result<(), FleaError> {
+fn move_forward(temp: &Path, to: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
     #[cfg(test)]
     if FAIL_TWIN_FORWARD.with(|flag| flag.replace(false)) {
         return Err(from_io("rename", &to.to_string_lossy(), &std::io::Error::from_raw_os_error(EIO)));
     }
-    rename_inner(temp, to)
+    rename_inner(temp, to, retry_safe)
 }
 
 // A test fails the next twin move-back, so the kept-temp error needs no unwritable parent.

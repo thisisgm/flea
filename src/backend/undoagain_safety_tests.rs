@@ -104,6 +104,145 @@ fn a_stuck_staging_sibling_spends_the_move() {
 }
 
 #[test]
+fn a_stuck_sibling_after_failed_publish_spends_the_move() {
+    use crate::backend::{copystage, copystage_tests, movebatch};
+    both("stuck-publish", |d, mut journal| {
+        let old = super::history(d, &mut journal, 1);
+        let _force = movebatch::ForceCopyGuard::hold();
+        let _seams = copystage_tests::sibling_only();
+        copystage::test_fail_publish(Some(1));
+        copystage::test_fail_discard(Some(5));
+        let (reply, mut journal) = refuse(journal);
+        let parts = copystage_tests::parts(&d.join("from"));
+        assert_eq!(parts.len(), 1);
+        assert_eq!(std::fs::read_to_string(d.join("from").join(&parts[0])).unwrap(), "f0");
+        assert!(!d.join("from/f0").exists());
+        assert_eq!(std::fs::read_to_string(d.join("to/f0")).unwrap(), "f0");
+        assert!(reply.get("undo").is_none(), "{reply:?}");
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(old.exists());
+    });
+}
+
+#[test]
+fn a_discarded_sibling_after_failed_publish_can_be_retried() {
+    use crate::backend::{copystage, copystage_tests, movebatch};
+    both("clean-publish", |d, mut journal| {
+        let old = super::history(d, &mut journal, 1);
+        let _force = movebatch::ForceCopyGuard::hold();
+        let _seams = copystage_tests::sibling_only();
+        copystage::test_fail_publish(Some(1));
+        let (reply, mut journal) = refuse(journal);
+        assert_eq!(reply.get("undo").and_then(|undo| undo.get("retry")).and_then(Json::as_bool), Some(true));
+        assert_eq!(std::fs::read_dir(d.join("from")).unwrap().count(), 0);
+        assert_eq!(std::fs::read_to_string(d.join("to/f0")).unwrap(), "f0");
+        assert_eq!(journal.undo().unwrap(), "move");
+        assert_eq!(std::fs::read_to_string(d.join("from/f0")).unwrap(), "f0");
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(old.exists());
+    });
+}
+
+#[derive(Clone, Copy)]
+enum FolderRollback {
+    Hidden,
+    Named,
+    Clean,
+}
+
+fn check_folder_rollback(rollback: FolderRollback) {
+    use crate::backend::{copyfile, copystage_tests};
+    both("folder-rollback", |d, mut journal| {
+        let old = super::history(d, &mut journal, 0);
+        let from = d.dir("from/folder");
+        d.file("from/folder/a", "aaaa");
+        d.file("from/folder/b", "bbbb");
+        let to = d.join("to/folder");
+        journal.push(entry("move", vec![shift(&from, &to)]));
+        let _seams = (!matches!(rollback, FolderRollback::Hidden)).then(copystage_tests::in_place);
+        renamecompat::test_fail_renameat2(18);
+        copyfile::test_fail_write(Some((0, 28)));
+        match rollback {
+            FolderRollback::Hidden => copyfile::test_stuck_folder(),
+            FolderRollback::Named => renamecompat::test_fail_take_back(),
+            FolderRollback::Clean => {}
+        }
+        let (reply, mut journal) = refuse(journal);
+        copyfile::test_fail_write(None);
+        assert_eq!(reply.get("where").and_then(Json::as_str), Some("rename"));
+        assert_eq!(std::fs::read_to_string(to.join("a")).unwrap(), "aaaa");
+        assert_eq!(std::fs::read_to_string(to.join("b")).unwrap(), "bbbb");
+        match rollback {
+            FolderRollback::Hidden => {
+                assert_eq!(copystage_tests::parts(&d.join("from")).len(), 1);
+                assert!(!from.exists());
+                assert!(reply.get("undo").is_none(), "{reply:?}");
+            }
+            FolderRollback::Named => {
+                assert!(from.is_dir());
+                assert!(reply.get("msg").and_then(Json::as_str).unwrap().contains("the partial copy could not be removed"));
+                assert!(reply.get("undo").is_none(), "{reply:?}");
+            }
+            FolderRollback::Clean => {
+                assert_eq!(std::fs::read_dir(d.join("from")).unwrap().count(), 0);
+                assert_eq!(reply.get("undo").and_then(|undo| undo.get("retry")).and_then(Json::as_bool), Some(true));
+                renamecompat::test_fail_renameat2(18);
+                assert_eq!(journal.undo().unwrap(), "move");
+                assert_eq!(std::fs::read_to_string(from.join("a")).unwrap(), "aaaa");
+                assert!(!to.exists());
+            }
+        }
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(old.exists());
+    });
+}
+
+#[test]
+fn a_folder_with_a_hidden_partial_spends_the_move() {
+    check_folder_rollback(FolderRollback::Hidden);
+}
+
+#[test]
+fn a_folder_with_a_failed_rollback_spends_the_move() {
+    check_folder_rollback(FolderRollback::Named);
+}
+
+#[test]
+fn a_folder_with_a_clean_rollback_can_be_retried() {
+    check_folder_rollback(FolderRollback::Clean);
+}
+
+#[test]
+fn a_hard_linked_file_with_a_hidden_partial_spends_the_move() {
+    use crate::backend::{copyfile, copystage, copystage_tests};
+    both("hardlink-partial", |d, mut journal| {
+        let old = super::history(d, &mut journal, 0);
+        let from = d.file("from/f0", "f0");
+        let twin = d.join("twin");
+        std::fs::hard_link(&from, &twin).unwrap();
+        let to = d.join("to/f0");
+        journal.push(entry("move", vec![shift(&from, &to)]));
+        let _seams = copystage_tests::sibling_only();
+        renamecompat::test_fail_renameat2(18);
+        copyfile::test_fail_write(Some((0, 28)));
+        copystage::test_fail_discard(Some(5));
+        let (reply, mut journal) = refuse(journal);
+        copyfile::test_fail_write(None);
+        let parts = copystage_tests::parts(&d.join("from"));
+        assert_eq!(parts.len(), 1);
+        assert!(!from.exists());
+        assert_eq!(std::fs::read_to_string(to).unwrap(), "f0");
+        assert_eq!(std::fs::read_to_string(twin).unwrap(), "f0");
+        assert_eq!(reply.get("where").and_then(Json::as_str), Some("rename"));
+        assert!(reply.get("undo").is_none(), "{reply:?}");
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(old.exists());
+        assert!(!from.exists());
+        assert_eq!(copystage_tests::parts(&d.join("from")), parts);
+    });
+}
+
+#[test]
 fn a_staged_source_kept_whole_can_be_retried() {
     both("source-kept", |d, mut journal| {
         super::history(d, &mut journal, 1);

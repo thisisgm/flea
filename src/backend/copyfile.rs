@@ -36,7 +36,7 @@ pub struct Progress<'a> {
     pub on_bytes: &'a mut dyn FnMut(u64, u64),
     // Some once the copy is inside a directory tree, holding the bytes its earlier files already copied, so a tree reports one running count and no total: the size of a tree is not known without a sweep.
     pub tree: Option<u64>,
-    // A tree, an in-place file or an unremovable sibling a non-cancel failure left, journaled so undo removes it.
+    // A tree, an in-place file or an unremovable sibling a failure left, journaled so undo removes it.
     pub partial: Option<PathBuf>,
     // Where a tree copy records every path it creates; a finished copy drops it unread.
     pub manifest: Option<super::copymanifest::Writer>,
@@ -48,6 +48,18 @@ pub struct Progress<'a> {
 
 pub fn cancelled(p: &Progress) -> bool {
     p.cancel.load(Ordering::Relaxed)
+}
+
+impl Progress<'_> {
+    pub(crate) fn unverified_remnant(&self) -> bool {
+        self.durability.as_ref().is_some_and(|d| d.unverified_remnant)
+    }
+
+    fn note_unverified_remnant(&mut self) {
+        if let Some(durability) = self.durability.as_mut() {
+            durability.unverified_remnant = true;
+        }
+    }
 }
 
 // The one durable call every copy path makes: a no-op unless the destination needs confirming.
@@ -177,7 +189,7 @@ fn umask() -> u32 {
     *READ
 }
 
-// A failure after the destination was created, and not a cancel: the partial stays, and is reported for the journal.
+// A failure after creation left a partial that the journal can identify.
 fn left_partial(p: &mut Progress, dst: &Path, e: FleaError) -> FleaError {
     p.partial = Some(dst.to_path_buf());
     e
@@ -203,6 +215,10 @@ fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, e: FleaError) -> Flea
         p.manifest = None;
     }
     if let Some(durability) = p.durability.as_mut() {
+        if removed.is_ok() {
+            // The staged tree also contained any unfinished child publishes.
+            durability.unverified_remnant = false;
+        }
         durability.forget_tree(dst.named);
     }
     e
@@ -239,6 +255,9 @@ pub(crate) fn copy_seen(
     p: &mut Progress,
     file: Option<u64>,
 ) -> Result<(), FleaError> {
+    if let Some(durability) = p.durability.as_mut() {
+        durability.unverified_remnant = false;
+    }
     // A move whose source its folder will not give up fails before the first byte, with the source whole.
     if p.for_move {
         movable(src)?;

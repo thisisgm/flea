@@ -58,7 +58,7 @@ pub fn move_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
             Ok(())
         }
         Err(RenameFail::CopyEligible(_)) => move_cross_device(src, dst, p),
-        Err(RenameFail::Hard(e)) => Err(from_io("rename", &dst.to_string_lossy(), &e)),
+        Err(RenameFail::Hard(e) | RenameFail::Linked(e)) => Err(from_io("rename", &dst.to_string_lossy(), &e)),
     }
 }
 
@@ -71,7 +71,7 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
     copy_any(src, dst, p).map_err(|error| Unmoved {
         error,
         copy_to_undo: false,
-        retry_safe: p.partial.is_none(),
+        retry_safe: p.partial.is_none() && !p.unverified_remnant(),
     })?;
     let seen = stamps::take();
     // An unconfirmed copy is journaled like a partial one, so undo can take it back while the source stays whole.
