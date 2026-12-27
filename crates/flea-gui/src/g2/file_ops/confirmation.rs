@@ -1,6 +1,6 @@
-//! Permanent deletion keeps Cancel as its default and marks the irreversible action.
+//! Destructive confirmations use the safe action as their default.
 use super::model::Dialog;
-use super::press::Press;
+use super::press::{Press, StopButton};
 use super::view::{button, caption, sentence, shell_described, state, Scene};
 use flea::i18n::I18n;
 use flea::ui_logic_file_ops::{
@@ -95,6 +95,41 @@ pub(super) fn draw(
         delete_title(catalog, review, *busy),
         &description,
         body,
+        buttons,
+    )
+}
+
+pub(super) fn draw_stop_job(
+    id: u64,
+    head: &str,
+    focus: StopButton,
+    active: bool,
+    scene: &Scene,
+    window: (f32, f32),
+) -> Div {
+    let buttons = StopButton::ALL
+        .iter()
+        .map(|&choice| {
+            button(
+                scene,
+                Press::StopJob(id, choice),
+                scene.catalog.tr(choice.label_key()),
+                state(
+                    choice == StopButton::KeepRunning,
+                    active && choice == focus,
+                    choice == StopButton::Stop,
+                    false,
+                ),
+            )
+        })
+        .collect();
+    shell_described(
+        scene,
+        Kind::Delete,
+        window,
+        scene.catalog.tr("jobs.stop.title"),
+        head,
+        vec![sentence(head.to_owned()).into_any_element()],
         buttons,
     )
 }

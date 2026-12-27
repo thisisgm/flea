@@ -55,7 +55,9 @@ pub(super) fn read(
         .filter(|_| visible)
         .and_then(|o| o.model.blocks.first());
     let cancelling = block.is_some_and(|(_, block)| block.cancelling);
-    let can_cancel = visible && block.is_some_and(|(_, b)| b.buttons.contains(&Action::Cancel));
+    let can_cancel = overlay.zip(block).is_some_and(|(overlay, (_, block))| {
+        block.buttons.contains(&Action::Cancel) && overlay.model.cancellable_job(block.id).is_some()
+    });
     let cancel = overlay
         .filter(|_| visible)
         .and_then(|o| o.feedback_paint.get("cancel"));

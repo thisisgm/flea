@@ -102,6 +102,17 @@ impl Shell {
             .is_some_and(|overlay| overlay.read_with(cx, |card, cx| card.jobs_showing(cx)))
     }
 
+    // A folded Jobs card still has a footer entry that can reopen it.
+    pub(super) fn retire_closed_overlay(&mut self, cx: &mut Context<Self>) {
+        if self.overlay.as_ref().is_some_and(|overlay| {
+            let card = overlay.read(cx);
+            !card.showing(cx) && !card.model.jobs.visible()
+        }) {
+            self.overlay = None;
+            cx.notify();
+        }
+    }
+
     /// Opens the Copy To card on the overlay, building it on the first open; needs no backend reply.
     pub(crate) fn open_overlay_copy_to(
         &mut self,

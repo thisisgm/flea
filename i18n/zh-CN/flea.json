@@ -1045,6 +1045,9 @@
   "jobs.button.move": "移动",
   "jobs.button.retry": "重试",
   "jobs.button.dismiss": "关闭",
+  "jobs.stop.title": "停止此操作吗？",
+  "jobs.stop.keep_running": "继续运行",
+  "jobs.stop.stop": "停止",
   "jobs.esc": "esc",
   "jobs.working": "正在处理…",
   "jobs.items": {
@@ -2786,6 +2789,7 @@
   "palette.title": "命令面板",
   "palette.placeholder": "输入命令",
   "palette.action.make_executable": "设为可执行",
+  "palette.action.stop_job": "停止正在运行的操作",
   "palette.action.sort": "排序方式",
   "palette.action.sort_default": "使用默认排序",
   "palette.group.actions": "操作",
