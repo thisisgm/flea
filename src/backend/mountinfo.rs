@@ -86,6 +86,11 @@ pub(crate) fn modes_are_real_for_dev_in(dev: u64, table: &MountTable) -> Option<
     table.by_dev(dev).map(MountRef::modes_real)
 }
 
+// Block-backed fuseblk keeps inode numbers on NTFS and exFAT.
+pub(crate) fn is_fuse_fstype(fstype: &str) -> bool {
+    fstype == "fuse" || fstype.starts_with("fuse.")
+}
+
 // Sample input: cifs with "rw,cifsacl" or "rw,modefromsid" keeps modes, while "rw,cifsacl=0,modefromsid=0" does not.
 pub(super) fn modes_for_mount(fstype: &str, options: &str) -> bool {
     match fstype {
