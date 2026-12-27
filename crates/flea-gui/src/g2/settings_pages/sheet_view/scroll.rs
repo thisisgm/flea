@@ -103,15 +103,21 @@ impl SheetView {
         }
         self.sheet.scroll = self.sheet.scroll.min(most);
         self.probe.clear();
-        // Filter wrapping or a resize changes the body after prepaint, including when the results all fit.
+        let row_height_changed = self
+            .result_row_height
+            .replace(rows.height)
+            .is_some_and(|height| height != rows.height);
         let stacked = rows.stacked();
         cx.on_next_frame(window, move |view, _, cx| {
-            let resized = view.sheet.keyboard.is_some()
-                && view.probe.bounds("body").map(|b| b.size) != body.map(|b| b.size);
-            if stacked && resized && view.sheet.chosen() {
+            let live = view.sheet.keyboard.is_some();
+            let resized = live && view.probe.bounds("body").map(|b| b.size) != body.map(|b| b.size);
+            // Reveal against the newly measured body once, after either row layout transition.
+            let layout_changed = row_height_changed || (stacked && resized);
+            let reveal = layout_changed && live && view.sheet.chosen();
+            if reveal {
                 view.sheet.moved = true;
             }
-            if resized || (view.most() - most).abs() > 0.5 || view.feet() != feet {
+            if reveal || resized || (view.most() - most).abs() > 0.5 || view.feet() != feet {
                 cx.notify();
             }
         });

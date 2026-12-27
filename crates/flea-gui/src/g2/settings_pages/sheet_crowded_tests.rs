@@ -1,10 +1,11 @@
 //! The mounted Commander shortcuts at the card's narrow and desktop widths.
-use super::scroll_tests::draw;
+use super::scroll_tests::{draw, notch};
+use super::sheet::Filter;
 use super::sheet_keyboard_mounted_tests::{opened, Open};
 use super::sheet_view::PAD;
 use crate::controls::SegmentedTrack;
 use crate::window::user_keys::test_fixture::samples;
-use gpui::{px, Bounds, Capslock, Keystroke, Modifiers, Pixels};
+use gpui::{px, size, Bounds, Capslock, Keystroke, Modifiers, Pixels};
 
 fn commander(width: f32, height: f32, base: u32) -> Open {
     let mut open = opened(width, height);
@@ -204,4 +205,75 @@ fn crowded_shortcuts_keeps_navigation_and_row_hits_in_the_viewport() {
         open.view.read_with(&open.cx, |view, _| view.sheet.cursor),
         1
     );
+}
+
+fn assert_other_pane_revealed(open: &mut Open, phase: &str, height: f32) {
+    let scroll = open
+        .handle
+        .update(&mut open.cx, |_, window, cx| {
+            let view = open.view.read(cx);
+            let sheet = &view.sheet;
+            assert!(
+                view.results_focus.is_focused(window),
+                "{phase}: result focus"
+            );
+            assert!(sheet.query.is_empty() && sheet.chosen());
+            assert!(sheet.bindings.filter == Filter::All);
+            let result = &sheet.ranked[sheet.cursor];
+            assert_eq!(
+                result.label.resolve(&sheet.catalog),
+                "Show folder in other pane"
+            );
+            sheet.scroll
+        })
+        .unwrap();
+    let shown = bounds(open, "sheet-shown");
+    let row = open
+        .cx
+        .debug_bounds("sheet-action-openInOtherPane")
+        .unwrap_or_else(|| panic!("{phase}: focused row unmounted at scroll {scroll}px"));
+    assert_eq!(row.size.height, px(height), "{phase}: row height");
+    assert!(
+        row.top() >= shown.top()
+            && row.bottom() <= shown.bottom()
+            && row.left() >= shown.left()
+            && row.right() <= shown.right(),
+        "{phase}: focused row {row:?} outside {shown:?} at scroll {scroll}px"
+    );
+}
+
+fn settle(open: &mut Open) {
+    for _ in 0..2 {
+        draw(&mut open.cx);
+        open.cx.update(|window, cx| window.simulate_next_frame(cx));
+    }
+}
+
+#[test]
+fn crowded_shortcuts_reveals_the_focused_row_across_resizes() {
+    let mut open = commander(560., 720., 20);
+    settle(&mut open);
+    for key in ["ctrl-f", "down", "pagedown", "pagedown", "down", "down"] {
+        open.cx.simulate_keystrokes(key);
+        settle(&mut open);
+    }
+    assert_other_pane_revealed(&mut open, "before resize", 56.);
+    for (width, height, row, phase) in [
+        (1280., 800., 28., "after widening"),
+        (560., 720., 56., "after narrowing"),
+    ] {
+        open.cx.simulate_resize(size(px(width), px(height)));
+        settle(&mut open);
+        assert_other_pane_revealed(&mut open, phase, row);
+    }
+
+    let before = open.view.read_with(&open.cx, |view, _| view.sheet.scroll);
+    let pointer = bounds(&mut open, "sheet-shown").center();
+    notch(&mut open.cx, pointer, -1.);
+    settle(&mut open);
+    open.view.read_with(&open.cx, |view, _| {
+        let sheet = &view.sheet;
+        assert_eq!(sheet.ranked[sheet.cursor].action, "openInOtherPane");
+        assert_eq!(sheet.scroll, before - super::scroll_tests::NOTCH_PX);
+    });
 }

@@ -68,6 +68,7 @@ pub struct SheetView {
     pub corner: f32,
     /// The scrolled body and its content as the latest frame laid them out.
     pub probe: Probe,
+    result_row_height: Option<f32>,
     key_col: f32,
     edit_width: f32,
     reset_width: f32,
@@ -93,6 +94,7 @@ impl SheetView {
             typeface: Typeface::omarchy_default(),
             corner: super::seams::COMPOSITOR_CORNER_DEFAULT,
             probe: Probe::default(),
+            result_row_height: None,
             key_col: KEY_COL,
             edit_width: 56.,
             reset_width: 56.,
