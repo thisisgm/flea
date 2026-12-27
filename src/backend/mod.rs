@@ -277,7 +277,7 @@ pub mod opscancel;
 pub mod opsdispatch;
 pub mod opsname;
 pub mod opsreq;
-mod renamecompat;
+pub(crate) mod renamecompat;
 pub(crate) mod topdirtrash;
 pub mod trash;
 pub(crate) mod trashdate;

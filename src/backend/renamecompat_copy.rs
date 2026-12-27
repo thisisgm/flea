@@ -1,4 +1,4 @@
-use super::{Source, KEPT, RENAME_UNCONFIRMED};
+use super::{Source, KEPT, RENAME_UNCONFIRMED, STRANDED};
 use crate::backend::copyfile::stamps::{self, Stamps};
 use crate::backend::copyfile::{copy_any, sync, Progress};
 use crate::backend::durable::Durability;
@@ -95,7 +95,9 @@ pub(super) fn remove_source(
     match crate::backend::copyfile::remove_moved(from, seen) {
         Ok(()) => Ok(()),
         // The job owns the stage and can clear or report it. Its landed copy stays the result.
-        Err(Unremoved::Whole(error) | Unremoved::Part(error)) if source == Source::Stage => {
+        Err(Unremoved::Whole(error) | Unremoved::Unsure(error) | Unremoved::Part(error))
+            if source == Source::Stage =>
+        {
             Err(kept_error(from, error))
         }
         Err(unremoved) => Err(after_failed_removal(from, to, unremoved)),
@@ -110,6 +112,10 @@ pub(super) fn after_failed_removal(
 ) -> FleaError {
     match unremoved {
         crate::backend::copyfile::Unremoved::Whole(error) => undo_the_copy(to, error),
+        // The window words KEPT as partly removed. Here both names are whole, so it shows this message and reads the folder again.
+        crate::backend::copyfile::Unremoved::Unsure(error) => {
+            FleaError { where_: STRANDED.to_string(), ..kept_error(from, error) }
+        }
         crate::backend::copyfile::Unremoved::Part(error) => kept_error(from, error),
     }
 }

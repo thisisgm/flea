@@ -122,6 +122,7 @@ pub(super) fn copy_file_with(
     let source_fs = space::SourceFs::read(r.as_file(), src_meta.dev(), source);
     learned.source = Some(source_fs);
     let source_magic = source_fs.magic();
+    stamps::reads(source_magic, src_meta.dev());
     let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
     let mut r = Reader::new(r, src_meta.len(), src_meta.blksize(), source_magic);
     // The bytes go to a hidden sibling, which takes the name only once they are whole; see copystage.rs.
