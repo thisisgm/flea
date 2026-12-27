@@ -41,7 +41,10 @@ impl Shell {
         }
         match self.rail_favourite_menu(entry) {
             RailMenu::Place { key, mut rows } | RailMenu::LegacyFavourite { key, mut rows } => {
-                if entry.is_remote_favourite() {
+                if entry.invalid_record() {
+                    rows.retain(|row| row.action != "open");
+                }
+                if entry.invalid_record() || entry.is_remote_favourite() {
                     rows = rows::apply_hidden(&rows, &["openTab".into(), "openTerminal".into()]);
                 }
                 if entry.error.is_some() {
@@ -235,6 +238,7 @@ impl Shell {
             return true;
         }
         match choice {
+            PlaceChoice::Open(_) if place.entry.invalid_record() => {}
             PlaceChoice::Open(_) if place.entry.is_remote_favourite() => {
                 self.place_chosen(side, false);
                 self.favourite_remote_activate(side, &place.entry, window, cx);

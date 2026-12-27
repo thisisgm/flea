@@ -12,6 +12,7 @@ use flea::{
     },
 };
 use gpui::{App, Context, KeyDownEvent};
+use std::rc::Rc;
 
 #[path = "card_rate.rs"]
 mod card_rate;
@@ -118,13 +119,20 @@ impl Overlay {
     }
 
     /// The jobs past their own wait, folded or not, so the footer counts what the card draws.
-    pub(crate) fn ready_jobs(&self, cx: &App) -> Jobs {
+    pub(crate) fn ready_jobs(&self, cx: &App) -> impl Iterator<Item = &JobRow> {
+        self.progress.ready(self.now(cx))
+    }
+
+    pub(crate) fn ready_jobs_revision(&self, cx: &App) -> (u64, bool) {
         let now = self.now(cx);
-        Jobs {
-            rows: self.progress.ready(now).cloned().collect(),
-            folded: self.model.jobs.folded,
-            ..Default::default()
-        }
+        (
+            self.progress.jobs_revision,
+            self.progress.ready_expired(now),
+        )
+    }
+
+    pub(crate) fn jobs_folded(&self) -> bool {
+        self.model.jobs.folded
     }
 
     // A frame that brings nothing new stops before any publication; a running spiral's own frames land here.
@@ -144,7 +152,11 @@ impl Overlay {
 
 #[derive(Default)]
 pub(super) struct Presentation {
-    rows: Vec<(u64, Progress<Option<JobRow>>)>,
+    rows: Vec<(u64, Progress<Option<Rc<JobRow>>>)>,
+    jobs_revision: u64,
+    ready_due: Option<u64>,
+    card_rows: Vec<Rc<JobRow>>,
+    card_rows_visible: bool,
     rates: card_rate::Rates,
     pub jobs: Jobs,
     card: Progress<bool>,
@@ -156,27 +168,49 @@ pub(super) struct Presentation {
 }
 
 impl Presentation {
+    fn ready_expired(&self, now: u64) -> bool {
+        self.ready_due.is_some_and(|due| now >= due)
+    }
+
     pub fn observe(&mut self, model: &Operations, now: u64) {
+        let mut ready_changed = self.ready_expired(now);
+        self.ready_due = None;
         for (at, row) in model.jobs.rows.iter().enumerate() {
             match self.rows.iter().position(|(id, _)| *id == row.id) {
-                Some(found) => self.rows.swap(at, found),
-                None => self.rows.insert(at, (row.id, Progress::default())),
+                Some(found) if found == at => {}
+                Some(found) => {
+                    self.rows.swap(at, found);
+                    ready_changed = true;
+                }
+                None => {
+                    self.rows.insert(at, (row.id, Progress::default()));
+                    ready_changed = true;
+                }
             }
         }
         let mut earliest_ready: Option<u64> = None;
         for (id, row) in &mut self.rows {
             let latest = model.jobs.rows.iter().find(|latest| latest.id == *id);
             let active = latest.is_some_and(jobs::unfinished);
-            row.set_hold(latest.map_or(crate::pane::swap::HOLD_MS, row_hold_ms));
-            if row.target().as_ref() == latest {
+            let hold = latest.map_or(crate::pane::swap::HOLD_MS, row_hold_ms);
+            ready_changed |= row.hold_ms() != hold;
+            row.set_hold(hold);
+            if row.target().as_deref() == latest {
                 row.progress(active, now);
             } else {
-                row.observe(&latest.cloned(), active, now);
+                row.observe(&latest.cloned().map(Rc::new), active, now);
+                ready_changed = true;
+            }
+            if let Some(due) = row.due(now) {
+                self.ready_due = Some(self.ready_due.map_or(due, |earliest| earliest.min(due)));
             }
             if active {
                 let ready = row.since().unwrap_or(now).saturating_add(row.hold_ms());
                 earliest_ready = Some(earliest_ready.map_or(ready, |best| best.min(ready)));
             }
+        }
+        if ready_changed {
+            self.jobs_revision += 1;
         }
         self.activity
             .observe(&model.jobs.visible(), model.jobs.unfinished() > 0, now);
@@ -232,7 +266,7 @@ impl Presentation {
     fn ready(&self, now: u64) -> impl Iterator<Item = &JobRow> {
         self.rows
             .iter()
-            .filter_map(move |(_, row)| row.value(now).as_ref())
+            .filter_map(move |(_, row)| row.value(now).as_deref())
     }
 
     fn holding(&self, now: u64) -> bool {
@@ -250,6 +284,7 @@ impl Presentation {
         let activity = *self.activity.commit(now);
         if !held_card {
             for (_, row) in &mut self.rows {
+                let before = row.value(now).as_ref().map(Rc::as_ptr);
                 if activity {
                     if showing && !was_card {
                         row.reveal(now);
@@ -258,19 +293,32 @@ impl Presentation {
                 } else {
                     row.hide();
                 }
+                if before != row.value(now).as_ref().map(Rc::as_ptr) {
+                    self.jobs_revision += 1;
+                }
             }
-            let mut rows: Vec<_> = self
-                .rows
-                .iter()
-                .filter_map(|(_, row)| row.shown().clone())
-                .collect();
-            if showing {
-                self.rates.publish(&mut rows, now);
-            } else {
-                self.rates.clear();
-            }
-            if self.jobs.rows != rows {
-                self.jobs.snapshot(rows);
+            let shown = || self.rows.iter().filter_map(|(_, row)| row.shown().as_ref());
+            let mut cached = self.card_rows.iter();
+            let same_rows = shown()
+                .all(|row| cached.next().is_some_and(|old| Rc::ptr_eq(old, row)))
+                && cached.next().is_none();
+            // A spinner frame can draw the existing snapshot until a row or rate sample changes.
+            if !same_rows
+                || showing != self.card_rows_visible
+                || (showing && self.rates.sample_due(now))
+            {
+                self.card_rows_visible = showing;
+                self.card_rows.clear();
+                self.card_rows.extend(shown().cloned());
+                let mut rows: Vec<_> = self.card_rows.iter().map(|row| (**row).clone()).collect();
+                if showing {
+                    self.rates.publish(&mut rows, now);
+                } else {
+                    self.rates.clear();
+                }
+                if self.jobs.rows != rows {
+                    self.jobs.snapshot(rows);
+                }
             }
         }
         self.jobs.folded = !showing;

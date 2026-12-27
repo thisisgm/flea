@@ -2363,7 +2363,9 @@
   "status.host.reloaded": {
     "other": "Đã tải lại · %1 mục thay đổi"
   },
-  "status.host.selected_count": "Đã chọn %1",
+  "status.host.selected_count": {
+    "other": "Đã chọn %1"
+  },
   "status.host.selected": {
     "other": "Đã chọn %1 trên %2"
   },

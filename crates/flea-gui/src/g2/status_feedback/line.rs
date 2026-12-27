@@ -154,8 +154,11 @@ impl MessageLine {
 
     /// A new language re-joins the hint words; standing sentences keep the words they were said in.
     pub fn translated(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
+        if Arc::ptr_eq(&self.catalog, &catalog) {
+            return;
+        }
         self.catalog = catalog;
-        self.refresh_jobs(cx);
+        self.refresh_jobs(true, cx);
         self.refresh(cx);
     }
 

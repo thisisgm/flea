@@ -20,6 +20,10 @@ impl Shell {
                 cx.notify();
             });
         }
+        if let Some(host) = &self.trash {
+            host.messages
+                .update(cx, |line, cx| line.translated(catalog.clone(), cx));
+        }
         if let Some(view) = &self.settings.plugins.pane {
             view.update(cx, |view, cx| view.set_catalog(catalog, cx));
         }

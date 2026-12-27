@@ -3,7 +3,8 @@ use super::{Ink, MessageLine};
 use crate::{g2::file_ops::host::Overlay, list::Palette};
 use flea::ui_logic_file_ops::jobs;
 use gpui::{
-    div, prelude::*, px, Context, Entity, SharedString, Stateful, Subscription, WeakEntity,
+    div, prelude::*, px, Context, Entity, EntityId, SharedString, Stateful, Subscription,
+    WeakEntity,
 };
 
 pub(crate) const JOBS_PAD_X: f32 = 5.;
@@ -12,7 +13,15 @@ pub(crate) const JOBS_PAD_X: f32 = 5.;
 pub(super) struct JobsStrip {
     view: Option<WeakEntity<Overlay>>,
     watch: Option<Subscription>,
+    stamp: Option<Stamp>,
     words: Option<Words>,
+}
+
+#[derive(PartialEq, Eq)]
+struct Stamp {
+    view: EntityId,
+    ready: (u64, bool),
+    folded: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -35,38 +44,60 @@ impl MessageLine {
             return;
         }
         self.jobs.view = weak;
-        self.jobs.watch = view.map(|view| cx.observe(view, |line, _, cx| line.refresh_jobs(cx)));
-        self.refresh_jobs(cx);
+        self.jobs.watch =
+            view.map(|view| cx.observe(view, |line, _, cx| line.refresh_jobs(false, cx)));
+        self.refresh_jobs(false, cx);
         cx.notify();
     }
 
-    pub(super) fn refresh_jobs(&mut self, cx: &mut Context<Self>) {
-        let words = self.jobs.view.as_ref().and_then(|view| {
-            let view = view.upgrade()?;
-            let view = view.read(cx);
-            if view.modal(cx) {
+    pub(super) fn refresh_jobs(&mut self, catalog_changed: bool, cx: &mut Context<Self>) {
+        let view = self.jobs.view.as_ref().and_then(WeakEntity::upgrade);
+        let visible = view.as_ref().and_then(|entity| {
+            let view = entity.read(cx);
+            (!view.modal(cx)).then_some((entity.entity_id(), view))
+        });
+        let stamp = visible.map(|(id, view)| Stamp {
+            view: id,
+            ready: view.ready_jobs_revision(cx),
+            folded: view.jobs_folded(),
+        });
+        if !catalog_changed && self.jobs.stamp == stamp {
+            return;
+        }
+        let words = visible.and_then(|(_, view)| {
+            let mut head = None;
+            let mut running = 0;
+            let mut failed = 0;
+            #[cfg(test)]
+            super::bump(&self.counters.jobs_rebuilds);
+            for row in view.ready_jobs(cx) {
+                match jobs::state(row) {
+                    jobs::State::Waiting | jobs::State::Running => {
+                        head = Some(row);
+                        running += 1;
+                    }
+                    jobs::State::Failed => failed += 1,
+                    jobs::State::Done => {}
+                }
+            }
+            let count = if running > 0 { running } else { failed };
+            if count == 0 {
                 return None;
             }
-            let jobs = view.ready_jobs(cx);
-            if !jobs.visible() {
-                return None;
-            }
-            let failed = jobs.unfinished() == 0;
-            let (head, suffix) = jobs::strip(&self.catalog, &jobs).unwrap_or_default();
-            let count = if failed {
-                jobs.blocks().count()
-            } else {
-                jobs.unfinished()
-            };
+            let (title, suffix) = head.map_or_else(
+                || (String::new(), String::new()),
+                |head| jobs::strip_words(&self.catalog, head, running),
+            );
             let count = flea::ui_logic_file_ops::n(count as u64);
             Some(Words {
-                head: head.into(),
+                head: title.into(),
                 suffix: suffix.into(),
                 label: self.catalog.trn("jobs.count", count).into(),
-                folded: jobs.folded,
-                failed,
+                folded: view.jobs_folded(),
+                failed: head.is_none(),
             })
         });
+        self.jobs.stamp = stamp;
         if self.jobs.words != words {
             self.jobs.words = words;
             cx.notify();

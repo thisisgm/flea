@@ -1603,7 +1603,10 @@
   "search.scope.contents_in": "tartalomban itt: %1",
   "search.scope.contents_everywhere": "tartalomban mindenhol",
   "search.nothing_matches": "Nincs találat erre: %1",
-  "status.host.selected_count": "%1 kijelölve",
+  "status.host.selected_count": {
+    "one": "%1 kijelölve",
+    "other": "%1 kijelölve"
+  },
   "status.host.selected": {
     "one": "%1 / %2 kijelölve",
     "other": "%1 / %2 kijelölve"

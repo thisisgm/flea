@@ -2508,7 +2508,11 @@
     "many": "Recarregado · %1 itens alterados",
     "other": "Recarregado · %1 itens alterados"
   },
-  "status.host.selected_count": "%1 selecionados",
+  "status.host.selected_count": {
+    "many": "%1 selecionados",
+    "one": "%1 selecionado",
+    "other": "%1 selecionados"
+  },
   "status.host.selected": {
     "one": "%1 de %2 selecionado",
     "many": "%1 de %2 selecionados",

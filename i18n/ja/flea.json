@@ -2291,7 +2291,9 @@
   "status.host.reloaded": {
     "other": "再読み込みしました · %1 項目に変更あり"
   },
-  "status.host.selected_count": "%1 項目を選択中",
+  "status.host.selected_count": {
+    "other": "%1 項目を選択中"
+  },
   "status.host.selected": {
     "other": "%1 / %2 項目を選択中"
   },

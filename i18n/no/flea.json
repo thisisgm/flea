@@ -2416,7 +2416,10 @@
     "one": "Lastet inn på nytt · %1 element endret",
     "other": "Lastet inn på nytt · %1 elementer endret"
   },
-  "status.host.selected_count": "%1 valgt",
+  "status.host.selected_count": {
+    "one": "%1 valgt",
+    "other": "%1 valgt"
+  },
   "status.host.selected": {
     "one": "%1 av %2 valgt",
     "other": "%1 av %2 valgt"

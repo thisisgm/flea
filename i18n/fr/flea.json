@@ -2508,7 +2508,11 @@
     "many": "Rechargé · %1 éléments modifiés",
     "other": "Rechargé · %1 éléments modifiés"
   },
-  "status.host.selected_count": "Sélection : %1",
+  "status.host.selected_count": {
+    "many": "%1 sélectionnés",
+    "one": "%1 sélectionné",
+    "other": "%1 sélectionnés"
+  },
   "status.host.selected": {
     "one": "%1 sur %2 sélectionné",
     "many": "%1 sur %2 sélectionnés",

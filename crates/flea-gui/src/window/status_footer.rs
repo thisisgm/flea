@@ -6,6 +6,10 @@ use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{Context, WeakEntity};
 
 impl Footer {
+    pub(super) fn jobs_disk_cap(zone: f32, available: f32) -> f32 {
+        zone.max((available - zone).floor())
+    }
+
     pub(super) fn disk_zone(
         &self,
         measured: f32,
@@ -15,9 +19,8 @@ impl Footer {
     ) -> f32 {
         if with_jobs {
             // Keep the disk label in place across job notices, leaving a zone for the controls.
-            return self
-                .zone_width
-                .max(measured.ceil().min((available - self.zone_width).floor()));
+            let cap = Self::jobs_disk_cap(self.zone_width, available);
+            return self.zone_width.max(measured.ceil().min(cap));
         }
         // Reserve the centre while an external producer owns it.
         if measured <= self.zone_width

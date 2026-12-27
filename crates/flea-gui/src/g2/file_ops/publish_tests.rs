@@ -143,3 +143,37 @@ fn u13_fix2_a_fold_within_the_minimum_leaves_at_once(cx: &mut TestAppContext) {
         "a result still waits out its own minimum"
     );
 }
+
+#[gpui::test]
+fn jobs_r5_spiral_frames_reuse_the_footer_summary(cx: &mut TestAppContext) {
+    let (backend, _received) = Backend::test_operation_channel();
+    let handle = open_with(cx, backend);
+    live_line(
+        cx,
+        handle,
+        r#"{"t":"job","job":{"id":13,"kind":"copy","head":"Copying a.bin","state":"running","done":0,"total":1}}"#,
+    );
+    advance(cx, handle, 150);
+    assert!(drawn(cx, handle));
+    let counters = handle
+        .update(cx, |root, _, cx| {
+            let shell = root.shell.read(cx);
+            let overlay = shell.operation_view(0).expect("operation overlay");
+            assert!(overlay.read(cx).pinned.is_none());
+            let footer = shell.surfaces[0].footer.as_ref().expect("footer");
+            footer.read(cx).message_line().read(cx).counters.clone()
+        })
+        .unwrap();
+    spiral_frame(cx, handle);
+    let settled = counters.jobs_rebuilds.get();
+    assert!(settled > 0, "the jobs summary was built");
+    for _ in 0..40 {
+        advance(cx, handle, 8);
+        spiral_frame(cx, handle);
+    }
+    assert_eq!(
+        counters.jobs_rebuilds.get() - settled,
+        0,
+        "summary rebuilds across 40 spinner frames"
+    );
+}

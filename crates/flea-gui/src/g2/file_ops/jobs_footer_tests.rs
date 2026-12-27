@@ -385,3 +385,6 @@ fn status_jobs_control_plate_has_symmetric_side_padding(cx: &mut TestAppContext)
         assert!(plate.size.height >= gpui::px(crate::controls::HIT_MIN));
     }
 }
+
+#[path = "jobs_footer_locale_tests.rs"]
+mod locale_tests;

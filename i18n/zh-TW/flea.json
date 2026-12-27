@@ -2363,7 +2363,9 @@
   "status.host.reloaded": {
     "other": "已重新載入 · %1 個項目已變更"
   },
-  "status.host.selected_count": "已選取 %1 個",
+  "status.host.selected_count": {
+    "other": "已選取 %1 個"
+  },
   "status.host.selected": {
     "other": "已選取 %1 / %2 個"
   },

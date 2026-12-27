@@ -2642,7 +2642,12 @@
     "other": "Znova naloženo · %1 elementov spremenjenih",
     "two": "Znova naloženo · %1 elementa spremenjena"
   },
-  "status.host.selected_count": "%1 izbrano",
+  "status.host.selected_count": {
+    "few": "%1 izbrano",
+    "one": "%1 izbrano",
+    "other": "%1 izbrano",
+    "two": "%1 izbrano"
+  },
   "status.host.selected": {
     "few": "Izbrano %1 od %2",
     "one": "Izbrano %1 od %2",

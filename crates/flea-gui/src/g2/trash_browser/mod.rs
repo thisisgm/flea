@@ -30,7 +30,7 @@ mod join_sheet;
 mod join_status;
 mod join_sweep;
 #[cfg(test)]
-mod join_tests;
+pub(crate) mod join_tests;
 pub mod list;
 mod list_accessibility;
 mod list_ground;

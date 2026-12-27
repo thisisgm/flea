@@ -2416,7 +2416,10 @@
     "one": "Endurhlaðið · %1 atriði breyttist",
     "other": "Endurhlaðið · %1 atriði breyttust"
   },
-  "status.host.selected_count": "%1 valin",
+  "status.host.selected_count": {
+    "one": "%1 valið",
+    "other": "%1 valin"
+  },
   "status.host.selected": {
     "one": "%1 af %2 valið",
     "other": "%1 af %2 valin"

@@ -105,14 +105,15 @@ impl Jobs {
 
 // The strip: the oldest unfinished head, and a muted count once more than one job is unfinished.
 pub fn strip(catalog: &I18n, jobs: &Jobs) -> Option<(String, String)> {
-    let head = jobs.oldest()?;
-    let more = jobs.unfinished();
-    let tail = if more > 1 {
-        catalog.trn("jobs.strip.count", super::n(more as u64))
-    } else {
-        String::new()
-    };
-    Some((head_line(catalog, head), tail))
+    Some(strip_words(catalog, jobs.oldest()?, jobs.unfinished()))
+}
+
+pub fn strip_words(catalog: &I18n, head: &JobRow, count: usize) -> (String, String) {
+    let mut tail = String::new();
+    if count > 1 {
+        tail = catalog.trn("jobs.strip.count", super::n(count as u64));
+    }
+    (head_line(catalog, head), tail)
 }
 
 pub fn head_line(catalog: &I18n, row: &JobRow) -> String {

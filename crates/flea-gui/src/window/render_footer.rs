@@ -9,12 +9,16 @@ impl Shell {
             .as_ref()
             .filter(|host| host.side == self.focus_side && self.slots.covers[host.side].is_some())
             .map(|host| host.messages.clone());
+        let catalog = self.locale.catalog.clone();
         self.footer(cx).update(cx, |footer, cx| {
             if footer.external_line.as_ref().map(|line| line.entity_id())
                 != external_line.as_ref().map(|line| line.entity_id())
             {
                 let previous = footer.message_line();
                 previous.update(cx, |line, cx| line.follow_jobs(None, cx));
+                if let Some(line) = &external_line {
+                    line.update(cx, |line, cx| line.translated(catalog, cx));
+                }
                 footer.external_line = external_line;
                 cx.notify();
             }

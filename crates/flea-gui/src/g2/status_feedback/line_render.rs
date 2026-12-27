@@ -11,7 +11,13 @@ struct NoticeParts<'a> {
     primary: Option<&'a SharedString>,
     hint: Option<&'a SharedString>,
     extra: Option<&'a SharedString>,
-    end_ellipsis: bool,
+    elision: Elision,
+}
+
+enum Elision {
+    Start,
+    Middle,
+    End,
 }
 
 impl NoticeParts<'_> {
@@ -39,13 +45,62 @@ impl MessageLine {
         Some(width(jobs) + dot + undo_width + 5. * f32::from(typeface.caption))
     }
 
+    // Copy and Move templates can put the operation on either side of the filename or count.
+    fn notice_anchor(&self) -> (&str, bool) {
+        let primary = self.drawn.primary.as_ref();
+        if !self.drawn.undo.is_empty() {
+            let trim = |c: char| c.is_whitespace() || matches!(c, '\u{2066}'..='\u{2069}');
+            for key in ["jobs.done.copied", "jobs.done.moved"] {
+                let template = self.catalog.tr(key);
+                let Some((before, after)) = template.split_once("%1") else {
+                    continue;
+                };
+                let prefix = before.trim_end_matches(trim);
+                let suffix = after.trim_start_matches(trim);
+                if !prefix.is_empty() && primary.starts_with(prefix) {
+                    return (&primary[..prefix.len()], false);
+                }
+                if prefix.is_empty() && !suffix.is_empty() && primary.ends_with(suffix) {
+                    return (&primary[primary.len() - suffix.len()..], true);
+                }
+            }
+        }
+        (primary.split_whitespace().next().unwrap_or_default(), false)
+    }
+
+    /// The visible Undo and Jobs labels, their separators, and enough of the notice to read its operation.
+    pub(crate) fn jobs_undo_room(&self, typeface: &Typeface, window: &Window) -> Option<f32> {
+        let jobs = self.jobs_label()?;
+        let drawn = &self.drawn;
+        if drawn.undo.is_empty() {
+            return None;
+        }
+        let width = |text: &str| caption_width(text, typeface, window);
+        let dot = width(SEP);
+        let (operation, _) = self.notice_anchor();
+        let notice = if operation.is_empty() {
+            0.
+        } else {
+            dot + width(&drawn.primary).min(width(operation) + width(ELLIPSIS))
+        };
+        Some(width(jobs) + dot + width(&drawn.undo) + notice + self.busy_width())
+    }
+
+    fn busy_width(&self) -> f32 {
+        if self.drawn.busy {
+            crate::feedback::spinner::OMI_GRID_PX + crate::feedback::spinner::GAP
+        } else {
+            0.
+        }
+    }
+
     fn notice_parts(&self, width: &impl Fn(&str) -> f32) -> NoticeParts<'_> {
         let drawn = &self.drawn;
         let mut parts = NoticeParts {
             primary: nonempty(&drawn.primary),
             hint: nonempty(&drawn.hint),
             extra: nonempty(&drawn.extra),
-            end_ellipsis: false,
+            elision: Elision::Middle,
         };
         let Some((room, jobs)) = self.jobs_room.zip(self.jobs_label()) else {
             return parts;
@@ -56,23 +111,18 @@ impl MessageLine {
         } else {
             width(&drawn.undo) + dot
         };
-        let busy = if drawn.busy {
-            crate::feedback::spinner::OMI_GRID_PX + crate::feedback::spinner::GAP
-        } else {
-            0.
-        };
         // The Jobs plate borrows padding from the separator and disk gutter.
-        let room = room - width(jobs) - dot - undo - busy;
+        let room = room - width(jobs) - dot - undo - self.busy_width();
         let full = width(&drawn.primary);
-        let prefix = drawn.primary.split_whitespace().next().unwrap_or_default();
+        let (operation, trailing) = self.notice_anchor();
+        let operation = width(operation);
         let ellipsis = width(ELLIPSIS);
         let minimum = drawn
             .primary
             .graphemes(true)
             .next()
             .map_or(0., |first| full.min(width(first) + ellipsis));
-        let preferred =
-            full.min((width(prefix) + ellipsis).max(5. * f32::from(self.typeface.caption)));
+        let preferred = full.min((operation + ellipsis).max(5. * f32::from(self.typeface.caption)));
         // Keep a short notice intact before spending room on keyboard advice.
         let hint = width(&drawn.hint);
         let hint_floor = full
@@ -84,8 +134,11 @@ impl MessageLine {
         parts.extra = parts.extra.filter(|_| room >= extra + preferred);
         let room = room - parts.extra.map_or(0., |_| extra);
         parts.primary = parts.primary.filter(|_| room >= minimum);
-        // Keep the operation at the start when there is little room for a middle elision.
-        parts.end_ellipsis = room < 2. * (width(prefix) + ellipsis);
+        if trailing {
+            parts.elision = Elision::Start;
+        } else if room < 2. * (operation + ellipsis) {
+            parts.elision = Elision::End;
+        }
         parts
     }
 }
@@ -184,12 +237,10 @@ impl Render for MessageLine {
                     .flex_shrink(1.)
                     .min_w_0()
                     .overflow_hidden()
-                    .map(|primary| {
-                        if parts.end_ellipsis {
-                            primary.text_ellipsis()
-                        } else {
-                            primary.text_ellipsis_middle()
-                        }
+                    .map(|primary| match parts.elision {
+                        Elision::Start => primary.text_ellipsis_start(),
+                        Elision::Middle => primary.text_ellipsis_middle(),
+                        Elision::End => primary.text_ellipsis(),
                     }),
                 )
             })

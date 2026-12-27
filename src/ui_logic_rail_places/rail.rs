@@ -113,9 +113,14 @@ pub enum Identity {
     Place(Group, Kind, String),
 }
 
+pub(super) fn local_favourite_path(path: &str) -> bool {
+    path.starts_with('/') || path == "~" || path.starts_with("~/")
+}
+
 impl RailEntry {
     pub fn is_remote_favourite(&self) -> bool {
         matches!(self.kind, Kind::Favourite | Kind::Favorite)
+            && !local_favourite_path(&self.path)
             && self.path.contains("://")
             && !self.path.starts_with("file://")
     }

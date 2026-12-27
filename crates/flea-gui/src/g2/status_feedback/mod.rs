@@ -97,6 +97,8 @@ pub struct Counters {
     pub timers: std::cell::Cell<usize>,
     #[cfg(test)]
     pub hides: std::cell::Cell<usize>,
+    #[cfg(test)]
+    pub jobs_rebuilds: std::cell::Cell<usize>,
 }
 
 pub(crate) fn bump(cell: &std::cell::Cell<usize>) {

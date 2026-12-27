@@ -2600,7 +2600,12 @@
     "one": "Odświeżono · zmieniono %1 element",
     "other": "Odświeżono · zmieniono %1 elementu"
   },
-  "status.host.selected_count": "Zaznaczono %1",
+  "status.host.selected_count": {
+    "few": "Zaznaczono %1",
+    "many": "Zaznaczono %1",
+    "one": "Zaznaczono %1",
+    "other": "Zaznaczono %1"
+  },
   "status.host.selected": {
     "few": "Zaznaczono %1 z %2",
     "many": "Zaznaczono %1 z %2",

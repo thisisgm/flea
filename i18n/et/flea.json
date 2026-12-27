@@ -1603,7 +1603,10 @@
   "search.scope.contents_in": "sisust asukohas %1",
   "search.scope.contents_everywhere": "sisust kõikjal",
   "search.nothing_matches": "Otsingule %1 pole vasteid",
-  "status.host.selected_count": "%1 valitud",
+  "status.host.selected_count": {
+    "one": "%1 valitud",
+    "other": "%1 valitud"
+  },
   "status.host.selected": {
     "one": "%1 / %2 valitud",
     "other": "%1 / %2 valitud"

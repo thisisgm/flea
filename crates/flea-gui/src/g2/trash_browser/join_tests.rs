@@ -101,7 +101,7 @@ pub(super) fn answer(cx: &mut TestAppContext, window: WindowHandle<Root>, op: &s
     });
 }
 
-pub(super) fn opened(cx: &mut TestAppContext, window: WindowHandle<Root>) {
+pub(crate) fn opened(cx: &mut TestAppContext, window: WindowHandle<Root>) {
     shell(cx, window, |shell, window, cx| {
         shell.mount_trash(window, cx);
         shell

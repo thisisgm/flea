@@ -1,5 +1,5 @@
 //! The PLACES and FAVORITES data the rail and the query share: parsing, validation and the open decision.
-use super::rail::{FavouriteError, Group, Kind, RailEntry, RecordError};
+use super::rail::{local_favourite_path, FavouriteError, Group, Kind, RailEntry, RecordError};
 use super::{decode_path, has_control, js_trim, leaf, normalize, userdirs};
 use crate::jsondoc::Json;
 
@@ -160,10 +160,6 @@ pub fn sidebar_width(value: Option<f64>) -> i64 {
         })
 }
 
-const SCHEMES: [&str; 8] = [
-    "smb://", "sftp://", "ftp://", "dav://", "davs://", "afp://", "nfs://", "file://",
-];
-
 // Why a stored favourite record cannot stand, None when it can.
 pub fn record_error(record: &Json) -> Option<RecordError> {
     if record.as_object().is_none() {
@@ -183,16 +179,8 @@ pub fn record_error(record: &Json) -> Option<RecordError> {
     else {
         return Some(RecordError::InvalidPath);
     };
-    if path.starts_with('/') || path == "~" || path.starts_with("~/") {
-        return None;
-    }
-    if SCHEMES
-        .iter()
-        .any(|scheme| path.len() > scheme.len() && path.starts_with(scheme))
-    {
-        return None;
-    }
-    Some(RecordError::NotAPlace)
+    (!(local_favourite_path(path) || crate::favourites::has_place_scheme(path)))
+        .then_some(RecordError::NotAPlace)
 }
 
 // JSON.stringify's one-line form, the label an invalid record keeps so it stays identifiable.
@@ -247,7 +235,7 @@ pub fn stored_entries(records: &[Json], home: &str) -> Vec<RailEntry> {
                 error: record_error(record).map(FavouriteError::Record),
                 original: Some(record.clone()),
                 favourite_index: Some(index),
-                glyph: if path.contains("://") {
+                glyph: if path.contains("://") && !local_favourite_path(path) {
                     "network"
                 } else {
                     "folder"

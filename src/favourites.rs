@@ -238,9 +238,12 @@ fn valid_path(path: &str) -> bool {
     if path.starts_with('/') || path == "~" || path.starts_with("~/") {
         return true;
     }
+    has_place_scheme(path)
+}
+
+pub(crate) fn has_place_scheme(path: &str) -> bool {
+    // Include every scheme the connection dialog offers.
     [
-        // Every scheme ui/js/Protocols.js can build, ftps included: the dialog offers an FTPS chip,
-        // and a location mounted through it could not be saved because this list had only ftp.
         "smb://", "sftp://", "ftp://", "ftps://", "dav://", "davs://", "afp://", "nfs://", "file://",
     ]
     .iter()

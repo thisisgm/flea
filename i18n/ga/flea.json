@@ -1777,7 +1777,13 @@
   "search.scope.contents_in": "inneachar in %1",
   "search.scope.contents_everywhere": "inneachar i ngach áit",
   "search.nothing_matches": "Ní mheaitseálann aon rud %1",
-  "status.host.selected_count": "%1 roghnaithe",
+  "status.host.selected_count": {
+    "few": "%1 roghnaithe",
+    "many": "%1 roghnaithe",
+    "one": "%1 roghnaithe",
+    "other": "%1 roghnaithe",
+    "two": "%1 roghnaithe"
+  },
   "status.host.selected": {
     "one": "%1 as %2 roghnaithe",
     "two": "%1 as %2 roghnaithe",

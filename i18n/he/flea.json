@@ -2508,7 +2508,11 @@
     "other": "נטען מחדש · ⁨%1⁩ פריטים השתנו",
     "two": "נטען מחדש · ⁨%1⁩ פריטים השתנו"
   },
-  "status.host.selected_count": "נבחרו ⁨%1⁩",
+  "status.host.selected_count": {
+    "one": "נבחר ⁨%1⁩",
+    "other": "נבחרו ⁨%1⁩",
+    "two": "נבחרו ⁨%1⁩"
+  },
   "status.host.selected": {
     "one": "⁨%1⁩ מתוך ⁨%2⁩ נבחר",
     "other": "⁨%1⁩ מתוך ⁨%2⁩ נבחרו",

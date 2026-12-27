@@ -2456,7 +2456,10 @@
     "one": "دوبارہ لوڈ ہوا · ⁨%1⁩ آئٹم بدلا",
     "other": "دوبارہ لوڈ ہوا · ⁨%1⁩ آئٹمز بدلے"
   },
-  "status.host.selected_count": "⁨%1⁩ منتخب",
+  "status.host.selected_count": {
+    "one": "⁨%1⁩ منتخب",
+    "other": "⁨%1⁩ منتخب"
+  },
   "status.host.selected": {
     "one": "⁨%2⁩ میں سے ⁨%1⁩ منتخب",
     "other": "⁨%2⁩ میں سے ⁨%1⁩ منتخب"
