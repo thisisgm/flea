@@ -329,52 +329,6 @@ impl Matcher {
             .distance(&self.needle[..self.prefix], letters, self.budget, scratch)
             .is_some()
     }
-
-    pub(crate) fn full(&self, path: &[u8]) -> Option<i32> {
-        let mut letters = Vec::new();
-        fold(path, &mut letters);
-        let base = path.iter().rposition(|&b| b == b'/').map_or(0, |at| at + 1);
-        let mut leaf = Vec::new();
-        fold(&path[base..], &mut leaf);
-        let mut state = State::new(self.needle.len());
-        let name = self.name_bytes(
-            &path[base..],
-            &mut leaf,
-            &mut state,
-            &mut super::searchtypo::Scratch::default(),
-        );
-        if name.is_some_and(|score| score > NAME + HIT_SPAN) || base == 0 {
-            return name;
-        }
-        state = State::new(self.needle.len());
-        let split = letters.len() - leaf.len();
-        state.advance(&self.needle, &letters[..split], false);
-        state.advance(&self.needle, &leaf, true);
-        if let Some(score) = self.acronym_score(leaf.as_slice()) {
-            state.hit = state.hit.max(score);
-        }
-        let mut path_score = state.score(if self.needle.contains(&'/') {
-            ALIGNED
-        } else {
-            NAME
-        });
-        if self.extension_query() && name.is_none_or(|score| score < NAME - HIT_SPAN) {
-            path_score = path_score.map(|_| LOOSE);
-        }
-        let mut score = if path_score == Some(LOOSE) {
-            let typo = name.filter(|&score| score > SHADOW_TYPO);
-            Some(typo.map_or(LOOSE, |score| score - LOOSE_FALLBACK_PENALTY))
-        } else {
-            name.max(path_score)
-        };
-        if self.needle.contains(&'/') {
-            score = score.max(
-                self.distance(&letters, &mut super::searchtypo::Scratch::default())
-                    .map(|distance| TYPO - distance as i32 * TYPO_EDIT),
-            );
-        }
-        score
-    }
 }
 
 #[path = "searchmatch_ranking.rs"]
@@ -394,3 +348,7 @@ mod ranking_tests;
 #[cfg(test)]
 #[path = "searchmatch_proptest.rs"]
 mod proptests;
+
+#[path = "searchmatch_full.rs"]
+mod full;
+pub(crate) use full::FullScratch;

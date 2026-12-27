@@ -36,14 +36,12 @@ pub(super) struct WalkScores {
 mod close_trim;
 pub(super) use close_trim::CloseTrim;
 
-// The wire lines live in searchreq.rs and the walk thread that fills the index in searchwalk.rs.
-
 // Tracks an index mutation taken without publishing a search answer yet (e.g. open-folder watch).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum AnswerDebt {
     #[default]
     Clean,
-    Owed,
+    Owed(bool),
 }
 
 pub(crate) struct Session {
@@ -79,7 +77,6 @@ pub(crate) struct Session {
     pub(crate) pending_patches: std::collections::BTreeSet<PathBuf>,
     // Set when a patch mutates the index before a standing query answer reflects it.
     pub(crate) answer_debt: AnswerDebt,
-    pub(crate) patch_impact: super::searchdelta::PatchImpact,
     pub(crate) pending_delta: Option<super::searchdelta::StructuralDelta>,
     pub(crate) folder_n: usize,
     pub(super) folder_listing: Option<super::listwork::folder::Folder>,
@@ -238,7 +235,6 @@ impl Session {
         self.standing = Some((r#gen, query.to_string(), count));
         self.standing_while_walking = answer.walking;
         self.last_batch = Instant::now();
-        self.patch_impact.clear();
         answer
     }
 
@@ -260,13 +256,20 @@ impl Session {
     // Re-runs the standing query once when the walk lands, with its own gen and the walk's ms.
     pub(crate) fn re_answer_standing(&mut self) -> Option<Answer> {
         let (r#gen, query, count) = self.standing.clone()?;
-        // A landed rewrite stands for one re-run of a tagged query, whatever answers came between the write and the landing.
-        let rewritten = self.tags.rewrite_due(&query);
-        if self.held.is_some() || query.is_empty() || !(self.standing_while_walking || rewritten) {
+        use super::searchtags::Rewrite;
+        let rewrite = self.tags.take_rewrite(&query);
+        let was_walking = self.standing_while_walking;
+        if self.held.is_some() || query.is_empty() || !(was_walking || rewrite != Rewrite::None) {
             return None;
         }
         self.standing_while_walking = false;
+        let previous = (!was_walking && rewrite == Rewrite::Added && self.last_query == query)
+            .then(|| std::mem::take(&mut self.last_matches));
         let mut answer = self.answer_walked(&query, count);
+        // No patch renumbered the previous matches, and only new entries had their tags read.
+        if previous.is_some_and(|matches| matches == answer.all) {
+            self.pending_delta = Some(Default::default());
+        }
         answer.r#gen = r#gen;
         if !answer.walking {
             answer.ms = self.walk_ms;
@@ -277,7 +280,6 @@ impl Session {
         self.last_matches = std::mem::take(&mut answer.all);
         self.last_typos = answer.typos;
         self.last_batch = Instant::now();
-        self.patch_impact.clear();
         Some(answer)
     }
 
@@ -293,7 +295,6 @@ impl Session {
         self.last_matches = std::mem::take(&mut answer.all);
         self.last_typos = answer.typos;
         self.last_batch = Instant::now();
-        self.patch_impact.clear();
         Some(answer)
     }
 
@@ -312,7 +313,6 @@ impl Session {
         // A folder listing replaces the result rows, so no held rest survives it.
         self.pending_rest = None;
         self.answer_debt = AnswerDebt::Clean;
-        self.patch_impact.clear();
         true
     }
 

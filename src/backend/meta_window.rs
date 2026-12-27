@@ -69,6 +69,7 @@ fn window_meta_one(dir: &StatDirectory<'_>, row: &WindowRow, buf: &mut NameBuffe
             target_is_dir: !dir.defer_links && linked_dir(dir.base, &row.name, g.is_symlink),
             target: g.target.clone(),
             dev: g.base_dev,
+            watch: None,
         },
         None => meta_one(dir, &row.name, buf),
     }

@@ -3,7 +3,6 @@ use crate::backend::events::Event;
 use crate::backend::search::{names_carry, split_query};
 use crate::backend::searchindex::{is_hidden, Index};
 use crate::backend::searchsession::Session;
-use std::collections::HashSet;
 #[cfg(test)]
 use std::ffi::OsStr;
 use std::ffi::OsString;
@@ -22,6 +21,22 @@ pub(crate) use bound::TAG_CHUNK;
 // One lock and one batch of attribute reads per this many rows, so an answer never waits long on the cache.
 const CHUNK: usize = 512;
 
+#[path = "searchtags_worker.rs"]
+mod worker;
+use worker::{land, read_all};
+#[cfg(test)]
+use worker::reread;
+
+const ADDED: usize = 1;
+const REFRESHED: usize = 2;
+
+#[derive(PartialEq, Eq)]
+pub(super) enum Rewrite {
+    None,
+    Added,
+    Refreshed,
+}
+
 // A query cut into its tag names (lowercased) and the text the fuzzy scorer sees; text is the query itself when no tag term stands.
 pub(crate) struct Terms {
     pub tags: Vec<String>,
@@ -31,6 +46,7 @@ pub(crate) struct Terms {
 // Files whose tags Flea itself changed and one worker to re-read them: busy from the first read until the queue runs dry.
 struct Rewrites {
     queue: Vec<Vec<u8>>,
+    kind: usize,
     busy: bool,
 }
 
@@ -43,7 +59,7 @@ struct Pass {
     done: AtomicBool,
     announced: AtomicBool,
     // Raised when a re-read has swapped its names in, spent by the one re-run of the standing query that owes it.
-    rewritten: AtomicBool,
+    rewritten: AtomicUsize,
     stop: Arc<AtomicBool>,
     // Bumped when a patch renumbers the rows, so a re-read that located its rows before it locates them again.
     epoch: AtomicUsize,
@@ -61,10 +77,10 @@ impl Pass {
         Arc::new(Pass {
             names: Mutex::new(vec![None; len]),
             bound,
-            rewrites: Mutex::new(Rewrites { queue: Vec::new(), busy: true }),
+            rewrites: Mutex::new(Rewrites { queue: Vec::new(), kind: 0, busy: true }),
             done: AtomicBool::new(false),
             announced: AtomicBool::new(false),
-            rewritten: AtomicBool::new(false),
+            rewritten: AtomicUsize::new(0),
             stop: Arc::new(AtomicBool::new(false)),
             epoch: AtomicUsize::new(0),
             unread_failed: AtomicBool::new(false),
@@ -140,7 +156,7 @@ impl Tags {
     // Queues the rows a patch added, so their names are read off the loop and the standing query is re-run once they are in.
     pub(crate) fn read_added(&mut self, added: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>) {
         if !added.is_empty() {
-            self.refresh(added, index);
+            self.enqueue(added, index, ADDED);
         }
     }
 
@@ -153,7 +169,7 @@ impl Tags {
 
     // An extension scores only the previous matches: same tags, text grown, the previous answer saw every row, and no landed rewrite is unanswered.
     pub(crate) fn narrows(&self, last: &str, query: &str) -> bool {
-        if last.is_empty() || !self.whole || self.pass.as_ref().is_some_and(|pass| pass.rewritten.load(Ordering::Relaxed)) {
+        if last.is_empty() || !self.whole || self.pass.as_ref().is_some_and(|pass| pass.rewritten.load(Ordering::Relaxed) != 0) {
             return false;
         }
         let (before, now) = (Tags::terms(last), Tags::terms(query));
@@ -223,10 +239,15 @@ impl Tags {
 
     // An own tag write: the named files' rows get their names re-read off the loop and swapped in whole. With no pass open it reads nothing.
     fn refresh(&mut self, rels: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>) {
+        self.enqueue(rels, index, REFRESHED);
+    }
+
+    fn enqueue(&mut self, rels: Vec<Vec<u8>>, index: &Arc<Mutex<Index>>, kind: usize) {
         if self.stopped { return; }
         let Some(pass) = &self.pass else { return };
         let mut rewrites = pass.rewrites.lock().unwrap();
         rewrites.queue.extend(rels);
+        rewrites.kind |= kind;
         // A worker already running drains this too, before it lands, so a write during the first read is never lost.
         if !rewrites.busy {
             rewrites.busy = true;
@@ -235,16 +256,28 @@ impl Tags {
         }
     }
 
-    // True once after a re-read landed when the standing query carries a tag term, so it is re-run whatever answered in between.
-    pub(crate) fn rewrite_due(&self, standing: &str) -> bool {
-        let landed = self.pass.as_ref().is_some_and(|pass| pass.rewritten.swap(false, Ordering::Relaxed));
-        landed && !Tags::terms(standing).tags.is_empty()
+    pub(super) fn take_rewrite(&self, standing: &str) -> Rewrite {
+        let landed = self.pass.as_ref().map_or(0, |pass| pass.rewritten.swap(0, Ordering::Relaxed));
+        if landed == 0 || Tags::terms(standing).tags.is_empty() {
+            Rewrite::None
+        } else if landed == ADDED {
+            Rewrite::Added
+        } else {
+            Rewrite::Refreshed
+        }
     }
 
-    // Non-consuming peek of rewrite_due, leaving the flag intact for the landing re-run.
+    #[cfg(test)]
+    pub(crate) fn rewrite_due(&self, standing: &str) -> bool {
+        self.take_rewrite(standing) != Rewrite::None
+    }
+
+    // Explicit rewrites can also change the tags displayed on an existing match.
     pub(crate) fn rewrite_pending(&self, standing: &str) -> bool {
-        let landed = self.pass.as_ref().is_some_and(|pass| pass.rewritten.load(Ordering::Relaxed));
-        landed && !Tags::terms(standing).tags.is_empty()
+        let refreshed = self.pass.as_ref().is_some_and(|pass| {
+            pass.rewritten.load(Ordering::Relaxed) & REFRESHED != 0
+        });
+        refreshed && !Tags::terms(standing).tags.is_empty()
     }
 
     #[cfg(test)]
@@ -252,7 +285,7 @@ impl Tags {
 
     #[cfg(test)]
     pub(crate) fn mark_rewritten_for_test(&self) {
-        if let Some(pass) = &self.pass { pass.rewritten.store(true, Ordering::Relaxed); }
+        if let Some(pass) = &self.pass { pass.rewritten.store(REFRESHED, Ordering::Relaxed); }
     }
 
     // Existing partial reason when an unreadable mount left rows unread on a tagged query.
@@ -281,122 +314,6 @@ impl Session {
         if !rels.is_empty() {
             self.tags.refresh(rels, &self.index);
         }
-    }
-}
-
-// The worker: each indexed row's tags once, in chunks, then the landing event the loop answers the standing query on.
-fn read_all(pass: &Pass, index: &Mutex<Index>, len: usize, events: &Sender<Event>) {
-    let mut row = 0;
-    #[cfg(test)]
-    while pass.held.load(Ordering::Acquire) && !pass.stop.load(Ordering::Relaxed) {
-        std::thread::yield_now();
-    }
-    while row < len {
-        if pass.stop.load(Ordering::Relaxed) {
-            return;
-        }
-        let end = (row + CHUNK).min(len);
-        let rels: Vec<Vec<u8>> = {
-            let index = index.lock().unwrap();
-            // A patch may have shortened the index; its reset stops this pass, but the chunk in hand must not read past the end.
-            (row..end.min(index.len())).map(|at| index.raw(at)).collect()
-        };
-        if rels.is_empty() {
-            return;
-        }
-        let read = pass.bound.read(&rels, &pass.stop);
-        #[cfg(test)]
-        pass.reads.fetch_add(read.len(), Ordering::Relaxed);
-        if pass.stop.load(Ordering::Relaxed) { return; }
-        if read.iter().any(Option::is_none) {
-            pass.unread_failed.store(true, Ordering::Relaxed);
-        }
-        let mut names = pass.names.lock().unwrap();
-        for (offset, have) in read.into_iter().enumerate() {
-            if let Some(tags) = have {
-                names[row + offset] = Some(tags);
-            }
-        }
-        row = end;
-    }
-    land(pass, index, events, true);
-}
-
-// Re-reads each queued write until the queue is dry, then announces: the first worker also marks the pass done under the same lock.
-fn land(pass: &Pass, index: &Mutex<Index>, events: &Sender<Event>, first: bool) {
-    let mut reread_any = false;
-    loop {
-        if pass.stop.load(Ordering::Relaxed) {
-            return;
-        }
-        let rels = {
-            let mut rewrites = pass.rewrites.lock().unwrap();
-            if rewrites.queue.is_empty() {
-                rewrites.busy = false;
-                if first {
-                    pass.done.store(true, Ordering::Relaxed);
-                }
-                break;
-            }
-            std::mem::take(&mut rewrites.queue)
-        };
-        reread(pass, index, rels);
-        reread_any = true;
-    }
-    // Raised only now that the names are in, so an earlier landing cannot spend the re-run on the old ones.
-    if reread_any {
-        pass.rewritten.store(true, Ordering::Relaxed);
-    }
-    if !first {
-        pass.announced.store(false, Ordering::Relaxed);
-    }
-    let _ = events.send(Event::SearchWalked);
-}
-
-// Finds the written files' rows in chunks, reads their names, and swaps them in under one lock: the old names stand until then.
-fn reread(pass: &Pass, index: &Mutex<Index>, rels: Vec<Vec<u8>>) {
-    let want: HashSet<Vec<u8>> = rels.into_iter().collect();
-    loop {
-        if pass.stop.load(Ordering::Relaxed) { return; }
-        let epoch = pass.epoch.load(Ordering::Relaxed);
-        let mut found: Vec<(usize, Vec<u8>)> = Vec::new();
-        let mut row = 0;
-        loop {
-            if pass.stop.load(Ordering::Relaxed) { return; }
-            let index = index.lock().unwrap();
-            let end = (row + CHUNK).min(index.len());
-            found.extend((row..end).filter(|&at| want.contains(&index.raw(at))).map(|at| (at, index.raw(at))));
-            if end >= index.len() || found.len() == want.len() {
-                break;
-            }
-            row = end;
-        }
-        let paths: Vec<Vec<u8>> = found.iter().map(|(_, rel)| rel.clone()).collect();
-        let have = pass.bound.read(&paths, &pass.stop);
-        #[cfg(test)]
-        pass.reads.fetch_add(have.len(), Ordering::Relaxed);
-        if pass.stop.load(Ordering::Relaxed) { return; }
-        let mut names = pass.names.lock().unwrap();
-        // A patch renumbered the rows while they were read, so the ids in hand are stale: locate and read again.
-        if pass.epoch.load(Ordering::Relaxed) != epoch {
-            continue;
-        }
-        // A failed re-read drops the slot's old names, so the row reads unread and partial until a retry, never whole on stale tags.
-        let mut failed = false;
-        for ((at, _), have) in found.iter().zip(have) {
-            match (have, names.get_mut(*at)) {
-                (Some(have), Some(slot)) => *slot = Some(have),
-                (None, Some(slot)) => {
-                    *slot = None;
-                    failed = true;
-                }
-                _ => {}
-            }
-        }
-        if failed {
-            pass.unread_failed.store(true, Ordering::Relaxed);
-        }
-        return;
     }
 }
 

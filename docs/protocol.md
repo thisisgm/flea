@@ -788,11 +788,14 @@ order, displayed row metadata or folder sizes, or `partial`/walking status, the
 standing query is pushed again as `listed`, `rows`, `searched`, with the same query
 `gen` and a new listing generation. Clients replace the old rows even when the query
 generation is unchanged, and discard row indices from the old listing generation.
-When a settled watch delta leaves the standing query's results, displayed rows, and
-status unchanged, the index and any pageable remainder still advance to the new epoch
-while no replacement `listed`/`rows`/`searched` triplet is emitted, preserving the
-current listing generation and selection. Applying an index delta always precedes any
-push.
+For a settled name search, including a tag filter with text, unrelated watch
+batches keep the listing generation when the backend can verify that the matches,
+displayed rows, folder sizes and status are unchanged. The index and pageable
+remainder still advance before any reply. Changed paths are checked during
+reconciliation, with no fixed path count for the match check. A full metadata
+touch buffer is checked against the displayed window; affected folder size caches
+and watcher errors can still trigger a refresh. Hidden descendants, such as
+`.cache` in a home-directory search, participate when hidden files are shown.
 The first idle event has no timer delay; subsequent events already queued share a
 reconciliation. There is no per-query mtime sweep or whole-index repack per event.
 Retained name storage is reclaimed only after retired bytes exceed both 1 MiB and

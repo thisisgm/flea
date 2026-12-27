@@ -2,154 +2,82 @@
 use crate::backend::answersizes;
 use crate::backend::listing::Listing;
 use crate::backend::searchindex::GioRow;
-use crate::backend::searchmatch::Matcher;
+use crate::backend::searchmatch::{FullScratch, Matcher};
 use crate::backend::searchremap;
 use crate::backend::searchreq::{self, Answer, SearchRow};
 use crate::backend::searchtags::Tags;
 use crate::backend::state::{Held, State, Tables};
 use crate::backend::thumbs::Pool;
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-const MAX_TRACKED_PATHS: usize = 64;
-
-#[derive(Default)]
+// Keep only whether a changed row can match. Scratch is reused for each path.
 pub(crate) struct PatchImpact {
-    pub broad: bool,
-    pub paths: Vec<Vec<u8>>,
+    matcher: Option<(Matcher, FullScratch)>,
+    child: Vec<u8>,
+    pub matched: bool,
 }
 
 impl PatchImpact {
-    pub(crate) fn mark_broad(&mut self) {
-        self.broad = true;
-        self.paths.clear();
-    }
-
-    pub(crate) fn push(&mut self, path: Vec<u8>) {
-        if self.broad {
-            return;
-        }
-        if self.paths.len() >= MAX_TRACKED_PATHS || self.paths.try_reserve(1).is_err() {
-            self.mark_broad();
-        } else {
-            self.paths.push(path);
-        }
+    pub(crate) fn new(query: Option<&str>) -> Self {
+        let matcher = query.filter(|query| !query.is_empty()).and_then(|query| {
+            let terms = Tags::terms(query);
+            (!terms.text.is_empty()).then(|| {
+                let matcher = Matcher::new(&terms.text);
+                let scratch = FullScratch::new(&matcher);
+                (matcher, scratch)
+            })
+        });
+        Self { matcher, child: Vec::new(), matched: false }
     }
 
     pub(crate) fn push_bytes(&mut self, bytes: &[u8]) {
-        if self.broad || bytes.is_empty() {
-            return;
+        if !self.matched && !bytes.is_empty() {
+            self.matched = Self::matches(self.matcher.as_mut(), bytes);
         }
-        if self.paths.len() >= MAX_TRACKED_PATHS {
-            self.mark_broad();
-            return;
-        }
-        let mut path = Vec::new();
-        if path.try_reserve_exact(bytes.len()).is_err() {
-            self.mark_broad();
-            return;
-        }
-        path.extend_from_slice(bytes);
-        self.push(path);
     }
 
     pub(crate) fn push_child(&mut self, rel: &Path, name: &[u8]) {
-        if self.broad {
+        if self.matched {
             return;
         }
-        if self.paths.len() >= MAX_TRACKED_PATHS {
-            self.mark_broad();
-            return;
-        }
+        self.child.clear();
         let dir = rel.as_os_str().as_bytes();
-        let len = dir.len() + usize::from(!dir.is_empty()) + name.len();
-        let mut path = Vec::new();
-        if path.try_reserve_exact(len).is_err() {
-            self.mark_broad();
-            return;
-        }
         if !dir.is_empty() {
-            path.extend_from_slice(dir);
-            path.push(b'/');
+            self.child.extend_from_slice(dir);
+            self.child.push(b'/');
         }
-        path.extend_from_slice(name);
-        self.push(path);
+        self.child.extend_from_slice(name);
+        self.matched = Self::matches(self.matcher.as_mut(), &self.child);
     }
 
-    pub(crate) fn merge(&mut self, other: PatchImpact) {
-        if self.broad || other.broad {
-            self.mark_broad();
-            return;
-        }
-        for path in other.paths {
-            self.push(path);
-            if self.broad {
-                break;
+    fn matches(matcher: Option<&mut (Matcher, FullScratch)>, path: &[u8]) -> bool {
+        matcher.is_none_or(|(matcher, scratch)| {
+            if matcher.tokens.active() {
+                matcher.tokens.matches_path(path)
+            } else {
+                scratch.score(matcher, path).is_some()
             }
-        }
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.broad = false;
-        self.paths.clear();
-    }
-
-    pub(crate) fn hits_query(&self, query: &str) -> bool {
-        if self.broad {
-            return true;
-        }
-        if self.paths.is_empty() {
-            return false;
-        }
-        let terms = Tags::terms(query);
-        if terms.text.is_empty() {
-            return true;
-        }
-        let matcher = Matcher::new(&terms.text);
-        if matcher.tokens.active() {
-            return self
-                .paths
-                .iter()
-                .any(|path| matcher.tokens.matches_path(path));
-        }
-        self.paths.iter().any(|path| matcher.full(path).is_some())
-    }
-
-    fn touches_displayed(&self, st: &State, count: usize) -> bool {
-        if self.paths.is_empty() {
-            return false;
-        }
-        let mut touched = BTreeSet::new();
-        for raw in &self.paths {
-            let rel = Path::new(OsStr::from_bytes(raw));
-            touched.insert(rel.to_path_buf());
-            if let Some(parent) = rel.parent().filter(|p| !p.as_os_str().is_empty()) {
-                touched.insert(parent.to_path_buf());
-            }
-        }
-        super::displayed_row_touched(st, count, &touched, false)
-            || answersizes::affects_displayed(&st.listing, &st.dirsizes, &touched, false)
+        })
     }
 }
 
+#[derive(Default)]
 pub(crate) struct StructuralDelta {
     pub touched: BTreeSet<PathBuf>,
     pub touched_all: bool,
-    pub impact: PatchImpact,
+    pub hits_query: bool,
     pub force_emit: bool,
 }
 
 impl StructuralDelta {
     pub(crate) fn forced() -> Self {
-        let mut impact = PatchImpact::default();
-        impact.mark_broad();
         Self {
             touched: BTreeSet::new(),
             touched_all: false,
-            impact,
+            hits_query: true,
             force_emit: true,
         }
     }
@@ -176,20 +104,22 @@ fn try_suppress_delta(
     delta: &StructuralDelta,
 ) -> bool {
     if delta.force_emit
+        || delta.hits_query
         || st.held != Held::Walk
         || st.base != answer.scope
         || !st.search_remap.matches_shown(answer, st.generation)
     {
         return false;
     }
-    if super::displayed_row_touched(st, answer.count, &delta.touched, delta.touched_all)
+    if super::displayed_row_touched(st, answer.count, &delta.touched)
         || answersizes::affects_displayed(
             &st.listing,
             &st.dirsizes,
             &delta.touched,
             delta.touched_all,
         )
-        || delta.impact.touches_displayed(st, answer.count)
+        || (delta.touched_all || !delta.touched.is_empty())
+            && st.search_remap.window.changed(st, true)
     {
         return false;
     }
@@ -199,10 +129,7 @@ fn try_suppress_delta(
     let Some((_, ref query, _)) = session.standing else {
         return false;
     };
-    if query.is_empty()
-        || session.tags.rewrite_pending(query)
-        || delta.impact.hits_query(query)
-    {
+    if query.is_empty() || session.tags.rewrite_pending(query) {
         return false;
     }
     let adopted = st.listing.len();

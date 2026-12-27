@@ -2,6 +2,7 @@
 use super::super::{
     listing::Listing,
     meta::{Meta, S_IFLNK, S_IFMT},
+    metarow::LinkTarget,
     statx,
 };
 use std::{
@@ -65,9 +66,18 @@ fn target_busy(slots: &[Slot], path: &Path) -> bool {
         .any(|slot| slot.target.as_deref() == Some(path))
 }
 
-type Probe = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+type Probe = Arc<dyn Fn(&Path) -> Option<LinkTarget> + Send + Sync>;
+#[cfg(test)]
+type TestHook = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 
-pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut [Meta]) {
+fn set_target(meta: &mut Meta, target: Option<LinkTarget>) {
+    meta.target_is_dir = target.is_some_and(|target| target.kind == libc::S_IFDIR);
+    if let Some(watch) = &mut meta.watch {
+        watch.target = target;
+    }
+}
+
+pub(in crate::backend) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut [Meta]) {
     let mut pending: Vec<_> = metas
         .iter()
         .enumerate()
@@ -78,7 +88,9 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
         return;
     }
 
-    let probe: Probe = Arc::new(|path| statx::target(path).is_some_and(|facts| facts.is_dir()));
+    let probe: Probe = Arc::new(|path| {
+        statx::target(path).map(|stat| LinkTarget { dev: stat.dev, ino: stat.ino, kind: stat.mode & S_IFMT })
+    });
     let workers = Arc::clone(&WORKERS);
     #[cfg(test)]
     let (probe, workers, window) = TEST_PROBE
@@ -157,9 +169,9 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
                         }
                         #[cfg(test)]
                         drop(entered.take());
-                        let directory = probe(&path);
+                        let target = probe(&path);
                         workers.lock()[index].target = None;
-                        if send.send((offset, directory)).is_err() {
+                        if send.send((offset, target)).is_err() {
                             break;
                         }
                     }
@@ -182,14 +194,14 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
     let deadline = gate.release_after(spawned, window);
     drop(send);
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-        let Ok((offset, directory)) = receive.recv_timeout(remaining) else {
+        let Ok((offset, target)) = receive.recv_timeout(remaining) else {
             break;
         };
-        metas[offset].target_is_dir = directory;
+        set_target(&mut metas[offset], target);
     }
     #[cfg(test)]
-    while let Ok((offset, directory)) = receive.try_recv() {
-        metas[offset].target_is_dir = directory;
+    while let Ok((offset, target)) = receive.try_recv() {
+        set_target(&mut metas[offset], target);
     }
     if Instant::now() >= deadline {
         for slot in workers.lock().iter_mut() {
@@ -276,16 +288,19 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(crate) fn with_probe<T>(probe: Probe, run: impl FnOnce() -> T) -> T {
+pub(crate) fn with_probe<T>(probe: TestHook, run: impl FnOnce() -> T) -> T {
     with_probe_and_deadline(probe, DEADLINE, run)
 }
 
 #[cfg(test)]
 pub(crate) fn with_probe_and_deadline<T>(
-    probe: Probe,
+    probe: TestHook,
     deadline: Duration,
     run: impl FnOnce() -> T,
 ) -> T {
+    let probe: Probe = Arc::new(move |path| {
+        probe(path).then_some(LinkTarget { dev: 0, ino: 0, kind: libc::S_IFDIR })
+    });
     struct Reset(Option<TestProbe>);
     impl Drop for Reset {
         fn drop(&mut self) {

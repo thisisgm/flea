@@ -62,6 +62,7 @@ pub(crate) struct Remap {
     scope: PathBuf,
     shown: Shown,
     previous: Option<Snapshot>,
+    pub(super) window: super::searchdelta::ShownWindow,
 }
 
 impl Remap {

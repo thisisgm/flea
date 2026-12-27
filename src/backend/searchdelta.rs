@@ -1,5 +1,5 @@
 // Recursive events are reconciled into the index before the loop publishes a standing-query answer.
-use super::searchsession::Session;
+use super::searchsession::{AnswerDebt, Session};
 use super::searchwatch::Delta;
 use super::state::Held;
 use std::collections::BTreeSet;
@@ -8,6 +8,9 @@ use std::sync::Arc;
 
 #[path = "searchnoop.rs"]
 mod noop;
+#[path = "searchwatchmeta.rs"]
+mod watch_meta;
+pub(super) use watch_meta::ShownWindow;
 pub(crate) use noop::{publish_delta_answer, PatchImpact, StructuralDelta};
 
 pub(crate) enum DeltaOutcome {
@@ -74,17 +77,15 @@ impl Session {
         self.sync_refreshed_body();
         let before = self.index.lock().unwrap().partial;
         let delta = core.drain();
-        let owed = std::mem::replace(
-            &mut self.answer_debt,
-            super::searchsession::AnswerDebt::Clean,
-        ) == super::searchsession::AnswerDebt::Owed;
-        let mut changed = delta.failed || delta.overflow || owed;
+        let owed = std::mem::take(&mut self.answer_debt);
+        let mut changed = delta.failed || delta.overflow || owed != AnswerDebt::Clean;
         if delta.failed {
             self.index.lock().unwrap().mark_partial("watch_failed");
         }
         if delta.overflow {
             self.index.lock().unwrap().mark_partial("watch_overflow");
         }
+        let mut impact = PatchImpact::new(self.standing.as_ref().map(|(_, query, _)| query.as_str()));
         let mut reset = Vec::new();
         for rel in delta.resets {
             if reset.iter().any(|parent: &PathBuf| rel.starts_with(parent)) {
@@ -95,34 +96,33 @@ impl Session {
         }
         for rel in delta.dirs {
             if !reset.iter().any(|parent| rel.starts_with(parent)) {
-                changed |= self.patch_watch(&rel);
+                changed |= self.patch_watch(&rel, &mut impact);
             }
         }
         // A parent may have rediscovered a new tree; reset after it so replacement never duplicates descendants.
         for rel in reset {
             let mut index = self.index.lock().unwrap();
-            let mut impact = PatchImpact::default();
             if index.reset_tree_impact(&self.scope, &rel, self.hidden, &self.body, Some(&core), Some(&mut impact)) {
                 let added = self.tags.carry(&index);
                 index.release_patch();
                 drop(index);
                 self.tags.read_added(added, &self.index);
-                self.patch_impact.merge(impact);
                 changed = true;
             }
         }
-        let partial_changed = self.index.lock().unwrap().partial != before;
+        let partial = self.index.lock().unwrap().partial;
+        let partial_changed = partial != before;
         changed |= partial_changed;
         if changed {
-            self.answer_debt = super::searchsession::AnswerDebt::Clean;
+            self.answer_debt = AnswerDebt::Clean;
             self.sizes.forget();
             self.clear_matches();
             self.pending_rest = None;
             return DeltaOutcome::Structural(StructuralDelta {
                 touched: delta.touched,
                 touched_all: delta.touched_all,
-                impact: std::mem::take(&mut self.patch_impact),
-                force_emit: delta.failed || delta.overflow || partial_changed,
+                hits_query: matches!(owed, AnswerDebt::Owed(true)) || impact.matched,
+                force_emit: delta.failed || delta.overflow || partial_changed || partial.is_some(),
             });
         }
         if delta.touched_all || !delta.touched.is_empty() {
@@ -146,14 +146,7 @@ pub(super) fn displayed_row_touched(
     st: &super::state::State,
     count: usize,
     touched: &BTreeSet<PathBuf>,
-    touched_all: bool,
 ) -> bool {
-    if st.listing.len() == 0 {
-        return false;
-    }
-    if touched_all {
-        return true;
-    }
     let head_end = count.min(st.listing.len());
     let hit = |row: usize| touched.contains(flea::bytename::text_path(st.listing.name(row)).as_ref());
     (0..head_end).any(hit)
@@ -187,7 +180,7 @@ pub(crate) fn try_meta_delta(
         let _ = core.read_burst();
         return !core.unmounted();
     }
-    if session.answer_debt == super::searchsession::AnswerDebt::Owed {
+    if session.answer_debt != AnswerDebt::Clean {
         return false;
     }
     let Some(delta) = core.drain_if_meta_only() else {
@@ -221,19 +214,21 @@ pub(crate) fn apply_meta_delta(
     if query.is_empty() || st.held != Held::Walk || st.base != session.scope {
         return;
     }
-    let row_hit = displayed_row_touched(st, count, &delta.touched, delta.touched_all);
+    let row_hit = displayed_row_touched(st, count, &delta.touched);
     let size_hit = super::answersizes::affects_displayed(
         &st.listing,
         &st.dirsizes,
         &delta.touched,
         delta.touched_all,
     );
-    if !row_hit && !size_hit {
+    let indirect = !row_hit && !size_hit
+        && st.search_remap.window.changed(st, delta.touched_all);
+    if !row_hit && !size_hit && !indirect {
         return;
     }
     super::searchremap::unfreeze_if_current(st);
     super::searchremap::freeze_refresh(st);
-    let touched = (!delta.touched_all && !size_hit).then_some(&delta.touched);
+    let touched = (!delta.touched_all && !size_hit && !indirect).then_some(&delta.touched);
     super::searchreq::emit_session_refresh(out, st, tb, pool, r#gen, count, touched);
 }
 
@@ -251,18 +246,16 @@ pub(crate) fn on_delta(
     super::searchremap::freeze(st);
     let mut empty = None;
     let mut meta = None;
-    let mut structural = None;
     let answer = st.search_session.as_mut().and_then(|session| {
         match session.apply_watch_token_outcome(token) {
             DeltaOutcome::Structural(delta) => {
-                structural = Some(delta);
                 let answer = session.re_answer_now();
                 if answer.is_none() {
                     empty = session.landing_empty().map(|(r#gen, n, scanned, ms)| {
                         (r#gen, n, scanned, ms, session.partial_reason())
                     });
                 }
-                answer
+                answer.map(|answer| (answer, delta))
             }
             DeltaOutcome::Meta(delta) => {
                 meta = Some(delta);
@@ -271,12 +264,8 @@ pub(crate) fn on_delta(
             DeltaOutcome::None => None,
         }
     });
-    if let Some(answer) = answer {
-        if let Some(delta) = structural {
-            publish_delta_answer(out, st, tb, pool, &answer, &delta);
-        } else {
-            super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
-        }
+    if let Some((answer, delta)) = answer {
+        publish_delta_answer(out, st, tb, pool, &answer, &delta);
     } else {
         if before_epoch.is_some() && super::searchremap::session_epoch(st) == before_epoch {
             super::searchremap::unfreeze_if_current(st);

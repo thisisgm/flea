@@ -19,6 +19,7 @@ fn fake_meta(size: u64) -> Meta {
         target_is_dir: false,
         target: String::new(),
         dev: 7,
+        watch: None,
     }
 }
 

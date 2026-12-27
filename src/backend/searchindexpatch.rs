@@ -41,17 +41,11 @@ impl Index {
         if !hidden && !self.has_directory(parent) {
             return false;
         }
-        let partial_before = self.partial;
         self.begin_patch();
         if let Some(impact) = impact.as_deref_mut() {
-            if rel.as_os_str().is_empty() {
-                impact.mark_broad();
-            } else {
-                impact.push_bytes(rel.as_os_str().as_bytes());
-                self.record_block_impact(parent, impact);
-            }
+            impact.push_bytes(rel.as_os_str().as_bytes());
         }
-        if let Err(reason) = self.drop_block(parent) {
+        if let Err(reason) = self.drop_block_watched(parent, impact.as_deref_mut()) {
             let _ = self.abort_patch(reason);
             return true;
         }
@@ -70,13 +64,12 @@ impl Index {
                 let before = self.rows.len();
                 self.fill_subtrees(root, &[rel.as_os_str().as_bytes().to_vec()], hidden, body, watch);
                 if let Some(impact) = impact {
-                    self.record_added_impact(before, self.partial != partial_before, impact);
+                    self.record_added_impact(before, impact);
                 }
             }
             Ok(Ok(false)) => {}
             _ => {
                 self.mark_partial("unreadable");
-                if let Some(impact) = impact { impact.mark_broad(); }
             }
         }
         self.reclaim();
@@ -112,19 +105,7 @@ impl Index {
         self.patch_watched_inner(root, rel, hidden, body, watch, None)
     }
 
-    pub(crate) fn patch_watched_impact(
-        &mut self,
-        root: &Path,
-        rel: &Path,
-        hidden: bool,
-        body: &str,
-        watch: Option<&super::super::searchwatch::Core>,
-        impact: &mut super::super::searchdelta::PatchImpact,
-    ) -> Patch {
-        self.patch_watched_inner(root, rel, hidden, body, watch, Some(impact))
-    }
-
-    fn patch_watched_inner(
+    pub(crate) fn patch_watched_inner(
         &mut self,
         root: &Path,
         rel: &Path,
@@ -182,9 +163,8 @@ impl Index {
         let Some(listing) = listing else {
             if let Some(impact) = impact.as_deref_mut() {
                 impact.push_bytes(rel.as_os_str().as_bytes());
-                self.record_block_impact(parent, impact);
             }
-            if let Err(reason) = self.drop_block(parent) {
+            if let Err(reason) = self.drop_block_watched(parent, impact.as_deref_mut()) {
                 return self.abort_patch(reason);
             }
             if let Some((container, name)) = self.blocks.identity(parent) {
@@ -250,10 +230,7 @@ impl Index {
                 Ok(dir) => dir,
                 Err(reason) => return self.abort_patch(reason),
             };
-            if let Some(impact) = impact.as_deref_mut() {
-                self.record_block_impact(dir, impact);
-            }
-            if let Err(reason) = self.drop_block(dir) {
+            if let Err(reason) = self.drop_block_watched(dir, impact.as_deref_mut()) {
                 return self.abort_patch(reason);
             }
         }
@@ -331,7 +308,7 @@ impl Index {
         let before_subtrees = self.rows.len();
         self.fill_subtrees(root, &added_dirs, hidden, body, watch);
         if let Some(impact) = impact {
-            self.record_added_impact(before_subtrees, !added_dirs.is_empty() && self.partial != partial_before, impact);
+            self.record_added_impact(before_subtrees, impact);
         }
         self.reclaim();
         Patch::Changed

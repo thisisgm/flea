@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::searchdelta::PatchImpact;
 
 impl Index {
     // Sparse swap-removals let tag state follow row ids without walking unrelated entries.
@@ -45,7 +46,16 @@ impl Index {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(in super::super) fn drop_block(&mut self, parent: u32) -> Result<(), Refusal> {
+        self.drop_block_watched(parent, None)
+    }
+
+    pub(super) fn drop_block_watched(
+        &mut self,
+        parent: u32,
+        mut impact: Option<&mut PatchImpact>,
+    ) -> Result<(), Refusal> {
         // Gather the full descendant set fallibly before mutating any rows or spans.
         let mut dirs = Vec::new();
         dirs.try_reserve(1).map_err(|_| "allocation")?;
@@ -56,11 +66,15 @@ impl Index {
             i += 1;
             self.blocks.try_extend_children(dir, &mut dirs)?;
         }
+        let mut scratch = Scratch::default();
         for dir in dirs {
             while let Some(row) = self.blocks.first_row(dir) {
                 #[cfg(test)]
                 self.scanned
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if let Some(impact) = impact.as_deref_mut().filter(|impact| !impact.matched) {
+                    impact.push_bytes(self.raw_into(row as usize, &mut scratch));
+                }
                 self.remove_row(row as usize)?;
             }
         }
@@ -120,53 +134,17 @@ impl Index {
         })
     }
 
-    // Fallibly records every row under `parent` into `impact`, degrading to `broad` past the cap or on OOM.
-    pub(super) fn record_block_impact(
-        &self,
-        parent: u32,
-        impact: &mut crate::backend::searchdelta::PatchImpact,
-    ) {
-        if impact.broad {
-            return;
-        }
-        let mut dirs = Vec::new();
-        if dirs.try_reserve(1).is_err() {
-            impact.mark_broad();
-            return;
-        }
-        dirs.push(parent);
-        let mut i = 0;
-        while i < dirs.len() {
-            let dir = dirs[i];
-            i += 1;
-            if self.blocks.try_extend_children(dir, &mut dirs).is_err() {
-                impact.mark_broad();
-                return;
-            }
-            for row in self.blocks.dir_rows(dir) {
-                impact.push(self.raw(row as usize));
-                if impact.broad {
-                    return;
-                }
-            }
-        }
-    }
-
     pub(super) fn record_added_impact(
         &self,
         before: usize,
-        partial_changed: bool,
-        impact: &mut crate::backend::searchdelta::PatchImpact,
+        impact: &mut PatchImpact,
     ) {
-        if partial_changed {
-            impact.mark_broad();
-            return;
-        }
+        let mut scratch = Scratch::default();
         for row in before..self.rows.len() {
-            if impact.broad {
+            if impact.matched {
                 break;
             }
-            impact.push(self.raw(row));
+            impact.push_bytes(self.raw_into(row, &mut scratch));
         }
     }
 }

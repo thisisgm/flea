@@ -17,6 +17,7 @@ fn only_a_row_with_a_declared_thumbnailer_can_be_thumbnailed() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         },
         Meta {
             ino: None,
@@ -27,6 +28,7 @@ fn only_a_row_with_a_declared_thumbnailer_can_be_thumbnailed() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         },
     ];
     let (mime, icons, aliases, thumbs, mut kinds) = dbs();
@@ -80,6 +82,7 @@ fn only_a_thumbnailable_appimage_row_carries_the_a_flag() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         })
         .collect();
     let s = rows_line(
@@ -147,6 +150,7 @@ fn a_special_file_is_never_offered_as_thumbnailable() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         }];
         let s = rows_line(
             std::path::Path::new("/nonexistent"),
@@ -177,6 +181,7 @@ fn a_special_file_is_never_offered_as_thumbnailable() {
         target_is_dir: false,
         target: String::new(),
         dev: 0,
+        watch: None,
     }];
     let s = rows_line(
         std::path::Path::new("/nonexistent"),
@@ -220,6 +225,7 @@ fn model3d_rows_advertise_all_native_thumbnail_formats() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         }];
         let (mime, icons, aliases, thumbs, mut kinds) = dbs();
         let line = rows_line_in(
@@ -278,6 +284,7 @@ fn photo_rows_stay_thumbnailable_with_no_thumbnailer_installed() {
             target_is_dir: false,
             target: String::new(),
             dev: 0,
+            watch: None,
         }];
         let line = rows_line_in(
             Path::new("/nonexistent"),

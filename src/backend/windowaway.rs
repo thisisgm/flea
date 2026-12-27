@@ -158,6 +158,9 @@ fn land_window(
     let out = &mut requestgen::Writer::new(out, picker);
     let line = match read {
         Ok((metas, ms)) => {
+            if st.held == Held::Walk && st.search_session.is_some() {
+                remember_window(st, start, &metas);
+            }
             let line = window_line(st, tb, &metas, start, ms);
             crate::backend::rowguard::stamped(line, st.generation)
         }

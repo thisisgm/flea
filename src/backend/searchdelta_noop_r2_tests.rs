@@ -233,7 +233,7 @@ fn tag_rewrite_pending_is_not_consumed_by_suppression_check() {
     let delta = StructuralDelta {
         touched: Default::default(),
         touched_all: false,
-        impact: PatchImpact::default(),
+        hits_query: false,
         force_emit: false,
     };
     let mut out = Vec::new();

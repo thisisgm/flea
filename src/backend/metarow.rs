@@ -10,4 +10,19 @@ pub struct Meta {
     pub target: String,
     // The filesystem this row lives on, so a drop tells a move within one volume from a copy across two; free from the stat.
     pub dev: u64,
+    pub(crate) watch: Option<WatchFacts>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WatchFacts {
+    pub links: u32,
+    pub ctime: (i64, i64),
+    pub target: Option<LinkTarget>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LinkTarget {
+    pub dev: u64,
+    pub ino: u64,
+    pub kind: u32,
 }
