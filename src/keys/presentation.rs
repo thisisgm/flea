@@ -113,7 +113,7 @@ pub fn hinted_all(catalog: &I18n, template: &str, name: &str, actions: &[&str]) 
 pub fn sheet(name: &str, frontend: Frontend, catalog: &I18n) -> Vec<SheetRow> {
     let name = preset(name);
     let mut rows: Vec<&Binding> = Vec::new();
-    for row in binding_rows(name, frontend) {
+    for row in binding_rows(name, frontend).filter(|row| row.sheet) {
         if !rows
             .iter()
             .any(|kept| kept.keys == row.keys && kept.action == row.action)
