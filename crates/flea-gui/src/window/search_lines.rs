@@ -65,6 +65,13 @@ impl Shell {
         ) {
             return false;
         }
+        if let Some(kind @ ("searched" | "contentsmatches")) = kind.as_deref()
+            && self.panes[side]
+                .as_mut()
+                .is_some_and(|host| host.hold_search_line(kind, line))
+        {
+            return true;
+        }
         let mut error = None;
         self.search_update_async(
             side,

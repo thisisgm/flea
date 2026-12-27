@@ -15,7 +15,13 @@ pub(crate) struct Kept {
     lone: bool,
     contents_refresh: bool,
     cursor_visible: bool,
-    waiting_rows: Option<Reply>,
+    waiting_rows: Option<WaitingRows>,
+}
+
+struct WaitingRows {
+    listing: usize,
+    reply: Reply,
+    searched: Option<String>,
 }
 
 impl super::super::pane::PaneHost {
@@ -95,7 +101,6 @@ impl super::super::pane::PaneHost {
         if let Reply::Rows { listing, rows, .. } = &reply
             && let Some(kept) = self.search.kept.as_mut()
             && kept.contents_refresh
-            && kept.cursor_visible
             && *listing > kept.listing
             && self
                 .pane
@@ -103,13 +108,44 @@ impl super::super::pane::PaneHost {
                 .pending
                 .as_ref()
                 .is_some_and(|pending| pending.options.contents_refresh)
-            && !rows.iter().any(|row| row.name == kept.anchor.name)
         {
-            // A visible hit outside the replacement window needs the backend's identity answer.
-            kept.waiting_rows = Some(reply);
-            return None;
+            // A crossing window request can be answered with the replacement listing's stamp.
+            if kept.waiting_rows.is_some() {
+                return None;
+            }
+            if !self.selected.is_empty()
+                || (kept.cursor_visible && !rows.iter().any(|row| row.name == kept.anchor.name))
+            {
+                kept.waiting_rows = Some(WaitingRows {
+                    listing: *listing,
+                    reply,
+                    searched: None,
+                });
+                return None;
+            }
         }
         Some(reply)
+    }
+
+    pub(in crate::window) fn hold_search_line(&mut self, kind: &str, line: &str) -> bool {
+        let Some(kept) = self.search.kept.as_mut() else {
+            return false;
+        };
+        let Some(waiting) = kept.waiting_rows.as_mut() else {
+            return false;
+        };
+        if json::field_usize(line, "gen") != Some(kept.generation.raw() as usize) {
+            return false;
+        }
+        match kind {
+            // Keep the match cache for the parked rows. A newer listing's metadata can still assemble.
+            "contentsmatches" => json::field_usize(line, "listing") == Some(waiting.listing),
+            "searched" => {
+                waiting.searched = Some(line.to_owned());
+                true
+            }
+            _ => false,
+        }
     }
 
     pub(in crate::window) fn anchor_published_search_rows(&mut self) {
@@ -179,8 +215,15 @@ impl Shell {
         {
             return;
         }
-        if let Some(rows) = kept.waiting_rows.take() {
-            self.receive_search_session(side, kept.generation, rows, None, window, cx);
+        if let Some(waiting) = kept.waiting_rows.take() {
+            self.receive_search_session(side, kept.generation, waiting.reply, None, window, cx);
+            if let Some(line) = waiting.searched
+                && self.panes[side]
+                    .as_ref()
+                    .is_some_and(|host| host.pane.held.listing == waiting.listing)
+            {
+                self.search_line(side, &line, window, cx);
+            }
         }
         let Some(host) = self.panes[side].as_mut() else {
             return;

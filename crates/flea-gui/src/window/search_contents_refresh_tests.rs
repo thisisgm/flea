@@ -1,6 +1,9 @@
 use super::*;
 use flea::json::{escape, field_usize};
 
+#[path = "search_contents_remap_draws.rs"]
+mod remap_draws;
+
 fn window_reply(
     cx: &mut TestAppContext,
     handle: Handle,
@@ -343,4 +346,34 @@ fn refresh_shifted_viewport(cx: &mut TestAppContext, shift: isize, visible: bool
     );
 
     check_frame(cx);
+}
+
+#[gpui::test]
+fn contents_refresh_crossing_empty_tail_keeps_the_replacement(cx: &mut TestAppContext) {
+    remap_draws::crossing_shrink(cx, 100);
+}
+
+#[gpui::test]
+fn contents_refresh_crossing_nonempty_window_keeps_the_replacement(cx: &mut TestAppContext) {
+    remap_draws::crossing_shrink(cx, 599);
+}
+
+#[gpui::test]
+fn contents_refresh_crossing_first_scroll_keeps_the_replacement(cx: &mut TestAppContext) {
+    remap_draws::crossing_first_scroll(cx);
+}
+
+#[test]
+fn contents_refresh_keeps_selection_and_count_with_no_shift() {
+    remap_draws::selection(0);
+}
+
+#[test]
+fn contents_refresh_keeps_selection_and_count_with_two_insertions() {
+    remap_draws::selection(2);
+}
+
+#[test]
+fn contents_refresh_keeps_selection_and_count_with_two_removals() {
+    remap_draws::selection(-2);
 }
