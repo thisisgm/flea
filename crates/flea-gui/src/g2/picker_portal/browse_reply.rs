@@ -134,7 +134,9 @@ impl Picker {
     }
 
     fn refresh_reply(&mut self, kind: &str, text: &str, cx: &mut Context<Self>) {
-        let refresh = self.browse.refresh.as_mut().unwrap();
+        let Some(refresh) = &mut self.browse.refresh else {
+            return;
+        };
         let stamp = flea::json::field_usize(text, "listing");
         if kind == "rows"
             && refresh

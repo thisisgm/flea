@@ -63,7 +63,10 @@ impl Picker {
         let locate = !refresh.listing.is_pending();
         self.place_cursor(index, true, cx);
         let revision = self.browse.listing.read(cx).scroll_revision();
-        self.browse.refresh.as_mut().unwrap().viewport = Viewport::Move(revision);
+        let Some(refresh) = &mut self.browse.refresh else {
+            return;
+        };
+        refresh.viewport = Viewport::Move(revision);
         if locate {
             self.relocate();
             self.finish_refresh(cx);
@@ -109,7 +112,10 @@ impl Picker {
     fn queue_named_refresh_activation(&mut self, name: String, open: bool) {
         self.retarget_refresh_anchor(Some(&name));
         self.find.enter_after = None;
-        self.browse.refresh.as_mut().unwrap().activation = Some(Activation::Named {
+        let Some(refresh) = &mut self.browse.refresh else {
+            return;
+        };
+        refresh.activation = Some(Activation::Named {
             name,
             query: self.find.owner.query().to_owned(),
             open,
@@ -117,7 +123,9 @@ impl Picker {
     }
 
     fn retarget_refresh_anchor(&mut self, name: Option<&str>) {
-        let refresh = self.browse.refresh.as_mut().unwrap();
+        let Some(refresh) = &mut self.browse.refresh else {
+            return;
+        };
         if refresh.anchor_name.as_deref() == name {
             return;
         }
@@ -191,7 +199,9 @@ impl Picker {
         if reveal {
             self.find.edit_scroll_revision = view.scroll_revision();
         }
-        let refresh = self.browse.refresh.as_mut().unwrap();
+        let Some(refresh) = &mut self.browse.refresh else {
+            return;
+        };
         if cleared {
             refresh.visible_cursor = None;
             if !matches!(refresh.moved, Some(CursorMove::Named(_))) {

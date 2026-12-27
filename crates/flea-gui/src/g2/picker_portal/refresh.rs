@@ -227,7 +227,9 @@ impl Picker {
             if let Some(start) = cursor::window_start(&held, shown, required_cursor, visible, count)
             {
                 let saved = row.filter(|_| offscreen).map(|row| (cursor, row.clone()));
-                let refresh = self.browse.refresh.as_mut().unwrap();
+                let Some(refresh) = &mut self.browse.refresh else {
+                    return;
+                };
                 refresh.cursor_row = saved;
                 if refresh.window != Some((start, count)) {
                     refresh.window = Some((start, count));
@@ -263,7 +265,9 @@ impl Picker {
             self.browse.route.leaf.clear();
             self.browse.route.select_only = false;
         }
-        let mut refresh = self.browse.refresh.take().unwrap();
+        let Some(mut refresh) = self.browse.refresh.take() else {
+            return;
+        };
         if refresh.moved.is_some() {
             self.browse.refresh_target = if same_row && !failed {
                 RefreshTarget::Ready
