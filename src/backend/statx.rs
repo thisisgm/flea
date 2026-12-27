@@ -8,6 +8,7 @@ pub(super) const AT_FDCWD: i32 = -100;
 pub(super) const AT_SYMLINK_NOFOLLOW: i32 = 0x100;
 pub(super) const AT_NO_AUTOMOUNT: i32 = 0x800;
 pub(super) const AT_EMPTY_PATH: i32 = 0x1000;
+const AT_STATX_FORCE_SYNC: i32 = 0x2000;
 pub(super) const AT_STATX_DONT_SYNC: i32 = 0x4000;
 pub(super) const STATX_BTIME: u32 = 0x800;
 pub(super) const STATX_LEN: usize = 256;
@@ -143,9 +144,20 @@ pub(crate) fn entry(path: &Path) -> Option<Facts> {
     facts(path, AT_SYMLINK_NOFOLLOW)
 }
 
+// Asks the server itself, past what the kernel remembers of the folder and then of the entry; false when either does not stand.
+pub(super) fn refresh(path: &Path) -> bool {
+    let forced = AT_SYMLINK_NOFOLLOW | AT_STATX_FORCE_SYNC;
+    path.parent().is_some_and(|dir| facts(dir, forced).is_some()) && facts(path, forced).is_some()
+}
+
 // Through the symlink, as stat sees it; the final component is never mounted, the way stat(2) itself behaves.
 pub(crate) fn target(path: &Path) -> Option<Facts> {
     facts(path, 0)
+}
+
+// Whether the filesystem itself still answers for this path, past what the kernel remembers of it.
+pub(super) fn answers(path: &Path) -> bool {
+    facts(path, AT_STATX_FORCE_SYNC).is_some()
 }
 
 pub(super) fn cached(path: &Path) -> Option<Facts> {
@@ -175,6 +187,9 @@ fn decode(bytes: &[u8; STATX_LEN]) -> Facts {
         birth: super::birthtime::decode(bytes).map(|(seconds, _)| seconds),
     }
 }
+
+#[path = "freshlook.rs"]
+pub(crate) mod fresh;
 
 #[cfg(test)]
 #[path = "statx_tests.rs"]

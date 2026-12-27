@@ -147,7 +147,9 @@ pub(super) fn answer(
         });
     }
     let held = std::mem::replace(&mut st.listing, Listing::with_reserve(0, 0));
-    let (listing, sorted) = order(held, &st.base, &tb.mime, line, &known, None);
+    let (listing, sorted) = crate::backend::meta::reach::with_mounts(&table, || {
+        order(held, &st.base, &tb.mime, line, &known, None)
+    });
     match sorted {
         Ok(sorted) => {
             if let Some((start, first)) = publish(out, st, pool, &named, listing, &sorted) {

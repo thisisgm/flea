@@ -37,7 +37,7 @@ fn l8_a_raw_name_keeps_the_whole_transfers_total() {
     let settled = Arc::new(AtomicU64::new(0));
     let sweeping = Arc::new(AtomicBool::new(true));
     let dest = dir.dir("to");
-    spawn_total(&paths, &dest, None, &Arc::new(AtomicBool::new(false)), &settled, &sweeping);
+    spawn_total(Default::default(), &paths, &dest, None, &Arc::new(AtomicBool::new(false)), &settled, &sweeping);
     let started = std::time::Instant::now();
     while settled.load(Ordering::Relaxed) == 0 && started.elapsed().as_secs() < 5 {
         std::thread::sleep(std::time::Duration::from_millis(5));

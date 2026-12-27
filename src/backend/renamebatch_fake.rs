@@ -49,7 +49,7 @@ type LinkHook = Box<dyn Fn(&Path) + Send + Sync>;
 pub(crate) struct Server {
     // Every hard link answers this code.
     link: Option<i32>,
-    // Each link after the first waits until this many are under way, or 5 seconds.
+    // Each link after the first waits until this many files want one, or 5 seconds.
     gather: usize,
     // sshfs answers EPERM, not EEXIST, when the new name is taken.
     taken_is_eperm: bool,
@@ -65,7 +65,9 @@ pub(crate) struct Server {
     at_link: OnceLock<LinkHook>,
     home: ThreadId,
     steps: Mutex<Vec<(Kind, String, bool)>>,
-    links: Load,
+    // Files that want a link, and files between their link and their unlink.
+    asks: Load,
+    pairs: Load,
     plains: Load,
 }
 
@@ -91,7 +93,8 @@ pub(crate) fn serve(link: Option<i32>, gather: usize, taken_is_eperm: bool) -> H
         at_link: OnceLock::new(),
         home: std::thread::current().id(),
         steps: Mutex::default(),
-        links: Load::default(),
+        asks: Load::default(),
+        pairs: Load::default(),
         plains: Load::default(),
     });
     SERVER.set(Some(Arc::clone(&server)));
@@ -142,8 +145,12 @@ impl Server {
     pub(crate) fn helped(&self) -> bool {
         self.steps.lock().unwrap().iter().any(|step| step.2)
     }
-    pub(crate) fn most_links(&self) -> usize {
-        self.links.most.load(Ordering::SeqCst)
+    pub(crate) fn most_asks(&self) -> usize {
+        self.asks.most.load(Ordering::SeqCst)
+    }
+    // The most files that were between their link and their unlink at one time.
+    pub(crate) fn most_pairs(&self) -> usize {
+        self.pairs.most.load(Ordering::SeqCst)
     }
     pub(crate) fn most_plains(&self) -> usize {
         self.plains.most.load(Ordering::SeqCst)
@@ -194,13 +201,11 @@ pub(crate) fn link(from: &Path, to: &Path) -> io::Result<()> {
     if let Some(hook) = server.at_link.get() {
         hook(to);
     }
-    server.links.enter();
     std::thread::sleep(ANSWER);
     let start = Instant::now();
-    while !first && server.most_links() < server.gather && start.elapsed() < Duration::from_secs(5) {
+    while !first && server.most_asks() < server.gather && start.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(1));
     }
-    server.links.now.fetch_sub(1, Ordering::SeqCst);
     server.others_step(to);
     let hidden = server.no_hidden.load(Ordering::Relaxed) && to.file_name().unwrap().as_encoded_bytes().starts_with(b".");
     let denied = hidden || server.taken_is_eperm && to.symlink_metadata().is_ok();
@@ -211,22 +216,39 @@ pub(crate) fn link(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-pub(crate) struct Plain(Arc<Server>);
+// One step under way, until it drops.
+pub(crate) struct Counted(Arc<Server>, fn(&Server) -> &Load);
 
-impl Drop for Plain {
+impl Drop for Counted {
     fn drop(&mut self) {
-        self.0.plains.now.fetch_sub(1, Ordering::SeqCst);
+        self.1(&self.0).now.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
+fn counted(load: fn(&Server) -> &Load) -> Option<Counted> {
+    let server = current()?;
+    load(&server).enter();
+    Some(Counted(server, load))
+}
+
+// Held by a file that wants a link, also while it waits for its turn.
+pub(crate) fn asks() -> Option<Counted> {
+    counted(|server| &server.asks)
+}
+
+// Held from the link of a file to the end of its unlink.
+pub(crate) fn pair() -> Option<Counted> {
+    counted(|server| &server.pairs)
+}
+
 // Held across a plain rename.
-pub(crate) fn plain(to: &Path) -> Option<Plain> {
+pub(crate) fn plain(to: &Path) -> Option<Counted> {
     let server = current()?;
     server.note(Kind::Plain, to);
-    server.plains.enter();
+    let held = counted(|server| &server.plains);
     std::thread::sleep(ANSWER);
     server.others_step(to);
-    Some(Plain(server))
+    held
 }
 
 // While set, the system refuses every new thread of this one: no address space holds such a stack.

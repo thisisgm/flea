@@ -241,7 +241,7 @@ fn rename_source(
     match try_rename_noreplace(from, to) {
         Ok(()) => Ok(()),
         Err(RenameFail::CopyEligible(_)) => copy_then_remove_with(from, to, cancel, source),
-        Err(RenameFail::Hard(error)) => Err(from_io("rename", &to.to_string_lossy(), &error)),
+        Err(RenameFail::Hard(error)) => Err(link::refused(to, &error)),
     }
 }
 
@@ -268,7 +268,9 @@ pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
         if temp.symlink_metadata().is_ok() {
             continue;
         }
-        rename_inner(from, &temp)?;
+        if let Err(error) = rename_inner(from, &temp) {
+            return Err(if error.where_ == STRANDED { kept_temp(&temp, from, error) } else { error });
+        }
         if to.symlink_metadata().is_ok() {
             // A hardlink twin is a real second name, so the temp goes back and the rename is refused.
             if let Err(back) = move_back(&temp, from) {

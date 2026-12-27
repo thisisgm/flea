@@ -159,7 +159,7 @@ jobs:
           # Using the file as its own baseline skips cross-revision findings and still rejects duplicate chords within a layer.
           tools/flea-keymap-lint keys.toml --baseline keys.toml
           tools/flea-slop-ratchet
-          python3 -B -m unittest tools/test_determinism_tools.py tests/test_searchbench_parity.py tests/test_usage_kdl.py
+          python3 -B -m unittest tools/test_determinism_tools.py tests/test_searchbench_parity.py tests/test_usage_kdl.py tests/test_ci_distro_smoke.py
 
       - name: Python syntax checks
         if: needs.changes.outputs.scripts == 'true'
@@ -359,15 +359,20 @@ jobs:
 
           is_pr = os.environ["EVENT_NAME"] == "pull_request"
           entries = [
-              {"name": "archlinux", "image": "public.ecr.aws/docker/library/archlinux:latest", "manager": "pacman", "pr": True},
-              {"name": "ubuntu-24.04", "image": "public.ecr.aws/docker/library/ubuntu:24.04", "manager": "apt", "pr": True},
-              {"name": "fedora-latest", "image": "public.ecr.aws/docker/library/fedora:latest", "manager": "dnf", "pr": True},
-              {"name": "opensuse-tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest", "manager": "zypper", "pr": True},
-              {"name": "debian-trixie", "image": "public.ecr.aws/docker/library/debian:trixie", "manager": "apt", "pr": False},
-              {"name": "almalinux-10", "image": "public.ecr.aws/docker/library/almalinux:10", "manager": "dnf", "pr": False},
+              {"name": "archlinux", "image": "quay.io/archlinux/archlinux:latest", "fallback_image": "mirror.gcr.io/library/archlinux:latest", "manager": "pacman", "pr": True},
+              {"name": "ubuntu-24.04", "image": "mirror.gcr.io/library/ubuntu:24.04", "fallback_image": "public.ecr.aws/docker/library/ubuntu:24.04", "manager": "apt", "pr": True},
+              {"name": "fedora-latest", "image": "quay.io/fedora/fedora:latest", "fallback_image": "mirror.gcr.io/library/fedora:latest", "manager": "dnf", "pr": True},
+              {"name": "opensuse-tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest", "fallback_image": "", "manager": "zypper", "pr": True},
+              {"name": "debian-trixie", "image": "mirror.gcr.io/library/debian:trixie", "fallback_image": "public.ecr.aws/docker/library/debian:trixie", "manager": "apt", "pr": False},
+              {"name": "almalinux-10", "image": "quay.io/almalinuxorg/almalinux:10", "fallback_image": "mirror.gcr.io/library/almalinux:10", "manager": "dnf", "pr": False},
           ]
           chosen = [
-              {"name": e["name"], "image": e["image"], "manager": e["manager"]}
+              {
+                  "name": e["name"],
+                  "image": e["image"],
+                  "fallback_image": e["fallback_image"],
+                  "manager": e["manager"],
+              }
               for e in entries
               if not is_pr or e["pr"]
           ]
@@ -392,25 +397,39 @@ jobs:
       - name: Verify standalone binaries start without Omarchy
         env:
           IMAGE: ${{ matrix.image }}
+          FALLBACK_IMAGE: ${{ matrix.fallback_image }}
           MANAGER: ${{ matrix.manager }}
         run: |
           set -euo pipefail
           pull_tries=3
           pull_backoff_seconds=5
-          for ((attempt = 1; attempt <= pull_tries; attempt++)); do
-            pull_status=0
-            docker pull "$IMAGE" || pull_status=$?
-            if [ "$pull_status" -eq 0 ]; then
-              break
-            fi
-            if [ "$attempt" -eq "$pull_tries" ]; then
-              exit "$pull_status"
-            fi
-            sleep "$((attempt * pull_backoff_seconds))"
+          pulled_image=""
+          last_pull_status=1
+          candidates=("$IMAGE")
+          if [ -n "$FALLBACK_IMAGE" ]; then
+            candidates+=("$FALLBACK_IMAGE")
+          fi
+          for candidate in "${candidates[@]}"; do
+            for ((attempt = 1; attempt <= pull_tries; attempt++)); do
+              pull_status=0
+              docker pull "$candidate" || pull_status=$?
+              if [ "$pull_status" -eq 0 ]; then
+                pulled_image="$candidate"
+                break 2
+              fi
+              last_pull_status="$pull_status"
+              if [ "$attempt" -lt "$pull_tries" ]; then
+                sleep "$((attempt * pull_backoff_seconds))"
+              fi
+            done
+            echo "failed to pull $candidate after $pull_tries attempts" >&2
           done
+          if [ -z "$pulled_image" ]; then
+            exit "$last_pull_status"
+          fi
           mkdir -p unpacked
           tar -xzf dist/flea-v*-linux-x86_64.tar.gz -C unpacked
-          docker run --rm -v "$PWD/unpacked:/unpacked:ro" -e MANAGER "$IMAGE" sh -eu -c '
+          docker run --rm -v "$PWD/unpacked:/unpacked:ro" -e MANAGER "$pulled_image" sh -eu -c '
             mkdir -p /tmp/home
             export HOME=/tmp/home XDG_CONFIG_HOME=/tmp/home/.config XDG_DATA_HOME=/tmp/home/.local/share LC_ALL=C
             dir=$(echo /unpacked/flea-*-linux-x86_64)

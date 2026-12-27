@@ -20,6 +20,8 @@ const LET_GO: u8 = 2;
 pub enum Rows {
     Sort(Box<crate::backend::run::sort_request::Remote>),
     Window(crate::backend::windowreq::away::Remote),
+    // The root of a plain search, which starts its walk once a server answered for it.
+    Search(Box<crate::backend::run::SearchRoot>),
     // A reader thread panicked or could not start, so the gate still clears and answers once.
     Failed {
         error: crate::error::FleaError,

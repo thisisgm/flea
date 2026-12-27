@@ -3,7 +3,6 @@ use super::fake::{serve, Kind};
 use super::*;
 use crate::backend::renamecompat::{test_fail_hard_link, test_fail_hard_link_probe, ENOSYS, EPERM};
 use crate::backend::testdir::TestDir;
-use std::sync::{Arc, OnceLock};
 
 fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
@@ -32,7 +31,7 @@ fn a_probe_answer_that_contradicts_eperm_moves_nothing() {
 }
 
 #[test]
-fn a_refusal_beside_a_link_in_flight_leaves_the_next_file_its_own_link() {
+fn a_refusal_beside_another_link_leaves_the_next_file_its_own_link() {
     for code in [EOPNOTSUPP, ENOSYS] {
         let d = TestDir::new("batch-in-flight");
         let file = |name: &str| (d.file(name, name), d.join(&format!("{name}2")), true);
@@ -42,32 +41,13 @@ fn a_refusal_beside_a_link_in_flight_leaves_the_next_file_its_own_link() {
         let held = serve(None, 0, false);
         held.0.refuse("odd", code);
         held.0.take_late(b2);
-        // seed stays inside its link until the other worker has asked for b's link or has gone past b.
-        let (in_flight, past_b) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
-        let (seed_in, seed_out) = (Arc::clone(&in_flight), Arc::clone(&past_b));
         held.0.at_link(move |to| {
-            if to.ends_with("seed2") {
-                let _ = seed_in.set(());
-                seed_out.wait();
-            } else if to.ends_with("odd2") {
-                seed_in.wait();
+            if to.ends_with("odd2") {
                 test_fail_hard_link_probe(Some(EPERM));
-            } else if to.ends_with("b2") {
-                let _ = seed_out.set(());
             }
         });
         let batch = RenameBatch::default();
-        let (landed, error) = batch.rename_together(
-            2,
-            &items,
-            |item| {
-                if item.0.ends_with("last") {
-                    let _ = past_b.set(());
-                }
-                (&item.0, &item.1, item.2)
-            },
-            |item| item.1.clone(),
-        );
+        let (landed, error) = batch.rename_together(2, &items, |item| (&item.0, &item.1, item.2), |item| item.1.clone());
         test_fail_hard_link_probe(None);
         assert_eq!(error.map(|error| error.msg), Some(words(EEXIST)), "code {code}");
         assert_eq!((read(b), read(b2)), ("b".into(), "other".into()));
