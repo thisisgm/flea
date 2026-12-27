@@ -153,6 +153,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 ### Fixed
 
 - The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.
+- The sidebar keeps watching for network mounts when their runtime folders appear during startup.
 
 ## [0.6.1] - 2026-12-24
 

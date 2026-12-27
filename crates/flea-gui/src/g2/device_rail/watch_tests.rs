@@ -62,7 +62,10 @@ fn wait_for_exit(flag: &AtomicBool, limit: Duration) -> bool {
     flag.load(Ordering::Acquire)
 }
 
-fn receive(events: &async_channel::Receiver<WatchEvent>, wait: Duration) -> Option<WatchEvent> {
+pub(super) fn receive(
+    events: &async_channel::Receiver<WatchEvent>,
+    wait: Duration,
+) -> Option<WatchEvent> {
     futures_lite::future::block_on(futures_lite::future::or(
         async { events.recv().await.ok() },
         async {
