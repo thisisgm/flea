@@ -3364,7 +3364,7 @@
   "keys.action.commandPalette": "لوحة الأوامر",
   "palette.title": "لوحة الأوامر",
   "palette.placeholder": "اكتب أمرا",
-  "palette.action.make_executable": "جعل الملف قابلًا للتنفيذ",
+  "palette.action.make_executable": "جعله قابلًا للتنفيذ",
   "palette.action.sort": "ترتيب حسب",
   "palette.action.sort_default": "استخدام الترتيب الافتراضي",
   "palette.group.actions": "الإجراءات",

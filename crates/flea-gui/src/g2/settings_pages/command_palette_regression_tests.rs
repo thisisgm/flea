@@ -33,11 +33,16 @@ fn command_palette_uses_action_label_keys_in_translated_catalogs() {
         }],
         ..Sources::default()
     };
-    for language in ["ar", "ur", "de"] {
+    let mut missing_matches = Vec::new();
+    for (language, menu_search) in [
+        ("ar", Some(("جعله", "makeExecutable"))),
+        ("ur", Some(("اس کے لحاظ سے", "sort"))),
+        ("de", None),
+    ] {
         let session = vec![("LANG".into(), language.into())];
         let catalog = I18n::load_with_session(paths.clone(), session);
         assert_eq!(catalog.language(), language);
-        let sheet = Sheet::new_palette(
+        let mut sheet = Sheet::new_palette(
             PRESETS[0],
             Arc::new(catalog),
             sources.clone(),
@@ -55,7 +60,22 @@ fn command_palette_uses_action_label_keys_in_translated_catalogs() {
                 .unwrap_or_else(|| panic!("{language}: missing palette action {action}"));
             assert_eq!(row.label.key(), Some(key), "{language}: {action}");
         }
+        let Some((query, action)) = menu_search else {
+            continue;
+        };
+        sheet.query_changed(query.into());
+        if !sheet
+            .ranked
+            .iter()
+            .any(|row| row.action == action || row.menu_action == action)
+        {
+            missing_matches.push((language, action));
+        }
     }
+    assert!(
+        missing_matches.is_empty(),
+        "menu wording missed {missing_matches:?}"
+    );
 }
 
 fn dialog_on_pane(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Dialog> {
