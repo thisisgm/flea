@@ -12,12 +12,7 @@ impl Picker {
         self.browse.replied = true;
         // A line that names no answer cannot be stale, so it fails the folder the window stands on.
         let Ok(document) = jsondoc::parse(text) else {
-            self.browse.listing.update(cx, |view, _| {
-                let generation = view.generation();
-                view.receive(generation, text)
-            });
-            self.sync_facts(cx);
-            return self.finish_refresh(cx);
+            return self.fail_listing(crate::g2::picker_listing::Cause::Protocol, cx);
         };
         if self
             .browse
@@ -77,6 +72,9 @@ impl Picker {
             }
             _ => {}
         }
+        if self.browse.refresh.is_some() {
+            return self.refresh_reply(&kind, text, cx);
+        }
         if kind == "rows" && !self.folder_rows_current(text, cx) {
             return;
         }
@@ -90,14 +88,7 @@ impl Picker {
             let stamp = flea::json::field_usize(text, "listing");
             self.navigation_landed();
             self.relocate();
-            if self.browse.refresh.is_some() {
-                self.find.stamp = None;
-                if let Some(stamp) = stamp {
-                    self.find_stamp(stamp, cx);
-                }
-            } else {
-                self.find.stamp = stamp;
-            }
+            self.find.stamp = stamp;
         }
         if taken {
             if let Some(stamp) = (kind == "rows")
@@ -111,13 +102,9 @@ impl Picker {
             }
             self.take_leaf(cx);
             if kind == "rows" {
-                self.finish_refresh(cx);
                 self.find_window_landed(cx);
                 self.refill_grid(cx);
             }
-        }
-        if self.listing.failed {
-            self.finish_refresh(cx);
         }
         self.finish_route_refresh(cx);
     }
@@ -132,7 +119,11 @@ impl Picker {
         } else {
             self.listing.location.as_str()
         };
-        let current = view.listing().is_pending()
+        let pending = self.browse.refresh.as_ref().map_or_else(
+            || view.listing().is_pending(),
+            |refresh| refresh.listing.is_pending(),
+        );
+        let current = pending
             && (generation == Some(view.generation())
                 || (generation.is_none() && self.browse.in_flight == 0))
             && document.get("path").and_then(Json::as_str) == Some(listed);
@@ -140,6 +131,43 @@ impl Picker {
         if current && generation.is_some() {
             self.browse.in_flight = 0;
         }
+    }
+
+    fn refresh_reply(&mut self, kind: &str, text: &str, cx: &mut Context<Self>) {
+        let refresh = self.browse.refresh.as_mut().unwrap();
+        let stamp = flea::json::field_usize(text, "listing");
+        if kind == "rows"
+            && refresh
+                .stamp
+                .is_some_and(|current| stamp.is_some_and(|stamp| stamp != current))
+        {
+            return;
+        }
+        if !refresh.listing.receive(self.browse.reply_gen, text) {
+            return;
+        }
+        match kind {
+            "listed" => {
+                refresh.stamp = stamp;
+                self.relocate();
+                self.find_ask_refresh();
+            }
+            "rows" => {
+                refresh.has_rows = true;
+                refresh.tagged |= refresh
+                    .listing
+                    .held()
+                    .rows
+                    .iter()
+                    .any(|row| row.tags.is_some());
+                if refresh.stamp.is_none() {
+                    refresh.stamp = stamp;
+                    self.find_ask_refresh();
+                }
+            }
+            _ => {}
+        }
+        self.finish_refresh(cx);
     }
 
     fn folder_rows_current(&self, text: &str, cx: &Context<Self>) -> bool {
@@ -159,11 +187,24 @@ impl Picker {
         } else {
             crate::g2::picker_listing::Cause::Unstarted
         };
+        self.fail_listing(cause, cx);
+    }
+
+    pub(super) fn fail_listing(
+        &mut self,
+        cause: crate::g2::picker_listing::Cause,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(refresh) = &mut self.browse.refresh {
+            refresh.listing.fail(refresh.listing.generation(), cause);
+            self.browse.in_flight = 0;
+            self.finish_refresh(cx);
+            return;
+        }
         self.browse.listing.update(cx, |view, _| {
             let generation = view.generation();
             view.fail(generation, cause)
         });
         self.sync_facts(cx);
-        self.finish_refresh(cx);
     }
 }

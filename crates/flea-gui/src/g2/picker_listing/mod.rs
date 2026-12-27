@@ -4,6 +4,7 @@ pub mod chrome;
 pub mod listing;
 pub(crate) mod pictures;
 mod pointer;
+mod refresh_viewport;
 pub mod route;
 pub mod save;
 mod scrollbar;

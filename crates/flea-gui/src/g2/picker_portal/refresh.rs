@@ -1,6 +1,12 @@
 //! A watch refresh keeps the chooser on its current folder and resolves its cursor by name.
 use super::Picker;
-use crate::{g2::picker_listing::Facts, list::pane::Held};
+use crate::{
+    g2::{
+        listing_filter::filter::Drawn,
+        picker_listing::{Facts, Listing},
+    },
+    list::pane::Held,
+};
 use flea::{protocol::RowFacts, ui_logic_listing_filter as filter};
 use gpui::Context;
 use std::time::Duration;
@@ -15,8 +21,16 @@ pub(super) enum RefreshTarget {
 pub(super) struct Refresh {
     query: String,
     visible_cursor: Option<usize>,
-    pub(super) anchor_missing: bool,
     pub(super) anchor_row: Option<usize>,
+    pub(super) listing: Listing,
+    pub(super) stamp: Option<usize>,
+    pub(super) has_rows: bool,
+    window: Option<(usize, usize)>,
+    cursor_row: Option<(usize, RowFacts)>,
+    pub(super) tagged: bool,
+    offset: Option<f32>,
+    scroll: f32,
+    mode: &'static str,
     dirty: bool,
     moved: Option<CursorMove>,
     activation: Option<Activation>,
@@ -51,22 +65,25 @@ impl Picker {
             return;
         }
         self.browse.refresh_after_route = false;
-        let visible_cursor = self
-            .browse
-            .listing
-            .read(cx)
+        let view = self.browse.listing.read(cx);
+        let visible_cursor = view
             .shown()
             .and_then(|rows| filter::view_of(Some(rows), self.listing.cursor));
+        let (offset, scroll, mode) = (
+            view.visible_cursor_offset(),
+            view.scroll_y(),
+            view.view_mode(),
+        );
         let path = self.listing.location.clone();
         let anchor = self
             .browse
             .focused
             .as_ref()
             .map(|(_, row)| flea::ui_logic_picker_portal::row_path(&path, &row.name));
-        let line = self.browse.listing.update(cx, |view, _| {
+        let (line, staged) = self.browse.listing.update(cx, |view, _| {
             let first = view.window_size();
             let listing = view.listing_mut();
-            listing.refresh();
+            let staged = listing.stage_refresh();
             let mut line = listing.request_line(first);
             if let Some(anchor) = &anchor {
                 line.insert_str(
@@ -74,7 +91,7 @@ impl Picker {
                     &format!(r#","select":"{}""#, flea::json::escape(anchor)),
                 );
             }
-            line
+            (line, staged)
         });
         if self.send_listing(&self.listing_request(line, cx)) {
             self.browse.in_flight += 1;
@@ -85,8 +102,16 @@ impl Picker {
         self.browse.refresh = Some(Refresh {
             query: self.find.owner.query().to_owned(),
             visible_cursor,
-            anchor_missing: false,
             anchor_row: None,
+            listing: staged,
+            stamp: None,
+            has_rows: false,
+            window: None,
+            cursor_row: None,
+            tagged: false,
+            offset,
+            scroll,
+            mode,
             dirty: false,
             moved: None,
             activation: None,
@@ -105,101 +130,104 @@ impl Picker {
         let Some(refresh) = &self.browse.refresh else {
             return;
         };
-        let view = self.browse.listing.read(cx);
-        let listing = view.listing();
-        let shown_total = filter::shown_total(view.shown(), listing.total());
-        let mut cursor = listing.cursor();
-        if !self.listing.failed {
-            if listing.is_pending()
+        let failed = refresh.listing.failed();
+        let drawn = refresh
+            .stamp
+            .and_then(|stamp| self.find.owner.ahead_drawn(stamp));
+        if !failed
+            && (!refresh.has_rows
                 || !self.browse.route.leaf.is_empty()
-                || (self.find.holds_query()
-                    && self
-                        .find
-                        .stamp
-                        .and_then(|stamp| self.find.owner.drawn(stamp))
-                        .is_none())
+                || self.find.holds_query() && drawn.is_none())
+        {
+            return;
+        }
+        let held = refresh.listing.held();
+        let shown = drawn.map(Drawn::rows);
+        let cursor = refresh.cursor(self.listing.cursor, drawn, held.total);
+        let row = held.row(cursor).or_else(|| {
+            refresh
+                .cursor_row
+                .as_ref()
+                .filter(|(index, _)| *index == cursor)
+                .map(|(_, row)| row)
+        });
+        let landed = row.map(|row| row.name.as_str());
+        let focused = self
+            .browse
+            .focused
+            .as_ref()
+            .map(|(_, row)| row.name.as_str());
+        let same_row = refresh.same_row(focused, landed, shown, cursor, held.total);
+        let view = self.browse.listing.read(cx);
+        let offset = refresh.offset.filter(|_| {
+            same_row
+                && refresh.moved.is_none()
+                && view.scroll_y() == refresh.scroll
+                && view.view_mode() == refresh.mode
+                && refresh.query == self.find.owner.query()
+        });
+        let (scroll, visible) = view.refreshed_viewport(
+            &held,
+            shown,
+            cursor,
+            offset,
+            refresh.moved.is_some() && same_row,
+            refresh.tagged,
+        );
+        let count = view.window_size();
+        if !failed {
+            // An off-screen focus can be farther away than one backend window can hold.
+            let offscreen = same_row && refresh.moved.is_none() && offset.is_none();
+            let visible = if same_row { visible } else { 0..0 };
+            let required_cursor = (!offscreen).then_some(cursor);
+            if let Some(start) = cursor::window_start(&held, shown, required_cursor, visible, count)
             {
-                return;
-            }
-            match &refresh.moved {
-                Some(CursorMove::Named(_)) => {
-                    cursor = refresh.anchor_row.unwrap_or(cursor);
-                    if !filter::cursor_shown(view.shown(), Some(cursor)) {
-                        cursor = self.refresh_filter_cursor(cursor, cursor);
+                let saved = row.filter(|_| offscreen).map(|row| (cursor, row.clone()));
+                let refresh = self.browse.refresh.as_mut().unwrap();
+                refresh.cursor_row = saved;
+                if refresh.window != Some((start, count)) {
+                    refresh.window = Some((start, count));
+                    if let Some(line) = refresh.listing.window_request(start, count) {
+                        self.send_listing(&self.listing_request(line, cx));
                     }
                 }
-                Some(CursorMove::Position { .. } | CursorMove::End { .. }) => {
-                    let last = shown_total.saturating_sub(1);
-                    let at = if matches!(refresh.moved, Some(CursorMove::End { .. })) {
-                        last
-                    } else {
-                        refresh.visible_cursor.unwrap_or(0).min(last)
-                    };
-                    cursor = filter::at(view.shown(), at).unwrap_or(cursor);
-                }
-                None if refresh.anchor_missing => {
-                    if let Some(drawn) = self
-                        .find
-                        .stamp
-                        .and_then(|stamp| self.find.owner.drawn(stamp))
-                        && drawn.query == refresh.query
-                        && drawn.narrowed.exact.is_empty()
-                    {
-                        cursor = refresh.ranked_cursor(drawn.rows()).unwrap_or(cursor);
-                    }
-                }
-                None => {}
-            }
-            let needs_window =
-                listing.total() > 0 && shown_total > 0 && listing.held().row(cursor).is_none();
-            if cursor != listing.cursor() || needs_window {
-                self.place_cursor(cursor, false, cx);
-            }
-            if needs_window {
                 return;
             }
         }
-        let Some(refresh) = self.browse.refresh.take() else {
-            return;
-        };
-        if self.listing.failed {
+
+        let mut refresh = self.browse.refresh.take().unwrap();
+        if failed {
             self.browse.route.leaf.clear();
             self.browse.route.select_only = false;
         }
-        let location = self.listing.location.clone();
-        let focused = self.browse.focused.take();
-        let held = self.browse.listing.read(cx).listing().held();
-        let landed = held.row(cursor).map(|row| row.name.as_str());
-        let same_row = if let Some(target) = &refresh.moved {
-            landed.is_some()
-                && filter::cursor_shown(self.browse.listing.read(cx).shown(), Some(cursor))
-                && match target {
-                    CursorMove::Named(name) => landed == Some(name.as_str()),
-                    CursorMove::Position { previous } => {
-                        refresh.visible_cursor.is_some_and(|at| at < shown_total)
-                            && landed != previous.as_deref()
-                    }
-                    CursorMove::End { .. } => true,
-                }
-        } else {
-            landed.is_some() && focused.as_ref().map(|(_, row)| row.name.as_str()) == landed
-        };
         if refresh.moved.is_some() {
-            self.browse.refresh_target = if same_row && !self.listing.failed {
+            self.browse.refresh_target = if same_row && !failed {
                 RefreshTarget::Ready
             } else {
                 RefreshTarget::Missing
             };
         }
+        let location = self.listing.location.clone();
+        self.browse.focused = refresh.cursor_row.filter(|(row, _)| *row == cursor);
+        refresh.listing.move_cursor(cursor);
         self.browse.listing.update(cx, |view, _| {
-            if refresh.moved.is_some() && same_row {
-                view.reveal();
-            }
-            view.clamp_scroll();
+            view.listing_mut().commit_refresh(refresh.listing);
         });
+        if !failed {
+            if let Some(stamp) = refresh.stamp {
+                self.find_stamp(stamp, cx);
+            }
+            self.browse.listing.update(cx, |view, _| {
+                view.land_refresh_scroll(scroll, refresh.tagged);
+            });
+        }
         self.sync_facts(cx);
+        if !failed && self.find.enter_after.take().is_some() && refresh.activation.is_none() {
+            self.find_enter(true, cx);
+        }
         if let Some(activation) = refresh.activation
             && same_row
+            && !failed
             && refresh.query == self.find.owner.query()
             && !self.find.owner.typing()
             && !self.listing_input_blocked()
@@ -217,6 +245,7 @@ impl Picker {
             if let Some(line) = self.browse.listing.read(cx).list_window_request() {
                 self.send_listing(&self.listing_request(line, cx));
             }
+            self.refill_grid(cx);
             if refresh.dirty {
                 self.delay_refresh(cx);
             }
@@ -308,38 +337,9 @@ impl Picker {
                 .map(|(_, row)| row)
         })
     }
-
-    pub(super) fn refresh_filter_cursor(&self, before: usize, fallback: usize) -> usize {
-        let Some(refresh) = &self.browse.refresh else {
-            return fallback;
-        };
-        let Some(drawn) = self
-            .find
-            .stamp
-            .and_then(|stamp| self.find.owner.drawn(stamp))
-        else {
-            return fallback;
-        };
-        if drawn.query != refresh.query {
-            return fallback;
-        }
-        let rows = drawn.rows();
-        if drawn.narrowed.exact.is_empty() {
-            return refresh.ranked_cursor(rows).unwrap_or(fallback);
-        }
-        let at = rows.partition_point(|&row| row < before);
-        rows.get(at.min(rows.len().saturating_sub(1)))
-            .copied()
-            .unwrap_or(fallback)
-    }
 }
 
-impl Refresh {
-    fn ranked_cursor(&self, rows: &[usize]) -> Option<usize> {
-        let at = self.visible_cursor.unwrap_or(0);
-        rows.get(at.min(rows.len().saturating_sub(1))).copied()
-    }
-}
-
+#[path = "refresh_cursor.rs"]
+mod cursor;
 #[path = "refresh_input.rs"]
 mod input;

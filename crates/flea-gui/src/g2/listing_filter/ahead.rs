@@ -55,6 +55,22 @@ impl Filter {
         }
     }
 
+    pub(crate) fn ahead_drawn(&self, listing: usize) -> Option<&Drawn> {
+        match self.ahead.as_ref()? {
+            Ahead::In(drawn) if drawn.listing == listing && drawn.query == self.query => {
+                Some(drawn)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn retry_ahead(&mut self, listing: usize) -> Option<Asked> {
+        if matches!(self.ahead, Some(Ahead::Refused(_))) {
+            self.ahead = None;
+        }
+        self.ask_ahead(listing)
+    }
+
     /// A broken answer cannot be matched to its request, so the one ahead is given up and the pane commits without it.
     pub fn refuse_ahead(&mut self) {
         if let Some(Ahead::Out(asked)) = self.ahead.take() {

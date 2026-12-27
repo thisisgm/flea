@@ -153,7 +153,6 @@ impl Picker {
     ) -> bool {
         let stamp = self.find.stamp.unwrap_or(usize::MAX);
         let mut moved = false;
-        let before = self.listing.cursor;
         let had_query = self.find.holds_query();
         let selected = self.browse.listing.read(cx).selected_indices();
         let mut marks = Vec::new();
@@ -173,7 +172,11 @@ impl Picker {
             )
         });
         if let Some(asked) = asked {
-            self.send_listing(wire::request(asked.id, &asked.query).trim_end());
+            if self.find_refresh_stamp().is_some() {
+                self.find_ask_refresh();
+            } else {
+                self.send_listing(wire::request(asked.id, &asked.query).trim_end());
+            }
         }
         if !self.find.owner.typing() {
             self.find.entry.close();
@@ -182,7 +185,6 @@ impl Picker {
         if moved {
             let cursor = self.browse.listing.read(cx).listing().cursor();
             if self.browse.refresh.is_some() {
-                let cursor = self.refresh_filter_cursor(before, cursor);
                 self.place_cursor(cursor, false, cx);
             } else {
                 self.move_cursor(cursor, cx);
@@ -278,6 +280,12 @@ impl Picker {
         match wire::read(line, self.find.owner.oldest()) {
             Ok(Line::Answer(answer)) => {
                 let id = answer.id;
+                let staged = self.find_refresh_stamp();
+                let ahead = self
+                    .find
+                    .owner
+                    .asked()
+                    .is_some_and(|asked| asked.id == id && Some(asked.listing) == staged);
                 let mut landed = false;
                 let pruned = self.find_update(
                     |filter, pane| {
@@ -286,6 +294,13 @@ impl Picker {
                     },
                     cx,
                 );
+                if let Some(stamp) = staged.filter(|_| ahead) {
+                    if !landed && let Some(asked) = self.find.owner.retry_ahead(stamp) {
+                        self.send_listing(wire::request(asked.id, &asked.query).trim_end());
+                    }
+                    self.finish_refresh(cx);
+                    return;
+                }
                 if landed && !pruned {
                     self.prune_filtered_marks(cx);
                 }
@@ -304,7 +319,25 @@ impl Picker {
                     .catalog
                     .tr_args("window.backend_protocol", &[&detail]);
                 self.say(text, true, cx);
+                if self.browse.refresh.is_some() {
+                    self.fail_listing(crate::g2::picker_listing::Cause::Protocol, cx);
+                }
             }
+        }
+    }
+
+    fn find_refresh_stamp(&self) -> Option<usize> {
+        self.browse
+            .refresh
+            .as_ref()
+            .and_then(|refresh| refresh.stamp)
+    }
+
+    pub(super) fn find_ask_refresh(&mut self) {
+        if let Some(stamp) = self.find_refresh_stamp()
+            && let Some(asked) = self.find.owner.ask_ahead(stamp)
+        {
+            self.send_listing(wire::request(asked.id, &asked.query).trim_end());
         }
     }
 

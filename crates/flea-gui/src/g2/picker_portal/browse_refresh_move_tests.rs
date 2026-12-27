@@ -181,3 +181,29 @@ fn a_later_move_replaces_the_locate_already_in_flight(cx: &mut TestAppContext) {
     located(&mut f, "file-05.txt", 5);
     answer_for(&f, "file-05.txt");
 }
+
+#[gpui::test]
+fn refresh_holds_the_viewport_until_rows_arrive_for_an_offscreen_focus(cx: &mut TestAppContext) {
+    let mut names: Vec<_> = (0..300).map(|i| format!("file-{i:03}.txt")).collect();
+    let mut f = ready(cx, &names);
+    f.update(|picker, cx| picker.move_cursor(240, cx));
+    set_scroll(&mut f, 0.);
+    changed(&mut f);
+    names.insert(0, "added.txt".into());
+    f.listing.say(Line::Reply(
+        r#"{"t":"listed","n":301,"path":"/d","listing":2}"#.into(),
+    ));
+    reply_rows(&mut f, 200, &names[200..], 2);
+    located(&mut f, "file-240.txt", 241);
+    assert_eq!(f.read(|picker| picker.listing.total), 300);
+    let sent = f.listing.sent();
+    let window = sent.last().unwrap();
+    assert!(window.contains(r#""c":"window""#), "{window}");
+    assert_eq!(flea::json::field_usize(window, "start"), Some(0));
+    let count = flea::json::field_usize(window, "count").unwrap();
+    reply_rows(&mut f, 0, &names[..count.min(names.len())], 2);
+    assert_eq!(f.read(|picker| picker.listing.total), 301);
+    assert_eq!(scroll(&mut f), 0.);
+    keys(&mut f, "enter");
+    answer_for(&f, "file-240.txt");
+}

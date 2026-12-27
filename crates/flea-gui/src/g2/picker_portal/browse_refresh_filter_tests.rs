@@ -107,3 +107,40 @@ fn deleting_a_ranked_filter_hit_preserves_the_visible_position(cx: &mut TestAppC
         "another hit now has the deleted file's row number"
     );
 }
+
+#[gpui::test]
+fn staged_filter_waits_for_the_matching_locate(cx: &mut TestAppContext) {
+    let mut names = files();
+    let mut f = ready(cx, &names);
+    f.update(|picker, cx| picker.find_update(|filter, pane| filter.typed("file-4", pane), cx));
+    filter(
+        &mut f,
+        r#"{"t":"filtered","id":1,"query":"file-4","n":44,"rows":[40,41,42,43],"listing":1}"#,
+    );
+    changed(&mut f);
+    names.insert(0, "added.txt".into());
+    snapshot(&mut f, &names, 2);
+    let generation = f.update(|picker, cx| picker.browse.listing.read(cx).generation());
+    filter(
+        &mut f,
+        r#"{"t":"filtered","id":2,"query":"file-4","n":44,"rows":[40,41,42,43],"listing":1}"#,
+    );
+    filter(
+        &mut f,
+        r#"{"t":"filtered","id":3,"query":"file-4","n":45,"rows":[41,42,43,44],"listing":2}"#,
+    );
+    f.listing.say(Line::Reply(format!(
+        r#"{{"t":"located","directory":"/d","path":"/d/file-40.txt","index":40,"listing":1,"pickerGen":{generation}}}"#
+    )));
+    f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.listing.total), 44);
+    assert_eq!(f.read(|picker| picker.listing.cursor), 40);
+
+    changed(&mut f);
+    located(&mut f, "file-40.txt", 41);
+    assert_eq!(f.read(|picker| picker.listing.total), 45);
+    assert_eq!(f.read(|picker| picker.listing.shown_total), 4);
+    assert_eq!(f.read(|picker| picker.listing.cursor), 41);
+    settle_delay(&mut f);
+    assert_eq!(lists(&f, "/d"), 3);
+}

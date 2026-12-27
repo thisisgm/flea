@@ -52,9 +52,10 @@ fn locate_requested_row(f: &mut Fixture, names: &[String]) {
         .sent()
         .iter()
         .rev()
+        .filter(|line| flea::json::field_str(line, "c").as_deref() == Some("locate"))
         .find_map(|line| {
-            line.strip_prefix(r#"{"c":"locate","path":"/d/"#)
-                .and_then(|path| path.strip_suffix(r#""}"#))
+            flea::json::field_str(line, "path")?
+                .strip_prefix("/d/")
                 .map(str::to_owned)
         })
         .expect("refresh requested a locate");
@@ -249,7 +250,7 @@ fn r3_grid_shortcut_after_completed_paste_keeps_refresh_leaf(cx: &mut TestAppCon
     assert!(
         f.listing.sent()[before..]
             .iter()
-            .any(|line| line == r#"{"c":"locate","path":"/d/file-03.txt"}"#),
+            .any(|line| line.starts_with(r#"{"c":"locate","path":"/d/file-03.txt","pickerGen":"#)),
         "the refresh must locate the file again"
     );
     located(&mut f, "file-03.txt", 4);
@@ -331,6 +332,8 @@ fn location_takes_ownership_from_return_queued_during_refresh(cx: &mut TestAppCo
     f.cx.update(|window, cx| assert!(path.read(cx).holds_keyboard(window)));
 }
 
+#[path = "browse_refresh_commit_tests.rs"]
+mod commit_tests;
 #[path = "browse_refresh_filter_tests.rs"]
 mod filter_tests;
 #[path = "browse_refresh_move_tests.rs"]

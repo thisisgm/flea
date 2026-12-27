@@ -6,6 +6,8 @@ use flea::protocol::{parse_reply, Reply, RowFacts};
 use flea::ui_logic_picker_listing::{self as core, FilterDef};
 use std::rc::Rc;
 
+#[path = "refresh_state.rs"]
+mod refresh_state;
 #[path = "result_rows.rs"]
 mod result_rows;
 
@@ -128,15 +130,6 @@ impl Listing {
             start: 0,
             rows: Vec::new(),
         });
-    }
-
-    pub fn refresh(&mut self) {
-        self.generation += 1;
-        self.pending = true;
-        self.cause = None;
-        self.said.clear();
-        self.pending_filter = None;
-        self.filtered = None;
     }
 
     pub fn location(&self) -> &str {

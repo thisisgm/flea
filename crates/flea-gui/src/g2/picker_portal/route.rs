@@ -60,7 +60,11 @@ impl Picker {
             return;
         }
         route.leaf_index = -1;
-        let line = format!(r#"{{"c":"locate","path":"{}"}}"#, escape(&route.leaf));
+        let mut line = format!(r#"{{"c":"locate","path":"{}"}}"#, escape(&route.leaf));
+        if let Some(refresh) = &self.browse.refresh {
+            let generation = refresh.listing.generation();
+            line.insert_str(line.len() - 1, &format!(",\"pickerGen\":{generation}"));
+        }
         self.send_listing(&line);
     }
 
@@ -148,7 +152,7 @@ impl Picker {
                 route.leaf = leaf.clone();
                 route.leaf_parent = parent.clone();
                 route.leaf_index = -1;
-                if parent != self.listing.location {
+                if parent != self.listing.location || self.browse.refresh_after_route {
                     self.host(cx).open_folder(parent);
                 } else if self.listing.failed {
                     self.browse.route.leaf.clear();
@@ -172,14 +176,19 @@ impl Picker {
             .and_then(Json::as_str)
             .unwrap_or_default();
         let index = number(document, "index").unwrap_or(-1);
+        if let Some(refresh) = &self.browse.refresh
+            && (refresh.listing.is_pending()
+                || number(document, "listing")
+                    .is_some_and(|stamp| refresh.stamp != Some(stamp as usize)))
+        {
+            return;
+        }
         let route = &self.browse.route;
         match route::located(&route.leaf, &route.leaf_parent, directory, path, index) {
             Located::Stale => {}
             Located::Filtered(name) => {
                 self.browse.route.leaf.clear();
-                if let Some(refresh) = &mut self.browse.refresh {
-                    refresh.anchor_missing = true;
-                }
+
                 self.browse.route.leaf_index = -1;
                 let silent = std::mem::take(&mut self.browse.route.select_only);
                 if std::mem::take(&mut self.browse.route.pasted) {
@@ -195,8 +204,12 @@ impl Picker {
                 self.browse.route.leaf_index = row as i64;
                 if let Some(refresh) = &mut self.browse.refresh {
                     refresh.anchor_row = Some(row);
+                    self.browse.route.leaf.clear();
+                    self.browse.route.leaf_index = -1;
+                    self.browse.route.select_only = false;
+                    return;
                 }
-                self.place_cursor(row, self.browse.refresh.is_none(), cx);
+                self.place_cursor(row, true, cx);
                 self.take_leaf(cx);
             }
         }
@@ -223,6 +236,11 @@ impl Picker {
                 self.browse.route.asked = path.clone();
                 self.browse.route.leaf.clear();
                 if interrupted_refresh {
+                    self.browse.in_flight = 0;
+                    self.browse.reply_gen = 0;
+                    self.browse
+                        .listing
+                        .update(cx, |view, _| view.listing_mut().cancel());
                     self.browse.refresh_after_route = true;
                     self.sync_facts(cx);
                 }

@@ -320,6 +320,11 @@ fn picker_parity_watched_change_refreshes_only_the_current_folder(cx: &mut TestA
     ));
     f.listing.say(Line::Reply(r#"{"t":"rows","start":0,"listing":2,"rows":[{"n":"a.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-plain"},{"n":"watched.txt","d":false,"s":5,"m":0,"p":33188,"i":"text-plain"}]}"#.into()));
     f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.listing.total), 1);
+    f.listing.say(Line::Reply(
+        r#"{"t":"located","directory":"/d","path":"/d/a.txt","index":0,"listing":2}"#.into(),
+    ));
+    f.cx.run_until_parked();
     assert_eq!(f.read(|picker| picker.listing.total), 2);
 }
 

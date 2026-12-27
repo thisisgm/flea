@@ -62,7 +62,14 @@ fn preserves_focus(cx: &mut TestAppContext, grid: bool) {
         );
     }
     f.update(|picker, cx| picker.move_cursor(40, cx));
-    set_scroll(&mut f, 250.);
+    let offset = f.update(|picker, cx| {
+        picker
+            .browse
+            .listing
+            .read(cx)
+            .visible_cursor_offset()
+            .unwrap()
+    });
 
     names.insert(0, "added.txt".into());
     for stamp in 2..=4 {
@@ -75,7 +82,10 @@ fn preserves_focus(cx: &mut TestAppContext, grid: bool) {
             Some("file-40.txt")
         );
         assert_eq!(f.read(|picker| picker.listing.cursor), 41);
-        assert_eq!(scroll(&mut f), 250.);
+        assert_eq!(
+            f.update(|picker, cx| picker.browse.listing.read(cx).visible_cursor_offset()),
+            Some(offset)
+        );
     }
     if grid {
         f.update(|picker, cx| picker.accept(cx));

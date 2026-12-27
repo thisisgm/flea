@@ -51,12 +51,12 @@ impl Picker {
         refresh.moved = Some(target);
         refresh.visible_cursor = filter::view_of(view.shown(), index);
         refresh.query = self.find.owner.query().to_owned();
-        refresh.anchor_missing = false;
         refresh.anchor_row = None;
+        refresh.cursor_row = None;
         refresh.activation = None;
         self.browse.refresh_target = RefreshTarget::Ready;
 
-        let locate = !listing.is_pending();
+        let locate = !refresh.listing.is_pending();
         self.place_cursor(index, true, cx);
         if locate {
             self.relocate();
