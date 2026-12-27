@@ -1,15 +1,15 @@
 //! Command Palette view: search input, fuzzy-highlighted rows, categories, keycaps, and navigation.
-use super::super::marks::washed_runs;
+use super::super::marks::{match_bytes, paint_bidi_wash, washed_runs};
 use super::palette_layout::{Layout, INSET};
 use super::{Ink, SheetView, GAP};
 use crate::controls::{control_radius, Radius};
 use crate::g2::settings_pages::sheet::{Hover, Sheet};
 use crate::palette::{color, on_ground};
 use gpui::{
-    canvas, div, fill, point, prelude::*, px, size, Bounds, Context, Div, GlyphRun, Hsla, Role,
-    SharedString, Stateful, TextLayout, Window,
+    canvas, div, prelude::*, px, Context, Div, Hsla, Role, SharedString, Stateful, TextLayout,
+    Window,
 };
-use std::rc::Rc;
+use std::ops::Range;
 
 pub(super) fn palette_rows(ink: &Ink) -> [Ink; 3] {
     [(0., 1.), (0.065, 1.22), (0.15, 1.42)]
@@ -73,34 +73,23 @@ pub(super) fn keycap_ink(ink: &Ink, disabled: bool, matched: bool) -> KeycapInk 
 
 // Paint RTL decorations from the measured glyph spans. Their x positions need not increase
 // in the order the text painter visits them.
-fn rtl_match_wash(layout: TextLayout, runs: Vec<(usize, usize)>, wash: Hsla) -> impl IntoElement {
+fn rtl_match_wash(layout: TextLayout, ranges: Vec<Range<usize>>, wash: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |_, _, window, _| {
             let Some(line) = layout.line_layout_for_index(0) else {
                 return;
             };
-            let mut bounds = layout.bounds();
-            bounds.size.width = line.unwrapped_layout.width;
-            let line = crate::path::field::Line {
-                run: Some(Rc::new(GlyphRun::new(line.unwrapped_layout.clone()))),
-                ..Default::default()
-            };
             let displayed = layout.text();
-            let text = displayed.trim_end_matches('\u{2026}');
-            let byte = |at| text.char_indices().nth(at).map_or(text.len(), |(i, _)| i);
-            window.with_unmirrored(bounds, |window| {
-                for &(start, len) in &runs {
-                    let (from, to) = line.span(&(byte(start)..byte(start + len)));
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left() + from, bounds.top()),
-                            size(to - from, layout.line_height()),
-                        ),
-                        wash,
-                    ));
-                }
-            });
+            // Truncation leaves source byte offsets intact before the ellipsis.
+            let end = displayed.trim_end_matches('\u{2026}').len();
+            let mut bounds = layout.bounds();
+            bounds.size.height = layout.line_height();
+            let matches = |byte| {
+                let next = ranges.partition_point(|range| range.end <= byte);
+                byte < end && ranges.get(next).is_some_and(|range| range.contains(&byte))
+            };
+            paint_bidi_wash(&line.unwrapped_layout, bounds, wash, matches, window);
         },
     )
     .absolute()
@@ -162,7 +151,7 @@ impl SheetView {
                 .border_color(chip_ink.border)
                 .rounded(px(radius))
                 .text_color(chip_ink.text);
-            let text = washed_runs(alt, &local, chip_ink.wash, matched);
+            let text = washed_runs(alt, match_bytes(alt, &local), chip_ink.wash, matched);
             let chip = if local.is_empty() {
                 chip.child(text)
             } else {
@@ -248,23 +237,21 @@ impl SheetView {
                         unicode_bidi::BidiClass::R | unicode_bidi::BidiClass::AL
                     )
                 });
-            let shaped = washed_runs(
-                &label,
-                label_runs,
-                if rtl { wash.opacity(0.) } else { wash },
-                matched,
-            );
+            let ranges = match_bytes(&label, label_runs);
+            let (shaped, bidi_ranges) = if rtl {
+                let ranges: Vec<_> = ranges.collect();
+                let shaped = washed_runs(&label, ranges.iter().cloned(), wash.opacity(0.), matched);
+                (shaped, ranges)
+            } else {
+                (washed_runs(&label, ranges, wash, matched), Vec::new())
+            };
             #[cfg(test)]
             if index == 0 {
                 self.palette_label_layout
                     .replace(Some(shaped.layout().clone()));
             }
             let label_box = div().min_w_0().truncate().when(rtl, |box_| {
-                box_.child(rtl_match_wash(
-                    shaped.layout().clone(),
-                    label_runs.to_vec(),
-                    wash,
-                ))
+                box_.child(rtl_match_wash(shaped.layout().clone(), bidi_ranges, wash))
             });
             let mut wording = div()
                 .debug_selector(move || format!("palette-label-{index}"))

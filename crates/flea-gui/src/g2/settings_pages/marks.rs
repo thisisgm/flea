@@ -8,8 +8,8 @@ use crate::leaf::{Leaf, Painted};
 use flea::ui_logic_settings_pages::rows::Master;
 use gpui::{
     canvas, div, fill, point, prelude::*, px, size, AnyElement, App, Bounds, ClickEvent, Div,
-    FontWeight, HighlightStyle, Hsla, LayoutId, MouseButton, Pixels, SharedString, Style,
-    StyledText, TransformationMatrix, Window,
+    FontWeight, HighlightStyle, Hsla, LayoutId, LineLayout, MouseButton, Pixels, SharedString,
+    Style, StyledText, TransformationMatrix, Window,
 };
 use std::{ops::Range, rc::Rc};
 
@@ -116,17 +116,88 @@ pub fn washed(
     )
 }
 
-/// A label with one or more fuzzy-matched character runs `(start, length)` highlighted.
-pub fn washed_runs(label: &str, runs: &[(usize, usize)], wash: Hsla, ink: Hsla) -> StyledText {
-    let spans: Vec<_> = runs
+/// A label with its fuzzy-matched UTF-8 byte ranges highlighted.
+pub(super) fn washed_runs(
+    label: &str,
+    ranges: impl IntoIterator<Item = Range<usize>>,
+    wash: Hsla,
+    ink: Hsla,
+) -> StyledText {
+    let style = HighlightStyle {
+        background_color: Some(wash),
+        color: Some(ink),
+        ..HighlightStyle::default()
+    };
+    StyledText::new(label.to_owned())
+        .with_highlights(ranges.into_iter().map(|range| (range, style)))
+}
+
+// Fuzzy runs are sorted and disjoint, so both ends advance through the label.
+pub(super) fn match_bytes<'a>(
+    text: &'a str,
+    runs: &'a [(usize, usize)],
+) -> impl Iterator<Item = Range<usize>> + 'a {
+    let mut chars = text.char_indices();
+    let mut consumed = 0;
+    let mut byte_at = move |at| {
+        if at > consumed {
+            let _ = chars.nth(at - consumed - 1);
+            consumed = at;
+        }
+        chars.offset()
+    };
+    runs.iter().filter_map(move |&(start, len)| {
+        let from = byte_at(start);
+        let to = byte_at(start + len);
+        (from < to).then_some(from..to)
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static BIDI_EDGE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Ends a wash at the next unmatched visual edge, regardless of logical text order.
+pub(super) fn paint_bidi_wash(
+    line: &LineLayout,
+    mut bounds: Bounds<Pixels>,
+    wash: Hsla,
+    matches: impl Fn(usize) -> bool,
+    window: &mut Window,
+) {
+    bounds.size.width = line.width;
+    let mut edges: Vec<_> = line
+        .runs
         .iter()
-        .map(|&(start, len)| {
-            let (range, mut style) = highlight(label, start, start + len, false, wash);
-            style.color = Some(ink);
-            (range, style)
-        })
+        .flat_map(|run| &run.glyphs)
+        .map(|glyph| (glyph.position.x, glyph.index))
         .collect();
-    StyledText::new(label.to_owned()).with_highlights(spans)
+    edges.sort_unstable_by(|(a, _), (b, _)| f32::from(*a).total_cmp(&f32::from(*b)));
+    // Glyphs at the same x share the cell ending at the next distinct edge.
+    let visual = edges.chunk_by(|a, b| a.0 == b.0).map(|cell| {
+        #[cfg(test)]
+        BIDI_EDGE_VISITS.set(BIDI_EDGE_VISITS.get() + cell.len());
+        (cell[0].0, cell.iter().any(|&(_, byte)| matches(byte)))
+    });
+    window.with_unmirrored(bounds, |window| {
+        let mut start = None;
+        for (x, matched) in visual.chain([(line.width, false)]) {
+            if matched {
+                start.get_or_insert(x);
+            } else if let Some(from) = start.take()
+                && from < x
+            {
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(bounds.left() + from, bounds.top()),
+                        size(x - from, bounds.size.height),
+                    ),
+                    wash,
+                ));
+            }
+        }
+    });
 }
 
 // GPUI's decoration painter can collapse a right-to-left match near the visual end.
@@ -138,31 +209,8 @@ fn bidi_wash(label: SharedString, range: Range<usize>, wash: Hsla) -> impl IntoE
             let run = style.to_run(label.len());
             window.text_system().layout_line(&label, size, &[run], None)
         },
-        move |mut bounds, line, window, _| {
-            bounds.size.width = line.width;
-            let mut edges: Vec<_> = line
-                .runs
-                .iter()
-                .flat_map(|run| &run.glyphs)
-                .map(|glyph| (glyph.position.x, range.contains(&glyph.index)))
-                .collect();
-            edges.sort_unstable_by(|(a, _), (b, _)| f32::from(*a).total_cmp(&f32::from(*b)));
-            window.with_unmirrored(bounds, |window| {
-                let mut start = None;
-                for (x, matched) in edges.into_iter().chain([(line.width, false)]) {
-                    if matched {
-                        start.get_or_insert(x);
-                    } else if let Some(from) = start.take() {
-                        window.paint_quad(fill(
-                            Bounds::new(
-                                point(bounds.left() + from, bounds.top()),
-                                size(x - from, bounds.size.height),
-                            ),
-                            wash,
-                        ));
-                    }
-                }
-            });
+        move |bounds, line, window, _| {
+            paint_bidi_wash(&line, bounds, wash, |byte| range.contains(&byte), window);
         },
     )
     .absolute()

@@ -394,3 +394,6 @@ fn palette_layout_keeps_the_legacy_shortcut_card_geometry() {
     assert_eq!((card.left(), card.top()), (px(326.), px(58.)));
     assert_eq!(card.size, size(px(628.), px(684.)));
 }
+
+#[path = "palette_bidi_tests.rs"]
+mod bidi;

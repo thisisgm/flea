@@ -48,7 +48,15 @@ impl Backend {
     fn start(root: &Sandbox) -> Self {
         let binary = root.0.join("flea");
         // Run beside the fixture AirDrop helper, which takes precedence over PATH.
-        std::fs::copy(env!("CARGO_BIN_EXE_flea"), &binary).unwrap();
+        let source = env!("CARGO_BIN_EXE_flea");
+        // Keep writable executable descriptors out of sibling tests that may be forking.
+        std::fs::hard_link(source, &binary)
+            .or_else(|_| {
+                let mut source = std::fs::File::open(source)?;
+                let length = source.metadata()?.len();
+                flea::executable_file::copy_new(&binary, &mut source, length, 0o755).map(|_| ())
+            })
+            .unwrap();
         let path =
             std::env::join_paths([root.0.as_path(), "/usr/bin".as_ref(), "/bin".as_ref()]).unwrap();
         let mut child = Command::new(binary)
