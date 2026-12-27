@@ -1,7 +1,7 @@
 // Conservative path-conflict gate for mkdir, newfile, and single-item rename while jobs run.
 use super::super::jobs::State;
 use super::Ops;
-use crate::backend::{iomount::mount_table, mountinfo::MountTable};
+use crate::backend::{iomount::mount_table, mountinfo::{MountRef, MountTable}};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -199,6 +199,15 @@ fn resolve_action<'a>((parent, old, leaf, auto): Req<'_>, table: &'a MountTable)
 }
 
 impl Act<'_> {
+    // The local mount an action writes through, including a bind beneath a remote mount.
+    fn local_view<'t>(&'t self, table: &'t MountTable) -> Option<(MountRef<'t>, &'t Path)> {
+        if let Some(local) = &self.local {
+            return Some((local.mount, local.canon.as_path()));
+        }
+        let path = self.remote.as_ref()?.path.as_path();
+        table.scope_enclosing(path).filter(|m| !m.can_wedge()).map(|m| (m, path))
+    }
+
     fn hits(&self, name: &OsStr) -> bool {
         norm_name(name).is_none_or(|name| {
             self.names.contains(&name)

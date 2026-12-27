@@ -29,14 +29,14 @@ pub(super) fn conflicts(
     hit: &impl Fn(&OsStr) -> bool,
     nested: &[Nested<'_>],
 ) -> bool {
-    if let Some(local) = &action.local {
-        if !local.mount.same_mount(job.mount)
-            && (local.mount.scope_can_project() || job.mount.scope_can_project())
+    if let Some(view) = action.local_view(table) {
+        if !view.0.same_mount(job.mount)
+            && (view.0.scope_can_project() || job.mount.scope_can_project())
         {
             return true;
         }
-        if local.mount.can_alias(job.mount)
-            && direct_conflict(local, job.mount, &job.canon, coverage.group(), hit)
+        if view.0.can_alias(job.mount)
+            && direct_conflict(view, job.mount, &job.canon, coverage.group(), hit)
         {
             return true;
         }
@@ -60,6 +60,7 @@ pub(super) fn nested_mounts<'a>(
     action: &Act<'_>,
     hit: &impl Fn(&OsStr) -> bool,
 ) -> Vec<Nested<'a>> {
+    let view = action.local_view(table);
     let affects_action = |m: MountRef<'_>| {
         if m.scope_can_project() || m.is_autofs() {
             return true;
@@ -70,9 +71,9 @@ pub(super) fn nested_mounts<'a>(
                 return true;
             }
         }
-        action.local.as_ref().is_some_and(|local| {
-            (local.mount.same_mount(m) || local.mount.can_alias(m))
-                && direct_conflict(local, m, m.mount(), None, hit)
+        view.is_some_and(|view| {
+            (view.0.same_mount(m) || view.0.can_alias(m))
+                && direct_conflict(view, m, m.mount(), None, hit)
         })
     };
     let mut checks = Vec::new();
@@ -90,13 +91,12 @@ pub(super) fn nested_mounts<'a>(
 }
 
 fn direct_conflict(
-    action: &Local<'_>,
+    (act, act_path): (MountRef<'_>, &Path),
     job_mount: MountRef<'_>,
     job_path: &Path,
     group: Option<&[&Path]>,
     hit: &impl Fn(&OsStr) -> bool,
 ) -> bool {
-    let (act, act_path) = (action.mount, action.canon.as_path());
     match act.scope_suffix(act_path, job_mount, job_path) {
         Some(branch) => group.is_none_or(|sources| {
             let branch_name = branch.and_then(norm_name);

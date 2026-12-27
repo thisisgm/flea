@@ -1,3 +1,4 @@
+use super::round2_tests::{blocked, copying, EXT4};
 use super::tests::{copy_work, make_ops, push_job};
 use super::*;
 use crate::backend::{iomount, jobs::State, jobwork::Work, opsdispatch::do_mkdir, testdir::TestDir};
@@ -198,4 +199,35 @@ fn remote_binds_with_generic_sources_still_share_a_device() {
     );
     assert!(blocks_in(&ops, (&alias, None, Some("new"), None), &table));
     assert!(!blocks_in(&ops, (&other, None, Some("new"), None), &table));
+}
+
+#[test]
+fn local_view_below_a_remote_mount_checks_nested_aliases_and_overlays() {
+    let d = TestDir::new("opscope-remote-view");
+    d.dir("tree/view");
+    let (tree, other, dst) = (d.dir("tree"), d.dir("other"), d.dir("dst"));
+    let nas = d.join("server/nas");
+    let action = nas.join("bind/sub");
+    let views = [
+        ("same disk", "8:1", d.join("backing/a"), d.join("backing/a"), "ext4"),
+        ("second disk", "8:2", PathBuf::from("/a"), PathBuf::from("/"), "ext4"),
+        ("overlay", "0:95", PathBuf::from("/"), PathBuf::from("/"), "overlay"),
+    ];
+    walk::set_forbid_probe(Some(nas.clone()));
+    for (dev, fs) in [("0:50", "nfs4 nas:/export"), ("0:51", "fuse.sshfs nas:/export"), ("8:17", "fuseblk /dev/sdb1")] {
+        for (label, view, bound, nested, kind) in &views {
+            let body = format!(
+                "{EXT4}2 1 {dev} / {nas} rw - {fs} rw\n\
+                 3 2 {view} {} {nas}/bind rw - {kind} view rw\n\
+                 4 1 {view} {} {} rw - {kind} view rw\n",
+                bound.display(), nested.display(), tree.join("view").display(), nas = nas.display(),
+            );
+            let label = format!("{fs}: {label}");
+            assert!(blocked(&copying(tree.clone(), dst.clone()), &action, &body), "{label}: copy source");
+            assert!(blocked(&copying(other.clone(), tree.clone()), &action, &body), "{label}: copy target");
+            let unrelated = blocked(&copying(other.clone(), dst.clone()), &action, &body);
+            assert_eq!(unrelated, *kind == "overlay", "{label}: unrelated trees");
+        }
+    }
+    walk::set_forbid_probe(None);
 }
