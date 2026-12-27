@@ -3,6 +3,7 @@ use std::{
     io::{self, Write},
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 const MARKER: &str = ".flea-test-sandbox";
@@ -117,9 +118,28 @@ impl Fixture {
     }
 
     pub(crate) fn write(&self, path: &Path, bytes: impl AsRef<[u8]>) {
-        self.mkdir(path.parent().unwrap());
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let parent = path.parent().unwrap();
+        self.mkdir(parent);
         self.check(path).unwrap();
-        fs::write(path, bytes).unwrap();
+        let temporary = parent.join(format!(
+            ".flea-fixture-{}-{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        self.check(&temporary).unwrap();
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .unwrap();
+        let result = file.write_all(bytes.as_ref());
+        drop(file);
+        let result = result.and_then(|()| fs::rename(&temporary, path));
+        if result.is_err() {
+            let _ = fs::remove_file(temporary);
+        }
+        result.unwrap();
     }
 
     pub(crate) fn executable(&self, path: &Path) {
