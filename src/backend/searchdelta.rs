@@ -168,9 +168,11 @@ impl Session {
             self.pending_delta = Some(delta);
             return None;
         }
-        delta.force_emit |= self.tags.take_rewrite(query) == super::searchtags::Rewrite::Refreshed;
+        use super::searchtags::Rewrite;
+        let rewrite = self.tags.take_rewrite(query);
+        delta.force_emit |= rewrite == Rewrite::Refreshed;
         let mut answer = self.re_answer_now()?;
-        if delta.hits_query {
+        if delta.hits_query || rewrite == Rewrite::Added {
             delta.hits_query = !self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).visible.unchanged;
         }
         self.standing_while_walking = answer.walking;

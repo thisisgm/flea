@@ -10,6 +10,9 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[path = "searchdelta_noop_r6_tests.rs"]
+mod round6;
+
 struct R2NoopHarness {
     st: State,
     tb: Tables,
@@ -61,6 +64,17 @@ impl R2NoopHarness {
             rx,
             buffered: VecDeque::new(),
             out,
+        }
+    }
+
+    fn settle_initial_tags(&mut self) {
+        let session = self.st.search_session.as_mut().expect("open session");
+        session.tags.wait_read();
+        session.poll_walked();
+        // The first answer can already be whole when the tag worker finishes early.
+        if let Some(answer) = session.re_answer_standing() {
+            assert!(!answer.walking, "the initial tag read is complete");
+            crate::backend::searchreq::emit_session_answer(&mut self.out, &mut self.st, &self.tb, &self.pool, &answer);
         }
     }
 
@@ -213,19 +227,7 @@ fn tag_rewrite_pending_is_not_consumed_by_suppression_check() {
     dir.file("needle_a.txt", "v");
     let mut h = R2NoopHarness::open(&dir, "tag:work needle", 20, false);
 
-    // Wait for initial tag pass to finish and settle the standing tagged query.
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        if let Some(answer) = h.st.search_session.as_mut().unwrap().re_answer_standing() {
-            let mut tmp = Vec::new();
-            super::super::searchreq::emit_session_answer(&mut tmp, &mut h.st, &h.tb, &h.pool, &answer);
-            if !answer.walking {
-                break;
-            }
-        }
-        assert!(Instant::now() < deadline, "tag pass must settle");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    h.settle_initial_tags();
 
     // Simulate a tag rewrite landing between re_answer_now() and publish_delta_answer().
     let answer = h.st.search_session.as_mut().unwrap().re_answer_now().unwrap();
@@ -274,11 +276,8 @@ fn round4_window_serves_previous_rows_during_tag_hold() {
         crate::backend::tags::write_names(&path, &["work".into()]).unwrap();
     }
     let mut h = R2NoopHarness::open(&dir, "tag:work needle", 40, false);
-    h.st.search_session.as_ref().unwrap().tags.wait_read();
-    let session = h.st.search_session.as_mut().unwrap();
-    let answer = session.re_answer_standing().unwrap();
-    assert_eq!(answer.total, 500);
-    crate::backend::searchreq::emit_session_answer(&mut h.out, &mut h.st, &h.tb, &h.pool, &answer);
+    h.settle_initial_tags();
+    assert_eq!(h.st.search_session.as_ref().expect("open session").pending_rest_count(), 460);
     let older = h.st.generation;
     crate::backend::searchremap::freeze(&mut h.st);
     let session = h.st.search_session.as_mut().expect("open session");

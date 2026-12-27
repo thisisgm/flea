@@ -280,7 +280,6 @@ impl Session {
             self.scored_len = 0;
         }
         Answer {
-            watch_delta: None,
             r#gen: 0,
             all,
             typos,
@@ -295,6 +294,7 @@ impl Session {
             scope: self.scope.clone(),
             dev: self.dev,
             writable: self.writable,
+            watch_delta: None,
         }
     }
 
