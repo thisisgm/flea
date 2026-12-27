@@ -1,6 +1,6 @@
 use super::*;
 
-fn set_grid(f: &mut Fixture) {
+pub(super) fn set_grid(f: &mut Fixture) {
     f.cx.simulate_resize(gpui::size(px(390.), px(650.)));
     keys(f, "ctrl-3");
     f.update(|picker, cx| {

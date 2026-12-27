@@ -197,6 +197,7 @@ impl Picker {
             self.prune_filtered_marks(cx);
         }
         if had_query && !self.find.holds_query() {
+            self.reveal_after_filter_clear();
             self.finish_refresh(cx);
         }
         cx.notify();
@@ -304,7 +305,7 @@ impl Picker {
                 if landed && !pruned {
                     self.prune_filtered_marks(cx);
                 }
-                if landed && self.find.enter_after == Some(id) {
+                if landed && self.browse.refresh.is_none() && self.find.enter_after == Some(id) {
                     self.find.enter_after = None;
                     self.find.enter_window = None;
                     self.find_enter(true, cx);

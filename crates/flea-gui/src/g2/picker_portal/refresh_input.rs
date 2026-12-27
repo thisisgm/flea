@@ -54,6 +54,7 @@ impl Picker {
         refresh.anchor_row = None;
         refresh.cursor_row = None;
         refresh.activation = None;
+        self.find.enter_after = None;
         self.browse.refresh_target = RefreshTarget::Ready;
 
         let locate = !refresh.listing.is_pending();

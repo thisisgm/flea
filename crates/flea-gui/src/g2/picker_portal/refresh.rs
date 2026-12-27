@@ -28,12 +28,20 @@ pub(super) struct Refresh {
     window: Option<(usize, usize)>,
     cursor_row: Option<(usize, RowFacts)>,
     pub(super) tagged: bool,
-    offset: Option<f32>,
-    scroll: f32,
-    mode: &'static str,
+    viewport: Viewport,
     dirty: bool,
     moved: Option<CursorMove>,
     activation: Option<Activation>,
+}
+
+enum Viewport {
+    Stay,
+    Anchor {
+        offset: f32,
+        scroll: f32,
+        mode: &'static str,
+    },
+    RevealAfterClear,
 }
 
 enum CursorMove {
@@ -69,11 +77,13 @@ impl Picker {
         let visible_cursor = view
             .shown()
             .and_then(|rows| filter::view_of(Some(rows), self.listing.cursor));
-        let (offset, scroll, mode) = (
-            view.visible_cursor_offset(),
-            view.scroll_y(),
-            view.view_mode(),
-        );
+        let viewport = view
+            .visible_cursor_offset()
+            .map_or(Viewport::Stay, |offset| Viewport::Anchor {
+                offset,
+                scroll: view.scroll_y(),
+                mode: view.view_mode(),
+            });
         let path = self.listing.location.clone();
         let anchor = self
             .browse
@@ -109,9 +119,7 @@ impl Picker {
             window: None,
             cursor_row: None,
             tagged: false,
-            offset,
-            scroll,
-            mode,
+            viewport,
             dirty: false,
             moved: None,
             activation: None,
@@ -124,6 +132,12 @@ impl Picker {
             self.browse.route.select_only = true;
         }
         self.sync_facts(cx);
+    }
+
+    pub(super) fn reveal_after_filter_clear(&mut self) {
+        if let Some(refresh) = &mut self.browse.refresh {
+            refresh.viewport = Viewport::RevealAfterClear;
+        }
     }
 
     pub(super) fn finish_refresh(&mut self, cx: &mut Context<Self>) {
@@ -159,26 +173,30 @@ impl Picker {
             .map(|(_, row)| row.name.as_str());
         let same_row = refresh.same_row(focused, landed, shown, cursor, held.total);
         let view = self.browse.listing.read(cx);
-        let offset = refresh.offset.filter(|_| {
-            same_row
+        let offset = match refresh.viewport {
+            Viewport::Anchor {
+                offset,
+                scroll,
+                mode,
+            } if same_row
                 && refresh.moved.is_none()
-                && view.scroll_y() == refresh.scroll
-                && view.view_mode() == refresh.mode
-                && refresh.query == self.find.owner.query()
-        });
-        let (scroll, visible) = view.refreshed_viewport(
-            &held,
-            shown,
-            cursor,
-            offset,
-            refresh.moved.is_some() && same_row,
-            refresh.tagged,
-        );
+                && view.scroll_y() == scroll
+                && view.view_mode() == mode
+                && refresh.query == self.find.owner.query() =>
+            {
+                Some(offset)
+            }
+            _ => None,
+        };
+        let cleared = matches!(refresh.viewport, Viewport::RevealAfterClear);
+        let reveal = cleared && !self.find.holds_query() || refresh.moved.is_some() && same_row;
+        let (scroll, visible) =
+            view.refreshed_viewport(&held, shown, cursor, offset, reveal, refresh.tagged);
         let count = view.window_size();
         if !failed {
             // An off-screen focus can be farther away than one backend window can hold.
-            let offscreen = same_row && refresh.moved.is_none() && offset.is_none();
-            let visible = if same_row { visible } else { 0..0 };
+            let offscreen = same_row && !reveal && refresh.moved.is_none() && offset.is_none();
+            let visible = if same_row || reveal { visible } else { 0..0 };
             let required_cursor = (!offscreen).then_some(cursor);
             if let Some(start) = cursor::window_start(&held, shown, required_cursor, visible, count)
             {

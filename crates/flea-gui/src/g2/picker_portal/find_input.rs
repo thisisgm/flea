@@ -123,7 +123,19 @@ impl Picker {
         };
         let enter = matches!(key, LineKey::Enter);
         if enter {
-            self.find.enter_after = self.find.owner.asked().map(|asked| asked.id);
+            let drawn_query = self.browse.refresh.is_some()
+                && self
+                    .find
+                    .stamp
+                    .and_then(|stamp| self.find.owner.drawn(stamp))
+                    .is_some_and(|drawn| drawn.query == self.find.owner.query());
+            // A drawn query acts on the visible row even while it is being rechecked.
+            self.find.enter_after = self
+                .find
+                .owner
+                .asked()
+                .filter(|_| !drawn_query)
+                .map(|asked| asked.id);
         }
         let mut consumed = true;
         self.find_update(

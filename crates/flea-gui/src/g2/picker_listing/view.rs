@@ -231,16 +231,6 @@ impl ListingView {
         self.state.borrow()
     }
 
-    pub fn clamp_scroll(&mut self) {
-        if self.view_mode() == "grid" {
-            let total = self.shown().map_or(self.listing.total(), <[usize]>::len);
-            let layout = self.grid_view().layout(crate::grid::Shown::All(total));
-            self.set_scroll_y(layout.clamp(self.scroll_y));
-        } else {
-            self.list_scroll_by(0.);
-        }
-    }
-
     pub fn scroll_y(&self) -> f32 {
         self.scroll_y
     }

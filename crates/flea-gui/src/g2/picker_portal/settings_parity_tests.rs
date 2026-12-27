@@ -203,8 +203,7 @@ pub(super) fn draw(f: &mut Fixture) {
     f.cx.run_until_parked();
 }
 
-#[gpui::test]
-fn picker_parity_grid_uses_shared_viewport_thumbnail_demand(cx: &mut TestAppContext) {
+fn grid_with_thumbnail(cx: &mut TestAppContext) -> (Fixture<'_>, Vec<String>) {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.update(|picker, cx| picker.user_set_view("grid", cx));
     let rows: Vec<String> = (0..128)
@@ -261,19 +260,25 @@ fn picker_parity_grid_uses_shared_viewport_thumbnail_demand(cx: &mut TestAppCont
     f.cx.run_until_parked();
     f.cx.update(|window, cx| window.simulate_next_frame(cx));
     draw(&mut f);
+    assert!(decoded_tile(&mut f, 0).is_some());
+    (f, rows)
+}
+
+fn decoded_tile(f: &mut Fixture, index: usize) -> Option<(u32, u32)> {
     let listing = f.read(|picker| picker.browse.listing.clone());
     f.cx.update(|_, cx| {
-        let view = listing.read(cx);
-        let state = view.grid_state();
-        assert!(
-            state
-                .borrow()
-                .drawn_row(0)
-                .and_then(|tile| tile.decoded)
-                .is_some(),
-            "the shared background decoder supplies the painted tile"
-        );
-    });
+        listing
+            .read(cx)
+            .grid_state()
+            .borrow()
+            .drawn_row(index)
+            .and_then(|tile| tile.decoded)
+    })
+}
+
+#[gpui::test]
+fn picker_parity_grid_uses_shared_viewport_thumbnail_demand(cx: &mut TestAppContext) {
+    let (mut f, _) = grid_with_thumbnail(cx);
     f.update(|picker, cx| picker.user_set_view("list", cx));
     draw(&mut f);
     assert!(
@@ -287,6 +292,9 @@ fn picker_parity_grid_uses_shared_viewport_thumbnail_demand(cx: &mut TestAppCont
         assert!(super::process::LISTING.contains(&command));
     }
 }
+
+#[path = "browse_refresh_picture_tests.rs"]
+mod refresh_picture_tests;
 
 #[gpui::test]
 fn picker_parity_watched_change_refreshes_only_the_current_folder(cx: &mut TestAppContext) {

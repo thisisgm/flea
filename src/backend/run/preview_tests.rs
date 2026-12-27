@@ -284,6 +284,20 @@ impl RouteFixture {
 }
 
 #[test]
+fn locate_echoes_picker_generation_and_stamps_the_listing() {
+    let mut fixture = RouteFixture::new();
+    fixture.st.generation = 7;
+    let path = escape(fixture.root.join("file.txt").to_str().unwrap());
+    let reply = fixture.route(&format!(
+        r#"{{"c":"locate","path":"{path}","pickerGen":19}}"#
+    ));
+    assert_eq!(field_str(&reply, "t").as_deref(), Some("located"));
+    assert_eq!(crate::json::field_usize(&reply, "index"), Some(0));
+    assert_eq!(crate::json::field_usize(&reply, "pickerGen"), Some(19));
+    assert_eq!(crate::json::field_usize(&reply, "listing"), Some(7));
+}
+
+#[test]
 fn preview_route_maps_consumer_slots_and_preserves_fifo_for_unslotted_meta() {
     for [first, second] in [["columns", "quickLook"], ["quickLook", "columns"]] {
         let mut fixture = RouteFixture::new();
