@@ -387,3 +387,7 @@ mod cancel_tests;
 #[cfg(test)]
 #[path = "searchtags_remote_tests.rs"]
 mod remote_tests;
+
+#[cfg(test)]
+#[path = "searchtags_order_tests.rs"]
+mod order_tests;

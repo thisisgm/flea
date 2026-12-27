@@ -192,7 +192,8 @@ impl Core {
             return false;
         }
         if super::iomount::is_remote(&self.root.join(rel), body) {
-            self.forget(rel);
+            let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            Self::retire_watches(rel, &mut state);
             return true;
         }
         self.arm(rel)
@@ -264,11 +265,14 @@ impl Core {
         true
     }
 
-    // A retry stays queued, but only a newly refused folder changes the reported scope.
-    pub(crate) fn note_refusal(&self, rel: &Path, failed: bool) -> bool {
-        let mut state = self.state.lock().unwrap();
+    // Local failures retry on later watch activity. Remote folders are explicit snapshots.
+    pub(crate) fn note_refusal(&self, rel: &Path, body: &str, failed: bool) -> bool {
+        let retry = failed && !super::iomount::is_remote(&self.root.join(rel), body);
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if failed {
-            state.delta.dirs.insert(rel.to_path_buf());
+            if retry {
+                state.delta.dirs.insert(rel.to_path_buf());
+            }
             state.refused.insert(rel.to_path_buf())
         } else {
             state.refused.remove(rel);
@@ -278,8 +282,12 @@ impl Core {
 
     // Retired descriptors ignore buffered payloads until their IN_IGNORED barrier, including a reused integer.
     pub(crate) fn forget(&self, rel: &Path) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         state.refused.retain(|path| !path.starts_with(rel));
+        Self::retire_watches(rel, &mut state);
+    }
+
+    fn retire_watches(rel: &Path, state: &mut State) {
         let gone: Vec<_> = state
             .paths
             .range(rel.to_path_buf()..)

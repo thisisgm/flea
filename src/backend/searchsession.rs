@@ -77,7 +77,7 @@ pub(crate) struct Session {
     pub(crate) pending_patches: std::collections::BTreeSet<PathBuf>,
     // Set when a patch mutates the index before a standing query answer reflects it.
     pub(crate) answer_debt: AnswerDebt,
-    // A watch change may wait for tags, then travel with the completed answer.
+    // The unanswered watch change waiting for the tag worker.
     pub(crate) pending_delta: Option<super::searchdelta::StructuralDelta>,
     pub(crate) folder_n: usize,
     pub(super) folder_listing: Option<super::listwork::folder::Folder>,
@@ -272,7 +272,7 @@ impl Session {
         self.standing_while_walking = false;
         let mut answer = self.answer_walked(&query, count);
         if !was_walking && rewrite == Rewrite::Added && self.index.lock().unwrap().visible.unchanged {
-            self.pending_delta = Some(Default::default());
+            answer.watch_delta = Some(Default::default());
         }
         answer.r#gen = r#gen;
         if !answer.walking {

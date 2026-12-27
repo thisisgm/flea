@@ -68,7 +68,7 @@ impl Index {
                 }
             }
             Ok(Ok(false)) => {}
-            _ if watch.is_none_or(|watch| watch.note_refusal(rel, true)) => {
+            _ if watch.is_none_or(|watch| watch.note_refusal(rel, body, true)) => {
                 self.mark_partial("unreadable");
             }
             _ => {}
@@ -320,7 +320,7 @@ impl Index {
         let watch_failed = watch.is_some_and(|watch| !watch.arm_local(rel, body));
         let read = read_bounded(&root.join(rel), body, rel.as_os_str().is_empty());
         let reason = if watch_failed { Some("watch_failed") } else if read.is_err() { Some("unreadable") } else { None };
-        if watch.is_none_or(|watch| watch.note_refusal(rel, reason.is_some()))
+        if watch.is_none_or(|watch| watch.note_refusal(rel, body, reason.is_some()))
             && let Some(reason) = reason
         {
             self.mark_partial(reason);

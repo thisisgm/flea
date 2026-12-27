@@ -275,11 +275,16 @@ fn round4_window_serves_previous_rows_during_tag_hold() {
     }
     let mut h = R2NoopHarness::open(&dir, "tag:work needle", 40, false);
     h.st.search_session.as_ref().unwrap().tags.wait_read();
-    crate::backend::searchremap::freeze(&mut h.st);
     let session = h.st.search_session.as_mut().unwrap();
     let answer = session.re_answer_standing().unwrap();
     assert_eq!(answer.total, 500);
     crate::backend::searchreq::emit_session_answer(&mut h.out, &mut h.st, &h.tb, &h.pool, &answer);
+    let older = h.st.generation;
+    crate::backend::searchremap::freeze(&mut h.st);
+    let session = h.st.search_session.as_mut().expect("open session");
+    let current = session.re_answer_now().expect("same standing query");
+    crate::backend::searchreq::emit_session_answer(&mut h.out, &mut h.st, &h.tb, &h.pool, &current);
+    assert_eq!(h.st.search_remap.unsent(older), 460);
     let stamp = h.st.generation;
     assert_eq!(h.st.listing.len(), 40);
 
@@ -304,11 +309,73 @@ fn round4_window_serves_previous_rows_during_tag_hold() {
         if let Some(answer) = session.re_answer_standing() { break answer; }
         crate::backend::searchwalkhold::wait_landed(&h.rx, deadline.saturating_duration_since(Instant::now()));
     };
-    let delta = session.pending_delta.take().unwrap();
+    assert!(session.pending_delta.is_none());
+    assert!(answer.watch_delta.is_some());
     assert_eq!(answer.total, 500);
     let mut out = Vec::new();
-    publish_delta_answer(&mut out, &mut h.st, &h.tb, &h.pool, &answer, &delta);
+    publish_answer(&mut out, &mut h.st, &h.tb, &h.pool, &answer);
     assert!(out.is_empty(), "untagged arrivals stay silent");
     assert_eq!(h.st.generation, stamp);
+    let remap = crate::backend::searchremap::answer(&mut h.st, 1, older as usize, &[499], 499);
+    assert_eq!(crate::json::field_usize_array(&remap, "rows"), [499], "{remap}");
+    assert_eq!(crate::json::field_usize(&remap, "cursor"), Some(499), "{remap}");
     h.close();
+}
+
+#[test]
+fn round5_refused_nfs_snapshot_stays_out_of_local_watch_retries() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TestDir::new("refused-nested-nfs");
+    dir.dir("local");
+    dir.file("needle", "");
+    dir.file(".hidden", "nas\n");
+    let denied = dir.dir("nas/denied");
+    dir.assert_contains(&denied);
+    std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).expect("deny directory reads");
+    assert_eq!(std::fs::read_dir(&denied).expect_err("real read refusal").kind(), std::io::ErrorKind::PermissionDenied);
+
+    let mut h = R2NoopHarness::open(&dir, "needle", 40, false);
+    let session = h.st.search_session.as_mut().expect("open session");
+    session.sync_refreshed_body();
+    session.body = format!(
+        "1 0 8:1 / / rw - ext4 /dev/a rw\n30 1 0:45 / {} rw - nfs server:/share rw\n",
+        dir.join("nas").display(),
+    );
+    assert!(crate::backend::iomount::is_remote(&denied, &session.body));
+
+    let apply = |h: &mut R2NoopHarness| {
+        h.watch_core().wait_structural();
+        let token = h.token();
+        let before = crate::backend::iomount::test_calls();
+        let mut out = Vec::new();
+        on_delta(&mut out, &mut h.st, &h.tb, &h.pool, token);
+        let reads = crate::backend::iomount::test_calls() - before;
+        (String::from_utf8(out).expect("wire output"), reads)
+    };
+    let epoch = |h: &R2NoopHarness| {
+        h.st.search_session.as_ref().expect("open session").index.lock().expect("index").partial_epoch
+    };
+
+    let before = epoch(&h);
+    std::fs::write(dir.join(".hidden"), b"").expect("reveal the NFS subtree");
+    let (initial, reads) = apply(&mut h);
+    assert!(reads > 1, "the reveal reads the nested snapshot");
+    assert_eq!(initial.matches(r#""t":"listed""#).count(), 1, "{initial}");
+    assert!(initial.contains(r#""partial_reason":"unreadable""#), "{initial}");
+    assert_eq!(epoch(&h), before + 1);
+
+    let mut noise = Vec::new();
+    for i in 0..6 {
+        dir.file(&format!("local/unrelated_{i}"), "");
+        let (out, reads) = apply(&mut h);
+        noise.push((out.is_empty(), reads, epoch(&h) - before));
+    }
+
+    dir.file("local/needle2", "");
+    let (matched, _) = apply(&mut h);
+    assert_eq!(matched.matches(r#""t":"listed""#).count(), 1, "{matched}");
+    assert!(matched.contains("local/needle2"), "{matched}");
+    h.close();
+    assert_eq!(noise, [(true, 1, 1); 6], "each edit stays quiet and reads only its local parent");
 }

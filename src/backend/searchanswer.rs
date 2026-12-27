@@ -280,6 +280,7 @@ impl Session {
             self.scored_len = 0;
         }
         Answer {
+            watch_delta: None,
             r#gen: 0,
             all,
             typos,

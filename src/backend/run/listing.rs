@@ -54,11 +54,7 @@ pub(in crate::backend::run) fn on_search_walked(
             .answer_held()
             .or_else(|| session.re_answer_standing())
         {
-            if let Some(delta) = session.pending_delta.take() {
-                crate::backend::searchdelta::publish_delta_answer(out, st, tb, pool, &answer, &delta);
-            } else {
-                emit_session_answer(out, st, tb, pool, &answer);
-            }
+            crate::backend::searchdelta::publish_answer(out, st, tb, pool, &answer);
         } else if let Some((r#gen, n, scanned, ms)) = session.landing_empty() {
             writeln!(
                 out,

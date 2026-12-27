@@ -12,7 +12,9 @@ mod noop;
 #[path = "searchwatchmeta.rs"]
 mod watch_meta;
 pub(super) use watch_meta::ShownWindow;
-pub(crate) use noop::{publish_delta_answer, PatchImpact, Shown, StructuralDelta};
+pub(crate) use noop::{publish_answer, PatchImpact, Shown, StructuralDelta};
+#[cfg(test)]
+use noop::publish_delta_answer;
 
 pub(crate) enum DeltaOutcome {
     None,
@@ -65,7 +67,7 @@ impl Session {
         if core.unmounted() {
             self.unmounted = true;
             self.pending_patches.clear();
-            let mut index = self.index.lock().unwrap();
+            let mut index = self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             index.mark_partial("watch_failed");
             self.probes.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             drop(index);
@@ -85,15 +87,15 @@ impl Session {
             return DeltaOutcome::None;
         }
         self.sync_refreshed_body();
-        let before = self.index.lock().unwrap().partial_epoch;
+        let before = self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).partial_epoch;
         let delta = core.drain();
         let owed = std::mem::take(&mut self.answer_debt);
         let mut changed = delta.failed || delta.overflow || owed != AnswerDebt::Clean;
         if delta.failed {
-            self.index.lock().unwrap().mark_partial("watch_failed");
+            self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).mark_partial("watch_failed");
         }
         if delta.overflow {
-            self.index.lock().unwrap().mark_partial("watch_overflow");
+            self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).mark_partial("watch_overflow");
         }
         let mut impact = PatchImpact::new(self.standing.as_ref().map(|(_, query, _)| query.as_str()));
         if self.tags.has_pass() && (delta.touched_all || !delta.touched.is_empty()) {
@@ -114,7 +116,7 @@ impl Session {
         }
         // A parent may have rediscovered a new tree; reset after it so replacement never duplicates descendants.
         for rel in reset {
-            let mut index = self.index.lock().unwrap();
+            let mut index = self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if index.reset_tree_impact(&self.scope, &rel, self.hidden, &self.body, Some(&core), Some(&mut impact)) {
                 let added = self.tags.carry(&index);
                 index.release_patch();
@@ -127,7 +129,7 @@ impl Session {
             std::mem::take(&mut impact.recheck), &self.index,
             self.standing.as_ref().map(|(_, query, _)| query.as_str()),
         );
-        let partial_changed = self.index.lock().unwrap().partial_epoch != before;
+        let partial_changed = self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).partial_epoch != before;
         changed |= partial_changed || relevant_recheck;
         let hits_query = matches!(owed, AnswerDebt::Owed(true)) || impact.matched || relevant_recheck;
         drop(impact);
@@ -167,12 +169,12 @@ impl Session {
             return None;
         }
         delta.force_emit |= self.tags.take_rewrite(query) == super::searchtags::Rewrite::Refreshed;
-        let answer = self.re_answer_now()?;
+        let mut answer = self.re_answer_now()?;
         if delta.hits_query {
-            delta.hits_query = !self.index.lock().unwrap().visible.unchanged;
+            delta.hits_query = !self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).visible.unchanged;
         }
         self.standing_while_walking = answer.walking;
-        self.pending_delta = Some(delta);
+        answer.watch_delta = Some(delta);
         Some(answer)
     }
 
@@ -316,7 +318,7 @@ pub(crate) fn on_delta(
                         (r#gen, n, scanned, ms, session.partial_reason())
                     });
                 }
-                answer.map(|answer| (answer, session.pending_delta.take().unwrap()))
+                answer
             }
             DeltaOutcome::Meta(delta) => {
                 meta = Some(delta);
@@ -325,8 +327,8 @@ pub(crate) fn on_delta(
             DeltaOutcome::None => None,
         }
     });
-    if let Some((answer, delta)) = answer {
-        publish_delta_answer(out, st, tb, pool, &answer, &delta);
+    if let Some(answer) = answer {
+        publish_answer(out, st, tb, pool, &answer);
     } else {
         if before_epoch.is_some() && super::searchremap::session_epoch(st) == before_epoch {
             super::searchremap::unfreeze_if_current(st);

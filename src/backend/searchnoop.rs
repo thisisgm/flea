@@ -110,7 +110,17 @@ impl StructuralDelta {
     }
 }
 
-pub(crate) fn publish_delta_answer(
+pub(crate) fn publish_answer(
+    out: &mut impl std::io::Write, st: &mut State, tb: &Tables, pool: &Pool, answer: &Answer,
+) {
+    if let Some(delta) = &answer.watch_delta {
+        publish_delta_answer(out, st, tb, pool, answer, delta);
+    } else {
+        searchreq::emit_session_answer(out, st, tb, pool, answer);
+    }
+}
+
+pub(super) fn publish_delta_answer(
     out: &mut impl Write,
     st: &mut State,
     tb: &Tables,

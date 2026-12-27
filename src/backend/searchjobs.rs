@@ -292,11 +292,7 @@ impl Gate {
                 super::searchremap::unfreeze_if_current(st);
             }
             if let Some(answer) = done.answer {
-                if let Some(delta) = st.search_session.as_mut().and_then(|s| s.pending_delta.take()) {
-                    super::searchdelta::publish_delta_answer(out, st, tb, pool, &answer, &delta);
-                } else {
-                    super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
-                }
+                super::searchdelta::publish_answer(out, st, tb, pool, &answer);
             } else if let Some(delta) = done.meta {
                 super::searchdelta::apply_meta_delta(out, st, tb, pool, delta);
             }

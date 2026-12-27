@@ -103,6 +103,7 @@ pub(crate) type SearchRow = (String, bool, bool);
 
 // One answered query: the window head's rows in rank order, plus its populations.
 pub(crate) struct Answer {
+    pub watch_delta: Option<super::searchdelta::StructuralDelta>,
     pub r#gen: usize,
     // Every match, whatever the window holds, less hidden typo rows when typos is false: narrowing scores this set, not the head.
     pub all: Vec<u32>,
