@@ -46,6 +46,8 @@ impl Shell {
         if self.settings.sheet.is_some() && side == self.focus_side {
             self.sync_palette_menu(window, cx);
             self.refresh_sheet_sources(cx);
+        } else if side != self.focus_side {
+            self.refresh_job_palette(cx);
         }
     }
 

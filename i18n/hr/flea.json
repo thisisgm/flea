@@ -3021,6 +3021,7 @@
   "palette.title": "Paleta naredbi",
   "palette.placeholder": "Upišite naredbu",
   "palette.action.make_executable": "Učini izvršnom",
+  "palette.action.stop_job": "Zaustavi radnju u tijeku",
   "palette.action.sort": "Razvrstaj po",
   "palette.action.sort_default": "Koristi zadano razvrstavanje",
   "palette.group.actions": "Radnje",

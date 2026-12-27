@@ -33,19 +33,40 @@ impl Receipt {
 }
 
 impl Operations {
-    fn cancellable_job(&self, id: u64) -> Option<&flea::ui_logic_file_ops::JobRow> {
+    fn job_can_cancel(&self, row: &flea::ui_logic_file_ops::JobRow) -> bool {
         // The Jobs card can still show a transfer whose terminal row arrived ahead of its receipt.
-        if self
-            .pending_transfer_job
-            .as_ref()
-            .is_some_and(|row| row.id == id)
-        {
-            return None;
-        }
+        jobs::unfinished(row)
+            && row.state != "cancelling"
+            && self
+                .pending_transfer_job
+                .as_ref()
+                .is_none_or(|pending| pending.id != row.id)
+            && self
+                .wire
+                .transfer
+                .running
+                .then_some(&self.wire.transfer)
+                .into_iter()
+                .chain(&self.wire.queued)
+                .find(|transfer| transfer.id == row.id)
+                .is_none_or(|transfer| transfer.cancel_enabled())
+    }
+
+    pub(crate) fn cancellable_job(&self, id: u64) -> Option<&flea::ui_logic_file_ops::JobRow> {
         self.jobs
             .rows
             .iter()
-            .find(|row| row.id == id && jobs::unfinished(row) && row.state != "cancelling")
+            .find(|row| row.id == id)
+            .filter(|row| self.job_can_cancel(row))
+    }
+
+    pub(in crate::g2::file_ops) fn oldest_cancellable_running_job(&self) -> Option<u64> {
+        self.jobs
+            .rows
+            .iter()
+            .rev()
+            .find(|row| jobs::state(row) == jobs::State::Running && self.job_can_cancel(row))
+            .map(|row| row.id)
     }
 
     pub(super) fn ask_stop_job(&mut self, catalog: &I18n, id: u64) {
@@ -78,11 +99,22 @@ impl Operations {
         }
     }
 
-    pub(super) fn close_inactive_stop_job(&mut self) {
-        if let Some(Dialog::StopJob { id, .. }) = self.dialog
-            && self.cancellable_job(id).is_none()
-        {
+    pub(super) fn sync_stop_job(&mut self, catalog: &I18n, refresh_head: bool) {
+        let Some(Dialog::StopJob { id, .. }) = self.dialog else {
+            return;
+        };
+        let Some(row) = self.cancellable_job(id) else {
             self.close_stop_job(id);
+            return;
+        };
+        if refresh_head {
+            let updated = jobs::head_line(catalog, row);
+            if let Some(Dialog::StopJob { head, .. }) = &mut self.dialog
+                && *head != updated
+            {
+                *head = updated;
+                self.changed = true;
+            }
         }
     }
 

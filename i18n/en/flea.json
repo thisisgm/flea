@@ -2905,6 +2905,7 @@
   "palette.title": "Command Palette",
   "palette.placeholder": "Type a command",
   "palette.action.make_executable": "Make executable",
+  "palette.action.stop_job": "Stop running operation",
   "palette.action.sort": "Sort by",
   "palette.action.sort_default": "Use the default sort",
   "palette.group.actions": "Actions",

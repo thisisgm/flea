@@ -64,6 +64,10 @@ impl Shell {
         use crate::navigation::history::Stack;
         let side = self.focus_side;
         let mut elig = Eligibility::default();
+        elig.set(
+            Eligibility::HAS_STOP_JOB,
+            self.stop_job_target(cx).is_some(),
+        );
         let trash_open =
             self.trash_opened(cx) && self.trash.as_ref().is_some_and(|h| h.side == side);
         elig.set(Eligibility::IN_TRASH, trash_open);
@@ -155,6 +159,18 @@ impl Shell {
         } else {
             let sources = self.sheet_sources(cx);
             view.update(cx, |view, cx| view.set_sources(sources, cx));
+        }
+    }
+
+    pub(crate) fn refresh_job_palette(&mut self, cx: &mut Context<Self>) {
+        let changed = self.settings.sheet.as_ref().is_some_and(|view| {
+            let sheet = &view.read(cx).sheet;
+            sheet.is_palette()
+                && sheet.eligibility.has(Eligibility::HAS_STOP_JOB)
+                    != self.stop_job_target(cx).is_some()
+        });
+        if changed {
+            self.refresh_sheet_sources(cx);
         }
     }
 
@@ -278,6 +294,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         match decision {
+            Decision::Action { action } if action == "stopJob" => self.confirm_stop_job(window, cx),
             Decision::Action { action } => {
                 if let Some(path) = flea::keys::user::goto_path(&action) {
                     self.goto_user_key(path.to_owned(), window, cx);

@@ -2789,6 +2789,7 @@
   "palette.title": "Palet Perintah",
   "palette.placeholder": "Taip perintah",
   "palette.action.make_executable": "Jadikan boleh laksana",
+  "palette.action.stop_job": "Hentikan operasi aktif",
   "palette.action.sort": "Isih mengikut",
   "palette.action.sort_default": "Gunakan isihan lalai",
   "palette.group.actions": "Tindakan",

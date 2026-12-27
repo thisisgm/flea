@@ -2789,6 +2789,7 @@
   "palette.title": "Palet Perintah",
   "palette.placeholder": "Ketik perintah",
   "palette.action.make_executable": "Jadikan dapat dieksekusi",
+  "palette.action.stop_job": "Hentikan operasi aktif",
   "palette.action.sort": "Urutkan menurut",
   "palette.action.sort_default": "Gunakan urutan bawaan",
   "palette.group.actions": "Tindakan",

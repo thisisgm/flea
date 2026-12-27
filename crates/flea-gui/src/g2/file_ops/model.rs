@@ -251,6 +251,11 @@ impl Operations {
         let Some(event) = parse(text) else {
             return false;
         };
+        let refresh_stop_head = match (&self.dialog, &event) {
+            (Some(Dialog::StopJob { id, .. }), Event::Job { job, .. }) => *id == job.id,
+            (Some(Dialog::StopJob { .. }), Event::Jobs { .. }) => true,
+            _ => false,
+        };
         self.changed = true;
         match event {
             Event::Collisions {
@@ -385,7 +390,7 @@ impl Operations {
             }
             Event::Undone { .. } | Event::Redone { .. } => {}
         }
-        self.close_inactive_stop_job();
+        self.sync_stop_job(catalog, refresh_stop_head && self.changed);
         true
     }
 

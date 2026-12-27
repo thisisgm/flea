@@ -90,6 +90,14 @@ fn ey477_held_completion_refuses_cancel_and_undo_tracks_the_journal(cx: &mut Tes
     assert_eq!(activities.len(), 1);
     assert_eq!(seen.get("notice").unwrap().as_str(), Some(""));
     assert_eq!(activities[0].get("running").unwrap().as_bool(), Some(true));
+    assert_eq!(
+        seen.get("transferCard")
+            .and_then(|card| card.get("cancel"))
+            .and_then(|cancel| cancel.get("enabled"))
+            .and_then(|enabled| enabled.as_bool()),
+        Some(false),
+        "the held completion keeps the row but disables Cancel"
+    );
     assert_eq!(seen.get("undoAvailable").unwrap().as_bool(), Some(false));
     while received().is_some() {}
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("escape");
