@@ -152,6 +152,10 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ### Fixed
 
+- Local hidden-file activity stays out of list and column refreshes when hidden files are off. Network folders can refresh when a hidden file is added or removed. A folder watched by both the list and columns refreshes once and leaves cleanly when moved or unmounted.
+- Name search keeps its current rows when only watch coverage changes. Copies and redo refresh search results once, and contents search follows edits, copies and removal of its folder.
+- Forgetting a pinned Shelf item leaves the state file untouched. Moving a pinned item updates its reference in one write.
+- Compress places archives beside the selected files in expanded folders and search results, including password-protected archives (#1079, @muellan).
 - When Undo stops because a name is taken, a drive is full or a folder is unavailable, it reports how many items went back and keeps the rest for another try. If that try makes no progress, the next Undo reaches the older operation.
 - A successful file open clears the terminal footer error that was visible when the open started. Failures reported during the open stay visible.
 - The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.

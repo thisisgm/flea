@@ -6,8 +6,8 @@ use std::io;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
-// Half a megabyte of events, about 16,000 of them, so a folder written without end is still answered every pause.
-const BURST_READS: usize = 64;
+// Eight MiB covers a default 16,384-entry kernel queue even with maximum-length names.
+const BURST_READS: usize = 1024;
 const POLL_FOREVER: c_int = -1;
 const SKIPPED: c_int = -1;
 
@@ -212,31 +212,30 @@ fn read_once(fd: c_int, buf: &mut [u8]) -> Read {
     Read::End
 }
 
-// Sample input: wd 1, mask 0x00000100, cookie 0, len 16, then "NEWFILE.txt\0\0\0\0\0".
 fn pump(fd: c_int, stop: c_int, tx: Sender<Event>) {
+    pump_bursts(fd, stop, tx, false);
+}
+
+pub(in crate::backend) fn pump_bursts(fd: c_int, stop: c_int, tx: Sender<Event>, peek: bool) {
     let mut buf = [0u8; BUF];
-    loop {
-        match wait(fd, stop, POLL_FOREVER) {
-            Wake::Ready => {}
-            Wake::Stop | Wake::Timeout => return,
+    while wait(fd, stop, POLL_FOREVER) == Wake::Ready {
+        // Collect both ends of a rename and the close following a create before publishing.
+        if wait(SKIPPED, stop, COALESCE.as_millis() as c_int) == Wake::Stop {
+            return;
         }
-        let first = match read_once(fd, &mut buf) {
-            Read::Bytes(n) => n,
-            Read::Again => continue,
-            Read::End => return,
-        };
         let mut burst = Burst::default();
-        burst.add(&buf[..first]);
         let mut ended = false;
-        // A copy into the folder queues many buffers during the pause below, and one answer covers them all.
-        for _ in 1..BURST_READS {
+        for _ in 0..BURST_READS {
             match wait(fd, stop, 0) {
                 Wake::Ready => {}
-                Wake::Stop => return,
+                Wake::Stop => {
+                    ended = true;
+                    break;
+                }
                 Wake::Timeout => break,
             }
             match read_once(fd, &mut buf) {
-                Read::Bytes(more) => burst.add(&buf[..more]),
+                Read::Bytes(n) => burst.add(&buf[..n]),
                 Read::Again => break,
                 Read::End => {
                     ended = true;
@@ -244,22 +243,7 @@ fn pump(fd: c_int, stop: c_int, tx: Sender<Event>) {
                 }
             }
         }
-        let (changed, unmounted, vanished) = burst.settled();
-        let events = changed
-            .into_iter()
-            .map(Event::Changed)
-            .chain(unmounted.into_iter().map(Event::Unmounted))
-            .chain(vanished.into_iter().map(Event::Vanished));
-        for event in events {
-            if tx.send(event).is_err() {
-                return;
-            }
-        }
-        if ended {
-            return;
-        }
-        // Coalesce rapid writes, but exit immediately if WatchPump drops during the pause.
-        if wait(SKIPPED, stop, COALESCE.as_millis() as c_int) == Wake::Stop {
+        if !burst.send(&tx, peek) || ended {
             return;
         }
     }

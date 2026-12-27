@@ -33,6 +33,7 @@ struct Root<'a> {
     generation: Option<Result<usize, ()>>,
     writable: bool,
     changed: Option<usize>,
+    contents_window_count: Field<usize>,
     request: Option<usize>,
     folder_dev: Option<u64>,
     folder_ino: Option<u64>,
@@ -57,6 +58,7 @@ impl Default for Root<'_> {
             generation: None,
             writable: true,
             changed: None,
+            contents_window_count: Field::Absent,
             request: None,
             folder_dev: None,
             folder_ino: None,
@@ -178,6 +180,7 @@ fn parse_root_field<'a>(
         }
         "w" => root.writable = read_opt_bool(line, at, 1)? != Some(false),
         "changed" => root.changed = read_opt_num(line, at, 1)?.and_then(NumVal::as_usize),
+        "windowCount" => root.contents_window_count = read_usize_field(line, at, 1, "windowCount must be an unsigned integer")?,
         "pickerGen" => root.request = read_opt_num(line, at, 1)?.and_then(NumVal::as_usize),
         "folderDev" => root.folder_dev = read_opt_num(line, at, 1)?.and_then(NumVal::as_u64),
         "folderIno" => root.folder_ino = read_opt_num(line, at, 1)?.and_then(NumVal::as_u64),
@@ -204,6 +207,7 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         generation,
         writable,
         changed,
+        contents_window_count,
         request,
         folder_dev,
         folder_ino,
@@ -235,13 +239,23 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         ),
         _ => (Reply::Other, Some(kind)),
     };
-    let undo = if matches!(reply, Reply::Error { .. }) { undo } else { UndoProgress::default() };
+    let listed = matches!(reply, Reply::Listed { .. });
+    let undo = if matches!(reply, Reply::Error { .. }) {
+        undo
+    } else {
+        UndoProgress::default()
+    };
     Ok(ReplyEnvelope {
         reply,
         other_kind,
         generation,
         writable,
         changed,
+        contents_window_count: match contents_window_count {
+            Field::Ok(count) if listed => Some(count),
+            Field::Err(err) if listed => return Err(err.into()),
+            _ => None,
+        },
         request,
         undo,
         folder: FolderFacts {

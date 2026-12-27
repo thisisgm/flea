@@ -9,10 +9,6 @@ pub fn leaf_of(path: &str) -> String {
     }
 }
 
-pub fn path_leaves(paths: &[&str]) -> Vec<String> {
-    paths.iter().map(|path| leaf_of(path)).collect()
-}
-
 // Sample input: one item titles "Compress 1 Item"; three title "Compress 3 Items".
 pub fn compress_title(i18n: &I18n, count: usize) -> String {
     i18n.trn("archive.compress.title", count as i64)

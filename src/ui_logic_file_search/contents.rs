@@ -2,6 +2,9 @@
 use crate::json::escape;
 use crate::jsondoc::Json;
 
+pub const CONTENTS_MAX_WINDOW: usize = 4096;
+pub const CONTENTS_REMAP_BATCH: usize = 256;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContentsMatch {
     pub row: usize,

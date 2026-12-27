@@ -33,16 +33,6 @@ fn poller(
     (poller, signal)
 }
 
-fn finish_round(poller: &Poller) {
-    let (send, done) = channel();
-    poller.startup.change(|state| {
-        state.settled = Some(send);
-        true
-    });
-    done.recv_timeout(GUARD)
-        .expect("post-update round finished");
-}
-
 fn assert_parked(classified: &Receiver<PathBuf>, stats: &Receiver<PathBuf>) {
     assert_eq!(
         classified.recv_timeout(QUIET),
@@ -96,7 +86,7 @@ fn local_registrations_park_and_drop_terminates_the_poller() {
     poller.set(remote.clone());
     assert_eq!(stats.recv_timeout(GUARD).unwrap(), remote);
     poller.set(local.clone());
-    finish_round(&poller);
+    poller.test_finish_round();
     // A completed post-update round means any earlier probe has finished sending.
     assert!(classified.try_iter().any(|path| path == local));
     stats.try_iter().for_each(drop);
@@ -105,7 +95,7 @@ fn local_registrations_park_and_drop_terminates_the_poller() {
     poller.set_children([remote_child.clone()]);
     assert_eq!(stats.recv_timeout(GUARD).unwrap(), remote_child);
     poller.set_children([]);
-    finish_round(&poller);
+    poller.test_finish_round();
     classified.try_iter().for_each(drop);
     stats.try_iter().for_each(drop);
     assert_parked(&classified, &stats);
@@ -113,7 +103,7 @@ fn local_registrations_park_and_drop_terminates_the_poller() {
     poller.set(remote.clone());
     assert_eq!(stats.recv_timeout(GUARD).unwrap(), remote);
     poller.clear();
-    finish_round(&poller);
+    poller.test_finish_round();
     classified.try_iter().for_each(drop);
     stats.try_iter().for_each(drop);
     assert_parked(&classified, &stats);
@@ -248,7 +238,7 @@ fn retained_child_rejects_locality_from_the_previous_registration() {
     await_change(&events, &child);
 
     poller.set_children([]);
-    finish_round(&poller);
+    poller.test_finish_round();
     stats.try_iter().for_each(drop);
     events.try_iter().for_each(drop);
     assert_eq!(stats.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
@@ -320,7 +310,7 @@ fn check_symlink_retarget(blind_parent: bool) {
         // A second classification must arrive before any filesystem or mount event.
         assert_eq!(classified.recv_timeout(GUARD).unwrap(), (Some(""), false));
     } else {
-        finish_round(&poller);
+        poller.test_finish_round();
         fs::write(&sibling, b"after").unwrap();
         fs::rename(&sibling, links.join("renamed-sibling")).unwrap();
         assert_eq!(
@@ -332,7 +322,7 @@ fn check_symlink_retarget(blind_parent: bool) {
     symlink("../share", links.join("next")).unwrap();
     fs::rename(links.join("next"), links.join("target")).unwrap();
     let before = stats.recv_timeout(GUARD).unwrap();
-    finish_round(&poller);
+    poller.test_finish_round();
     assert!(
         matches!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)),
         "the first remote stat baselines"
@@ -368,7 +358,7 @@ fn an_unarmed_local_folder_retries_on_the_timed_interval() {
     }
 
     std::fs::create_dir(path).unwrap();
-    finish_round(&poller);
+    poller.test_finish_round();
     classified.try_iter().for_each(drop);
     assert_eq!(
         classified.recv_timeout(QUIET),

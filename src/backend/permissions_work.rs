@@ -8,7 +8,7 @@ use crate::backend::opsdispatch::{pending_on_any, Ops};
 use crate::backend::opsreq::OpMsg;
 use crate::backend::proto::permissions_batch_line;
 use crate::backend::renamework::{spawn_remote_write, RemoteWrite};
-use crate::backend::undo::Step;
+use crate::backend::undo::{Journal, Step};
 use crate::json::{escape, field_str, field_usize};
 use flea::bytename::ExactText as _;
 use std::io::Write;
@@ -84,7 +84,7 @@ fn say_err(out: &mut impl Write, id: usize, op: &str, err: &str) {
     out.flush().ok();
 }
 
-pub(crate) fn handle(out: &mut impl Write, ops: &mut Ops, line: &str) {
+pub(crate) fn handle(out: &mut impl Write, ops: &mut Ops, line: &str) -> Vec<PathBuf> {
     let id = field_usize(line, "id").unwrap_or(0);
     let op = field_str(line, "op").unwrap_or_default();
     match op.as_str() {
@@ -96,13 +96,12 @@ pub(crate) fn handle(out: &mut impl Write, ops: &mut Ops, line: &str) {
         }
         "apply" => {
             let text = field_str(line, "mode").unwrap_or_default();
-            apply_with(out, ops, id, &text, CALL_DEADLINE, |held, id, req| {
-                apply_reviewed(held, id, req)
-            });
+            return apply_with(out, ops, id, &text, CALL_DEADLINE, apply_reviewed);
         }
         "close" => inspect::close(out, ops, id),
         _ => say_err(out, id, &op, "Unknown permissions operation."),
     }
+    Vec::new()
 }
 
 pub(crate) fn apply_with<F>(
@@ -112,14 +111,15 @@ pub(crate) fn apply_with<F>(
     text: &str,
     deadline: Duration,
     work: F,
-) where
+) -> Vec<PathBuf>
+where
     F: FnOnce(&Reviewed, usize, u32) -> Result<(String, Step), String> + Send + 'static,
 {
     let requested = match super::target::mode(text) {
         Ok(mode) => mode,
         Err(err) => {
             say_err(out, id, "apply", &err);
-            return;
+            return Vec::new();
         }
     };
     let Some(path) = ops.permissions.held_path(id) else {
@@ -129,11 +129,11 @@ pub(crate) fn apply_with<F>(
             "apply",
             "Selected item changed; reopen Permissions.",
         );
-        return;
+        return Vec::new();
     };
     if pending_on_any(ops, &[], std::slice::from_ref(&path)) {
         say_err(out, id, "apply", "An operation is already running.");
-        return;
+        return Vec::new();
     }
     let Some(held) = ops.permissions.take_held(id) else {
         say_err(
@@ -142,7 +142,7 @@ pub(crate) fn apply_with<F>(
             "apply",
             "Selected item changed; reopen Permissions.",
         );
-        return;
+        return Vec::new();
     };
     let token = ops.permissions.current_token();
     if let Some(mount) = remote_mount(&path) {
@@ -171,11 +171,20 @@ pub(crate) fn apply_with<F>(
                 result,
             },
         );
-        return;
+        return Vec::new();
     }
     let result = work(&held, id, requested);
+    let paths = apply_write_paths(&result);
     land_apply(out, ops, 0, (id, token), Some(held), result);
     out.flush().ok();
+    paths
+}
+
+pub(crate) fn apply_write_paths(result: &Result<(String, Step), String>) -> Vec<PathBuf> {
+    result.as_ref().map_or_else(
+        |_| Vec::new(),
+        |(_, step)| Journal::touched_paths(std::slice::from_ref(step)),
+    )
 }
 
 pub(crate) fn land_apply(
@@ -211,7 +220,8 @@ pub(crate) fn apply_batch_with<F>(
     id: usize,
     deadline: Duration,
     work: F,
-) where
+) -> Vec<PathBuf>
+where
     F: FnOnce(Vec<(PathBuf, String)>) -> Result<Vec<Step>, super::BatchError> + Send + 'static,
 {
     if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
@@ -222,7 +232,7 @@ pub(crate) fn apply_batch_with<F>(
         )
         .ok();
         out.flush().ok();
-        return;
+        return Vec::new();
     }
     if paths.len() != modes.len() {
         writeln!(
@@ -237,7 +247,7 @@ pub(crate) fn apply_batch_with<F>(
         )
         .ok();
         out.flush().ok();
-        return;
+        return Vec::new();
     }
     let items: Vec<(PathBuf, String)> = paths
         .into_iter()
@@ -254,7 +264,7 @@ pub(crate) fn apply_batch_with<F>(
         )
         .ok();
         out.flush().ok();
-        return;
+        return Vec::new();
     }
     if let Some((first, mount)) = first_remote(&sources) {
         let slow_path = first
@@ -287,11 +297,24 @@ pub(crate) fn apply_batch_with<F>(
                 result,
             },
         );
-        return;
+        return Vec::new();
     }
     let result = work(items);
+    let paths = batch_write_paths(&result);
     land_batch(out, ops, 0, (id, &shown), result);
     out.flush().ok();
+    paths
+}
+
+pub(crate) fn batch_write_paths(result: &Result<Vec<Step>, super::BatchError>) -> Vec<PathBuf> {
+    let steps = match result {
+        Ok(steps) => steps,
+        Err(failure) => &failure.applied,
+    };
+    steps.iter().filter_map(|step| match step {
+        Step::Mode { path, .. } => Some(path.clone()),
+        _ => None,
+    }).collect()
 }
 
 pub(crate) fn land_batch(

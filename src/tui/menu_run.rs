@@ -1,5 +1,8 @@
 //! The file menu's keys, pointer and rows at work: opening it, stepping it, and each row's request and answer.
-use flea::bytename::ExactText as _;
+use flea::{
+    bytename::{self, ExactText as _},
+    ui_logic_archive_flash::{archive, cards::leaf_of},
+};
 use super::menu_layout::{entries, hit, place, Entry, Sub};
 use crate::tui::{input::{Key, Pointer, WHEEL_DOWN, WHEEL_UP}, keymap::Map, model::Model, wire::{count, flag, number, text, word, Wire}};
 use crate::jsondoc::Json;
@@ -39,12 +42,12 @@ pub fn open(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     let targets = &rows[..m.menu_count];
     m.menu_directory = targets
         .iter()
-        .filter_map(|index| m.selected_rows.get(index).or_else(|| m.rows.get(index)))
+        .filter_map(|&index| m.target_row(index))
         .any(|row| row.directory);
     m.menu_view.paths = targets
         .iter()
-        .filter_map(|index| m.selected_rows.get(index).or_else(|| m.rows.get(index)))
-        .map(|row| m.row_path(row).exact_text().into_owned())
+        .filter_map(|&index| m.target_row(index))
+        .map(|row| m.row_path(&row).exact_text().into_owned())
         .collect();
     // A single target is what the menu acts on, so a selected folder under a file cursor is the target.
     if let [only] = m.menu_view.paths.as_slice() {
@@ -261,23 +264,11 @@ pub fn reply(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
                 .strip_prefix("compress:")
                 .unwrap_or_default()
                 .to_owned();
-            let name = |path: &str| {
-                flea::bytename::display(path.rsplit('/').next().unwrap_or_default()).into_owned()
-            };
-            let stem = match paths.as_slice() {
-                [one] => {
-                    let leaf = name(one);
-                    leaf.rfind('.')
-                        .filter(|cut| *cut > 0)
-                        .map_or(leaf.clone(), |cut| leaf[..cut].to_owned())
-                }
-                _ => m
-                    .menu_view
-                    .folder
-                    .file_name()
-                    .map_or("archive".into(), |leaf| leaf.to_string_lossy().into_owned()),
-            };
-            let dest = m.menu_view.folder.join(format!("{stem}.{format}"));
+            let fallback = m.menu_view.folder.exact_text();
+            let base = archive::selection_parent(&paths, &fallback);
+            let stem = archive::archive_stem(&paths, &leaf_of(base));
+            let name = archive::archive_name(&stem, &format);
+            let dest = bytename::text_path(base).join(bytename::text_name(&name));
             m.say_text(crate::tui::words::Text::Plural(
                 "menu.compressing",
                 paths.len(),

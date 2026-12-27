@@ -61,9 +61,9 @@ fn an_unmount_in_the_folder_being_left_answers_nothing_once_the_scan_lands() {
     assert_eq!(field_str(lines[0], "path"), Some(text(&new)), "{said}");
 }
 
-// A change and an unmount held together are both answered, the change as it always was and the unmount after it.
+// A held departure supersedes changes for the same directory.
 #[test]
-fn a_held_unmount_leaves_the_held_change_as_it_was() {
+fn a_held_unmount_supersedes_the_held_changes() {
     let mut l = Loop::new("rungate-unmountchange");
     let new = l.dir.dir("new");
     l.dir.file("new/b.txt", "b");
@@ -82,9 +82,8 @@ fn a_held_unmount_leaves_the_held_change_as_it_was() {
     assert!(l.feed(landed) == Control::Continue);
     let said = l.said();
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines.len(), 4, "listed, rows, one changed line for the two bursts, then the unmounted line: {said}");
-    assert_eq!(lines[2], changed_line(&new), "the changes are answered exactly once, as before");
-    assert_eq!(field_str(lines[3], "t").as_deref(), Some("unmounted"), "{said}");
+    assert_eq!(lines.len(), 3, "listed, rows and one unmounted line: {said}");
+    assert_eq!(field_str(lines[2], "t").as_deref(), Some("unmounted"), "{said}");
 }
 
 // A scan that fails leaves the old folder on screen, so an unmount held meanwhile is answered once against that folder.

@@ -58,6 +58,11 @@ pub enum Event {
         generation: usize,
         reply: Reply,
     },
+    ContentsRefresh {
+        generation: usize,
+        reply: Reply,
+        count: usize,
+    },
     Refused {
         operation: String,
         path: String,
