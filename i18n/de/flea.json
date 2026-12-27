@@ -1603,6 +1603,7 @@
   "search.scope.contents_in": "Inhalte in %1",
   "search.scope.contents_everywhere": "Inhalte überall",
   "search.nothing_matches": "Keine Treffer für %1",
+  "status.host.selected_count": "%1 ausgewählt",
   "status.host.selected": {
     "one": "%1 von %2 ausgewählt",
     "other": "%1 von %2 ausgewählt"

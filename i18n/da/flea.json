@@ -2416,6 +2416,7 @@
     "one": "Genindlæst · %1 element ændret",
     "other": "Genindlæst · %1 elementer ændret"
   },
+  "status.host.selected_count": "%1 markeret",
   "status.host.selected": {
     "one": "%1 af %2 markeret",
     "other": "%1 af %2 markeret"

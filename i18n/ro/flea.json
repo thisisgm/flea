@@ -2508,6 +2508,7 @@
     "one": "Reîncărcat · %1 element schimbat",
     "other": "Reîncărcat · %1 de elemente schimbate"
   },
+  "status.host.selected_count": "%1 selectate",
   "status.host.selected": {
     "few": "%1 din %2 selectate",
     "one": "%1 din %2 selectat",

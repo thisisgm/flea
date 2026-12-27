@@ -2416,6 +2416,7 @@
     "one": "Päivitetty · %1 kohde muuttui",
     "other": "Päivitetty · %1 kohdetta muuttui"
   },
+  "status.host.selected_count": "%1 valittu",
   "status.host.selected": {
     "one": "%1/%2 valittu",
     "other": "%1/%2 valittu"

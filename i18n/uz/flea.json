@@ -2456,6 +2456,7 @@
     "one": "Qayta yuklandi · %1 ta obyekt oʻzgardi",
     "other": "Qayta yuklandi · %1 ta obyekt oʻzgardi"
   },
+  "status.host.selected_count": "%1 ta tanlangan",
   "status.host.selected": {
     "one": "%2 tadan %1 tasi tanlangan",
     "other": "%2 tadan %1 tasi tanlangan"

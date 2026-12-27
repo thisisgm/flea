@@ -1661,6 +1661,7 @@
   "search.scope.contents_in": "conteúdo em %1",
   "search.scope.contents_everywhere": "conteúdo em todo o lado",
   "search.nothing_matches": "Nada corresponde a %1",
+  "status.host.selected_count": "%1 selecionados",
   "status.host.selected": {
     "one": "%1 de %2 selecionado",
     "other": "%1 de %2 selecionados",

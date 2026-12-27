@@ -38,6 +38,7 @@ pub(crate) struct Footer {
     pub selected: usize,
     pub kind: Kind,
     pub counts: SharedString,
+    compact_counts: Option<SharedString>,
     pub filesystem: SharedString,
     disk_capacity: Option<SharedString>,
     /// The left zone's text as last laid out, cut with an ellipsis when it outgrows its zone.
@@ -72,6 +73,7 @@ impl Footer {
             selected: 0,
             kind: Kind::Loading,
             counts: SharedString::default(),
+            compact_counts: None,
             filesystem: SharedString::default(),
             disk_capacity: None,
             counts_text: Default::default(),
@@ -159,6 +161,7 @@ impl Shell {
             total,
             selected,
             text: counts,
+            compact: compact_counts,
         } = trash.unwrap_or_else(|| footer.read(cx).folder_counts.folder(host, self));
         let catalog = &self.locale.catalog;
         let fs = &mut self.surfaces[self.focus_side].filesystem;
@@ -229,6 +232,7 @@ impl Shell {
                 total,
                 selected,
                 counts,
+                compact_counts,
                 filesystem,
                 width,
                 revision,

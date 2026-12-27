@@ -59,6 +59,7 @@ pub(super) struct Snapshot {
     pub total: usize,
     pub selected: usize,
     pub counts: gpui::SharedString,
+    pub compact_counts: Option<gpui::SharedString>,
     pub filesystem: super::filesystem::DiskLabel,
     pub width: f32,
     pub revision: u64,
@@ -87,6 +88,7 @@ pub(super) fn sync(
         || drawn.selected != next.selected
         || drawn.kind != next.kind
         || drawn.counts != next.counts
+        || drawn.compact_counts != next.compact_counts
         || drawn.filesystem != next.filesystem.full
         || drawn.disk_capacity != next.filesystem.capacity
         || drawn.width != next.width
@@ -123,6 +125,7 @@ pub(super) fn sync(
         footer.selected = next.selected;
         footer.kind = next.kind;
         footer.counts = next.counts;
+        footer.compact_counts = next.compact_counts;
         footer.width = next.width;
         footer.filesystem = next.filesystem.full;
         footer.disk_capacity = next.filesystem.capacity;

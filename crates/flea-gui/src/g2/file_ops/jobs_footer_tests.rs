@@ -290,21 +290,59 @@ fn status_jobs_control_shows_dismiss_hint_whole_or_omits_it(cx: &mut TestAppCont
 #[gpui::test]
 fn status_jobs_control_leaves_room_for_the_undo_notice(cx: &mut TestAppContext) {
     let handle = open_footer(cx, 20);
+    assert_undo_notices_fit(cx, handle, "1,000 items");
+}
+
+#[gpui::test]
+fn status_jobs_control_leaves_room_for_the_undo_notice_with_a_selection(cx: &mut TestAppContext) {
+    let handle = open_footer(cx, 20);
+    handle
+        .update(cx, |root, _, cx| {
+            root.shell.update(cx, |shell, cx| {
+                let host = shell.panes[0].as_mut().unwrap();
+                assert_eq!(host.pane.held.total, 1_000);
+                assert!(!host.pane.held.row(0).unwrap().dir);
+                host.selected.push(0);
+                cx.notify();
+            });
+        })
+        .unwrap();
+    assert_undo_notices_fit(cx, handle, "1 selected");
+    VisualTestContext::from_window(handle.into(), cx)
+        .simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
+    assert!(drawn(cx, handle));
+    handle
+        .update(cx, |root, _, cx| {
+            let footer = root.shell.read(cx).surfaces[0]
+                .footer
+                .as_ref()
+                .unwrap()
+                .read(cx);
+            let counts = footer.painted.get("counts").unwrap();
+            assert!(counts.text.starts_with("1 of 1,000 selected"));
+            assert!(f32::from(counts.bounds.size.width) >= counts.implicit_width);
+        })
+        .unwrap();
+}
+
+fn assert_undo_notices_fit(cx: &mut TestAppContext, handle: WindowHandle<Root>, expected: &str) {
     let mut anchor = None;
     for (message, verb) in [(MOVED_NOTICE, "Moved"), (COPIED_NOTICE, "Copied")] {
         notice(cx, handle, message, Hint::Undo);
-        let primary = painted(cx, handle, "primary").unwrap();
+        let primary = painted(cx, handle, "primary").expect("the notice shows its operation");
         assert!(primary.text.starts_with(verb));
         assert!(
-            f32::from(primary.bounds.size.width) >= primary.font_size * 4.2,
+            f32::from(primary.bounds.size.width) >= 72.,
             "room to read {verb}"
         );
         let undo = painted(cx, handle, "undo").unwrap();
         let jobs = painted(cx, handle, "jobs").unwrap();
         assert_eq!(undo.text.as_ref(), "z undoes");
         assert_eq!(jobs.text.as_ref(), "2 jobs");
-        assert_eq!(*anchor.get_or_insert(jobs.bounds), jobs.bounds);
-        let (disk, lane) = handle
+        for control in [&undo, &jobs] {
+            assert!(f32::from(control.bounds.size.width) >= control.implicit_width);
+        }
+        let (counts, disk, lane) = handle
             .update(cx, |root, _, cx| {
                 let footer = root.shell.read(cx).surfaces[0]
                     .footer
@@ -312,15 +350,21 @@ fn status_jobs_control_leaves_room_for_the_undo_notice(cx: &mut TestAppContext) 
                     .unwrap()
                     .read(cx);
                 (
+                    footer.painted.get("counts").unwrap(),
                     footer.painted.get("disk").unwrap(),
                     footer.painted.get("lane").unwrap(),
                 )
             })
             .unwrap();
+        let positions = (undo.bounds, jobs.bounds, disk.bounds);
+        assert_eq!(*anchor.get_or_insert(positions), positions);
+        assert_eq!(counts.text.as_ref(), expected);
+        assert!(f32::from(counts.bounds.size.width) >= counts.implicit_width);
         assert_eq!(disk.text.as_ref(), "1.1 GB free");
         assert!(f32::from(disk.bounds.size.width) >= disk.implicit_width);
         assert!(lane.bounds.right() < disk.bounds.right() - gpui::px(disk.implicit_width));
         for part in [primary, undo, jobs] {
+            assert!(counts.bounds.left() + gpui::px(counts.implicit_width) < part.bounds.left());
             assert!(part.bounds.left() >= lane.bounds.left());
             assert!(part.bounds.right() <= lane.bounds.right());
         }

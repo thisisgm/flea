@@ -42,6 +42,7 @@ pub(super) struct Snapshot {
     pub total: usize,
     pub selected: usize,
     pub text: SharedString,
+    pub compact: Option<SharedString>,
 }
 
 pub(super) fn trash(shell: &Shell, cx: &App) -> Option<Snapshot> {
@@ -71,6 +72,8 @@ pub(super) fn trash(shell: &Shell, cx: &App) -> Option<Snapshot> {
             None,
         )
         .into(),
+        compact: (selected > 0)
+            .then(|| status_host::selection_count(&shell.locale.catalog, selected).into()),
     })
 }
 
@@ -85,6 +88,7 @@ pub(super) fn flash(shell: &Shell) -> Option<Snapshot> {
         total: flash.drive_count(),
         selected: 0,
         text: flash.drives_line(&shell.locale.catalog).into(),
+        compact: None,
     })
 }
 
@@ -168,15 +172,19 @@ fn folder(host: &PaneHost, key: &FolderKey, catalog: &flea::i18n::I18n) -> Snaps
         )),
         filtered.as_deref(),
     );
-    let text = key.side.map_or_else(
-        || SharedString::from(text.as_str()),
-        |side| format!("{} \u{b7} {text}", catalog.tr(side)).into(),
-    );
+    let label = |text: String| -> SharedString {
+        match key.side {
+            Some(side) => format!("{} \u{b7} {text}", catalog.tr(side)).into(),
+            None => text.into(),
+        }
+    };
     Snapshot {
         kind,
         total,
         selected,
-        text,
+        text: label(text),
+        compact: (kind == Kind::Ready && selected > 0)
+            .then(|| label(status_host::selection_count(catalog, selected))),
     }
 }
 

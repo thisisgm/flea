@@ -2508,6 +2508,7 @@
     "one": "Ponovno učitano · %1 stavka promijenjena",
     "other": "Ponovno učitano · %1 stavki promijenjeno"
   },
+  "status.host.selected_count": "%1 odabrano",
   "status.host.selected": {
     "few": "%1 od %2 odabrano",
     "one": "%1 od %2 odabrano",

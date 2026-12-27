@@ -15,9 +15,11 @@ impl Render for Footer {
             ..window.text_style()
         };
         let line = self.message_line();
-        let reserve = line.read(cx).jobs_min_room(&typeface, window);
+        let message = line.read(cx);
+        let reserve = message.jobs_min_room(&typeface, window);
+        let with_undo = !message.drawn().undo.is_empty();
         let with_jobs = reserve.is_some();
-        let (available, disk, disk_label, counts_text) = {
+        let (available, disk, disk_label, counts_label, counts_text) = {
             let mut measure = self.lines.prepare(
                 (self.counts.clone(), self.filesystem.clone()),
                 self.width,
@@ -27,16 +29,30 @@ impl Render for Footer {
             );
             let count_width = measure(&self.counts).min(self.zone_width);
             // HIG locked-menu lets the full notice use the count zone's unpainted space.
-            let available = (self.width - 4. * 14. - count_width).max(0.);
+            let room_for = |width: f32| (self.width - 4. * 14. - width).max(0.);
+            let mut available = room_for(count_width);
             let full = measure(&self.filesystem);
-            let label = self
+            let compact_disk = self
                 .disk_capacity
                 .as_ref()
                 .filter(|_| reserve.is_some_and(|reserve| full.ceil() + reserve > available));
-            let label = label.unwrap_or(&self.filesystem).clone();
+            let label = compact_disk.unwrap_or(&self.filesystem).clone();
             let disk = measure(&label);
-            let counts = counts::elided(&self.counts, self.zone_width, measure);
-            (available, disk, label, counts)
+            let mut counts_label = &self.counts;
+            // Give an Undo receipt the space reclaimed by the shorter selection label.
+            if with_undo
+                && compact_disk.is_some()
+                && reserve.is_some_and(|reserve| disk.ceil() + reserve > available)
+                && let Some(compact) = &self.compact_counts
+            {
+                let compact_width = measure(compact);
+                if compact_width < count_width {
+                    counts_label = compact;
+                    available = room_for(compact_width);
+                }
+            }
+            let counts = counts::elided(counts_label, self.zone_width, measure);
+            (available, disk, label, counts_label.clone(), counts)
         };
         let disk_zone = self.disk_zone(disk, available, with_jobs, cx);
         let disk_width = disk.min(disk_zone);
@@ -101,7 +117,7 @@ impl Render for Footer {
                 text(
                     "counts",
                     self.zone_width,
-                    self.counts.clone(),
+                    counts_label,
                     counts_text.into_any_element(),
                 )
                 .absolute()

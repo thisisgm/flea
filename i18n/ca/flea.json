@@ -2508,6 +2508,7 @@
     "one": "S'ha recarregat · %1 element ha canviat",
     "other": "S'ha recarregat · %1 elements han canviat"
   },
+  "status.host.selected_count": "Selecció: %1",
   "status.host.selected": {
     "many": "%1 de %2 seleccionats",
     "one": "%1 de %2 seleccionat",

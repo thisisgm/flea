@@ -2456,6 +2456,7 @@
     "one": "Imepakia upya · kipengee %1 kimebadilika",
     "other": "Imepakia upya · vipengee %1 vimebadilika"
   },
+  "status.host.selected_count": "Umechagua %1",
   "status.host.selected": {
     "one": "%1 kati ya %2 kimechaguliwa",
     "other": "%1 kati ya %2 vimechaguliwa"

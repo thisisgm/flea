@@ -2508,6 +2508,7 @@
     "one": "Įkelta iš naujo · pasikeitė %1 elementas",
     "other": "Įkelta iš naujo · pasikeitė %1 elementų"
   },
+  "status.host.selected_count": "Pasirinkta %1",
   "status.host.selected": {
     "few": "Pasirinkta %1 iš %2",
     "one": "Pasirinkta %1 iš %2",

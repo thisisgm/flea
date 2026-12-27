@@ -1736,6 +1736,7 @@
   "search.scope.contents_in": "%1에서 내용 검색",
   "search.scope.contents_everywhere": "모든 위치에서 내용 검색",
   "search.nothing_matches": "%1에 일치하는 항목이 없습니다",
+  "status.host.selected_count": "%1개 선택됨",
   "status.host.selected": {
     "other": "%2개 중 %1개 선택됨"
   },

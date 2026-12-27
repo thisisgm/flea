@@ -2363,6 +2363,7 @@
   "status.host.reloaded": {
     "other": "โหลดใหม่แล้ว · %1 รายการเปลี่ยนไป"
   },
+  "status.host.selected_count": "เลือกแล้ว %1",
   "status.host.selected": {
     "other": "เลือกแล้ว %1 จาก %2"
   },

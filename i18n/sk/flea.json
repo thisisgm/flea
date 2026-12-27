@@ -2549,6 +2549,7 @@
     "few": "Obnovené · %1 položky sa zmenili",
     "other": "Obnovené · %1 položiek sa zmenilo"
   },
+  "status.host.selected_count": "Vybrané %1",
   "status.host.selected": {
     "one": "Vybrané %1 z %2",
     "few": "Vybrané %1 z %2",
