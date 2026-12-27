@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-
 #[path = "iomount_delivery.rs"]
 mod delivery;
 pub(in crate::backend) use delivery::{read_busy, Delivery, ReadLaunch, ReadLaunchError, ReadTask};
@@ -194,12 +193,22 @@ pub(crate) fn call_paced_capped_in<T: Send + 'static>(
         sshfs,
         where_,
         silence,
-        STUCK_TTL,
+        Some(STUCK_TTL),
         cap,
         None,
         |_: T| {},
         f, None,
     )
+}
+
+// Row readers own their mount limits and leave the shared stuck mark alone.
+pub(crate) fn call_on_mount<T: Send + 'static>(
+    mount: &Path,
+    silence: Duration,
+    f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static,
+    late: impl FnOnce(T) + Send + 'static,
+) -> Result<T, FleaError> {
+    run_paced(mount, Cow::Borrowed(mount), true, false, "window", silence, None, None, None, late, f, None)
 }
 
 // A call that never beats has its silence limit as its whole deadline.
@@ -221,7 +230,7 @@ pub(super) fn run_bounded<T: Send + 'static>(
         false,
         where_,
         deadline,
-        ttl,
+        Some(ttl),
         None,
         None,
         late,
@@ -237,7 +246,7 @@ pub(super) fn run_paced<T: Send + 'static>(
     sshfs: bool,
     where_: &str,
     silence: Duration,
-    ttl: Duration,
+    ttl: Option<Duration>,
     cap: Option<Arc<ReadCap>>,
     stop: Option<&dyn Fn() -> bool>,
     late: impl FnOnce(T) + Send + 'static,
@@ -251,7 +260,7 @@ pub(super) fn run_paced<T: Send + 'static>(
     if stop.is_some_and(|stop| stop()) {
         return Err(cancelled());
     }
-    if is_stuck(&mount, ttl) {
+    if ttl.is_some_and(|ttl| is_stuck(&mount, ttl)) {
         return Err(not_responding(where_, path, &mount));
     }
     if !remote {
@@ -312,6 +321,11 @@ pub(super) fn run_paced<T: Send + 'static>(
             std::thread::Builder::new().spawn(work).map_err(|_| internal_failure(where_, path))?;
         }
     }
+    let clear = || {
+        if ttl.is_some() {
+            clear_stuck(&mount);
+        }
+    };
     let started = Instant::now();
     let mut last_beat = started;
     let mut waiting_to_start = measure_start;
@@ -325,7 +339,7 @@ pub(super) fn run_paced<T: Send + 'static>(
         if taken {
             match rx.recv() {
                 Ok(Msg::Value(value)) => {
-                    clear_stuck(&mount);
+                    clear();
                     return Ok(value);
                 }
                 Ok(Msg::Beat | Msg::Cap | Msg::Started(_)) => continue,
@@ -351,7 +365,7 @@ pub(super) fn run_paced<T: Send + 'static>(
         }
         if wait.is_zero() && !waiting_to_start {
             if decided.loop_abandon() {
-                if silence_left.is_zero() {
+                if ttl.is_some() && silence_left.is_zero() {
                     mark_stuck(&mount);
                 }
                 return Err(not_responding(where_, path, &mount));
@@ -376,7 +390,7 @@ pub(super) fn run_paced<T: Send + 'static>(
             }
             Ok(Msg::Cap) => {}
             Ok(Msg::Value(value)) => {
-                clear_stuck(&mount);
+                clear();
                 return Ok(value);
             }
             Err(RecvTimeoutError::Timeout) => {}

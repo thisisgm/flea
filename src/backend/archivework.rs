@@ -75,7 +75,7 @@ pub struct Work {
 }
 
 // Concurrent jobs share a destination, so each folder ends in a number of its own, drawn from the kernel's randomness because /var/tmp is shared too.
-fn unguessable() -> u64 {
+pub(crate) fn unguessable() -> u64 {
     std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), ())
 }
 

@@ -264,6 +264,13 @@ pub(super) fn dispatch_event(
                 say(out, &changed_line(&st.base));
             }
         }
+        Event::RowsRecovered(notice) if gate.holds() => gate.hold(Event::RowsRecovered(notice)),
+        Event::RowsRecovered(notice) => {
+            if notice.claim(st.listing.row_recovery.get()) {
+                st.listing.forget_unwatched_stats();
+                say(out, &changed_line(&st.base));
+            }
+        }
         // A column's directory changed: the line the listed folder gets, for a path the pane is not on.
         Event::PeekArmed(wd, path) => services.peeks.register(wd, path),
         Event::PeekResult(line) => {

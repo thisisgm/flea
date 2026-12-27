@@ -1,6 +1,8 @@
 // Tree-copy creation manifest on the runtime filesystem, never on the destination, never in the journal entry.
+use crate::backend::statx::fresh::{left_by, Share};
 use crate::backend::trashmanifest::{Manifest, Records};
-use crate::error::FleaError;
+use crate::backend::undo::ItemIdentity;
+use crate::error::{path_in_message, FleaError};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -291,8 +293,12 @@ fn contained(root: &Path, rel: &Path) -> Option<PathBuf> {
 }
 
 // Reverse creation order is deepest first; Records::previous streams that way without holding the manifest whole.
-
+#[cfg(test)]
 pub fn remove_owned(handle: &Handle) -> Outcome {
+    remove_owned_in(handle, "")
+}
+
+pub fn remove_owned_in(handle: &Handle, mounts: &str) -> Outcome {
     let mut report = Report { total: handle.count, removed: 0, kept: Vec::new() };
     let mut offset = handle.records.end();
     let mut processed = 0usize;
@@ -304,13 +310,13 @@ pub fn remove_owned(handle: &Handle) -> Outcome {
         };
         processed += 1;
         let Some(record) = decode(&bytes) else { return unfinished(handle, report, processed - 1) };
-        remove_one(handle, &record, &mut report);
+        remove_one(handle, &record, mounts, &mut report);
+        if report.kept.first().is_some_and(|kept| kept.reason == LEFT) { break; }
     }
     Outcome::Done(report)
 }
 
 // A damaged stream after verified deletions never widens into a whole-tree removal.
-
 fn unfinished(handle: &Handle, mut report: Report, processed: usize) -> Outcome {
     if processed == 0 {
         return Outcome::Fallback;
@@ -319,27 +325,29 @@ fn unfinished(handle: &Handle, mut report: Report, processed: usize) -> Outcome 
     Outcome::Done(report)
 }
 
-fn remove_one(handle: &Handle, record: &Decoded, report: &mut Report) {
+// The next look would leave one more, so undo stops at the first one and names it before anything else it kept.
+const LEFT: &str = "undo stopped, because this second name of a copied file may still be there";
+
+fn remove_one(handle: &Handle, record: &Decoded, mounts: &str, report: &mut Report) {
     let Some(abs) = contained(&handle.root, &record.rel) else {
-        report.kept.push(Kept { path: handle.root.join(&record.rel), reason: "it was replaced after the copy" });
-        return;
+        return report.kept.push(Kept { path: handle.root.join(&record.rel), reason: "it was replaced after the copy" });
     };
-    let meta = match abs.symlink_metadata() {
-        Ok(meta) => meta,
+    let (meta, ino) = match Share::on(record.dev, mounts).look(&abs, record.kind == libc::S_IFDIR) {
+        Ok(looked) => looked,
         // Gone already is the state undo wanted; it is neither removed nor kept.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-        Err(_) => {
-            report.kept.push(Kept { path: abs, reason: "it could not be removed" });
-            return;
-        }
+        Err(e) => return match left_by(&e) {
+            Some(second) => report.kept.insert(0, Kept { path: second, reason: LEFT }),
+            None => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
+        },
     };
-    if meta.dev() != record.dev || meta.ino() != record.ino || meta.mode() & 0o170000 != record.kind {
-        report.kept.push(Kept { path: abs, reason: "it was replaced after the copy" });
-        return;
+    let was = ItemIdentity::from_parts(record.dev, record.ino, record.kind, record.len, record.mtime, (0, 0), None);
+    let now = ItemIdentity::looked(&meta, ino);
+    if !was.same_item(&now) {
+        return report.kept.push(Kept { path: abs, reason: "it was replaced after the copy" });
     }
-    if meta.is_file() && (meta.len() != record.len || (meta.mtime(), meta.mtime_nsec()) != record.mtime) {
-        report.kept.push(Kept { path: abs, reason: "it was modified after the copy" });
-        return;
+    if !meta.is_dir() && !was.unedited(&now) {
+        return report.kept.push(Kept { path: abs, reason: "it was modified after the copy" });
     }
     if meta.is_dir() && !meta.file_type().is_symlink() {
         match std::fs::remove_dir(&abs) {
@@ -347,10 +355,8 @@ fn remove_one(handle: &Handle, record: &Decoded, report: &mut Report) {
             Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => {
                 report.kept.push(Kept { path: abs, reason: "it is not empty" })
             }
-            Err(e) => report.kept.push(Kept {
-                path: abs,
-                reason: if e.kind() == std::io::ErrorKind::NotFound { return } else { "it could not be removed" },
-            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
         }
         return;
     }
@@ -373,9 +379,9 @@ pub fn summarize(report: &Report) -> String {
         };
     };
     for kept in &report.kept {
-        eprintln!("flea: undo kept {}: {}", kept.path.display(), kept.reason);
+        eprintln!("flea: undo kept {}: {}", path_in_message(&kept.path), kept.reason);
     }
-    let (path, reason) = (first.path.display(), first.reason);
+    let (path, reason) = (path_in_message(&first.path), first.reason);
     match (total == 1, report.kept.len()) {
         (true, 1) => format!("Undo removed {removed} of 1 copied item. {path} was kept: {reason}."),
         (false, 1) => format!("Undo removed {removed} of {total} copied items. {path} was kept: {reason}."),

@@ -155,6 +155,7 @@ pub(crate) fn event_name(event: &crate::backend::events::Event) -> String {
         Event::Unmounted(wd) => format!("Unmounted({wd})"),
         Event::Vanished(wd) => format!("Vanished({wd})"),
         Event::Gone(_) => "Gone".into(),
+        Event::RowsRecovered(_) => "RowsRecovered".into(),
         Event::PollChanged(path) => format!("PollChanged({})", path.display()),
         Event::AbandonWatch(wd) => format!("AbandonWatch({wd})"),
         Event::PeekArmed(wd, path) => format!("PeekArmed({wd}, {})", path.display()),

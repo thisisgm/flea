@@ -12,6 +12,7 @@ pub(super) fn follows(event: &Event) -> bool {
             | Event::Unmounted(_)
             | Event::Gone(_)
             | Event::PollChanged(_)
+            | Event::RowsRecovered(_)
             | Event::SearchWalked
             | Event::SearchDelta(_)
             | Event::SearchHeld
@@ -35,6 +36,7 @@ pub(super) fn land(
         Some(listwork::Rows::Window(done)) => {
             windowreq::away::land(out, st, services.tb, services.pool, done)
         }
+        Some(listwork::Rows::Search(root)) => drain::land_search(out, st, *root),
         Some(listwork::Rows::Failed { error, picker }) => {
             let out = &mut listwork::requestgen::Writer::new(out, picker);
             say(out, &error_line(&error));

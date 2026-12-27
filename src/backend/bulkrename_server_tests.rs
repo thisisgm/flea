@@ -36,14 +36,14 @@ fn asked(held: &Held) -> [usize; 4] {
 }
 
 #[test]
-fn a_batch_asks_for_the_flag_once_and_then_works_eight_at_a_time() {
+fn a_batch_asks_for_the_flag_once_and_never_mixes_the_link_and_unlink_of_two_files() {
     let directory = TestDir::new("server-many");
     let (paths, new_names) = numbered(&directory, 20);
     let _mount = nfs(&directory);
     let held = serve(None, 8, false);
     let (steps, result) = execute(planned(&paths, &new_names));
     assert_eq!((result.unwrap(), landed_names(&steps)), (20, new_names.clone()));
-    assert_eq!((asked(&held), held.0.most_links()), ([1, 20, 0, 0], 8));
+    assert_eq!((asked(&held), held.0.most_asks(), held.0.most_pairs()), ([1, 20, 0, 0], 8, 1));
     drop(held);
     assert!((0..20).all(|n| std::fs::read_to_string(directory.join(&new_names[n])).unwrap() == n.to_string()));
     undo(steps);
@@ -163,7 +163,7 @@ fn what_the_workers_landed_before_an_error_comes_back_with_one_undo() {
     let (steps, result) = execute(items);
     let error = result.expect_err("the taken name fails");
     assert_eq!((error.where_.as_str(), error.path.as_str()), ("bulkrename", &*taken.to_string_lossy()));
-    assert_eq!((held.0.most_links(), held.0.count(Kind::Plain)), (8, 0));
+    assert_eq!((held.0.most_asks(), held.0.count(Kind::Plain)), (8, 0));
     drop(held);
     let landed = landed_names(&steps);
     // The seven that ran beside the refused one have ended and are kept, in the order of the batch.

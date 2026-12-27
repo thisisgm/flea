@@ -96,6 +96,24 @@ fn a_late_failure_moves_nothing_back_and_names_the_hidden_file() {
     assert_eq!((error.where_.as_str(), error.msg), ("undo", format!("already exists\nfiles may remain under hidden names:\n{}", place.display())));
 }
 
+// Another computer replaced a file or took an old name, and this one remembers the old state until the server is asked.
+#[test]
+fn what_another_computer_changed_on_nfs_stops_the_undo_before_anything_moves() {
+    for (names, changed, said) in [(["b", "a"], "b", REPLACED), (["b", "c"], "a", "already exists")] {
+        let dir = TestDir::new("undo-staged-other-computer");
+        let entry = renamed(&dir, &names);
+        let (at, new) = (dir.path().join(changed), dir.path().join("new"));
+        crate::backend::opsreq::destdir::test_hook::after_check(&dir.path().with_extension("asked"), 1, move || {
+            std::fs::write(&new, "theirs").unwrap();
+            std::fs::rename(&new, &at).unwrap();
+        });
+        let mounts = handles_tests::mounted(&dir, "nfs4");
+        let out = super::super::run_undo_pass(&mut crate::backend::undo::Journal::new(), &entry, &mounts, false);
+        assert_eq!(out.result.unwrap_err().msg, said);
+        assert_eq!((out.changes.len(), hidden(&dir), text(&dir.path().join(changed))), (0, 0, "theirs".into()));
+    }
+}
+
 // Nothing moves in a folder that takes no changes, so the message speaks of no hidden file.
 #[test]
 fn a_read_only_folder_leaves_nothing_hidden_and_the_message_says_nothing_else() {

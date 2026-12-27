@@ -90,3 +90,19 @@ fn a_file_of_somebody_else_under_a_hidden_name_is_not_named() {
     assert_eq!(error.msg, format!("{REPLACED}\nfiles may remain under hidden names:\n{}", places[0].display()));
     assert_eq!((text(&places[0]), text(&places[1])), ("a".into(), "theirs".into()));
 }
+
+// The window and the terminal both show a new row for each line break in the message, so a folder's name must not add one.
+#[test]
+fn a_line_break_in_a_folder_name_adds_no_row_to_the_message() {
+    let dir = TestDir::new("undo-staged-breaks");
+    let seen = seen_at(&dir.file("a", "a"));
+    let folder = Path::new("/d\nundo: done\r\u{2028}\u{2029}\u{85}e");
+    let step = |name: &str, hidden: &str| Step::Moved { from: folder.join(name), to: folder.join(hidden), before: seen.clone(), after: seen.clone(), rename_fat: false };
+    let steps = [step("a", ".flea-bulk-7-0-1"), step("b", ".flea-bulk-7-1-1")];
+    let shown = r"/d\nundo: done\r\u{2028}\u{2029}\u{85}e/.flea-bulk-";
+    for (count, end) in [(1, "7-0-1"), (2, "* (2 items)")] {
+        let entry = Entry { op: "bulkrename".into(), steps: steps[..count].to_vec() };
+        let error = name_hidden(&entry, 0, refused(folder, "gone"));
+        assert_eq!(error.msg, format!("gone\nfiles may remain under hidden names:\n{shown}{end}"));
+    }
+}

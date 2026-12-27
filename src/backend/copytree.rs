@@ -332,6 +332,8 @@ fn folder_mode(dir: &File, parent: Option<SourceFs>) -> (Option<u32>, Option<Sou
         return (None, None);
     };
     let fs = SourceFs::read(dir, meta.dev(), parent);
+    // A folder can hold links alone, so its files are not the ones to tell which share a move is on.
+    stamps::reads(fs.magic(), meta.dev());
     (
         Some(mode_for_source(fs.magic(), meta.mode(), true)),
         Some(fs),

@@ -1237,32 +1237,29 @@ impl Model {
             }
             "collisions" | "fatnames" => super::prompts::collided(self, &value, wire)?,
             "error" => {
-                // A journal error for the new path follows a rename that landed without an undo step. The look before a rename names the old one, in its lossy spelling, and nothing moved.
-                let renaming = self.editor.as_ref().filter(|editor| editor.kind == "rename" && editor.pending && text(&value, "where") == "journal");
-                let landed = renaming.map(|editor| editor.path.with_file_name(&editor.value)).filter(|path| *path == flea::bytename::exact(text(&value, "path")));
-                let stayed = landed.is_none() && renaming.is_some_and(|editor| flea::bytename::display(&editor.path.exact_text()) == flea::bytename::display(text(&value, "path")));
-                let held = self.editor.as_mut().filter(|editor| stayed || editor.kind == text(&value, "where")).map(|editor| { editor.pending = false; editor.fail_said(text(&value, "msg"), &self.i18n); }).is_some();
+                let (kind, path, msg) = (text(&value, "where"), text(&value, "path"), text(&value, "msg"));
+                // A journal error names the new path if the rename landed, or the lossy old path if the first look failed.
+                let renaming = self.editor.as_ref().filter(|editor| editor.kind == "rename" && editor.pending && kind == "journal");
+                let landed = renaming.map(|editor| editor.path.with_file_name(&editor.value)).filter(|to| *to == flea::bytename::exact(path));
+                let stayed = landed.is_none() && renaming.is_some_and(|editor| flea::bytename::display(&editor.path.exact_text()) == flea::bytename::display(path));
+                let held = self.editor.as_mut().filter(|editor| stayed || editor.kind == kind).map(|editor| { editor.pending = false; editor.fail_said(msg, &self.i18n); }).is_some();
                 if !held {
-                    if text(&value, "where") == "scan" && text(&value, "msg") == "permission denied" {
-                        self.fail_key("pane.locked");
-                    } else if text(&value, "where") == "scan" { self.fail(text(&value, "msg").into()); }
-                    else { self.fail_text(super::words::Text::Joined(vec![format!("{}: ", text(&value, "where")).into(), super::words::Text::Cause(text(&value, "msg").into())])); }
+                    match kind {
+                        "scan" if msg == "permission denied" => self.fail_key("pane.locked"),
+                        "scan" => self.fail(msg.into()),
+                        _ => {
+                            let label = if super::batch::both_names(kind) { "rename" } else { kind };
+                            self.fail_text(super::words::Text::Joined(vec![format!("{label}: ").into(), super::words::Text::Cause(msg.into())]));
+                        }
+                    }
                 }
                 if landed.is_some() {
                     self.restore_path = landed;
                     self.editor = None;
                     self.refresh(wire)?;
                 }
-                if matches!(text(&value, "where"), "rename" | "journal") && self.bulk.is_some() {
-                    self.bulk.as_mut().unwrap().cancelled = true;
-                    self.next_rename(wire)?;
-                }
-                if text(&value, "where") == "scan"
-                    && self
-                        .pending
-                        .as_ref()
-                        .is_some_and(|p| p.exact_text() == text(&value, "path"))
-                {
+                super::batch::refused(self, kind, path, wire)?;
+                if kind == "scan" && self.pending.as_ref().is_some_and(|p| p.exact_text() == path) {
                     self.pending = None;
                     self.relist.landed(true);
                     self.restore_navigation();
