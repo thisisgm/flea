@@ -1073,6 +1073,9 @@
   "jobs.button.move": "Teisalda",
   "jobs.button.retry": "Proovi uuesti",
   "jobs.button.dismiss": "Sulge",
+  "jobs.stop.title": "Kas peatada see toiming?",
+  "jobs.stop.keep_running": "J\u00e4tka",
+  "jobs.stop.stop": "Peata",
   "jobs.esc": "esc",
   "jobs.working": "Töötlemine…",
   "jobs.items": {

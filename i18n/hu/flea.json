@@ -1073,6 +1073,9 @@
   "jobs.button.move": "Áthelyezés",
   "jobs.button.retry": "Újra",
   "jobs.button.dismiss": "Bezárás",
+  "jobs.stop.title": "Le\u00e1ll\u00edtja ezt a m\u0171veletet?",
+  "jobs.stop.keep_running": "Folytat\u00e1s",
+  "jobs.stop.stop": "Le\u00e1ll\u00edt\u00e1s",
   "jobs.esc": "esc",
   "jobs.working": "Feldolgozás…",
   "jobs.items": {

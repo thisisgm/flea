@@ -1127,6 +1127,9 @@
   "jobs.button.move": "Bog",
   "jobs.button.retry": "Atriail",
   "jobs.button.dismiss": "Dún",
+  "jobs.stop.title": "An bhfuil fonn ort an oibr\u00edocht seo a stopadh?",
+  "jobs.stop.keep_running": "Lean ar aghaidh",
+  "jobs.stop.stop": "Stop",
   "jobs.esc": "esc",
   "jobs.working": "Ag obair…",
   "jobs.items": {

@@ -33,22 +33,77 @@ impl Receipt {
 }
 
 impl Operations {
-    pub fn job_action(&mut self, id: u64, action: jobs::Action) {
-        if action == jobs::Action::Cancel
-            && self.wire.transfer.running
-            && self.wire.transfer.id == id
+    fn cancellable_job(&self, id: u64) -> Option<&flea::ui_logic_file_ops::JobRow> {
+        // The Jobs card can still show a transfer whose terminal row arrived ahead of its receipt.
+        if self
+            .pending_transfer_job
+            .as_ref()
+            .is_some_and(|row| row.id == id)
         {
-            self.cancel_transfer();
-            return;
+            return None;
         }
-        if action == jobs::Action::Cancel
-            && !self
-                .jobs
-                .rows
-                .iter()
-                .any(|row| row.id == id && jobs::unfinished(row))
+        self.jobs
+            .rows
+            .iter()
+            .find(|row| row.id == id && jobs::unfinished(row) && row.state != "cancelling")
+    }
+
+    pub(super) fn ask_stop_job(&mut self, catalog: &I18n, id: u64) {
+        if !self.open()
+            && let Some(row) = self.cancellable_job(id)
         {
-            return;
+            self.dialog = Some(Dialog::StopJob {
+                id,
+                head: jobs::head_line(catalog, row),
+                focus: StopButton::KeepRunning,
+            });
+        }
+    }
+
+    pub(super) fn stop_job_key(&mut self, id: u64, focus: StopButton, key: Key) {
+        match key {
+            Key::Escape => self.answer_stop_job(id, StopButton::KeepRunning),
+            Key::Activate => self.answer_stop_job(id, focus),
+            _ => {
+                if let Some(Dialog::StopJob { focus: current, .. }) = &mut self.dialog {
+                    *current = collide::walk(&StopButton::ALL, focus, key, StopButton::KeepRunning);
+                }
+            }
+        }
+    }
+
+    pub(super) fn answer_stop_job(&mut self, id: u64, button: StopButton) {
+        if self.close_stop_job(id) && button == StopButton::Stop {
+            self.job_action(id, jobs::Action::Cancel);
+        }
+    }
+
+    pub(super) fn close_inactive_stop_job(&mut self) {
+        if let Some(Dialog::StopJob { id, .. }) = self.dialog
+            && self.cancellable_job(id).is_none()
+        {
+            self.close_stop_job(id);
+        }
+    }
+
+    fn close_stop_job(&mut self, id: u64) -> bool {
+        if matches!(self.dialog, Some(Dialog::StopJob { id: target, .. }) if target == id) {
+            self.dialog = None;
+            self.changed = true;
+            return true;
+        }
+        false
+    }
+
+    pub fn job_action(&mut self, id: u64, action: jobs::Action) {
+        if action == jobs::Action::Cancel {
+            if self.cancellable_job(id).is_none() {
+                return;
+            }
+            if self.wire.transfer.running && self.wire.transfer.id == id {
+                self.cancel_transfer();
+                return;
+            }
         }
         self.outbox.push(jobs::request(action.op(), id));
     }
@@ -141,6 +196,7 @@ impl Operations {
         {
             return false;
         }
+        self.close_stop_job(id);
         self.wire.finish(id);
         if presented {
             self.card_ended(catalog);
@@ -171,6 +227,7 @@ impl Operations {
         catalog: &I18n,
         done: &flea::ui_logic_file_ops::TransferDone,
     ) {
+        self.close_stop_job(done.id);
         if self.emptying.finish(done.id) {
             return;
         }

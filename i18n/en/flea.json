@@ -1074,6 +1074,9 @@
   "jobs.button.move": "Move",
   "jobs.button.retry": "Retry",
   "jobs.button.dismiss": "Dismiss",
+  "jobs.stop.title": "Stop this operation?",
+  "jobs.stop.keep_running": "Keep running",
+  "jobs.stop.stop": "Stop",
   "jobs.esc": "esc",
   "jobs.working": "Working…",
   "jobs.items": {

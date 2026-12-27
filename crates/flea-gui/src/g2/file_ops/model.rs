@@ -1,5 +1,5 @@
 //! The window's operations state: the one open card, the transfer, Empty Trash and the Jobs registry.
-use super::press::Press;
+use super::press::{Press, StopButton};
 use flea::i18n::I18n;
 use flea::ui_logic_file_ops::{
     collide::{self, Choice, Fat, Key, Request},
@@ -33,6 +33,11 @@ pub enum Dialog {
         scope: Scope,
         focus: trash::Button,
         busy: bool,
+    },
+    StopJob {
+        id: u64,
+        head: String,
+        focus: StopButton,
     },
     // The menu snapshot the row was opened from; busy while its validate is out.
     CopyTo {
@@ -380,6 +385,7 @@ impl Operations {
             }
             Event::Undone { .. } | Event::Redone { .. } => {}
         }
+        self.close_inactive_stop_job();
         true
     }
 
@@ -500,6 +506,7 @@ impl Operations {
                     }
                 }
             },
+            Dialog::StopJob { id, focus, .. } => self.stop_job_key(id, focus, key),
             Dialog::CopyTo { focus, .. } | Dialog::SendTo { focus, .. } => match key {
                 Key::Escape => self.close_copy(),
                 // The field is a text input: Space types, and only Enter submits from it.
@@ -554,7 +561,9 @@ impl Operations {
             Press::NewFileConfirm if matches!(self.dialog, Some(Dialog::NewFile { .. })) => {
                 self.confirm_new_file(catalog)
             }
+            Press::Job(id, jobs::Action::Cancel) => self.ask_stop_job(catalog, id),
             Press::Job(id, action) => self.job_action(id, action),
+            Press::StopJob(id, button) => self.answer_stop_job(id, button),
             _ => {}
         }
     }

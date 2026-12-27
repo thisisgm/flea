@@ -130,11 +130,16 @@ fn u05_transfer_observer_reads_the_painted_job_block_and_its_fold(cx: &mut TestA
     assert!(centre[0] >= bounds[0] && centre[0] <= bounds[0] + bounds[2]);
     assert!(centre[1] >= bounds[1] && centre[1] <= bounds[1] + bounds[3]);
     while requests().is_some() {}
-    gpui::VisualTestContext::from_window(handle.into(), cx).simulate_click(
+    let mut visual = gpui::VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_click(
         gpui::point(gpui::px(centre[0]), gpui::px(centre[1])),
         gpui::Modifiers::none(),
     );
-    let cancel = requests().expect("the painted Cancel reaches its backend");
+    assert!(requests().is_none(), "Cancel first asks for confirmation");
+    draw(cx, handle);
+    let stop = visual.debug_bounds("op1-button-1").unwrap().center();
+    visual.simulate_click(stop, gpui::Modifiers::none());
+    let cancel = requests().expect("the confirmation's Stop reaches its backend");
     let value = flea::jsondoc::parse(&cancel).unwrap();
     assert_eq!(
         value.get("c").and_then(flea::jsondoc::Json::as_str),

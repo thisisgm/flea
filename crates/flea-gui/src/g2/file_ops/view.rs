@@ -338,6 +338,9 @@ pub(super) fn dialog_snapshot(
             )
         }
         Dialog::Delete { .. } => super::confirmation::draw(dialog, active, emptying, scene, window),
+        Dialog::StopJob { id, head, focus } => {
+            super::confirmation::draw_stop_job(*id, head, *focus, active, scene, window)
+        }
         Dialog::CopyTo {
             moving,
             path,
