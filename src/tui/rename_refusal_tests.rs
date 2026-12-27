@@ -79,6 +79,27 @@ fn a_bulk_rename_that_leaves_both_names_sends_no_more() {
     }
 }
 
+#[test]
+fn a_bulk_rename_stops_on_a_journal_error_for_either_path() {
+    for named in ["a", "c"] {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = listing(&mut w, "default");
+        let dir = TestDir::new("tui-bulk-journal-refused");
+        let mut batch = Batch::new(vec![dir.file("a", "one"), dir.file("b", "two")]).unwrap();
+        batch.validate("c\nd\n").unwrap();
+        m.bulk = Some(batch);
+        m.next_rename(&mut w).unwrap();
+        assert_eq!(sent(&mut w, "rename"), 1);
+        refuse(&mut m, &mut w, "journal", &dir.join(named));
+        assert!(m.bulk.is_none() && m.menu_action.is_empty(), "{named}");
+        let lines = drain(&mut w);
+        let count = |command| lines.iter().filter(|line| text(line, "c") == command).count();
+        assert_eq!((count("rename"), count("list")), (0, 1), "{named}");
+        assert_eq!(m.error, format!("journal: {LOOK}"));
+        wire::finish(w, reader);
+    }
+}
+
 // Undo answers the same kinds late, while the next rename is typed, sent or runs in bulk.
 #[test]
 fn a_refused_undo_leaves_another_rename_alone() {

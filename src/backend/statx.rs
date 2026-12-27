@@ -8,6 +8,7 @@ pub(super) const AT_FDCWD: i32 = -100;
 pub(super) const AT_SYMLINK_NOFOLLOW: i32 = 0x100;
 pub(super) const AT_NO_AUTOMOUNT: i32 = 0x800;
 pub(super) const AT_EMPTY_PATH: i32 = 0x1000;
+const AT_STATX_FORCE_SYNC: i32 = 0x2000;
 pub(super) const AT_STATX_DONT_SYNC: i32 = 0x4000;
 pub(super) const STATX_BTIME: u32 = 0x800;
 pub(super) const STATX_LEN: usize = 256;
@@ -141,6 +142,12 @@ impl Facts {
 // The entry itself, as lstat sees it: an automount point answers as its own folder and stays unmounted.
 pub(crate) fn entry(path: &Path) -> Option<Facts> {
     facts(path, AT_SYMLINK_NOFOLLOW)
+}
+
+// Asks the server itself, past what the kernel remembers of the folder and then of the entry; false when either does not stand.
+pub(super) fn refresh(path: &Path) -> bool {
+    let forced = AT_SYMLINK_NOFOLLOW | AT_STATX_FORCE_SYNC;
+    path.parent().is_some_and(|dir| facts(dir, forced).is_some()) && facts(path, forced).is_some()
 }
 
 // Through the symlink, as stat sees it; the final component is never mounted, the way stat(2) itself behaves.

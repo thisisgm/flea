@@ -1,5 +1,5 @@
 // What a journal step remembers of an item, so a reversal touches only the item it made or moved.
-use crate::backend::mountinfo::fstype_for_dev;
+use crate::backend::mountinfo::{fstype_for_dev, is_fuse_fstype};
 use crate::backend::statx::fresh::{self, Share};
 use crate::error::{from_io, FleaError};
 use std::os::unix::fs::MetadataExt;
@@ -155,9 +155,8 @@ impl ItemIdentity {
             None => stopped,
         }))
     }
-    // Not fuseblk: NTFS and exFAT disks keep their numbers.
     pub(crate) fn on_fuse(&self, mounts: &str) -> bool {
-        fstype_for_dev(self.dev, mounts).is_some_and(|kind| kind == "fuse" || kind.starts_with("fuse."))
+        fstype_for_dev(self.dev, mounts).as_deref().is_some_and(is_fuse_fstype)
     }
     // A drive that another computer serves, so its numbers can come from a FUSE folder over there. A disk of this computer keeps its numbers.
     pub(crate) fn on_share(&self, mounts: &str) -> bool {

@@ -38,7 +38,10 @@ fn render(cache: &mut Cache, base: &Path, listing: &Listing, start: usize, count
 #[test]
 fn search_row_cache_stats_each_row_and_reuses_only_fresh_intersecting_tags() {
     let d = TestDir::new("search-row-counts");
-    for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { d.file(name, name); }
+    // A sibling fork must not retain a writer after the cache arms its watches.
+    for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+        d.isolated_file(name, name);
+    }
     let l = listing(&["a.txt", "b.txt", "c.txt", "d.txt"]);
     let mut cache = Cache::default();
     counts();

@@ -111,7 +111,9 @@ pub fn both_names(kind: &str) -> bool { matches!(kind, "rename-kept" | "rename-s
 pub fn refused(m: &mut Model, kind: &str, path: &str, wire: &mut Wire) -> io::Result<()> {
     let both = both_names(kind);
     let asked = |from: &Path, name: &str| [from, &from.with_file_name(name)].iter().any(|at| *at == flea::bytename::view(path) || at.to_string_lossy() == path);
-    if let Some(batch) = m.bulk.as_mut().filter(|batch| kind == "rename" || both && batch.pending.front().is_some_and(|(from, name)| asked(from, name))) {
+    if let Some(batch) = m.bulk.as_mut().filter(|batch| {
+        matches!(kind, "rename" | "journal") || both && batch.pending.front().is_some_and(|(from, name)| asked(from, name))
+    }) {
         batch.cancelled = true;
         return m.next_rename(wire);
     }

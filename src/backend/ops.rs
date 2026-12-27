@@ -73,14 +73,17 @@ pub fn rename(path: &Path, to_name: &str) -> Result<(PathBuf, Vec<Step>), FleaEr
             }
         }
     }
-    Ok((to.clone(), vec![undo::moved(path, &to, before)?]))
+    Ok((to.clone(), vec![landed::step(path, &to, before)?]))
 }
 
 // A rename whose destination is the source itself under another spelling runs the shared twin path.
 fn case_only_rename(path: &Path, to: &Path, before: ItemIdentity) -> Result<(PathBuf, Vec<Step>), FleaError> {
     renamecompat::case_twin_move(path, to)?;
-    Ok((to.to_path_buf(), vec![undo::moved(path, to, before)?]))
+    Ok((to.to_path_buf(), vec![landed::step(path, to, before)?]))
 }
+
+#[path = "renamelanded.rs"]
+mod landed;
 
 // Cuts a byte slice on a UTF-8 boundary within limit, backing off over one character at most.
 fn utf8_cut(bytes: &[u8], limit: usize) -> usize {
