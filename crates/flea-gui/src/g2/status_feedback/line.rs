@@ -296,6 +296,14 @@ impl Render for MessageLine {
         let undo = self.undo.clone();
         let beside = !drawn.primary.is_empty() || !drawn.extra.is_empty();
         let jobs = self.jobs_control(&palette, ink, text);
+        let with_jobs = jobs.is_some();
+        let primary_min = px(if with_jobs { width("\u{2026}") } else { 0. });
+        let dot = |name| {
+            text(name, "·".into(), ink.muted)
+                .w(px(width(SEP)))
+                .min_w(px(width("·")))
+                .text_center()
+        };
         let spoken = if drawn.announce {
             crate::accessibility::join_parts([
                 drawn.primary.as_ref(),
@@ -335,18 +343,22 @@ impl Render for MessageLine {
                         },
                     )
                     .flex_shrink(1.)
-                    .min_w_0()
+                    .min_w(primary_min)
                     .overflow_hidden()
-                    .text_ellipsis_middle()
-                    .text_color(if drawn.error {
-                        ink.error
-                    } else {
-                        ink.foreground
-                    }),
+                    .text_ellipsis_middle(),
                 )
             })
             .when(!drawn.hint.is_empty(), |row| {
-                row.child(text("hint", drawn.hint.clone(), ink.muted).flex_none())
+                row.child(text("hint", drawn.hint.clone(), ink.muted).map(|hint| {
+                    if with_jobs {
+                        hint.flex_shrink(1.)
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                    } else {
+                        hint.flex_none()
+                    }
+                }))
             })
             .when(!drawn.extra.is_empty(), |row| {
                 // StatusBar.qml: the rest gives way before the notice does, down to " · …", and never draws past its own width.
@@ -361,7 +373,7 @@ impl Render for MessageLine {
                 )
             })
             .when(!drawn.undo.is_empty(), |row| {
-                row.child(text("undo-dot", SEP.into(), ink.muted).flex_none())
+                row.child(dot("undo-dot").when(!with_jobs, |dot| dot.flex_none()))
                     .child(
                         crate::accessibility::button(
                             text("undo", drawn.undo.clone(), ink.muted)
@@ -381,9 +393,7 @@ impl Render for MessageLine {
                     )
             })
             // Last, so a hint or Undo never moves the count from under the pointer.
-            .when(jobs.is_some() && beside, |row| {
-                row.child(text("jobs-dot", SEP.into(), ink.muted).flex_none())
-            })
+            .when(with_jobs && beside, |row| row.child(dot("jobs-dot")))
             .children(jobs)
     }
 }

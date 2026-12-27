@@ -7,6 +7,12 @@ use gpui::{Context, WeakEntity};
 
 impl Footer {
     pub(super) fn disk_zone(&self, measured: f32, available: f32, cx: &gpui::App) -> f32 {
+        if self.message_line().read(cx).has_jobs() {
+            // Keep the disk label in place across job notices, leaving a zone for the controls.
+            return self
+                .zone_width
+                .max(measured.ceil().min((available - self.zone_width).floor()));
+        }
         // Reserve the centre while an external producer owns it.
         if measured <= self.zone_width
             || self.external_line.is_some()

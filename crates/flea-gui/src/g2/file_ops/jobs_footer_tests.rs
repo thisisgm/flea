@@ -214,3 +214,82 @@ fn status_jobs_control_waits_as_long_as_the_card(cx: &mut TestAppContext) {
         assert_eq!(counters.renders.get(), renders, "nothing wakes it at rest");
     }
 }
+
+#[gpui::test]
+fn status_jobs_control_fits_beside_large_disk_facts_and_undo(cx: &mut TestAppContext) {
+    let (backend, _received) = Backend::test_operation_channel();
+    let handle = open_with(cx, backend);
+    let visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_resize(gpui::size(gpui::px(560.), gpui::px(720.)));
+    handle
+        .update(cx, |root, _, cx| {
+            cx.set_global(crate::presentation::Fonts::from_sources(
+                "",
+                "",
+                "DejaVu Sans Mono".into(),
+            ));
+            root.shell.update(cx, |shell, cx| {
+                shell.launch.settings.data = flea::jsondoc::parse(
+                    r#"{"preview":{"thumbnails":"off"},"display":{"textSize":{"mode":20}}}"#,
+                )
+                .unwrap();
+                cx.notify();
+            });
+        })
+        .unwrap();
+    start(cx, handle);
+    job(cx, handle, 14, COPY);
+    advance(cx, handle, 150);
+    assert!(drawn(cx, handle));
+    for hint in [Hint::Dismiss, Hint::Undo] {
+        handle
+            .update(cx, |root, _, cx| {
+                root.shell.update(cx, |shell, cx| {
+                    shell.status_messages(cx, |messages, now| {
+                        messages.say(
+                            "Copied a long filename to the archive folder",
+                            false,
+                            "",
+                            hint,
+                            now,
+                        );
+                    });
+                });
+            })
+            .unwrap();
+        assert!(drawn(cx, handle));
+        let (disk, lane) = handle
+            .update(cx, |root, _, cx| {
+                let footer = root.shell.read(cx).surfaces[0]
+                    .footer
+                    .as_ref()
+                    .unwrap()
+                    .read(cx);
+                (
+                    footer.painted.get("disk").unwrap(),
+                    footer.painted.get("lane").unwrap(),
+                )
+            })
+            .unwrap();
+        assert!(
+            f32::from(disk.bounds.size.width) >= disk.implicit_width,
+            "disk facts fit"
+        );
+        assert!(lane.bounds.right() < disk.bounds.right() - gpui::px(disk.implicit_width));
+        let jobs = painted(cx, handle, "jobs").unwrap();
+        assert!(jobs.bounds.left() >= lane.bounds.left());
+        assert!(jobs.bounds.right() <= lane.bounds.right());
+        let notice = painted(cx, handle, if hint == Hint::Undo { "undo" } else { "hint" }).unwrap();
+        assert!(
+            notice.bounds.left() >= lane.bounds.left(),
+            "the leading text must stay in its lane"
+        );
+        assert!(notice.bounds.right() <= jobs.bounds.left());
+        if hint == Hint::Undo {
+            assert!(
+                f32::from(notice.bounds.size.width) >= notice.implicit_width,
+                "Undo fits"
+            );
+        }
+    }
+}

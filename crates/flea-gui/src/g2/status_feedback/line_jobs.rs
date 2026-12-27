@@ -21,6 +21,10 @@ struct Words {
 }
 
 impl MessageLine {
+    pub(crate) fn has_jobs(&self) -> bool {
+        self.jobs.words.is_some()
+    }
+
     pub(crate) fn follow_jobs(&mut self, view: Option<&Entity<Overlay>>, cx: &mut Context<Self>) {
         let weak = view.map(Entity::downgrade);
         if self.jobs.view == weak {
