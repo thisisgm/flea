@@ -83,11 +83,11 @@ pub fn window(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
         if position >= m.name_filter.top + m.file_capacity() { m.name_filter.top = position + 1 - m.file_capacity(); }
         if m.name_filter.top != old_top { m.scrolled_at = Some(std::time::Instant::now()); }
     }
-    fill(m, wire)
+    fill(m, wire, visible(m), false)
 }
 
-fn fill(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
-    let missing: Vec<usize> = visible(m).into_iter().filter(|i| !m.rows.contains_key(i)).collect();
+fn fill(m: &Model, wire: &mut Wire, visible: Vec<usize>, force: bool) -> io::Result<()> {
+    let missing: Vec<usize> = visible.into_iter().filter(|i| force || !m.rows.contains_key(i)).collect();
     for run in missing.chunk_by(|a, b| *b == a + 1) {
         wire.send(vec![("c", word("window")), ("start", number(run[0])), ("count", number(run.len()))])?;
     }
@@ -107,7 +107,10 @@ pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
     if std::mem::take(&mut m.name_filter.refreshed) {
         m.name_filter.top = m.name_filter.top.min(count_shown(m).saturating_sub(1));
         m.remember_selection();
-        fill(m, wire)
+        let visible = visible(m);
+        let extra = !visible.is_empty()
+            && super::contents::fetch_extra(m, wire, |i| visible.binary_search(&i).is_ok())?;
+        fill(m, wire, visible, extra)
     } else {
         m.name_filter.top = 0;
         m.remember_selection();

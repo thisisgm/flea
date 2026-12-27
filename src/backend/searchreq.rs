@@ -340,6 +340,9 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     match msg {
         OpMsg::CreationReceipt { inner, .. } => return op_write_paths(inner),
+        OpMsg::PermissionsApplied { result, .. } => {
+            return crate::backend::permissions::work::apply_write_paths(result);
+        }
         OpMsg::PermissionsBatchDone { result, .. } => {
             return crate::backend::permissions::work::batch_write_paths(result);
         }
@@ -366,9 +369,7 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
             result: Ok((path, _)),
             ..
         } => paths.push(path.clone()),
-        OpMsg::RedoDone { touched, .. } | OpMsg::UndoDone { touched, .. } => {
-            paths.extend(touched.dirs.clone())
-        }
+        OpMsg::RedoDone { touched, .. } | OpMsg::UndoDone { touched, .. } => return touched.dirs.clone(),
         _ => {}
     }
     paths

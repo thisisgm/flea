@@ -9,6 +9,7 @@ use std::{collections::BTreeMap, io, path::PathBuf};
 
 mod failure;
 mod refresh;
+pub(super) use refresh::fetch_extra;
 
 #[derive(Clone)]
 pub(super) struct Query {

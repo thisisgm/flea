@@ -4,13 +4,13 @@ use crate::{
     jsondoc::Json,
     tui::wire::{count, flag, number, text, word},
 };
-use flea::bytename::ExactText as _;
+use flea::{bytename::ExactText as _, ui_logic_file_search::CONTENTS_MAX_WINDOW};
 use std::{collections::BTreeSet, io};
 
 #[derive(Default)]
 pub(super) struct State {
     pending: Option<Pending>,
-    extra_page: Option<usize>,
+    extra_pages: BTreeSet<usize>,
 }
 
 struct Pending {
@@ -31,12 +31,7 @@ impl State {
     }
 
     pub(super) fn takes_page(&mut self, start: usize) -> bool {
-        if self.extra_page == Some(start) {
-            self.extra_page = None;
-            true
-        } else {
-            false
-        }
+        self.extra_pages.remove(&start)
     }
 }
 
@@ -165,23 +160,12 @@ pub(super) fn remapped(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resu
 }
 
 fn fill(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
-    let end = (m.top + m.file_capacity()).min(m.total);
-    // Fetch offscreen identities before the viewport so its range stays the backend's standing window.
-    let cursor = m.cursor;
-    let extra = cursor < m.total
-        && !m.rows.contains_key(&cursor)
-        && (!m.filter.is_empty() || !(m.top..end).contains(&cursor));
-    if extra {
-        wire.send(vec![
-            ("c", word("window")),
-            ("start", number(cursor)),
-            ("count", number(1)),
-        ])?;
-        m.find.refresh.extra_page = Some(cursor);
-    }
     if !m.filter.is_empty() {
         return super::super::filter::refresh(m, wire);
     }
+    let end = (m.top + m.file_capacity()).min(m.total);
+    let top = m.top;
+    let extra = fetch_extra(m, wire, |i| (top..end).contains(&i))?;
     if (m.top..end).any(|i| !m.rows.contains_key(&i)) || extra && end > m.top {
         wire.send(vec![
             ("c", word("window")),
@@ -190,6 +174,35 @@ fn fill(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
         ])?;
     }
     Ok(())
+}
+
+pub(in crate::tui) fn fetch_extra(
+    m: &mut Model,
+    wire: &mut Wire,
+    in_view: impl Fn(usize) -> bool,
+) -> io::Result<bool> {
+    let mut missing: BTreeSet<_> = m
+        .selected
+        .iter()
+        .copied()
+        .filter(|i| !in_view(*i) && !m.find.matches.contains_key(i))
+        .collect();
+    if m.cursor < m.total && !in_view(m.cursor) && !m.rows.contains_key(&m.cursor) {
+        missing.insert(m.cursor);
+    }
+    let missing: Vec<_> = missing.into_iter().collect();
+    // Fetch offscreen identities first so the viewport remains the backend's standing window.
+    for run in missing.chunk_by(|a, b| *b == a + 1) {
+        for page in run.chunks(CONTENTS_MAX_WINDOW) {
+            wire.send(vec![
+                ("c", word("window")),
+                ("start", number(page[0])),
+                ("count", number(page.len())),
+            ])?;
+            m.find.refresh.extra_pages.insert(page[0]);
+        }
+    }
+    Ok(!missing.is_empty())
 }
 
 pub(super) fn replace(
@@ -216,7 +229,7 @@ pub(super) fn replace(
             .map_or(0, |index| index as usize)
     };
     if refresh {
-        m.find.refresh.extra_page = None;
+        m.find.refresh.extra_pages.clear();
     } else {
         m.find.refresh = State::default();
     }

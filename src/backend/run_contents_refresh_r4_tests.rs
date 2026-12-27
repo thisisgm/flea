@@ -99,7 +99,7 @@ fn request_permissions(l: &mut Loop, paths: &[&Path], mode: &str) -> String {
 fn verify_permission_refresh(l: &mut Loop, root: &Path, names: &[&str], mode: Option<u32>) {
     assert!(
         l.st.contents.busy(),
-        "the completed batch owes a contents refresh"
+        "the completed permissions change owes a contents refresh"
     );
     let result = completion(l, root, names, 7);
     let reply = land(l, result);
@@ -227,4 +227,94 @@ fn contents_refresh_remaps_uncached_marks_and_the_cursor_by_path() {
         Some(l.st.generation as usize),
         "{reply}"
     );
+}
+
+fn permission_reply(l: &mut Loop, request: &str, worker: bool) -> String {
+    assert!(l.request(request) == Control::Continue);
+    if worker {
+        let done = l._ops.recv_timeout(EVENT_DEADLINE).unwrap();
+        assert!(l.feed(Event::Op(done)) == Control::Continue);
+    }
+    l.said()
+}
+
+fn single_permission_refresh(worker: bool, nested: bool, mode: &str) {
+    let mut l = Loop::new("contents-single-permission");
+    let (root, hit, name, wd) = setup_permissions(&mut l, nested);
+    let remote = worker.then(|| crate::backend::iomount::test_hold_body(remote_body(l.dir.path())));
+    let inspect = format!(
+        r#"{{"c":"permissions","op":"inspect","id":7,"path":"{}"}}"#,
+        crate::json::escape(&text(&hit))
+    );
+    let reply = permission_reply(&mut l, &inspect, worker);
+    assert!(reply.contains(r#""op":"inspect","ok":true"#), "{reply}");
+    let apply = format!(r#"{{"c":"permissions","op":"apply","id":7,"mode":"{mode}"}}"#);
+    assert!(l.request(&apply) == Control::Continue);
+    if worker {
+        let done = l._ops.recv_timeout(EVENT_DEADLINE).unwrap();
+        assert!(matches!(
+            done,
+            OpMsg::PermissionsApplied { result: Ok(_), .. }
+        ));
+        drop(remote);
+        assert!(l.feed(Event::Op(done)) == Control::Continue);
+    }
+    let reply = l.said();
+    assert!(reply.contains(r#""op":"apply","ok":true"#), "{reply}");
+    let bits = u32::from_str_radix(mode, 8).unwrap();
+    assert_eq!(hit.metadata().unwrap().mode() & 0o777, bits);
+    if !nested {
+        assert!(
+            !l.st.contents.busy(),
+            "the root watch owns the direct write"
+        );
+        change(&mut l, wd);
+    }
+    if bits == 0 {
+        verify_permission_refresh(&mut l, &root, &[], None);
+    } else {
+        verify_permission_refresh(&mut l, &root, &[name], Some(0o100000 | bits));
+    }
+}
+
+#[test]
+fn contents_single_permissions_refreshes_nested_membership() {
+    single_permission_refresh(false, true, "000");
+}
+
+#[test]
+fn contents_single_permissions_refreshes_nested_metadata() {
+    single_permission_refresh(false, true, "600");
+}
+
+#[test]
+fn contents_single_permissions_worker_refreshes_nested_metadata() {
+    single_permission_refresh(true, true, "600");
+}
+
+#[test]
+fn contents_single_permissions_direct_child_refreshes_once() {
+    single_permission_refresh(false, false, "600");
+}
+
+#[test]
+fn contents_mode_undo_restores_nested_hit() {
+    let mut l = Loop::new("contents-mode-undo");
+    let (root, hit, name, _) = setup_permissions(&mut l, true);
+    assert!(request_permissions(&mut l, &[&hit], "000").contains(r#""ok":true"#));
+    verify_permission_refresh(&mut l, &root, &[], None);
+
+    let reply = permission_reply(&mut l, r#"{"c":"undo"}"#, true);
+    assert!(
+        reply.contains(r#""t":"undone","op":"permissions","ok":true"#),
+        "{reply}"
+    );
+    verify_permission_refresh(&mut l, &root, &[name], Some(0o100644));
+
+    let reply = permission_reply(&mut l, r#"{"c":"redo"}"#, true);
+    assert!(
+        reply.contains(r#""t":"redone","op":"permissions","ok":true"#),
+        "{reply}"
+    );
+    verify_permission_refresh(&mut l, &root, &[], None);
 }

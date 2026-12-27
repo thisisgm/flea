@@ -1,6 +1,7 @@
 use super::{
     action_key_tests::{drain, listing},
-    contents_tests::{enter, land, metadata, receive, rows},
+    contents_tests::{enter, land, metadata, press, receive, rows},
+    input::Key,
     model::Model,
     wire::{self, count, text},
 };
@@ -46,15 +47,30 @@ fn tui_contents_refresh_keeps_marks_and_filtered_scroll_after_renumbering() {
     m.window(&mut w).unwrap();
     assert_eq!(m.visible(), [2, 3, 4]);
 
-    let after = ["file1", "file2", "file3", "file4", "file5"];
-    metadata(&mut m, &mut w, r#gen, 52, 0, &after);
-    refreshing(&mut m, &mut w, r#gen, 52, after.len());
-    rows(&mut m, &mut w, r#gen, 52, 0, &after);
+    let after = ["file3", "file4", "file5"];
+    metadata(&mut m, &mut w, r#gen, 52, 2, &after);
+    refreshing(&mut m, &mut w, r#gen, 52, 5);
+    rows(&mut m, &mut w, r#gen, 52, 2, &after);
     assert_eq!(m.filter, "file");
+    drain(&mut w);
+    receive(
+        &mut m,
+        &mut w,
+        &format!(
+            r#"{{"t":"searchremap","gen":{gen},"from":51,"ok":true,"listing":52,"rows":[0],"cursor":3}}"#
+        ),
+    );
     answer(&mut m, &mut w, 52, "[0,1,2,3,4]");
+    assert_eq!(window_requests(&mut w), [(0, 1), (2, 3)]);
+    metadata(&mut m, &mut w, r#gen, 52, 0, &["file1"]);
+    rows(&mut m, &mut w, r#gen, 52, 0, &["file1"]);
+    metadata(&mut m, &mut w, r#gen, 52, 2, &after);
+    rows(&mut m, &mut w, r#gen, 52, 2, &after);
     assert_eq!(m.current_path(), Some("/listing/file4".into()));
     assert_eq!(m.visible(), [2, 3, 4]);
     assert_eq!(m.selected, [0].into_iter().collect());
+    assert_eq!(m.selected_rows.get(&0).unwrap().name, "file1");
+    assert!(!super::contents::guarded(&m));
     wire::finish(w, reader);
 }
 
@@ -121,4 +137,74 @@ fn tui_contents_refresh_remaps_the_cursor_outside_the_returned_window() {
     assert_eq!((m.cursor, m.top), (0, 0));
     assert_eq!(m.current_path(), Some("/listing/only".into()));
     wire::finish(w, reader);
+}
+
+#[test]
+fn tui_contents_refresh_fetches_offscreen_marks_after_an_edit() {
+    offscreen_marks(false);
+}
+
+#[test]
+fn tui_contents_refresh_fetches_offscreen_marks_after_renumbering() {
+    offscreen_marks(true);
+}
+
+fn offscreen_marks(inserted: bool) {
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = listing(&mut w, "default");
+    let r#gen = enter(&mut m, &mut w, "needle");
+    land(&mut m, &mut w, r#gen, 51, &["a", "b", "c", "d", "e", "f"]);
+    m.resize_body(4);
+    press(&mut m, &mut w, Key::character('v', ""));
+    m.cursor = 2;
+    press(&mut m, &mut w, Key::character('v', ""));
+    m.cursor = 5;
+    m.top = 4;
+    let offset = usize::from(inserted);
+    let last = 5 + offset;
+
+    let visible = if inserted { ["d", "e"] } else { ["e", "f"] };
+    metadata(&mut m, &mut w, r#gen, 52, 4, &visible);
+    refreshing(&mut m, &mut w, r#gen, 52, last + 1);
+    rows(&mut m, &mut w, r#gen, 52, 4, &visible);
+    drain(&mut w);
+    receive(
+        &mut m,
+        &mut w,
+        &format!(
+            r#"{{"t":"searchremap","gen":{gen},"from":51,"ok":true,"listing":52,"rows":[{offset},{}],"cursor":{last}}}"#,
+            2 + offset
+        ),
+    );
+
+    let mut expected = vec![(offset, 1), (2 + offset, 1)];
+    if inserted {
+        expected.push((last, 1));
+    }
+    expected.push((4, 2));
+    assert_eq!(window_requests(&mut w), expected);
+    metadata(&mut m, &mut w, r#gen, 51, offset, &["stale"]);
+    rows(&mut m, &mut w, r#gen, 51, offset, &["stale"]);
+    assert!(super::contents::guarded(&m));
+
+    for (index, name) in [(offset, "a"), (2 + offset, "c"), (last, "f")] {
+        metadata(&mut m, &mut w, r#gen, 52, index, &[name]);
+        rows(&mut m, &mut w, r#gen, 52, index, &[name]);
+    }
+    metadata(&mut m, &mut w, r#gen, 52, 4, &visible);
+    rows(&mut m, &mut w, r#gen, 52, 4, &visible);
+    assert!(!super::contents::guarded(&m));
+    assert_eq!(m.selected_rows.get(&offset).unwrap().name, "a");
+    assert_eq!(m.selected_rows.get(&(2 + offset)).unwrap().name, "c");
+    press(&mut m, &mut w, Key::character('v', ""));
+    assert_eq!(m.selected, [offset, 2 + offset, last].into_iter().collect());
+    wire::finish(w, reader);
+}
+
+fn window_requests(wire: &mut wire::Wire) -> Vec<(usize, usize)> {
+    drain(wire)
+        .iter()
+        .filter(|line| text(line, "c") == "window")
+        .map(|line| (count(line, "start"), count(line, "count")))
+        .collect()
 }

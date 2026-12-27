@@ -175,7 +175,12 @@ fn route(
             .get_or_insert_with(|| crate::backend::gitreq::Worker::new(loop_tx.clone()))
             .request(line),
         Request::Plugins { line } => crate::backend::plugins::request(line, ops.tx.clone()),
-        Request::Permissions { line } => crate::backend::permissions::work::handle(out, ops, &line),
+        Request::Permissions { line } => {
+            let touched = crate::backend::permissions::work::handle(out, ops, &line);
+            if !touched.is_empty() {
+                inline_write(out, st, watch.has_open(), loop_tx, touched);
+            }
+        }
         Request::Picker { line } => {
             let replies = ops.tx.clone();
             ops.picker
