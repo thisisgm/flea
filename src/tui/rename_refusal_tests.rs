@@ -204,6 +204,93 @@ fn a_late_undo_refusal_for_the_return_folder_keeps_trash_open_and_navigation_ali
     );
 }
 
+#[test]
+fn a_late_undo_refusal_keeps_settled_find_and_navigation_alive() {
+    for contents in [false, true] {
+        for kind in ["rename-stranded", "rename-kept"] {
+            let (mut w, reader) = wire::echo_wire();
+            let mut m = listing(&mut w, "default");
+            let root = m.path.clone();
+            m.find.mode = contents;
+            crate::tui::contents::start(&mut m, "needle".into(), root.clone(), &mut w).unwrap();
+            let _ = sent(&mut w, "searchopen");
+            let _ = sent(&mut w, "searchquery");
+            let _ = sent(&mut w, "searchcontents");
+            if contents {
+                let root_json = flea::json::escape(&flea::bytename::path_text(&root));
+                m.receive(
+                    jsondoc::parse(&format!(
+                        r#"{{"t":"listed","gen":1,"listing":1,"path":"{root_json}","n":2}}"#
+                    ))
+                    .unwrap(),
+                    &mut w,
+                )
+                .unwrap();
+                m.receive(
+                    jsondoc::parse(
+                        r#"{"t":"contentsmatches","gen":1,"listing":1,"start":0,"matches":[{"row":0,"path":"a.txt","pathBytes":"612e747874","lineNo":1,"line":"needle","operable":true},{"row":1,"path":"b.txt","pathBytes":"622e747874","lineNo":1,"line":"needle","operable":true}]}"#,
+                    )
+                    .unwrap(),
+                    &mut w,
+                )
+                .unwrap();
+                m.receive(
+                    jsondoc::parse(
+                        r#"{"t":"rows","gen":1,"listing":1,"start":0,"rows":[{"n":"a.txt"},{"n":"b.txt"}]}"#,
+                    )
+                    .unwrap(),
+                    &mut w,
+                )
+                .unwrap();
+                m.receive(
+                    jsondoc::parse(
+                        r#"{"t":"searched","gen":1,"n":2,"scanned":2,"ms":1,"cancelled":false,"walking":false}"#,
+                    )
+                    .unwrap(),
+                    &mut w,
+                )
+                .unwrap();
+            } else {
+                m.receive(jsondoc::parse(r#"{"t":"listed","gen":1,"n":2}"#).unwrap(), &mut w)
+                    .unwrap();
+                m.receive(
+                    jsondoc::parse(r#"{"t":"rows","gen":1,"start":0,"rows":[{"n":"a.txt"},{"n":"b.txt"}]}"#)
+                        .unwrap(),
+                    &mut w,
+                )
+                .unwrap();
+            }
+            assert!(m.find.active.is_some(), "contents={contents}");
+            assert!(!m.find.waiting, "contents={contents}");
+            assert_eq!(m.total, 2, "contents={contents}");
+            let _ = sent(&mut w, "list");
+
+            actions::act(&mut m, "undo", &mut w).unwrap();
+            refuse(&mut m, &mut w, kind, &root.join("original"));
+            press(&mut m, &mut w, "Down");
+
+            let open_restarts = sent(&mut w, "searchopen");
+            let query_restarts = sent(&mut w, "searchquery");
+            let content_restarts = sent(&mut w, "searchcontents");
+            let list_restarts = sent(&mut w, "list");
+            assert_eq!(
+                (
+                    open_restarts,
+                    query_restarts,
+                    content_restarts,
+                    list_restarts,
+                    m.find.waiting,
+                    m.cursor,
+                ),
+                (0, 0, 0, 0, false, 1),
+                "contents={contents} kind={kind}"
+            );
+            assert_eq!(m.error, format!("rename: {LOOK}"));
+            wire::finish(w, reader);
+        }
+    }
+}
+
 // The refusal as the backend really words it for a new spelling of one file with two names.
 #[test]
 fn a_case_rename_that_nfs_cannot_confirm_closes_the_editor() {

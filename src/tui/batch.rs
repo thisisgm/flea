@@ -120,9 +120,13 @@ pub fn refused(m: &mut Model, kind: &str, path: &str, wire: &mut Wire) -> io::Re
     if matches_editor {
         m.editor = None;
     }
+    let showing_folder = m.prompts.trash.is_none()
+        && m.find.active.is_none()
+        && m.search.is_empty()
+        && !m.searching
+        && m.pending.is_none();
     if matches_editor
-        || (m.prompts.trash.is_none()
-            && flea::bytename::view(path).parent() == Some(m.path.as_path()))
+        || (showing_folder && flea::bytename::view(path).parent() == Some(m.path.as_path()))
     {
         m.refresh(wire)?;
     }
