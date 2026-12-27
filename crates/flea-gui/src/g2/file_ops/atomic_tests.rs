@@ -364,6 +364,9 @@ mod jobs_cancel_tests;
 #[path = "jobs_cancel_r2_tests.rs"]
 mod jobs_cancel_r2_tests;
 
+#[path = "jobs_cancel_r3_tests.rs"]
+pub(super) mod jobs_cancel_r3_tests;
+
 #[path = "jobs_visibility_tests.rs"]
 mod jobs_visibility_tests;
 

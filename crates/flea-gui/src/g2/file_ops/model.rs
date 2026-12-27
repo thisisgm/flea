@@ -10,6 +10,7 @@ use flea::ui_logic_file_ops::{
     trash::{self, Emptying, Review, Scope},
     Collision, Event, Rename,
 };
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -96,6 +97,8 @@ pub struct Operations {
     pub(super) transfer_receipt: Option<jobs_state::Receipt>,
     pub emptying: Emptying,
     pub jobs: Jobs,
+    pub(super) job_positions: HashMap<u64, usize>,
+    pub(super) writing_jobs: HashSet<u64>,
     pub arm: trash::Arm,
     // The permanent-delete card's session, kept while its delete or a fresh review is out.
     pub confirm: Option<Confirm>,
@@ -137,6 +140,8 @@ impl Operations {
             transfer_receipt: None,
             emptying: Emptying::default(),
             jobs: Jobs::default(),
+            job_positions: HashMap::new(),
+            writing_jobs: HashSet::new(),
             arm: trash::Arm::default(),
             confirm: None,
             review_session: 0,
@@ -285,14 +290,7 @@ impl Operations {
                 n,
                 moving,
                 extract,
-            } => {
-                if self.wire.started(id, moving, n, extract) {
-                    self.release_transfer_job();
-                    self.transfer_cancelling = false;
-                    self.transfer_receipt = None;
-                    self.sticky = lines::progress_line(catalog, &self.wire.transfer);
-                }
-            }
+            } => self.transfer_started(catalog, id, n, moving, extract),
             Event::TransferProgress {
                 id,
                 index,
@@ -312,6 +310,9 @@ impl Operations {
                         .sampled(id, &phase, &name, item_size, index, total, checked, now)
                 {
                     return true;
+                }
+                if phase == "writing" {
+                    self.writing_jobs.insert(id);
                 }
                 if self
                     .wire
@@ -371,10 +372,7 @@ impl Operations {
             Event::TrashBrowse(reply) => return self.card_reply(catalog, true, &reply, now),
             Event::MenuAction(reply) => return self.card_reply(catalog, false, &reply, now),
             Event::Jobs { jobs, .. } => self.changed = self.transfer_jobs(catalog, jobs),
-            Event::Job { job, .. } => {
-                let job = self.transfer_job(catalog, job);
-                self.changed = self.jobs.update(job);
-            }
+            Event::Job { job, .. } => self.refresh_job_row(catalog, job),
             Event::JobError { error, code, .. } => {
                 let text = jobs::refusal(catalog, &error, &code);
                 self.jobs.refused(&text);

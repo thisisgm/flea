@@ -34,30 +34,68 @@ impl Receipt {
 
 impl Operations {
     fn job_can_cancel(&self, row: &flea::ui_logic_file_ops::JobRow) -> bool {
-        // The Jobs card can still show a transfer whose terminal row arrived ahead of its receipt.
         jobs::unfinished(row)
             && row.state != "cancelling"
+            && !self.writing_jobs.contains(&row.id)
             && self
                 .pending_transfer_job
                 .as_ref()
                 .is_none_or(|pending| pending.id != row.id)
-            && self
-                .wire
-                .transfer
-                .running
-                .then_some(&self.wire.transfer)
-                .into_iter()
-                .chain(&self.wire.queued)
-                .find(|transfer| transfer.id == row.id)
-                .is_none_or(|transfer| transfer.cancel_enabled())
     }
 
     pub(crate) fn cancellable_job(&self, id: u64) -> Option<&flea::ui_logic_file_ops::JobRow> {
-        self.jobs
-            .rows
-            .iter()
-            .find(|row| row.id == id)
-            .filter(|row| self.job_can_cancel(row))
+        self.job_positions
+            .get(&id)
+            .and_then(|&at| self.jobs.rows.get(at))
+            .filter(|row| {
+                #[cfg(test)]
+                super::super::atomic_tests::jobs_cancel_r3_tests::count_eligibility_probe();
+                row.id == id && self.job_can_cancel(row)
+            })
+    }
+
+    // The ordered rows change position only when a new row enters or a snapshot replaces them.
+    fn index_job_rows(&mut self) {
+        self.job_positions.clear();
+        self.job_positions.extend(
+            self.jobs
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(at, row)| (row.id, at)),
+        );
+    }
+
+    fn update_job_row(&mut self, row: flea::ui_logic_file_ops::JobRow) -> bool {
+        let len = self.jobs.rows.len();
+        let changed = self.jobs.update(row);
+        if self.jobs.rows.len() != len {
+            self.index_job_rows();
+        }
+        changed
+    }
+
+    pub(super) fn refresh_job_row(&mut self, catalog: &I18n, job: flea::ui_logic_file_ops::JobRow) {
+        self.changed = false;
+        let job = self.transfer_job(catalog, job);
+        self.changed |= self.update_job_row(job);
+    }
+
+    pub(super) fn transfer_started(
+        &mut self,
+        catalog: &I18n,
+        id: u64,
+        n: u64,
+        moving: bool,
+        extract: bool,
+    ) {
+        self.writing_jobs.remove(&id);
+        if self.wire.started(id, moving, n, extract) {
+            self.release_transfer_job();
+            self.transfer_cancelling = false;
+            self.transfer_receipt = None;
+            self.sticky = lines::progress_line(catalog, &self.wire.transfer);
+        }
     }
 
     pub(in crate::g2::file_ops) fn oldest_cancellable_running_job(&self) -> Option<u64> {
@@ -137,6 +175,9 @@ impl Operations {
                 return;
             }
         }
+        if action == jobs::Action::Retry {
+            self.writing_jobs.remove(&id);
+        }
         self.outbox.push(jobs::request(action.op(), id));
     }
 
@@ -168,16 +209,21 @@ impl Operations {
     }
 
     // Jobs can finish before the transfer reply reaches this owner; only that reply ends its presentation.
-    pub(super) fn transfer_job(
+    fn transfer_job(
         &mut self,
         catalog: &I18n,
         mut job: flea::ui_logic_file_ops::JobRow,
     ) -> flea::ui_logic_file_ops::JobRow {
+        let terminal = !jobs::unfinished(&job);
+        if terminal {
+            self.changed |= self.writing_jobs.remove(&job.id);
+        }
         let transfer = &self.wire.transfer;
         if !transfer.running || transfer.id != job.id {
             return job;
         }
-        if !jobs::unfinished(&job) {
+        if terminal {
+            self.changed |= self.pending_transfer_job.as_ref() != Some(&job);
             self.pending_transfer_job = Some(job.clone());
             let previous = self.jobs.rows.iter().find(|row| row.id == job.id);
             job.head = previous
@@ -202,6 +248,7 @@ impl Operations {
         catalog: &I18n,
         jobs: Vec<flea::ui_logic_file_ops::JobRow>,
     ) -> bool {
+        self.changed = false;
         let mut jobs: Vec<_> = jobs
             .into_iter()
             .map(|job| self.transfer_job(catalog, job))
@@ -213,7 +260,11 @@ impl Operations {
         {
             jobs.push(job.clone());
         }
-        self.jobs.snapshot(jobs)
+        let changed = self.jobs.snapshot(jobs);
+        self.index_job_rows();
+        self.writing_jobs
+            .retain(|id| self.job_positions.contains_key(id));
+        changed || self.changed
     }
 
     // An extract ends on its archive line, never a transfer reply, so that line ends the card and lets the held job row land.
@@ -229,6 +280,7 @@ impl Operations {
             return false;
         }
         self.close_stop_job(id);
+        self.writing_jobs.remove(&id);
         self.wire.finish(id);
         if presented {
             self.card_ended(catalog);
@@ -248,9 +300,9 @@ impl Operations {
         };
     }
 
-    pub(super) fn release_transfer_job(&mut self) {
+    fn release_transfer_job(&mut self) {
         if let Some(job) = self.pending_transfer_job.take() {
-            self.jobs.update(job);
+            self.update_job_row(job);
         }
     }
 
@@ -260,6 +312,7 @@ impl Operations {
         done: &flea::ui_logic_file_ops::TransferDone,
     ) {
         self.close_stop_job(done.id);
+        self.writing_jobs.remove(&done.id);
         if self.emptying.finish(done.id) {
             return;
         }
