@@ -9,7 +9,7 @@ use super::view::{button, rule, Scene};
 use crate::feedback::spinner::{self, Mode};
 use flea::ui_logic_file_ops::{
     card::{self, ButtonState},
-    jobs::{Block, State},
+    jobs::{Action, Block, State},
 };
 use gpui::{div, prelude::*, px, Div, Hsla};
 
@@ -42,7 +42,7 @@ pub(super) fn small(text: String, ink: Hsla) -> Div {
         .child(text)
 }
 
-pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode) -> Div {
+pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode, can_cancel: bool) -> Div {
     let (palette, id) = (scene.palette, block.id);
     let paint = scene
         .feedback
@@ -125,7 +125,10 @@ pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode) -> Div {
                 scene,
                 Press::Job(block.id, *action),
                 scene.catalog.tr(action.label_key()),
-                ButtonState::default(),
+                ButtonState {
+                    disabled: *action == Action::Cancel && !can_cancel,
+                    ..ButtonState::default()
+                },
             ))
         },
     );
@@ -160,12 +163,12 @@ fn spiral(still: Option<f32>, id: u64, mode: Mode, ink: Hsla) -> Glyph {
 
 // The Jobs card: every unfinished or failed job as its own block, newest on top, full-width hairlines between.
 pub fn jobs_card(model: &Operations, scene: &Scene, window: (f32, f32)) -> Option<Div> {
-    jobs_snapshot(&model.jobs, &model.blocks, scene, window)
+    jobs_snapshot(&model.jobs, model, scene, window)
 }
 
 pub(super) fn jobs_snapshot(
     jobs: &flea::ui_logic_file_ops::jobs::Jobs,
-    blocks: &[(flea::ui_logic_file_ops::JobRow, Block)],
+    model: &Operations,
     scene: &Scene,
     window: (f32, f32),
 ) -> Option<Div> {
@@ -188,7 +191,7 @@ pub(super) fn jobs_snapshot(
         .border_color(palette.muted_frame)
         .rounded(px(palette.radius))
         .text_color(palette.foreground);
-    for (at, (row, built)) in blocks.iter().enumerate() {
+    for (at, (row, built)) in model.blocks.iter().enumerate() {
         if at > 0 {
             out = out.child(
                 rule(palette)
@@ -197,7 +200,15 @@ pub(super) fn jobs_snapshot(
                     .debug_selector(move || format!("op1-jobs-rule-{at}")),
             );
         }
-        out = out.child(block(scene, track, built, Mode::for_job(&row.kind)));
+        let can_cancel =
+            built.buttons.contains(&Action::Cancel) && model.cancellable_job(row.id).is_some();
+        out = out.child(block(
+            scene,
+            track,
+            built,
+            Mode::for_job(&row.kind),
+            can_cancel,
+        ));
     }
     Some(out)
 }

@@ -341,7 +341,7 @@ impl Render for Overlay {
                 .map(|(_, block)| (block.id, &self.feedback_paint)),
         };
         if let Some(card) =
-            view::jobs_snapshot(&self.progress.jobs, &self.model.blocks, &scene, window_size)
+            view::jobs_snapshot(&self.progress.jobs, &self.model, &scene, window_size)
         {
             // Keep the board's clearance above the live footer at every text size.
             let footer = crate::list::Metrics::for_typeface(&typeface).chrome;

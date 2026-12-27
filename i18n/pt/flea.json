@@ -1091,6 +1091,9 @@
   "jobs.button.move": "Mover",
   "jobs.button.retry": "Tentar novamente",
   "jobs.button.dismiss": "Dispensar",
+  "jobs.stop.title": "Parar esta operação?",
+  "jobs.stop.keep_running": "Continuar",
+  "jobs.stop.stop": "Parar",
   "jobs.esc": "esc",
   "jobs.working": "A trabalhar…",
   "jobs.items": {
@@ -3018,6 +3021,7 @@
   "palette.title": "Paleta de comandos",
   "palette.placeholder": "Escreva um comando",
   "palette.action.make_executable": "Tornar executável",
+  "palette.action.stop_job": "Parar a operação em curso",
   "palette.action.sort": "Ordenar por",
   "palette.action.sort_default": "Utilizar a ordenação predefinida",
   "palette.group.actions": "Ações",

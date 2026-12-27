@@ -1055,6 +1055,9 @@
   "jobs.button.move": "Alih",
   "jobs.button.retry": "Cuba lagi",
   "jobs.button.dismiss": "Tutup",
+  "jobs.stop.title": "Hentikan operasi ini?",
+  "jobs.stop.keep_running": "Teruskan",
+  "jobs.stop.stop": "Hentikan",
   "jobs.esc": "esc",
   "jobs.working": "Memproses…",
   "jobs.items": {
@@ -2786,6 +2789,7 @@
   "palette.title": "Palet Perintah",
   "palette.placeholder": "Taip perintah",
   "palette.action.make_executable": "Jadikan boleh laksana",
+  "palette.action.stop_job": "Hentikan operasi aktif",
   "palette.action.sort": "Isih mengikut",
   "palette.action.sort_default": "Gunakan isihan lalai",
   "palette.group.actions": "Tindakan",

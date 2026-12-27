@@ -136,6 +136,13 @@ impl Sheet {
             .into_iter()
             .filter(|row| self.palette_allows_action(&row.action))
             .collect();
+        if self.eligibility.has(Eligibility::HAS_STOP_JOB) {
+            all.push(Candidate {
+                label: Text::Key("palette.action.stop_job"),
+                action: "stopJob".into(),
+                ..Default::default()
+            });
+        }
         for &action in OFF_SHEET_ACTIONS {
             if !self.palette_allows_action(action) || all.iter().any(|row| row.action == action) {
                 continue;

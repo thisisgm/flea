@@ -293,7 +293,7 @@ fn u13_a_failed_transfer_enqueue_does_not_spend_the_cut(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn u13_jobs_mount_and_pointer_cancel_reaches_the_keyed_backend(cx: &mut TestAppContext) {
+fn jobs_stop_click_reaches_only_the_chosen_backend_job(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_operation_channel();
     let handle = open(cx, backend);
     update(cx, handle, |shell, window, cx| {
@@ -318,6 +318,12 @@ fn u13_jobs_mount_and_pointer_cancel_reaches_the_keyed_backend(cx: &mut TestAppC
     visual.simulate_mouse_move(cancel, None, gpui::Modifiers::default());
     visual.simulate_mouse_down(cancel, gpui::MouseButton::Left, gpui::Modifiers::default());
     visual.simulate_mouse_up(cancel, gpui::MouseButton::Left, gpui::Modifiers::default());
+    visual.run_until_parked();
+    assert!(lines().is_none(), "Cancel only asks for confirmation");
+    let stop = visual.debug_bounds("op1-button-1").unwrap().center();
+    visual.simulate_mouse_move(stop, None, gpui::Modifiers::default());
+    visual.simulate_mouse_down(stop, gpui::MouseButton::Left, gpui::Modifiers::default());
+    visual.simulate_mouse_up(stop, gpui::MouseButton::Left, gpui::Modifiers::default());
     visual.run_until_parked();
     assert_eq!(
         lines().as_deref(),

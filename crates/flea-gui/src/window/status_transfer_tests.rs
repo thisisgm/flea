@@ -56,8 +56,19 @@ fn start(
     (handle, received)
 }
 
+fn click_cancel(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    let bounds = visual.debug_bounds("op1-job-12").unwrap();
+    let at = gpui::point(
+        bounds.right() - gpui::px(5.),
+        bounds.bottom() - gpui::px(10.),
+    );
+    visual.simulate_click(at, gpui::Modifiers::none());
+    visual.run_until_parked();
+}
+
 #[gpui::test]
-fn ey477_held_completion_keeps_cancel_and_undo_tracks_the_journal(cx: &mut TestAppContext) {
+fn ey477_held_completion_refuses_cancel_and_undo_tracks_the_journal(cx: &mut TestAppContext) {
     let (handle, mut received) = start(cx, 1);
     line(
         cx,
@@ -79,49 +90,28 @@ fn ey477_held_completion_keeps_cancel_and_undo_tracks_the_journal(cx: &mut TestA
     assert_eq!(activities.len(), 1);
     assert_eq!(seen.get("notice").unwrap().as_str(), Some(""));
     assert_eq!(activities[0].get("running").unwrap().as_bool(), Some(true));
+    assert_eq!(
+        seen.get("transferCard")
+            .and_then(|card| card.get("cancel"))
+            .and_then(|cancel| cancel.get("enabled"))
+            .and_then(|enabled| enabled.as_bool()),
+        Some(false),
+        "the held completion keeps the row but disables Cancel"
+    );
     assert_eq!(seen.get("undoAvailable").unwrap().as_bool(), Some(false));
     while received().is_some() {}
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("escape");
     settle(cx, handle);
-    assert_eq!(
-        received().as_deref(),
-        Some(r#"{"c":"transfercancel","id":12}"#)
-    );
-    let seen = state(cx, handle);
-    assert_eq!(
-        seen.get("activities").unwrap().as_array().unwrap()[0]
-            .get("cancelling")
-            .unwrap()
-            .as_bool(),
-        Some(true)
-    );
-    assert_eq!(
-        seen.get("transferCard")
-            .unwrap()
-            .get("visible")
-            .unwrap()
-            .as_bool(),
-        Some(true)
-    );
-    assert_eq!(
-        seen.get("transferCard")
-            .unwrap()
-            .get("cancel")
-            .unwrap()
-            .get("enabled")
-            .unwrap()
-            .as_bool(),
-        Some(false)
-    );
+    assert!(received().is_none(), "Escape sends no cancellation");
+    click_cancel(cx, handle);
+    draw(cx, handle);
     assert!(
         VisualTestContext::from_window(handle.into(), cx)
-            .debug_bounds("op1-job-12-cancelling")
-            .is_some(),
-        "the card paints Cancelling in place of Cancel"
+            .debug_bounds("op1-scrim")
+            .is_none(),
+        "the held job already finished, so the stale button cannot open a confirmation"
     );
-    VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("escape");
-    settle(cx, handle);
-    assert!(received().is_none(), "cancellation is sent once");
+    assert!(received().is_none(), "the finished job cannot be cancelled");
     line(
         cx,
         handle,
@@ -270,9 +260,17 @@ fn ey477_refusing_another_request_keeps_the_live_transfer(cx: &mut TestAppContex
 
 #[gpui::test]
 fn ey477_a_cancelled_completion_has_no_undo_advice(cx: &mut TestAppContext) {
-    let (handle, _received) = start(cx, 1);
-    VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("escape");
+    let (handle, mut received) = start(cx, 1);
+    while received().is_some() {}
+    click_cancel(cx, handle);
+    assert!(received().is_none(), "Cancel first asks for confirmation");
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_keystrokes("tab enter");
     settle(cx, handle);
+    assert_eq!(
+        received().as_deref(),
+        Some(r#"{"c":"transfercancel","id":12}"#)
+    );
     line(
         cx,
         handle,

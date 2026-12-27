@@ -55,7 +55,7 @@ impl KeyboardState<'_> {
         {
             return "QQuickItem";
         }
-        if let Some(overlay) = self.shell.operation_view(self.shell.focus_side) {
+        if let Some(overlay) = &self.shell.overlay {
             let overlay = overlay.read(self.cx);
             if overlay
                 .focus_handle()
@@ -78,7 +78,10 @@ impl KeyboardState<'_> {
                         },
                     ) => "QQuickTextInput",
                     Some(
-                        Dialog::CopyTo { .. } | Dialog::SendTo { .. } | Dialog::NewFile { .. },
+                        Dialog::CopyTo { .. }
+                        | Dialog::SendTo { .. }
+                        | Dialog::NewFile { .. }
+                        | Dialog::StopJob { .. },
                     ) => "DialogButton",
                     Some(Dialog::Collide { .. }) => "CollideConfirm",
                     Some(Dialog::Fat { .. }) => "FatNamesConfirm",

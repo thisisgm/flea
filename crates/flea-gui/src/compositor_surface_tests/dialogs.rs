@@ -158,11 +158,11 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     frames("copy-to-card-field-buttons", &shell, vcx, corner, &[]);
     view.update(vcx, |view, cx| {
         view.model.dialog = None;
-        view.model.jobs.update(flea::ui_logic_file_ops::JobRow {
-            id: 1,
-            state: "running".into(),
-            ..Default::default()
-        });
+        view.model.line(
+            &view.catalog,
+            r#"{"t":"job","job":{"id":1,"state":"running"}}"#,
+            0,
+        );
         view.model.refresh_blocks(&view.catalog);
         view.model.jobs.folded = false;
         cx.notify();
