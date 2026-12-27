@@ -1,10 +1,7 @@
 //! Shortcut filters and the live user entries that amend the preset's printed rows.
 use super::Sheet;
 use flea::keys::user::write::Seen;
-use flea::keys::{
-    self,
-    user::{self, Verdict},
-};
+use flea::keys::{self, user};
 use flea::ui_logic_settings_pages::sheet_keyboard::{spell, Bound};
 use flea::ui_logic_settings_pages::{pages::UserKeyFacts, sheet::Candidate, Text};
 
@@ -23,6 +20,7 @@ pub struct Bindings {
     pub facts: UserKeyFacts,
     pub read_only: bool,
     pub filter: Filter,
+    pub custom_count: usize,
     pub layer: u8,
     pub over: Option<usize>,
     pub inspect: Option<usize>,
@@ -123,9 +121,9 @@ impl Sheet {
         let board = self.keyboard.as_ref().filter(|_| self.editable());
         let words = board.map(|board| board.cap_words());
         for (entry, verdict) in facts.keys.bindings.iter().zip(verdicts) {
-            if let Verdict::Replaces(from) | Verdict::Removed(from) = verdict {
+            if let Some(from) = verdict.owner() {
                 let Some(row) = all.iter_mut().find(|row| {
-                    row.action == *from || (row.action.is_empty() && row.menu_action == *from)
+                    row.action == from || (row.action.is_empty() && row.menu_action == from)
                 }) else {
                     continue;
                 };
@@ -256,14 +254,26 @@ impl Sheet {
         }
     }
 
-    pub(super) fn filter_bindings(&self, all: &mut Vec<Candidate>) {
+    pub(in crate::g2::settings_pages) fn custom_entries<'a>(
+        &'a self,
+        action: &'a str,
+    ) -> impl Iterator<Item = usize> + 'a {
+        let facts = &self.bindings.facts;
+        facts
+            .keys
+            .row_entries(action, facts.current_verdicts(&self.preset))
+    }
+
+    pub(super) fn filter_bindings(&mut self, all: &mut Vec<Candidate>) {
         let Some(board) = &self.keyboard else { return };
         let bindings = &self.bindings;
-        let facts = &bindings.facts;
+        let mut count = 0;
         all.retain(|row| {
+            let custom = self.custom_entries(&row.action).next().is_some();
+            count += usize::from(custom);
             let matches = match bindings.filter {
                 Filter::All => true,
-                Filter::Custom => facts.keys.touches(&row.action),
+                Filter::Custom => custom,
                 Filter::Unbound => row.keys.is_empty(),
             };
             matches
@@ -274,5 +284,6 @@ impl Sheet {
                             && keys::action_group(&b.action) == row.action
                     }))
         });
+        self.bindings.custom_count = count;
     }
 }

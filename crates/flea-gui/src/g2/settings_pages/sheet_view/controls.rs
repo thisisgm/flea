@@ -125,7 +125,6 @@ impl SheetView {
         if !self.sheet.editable() {
             return None;
         }
-        let facts = &self.sheet.bindings.facts;
         let catalog = &self.sheet.catalog;
         let width = self.edit_width;
         let mut buttons = div()
@@ -140,7 +139,7 @@ impl SheetView {
         if self.editing() {
             return Some(buttons);
         }
-        if facts.keys.touches(action) {
+        if self.sheet.custom_entries(action).next().is_some() {
             buttons = buttons.child(
                 self.edit_button(
                     format!("sheet-reset-{action}"),
@@ -285,7 +284,9 @@ impl SheetView {
                 "custom",
                 catalog.tr_args(
                     "keys.edit.custom_count",
-                    &[&catalog.locale().format_count(count as i64)],
+                    &[&catalog
+                        .locale()
+                        .format_count(sheet.bindings.custom_count as i64)],
                 ),
                 Filter::Custom,
             ),

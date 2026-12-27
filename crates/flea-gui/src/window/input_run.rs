@@ -1,7 +1,12 @@
 //! A resolved key action from the dispatch point on, the path a key press and an outside action id share.
 use super::ActionEvent;
-use crate::{pane::requests, state::Shell, window::dispatch::Order};
-use gpui::{Context, KeyDownEvent, Window};
+use crate::{
+    pane::requests,
+    state::Shell,
+    window::{dispatch::Order, user_keys::Bound},
+};
+use flea::keys::Match;
+use gpui::{Context, KeyDownEvent, Modifiers, Window};
 
 /// How a resolved key action ended: Kept leaves the key to propagate, Busy met a listing in flight, Unclaimed found no owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,20 +111,47 @@ pub(crate) fn held_blocked(action: &str) -> bool {
         )
 }
 
+pub(crate) fn shortcut_action(table: Match, custom: Option<&Option<Bound>>) -> &'static str {
+    match custom {
+        Some(Some(Bound::Builtin(action))) => action,
+        Some(_) => "",
+        None => table.action(),
+    }
+}
+
 impl Shell {
-    pub(crate) fn window_shortcut(&self, event: &KeyDownEvent, window: &Window) -> &'static str {
-        let held = window.modifiers();
+    pub(crate) fn listing_shortcut(&self, event: &KeyDownEvent, window: &Window) -> Match {
+        self.keyboard.lookup(
+            self.key_preset(),
+            flea::keys::Context::Listing,
+            event,
+            window.modifiers(),
+            window.layout_mirrored(),
+        )
+    }
+
+    /// The user answer for one table lookup, including a removal.
+    pub(crate) fn shortcut_override(
+        &self,
+        table: Match,
+        event: &KeyDownEvent,
+        held: Modifiers,
+    ) -> Option<Option<Bound>> {
         let preset = self.key_preset();
-        let context = flea::keys::Context::Listing;
-        let action = self
-            .keyboard
-            .lookup(preset, context, event, held, window.layout_mirrored())
-            .action();
-        match self.user_override(preset, event, held, action) {
-            Some(Some(crate::window::user_keys::Bound::Builtin(action))) => action,
-            Some(_) => "",
-            None => action,
+        match table {
+            Match::Action(action) => self.user_override(preset, event, held, action),
+            Match::Unbound => self.user_key(preset, event, held).map(Some),
+            Match::Suppressed => None,
         }
+    }
+
+    pub(crate) fn window_shortcut(&self, event: &KeyDownEvent, window: &Window) -> &'static str {
+        let table = self.listing_shortcut(event, window);
+        if !matches!(table, Match::Action(_)) {
+            return "";
+        }
+        let custom = self.shortcut_override(table, event, window.modifiers());
+        shortcut_action(table, custom.as_ref())
     }
 
     /// A resolved key action from the point a key and an outside `flea --action` share; Unclaimed is the status line's refusal.

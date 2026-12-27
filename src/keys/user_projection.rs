@@ -324,9 +324,9 @@ impl UserKeys {
         plugin: &dyn Fn(&str) -> bool,
         verdicts: &[Verdict],
     ) -> Option<Option<&UserBinding>> {
-        let (binding, _) = self.pressed(preset, input, verdicts)?.find(|(_, verdict)| {
-            matches!(verdict, Verdict::Replaces(from) | Verdict::Removed(from) if *from == dispatched)
-        })?;
+        let (binding, _) = self
+            .pressed(preset, input, verdicts)?
+            .find(|(_, verdict)| verdict.owner() == Some(dispatched))?;
         if binding.removes() {
             return Some(None);
         }

@@ -33,8 +33,15 @@ pub(super) fn unbound_label(id: &str) -> Option<&'static str> {
         .map(|row| row.label_key)
 }
 
+static BUILTIN_IDS: std::sync::LazyLock<Vec<&'static str>> =
+    std::sync::LazyLock::new(build_builtin_ids);
+
 /// Every built-in id a key can run in the window, sorted and without repeats.
 pub fn builtin_ids() -> Vec<&'static str> {
+    BUILTIN_IDS.to_vec()
+}
+
+fn build_builtin_ids() -> Vec<&'static str> {
     let mut ids: Vec<&'static str> = PRESET_KEYS
         .iter()
         .chain(SHARED_KEYS)
@@ -59,10 +66,8 @@ pub fn parse(id: &str) -> Option<Id<'_>> {
         };
         return (word(plugin) && word(action)).then_some(Id::Plugin { plugin, action });
     }
-    builtin_ids()
-        .into_iter()
-        .find(|known| *known == id)
-        .map(Id::Builtin)
+    let index = BUILTIN_IDS.binary_search(&id).ok()?;
+    Some(Id::Builtin(BUILTIN_IDS[index]))
 }
 
 /// Whether a key in this context could reach the action, which is when the window would run it for a key press.

@@ -392,3 +392,6 @@ fn right_to_left_names_the_pane_by_where_it_is_drawn(cx: &mut TestAppContext) {
     assert_eq!(verdicts(&shell, cx, "commander"), want);
     quit(&shell, cx);
 }
+
+#[path = "pane_key_repeat_tests.rs"]
+mod repeat;

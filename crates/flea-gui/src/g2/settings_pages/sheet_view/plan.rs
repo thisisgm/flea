@@ -87,7 +87,8 @@ impl SheetView {
         let keys = &self.sheet.bindings.facts.keys;
         let chosen = || {
             let row = self.sheet.ranked.get(self.sheet.cursor)?;
-            (self.sheet.chosen() && keys.touches(&row.action)).then(|| row.action.clone())
+            (self.sheet.chosen() && self.sheet.custom_entries(&row.action).next().is_some())
+                .then(|| row.action.clone())
         };
         let target = match held {
             CONTROL => chosen().map(Some),

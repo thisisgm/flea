@@ -2,7 +2,7 @@
 use super::swap::{failed, over, resting, same};
 use crate::{
     state::Shell,
-    window::{navigate::Step, startup::View, user_keys::Bound},
+    window::{navigate::Step, startup::View},
 };
 use gpui::{Context, KeyDownEvent, Window};
 
@@ -11,22 +11,6 @@ pub(crate) fn focuses_pane(action: &str) -> bool {
 }
 
 impl Shell {
-    /// The pane a key names while the sidebar, the path bar or the tab strip has the keyboard.
-    pub(crate) fn pane_focus_key(
-        &self,
-        event: &KeyDownEvent,
-        window: &Window,
-    ) -> Option<&'static str> {
-        let action = match self.window_shortcut(event, window) {
-            "" => match self.user_key(self.key_preset(), event, window.modifiers()) {
-                Some(Bound::Builtin(action)) => action,
-                _ => return None,
-            },
-            action => action,
-        };
-        (self.view == View::Dual && focuses_pane(action)).then_some(action)
-    }
-
     /// Quiet outside Dual; the pane that already has the keyboard keeps it.
     pub(crate) fn focus_drawn_pane(
         &mut self,
@@ -40,8 +24,10 @@ impl Shell {
         // A right-to-left window draws the first pane on the right.
         let side = usize::from((action == "focusRightPane") != window.layout_mirrored());
         self.keyboard.disarm();
-        self.focus_pane(side, cx);
-        self.enter_list_stop(false, window, cx);
+        if side != self.focus_side || !self.focus.is_focused(window) {
+            self.focus_pane(side, cx);
+            self.enter_list_stop(false, window, cx);
+        }
         self.keep_rail_keyboard();
     }
 

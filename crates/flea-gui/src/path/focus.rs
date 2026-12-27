@@ -1,5 +1,10 @@
 //! Tab enters the toolbar's first live glyph forward and its last backward, as ChromeKeys.enter does.
-use crate::{input::focus::Stop, state::Shell};
+use crate::{
+    input::focus::Stop,
+    state::Shell,
+    window::{input::shortcut_action, startup::View},
+};
+use flea::keys::Match;
 use gpui::{Context, KeyDownEvent, Window};
 
 impl Shell {
@@ -92,23 +97,31 @@ impl Shell {
         if matches!(key, "tab" | "backtab") && !blocked {
             return false;
         }
-        if let Some(pane) = self.pane_focus_key(event, window) {
-            self.focus_drawn_pane(pane, window, cx);
-            return true;
-        }
-        if stop == "chrome"
-            && let action = self.window_shortcut(event, window)
-            && crate::window::rail::window_action(action)
-        {
-            let before = self.keyboard.context;
-            self.keyboard.context = flea::keys::Context::Listing;
-            if !event.is_held || !crate::window::input::held_blocked(action) {
-                self.run_key_action(action, Default::default(), false, false, window, cx);
+        let dual = self.view == View::Dual;
+        if dual || stop == "chrome" {
+            let table = self.listing_shortcut(event, window);
+            let preset_key = matches!(table, Match::Action(_));
+            let custom = if dual || preset_key {
+                self.shortcut_override(table, event, window.modifiers())
+            } else {
+                None
+            };
+            let action = shortcut_action(table, custom.as_ref());
+            if dual && crate::dual::focuses_pane(action) {
+                self.focus_drawn_pane(action, window, cx);
+                return true;
             }
-            if self.dual_focus.chrome.contains_focused(window, cx) {
-                self.keyboard.context = before;
+            if stop == "chrome" && preset_key && crate::window::rail::window_action(action) {
+                let before = self.keyboard.context;
+                self.keyboard.context = flea::keys::Context::Listing;
+                if !event.is_held || !crate::window::input::held_blocked(action) {
+                    self.run_key_action(action, Default::default(), false, false, window, cx);
+                }
+                if self.dual_focus.chrome.contains_focused(window, cx) {
+                    self.keyboard.context = before;
+                }
+                return true;
             }
-            return true;
         }
         if blocked {
             return true;
