@@ -39,12 +39,12 @@ pub fn open(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     let targets = &rows[..m.menu_count];
     m.menu_directory = targets
         .iter()
-        .filter_map(|index| m.selected_rows.get(index).or_else(|| m.rows.get(index)))
+        .filter_map(|&index| m.target_row(index))
         .any(|row| row.directory);
     m.menu_view.paths = targets
         .iter()
-        .filter_map(|index| m.selected_rows.get(index).or_else(|| m.rows.get(index)))
-        .map(|row| m.row_path(row).exact_text().into_owned())
+        .filter_map(|&index| m.target_row(index))
+        .map(|row| m.row_path(&row).exact_text().into_owned())
         .collect();
     // A single target is what the menu acts on, so a selected folder under a file cursor is the target.
     if let [only] = m.menu_view.paths.as_slice() {

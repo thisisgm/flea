@@ -8,8 +8,10 @@ use flea::ui_logic_file_search::{parse_line, ContentsMatch, Line, Request, Scope
 use std::{collections::BTreeMap, io, path::PathBuf};
 
 mod failure;
+mod marks;
 mod refresh;
-pub(super) use refresh::fetch_extra;
+pub(super) use marks::Mark;
+pub(super) use refresh::{fetch_cursor, remapping};
 
 #[derive(Clone)]
 pub(super) struct Query {
@@ -38,6 +40,7 @@ pub(super) struct State {
     pub active: Option<Query>,
     pub listing: usize,
     pub matches: BTreeMap<usize, ContentsMatch>,
+    pub marks: BTreeMap<usize, Mark>,
     block: Block,
     refresh: refresh::State,
     previous: Option<(String, String, bool, Option<PathBuf>)>,
@@ -58,11 +61,19 @@ pub(super) fn operable(m: &Model, index: usize) -> bool {
 }
 pub(super) fn displayed_operable(m: &Model, index: usize) -> bool {
     !m.find.active.as_ref().is_some_and(|q| q.contents)
-        || m.find.matches.get(&index).is_some_and(|hit| hit.operable)
+        || m.find.matches.get(&index).is_some_and(|hit| {
+            hit.operable && m.rows.get(&index).is_some_and(|row| row.name == hit.path)
+        })
 }
 pub(super) fn guarded(m: &Model) -> bool {
     !operable(m, m.cursor)
-        || m.selected.iter().any(|index| !operable(m, *index))
+        || m.find.active.as_ref().is_some_and(|q| q.contents)
+            && m.selected.iter().any(|index| {
+                m.find.matches.get(index).map_or_else(
+                    || !m.find.marks.get(index).is_some_and(|mark| mark.operable),
+                    |hit| !hit.operable,
+                )
+            })
 }
 pub(super) fn send(wire: &mut Wire, request: Request) -> io::Result<()> {
     match jsondoc::parse(&request.line()).map_err(io::Error::other)? {
@@ -229,6 +240,7 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
             m.search_query = ask.query.clone();
             m.find.active = Some(ask);
             m.find.matches.clear();
+            m.find.marks.clear();
             m.find.listing = 0;
             m.find.waiting = false;
         }
@@ -367,16 +379,13 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
         m.rows.extend(rows);
         m.find
             .matches
-            .retain(|i, _| !replacing && (m.rows.contains_key(i) || m.selected.contains(i)));
-        m.find
-            .matches
             .extend(std::mem::take(&mut m.find.block.matches));
         m.find
             .matches
-            .retain(|i, _| m.rows.contains_key(i) || m.selected.contains(i));
+            .retain(|i, _| m.rows.contains_key(i));
         m.find.waiting = false;
         m.search = super::prompts::found(m, 0);
-        m.remember_selection();
+        m.remember_visible_selection();
         m.detail.invalidate();
         if m.cursor >= m.total {
             m.cursor = m.total.saturating_sub(1);

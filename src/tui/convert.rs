@@ -73,12 +73,7 @@ pub fn offered(m: &Model) -> bool {
     }
     let kinds = indices
         .iter()
-        .map(|i| {
-            m.selected_rows
-                .get(i)
-                .or_else(|| m.rows.get(i))
-                .map(|r| super::print::kind(m, r))
-        })
+        .map(|&i| m.target_row(i).map(|r| super::print::kind(m, &r)))
         .collect::<Option<Vec<_>>>();
     kinds.is_some_and(|kinds| output::can_convert(&kinds))
 }

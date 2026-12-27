@@ -229,6 +229,54 @@ fn contents_refresh_remaps_uncached_marks_and_the_cursor_by_path() {
     );
 }
 
+#[test]
+fn contents_refresh_batches_current_mark_identities_without_changing_the_window() {
+    let mut l = Loop::new("contents-remap-marks");
+    let root = l.dir.dir("scope");
+    let names: Vec<_> = (0..257).map(|i| format!("file{i:03}.txt")).collect();
+    for name in &names {
+        l.dir.file(&format!("scope/{name}"), "needle before\n");
+    }
+    let hits: Vec<_> = names.iter().map(String::as_str).collect();
+    query(&mut l, &root, 7);
+    let first = completion(&l, &root, &hits, 7);
+    let wd = first.armed.as_ref().unwrap().0;
+    land(&mut l, first);
+    let from = l.st.generation;
+    fs::write(root.join(&names[0]), "needle updated\n").unwrap();
+    change(&mut l, wd);
+    let second = completion(&l, &root, &hits, 7);
+    land(&mut l, second);
+    l.st.contents.held.as_mut().unwrap().matches[256].operable = false;
+    let window = l.st.contents.window;
+    let rows: Vec<_> = (0..257).collect();
+    assert!(l.request(&format!(
+        r#"{{"c":"searchremap","gen":7,"from":{from},"rows":{rows:?},"cursor":256,"markIdentity":true}}"#,
+    )) == Control::Continue);
+    let reply = l.said();
+    let batches: Vec<_> = reply.lines().map(|line| crate::jsondoc::parse(line).unwrap()).collect();
+    assert_eq!(batches.len(), 2);
+    for (i, batch) in batches.iter().enumerate() {
+        let flag = |key| batch.get(key).and_then(crate::jsondoc::Json::as_bool);
+        let count = |key| batch.get(key).and_then(crate::jsondoc::Json::as_f64).map(|n| n as u64);
+        assert_eq!(flag("ok"), Some(true));
+        assert_eq!(flag("more"), Some(i == 0));
+        assert_eq!(count("gen"), Some(7));
+        assert_eq!(count("from"), Some(from));
+        assert_eq!(count("listing"), Some(l.st.generation));
+        let marks = batch.get("marks").unwrap().as_array().unwrap();
+        assert_eq!(marks.len(), if i == 0 { 256 } else { 1 });
+        for (at, mark) in marks.iter().enumerate() {
+            let index = i * 256 + at;
+            assert_eq!(mark.get("row").and_then(crate::jsondoc::Json::as_f64), Some(index as f64));
+            assert_eq!(mark.get("path").and_then(crate::jsondoc::Json::as_str), Some(hits[index]));
+            assert_eq!(mark.get("operable").and_then(crate::jsondoc::Json::as_bool), Some(index != 256));
+            assert_eq!(mark.get("directory").and_then(crate::jsondoc::Json::as_bool), Some(false));
+        }
+    }
+    assert_eq!(l.st.contents.window, window);
+}
+
 fn permission_reply(l: &mut Loop, request: &str, worker: bool) -> String {
     assert!(l.request(request) == Control::Continue);
     if worker {

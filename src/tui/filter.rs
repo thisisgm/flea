@@ -60,8 +60,13 @@ pub fn lane(m: &Model) -> (usize, usize) {
 }
 pub fn change(m: &mut Model, query: String, wire: &mut Wire) -> io::Result<()> {
     if query.is_empty() { m.name_filter.reset(); }
-    if query != m.filter { m.name_filter.refreshed = false; }
+    let remapping = super::contents::remapping(m);
+    if query != m.filter {
+        m.name_filter.refreshed = false;
+        if remapping { m.name_filter.top = 0; }
+    }
     m.filter = query;
+    if remapping { return Ok(()); }
     m.window(wire)
 }
 pub(super) fn refresh(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
@@ -96,6 +101,7 @@ fn fill(m: &Model, wire: &mut Wire, visible: Vec<usize>, force: bool) -> io::Res
 // Sample input: {"t":"filtered","id":7,"query":".PNG","n":1300,"rows":[0,2,4],"ms":0.012,"listing":1}.
 pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
     if !m.name_filter.waiting || count(value, "id") != m.name_filter.id || text(value, "query") != m.filter { return Ok(()); }
+    if m.find.active.as_ref().is_some_and(|q| q.contents) && count(value, "listing") != m.find.listing { return Ok(()); }
     let rows: Vec<usize> = value.get("rows").and_then(Json::as_array).unwrap_or(&[]).iter()
         .filter_map(Json::as_f64).map(|i| i as usize).filter(|&i| i < m.total).collect();
     m.selected.retain(|i| rows.binary_search(i).is_ok());
@@ -109,7 +115,7 @@ pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
         m.remember_selection();
         let visible = visible(m);
         let extra = !visible.is_empty()
-            && super::contents::fetch_extra(m, wire, |i| visible.binary_search(&i).is_ok())?;
+            && super::contents::fetch_cursor(m, wire, |i| visible.binary_search(&i).is_ok())?;
         fill(m, wire, visible, extra)
     } else {
         m.name_filter.top = 0;

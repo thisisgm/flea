@@ -162,6 +162,14 @@ fn route(
             from,
             rows,
             cursor,
+        } if st.contents.held.is_some() && crate::json::field_bool(line, "markIdentity") => {
+            crate::backend::searchremap::answer_marks(st, r#gen, from, &rows, cursor, |line| say(out, line));
+        }
+        Request::SearchRemap {
+            r#gen,
+            from,
+            rows,
+            cursor,
         } => say(
             out,
             &crate::backend::searchremap::answer(st, r#gen, from, &rows, cursor),

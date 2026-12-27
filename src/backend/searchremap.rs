@@ -386,3 +386,4 @@ pub(crate) fn answer(
 
 #[path = "searchremap_contents.rs"]
 mod contents;
+pub(super) use contents::answer_marks;

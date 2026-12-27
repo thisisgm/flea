@@ -1,16 +1,22 @@
 //! Keep the viewport and remap row identities in a standing contents listing.
-use super::{Model, Query, Wire};
+use super::{Mark, Model, Query, Wire};
 use crate::{
     jsondoc::Json,
     tui::wire::{count, flag, number, text, word},
 };
-use flea::{bytename::ExactText as _, ui_logic_file_search::CONTENTS_MAX_WINDOW};
-use std::{collections::BTreeSet, io};
+use flea::{bytename::ExactText as _, ui_logic_file_search::CONTENTS_REMAP_BATCH};
+use std::{collections::{BTreeMap, BTreeSet}, io};
 
 #[derive(Default)]
 pub(super) struct State {
     pending: Option<Pending>,
-    extra_pages: BTreeSet<usize>,
+    extra_cursor: Option<usize>,
+}
+
+#[derive(Default)]
+struct Mapped {
+    rows: BTreeSet<usize>,
+    marks: BTreeMap<usize, Mark>,
 }
 
 struct Pending {
@@ -21,6 +27,7 @@ struct Pending {
     shown_marks: BTreeSet<usize>,
     needs_cursor: bool,
     needs_marks: bool,
+    mapped: Mapped,
 }
 
 impl State {
@@ -31,8 +38,17 @@ impl State {
     }
 
     pub(super) fn takes_page(&mut self, start: usize) -> bool {
-        self.extra_pages.remove(&start)
+        if self.extra_cursor == Some(start) {
+            self.extra_cursor = None;
+            true
+        } else {
+            false
+        }
     }
+}
+
+pub(in crate::tui) fn remapping(m: &Model) -> bool {
+    m.find.refresh.restoring()
 }
 
 pub(super) struct Anchors {
@@ -52,8 +68,8 @@ pub(super) fn capture(m: &mut Model) -> Anchors {
             .filter_map(|i| {
                 m.rows
                     .get(i)
-                    .or_else(|| m.selected_rows.get(i))
                     .map(|row| row.name.clone())
+                    .or_else(|| m.find.marks.get(i).map(|mark| mark.path.clone()))
             })
             .collect(),
         cursor_name: (!previous
@@ -71,6 +87,7 @@ pub(super) fn capture(m: &mut Model) -> Anchors {
             shown_marks: BTreeSet::new(),
             needs_cursor: m.total > 0,
             needs_marks: false,
+            mapped: Mapped::default(),
         }),
     }
 }
@@ -88,12 +105,13 @@ pub(super) fn land(m: &mut Model, mut anchors: Anchors, wire: &mut Wire) -> io::
             m.selected.insert(index);
         }
     }
-    m.remember_selection();
+    m.remember_visible_selection();
     let pending = &mut anchors.pending;
     pending.shown_cursor = m.cursor;
     pending.shown_marks = m.selected.clone();
     pending.needs_cursor = m.total > 0 && !cursor_found;
-    pending.needs_marks = m.total > 0 && m.selected.len() < pending.marks.len();
+    pending.needs_marks = m.total > 0 && !pending.marks.is_empty();
+    pending.mapped = Mapped::default();
     if !anchors.sent {
         wire.send(vec![
             ("c", word("searchremap")),
@@ -103,6 +121,7 @@ pub(super) fn land(m: &mut Model, mut anchors: Anchors, wire: &mut Wire) -> io::
             ),
             ("from", number(pending.from)),
             ("cursor", number(pending.cursor)),
+            ("markIdentity", Json::Bool(true)),
             (
                 "rows",
                 Json::Arr(pending.marks.iter().copied().map(number).collect()),
@@ -129,34 +148,57 @@ pub(super) fn remapped(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resu
     {
         return Ok(true);
     }
-    let pending = m.find.refresh.pending.take().expect("checked remap");
+    let pending = m.find.refresh.pending.as_mut().expect("checked remap");
+    let more = flag(value, "more");
     if flag(value, "ok") && count(value, "listing") == m.find.listing {
-        let index = |number: &Json| {
-            number
-                .as_f64()
-                .filter(|i| i.fract() == 0. && *i >= 0. && *i < m.total as f64)
-                .map(|i| i as usize)
-        };
-        if pending.shown_cursor == m.cursor {
-            m.cursor = value.get("cursor").and_then(index).unwrap_or(m.cursor);
+        pending.mapped.extend(value, m.total);
+        if !more && pending.shown_cursor == m.cursor {
+            m.cursor = value.get("cursor").and_then(|i| row_index(i, m.total)).unwrap_or(m.cursor);
         }
-        if pending.shown_marks == m.selected {
-            let visible = super::super::filter::answered(m);
-            m.selected = value
-                .get("rows")
-                .and_then(Json::as_array)
-                .unwrap_or(&[])
-                .iter()
-                .filter_map(index)
-                .filter(|i| visible.is_none_or(|rows| rows.binary_search(i).is_ok()))
-                .collect();
-            m.remember_selection();
-        }
+    }
+    if more {
+        return Ok(true);
+    }
+    let pending = m.find.refresh.pending.take().expect("checked remap");
+    if flag(value, "ok") && count(value, "listing") == m.find.listing
+        && pending.shown_marks == m.selected
+    {
+        m.selected = pending.mapped.rows;
+        m.find.marks = pending.mapped.marks;
+        m.selected_rows.clear();
+        m.remember_visible_selection();
     }
     if pending.needs_cursor || pending.needs_marks || !m.rows.contains_key(&m.cursor) {
         fill(m, wire)?;
     }
     Ok(true)
+}
+
+fn row_index(value: &Json, total: usize) -> Option<usize> {
+    match value {
+        Json::Num(n) => n.parse::<usize>().ok().filter(|&i| i < total),
+        _ => None,
+    }
+}
+
+impl Mapped {
+    fn extend(&mut self, value: &Json, total: usize) {
+        let rows = value.get("rows").and_then(Json::as_array).unwrap_or(&[]);
+        let marks = value.get("marks").and_then(Json::as_array).unwrap_or(&[]);
+        let batch: BTreeSet<_> = rows.iter().filter_map(|i| row_index(i, total)).collect();
+        self.rows.extend(batch.iter().copied());
+        if rows.len() > CONTENTS_REMAP_BATCH || marks.len() > CONTENTS_REMAP_BATCH {
+            return;
+        }
+        for mark in marks {
+            if let Some(index) = mark.get("row").and_then(|i| row_index(i, total))
+                && batch.contains(&index)
+                && let Some(identity) = Mark::parse(mark)
+            {
+                self.marks.insert(index, identity);
+            }
+        }
+    }
 }
 
 fn fill(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
@@ -165,7 +207,7 @@ fn fill(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
     }
     let end = (m.top + m.file_capacity()).min(m.total);
     let top = m.top;
-    let extra = fetch_extra(m, wire, |i| (top..end).contains(&i))?;
+    let extra = fetch_cursor(m, wire, |i| (top..end).contains(&i))?;
     if (m.top..end).any(|i| !m.rows.contains_key(&i)) || extra && end > m.top {
         wire.send(vec![
             ("c", word("window")),
@@ -176,33 +218,18 @@ fn fill(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
     Ok(())
 }
 
-pub(in crate::tui) fn fetch_extra(
+pub(in crate::tui) fn fetch_cursor(
     m: &mut Model,
     wire: &mut Wire,
     in_view: impl Fn(usize) -> bool,
 ) -> io::Result<bool> {
-    let mut missing: BTreeSet<_> = m
-        .selected
-        .iter()
-        .copied()
-        .filter(|i| !in_view(*i) && !m.find.matches.contains_key(i))
-        .collect();
-    if m.cursor < m.total && !in_view(m.cursor) && !m.rows.contains_key(&m.cursor) {
-        missing.insert(m.cursor);
+    if m.cursor >= m.total || in_view(m.cursor) || m.rows.contains_key(&m.cursor) {
+        return Ok(false);
     }
-    let missing: Vec<_> = missing.into_iter().collect();
-    // Fetch offscreen identities first so the viewport remains the backend's standing window.
-    for run in missing.chunk_by(|a, b| *b == a + 1) {
-        for page in run.chunks(CONTENTS_MAX_WINDOW) {
-            wire.send(vec![
-                ("c", word("window")),
-                ("start", number(page[0])),
-                ("count", number(page.len())),
-            ])?;
-            m.find.refresh.extra_pages.insert(page[0]);
-        }
-    }
-    Ok(!missing.is_empty())
+    // Fetch the offscreen cursor before the displayed window takes the backend cache.
+    wire.send(vec![("c", word("window")), ("start", number(m.cursor)), ("count", number(1))])?;
+    m.find.refresh.extra_cursor = Some(m.cursor);
+    Ok(true)
 }
 
 pub(super) fn replace(
@@ -214,6 +241,7 @@ pub(super) fn replace(
 ) -> io::Result<()> {
     let listed = m.find.block.listed.take().unwrap();
     m.invalidate_rows();
+    m.find.matches.clear();
     m.search_path(ask.root.clone(), wire)?;
     m.total = total;
     m.cursor = if refresh {
@@ -229,7 +257,7 @@ pub(super) fn replace(
             .map_or(0, |index| index as usize)
     };
     if refresh {
-        m.find.refresh.extra_pages.clear();
+        m.find.refresh.extra_cursor = None;
     } else {
         m.find.refresh = State::default();
     }
