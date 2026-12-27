@@ -50,7 +50,11 @@ impl Shell {
         if view != View::Dual && (self.slots.covers[0].is_some() || self.flash_covers(0)) {
             // Only Trash reads the inset that keeps its body beside the places; the flasher takes its whole rectangle.
             if bar == WindowBar::Window && !self.flash_covers(0) {
-                geometry.cover_below_bar();
+                let face = self.font_key.as_ref().map(|_| self.active_typeface());
+                let board = face.map_or_else(Default::default, |face| {
+                    crate::g2::trash_browser::board::Board::at(&face)
+                });
+                geometry.cover_below_bar(board.strip_h);
             } else {
                 geometry.cover_single();
             }

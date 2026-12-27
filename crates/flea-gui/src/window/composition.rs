@@ -42,9 +42,9 @@ pub struct Geometry {
     pub list_preview_edge_x: Option<f32>,
     pub status: Rect,
     header: f32,
-    /// How far a cover's rows start right of its own left edge: under "Window bar" Across the window a cover such as
-    /// Trash draws its strip from the window's left edge, with its rows beside the places as before.
+    /// "Window bar" Across the window: how far a cover's rows start right of its strip, and that strip's height.
     pub cover_inset: f32,
+    pub(super) cover_strip: f32,
 }
 
 impl Geometry {
@@ -136,6 +136,7 @@ impl Geometry {
             status: Rect::at(0., (height - bar).max(0.), width, bar),
             header: bar,
             cover_inset: 0.,
+            cover_strip: 0.,
         }
     }
 

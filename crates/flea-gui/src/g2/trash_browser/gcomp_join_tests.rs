@@ -332,3 +332,45 @@ fn across_the_window_trash_fills_the_hidden_tab_band_above_docked_places() {
     assert_eq!(band.bottom(), px(rail.y));
     assert_eq!(band.right(), px(rail.x + rail.width));
 }
+
+#[test]
+fn window_wide_trash_strip_never_reaches_under_the_places_at_any_text_size() {
+    for size in [9, 10, 12, 14, 20] {
+        let mut cx = crate::list::bench::real_cx();
+        let window = root(&mut cx);
+        shell(&mut cx, window, |shell, window, cx| {
+            let data = flea::jsondoc::parse(r#"{"windowBar":"window","places":{"rail":"docked"}}"#)
+                .unwrap();
+            shell.launch.settings = crate::window::startup::Settings::from_json(data);
+            let (theme, parsed) = crate::palette::Theme::from_text_observed("");
+            shell.apply_presentation(
+                crate::presentation::Snapshot {
+                    theme,
+                    parsed,
+                    fonts: crate::presentation::Fonts::from_sources(
+                        &format!("[font]\nbase-size={size}"),
+                        "",
+                        "monospace".into(),
+                    ),
+                },
+                window,
+                cx,
+            );
+        });
+        opened(&mut cx, window);
+        draw(&mut cx, window);
+        shell(&mut cx, window, |shell, window, cx| {
+            let geometry = shell.geometry(window);
+            let strip = shell.trash.as_ref().unwrap().pane.read(cx).board().strip_h;
+            assert!(
+                geometry.cover_inset > 0.,
+                "size {size}: the places are docked"
+            );
+            assert!(
+                geometry.rail.y >= strip,
+                "size {size}: places at {} cover a strip {strip} tall",
+                geometry.rail.y
+            );
+        });
+    }
+}

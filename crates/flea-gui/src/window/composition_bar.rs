@@ -56,8 +56,9 @@ impl Geometry {
     /// A cover under "Window bar" Across the window: it takes the pane's whole height for its own strip, while the
     /// places keep their place below the band the bar would fill, so they never jump when the cover comes and goes.
     /// Its strip then spans the window from the left edge, as the bar does, and its rows keep the places' width as
-    /// their inset; the places draw over the cover below that strip.
-    pub fn cover_below_bar(&mut self) {
+    /// their inset; the places draw over the cover below that strip. At small text sizes the strip's buttons keep it
+    /// taller than the bar, and the places then start under it.
+    pub fn cover_below_bar(&mut self, strip: f32) {
         self.chrome.height = 0.;
         self.tabs.height = 0.;
         let inset = if self.rail_overlay {
@@ -68,13 +69,19 @@ impl Geometry {
         self.panes[0].x -= inset;
         self.panes[0].width += inset;
         self.cover_inset = inset;
+        self.cover_strip = strip;
+        if inset > 0. {
+            let drop = (strip - self.rail.y).max(0.);
+            self.rail.y += drop;
+            self.rail.height = (self.rail.height - drop).max(0.);
+        }
         self.panes[0].y = 0.;
         self.panes[0].height = self.status.y;
     }
 
     /// Fill the band left by hidden tabs, above the docked rail and below the cover's own strip, a bar tall.
     pub(super) fn cover_rail_band(&self) -> Option<Rect> {
-        let strip = self.header_height();
+        let strip = self.cover_strip;
         let height = self.rail.y - strip;
         (self.cover_inset > 0. && self.rail.width > 0. && height > 0.).then_some(Rect {
             x: self.rail.x,
@@ -149,7 +156,7 @@ mod tests {
         let before = base_geometry(true);
         assert!(!before.rail_overlay && before.panes[0].x > 0.);
         let mut after = before.clone();
-        after.cover_below_bar();
+        after.cover_below_bar(30.);
         assert_eq!(after.chrome.height, 0.);
         assert_eq!(after.tabs.height, 0.);
         assert_eq!(after.rail.y, before.rail.y);
@@ -167,10 +174,10 @@ mod tests {
     #[test]
     fn window_wide_cover_fills_the_band_above_docked_places_when_tabs_hide() {
         let mut geometry = base_geometry(true);
-        let strip = geometry.header_height();
+        let strip = 30.;
         assert!(geometry.cover_rail_band().is_none());
         let rail = geometry.rail;
-        geometry.cover_below_bar();
+        geometry.cover_below_bar(30.);
         let band = geometry.cover_rail_band().unwrap();
         assert_eq!(geometry.rail, rail);
         assert_eq!((band.x, band.width), (rail.x, rail.width));
@@ -178,8 +185,24 @@ mod tests {
         assert_eq!(band.y + band.height, rail.y);
 
         let mut without_tabs = base_geometry(false);
-        without_tabs.cover_below_bar();
+        without_tabs.cover_below_bar(30.);
         assert!(without_tabs.cover_rail_band().is_none());
+    }
+
+    #[test]
+    fn a_strip_taller_than_the_bar_moves_the_places_under_it() {
+        let before = base_geometry(false);
+        let mut after = before.clone();
+        after.cover_below_bar(before.rail.y + 6.);
+        assert_eq!(after.rail.y, before.rail.y + 6.);
+        assert_eq!(after.rail.height, before.rail.height - 6.);
+        assert!(after.cover_rail_band().is_none());
+
+        let mut tabs = base_geometry(true);
+        let rail = tabs.rail;
+        tabs.cover_below_bar(36.);
+        assert_eq!(tabs.rail, rail);
+        assert_eq!(tabs.cover_rail_band().unwrap().y, 36.);
     }
 
     #[test]
@@ -188,7 +211,7 @@ mod tests {
         geom.rail_overlay = true;
         let pane_x = geom.panes[0].x;
         let pane_w = geom.panes[0].width;
-        geom.cover_below_bar();
+        geom.cover_below_bar(30.);
         assert_eq!(geom.cover_inset, 0.);
         assert_eq!(geom.panes[0].x, pane_x);
         assert_eq!(geom.panes[0].width, pane_w);
