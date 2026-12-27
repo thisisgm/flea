@@ -51,17 +51,29 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
             path,
             message,
             mode,
-        } => Ok(ParsedLine {
-            event: Event::Refused {
+        } => {
+            let event = Event::Refused {
                 operation,
                 path,
                 message,
                 mode,
             }
-            .numbered(envelope.request),
-            listed_folder: None,
-            reload_changed: None,
-        }),
+            .numbered(envelope.request);
+            let progress = envelope.undo;
+            let event = if progress.retry || progress.completed > 0 {
+                Event::UndoRefused {
+                    refusal: Box::new(event),
+                    progress,
+                }
+            } else {
+                event
+            };
+            Ok(ParsedLine {
+                event,
+                listed_folder: None,
+                reload_changed: None,
+            })
+        }
         Reply::Other => {
             let kind = envelope.other_kind.as_deref().unwrap_or("");
             let event = match kind {

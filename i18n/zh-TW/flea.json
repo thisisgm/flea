@@ -2711,6 +2711,7 @@
   "settings.hint.key_unknown": "%1 仍未綁定，因為 Flea 沒有名為 %2 的動作。",
   "mime.png": "PNG 影像",
   "mime.plain": "純文字文件",
+  "feedback.undo.again": "可以再次嘗試「復原」。",
   "feedback.unheld.links": "此磁碟機不支援連結。",
   "feedback.unheld.nodes": "此磁碟機不支援特殊檔案。",
   "feedback.unheld.name": "此磁碟機不允許使用該名稱。",

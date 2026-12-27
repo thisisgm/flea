@@ -1,13 +1,17 @@
 //! StatusBar.qml's detailView: wrapped caption text under the strip, at most a third of the window.
 use super::Ink;
 use crate::list::{Palette, Typeface};
-use gpui::{div, prelude::*, px, App, IntoElement, RenderOnce, SharedString, Window};
+use gpui::{div, prelude::*, px, App, IntoElement, Pixels, RenderOnce, SharedString, Window};
 
 /// Row padding, Theme.spacing.rowPaddingX and rowPaddingY at body 14.
 pub const DETAIL_PAD_X: f32 = 14.;
 pub const DETAIL_PAD_Y: f32 = 7.;
 /// A caption line, as the hero's caption draws it.
 pub const DETAIL_LINE: f32 = 16.;
+
+pub fn detail_line_height(caption: Pixels) -> Pixels {
+    px(DETAIL_LINE).max(caption * (DETAIL_LINE / 12.))
+}
 
 #[derive(IntoElement)]
 pub struct Detail {
@@ -32,7 +36,7 @@ impl RenderOnce for Detail {
             .my(px(DETAIL_PAD_Y))
             .font_family(self.typeface.font.family.clone())
             .text_size(self.typeface.caption)
-            .line_height(px(DETAIL_LINE))
+            .line_height(detail_line_height(self.typeface.caption))
             .text_color(ink.error)
             .child(self.text);
         #[cfg(test)]

@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 बिना असाइन किए रहता है क्योंकि Flea में %2 नाम की कोई कार्रवाई नहीं है।",
   "mime.png": "PNG छवि",
   "mime.plain": "सादा पाठ दस्तावेज़",
+  "feedback.undo.again": "पूर्ववत करने का प्रयास दोबारा किया जा सकता है।",
   "feedback.unheld.links": "यह ड्राइव लिंक नहीं रख सकती।",
   "feedback.unheld.nodes": "यह ड्राइव विशेष फ़ाइलें नहीं रख सकती।",
   "feedback.unheld.name": "यह ड्राइव इस नाम की अनुमति नहीं देती।",

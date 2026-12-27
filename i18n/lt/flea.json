@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 lieka nepriskirta, nes Flea neturi veiksmo pavadinimu %2.",
   "mime.png": "PNG paveikslėlis",
   "mime.plain": "Grynojo teksto dokumentas",
+  "feedback.undo.again": "Atšaukimą galima bandyti dar kartą.",
   "feedback.unheld.links": "Šis diskas nepalaiko nuorodų.",
   "feedback.unheld.nodes": "Šis diskas nepalaiko specialiųjų failų.",
   "feedback.unheld.name": "Šis diskas neleidžia tokio pavadinimo.",

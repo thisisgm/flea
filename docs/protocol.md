@@ -3466,12 +3466,18 @@ control characters other than tab removed from each line. A PNG result's `png` n
 
 ### error
 
-`{"t":"error","where":"<string>","path":"<string>","msg":"<string>"[,"mode":<uint>][,"code":"<string>"]}`
+`{"t":"error","where":"<string>","path":"<string>","msg":"<string>"[,"mode":<uint>][,"code":"<string>"][,"undo":{"retry":<bool>,"completed":<uint>,"total":<uint>}]}`
 
 Example: `{"t":"error","where":"scan","path":"/root","msg":"permission denied","mode":16872}`
 
 `where` names the failing operation, `path` names the input that failed, `msg` is the
-underlying message. `code` rides only on a refusal the UI words itself (`emptyclipboard`, from `pasteimage`). Over `--backend`'s stdout, `where` is `scan` (a `list` whose path
+underlying message. On a refused Undo, the optional `undo` object reports whether the journal
+kept a retry and how many moves or Trash restores finished out of the attempted entry. When
+there are no countable items, both counts are zero. The object is omitted when nothing completed
+and there is no retry. Clients can ignore unknown fields and still display `msg`. Clients that
+show Undo progress use the object rather than interpreting `msg`.
+
+`code` rides only on a refusal the UI words itself (`emptyclipboard`, from `pasteimage`). Over `--backend`'s stdout, `where` is `scan` (a `list` whose path
 failed to read), `sort` (a `sort` whose key names no order this wire defines; `path`
 carries the key as sent), `window` (a remote metadata window whose mount did not
 respond or whose worker stopped; `path` matches the current listing header's `path`
@@ -3681,7 +3687,7 @@ A failure retains its position, with a failure head and its reason. `retry` pres
 
 A successful journaled transfer has `undo:true` only after its journal entry is published. The offer belongs to that backend's job and expires when another operation, Undo, or Redo changes the history, including in another window. The shared journal claim compares the saved history revision and exact entry under its lock; an expired offer is refused with `That job can no longer be undone.` and revoked without consuming any entry. Reversal replies use the existing `undone` or `error` events and update search indexes and tag state through the same path as ordinary Undo, including paths changed before a partial failure. `undo` refuses while another job is unfinished. Compressions, extractions, sends, and arbitrary actions do not invent undo records. A done row is a completion notification and is omitted from the visible card; the backend retains it until the next job starts so its Undo remains addressable. Failed and done jobs do not contribute to `unfinished`.
 
-Archive workers capture source identities before their first invocation and carry them with the completion, including menu selections. Completion handling never inspects those paths to construct a failed set. Later retries retain the captured identities even when a changed source is refused. Job-offer expiry uses its own shared history revision; the generation that guards Redo publication changes only on a new operation push, so overlapping successful Undos both remain redoable when no new operation was pushed.
+Archive workers capture source identities before their first invocation and carry them with the completion, including menu selections. Completion handling never inspects those paths to construct a failed set. Later retries retain the captured identities even when a changed source is refused. Job-offer expiry uses its own shared history revision; the generation that guards Redo publication and retry order changes when a fresh operation or a Redo adds an Undo entry. Overlapping successful Undos can both publish a Redo when no such entry was added.
 
 Actions requests use absolute selection paths, resolved by the caller from one listing before sending. A preview request carries only the cursor file, never the marked selection.
 

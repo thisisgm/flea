@@ -5,7 +5,7 @@ use super::stage::{
 use super::{force_copy, BATCH_ITEMS};
 use crate::backend::copyfile::deep;
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
-use crate::backend::renamecompat::{is_same_item_for_move, rename_path, RENAME_UNCONFIRMED};
+use crate::backend::renamecompat::{is_same_item_for_move, rename_path_with_retry, RENAME_UNCONFIRMED};
 use crate::backend::undo::ItemIdentity;
 use crate::error::FleaError;
 use std::os::unix::fs::MetadataExt;
@@ -17,6 +17,7 @@ const S_IFREG: u32 = 0o100000;
 struct UndoPending {
     staged: StagedFile,
     rebase: bool,
+    at: usize,
 }
 
 // One undo pass's cross-device regular-file batch, caching Durability per target device.
@@ -26,11 +27,15 @@ pub(crate) struct UndoBatch {
     durability: Option<(PathBuf, Option<u64>, Durability)>,
     // Cached per source st_dev so FUSE/network sources stay on rename_path without per-file checks.
     source_remote: Option<(u64, bool)>,
+    // The step in hand, by its place in the entry, and the steps that are done.
+    pub(crate) at: usize,
+    pub(crate) landed: Vec<usize>,
+    pub(crate) retry_safe: bool,
 }
 
 impl UndoBatch {
     pub(crate) fn new() -> Self {
-        Self { pending: Vec::new(), durability: None, source_remote: None }
+        Self { pending: Vec::new(), durability: None, source_remote: None, at: 0, landed: Vec::new(), retry_safe: true }
     }
 
     // Records a recreated emptied directory when a durable destination context is already open.
@@ -114,7 +119,8 @@ impl UndoBatch {
             || is_same_item_for_move(to, from)
         {
             self.flush(mounts, on_moved)?;
-            rename_path(to, from)?;
+            rename_path_with_retry(to, from, &mut self.retry_safe)?;
+            self.landed.push(self.at);
             if rebase {
                 on_moved(current, ItemIdentity::inspect_in(from, mounts)?);
             }
@@ -128,6 +134,7 @@ impl UndoBatch {
             || self.target_durability(dst_parent, mounts, on_moved),
         ) {
             Ok(None) => {
+                self.landed.push(self.at);
                 if rebase {
                     match ItemIdentity::inspect_in(from, mounts) {
                         Ok(new_id) => on_moved(current, new_id),
@@ -140,20 +147,22 @@ impl UndoBatch {
                 Ok(())
             }
             Ok(Some(staged)) => {
-                self.pending.push(UndoPending { staged, rebase });
+                self.pending.push(UndoPending { staged, rebase, at: self.at });
                 Ok(())
             }
             Err(mut fail) => {
-                if fail.partial.as_deref() == Some(from)
-                    && let Err(cleanup) = deep::remove_deep(from, true)
-                {
-                    fail.error = FleaError {
-                        where_: "rename".into(),
-                        path: from.to_string_lossy().into(),
-                        msg: format!("{}; the partial copy could not be removed: {}", fail.error.msg, crate::error::io_message(&cleanup)),
-                    };
-                } else {
-                    fail.error.where_ = "rename".into();
+                fail.error.where_ = "rename".into();
+                self.retry_safe &= !fail.unverified_remnant;
+                match fail.partial.as_deref() {
+                    Some(partial) if partial == from => {
+                        if let Err(cleanup) = deep::remove_deep(from, true) {
+                            self.retry_safe = false;
+                            fail.error.path = from.to_string_lossy().into();
+                            fail.error.msg = format!("{}; the partial copy could not be removed: {}", fail.error.msg, crate::error::io_message(&cleanup));
+                        }
+                    }
+                    Some(_) => self.retry_safe = false,
+                    None => {}
                 }
                 self.flush(mounts, on_moved)?;
                 Err(fail.error)
@@ -186,7 +195,10 @@ impl UndoBatch {
             }
             let msg = match cleanup_err {
                 None => RENAME_UNCONFIRMED.to_string(),
-                Some(why) => format!("{DIR_UNCONFIRMED}; the new copy could not be removed: {why}"),
+                Some(why) => {
+                    self.retry_safe = false;
+                    format!("{DIR_UNCONFIRMED}; the new copy could not be removed: {why}")
+                }
             };
             return Err(FleaError { where_: "rename".into(), path: first, msg });
         }
@@ -194,7 +206,15 @@ impl UndoBatch {
         for item in self.pending.drain(..) {
             let s = item.staged;
             let name = s.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            match finish_staged(&s, &name, durability) {
+            let finished = finish_staged(&s, &name, durability);
+            // A staged copy may be the only remaining name even when another step supplied the first error.
+            match finished {
+                StagedFinish::Moved => self.landed.push(item.at),
+                StagedFinish::Gone(_) | StagedFinish::Unverified(_)
+                    | StagedFinish::Failed(crate::backend::copyfile::Unmoved { retry_safe: false, .. }) => self.retry_safe = false,
+                _ => {}
+            }
+            match finished {
                 StagedFinish::Moved if item.rebase => match ItemIdentity::inspect_in(&s.dst, mounts) {
                     Ok(new_id) => on_moved(s.source, new_id),
                     Err(e) => { first_err.get_or_insert(e); }
@@ -203,7 +223,7 @@ impl UndoBatch {
                 StagedFinish::Changed(reason) | StagedFinish::Gone(reason) | StagedFinish::Unverified(reason) => {
                     first_err.get_or_insert(FleaError { where_: "move".into(), path: s.src.to_string_lossy().into(), msg: reason });
                 }
-                StagedFinish::Failed { error, .. } => { first_err.get_or_insert(error); }
+                StagedFinish::Failed(failure) => { first_err.get_or_insert(failure.error); }
             }
         }
         match first_err {

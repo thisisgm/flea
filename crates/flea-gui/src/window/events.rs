@@ -56,6 +56,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let (event, undo) = match event {
+            BackendEvent::UndoRefused { refusal, progress } => (*refusal, progress),
+            event => (event, Default::default()),
+        };
         let Some((event, folder)) = self.routed_backend_event(side, event, window, cx) else {
             return true;
         };
@@ -165,19 +169,7 @@ impl Shell {
         {
             host.pane.update(cx, |pane, cx| pane.transport_failed(cx));
         }
-        match &event {
-            BackendEvent::Drained | BackendEvent::Failed(_) => {
-                self.fileops_reset(side);
-                self.operation_failed(side, "backend", "", "", cx)
-            }
-            BackendEvent::Refused {
-                operation,
-                path,
-                message,
-                ..
-            } => self.operation_failed(side, operation, path, message, cx),
-            _ => {}
-        }
+        self.report_operation_failure(side, &event, undo, cx);
         let event = self.filesystem_details(side, event, cx);
         let Some(host) = &mut self.panes[side] else {
             return true;
@@ -215,7 +207,8 @@ impl Shell {
             }
             BackendEvent::Session { .. }
             | BackendEvent::FolderListed { .. }
-            | BackendEvent::Numbered { .. } => unreachable!(),
+            | BackendEvent::Numbered { .. }
+            | BackendEvent::UndoRefused { .. } => unreachable!(),
             BackendEvent::Garbled(_) => unreachable!("refused as parse above"),
             BackendEvent::ListDetails(reply) => {
                 let changed = self.list_details(side, reply, cx);
@@ -242,7 +235,7 @@ impl Shell {
                 message,
                 mode,
             } => {
-                if !self.backend_refused(side, operation, path, message, mode, window, cx) {
+                if !self.backend_refused(side, operation, path, message, mode, undo, window, cx) {
                     return true;
                 }
             }

@@ -60,7 +60,7 @@ impl RenameBatch {
                 Ok(false)
             }
             Ok(Linked::NotThis) => Ok(false),
-            Err(RenameFail::Hard(e) | RenameFail::CopyEligible(e)) => {
+            Err(RenameFail::Hard(e) | RenameFail::CopyEligible(e) | RenameFail::Linked(e)) => {
                 if e.raw_os_error() == Some(EEXIST) && is_same_item_for_move(from, to) {
                     return Ok(false);
                 }

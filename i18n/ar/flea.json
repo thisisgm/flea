@@ -3281,6 +3281,7 @@
   "settings.hint.key_unknown": "يبقى ⁦%1⁩ بلا ربط لأن ⁦Flea⁩ ليس لديه إجراء باسم ⁨%2⁩.",
   "mime.png": "صورة PNG",
   "mime.plain": "مستند نص عادي",
+  "feedback.undo.again": "يمكن تجربة التراجع مجددًا.",
   "feedback.unheld.links": "لا يمكن لهذا القرص تخزين الروابط.",
   "feedback.unheld.nodes": "لا يمكن لهذا القرص تخزين الملفات الخاصة.",
   "feedback.unheld.name": "لا يسمح هذا القرص بهذا الاسم.",

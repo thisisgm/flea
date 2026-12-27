@@ -1,6 +1,10 @@
 //! Semantic held labels, projected through the frame's shared catalog.
 use crate::i18n::I18n;
 
+#[path = "words_undo.rs"]
+mod undo;
+pub(super) use undo::refused;
+
 #[derive(Clone, Debug)]
 pub enum Text {
     Data(String),
@@ -12,6 +16,7 @@ pub enum Text {
     Joined(Vec<Text>),
     // A backend cause set inside another sentence: a fixed one reads in the current language, anything else as the backend said it.
     Cause(String),
+    UndoError(Vec<Text>, flea::protocol::UndoProgress),
 }
 impl Text {
     pub fn render(&self, i18n: &I18n) -> String {
@@ -33,6 +38,10 @@ impl Text {
             Self::Size(bytes) => i18n.locale().format_size(*bytes as u64),
             Self::Joined(parts) => parts.iter().map(|part| part.render(i18n)).collect(),
             Self::Cause(words) => flea::ui_logic_status_feedback::errors::clause(words, i18n),
+            Self::UndoError(parts, progress) => {
+                let cause = parts.iter().map(|part| part.render(i18n)).collect();
+                flea::ui_logic_status_feedback::undo_again::append(cause, *progress, i18n)
+            }
         }
     }
 }

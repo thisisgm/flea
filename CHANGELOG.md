@@ -152,6 +152,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ### Fixed
 
+- When Undo stops because a name is taken, a drive is full or a folder is unavailable, it reports how many items went back and keeps the rest for another try. If that try makes no progress, the next Undo reaches the older operation.
 - A successful file open clears the terminal footer error that was visible when the open started. Failures reported during the open stay visible.
 - The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.
 - The sidebar keeps watching for network mounts when their runtime folders appear during startup.

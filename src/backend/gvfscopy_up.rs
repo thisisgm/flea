@@ -168,6 +168,7 @@ fn finish_upload(
         Ok(Outcome::Cancelled) => match move_landing(stage.stage_named, stage.stage_at, req.dst.at, len) {
             MoveLanding::Landed => {}
             MoveLanding::TargetPartial => {
+                p.note_unverified_remnant();
                 return Err(with_leftover(cancel_err(req.dst.named), stage.dst_named));
             }
             MoveLanding::StageLeft => {
@@ -357,6 +358,7 @@ fn finish_discard(
     if kind == FailureKind::Error && parent_state != ParentState::Replaced {
         return left_partial(p, &dst_named.with_file_name(stage.leaf), err);
     }
+    p.note_unverified_remnant();
     err
 }
 

@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "⁦%1⁩ נשאר ללא שיוך, כי ב־⁦Flea⁩ אין פעולה בשם ⁨%2⁩.",
   "mime.png": "תמונת PNG",
   "mime.plain": "מסמך טקסט פשוט",
+  "feedback.undo.again": "אפשר לנסות שוב את ביטול הפעולה.",
   "feedback.unheld.links": "כונן זה אינו תומך בקישורים.",
   "feedback.unheld.nodes": "כונן זה אינו תומך בקבצים מיוחדים.",
   "feedback.unheld.name": "כונן זה אינו מאפשר שם זה.",

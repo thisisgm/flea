@@ -57,12 +57,14 @@ pub(super) fn check_parent(
     Ok(())
 }
 
-fn with_leftover(mut error: FleaError) -> FleaError {
+fn with_leftover(progress: &mut Progress<'_>, mut error: FleaError) -> FleaError {
+    progress.note_unverified_remnant();
     error.msg = format!("{}{MTP_LEFTOVER}{:?}.", error.msg, error.path);
     error
 }
 
-fn with_uncertain_leftover(mut error: FleaError) -> FleaError {
+fn with_uncertain_leftover(progress: &mut Progress<'_>, mut error: FleaError) -> FleaError {
+    progress.note_unverified_remnant();
     error
         .msg
         .push_str(". An incomplete copy may remain in the destination folder or the moved folder.");
@@ -93,31 +95,33 @@ fn copy(
     let outcome = match run_mtp_copy(&source_path, &uri, progress.cancel) {
         Ok(outcome) => outcome,
         Err(MtpError::Start(msg)) => return Err(copy_err(dst.named, &msg)),
-        Err(MtpError::Run(msg)) => return Err(with_leftover(copy_err(dst.named, &msg))),
+        Err(MtpError::Run(msg)) => return Err(with_leftover(progress, copy_err(dst.named, &msg))),
     };
     match outcome {
         Outcome::Occupied => return Err(copy_err(dst.named, "the destination already exists")),
-        Outcome::Cancelled => return Err(with_leftover(cancel_err(dst.named))),
+        Outcome::Cancelled => return Err(with_leftover(progress, cancel_err(dst.named))),
         Outcome::Completed | Outcome::NoGio => {}
     }
-    check_parent(dst.named, &held, fs::metadata(parent)).map_err(with_uncertain_leftover)?;
-    check_parent(dst.named, &held, fs::metadata(named_parent)).map_err(with_uncertain_leftover)?;
+    check_parent(dst.named, &held, fs::metadata(parent))
+        .map_err(|e| with_uncertain_leftover(progress, e))?;
+    check_parent(dst.named, &held, fs::metadata(named_parent))
+        .map_err(|e| with_uncertain_leftover(progress, e))?;
     let after = source.metadata().map_err(|e| {
-        with_leftover(copy_err(
+        with_leftover(progress, copy_err(
             dst.named,
             &format!("could not recheck the source file: {e}"),
         ))
     })?;
     let shape = |m: &Metadata| (m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec());
     if shape(before) != shape(&after) {
-        return Err(with_leftover(copy_err(
+        return Err(with_leftover(progress, copy_err(
             dst.named,
             "the source file changed during copy",
         )));
     }
     let len = before.len();
     landed::await_landed(dst.at, len, progress.cancel)
-        .map_err(|e| with_leftover(e.error("copy", dst.named)))?;
+        .map_err(|e| with_leftover(progress, e.error("copy", dst.named)))?;
     if let Some(writer) = progress.manifest.as_mut() {
         writer.record_stat(dst.at, dst.named);
     }

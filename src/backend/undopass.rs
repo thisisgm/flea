@@ -7,12 +7,15 @@ use crate::backend::movebatch::undo_batch::UndoBatch;
 use crate::backend::redo::Ran;
 use crate::error::FleaError;
 
+#[path = "undoagain.rs"]
+mod again;
+pub(crate) use again::UndoFailure;
 #[path = "undo_staged.rs"]
 mod staged;
 
 pub(crate) struct ClaimedUndo {
     pub(crate) entry: Entry,
-    shared: Option<(crate::backend::undoshare::Shared, u64)>,
+    shared: Option<(crate::backend::undoshare::Shared, crate::backend::undoshare::ClaimOrder)>,
     // Held from claim to reversal finish so sweep_lists never deletes a list in transit.
     _lists: Option<ListHold>,
 }
@@ -63,6 +66,11 @@ struct PassOut {
     folders: Vec<Result<ItemIdentity, FleaError>>,
     skipped: Vec<String>,
     restored: Vec<Step>,
+    // The steps that are reversed, by their place in the entry; None when that is not certain.
+    landed: Option<Vec<usize>>,
+    // Where the item the pass stopped at must return, when the link in its place went before.
+    folder: Option<ItemIdentity>,
+    retry_safe: bool,
     result: Result<(), FleaError>,
 }
 
@@ -78,6 +86,9 @@ fn run_undo_pass(
         folders: Vec::new(),
         skipped: Vec::new(),
         restored: Vec::new(),
+        landed: (entry.op != "bulkrename").then(Vec::new),
+        folder: None,
+        retry_safe: true,
         result: Ok(()),
     };
     // Declared before the syncs, so a folder it holds is still open when they run.
@@ -94,15 +105,19 @@ fn run_undo_pass(
     out.result = (|| -> Result<(), FleaError> {
         looked?;
         if let Some(done) = crate::backend::topdirtrash::try_restore_remote_batch(&entry.steps) {
+            // Its workers do not say which items are back.
+            out.landed = None;
             return done;
         }
-        for step in entry.steps.iter().rev() {
+        for (at, step) in entry.steps.iter().enumerate().rev() {
+            batch.at = at;
             if skip_mode_tags && matches!(step, Step::Mode { .. } | Step::Tags { .. }) {
                 batch.flush(mounts, &mut on_moved)?;
                 if let Err(e) = reverse_in(step, &entry.op, mounts, &mut freed) {
                     out.skipped.push(format!("{}: {}", e.path, e.msg));
                 } else {
                     out.restored.push(step.clone());
+                    batch.landed.push(at);
                 }
                 done += 1;
                 continue;
@@ -110,12 +125,19 @@ fn run_undo_pass(
             if let Some(folder) = reverse_one(step, &entry.op, mounts, &mut freed, &mut batch, &mut on_moved)? {
                 out.folders.push(folder);
             }
+            // A move says so itself, because one between two drives lands with its batch.
+            if !matches!(step, Step::Moved { .. }) {
+                batch.landed.push(at);
+            }
             done += 1;
         }
         batch.flush(mounts, &mut on_moved)
     })()
     // Nothing moved when the look failed, so nothing can be hidden.
     .map_err(|error| if ready { staged::name_hidden(entry, done, error) } else { error });
+    out.landed = out.landed.map(|_| batch.landed);
+    out.retry_safe = batch.retry_safe;
+    out.folder = freed.left.take();
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
     out
@@ -130,6 +152,11 @@ impl Journal {
 
     #[cfg(test)]
     pub(super) fn undo_matching(&mut self, token: Option<&UndoToken>) -> Result<String, FleaError> {
+        self.undo_with_progress(token).map_err(|failure| failure.error)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn undo_with_progress(&mut self, token: Option<&UndoToken>) -> Result<String, UndoFailure> {
         let claimed = self.claim_undo_entry(token)?;
         self.reverse_claimed(claimed)
     }
@@ -152,7 +179,7 @@ impl Journal {
         }
         self.recorded = None;
         if let Some(shared) = self.shared.clone() {
-            let (mut entry, r#gen) =
+            let (mut entry, order) =
                 match crate::backend::undoshare::claim_undo_matching(&shared, token) {
                     Ok(Some(pair)) => pair,
                     Ok(None) => {
@@ -197,7 +224,7 @@ impl Journal {
             }
             return Ok(ClaimedUndo {
                 entry,
-                shared: Some((shared, r#gen)),
+                shared: Some((shared, order)),
                 _lists: lists,
             });
         }
@@ -216,33 +243,35 @@ impl Journal {
         })
     }
 
-    pub(crate) fn reverse_claimed(&mut self, claimed: ClaimedUndo) -> Result<String, FleaError> {
+    pub(crate) fn reverse_claimed(&mut self, claimed: ClaimedUndo) -> Result<String, UndoFailure> {
         // One mount table serves the whole pass, so a thousand steps never read it a thousand times.
         let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
         let ClaimedUndo {
-            entry,
+            mut entry,
             shared,
             _lists,
         } = claimed;
+        let tried = again::take_mark(&mut entry);
         self.last_touched = Reached::of(&entry.steps);
-        if let Some((shared, r#gen)) = shared {
+        if let Some((shared, order)) = shared {
             let op = entry.op.clone();
-            let pass = run_undo_pass(self, &entry, &mounts, false);
-            if let Err(error) = pass.result {
-                let _ = crate::backend::undoshare::finish_undone(
-                    &shared, None, &pass.changes, r#gen,
-                );
+            let mut pass = run_undo_pass(self, &entry, &mounts, false);
+            if let Err(error) = std::mem::replace(&mut pass.result, Ok(())) {
+                let error = self.refused(&entry, tried, pass, Some((&shared, order)), &mounts, error);
                 self.prune();
                 return Err(error);
             }
-            let undone = Some((entry, pass.folders));
-            let _ = crate::backend::undoshare::finish_undone(&shared, undone, &pass.changes, r#gen);
+            // Half an operation is never offered to Redo.
+            let undone = (!tried).then_some((entry, pass.folders));
+            let _ = crate::backend::undoshare::finish_undone(&shared, undone, &pass.changes, order.generation);
             self.prune();
             return Ok(op);
         }
-        let PassOut { folders, skipped, mut restored, result, .. } =
-            run_undo_pass(self, &entry, &mounts, true);
-        result?;
+        let mut pass = run_undo_pass(self, &entry, &mounts, true);
+        if let Err(error) = std::mem::replace(&mut pass.result, Ok(())) {
+            return Err(self.refused(&entry, tried, pass, None, &mounts, error));
+        }
+        let PassOut { folders, skipped, mut restored, .. } = pass;
         if !skipped.is_empty() {
             // The undone half stays redoable, so redo replays it before anything older.
             if !restored.is_empty() {
@@ -268,11 +297,13 @@ impl Journal {
                         crate::backend::redo::left_in_place(&skipped)
                     ),
                 },
-            });
+            }.into());
         }
         let op = entry.op.clone();
-        self.redo
-            .extend(crate::backend::redo::Replay::capture(entry, folders));
+        if !tried {
+            self.redo
+                .extend(crate::backend::redo::Replay::capture(entry, folders));
+        }
         Ok(op)
     }
 
@@ -352,3 +383,7 @@ impl Journal {
         result
     }
 }
+
+#[cfg(test)]
+#[path = "undoagain_tests.rs"]
+mod again_tests;

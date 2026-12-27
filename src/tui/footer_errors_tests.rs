@@ -136,3 +136,45 @@ fn an_error_of_several_rows_stands_over_quick_look() {
     let rows = draw(&m, &mut render::Screen::new());
     assert!(rows[28].contains('\u{2500}') && !rows.concat().contains("hidden names"), "{}", rows[28]);
 }
+
+#[test]
+fn refused_undo_progress_is_localized_in_the_terminal_footer() {
+    use crate::backend::testdir::TestDir;
+    use crate::i18n::{I18n, Paths};
+    use crate::tui::wire::{echo_wire, finish};
+
+    let d = TestDir::new("tui-undo-progress");
+    d.dir("omarchy/default/i18n");
+    d.file("omarchy/default/i18n/locales.json", include_str!("../i18n/fixtures/locales.json"));
+    d.dir("catalog/de");
+    d.file(
+        "catalog/de/flea.json",
+        r#"{
+            "feedback.undo.again": "Rückgängig kann erneut versucht werden.",
+            "trash.done.restored": {
+                "one": "%2 von %1 Element wiederhergestellt",
+                "other": "%2 von %1 Elementen wiederhergestellt"
+            }
+        }"#,
+    );
+    let mut m = frame_tests::model();
+    m.i18n = I18n::load(Paths {
+        omarchy: d.join("omarchy"),
+        language_file: d.file("language", "de\n"),
+        catalogs: vec![d.join("catalog"), crate::i18n::test_catalogs::english_only()],
+    });
+    assert_eq!(m.i18n.language(), "de");
+    let (mut wire, reader) = echo_wire();
+    for (suffix, expected) in [
+        (r#","undo":{"retry":true,"completed":1,"total":2}"#, "1 von 2 Elementen wiederhergestellt. Rückgängig kann erneut versucht werden."),
+        (r#","undo":{"retry":false,"completed":1,"total":2}"#, "1 von 2 Elementen wiederhergestellt."),
+        ("", "x; restored 1 of 2 items; Undo can be tried again"),
+    ] {
+        let message = if suffix.is_empty() { expected } else { "already exists" };
+        let line = format!(r#"{{"t":"error","where":"undo","path":"","msg":"{message}"{suffix}}}"#);
+        m.receive(crate::jsondoc::parse(&line).unwrap(), &mut wire).unwrap();
+        assert!(m.error.ends_with(expected), "{}", m.error);
+        m.dismiss_error();
+    }
+    finish(wire, reader);
+}

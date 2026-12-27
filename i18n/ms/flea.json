@@ -2711,6 +2711,7 @@
   "settings.hint.key_unknown": "%1 kekal tanpa ikatan kerana Flea tiada tindakan bernama %2.",
   "mime.png": "Imej PNG",
   "mime.plain": "Dokumen teks biasa",
+  "feedback.undo.again": "Buat asal boleh dicuba lagi.",
   "feedback.unheld.links": "Pemacu ini tidak menyokong pautan.",
   "feedback.unheld.nodes": "Pemacu ini tidak menyokong fail khas.",
   "feedback.unheld.name": "Pemacu ini tidak membenarkan nama itu.",

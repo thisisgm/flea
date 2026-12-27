@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 forblir uten tilordning fordi Flea ikke har noen handling som heter %2.",
   "mime.png": "PNG-bilde",
   "mime.plain": "Vanlig tekstdokument",
+  "feedback.undo.again": "Du kan prøve Angre igjen.",
   "feedback.unheld.links": "Denne disken støtter ikke lenker.",
   "feedback.unheld.nodes": "Denne disken støtter ikke spesialfiler.",
   "feedback.unheld.name": "Denne disken tillater ikke det navnet.",

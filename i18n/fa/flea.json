@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "⁦%1⁩ بدون انتساب می‌ماند، چون ⁦Flea⁩ عملی به نام ⁨%2⁩ ندارد.",
   "mime.png": "تصویر PNG",
   "mime.plain": "سند متن ساده",
+  "feedback.undo.again": "می‌توانید واگرد را دوباره امتحان کنید.",
   "feedback.unheld.links": "این درایو نمی‌تواند پیوندها را ذخیره کند.",
   "feedback.unheld.nodes": "این درایو نمی‌تواند پرونده‌های ویژه را ذخیره کند.",
   "feedback.unheld.name": "این درایو این نام را مجاز نمی‌داند.",

@@ -226,11 +226,14 @@ fn a_dir_flush_failure_takes_the_landed_copy_back() {
     crate::backend::durable::test_reset();
     crate::backend::durable::test_mark_durable(d.path());
     crate::backend::durable::test_set_fail_dirs(true);
-    let error = copy_then_remove(&source, &target)
+    let mut retry_safe = true;
+    test_fail_renameat2(libc::EXDEV);
+    let error = rename_path_with_retry(&source, &target, &mut retry_safe)
         .expect_err("an unconfirmed folder takes its copy back");
     crate::backend::durable::test_set_fail_dirs(false);
     crate::backend::durable::test_reset();
     assert_eq!(error.where_, "rename");
+    assert!(retry_safe);
     assert_eq!(
         error.msg,
         RENAME_UNCONFIRMED,
@@ -250,11 +253,14 @@ fn a_failed_take_back_keeps_the_source_whole_and_answers_rename() {
     crate::backend::durable::test_reset();
     crate::backend::durable::test_mark_durable(d.path());
     crate::backend::durable::test_set_fail_dirs(true);
-    FAIL_TAKE_BACK.with(|fail| fail.set(true));
-    let error = copy_then_remove(&source, &target)
+    test_fail_take_back();
+    let mut retry_safe = true;
+    test_fail_renameat2(libc::EXDEV);
+    let error = rename_path_with_retry(&source, &target, &mut retry_safe)
         .expect_err("an unconfirmed folder whose copy will not go back");
     crate::backend::durable::test_set_fail_dirs(false);
     crate::backend::durable::test_reset();
+    assert!(!retry_safe);
     assert_eq!(
         error.where_,
         "rename",
@@ -278,7 +284,9 @@ fn a_source_that_no_longer_stats_keeps_the_copy_rather_than_taking_it_back() {
     let from = d.join("source.txt");
     let removal = crate::backend::copyfile::remove_moved(&from, None)
         .expect_err("a source that is not there cannot be removed");
-    let error = after_failed_removal(&from, &to, removal);
+    let mut retry_safe = true;
+    let error = after_failed_removal(&from, &to, removal, &mut retry_safe);
+    assert!(!retry_safe);
     assert_eq!(
         std::fs::read_to_string(&to).unwrap(),
         "body",
@@ -297,9 +305,11 @@ fn a_source_removed_partway_keeps_the_whole_copy_under_its_own_kind() {
         std::fs::write(root.join("shut/b.txt"), "b").unwrap();
     }
     std::fs::set_permissions(source.join("shut"), std::fs::Permissions::from_mode(0o555)).unwrap();
-    let error = remove_source(&source, &target, Source::Item, None)
+    let mut retry_safe = true;
+    let error = remove_source(&source, &target, Source::Item, None, &mut retry_safe)
         .expect_err("the shut folder keeps b.txt");
     std::fs::set_permissions(source.join("shut"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!retry_safe);
     assert_eq!(
         error.where_,
         KEPT,
@@ -320,8 +330,10 @@ fn a_copy_shown_short_goes_back_and_the_source_stays() {
     let d = TestDir::new("copyrenameshort");
     let from = d.file("source.txt", "body");
     let to = d.file("target.txt", "bo");
-    let error = remove_source(&from, &to, Source::Item, None)
+    let mut retry_safe = true;
+    let error = remove_source(&from, &to, Source::Item, None, &mut retry_safe)
         .expect_err("a short copy never lets its source go");
+    assert!(retry_safe);
     assert_eq!(
         (error.where_.as_str(), error.msg.as_str()),
         ("rename", crate::backend::copyfile::landed::FILE_UNCONFIRMED),

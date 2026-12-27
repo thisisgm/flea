@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 queda sense assignar perquè Flea no té cap acció anomenada %2.",
   "mime.png": "imatge PNG",
   "mime.plain": "document de text sense format",
+  "feedback.undo.again": "Pots tornar a provar Desfés.",
   "feedback.unheld.links": "Aquesta unitat no admet enllaços.",
   "feedback.unheld.nodes": "Aquesta unitat no admet fitxers especials.",
   "feedback.unheld.name": "Aquesta unitat no permet aquest nom.",

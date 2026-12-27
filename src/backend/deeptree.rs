@@ -1,6 +1,6 @@
 // Tree walks that keep their place on the heap and hold a bounded number of descriptors at any depth.
 use super::{held_path, open_dir, stamps::Stamps};
-use crate::backend::statx::fresh::Share;
+use crate::backend::statx::fresh::{Share, TAKEN};
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata};
 use std::io;
@@ -256,7 +256,7 @@ pub(crate) fn changed_since() -> io::Error {
 
 pub(crate) fn is_changed(e: &io::Error) -> bool {
     e.get_ref()
-        .is_some_and(|cause| [CHANGED, crate::backend::statx::fresh::TAKEN].contains(&cause.to_string().as_str()))
+        .is_some_and(|cause| [CHANGED, TAKEN].contains(&cause.to_string().as_str()))
 }
 
 // Something already gone counts as removed; a refusal from the folder's own mode is fixed once when allowed.

@@ -10,7 +10,9 @@ fn a_second_name_that_is_refused_too_late_is_named() {
     let identity = ItemIdentity::inspect(&path).unwrap();
     let again = identity.clone();
     let stalls = serve(d.path(), Quirk::Stalls);
-    let refused = journal("mkfile", Step::MadeFile { path: path.clone(), identity }).undo().unwrap_err();
+    let mut journal = journal("mkfile", Step::MadeFile { path: path.clone(), identity });
+    let refused = journal.undo().unwrap_err();
+    assert!(journal.is_empty(), "a retry could leave another second name");
     let unasked = again.asked_in(&path, &iomount::mount_body()).unwrap_err();
     drop(stalls);
     let left: Vec<_> = names(d.path()).into_iter().filter(|name| name.starts_with(".flea-asked-")).collect();

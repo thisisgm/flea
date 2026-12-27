@@ -17,6 +17,7 @@ const FOLDER_REPLACED: &str = "its folder was replaced, so undo left it in the T
 pub(super) struct Name {
     path: PathBuf,
     folder: usize,
+    identity: ItemIdentity,
 }
 
 #[derive(Default)]
@@ -24,6 +25,8 @@ pub(super) struct Freed {
     // Each folder once, open for the whole pass: the restores into it are synced together at the end.
     folders: Vec<DestDir>,
     pub(super) name: Option<Name>,
+    // The folder an item could not return to after its link had gone: a later Undo returns it there and nowhere else.
+    pub(super) left: Option<ItemIdentity>,
 }
 
 impl Freed {
@@ -33,12 +36,13 @@ impl Freed {
             *spelled(held.at()) == *parent && held.identity().is_ok_and(|id| id.same_item(folder))
         };
         let known = self.folders.iter().position(same);
+        let identity = folder.clone();
         let folder = known.unwrap_or_else(|| {
             self.folders.push(DestDir::taken(dir, folder, parent));
             self.folders.len() - 1
         });
         let path = path.to_path_buf();
-        self.name = Some(Name { path, folder });
+        self.name = Some(Name { path, folder, identity });
     }
 
     // Puts a trashed item back: below the held folder when a link just gave up its name, below the folder its own step
@@ -47,17 +51,20 @@ impl Freed {
         let path = &entry.original;
         let freed = name.filter(|name| name.path == *path);
         let folder = match (freed, &entry.folder) {
-            (Some(name), _) => name.folder,
+            (Some(name), _) => {
+                self.left = Some(name.identity);
+                name.folder
+            }
             (None, Some(folder)) => self.reopen(path, folder)?,
             (None, None) => return trash::restore(entry),
         };
         let folder = &self.folders[folder];
         let mut held = entry.clone();
         held.original = folder.at().join(path.file_name().unwrap_or_default());
-        trash::restore(&held).map_err(|e| FleaError {
+        trash::restore(&held).map(|()| self.left = None).map_err(|e| FleaError {
             path: path.exact_text().into(),
             msg: match folder.say(e.msg) {
-                taken if taken == RESTORE_TAKEN => taken,
+                why if why == RESTORE_TAKEN || e.where_ == crate::backend::homerestore::INCOMPLETE => why,
                 why => kept_in_trash(&why),
             },
             ..e
