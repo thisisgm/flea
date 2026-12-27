@@ -145,7 +145,7 @@ impl SheetView {
             &self.typeface,
             scale,
             window,
-            (clear, placeholder.filter(|_| empty)),
+            (clear, placeholder),
         )
         .flex_none()
     }

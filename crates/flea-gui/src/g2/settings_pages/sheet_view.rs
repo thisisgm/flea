@@ -74,6 +74,8 @@ pub struct SheetView {
     pub corner: f32,
     /// The scrolled body and its content as the latest frame laid them out.
     pub probe: Probe,
+    #[cfg(test)]
+    palette_label_layout: std::cell::RefCell<Option<gpui::TextLayout>>,
     key_col: f32,
     edit_width: f32,
     reset_width: f32,
@@ -99,6 +101,8 @@ impl SheetView {
             typeface: Typeface::omarchy_default(),
             corner: super::seams::COMPOSITOR_CORNER_DEFAULT,
             probe: Probe::default(),
+            #[cfg(test)]
+            palette_label_layout: Default::default(),
             key_col: KEY_COL,
             edit_width: 56.,
             reset_width: 56.,
@@ -312,6 +316,21 @@ impl Render for SheetView {
         card = if let Some(layout) = palette {
             card.child(self.palette_search_field(window, &ink, layout.field, cx))
                 .child(self.palette_results(&layout, &ink, window, cx))
+                .when(
+                    layout.scroll_limit - self.sheet.scroll > 0.01 && layout.body > 0.,
+                    |card| {
+                        card.child(
+                            div()
+                                .debug_selector(|| "palette-scroll-cue".into())
+                                .absolute()
+                                .left(px(palette_layout::INSET))
+                                .right(px(palette_layout::INSET))
+                                .bottom(px(palette_layout::BOTTOM_PAD - 1.))
+                                .h(px(1.))
+                                .bg(ink.rule),
+                        )
+                    },
+                )
         } else {
             let measured = self.laid_out(window, cx);
             if let Some(held) = self.held_rows(window, &measured, &ink, cx) {

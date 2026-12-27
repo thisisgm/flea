@@ -59,6 +59,13 @@ impl SheetView {
     }
 
     pub(super) fn sheet_ink(&self, mut ink: Ink) -> Ink {
+        if self.sheet.is_palette() {
+            ink.controls.bezel = on_ground(
+                ink.controls.bezel,
+                color(ink.controls.field).quantized(),
+                3.15,
+            );
+        }
         if self.sheet.keyboard.is_some() {
             ink.surface.a = 1.;
             let bg = color(ink.surface).quantized();

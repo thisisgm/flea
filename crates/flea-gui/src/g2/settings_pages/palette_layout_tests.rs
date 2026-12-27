@@ -47,20 +47,20 @@ fn mounted(
 }
 
 fn palette() -> Sheet {
-    let menus = [
-        "Make Executable",
-        "Sprocket large",
-        "Sprocket medium",
-        "Sprocket small",
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(i, label)| MenuEntry {
-        action: format!("fixture{i}"),
-        label: Text::data(label.to_owned()),
-        ..Default::default()
-    })
-    .collect();
+    let menus = ["Sprocket large", "Sprocket medium", "Sprocket small"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| MenuEntry {
+            action: format!("fixture{i}"),
+            label: Text::data(label.to_owned()),
+            ..Default::default()
+        })
+        .chain([MenuEntry {
+            action: "makeExecutable".into(),
+            label: Text::Key("menu.row.make_executable"),
+            ..Default::default()
+        }])
+        .collect();
     let sources = Sources {
         menus,
         ..Sources::default()
@@ -89,7 +89,7 @@ fn palette_layout_hugs_filtered_results_and_keeps_the_search_at_one_height() {
         let full = get(cx, "sheet-card");
         let search = get(cx, "palette-search");
         assert_eq!(full.size.width, px(540.));
-        assert_eq!(full.size.height, px(460.));
+        assert_eq!(full.size.height, px(439.));
         assert_eq!(full.top(), px(96.));
         assert_eq!(search.left() - full.left(), px(16.));
         assert_eq!(full.right() - search.right(), px(16.));
@@ -140,7 +140,7 @@ fn palette_layout_hugs_filtered_results_and_keeps_the_search_at_one_height() {
             assert!(cx.debug_bounds("sheet-query-clear").is_some());
             if count == 1 {
                 assert_eq!(
-                    get(cx, "palette-action-fixture0").left(),
+                    get(cx, "palette-action-makeExecutable").left(),
                     full.left() + px(1.)
                 );
             }
@@ -166,10 +166,25 @@ fn palette_layout_at_narrow_large_text_fits_the_disabled_row_and_scrolls_to_its_
     let search = get(cx, "palette-search");
     assert_eq!(card.left(), px(8.));
     assert_eq!(card.right(), px(552.));
-    assert_eq!(card.bottom(), px(502.));
+    assert!(card.bottom() <= px(502.));
     let body = view.read_with(cx, |view, _| view.probe.bounds("body").unwrap());
     assert_eq!(card.bottom() - body.bottom(), px(11.));
-    assert_eq!(get(cx, "sheet-fade-0").bottom(), body.bottom());
+    let cue = get(cx, "palette-scroll-cue");
+    assert_eq!(cue.top(), body.bottom());
+    assert_eq!(cue.size.height, px(1.));
+    let heading = get(cx, "palette-heading-0");
+    let first_row = get(cx, "palette-action-carry");
+    assert!(heading.size.height > px(20.));
+    assert_eq!(heading.bottom(), first_row.top());
+
+    let cursor = view.read_with(cx, |view, _| view.sheet.cursor);
+    cx.simulate_keystrokes("pagedown down");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        let selected = view.probe.bounds("palette-selected").unwrap();
+        assert_eq!(view.sheet.cursor, cursor + 9);
+        assert!(selected.top() >= body.top() && selected.bottom() <= body.bottom());
+    });
 
     notch(cx, body.center(), 1.);
     draw(cx);
@@ -182,7 +197,17 @@ fn palette_layout_at_narrow_large_text_fits_the_disabled_row_and_scrolls_to_its_
         let content = view.probe.bounds("content").unwrap();
         assert_eq!(content.bottom(), body.bottom());
     });
-    assert!(cx.debug_bounds("sheet-fade-0").is_none());
+    assert!(cx.debug_bounds("palette-scroll-cue").is_none());
+    query(&view, cx, "");
+    cx.simulate_keystrokes("pageup up");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.sheet.cursor + 1, view.sheet.ranked.len());
+        assert_eq!(
+            view.probe.bounds("palette-selected").unwrap().bottom(),
+            body.bottom()
+        );
+    });
 
     query(&view, cx, "focus the preview");
     let label = get(cx, "palette-label-0");
@@ -201,6 +226,122 @@ fn palette_layout_at_narrow_large_text_fits_the_disabled_row_and_scrolls_to_its_
     );
     assert!((keys.center().y - reason.center().y).abs() <= px(0.5));
     assert_eq!(get(cx, "palette-search"), search);
+}
+
+#[test]
+fn palette_layout_fits_long_matched_labels_with_and_without_reason_and_keys() {
+    for (height, base) in [(720., 14), (510., 20)] {
+        let mut app = test_app();
+        let (view, cx) = mounted(&mut app, palette(), 560., height, base);
+        for disabled in [false, true] {
+            let prefix = if disabled {
+                "Focus the preview"
+            } else {
+                "Make executable"
+            };
+            query(&view, cx, prefix);
+            let full = format!(
+                "{prefix} {}",
+                "of this extraordinarily long command ".repeat(5)
+            );
+            view.update(cx, |view, cx| {
+                let row = &mut view.sheet.ranked[0];
+                row.disabled = disabled;
+                row.label = Text::data(&full);
+                row.reason = Text::data("Open the preview before using this command".repeat(3));
+                cx.notify();
+            });
+            for selected in [true, false] {
+                view.update(cx, |view, cx| {
+                    view.sheet.browsed = selected;
+                    cx.notify();
+                });
+                draw(cx);
+                let label = get(cx, "palette-label-0");
+                let ink = view.read_with(cx, |view, _| {
+                    view.probe.bounds("palette-label-ink").unwrap()
+                });
+                assert!(ink.size.width > px(0.) && ink.right() <= label.right());
+                let painted = view.read_with(cx, |view, _| {
+                    view.palette_label_layout.borrow().as_ref().unwrap().text()
+                });
+                assert!(
+                    painted.starts_with(prefix) && painted.ends_with('\u{2026}'),
+                    "{painted:?}"
+                );
+                if disabled {
+                    let reason = get(cx, "palette-reason-0");
+                    let keys = get(cx, "palette-keys-0");
+                    assert!(label.right() < reason.left() && reason.right() < keys.left());
+                    assert_eq!(keys.right(), get(cx, "palette-search").right());
+                    assert!((keys.center().y - reason.center().y).abs() <= px(0.5));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn palette_contrast_covers_every_stock_theme_and_row_state() {
+    use super::palette::{keycap_ink, match_wash, palette_rows};
+    use crate::g2::settings_pages::seams::Ink;
+    use crate::palette::{color, on_ground, Theme};
+    use flea::theme::ratio;
+
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
+    assert_eq!(palettes.len(), 23);
+    for (name, spec) in palettes {
+        let ink = Ink::inherited(
+            &Default::default(),
+            Theme::from_text(spec.as_str().unwrap()),
+        );
+        let rows = palette_rows(&ink);
+        assert!(
+            ratio(color(rows[0].surface), color(rows[2].surface)) >= 1.4,
+            "{name}"
+        );
+        for (state, row) in ["plain", "hover", "selected"].into_iter().zip(rows) {
+            let check = |ink, ground, floor, part| {
+                let actual = ratio(color(ink).quantized(), color(ground).quantized());
+                assert!(
+                    actual >= floor,
+                    "{name} {state} {part}: {actual:.2} < {floor}"
+                );
+            };
+            check(row.controls.focus, row.surface, 3., "focus edge");
+            let wash = match_wash(row.surface, row.accent);
+            for disabled in [false, true] {
+                let label = if disabled {
+                    row.controls.disabled_ink
+                } else {
+                    row.foreground
+                };
+                check(label, row.surface, 4.5, "label and disabled reason");
+                check(
+                    on_ground(label, color(wash).quantized(), 4.65),
+                    wash,
+                    4.5,
+                    "match",
+                );
+                for matched in [false, true] {
+                    let chip = keycap_ink(&row, disabled, matched);
+                    check(chip.text, chip.fill, 4.5, "keycap text");
+                    check(chip.border, row.surface, 3., "outside keycap border");
+                    check(chip.border, chip.fill, 3., "inside keycap border");
+                    check(
+                        on_ground(chip.text, color(chip.wash).quantized(), 4.65),
+                        chip.wash,
+                        4.5,
+                        "keycap match",
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]

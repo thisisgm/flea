@@ -89,8 +89,17 @@ impl SheetView {
     }
 
     pub(super) fn laid_out_palette(&mut self, layout: &super::palette_layout::Layout) {
-        if std::mem::take(&mut self.sheet.moved) {
-            self.sheet.reveal(layout.body, layout.row);
+        if std::mem::take(&mut self.sheet.moved)
+            && let Some((top, bottom)) = layout.selected
+        {
+            let scroll = self.sheet.scroll;
+            self.sheet.scroll = if top < scroll {
+                top
+            } else if bottom > scroll + layout.body {
+                bottom - layout.body
+            } else {
+                scroll
+            };
         }
         self.sheet.scroll = self.sheet.scroll.min(layout.scroll_limit);
         self.probe.clear();

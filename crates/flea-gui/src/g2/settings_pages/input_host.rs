@@ -218,6 +218,10 @@ impl SettingsView {
         let focused = host.input_focus(window).is_focused(window) && window.is_window_active();
         let colors = ink.controls;
         let icon = search_icon(colors);
+        let palette = placeholder.is_some();
+        let placeholder = placeholder
+            .filter(|_| clear.is_none())
+            .map(|label| gpui::SharedString::from(label.to_owned()));
         let clear = clear.map(|button| {
             crate::controls::button_plate(
                 button
@@ -230,7 +234,10 @@ impl SettingsView {
                 icon,
                 (colors.hover_fill, colors.hover_ink),
             )
-            .child(inherited_mark("x", s.of(12.)))
+            .child(
+                inherited_mark("x", s.of(12.))
+                    .when(palette, |mark| mark.ml_auto().mr(px(-s.of(2.)))),
+            )
         });
         let focus_view = view.downgrade();
         let input = Field::mount(view, host, typeface, true, window, None);
@@ -268,10 +275,8 @@ impl SettingsView {
                                 .inset_0()
                                 .flex()
                                 .items_center()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
                                 .text_color(ink.muted)
-                                .child(gpui::SharedString::from(label.to_owned())),
+                                .child(div().min_w_0().truncate().child(label)),
                         )
                         .child(input),
                 ),

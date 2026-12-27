@@ -2893,6 +2893,7 @@
   "settings.group.tag_names": "Tag Names",
   "palette.title": "Command Palette",
   "palette.placeholder": "Type a command",
+  "palette.action.make_executable": "Make executable",
   "palette.group.actions": "Actions",
   "palette.group.recent": "Recent",
   "palette.reason.no_items": "No items",

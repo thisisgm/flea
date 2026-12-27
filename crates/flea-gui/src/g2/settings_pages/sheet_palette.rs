@@ -166,6 +166,11 @@ impl Sheet {
         );
         self.extend_places_and_recents(&mut all);
         for candidate in &mut all {
+            if candidate.label.key() == Some("menu.row.make_executable")
+                && self.catalog.language() == "en"
+            {
+                candidate.label = Text::Key("palette.action.make_executable");
+            }
             candidate.keys = keycaps::chord(&candidate.keys, self.keycaps.as_ref(), false);
             if candidate.section == 0
                 && !candidate.disabled
