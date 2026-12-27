@@ -7,6 +7,27 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const CHANGED: &str = "the destination directory changed";
 
+pub(crate) enum Admission {
+    Local(Parent),
+    Remote,
+}
+
+impl Admission {
+    pub(crate) fn path<'a>(&'a self, spelling: &'a Path) -> Result<&'a Path, ()> {
+        match self {
+            Self::Local(parent) => parent.path(spelling),
+            Self::Remote => Ok(spelling),
+        }
+    }
+
+    pub(crate) fn held(&self) -> Option<&Parent> {
+        match self {
+            Self::Local(parent) => Some(parent),
+            Self::Remote => None,
+        }
+    }
+}
+
 pub(crate) struct Parent {
     _file: File,
     id: FileId,

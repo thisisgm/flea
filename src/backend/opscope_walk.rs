@@ -62,7 +62,15 @@ pub(super) struct Local<'a> {
 
 pub(super) enum Place<'a> {
     Local(Local<'a>),
-    Remote(RemoteKey, Vec<FileId>),
+    Remote(Remote),
+}
+
+pub(super) struct Remote {
+    pub(super) key: RemoteKey,
+    pub(super) chain: Vec<FileId>,
+    pub(super) path: PathBuf,
+    pub(super) links: Vec<PathBuf>,
+    pub(super) detours: Vec<PathBuf>,
 }
 
 pub(super) enum Walk {
@@ -74,12 +82,14 @@ pub(super) enum Walk {
         mount: RemoteKey,
         chain: Vec<FileId>,
         hops: Vec<PathBuf>,
+        detours: Vec<PathBuf>,
     },
 }
 
 #[cfg(test)]
 thread_local! {
     pub(super) static RESOLVE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static FORBID_PROBE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -90,6 +100,7 @@ pub(super) fn set_forbid_probe(prefix: Option<PathBuf>) {
 
 #[cfg(test)]
 fn check_probe(path: &Path) {
+    PROBES.with(|n| n.set(n.get() + 1));
     FORBID_PROBE.with(|slot| {
         if let Some(prefix) = slot.borrow().as_ref() {
             assert!(!path.starts_with(prefix), "probed beneath forbidden prefix {}: {}", prefix.display(), path.display());
@@ -101,7 +112,10 @@ pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place
     #[cfg(test)]
     RESOLVE_CALLS.with(|c| c.set(c.get() + 1));
     let walk_chain = match walk_path(raw, table)? {
-        Walk::Remote { mount, chain, .. } => return Ok(Place::Remote(mount, chain)),
+        Walk::Remote { mount, chain, mut hops, detours } => {
+            let path = hops.pop().ok_or(())?;
+            return Ok(Place::Remote(Remote { key: mount, chain, path, links: hops, detours }));
+        }
         Walk::Local { chain, .. } => chain,
     };
     #[cfg(test)]
@@ -111,7 +125,7 @@ pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place
         return Err(());
     }
     if table.is_remote_raw(&canon) {
-        return Ok(Place::Remote(RemoteKey::of(&canon, table), walk_chain));
+        return Err(());
     }
     let mount = table
         .enclosing_raw(&canon)
@@ -144,7 +158,7 @@ pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place
 pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
     raw.is_absolute().then_some(()).ok_or(())?;
     let (mut at, mut rest, mut links) = (PathBuf::from("/"), raw.to_path_buf(), 0);
-    let (mut chain, mut hops) = (Vec::new(), Vec::new());
+    let (mut chain, mut hops, mut detours) = (Vec::new(), Vec::new(), Vec::new());
     let push_id = |p: &Path, ids: &mut Vec<FileId>| -> Result<(), ()> {
         if let Some(id) = lstat_id(p, false)?
             && !ids.contains(&id)
@@ -172,6 +186,7 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
                 continue;
             }
             Component::ParentDir => {
+                detours.push(at.clone());
                 at.pop();
                 rest = after;
                 continue;
@@ -197,10 +212,8 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
                 return Err(());
             }
             let mount = RemoteKey::of(&full, table);
-            if !hops.contains(&full) {
-                hops.push(full);
-            }
-            return Ok(Walk::Remote { mount, chain, hops });
+            hops.push(full);
+            return Ok(Walk::Remote { mount, chain, hops, detours });
         }
         push_id(&at, &mut chain)?;
         rest = if check_link {

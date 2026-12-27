@@ -72,37 +72,37 @@ struct ParsedMount {
 
 #[derive(Clone, Copy)]
 pub(crate) struct MountRef<'a> {
-    body: &'a str,
+    table: &'a MountTable,
     entry: &'a ParsedMount,
 }
 
 impl<'a> MountRef<'a> {
     pub(crate) fn root(self) -> &'a Path {
-        self.entry.root.as_path(self.body)
+        self.entry.root.as_path(&self.table.body)
     }
 
     pub(crate) fn mount(self) -> &'a Path {
-        self.entry.mount.as_path(self.body)
+        self.entry.mount.as_path(&self.table.body)
     }
 
     pub(crate) fn fstype(self) -> &'a str {
-        self.entry.fstype.get(self.body)
+        self.entry.fstype.get(&self.table.body)
     }
 
     pub(crate) fn majmin(self) -> &'a str {
-        self.entry.majmin.get(self.body)
+        self.entry.majmin.get(&self.table.body)
     }
 
     pub(crate) fn source(self) -> &'a str {
-        self.entry.source.get(self.body)
+        self.entry.source.get(&self.table.body)
     }
 
     pub(crate) fn super_options(self) -> &'a str {
-        self.entry.super_options.get(self.body)
+        self.entry.super_options.get(&self.table.body)
     }
 
     pub(crate) fn raw_options(self) -> &'a str {
-        self.entry.raw_options.get(self.body)
+        self.entry.raw_options.get(&self.table.body)
     }
 
     pub(crate) fn can_wedge(self) -> bool {
@@ -267,10 +267,6 @@ impl MountTable {
         } else {
             None
         };
-        if let Some(scope) = &visibility {
-            by_depth.clear();
-            by_depth.extend(scope.mounts.iter().rev().map(|m| m.index));
-        }
         Self {
             body,
             entries: entries.into_boxed_slice(),
@@ -281,7 +277,7 @@ impl MountTable {
     }
 
     fn mount_ref(&self, index: usize) -> MountRef<'_> {
-        MountRef { body: &self.body, entry: &self.entries[index] }
+        MountRef { table: self, entry: &self.entries[index] }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -298,6 +294,9 @@ impl MountTable {
     }
 
     pub(crate) fn enclosing_raw(&self, path: &Path) -> Option<MountRef<'_>> {
+        if self.visibility.is_some() {
+            return self.scope_enclosing(path);
+        }
         let path_bytes = path.as_os_str().as_bytes();
         // When byte 1 is a normal segment start, any mount starting with a different first byte cannot enclose path.
         let fast_first = path_bytes
@@ -306,6 +305,8 @@ impl MountTable {
             .and_then(|_| path_bytes.get(1).copied())
             .filter(|&b| b != b'/' && b != b'.');
         for &idx in &self.by_depth {
+            #[cfg(test)]
+            visit_row();
             let entry = &self.entries[idx];
             let mount = entry.mount.as_path(&self.body);
             if let Some(first) = fast_first {
@@ -335,7 +336,7 @@ impl MountTable {
             .iter()
             .find(|entry| entry.dev == Some(dev))
             .map(|entry| MountRef {
-                body: &self.body,
+                table: self,
                 entry,
             })
     }
@@ -357,24 +358,25 @@ impl MountTable {
     pub(crate) fn is_autofs(&self, path: &Path) -> bool {
         self.has_autofs && self.enclosing_lexical(path).is_some_and(MountRef::is_autofs)
     }
-    pub(crate) fn has_autofs_child(&self, dir: &Path) -> bool {
-        self.has_autofs && self.by_depth.iter().any(|&i| {
-            let entry = self.mount_ref(i);
-            entry.is_autofs() && entry.mount().parent() == Some(dir)
-        })
-    }
     pub(crate) fn mount_key_plain<'a>(&'a self, path: &'a Path) -> &'a Path {
         self.enclosing_spelled(path)
             .map(MountRef::mount)
             .unwrap_or(path)
     }
-    pub(crate) fn mounts(&self) -> impl Iterator<Item = MountRef<'_>> { self.entries.iter().map(|entry| MountRef { body: &self.body, entry }) }
+    pub(crate) fn mounts(&self) -> impl Iterator<Item = MountRef<'_>> { self.entries.iter().map(|entry| MountRef { table: self, entry }) }
 }
 
 #[cfg(test)]
 thread_local! {
+    static ROWS_VISITED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
+
+#[cfg(test)]
+fn visit_row() { ROWS_VISITED.with(|n| n.set(n.get() + 1)); }
+
+#[cfg(test)]
+pub(crate) fn take_rows_visited() -> usize { ROWS_VISITED.with(|n| n.replace(0)) }
 
 #[cfg(test)]
 pub(crate) fn reset_parses() {

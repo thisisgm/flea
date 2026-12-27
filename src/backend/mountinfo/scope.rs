@@ -28,6 +28,10 @@ impl<'a> MountRef<'a> {
             || (self.can_wedge() && !self.is_network() && self.fstype() != "fuseblk")
     }
 
+    pub(crate) fn scope_at_root(self, path: &Path) -> bool {
+        self.depth() == path.components().count()
+    }
+
     pub(crate) fn scope_has_coordinates(self) -> bool {
         self.root().is_absolute() && !has_dot_components(self.root())
     }
@@ -44,7 +48,8 @@ impl<'a> MountRef<'a> {
     pub(crate) fn scope_folds_names(self) -> bool {
         matches!(
             self.fstype(),
-            "vfat" | "msdos" | "exfat" | "ntfs" | "ntfs3" | "fuseblk" | "cifs" | "smb3" | "ext4" | "f2fs"
+            "vfat" | "msdos" | "exfat" | "ntfs" | "ntfs3" | "hfsplus" | "hfs"
+                | "fuseblk" | "cifs" | "smb3" | "ext4" | "f2fs"
         )
     }
 
@@ -76,8 +81,13 @@ impl<'a> MountRef<'a> {
     }
 
     fn scope_components(self, path: &'a Path) -> Option<impl Iterator<Item = &'a OsStr>> {
-        let suffix = path.strip_prefix(self.mount()).ok()?;
-        self.scope_has_coordinates().then(|| self.root().iter().skip(1).chain(suffix.iter()))
+        if !self.scope_has_coordinates()
+            || (!path.starts_with(self.mount())
+                && self.table.scope_enclosing(path).is_none_or(|m| !m.same_mount(self)))
+        {
+            return None;
+        }
+        Some(self.root().iter().skip(1).chain(path.iter().skip(self.depth())))
     }
 }
 

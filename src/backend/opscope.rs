@@ -13,7 +13,7 @@ mod mounts;
 #[path = "opscope_parent.rs"]
 mod parent;
 pub(crate) use parent::CHANGED as PARENT_CHANGED;
-use parent::Parent;
+use parent::{Admission, Parent};
 #[path = "opscope_walk.rs"]
 mod walk;
 
@@ -22,14 +22,14 @@ use roots::trash_scope_in;
 use roots::work_roots;
 pub(crate) use roots::{duplicate_scope, transfer_scope, trash_scope, LiveScope};
 
-use walk::{lstat_id, norm_name, normal_leaf, resolve_dir, FileId, Local, Place, RemoteKey};
+use walk::{lstat_id, norm_name, normal_leaf, resolve_dir, FileId, Local, Place, Remote, RemoteKey};
 
 type Req<'a> = (&'a Path, Option<&'a Path>, Option<&'a str>, Option<&'a str>);
 
 #[derive(Default)]
 struct Act<'a> {
     local: Option<Local<'a>>,
-    remote_chain: Vec<FileId>,
+    remote: Option<Remote>,
     ids: Vec<FileId>,
     names: Vec<String>,
     auto: Option<String>,
@@ -44,7 +44,7 @@ struct Gate<'a> {
     nested: Vec<mounts::Nested<'a>>,
 }
 
-pub(crate) fn admit_mkdir(ops: &Ops, parent: &str, name: &str, base: Option<&str>) -> Result<Option<Parent>, ()> {
+pub(crate) fn admit_mkdir(ops: &Ops, parent: &str, name: &str, base: Option<&str>) -> Result<Option<Admission>, ()> {
     let d = flea::bytename::exact(parent);
     if name.is_empty() {
         admit(ops, (&d, None, None, Some(base.unwrap_or("New Folder"))))
@@ -53,12 +53,12 @@ pub(crate) fn admit_mkdir(ops: &Ops, parent: &str, name: &str, base: Option<&str
     }
 }
 
-pub(crate) fn admit_newfile(ops: &Ops, parent: &str, name: &str) -> Result<Option<Parent>, ()> {
+pub(crate) fn admit_newfile(ops: &Ops, parent: &str, name: &str) -> Result<Option<Admission>, ()> {
     let d = flea::bytename::exact(parent);
     admit(ops, (&d, None, Some(name), None))
 }
 
-pub(crate) fn admit_rename(ops: &Ops, path: &str, to: &str) -> Result<Option<Parent>, ()> {
+pub(crate) fn admit_rename(ops: &Ops, path: &str, to: &str) -> Result<Option<Admission>, ()> {
     let old = flea::bytename::exact(path);
     match old.parent() {
         Some(p) => admit(ops, (p, Some(&old), Some(to), None)),
@@ -71,13 +71,20 @@ fn active(ops: &Ops) -> bool {
     ops.live.running().is_some() || ops.jobs.unfinished() > 0
 }
 
-fn admit(ops: &Ops, req: Req<'_>) -> Result<Option<Parent>, ()> {
+fn admit(ops: &Ops, req: Req<'_>) -> Result<Option<Admission>, ()> {
     if !active(ops) {
         return Ok(None);
     }
     let table = mount_table().map_err(|_| ())?;
     let act = checked_action(ops, req, &table)?;
-    act.local.as_ref().map(Parent::hold).transpose()
+    if let Some(local) = &act.local {
+        return Parent::hold(local).map(|parent| Some(Admission::Local(parent)));
+    }
+    // The worker would resolve a local link again without a held remote directory.
+    if act.remote.is_some_and(|remote| remote.links.is_empty()) {
+        return Ok(Some(Admission::Remote));
+    }
+    Err(())
 }
 
 #[cfg(test)]
@@ -144,9 +151,9 @@ fn resolve_action<'a>((parent, old, leaf, auto): Req<'_>, table: &'a MountTable)
         ..Default::default()
     };
     let local = match resolve_dir(parent, table)? {
-        Place::Remote(m, ch) => {
-            act.mounts.push(m);
-            act.remote_chain = ch;
+        Place::Remote(remote) => {
+            act.mounts.push(remote.key.clone());
+            act.remote = Some(remote);
             return Ok(act);
         }
         Place::Local(local) => local,
@@ -167,7 +174,7 @@ fn resolve_action<'a>((parent, old, leaf, auto): Req<'_>, table: &'a MountTable)
             continue;
         }
         if table.is_remote_raw(&cand)
-            || table.enclosing_raw(&cand).is_none_or(|m| m.stops_link_walk() || !m.scope_has_coordinates() || m.mount() == cand)
+            || table.enclosing_raw(&cand).is_none_or(|m| m.stops_link_walk() || !m.scope_has_coordinates() || m.scope_at_root(&cand))
         {
             return Err(());
         }
@@ -223,22 +230,12 @@ impl Gate<'_> {
         let Ok(place) = &self.cache[dir] else {
             return true;
         };
-        let Place::Local(job) = place else {
-            return matches!(place, Place::Remote(jm, jp_chain) if
-                jm.opaque || self.act.ids.iter().any(|id| jp_chain.contains(id))
-                || self.act.mounts.iter().any(|m| m.opaque || m.overlaps(jm))
-                || self.act.old_canon.as_deref().is_some_and(|o| jm.mount.starts_with(o)));
+        let job = match place {
+            Place::Local(job) => job,
+            Place::Remote(remote) => return self.remote_job_conflicts(remote, group),
         };
         let Local { id: jp_id, canon: jp_canon, chain: jp_chain, .. } = job;
         if self.act.mounts.iter().any(|m| m.opaque) {
-            return true;
-        }
-        if let Some(group) = group
-            && self.table.has_autofs_child(jp_canon)
-            && group.iter().any(|s| {
-                s.file_name().is_none_or(|leaf| self.table.is_autofs(&jp_canon.join(leaf)))
-            })
-        {
             return true;
         }
         let hit = |l: &OsStr| self.act.hits(l);
@@ -246,25 +243,8 @@ impl Gate<'_> {
             return true;
         }
         let Some(action) = &self.act.local else {
-            let on_branch = |path: &Path| self.act.mounts.iter().any(|m| m.mount.starts_with(path));
-            let follows_job_parent = self.act.remote_chain.contains(jp_id);
-            let Some(group) = group else {
-                return follows_job_parent || on_branch(jp_canon);
-            };
-            if !follows_job_parent && !on_branch(jp_canon) {
-                return false;
-            }
-            return group.iter().any(|source| {
-                let Some(leaf) = source.file_name() else { return true };
-                let item = jp_canon.join(leaf);
-                if on_branch(&item) {
-                    return true;
-                }
-                follows_job_parent && (self.table.is_autofs(&item)
-                    || (!self.table.is_remote_raw(&item)
-                        && lstat_id(&item, true).map_or(true, |o| {
-                            o.is_some_and(|id| self.act.remote_chain.contains(&id))
-                        })))
+            return self.act.remote.as_ref().is_some_and(|remote| {
+                mounts::remote_path_conflicts(self.table, remote, job, group)
             });
         };
         let Local { id: sd_id, canon: sd_canon, chain: sd_chain, .. } = action;
@@ -302,6 +282,19 @@ impl Gate<'_> {
                         .map_or(true, |o| o.is_some_and(|id| sd_chain.contains(&id))))
         })
     }
+
+    fn remote_job_conflicts(&self, job: &Remote, group: Option<&[&Path]>) -> bool {
+        job.key.opaque
+            || self.act.ids.iter().any(|id| job.chain.contains(id))
+            || self.act.mounts.iter().any(|m| m.opaque || m.overlaps(&job.key))
+            || self.act.old_canon.as_deref().is_some_and(|o| job.key.mount.starts_with(o))
+            || self.table.scope_enclosing(&job.path).is_none_or(|mount| {
+                mounts::nested_conflict(
+                    self.table, mount, &job.path, group,
+                    self.act.local.as_ref().map(|local| local.mount), &self.nested,
+                )
+            })
+    }
 }
 
 #[cfg(test)]
@@ -327,3 +320,7 @@ mod mount_tests;
 #[cfg(test)]
 #[path = "opscope_round2_tests.rs"]
 pub(super) mod round2_tests;
+
+#[cfg(test)]
+#[path = "opscope_round3_tests.rs"]
+mod round3_tests;

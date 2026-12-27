@@ -10,6 +10,8 @@ pub(crate) use resolve::{body_has_mounts, is_read_only_nofollow_in, stops_in_bod
 #[cfg(test)]
 pub(crate) use resolve::{test_link_reads, test_reset_link_reads};
 pub(crate) use table::{fold_name, MountRef, MountTable};
+#[cfg(test)]
+pub(crate) use table::take_rows_visited;
 
 // Sample: `2 1 0:9 / /home/pi/My\040Drive rw - fuse.rclone remote: rw`; longest enclosing mount wins after octal unescaping.
 pub(crate) fn mount_type_in(path: &Path, body: &str) -> Option<String> {

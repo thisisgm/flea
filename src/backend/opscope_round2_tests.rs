@@ -5,19 +5,19 @@ use flea::bytename::ExactText;
 use std::cell::{Cell, RefCell};
 use std::os::unix::fs::symlink;
 
-const EXT4: &str = "1 0 8:1 / / rw - ext4 /dev/vda rw\n";
+pub(super) const EXT4: &str = "1 0 8:1 / / rw - ext4 /dev/vda rw\n";
 
-fn copying(source: PathBuf, target: PathBuf) -> Ops {
+pub(super) fn copying(source: PathBuf, target: PathBuf) -> Ops {
     let mut ops = make_ops();
     push_job(&mut ops, 1, "copy", State::Running, Some(copy_work(vec![source], target, false)));
     ops
 }
 
-fn blocked(ops: &Ops, path: &Path, body: &str) -> bool {
+pub(super) fn blocked(ops: &Ops, path: &Path, body: &str) -> bool {
     blocks_in(ops, (path, None, Some("fresh"), None), &MountTable::parse(body))
 }
 
-fn omarchy(root: &Path) -> String {
+pub(super) fn omarchy(root: &Path) -> String {
     format!(
         "1 0 0:26 /@ / rw - btrfs /dev/vda rw\n\
          2 1 0:27 /@home {0}/home rw - btrfs /dev/vda rw\n\
@@ -234,12 +234,13 @@ pub(super) fn branch_work() {
     BRANCH_WORK.with(|n| n.set(n.get() + 1));
 }
 
-fn check_handoff(op: &str) {
+pub(super) fn check_handoff(op: &str, remote: Option<&str>) {
     let d = TestDir::new("opscope-handoff");
     let a = d.dir("home/user/a");
-    let b = d.dir("home/user/b");
+    let beside = if remote.is_some() { "disk/b" } else { "home/user/b" };
+    let b = d.dir(beside);
     let a_old = d.file("home/user/a/old", "job data");
-    let b_old = d.file("home/user/b/old", "other data");
+    let b_old = d.file(&format!("{beside}/old"), "other data");
     let current = d.join("current");
     let replacement = d.join("next");
     symlink(&b, &current).unwrap();
@@ -248,8 +249,17 @@ fn check_handoff(op: &str) {
         let current = current.clone();
         slot.replace(Some(Box::new(move || std::fs::rename(replacement, current).unwrap())));
     });
-    let _mounts = iomount::test_hold_body(omarchy(d.path()));
+    let mut body = omarchy(d.path());
+    if let Some(row) = remote {
+        let disk = d.join("disk");
+        body.push_str(&format!("4 1 8:17 / {} rw - {row} rw\n", disk.display()));
+        walk::set_forbid_probe(Some(disk));
+    }
+    let _mounts = iomount::test_hold_body(body);
     let mut ops = copying(a.clone(), d.dir("dst"));
+    if remote.is_some() {
+        assert!(!blocks_newfile(&ops, &b.exact_text(), "fresh"), "direct remote parent");
+    }
     let mut reply = Vec::new();
     match op {
         "mkdir" => { opsdispatch::do_mkdir(&mut reply, &mut ops, &current.exact_text(), "fresh", None); }
@@ -259,23 +269,30 @@ fn check_handoff(op: &str) {
         }); }
         _ => unreachable!(),
     }
-    assert!(HANDOFF.with(|slot| slot.borrow().is_none()), "gate must admit the checked parent");
-    assert_eq!(current.canonicalize().unwrap(), a);
+    walk::set_forbid_probe(None);
+    let admitted = HANDOFF.with(|slot| slot.take().is_none());
     assert!(!a.join("fresh").exists(), "{op} changed the job tree");
     assert_eq!(std::fs::read_to_string(a_old).unwrap(), "job data");
+    if remote.is_some() {
+        assert!(!admitted, "{op} must refuse the remote link before handoff");
+        assert_eq!(current.canonicalize().unwrap(), b);
+    } else {
+        assert!(admitted, "gate must admit the checked local parent");
+        assert_eq!(current.canonicalize().unwrap(), a);
+    }
     assert!(!b.join("fresh").exists(), "{op} should refuse a changed parent");
     assert_eq!(std::fs::read_to_string(b_old).unwrap(), "other data");
     assert!(!String::from_utf8(reply).unwrap().contains(r#""ok":true"#));
 }
 
 #[test]
-fn r2_mkdir_refuses_a_parent_swap_after_admission() { check_handoff("mkdir"); }
+fn r2_mkdir_refuses_a_parent_swap_after_admission() { check_handoff("mkdir", None); }
 
 #[test]
-fn r2_newfile_refuses_a_parent_swap_after_admission() { check_handoff("newfile"); }
+fn r2_newfile_refuses_a_parent_swap_after_admission() { check_handoff("newfile", None); }
 
 #[test]
-fn r2_rename_refuses_a_parent_swap_after_admission() { check_handoff("rename"); }
+fn r2_rename_refuses_a_parent_swap_after_admission() { check_handoff("rename", None); }
 
 #[test]
 fn r2_nested_mount_branch_work_is_linear() {

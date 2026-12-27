@@ -46,9 +46,16 @@ pub(crate) fn parse_borrowed(line: &str) -> Option<RawMount<'_>> {
         return None;
     }
     let fstype = fields.next()?;
-    let source = fields.next()?;
-    let end = (source.as_ptr() as usize - line.as_ptr() as usize) + source.len();
-    let super_options = line[end..].trim();
+    let end = (fstype.as_ptr() as usize - line.as_ptr() as usize) + fstype.len();
+    let tail = &line[end..];
+    // An empty mount source still has a field delimiter on each side.
+    let (source, super_options) = if let Some(options) = tail.strip_prefix("  ") {
+        (&tail[1..1], options.trim())
+    } else {
+        let source = fields.next()?;
+        let end = (source.as_ptr() as usize - line.as_ptr() as usize) + source.len();
+        (source, line[end..].trim())
+    };
     Some(RawMount {
         majmin,
         root_escaped,
