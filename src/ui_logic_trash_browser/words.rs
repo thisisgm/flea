@@ -44,7 +44,11 @@ pub fn route(action: &str) -> Route {
     ) || action.starts_with("textSize")
     {
         Route::Direct
-    } else if action == "settings" || action == "sidebar" || action.starts_with("tab") {
+    } else if matches!(
+        action,
+        "settings" | "sidebar" | "focusLeftPane" | "focusRightPane"
+    ) || action.starts_with("tab")
+    {
         Route::Act
     } else {
         Route::Trash

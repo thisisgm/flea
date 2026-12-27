@@ -1,5 +1,5 @@
 //! The menu's chord hints: Print shows the ctrl-p the window answers, and no other row gains a chord.
-use super::hint_for;
+use super::{hint_for, sheet};
 use crate::keys::{lookup, Context, Frontend, Input, CONTROL, PRESETS};
 
 const CTRL_P: Input<'static> = Input {
@@ -55,6 +55,21 @@ fn rows_bound_only_by_a_ctrl_chord_keep_no_hint() {
                 ""
             };
             assert_eq!(hint_for(preset, action), expected, "{preset} {action}");
+        }
+    }
+}
+
+#[test]
+fn compact_sheet_shows_commanders_open_and_close_symbols() {
+    let catalog = crate::i18n::test_catalogs::english();
+    for (preset, open, close) in [
+        ("commander", ">", "<"),
+        ("default", "ctrl-right", "ctrl-left"),
+    ] {
+        let rows = sheet(preset, Frontend::Gui, &catalog);
+        for (action, expected) in [("openInPlace", open), ("closeInPlace", close)] {
+            let row = rows.iter().find(|row| row.action == action).unwrap();
+            assert_eq!(row.keys, expected, "{preset}: {action}");
         }
     }
 }

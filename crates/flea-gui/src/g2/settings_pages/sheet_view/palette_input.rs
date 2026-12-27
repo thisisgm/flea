@@ -91,12 +91,12 @@ impl SheetView {
                     return true;
                 }
                 "pagedown" => {
-                    self.sheet.page_palette(PAGE_STEP);
+                    self.sheet.page_results(PAGE_STEP);
                     cx.notify();
                     return true;
                 }
                 "pageup" => {
-                    self.sheet.page_palette(-PAGE_STEP);
+                    self.sheet.page_results(-PAGE_STEP);
                     cx.notify();
                     return true;
                 }

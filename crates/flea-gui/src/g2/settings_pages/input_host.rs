@@ -314,6 +314,10 @@ impl SheetView {
         let in_results = self.results_focus.is_focused(window);
         let composing = self.editor.entry.marked.is_some();
         if !composing && self.searching() && !self.sheet.ranked.is_empty() {
+            if self.page_shortcuts(event, window, cx) {
+                cx.stop_propagation();
+                return;
+            }
             if matches!(key, "tab" | "backtab") {
                 let next = if in_results {
                     &self.focus

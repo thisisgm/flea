@@ -44,7 +44,7 @@ fn trash_routes_window_keys_and_keeps_listing_keys() {
     for action in ["keymapSheet", "pathBar", "textSizeUp", "textSizeDown", "textSizeReset"] {
         assert_eq!(route(action), Route::Direct, "{action} reaches the window directly");
     }
-    for action in ["settings", "sidebar", "tabNew", "tabClose", "tab3"] {
+    for action in ["settings", "sidebar", "tabNew", "tabClose", "tab3", "focusLeftPane", "focusRightPane"] {
         assert_eq!(route(action), Route::Act, "{action} goes through the pane");
     }
     for action in ["cursorDown", "trashArm", "menu", "search", "filter", "openTerminal", "copydirpath"] {

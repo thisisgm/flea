@@ -168,7 +168,15 @@ fn catalog_overflows(native: bool, heading_probe: Option<&str>) -> Vec<String> {
             boards.get("aliases").unwrap().clone()
         };
         for (key, _) in english.as_object().unwrap() {
-            let (size, slot, tracking, capitals) = if actions.contains(key) {
+            let (size, slot, tracking, capitals) = if matches!(
+                key.as_str(),
+                "keys.action.focusLeftPane"
+                    | "keys.action.focusRightPane"
+                    | "keys.action.openInOtherPane"
+            ) {
+                // These captions fit the full-width search's wording, while the compact grid ellipsizes.
+                (face.caption, column, 0., false)
+            } else if actions.contains(key) {
                 (face.caption, caption, 0., false)
             } else if key.starts_with("keys.group.") {
                 (face.caption, column, 1., true)

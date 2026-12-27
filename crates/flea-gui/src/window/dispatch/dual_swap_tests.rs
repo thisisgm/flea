@@ -10,6 +10,8 @@ use crate::{
 use flea::keys::{self, Frontend, PRESETS};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
+#[path = "dual_panes_tests.rs"]
+mod panes;
 #[path = "dual_swap_places_tests.rs"]
 mod places;
 #[path = "dual_swap_race_tests.rs"]
@@ -124,13 +126,23 @@ fn dual<'a>(
     side: usize,
 ) -> (Entity<Shell>, &'a mut VisualTestContext) {
     let (shell, cx) = open_with(cx, &format!(r#""keys":"{preset}","view":"dual""#), None);
-    land(&shell, cx, "/files", home(), 1);
-    let start = asked_on(&shell, cx, 1);
-    land_on(&shell, cx, 1, &start, home(), 4, 1);
+    settled(&shell, cx, [left, right], side);
+    (shell, cx)
+}
+
+fn settled(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    [left, right]: [&str; 2],
+    side: usize,
+) {
+    land(shell, cx, "/files", home(), 1);
+    let start = asked_on(shell, cx, 1);
+    land_on(shell, cx, 1, &start, home(), 4, 1);
     for (side, path) in [(0, left), (1, right)] {
-        if asked_on(&shell, cx, side) != path {
-            step(&shell, cx, side, Step::Open(path.into()));
-            lands(&shell, cx, side, path);
+        if asked_on(shell, cx, side) != path {
+            step(shell, cx, side, Step::Open(path.into()));
+            lands(shell, cx, side, path);
         }
     }
     cx.update(|window, cx| {
@@ -142,7 +154,6 @@ fn dual<'a>(
     });
     cx.run_until_parked();
     sent();
-    (shell, cx)
 }
 
 fn focused_on(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) {

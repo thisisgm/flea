@@ -12,7 +12,7 @@ use std::sync::Arc;
 mod editors;
 
 // The keycaps fixture's Arabic, which its locale registry gives the rtl direction.
-fn arabic(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+pub(super) fn arabic(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let root =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/keys/fixtures/keycaps");
     let catalog = I18n::load(Paths {

@@ -110,10 +110,18 @@ fn eligibility_guards_empty_pane_multi_select_read_only_and_contexts() {
     );
     assert_eq!(empty.unavailable_reason("newFolder"), None);
     assert_eq!(empty.unavailable_reason("newFile"), None);
-    assert_eq!(
-        empty.unavailable_reason("swapPanes"),
-        Some("palette.reason.dual_only")
-    );
+    for action in [
+        "swapPanes",
+        "focusLeftPane",
+        "focusRightPane",
+        "openInOtherPane",
+    ] {
+        assert_eq!(
+            empty.unavailable_reason(action),
+            Some("palette.reason.dual_only"),
+            "{action}"
+        );
+    }
     assert_eq!(
         empty.unavailable_reason("tabNext"),
         Some("palette.reason.one_tab")

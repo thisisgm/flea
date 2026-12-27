@@ -198,3 +198,120 @@ fn mirrored_sheet_field_paints_carets_and_selection_with_the_shaped_line() {
         }
     }
 }
+
+const KEEP: &str = "[[code]]\nkey = \"F13\"\naction = \"settings\" # keep\n";
+const OTHER_PANE: &str = "openInOtherPane";
+
+fn commander_override(entry: &str, mirrored: bool) -> Fixture {
+    let mut f = Fixture::new();
+    f.preset("commander");
+    f.reopen(arrows);
+    if mirrored {
+        f.language(2, true);
+    }
+    f.load(&format!("{entry}{KEEP}"));
+    f
+}
+
+fn assert_ctrl_restored(f: &Fixture) {
+    assert_eq!(f.contents(), KEEP);
+    for key in ["left", "right"] {
+        assert_eq!(
+            f.arrow(key, keys::CONTROL),
+            Some((OTHER_PANE.into(), false)),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn commander_migrated_ctrl_owner_has_the_custom_row_and_pointer_reset() {
+    let mut f = commander_override(
+        "[[ctrl]]\nkey = \"Left\"\naction = \"none\"\nreplaces = \"closeInPlace\"\n",
+        false,
+    );
+    assert_eq!(f.arrow("left", keys::CONTROL), None);
+    f.search("Close in place");
+    assert!(!f.shows("sheet-reset-closeInPlace"));
+
+    f.click("sheet-filter-custom");
+    f.search("");
+    assert!(f.row_keys(OTHER_PANE).is_some());
+    assert!(f.row_keys("settings").is_some());
+    assert!(f.row_keys("closeInPlace").is_none());
+    f.search("Show folder in other pane");
+    assert!(f.shows("sheet-reset-openInOtherPane"));
+    f.click("sheet-reset-openInOtherPane");
+    assert_ctrl_restored(&f);
+}
+
+#[test]
+fn commander_migrated_ctrl_owner_has_keyboard_reset() {
+    let mut f = commander_override(
+        "[[ctrl]]\nkey = \"Left\"\naction = \"none\"\nreplaces = \"closeInPlace\"\n",
+        false,
+    );
+    f.search("Show folder in other pane");
+    f.press("ctrl-r");
+    assert_ctrl_restored(&f);
+}
+
+#[test]
+fn commander_legacy_alt_override_resets_the_implicit_owner() {
+    let mut f = commander_override("[[alt]]\nkey = \"Left\"\naction = \"duplicate\"\n", false);
+    assert_eq!(f.arrow("left", keys::ALT), Some(("duplicate".into(), true)));
+    f.click("sheet-filter-custom");
+    f.search("");
+    assert!(f.row_keys("focusLeftPane").is_some());
+    assert!(f.row_keys("duplicate").is_some());
+    f.search("Focus left pane");
+    f.click("sheet-reset-focusLeftPane");
+    assert_eq!(f.contents(), KEEP);
+    assert_eq!(
+        f.arrow("left", keys::ALT),
+        Some(("focusLeftPane".into(), false))
+    );
+}
+
+#[test]
+fn commander_migrated_ctrl_owner_resets_in_rtl() {
+    let mut f = commander_override(
+        "[[ctrl]]\nkey = \"Left\"\naction = \"none\"\nreplaces = \"openInPlace\"\n",
+        true,
+    );
+    assert_eq!(f.arrow("left", keys::CONTROL), None);
+    f.open.view.read_with(&f.open.cx, |view, _| {
+        assert_eq!(
+            view.sheet
+                .bindings
+                .facts
+                .current_verdicts("commander")
+                .unwrap(),
+            [user::Verdict::Removed(OTHER_PANE), user::Verdict::Live]
+        );
+    });
+    // GPUI records the selector before mirroring it into its physical slot.
+    let cx = &mut f.open.cx;
+    let at = cx.debug_bounds("sheet-filter-custom").unwrap().center();
+    let width = cx.update(|window, _| window.viewport_size().width);
+    cx.simulate_click(gpui::point(width - at.x, at.y), Modifiers::none());
+    draw(cx);
+    f.open.view.read_with(&f.open.cx, |view, _| {
+        assert!(view.sheet.bindings.filter == super::super::super::sheet::Filter::Custom);
+    });
+    f.search("");
+    assert!(f.row_keys(OTHER_PANE).is_some());
+    assert!(f.row_keys("openInPlace").is_none());
+    f.open.view.update(&mut f.open.cx, |view, cx| {
+        let sheet = &mut view.sheet;
+        sheet.cursor = sheet
+            .ranked
+            .iter()
+            .position(|row| row.action == OTHER_PANE)
+            .unwrap();
+        sheet.browsed = true;
+        cx.notify();
+    });
+    f.press("ctrl-r");
+    assert_ctrl_restored(&f);
+}

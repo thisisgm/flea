@@ -277,7 +277,9 @@ class LayoutTests(unittest.TestCase):
                           for r in in_place], [("preset", "all", "Right", "ctrl", "openInPlace", ["listing"], "gui"),
                                                ("preset", "all", "Left", "ctrl", "closeInPlace", ["listing"], "gui"),
                                                ("preset", "all", ">", "text", "openInPlace", ["listing"], "gui"),
-                                               ("preset", "all", "<", "text", "closeInPlace", ["listing"], "gui")])
+                                               ("preset", "all", "<", "text", "closeInPlace", ["listing"], "gui"),
+                                               ("preset", "commander", ">", "text", "openInPlace", ["listing"], "gui"),
+                                               ("preset", "commander", "<", "text", "closeInPlace", ["listing"], "gui")])
         # Copy as gains Relative path on r inside the menu (PR #296).
         relative = [r for r in common if r["action"] == "copyRelative"]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
@@ -297,15 +299,21 @@ class LayoutTests(unittest.TestCase):
         swap = [r for r in common if r["action"] == "swapPanes"]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
                           for r in swap], [("preset", "all", "F3", "shift", "swapPanes", ["listing"], "gui")])
-        # Commander preset: Default plus F5/F6 copy/move to other pane, F7 new folder, F8 trash.
+        # Commander preset: Default plus F5/F6 copy/move to other pane, F7 new folder, F8 trash and the pane arrows.
         commander = [r for r in common if r["layer"] == "commander"]
-        self.assertEqual(len(commander), 12)
+        self.assertEqual(len(commander), 18)
         self.assertEqual([(r["key"], r["mods"], r["action"], r["frontend"])
                           for r in commander if r["key"].startswith("F")],
                          [("F5", "none", "copyToOther", "gui"),
                           ("F6", "none", "moveToOther", "gui"),
                           ("F7", "none", "newFolder", "all"),
                           ("F8", "none", "trash", "all")])
+        self.assertEqual([(r["key"], r["mods"], r["action"], r["frontend"])
+                          for r in commander if r["key"] in ("Left", "Right")],
+                         [("Left", "alt", "focusLeftPane", "gui"),
+                          ("Right", "alt", "focusRightPane", "gui"),
+                          ("Left", "ctrl", "openInOtherPane", "gui"),
+                          ("Right", "ctrl", "openInOtherPane", "gui")])
         # Ctrl+Shift+P opens the Command Palette in the GUI listing of every preset.
         palette = [r for r in common if r["action"] == "commandPalette"]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
@@ -325,8 +333,18 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
                           for r in go_home], [("preset", "all", "~", "text", "goHome", ["listing"], "gui"),
                                               ("preset", "all", "Home", "alt", "goHome", ["listing"], "gui")])
+        # Shortcut parity gives Vim the same Ctrl+Shift+Z redo chord as Default.
+        vim_redo = [r for r in common if r["layer"] == "vim" and r["action"] == "redo"]
+        self.assertEqual([(r["table"], r["key"], r["mods"], r["contexts"], r["frontend"])
+                          for r in vim_redo], [("preset", "Z", "ctrlshift", ["listing"], "all")])
         frozen = [{k: v for k, v in r.items() if k != "id"} for r in baseline]
         widened = [r for r in frozen if r["action"] in ("previewPageForward", "previewPageBack")]
+        # The Quick Look expand key is shared by preview, PDF and media.
+        frozen_expand = [r for r in frozen if r["action"] == "expand" and r["key"] == "e"
+                         and r["contexts"] == ["pdf"]]
+        self.assertEqual([r["contexts"] for r in frozen_expand], [["pdf"]])
+        frozen = [dict(r, contexts=["preview", "pdf", "media"]) if r in frozen_expand else r
+                  for r in frozen]
         # The terminal player draws no mute state, so m mutes only in the window's media context.
         mute = [r for r in common if r["action"] == "mute" and r["contexts"] == ["media"]]
         unmuted = [r for r in frozen if r["action"] == "mute" and r["contexts"] == ["media"]]
@@ -347,7 +365,8 @@ class LayoutTests(unittest.TestCase):
                           and r not in sheets and r not in paging and r not in in_place and r not in relative
                           and r not in mute and r not in printing and r not in dual and r not in horizontal
                           and r not in info and r not in go_home and r not in backdrop
-                          and r not in swap and r not in commander and r not in palette and r not in fuzzy_jump],
+                          and r not in swap and r not in commander and r not in palette and r not in fuzzy_jump
+                          and r not in vim_redo],
                          [r for r in frozen if r not in widened and r not in unmuted and r not in super_info])
 
     def test_i50_layout_unreachable_fails(self):

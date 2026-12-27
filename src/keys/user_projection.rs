@@ -120,13 +120,18 @@ impl Sample {
 
     fn action(&self, preset: &str) -> Match {
         let (first, second) = self.table_inputs();
-        lookup_either(
+        let found = lookup_either(
             preset,
             Context::Listing,
             Frontend::Gui,
             first.input(),
             second.map(OwnedInput::input),
-        )
+        );
+        if self.read.is_some() {
+            crate::keys::mirrored_pane(found)
+        } else {
+            found
+        }
     }
 }
 
@@ -198,7 +203,12 @@ impl UserKeys {
 pub fn upgrade_default(action: &str) -> bool {
     matches!(
         action,
-        "jumpTo" | "nextJumpMatch" | "prevJumpMatch" | "commandPalette"
+        "jumpTo"
+            | "nextJumpMatch"
+            | "prevJumpMatch"
+            | "commandPalette"
+            | "focusLeftPane"
+            | "focusRightPane"
     )
 }
 
@@ -211,7 +221,7 @@ fn verdict(
     actions: &[Match],
     claimed: &[Option<&str>],
 ) -> (Verdict, bool) {
-    let replaced = binding.replaced();
+    let mut replaced = binding.replaced();
     if !binding.applies(preset) || binding.is_plugin() && !plugin(&binding.action) {
         return (Verdict::Inactive, false);
     }
@@ -257,6 +267,14 @@ fn verdict(
             .is_some_and(|by| replaced.is_none() || binding.path.is_some() || by != binding.action);
         match action {
             Match::Action(action) if Some(*action) == replaced => hit = true,
+            // Commander's other-pane chords took these from open and close in place, which an older entry still names.
+            Match::Action(action @ "openInOtherPane")
+                if let Some(from @ ("openInPlace" | "closeInPlace")) = replaced
+                    && sample.action("default") == Match::Action(from) =>
+            {
+                replaced = Some(*action);
+                hit = true;
+            }
             Match::Action(action) if replaced.is_none() && upgrade_default(action) => {
                 upgrade.get_or_insert(*action);
             }
@@ -306,9 +324,9 @@ impl UserKeys {
         plugin: &dyn Fn(&str) -> bool,
         verdicts: &[Verdict],
     ) -> Option<Option<&UserBinding>> {
-        let (binding, _) = self.pressed(preset, input, verdicts)?.find(|(_, verdict)| {
-            matches!(verdict, Verdict::Replaces(from) | Verdict::Removed(from) if *from == dispatched)
-        })?;
+        let (binding, _) = self
+            .pressed(preset, input, verdicts)?
+            .find(|(_, verdict)| verdict.owner() == Some(dispatched))?;
         if binding.removes() {
             return Some(None);
         }

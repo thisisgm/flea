@@ -279,8 +279,8 @@ impl Sheet {
         self.browsed = true;
     }
 
-    /// Moves the Command Palette highlight by a page `delta`, clamping at the list ends.
-    pub fn page_palette(&mut self, delta: i64) {
+    /// Moves the results highlight by a page `delta`, clamping at the list ends.
+    pub fn page_results(&mut self, delta: i64) {
         let count = self.ranked.len();
         if count == 0 {
             self.cursor = 0;

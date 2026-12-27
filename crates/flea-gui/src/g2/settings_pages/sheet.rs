@@ -276,7 +276,7 @@ impl Sheet {
         all
     }
 
-    fn candidates(&self) -> Vec<Candidate> {
+    fn candidates(&mut self) -> Vec<Candidate> {
         let mut all = self.all_candidates();
         self.filter_bindings(&mut all);
         all

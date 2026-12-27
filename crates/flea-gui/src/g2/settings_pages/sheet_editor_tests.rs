@@ -394,5 +394,7 @@ mod repair;
 #[path = "sheet_control_paint_tests.rs"]
 mod control_paint;
 
+#[path = "sheet_pane_actions_tests.rs"]
+mod pane_actions;
 #[path = "sheet_unbound_tests.rs"]
 mod unbound;

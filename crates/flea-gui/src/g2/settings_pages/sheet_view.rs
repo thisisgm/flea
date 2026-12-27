@@ -73,6 +73,7 @@ pub struct SheetView {
     pub corner: f32,
     /// The scrolled body and its content as the latest frame laid them out.
     pub probe: Probe,
+    result_row_height: Option<f32>,
     #[cfg(test)]
     palette_label_layout: std::cell::RefCell<Option<gpui::TextLayout>>,
     key_col: f32,
@@ -100,6 +101,7 @@ impl SheetView {
             typeface: Typeface::omarchy_default(),
             corner: super::seams::COMPOSITOR_CORNER_DEFAULT,
             probe: Probe::default(),
+            result_row_height: None,
             #[cfg(test)]
             palette_label_layout: Default::default(),
             key_col: KEY_COL,
@@ -336,14 +338,15 @@ impl Render for SheetView {
                     }),
                 )
         } else {
-            let measured = self.laid_out(window, cx);
+            let rows = self.result_rows(card_w);
+            let measured = self.laid_out(window, cx, &rows);
             if let Some(held) = self.held_rows(window, &measured, &ink, cx) {
                 card.child(held)
             } else if self.sheet.keyboard.is_some() {
-                card.child(self.results(&measured, &ink, window, cx))
+                card.child(self.results(&measured, &rows, &ink, window, cx))
             } else if searching {
                 card.child(self.search_field(window, &ink, cx))
-                    .child(self.results(&measured, &ink, window, cx))
+                    .child(self.results(&measured, &rows, &ink, window, cx))
             } else {
                 let input = Field::mount(cx.entity(), self, &self.typeface, false, window, None);
                 card.child(self.columns(&measured, &ink, cx)).child(

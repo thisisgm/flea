@@ -7,6 +7,7 @@ use flea::keys::{ALT, CONTROL, SHIFT, SUPER};
 use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString, Stateful, Window};
 
 pub(super) const CONTROLS_H: f32 = 60.;
+pub(super) const EDIT_GAP: f32 = 4.;
 
 impl SheetView {
     pub(super) fn title_bar(
@@ -119,25 +120,26 @@ impl SheetView {
         ink: &Ink,
         cx: &Context<Self>,
         lifted: bool,
+        stacked: bool,
     ) -> Option<Div> {
         if !self.sheet.editable() {
             return None;
         }
-        let facts = &self.sheet.bindings.facts;
         let catalog = &self.sheet.catalog;
         let width = self.edit_width;
-        let gap = 4.;
         let mut buttons = div()
             .flex()
             .flex_none()
-            .w(px(self.reset_width + gap + width))
+            .when(!stacked || self.editing(), |buttons| {
+                buttons.w(px(self.reset_width + EDIT_GAP + width))
+            })
             .items_center()
-            .gap(px(gap));
+            .gap(px(EDIT_GAP));
         // Keep the chord edge fixed even while the banner owns input.
         if self.editing() {
             return Some(buttons);
         }
-        if facts.keys.touches(action) {
+        if self.sheet.custom_entries(action).next().is_some() {
             buttons = buttons.child(
                 self.edit_button(
                     format!("sheet-reset-{action}"),
@@ -197,9 +199,9 @@ impl SheetView {
         sheet.keyboard.as_ref()?;
         let catalog = &sheet.catalog;
         let count = sheet.bindings.facts.keys.bindings.len();
-        let stack = div().flex().flex_none().h(px(CONTROLS_H)).gap(px(8.));
+        let stack = div().flex().flex_none().min_h(px(CONTROLS_H)).gap(px(8.));
         if self.editing() {
-            return Some(self.banner(stack.items_center(), ink, cx));
+            return Some(self.banner(stack.h(px(CONTROLS_H)).items_center(), ink, cx));
         }
         let search = if self.searching() {
             self.search_field(window, ink, cx)
@@ -282,7 +284,9 @@ impl SheetView {
                 "custom",
                 catalog.tr_args(
                     "keys.edit.custom_count",
-                    &[&catalog.locale().format_count(count as i64)],
+                    &[&catalog
+                        .locale()
+                        .format_count(sheet.bindings.custom_count as i64)],
                 ),
                 Filter::Custom,
             ),
@@ -299,7 +303,8 @@ impl SheetView {
                 ),
             );
         }
-        let mut line = line.child(filters);
+        // Each track keeps its measured width, so the filters wrap as a group.
+        let mut line = line.flex_wrap().child(filters);
         if count > 0 {
             let label = catalog.tr("keys.edit.reset_all");
             let reset = div()

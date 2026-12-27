@@ -167,7 +167,12 @@ impl UserKeys {
         };
         let table = match read {
             [Some(first), second] => {
-                lookup_either(preset, Context::Listing, Frontend::Gui, first, second)
+                let found = lookup_either(preset, Context::Listing, Frontend::Gui, first, second);
+                if read == inputs {
+                    found
+                } else {
+                    crate::keys::mirrored_pane(found)
+                }
             }
             _ => Match::Unbound,
         };
@@ -280,13 +285,26 @@ impl UserKeys {
         self.bindings.iter().any(|binding| binding.names(id))
     }
 
+    /// File entries Reset removes for this row. An entry without a resolved owner can still be repaired by its name.
+    pub fn row_entries<'a>(
+        &'a self,
+        id: &'a str,
+        verdicts: Option<&'a [Verdict]>,
+    ) -> impl Iterator<Item = usize> + 'a {
+        self.bindings
+            .iter()
+            .enumerate()
+            .filter_map(move |(index, entry)| {
+                let verdict = verdicts.and_then(|verdicts| verdicts.get(index));
+                entry.names_resolved(id, verdict).then_some(index)
+            })
+    }
+
     /// Reset to Default for one row: every entry naming it, in every preset. A folder jump's row names its folder, so
     /// the jumps to other folders stay.
     pub fn reset_action(&self, id: &str) -> Change {
         Change {
-            drop: (0..self.bindings.len())
-                .filter(|index| self.bindings[*index].names(id))
-                .collect(),
+            drop: self.row_entries(id, None).collect(),
             ..Change::default()
         }
     }

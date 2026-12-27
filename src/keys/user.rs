@@ -86,6 +86,14 @@ impl Verdict {
     pub fn answers(&self) -> bool {
         matches!(self, Self::Live | Self::Replaces(_))
     }
+
+    /// The action whose preset chord this entry takes.
+    pub fn owner(&self) -> Option<&'static str> {
+        match self {
+            Self::Replaces(action) | Self::Removed(action) => Some(action),
+            _ => None,
+        }
+    }
 }
 
 impl UserBinding {
@@ -176,7 +184,16 @@ impl UserBinding {
 
     /// Whether this entry belongs to the sheet row `id`: it is that row's own, or it takes a key from that built-in action.
     pub fn names(&self, id: &str) -> bool {
-        self.row_id() == id || self.replaces.as_deref() == Some(id)
+        self.names_resolved(id, None)
+    }
+
+    pub(super) fn names_resolved(&self, id: &str, verdict: Option<&Verdict>) -> bool {
+        let owner = verdict.and_then(Verdict::owner).or(self.replaces.as_deref());
+        let own = match &self.path {
+            Some(path) => goto_path(id) == Some(path.as_str()),
+            None => self.action == id,
+        };
+        own || owner == Some(id)
     }
 
     pub(crate) fn applies(&self, preset: &str) -> bool {
@@ -204,7 +221,7 @@ pub fn goto_path(row: &str) -> Option<&str> {
 
 /// `plugin:action`, the leaf form a plugin menu row dispatches, as `flea --action` reads it.
 pub fn is_plugin_id(id: &str) -> bool {
-    matches!(super::actions::parse(id), Some(Id::Plugin { .. }))
+    id.contains(':') && matches!(super::actions::parse(id), Some(Id::Plugin { .. }))
 }
 
 /// The key table's own `&'static str` for a built-in action id, through the one resolver `flea --action` uses.

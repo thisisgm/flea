@@ -356,7 +356,22 @@ fn commander_preset_keys() {
     key("commander", "1", "", CTRL, "viewList");
     key("commander", "4", "", CTRL, "viewDual");
     key("commander", "N", "", CTRL, "windowNew");
+    key("commander", "Left", "", ALT, "focusLeftPane");
+    key("commander", "Right", "", ALT, "focusRightPane");
+    key("commander", "Left", "", CTRL, "openInOtherPane");
+    key("commander", "Right", "", CTRL, "openInOtherPane");
+    key("commander", ">", ">", SHIFT, "openInPlace");
+    key("commander", "<", "<", SHIFT, "closeInPlace");
     for preset in ["default", "vim", "mac", "windows"] {
         key(preset, "F5", "", NONE, "reload");
+        key(preset, "Left", "", CTRL, "closeInPlace");
+        key(preset, "Right", "", CTRL, "openInPlace");
+        let [back, forward] = if preset == "windows" {
+            ["historyBack", "historyForward"]
+        } else {
+            ["", ""]
+        };
+        key(preset, "Left", "", ALT, back);
+        key(preset, "Right", "", ALT, forward);
     }
 }

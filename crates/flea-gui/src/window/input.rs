@@ -5,7 +5,7 @@ use gpui::{Context, KeyDownEvent, Window};
 mod keyboard;
 #[path = "input_run.rs"]
 pub(super) mod run;
-pub(crate) use run::{held_blocked, is_tag_slot};
+pub(crate) use run::{held_blocked, is_tag_slot, shortcut_action};
 #[path = "input_wheel.rs"]
 mod wheel;
 pub use keyboard::*;
@@ -369,6 +369,7 @@ impl Shell {
                 }
             }
         };
+        let action = self.single_pane_action(action, event, window);
         self.operations
             .fileops
             .end_for_listing_key(listing, &Dispatch::Action(action));

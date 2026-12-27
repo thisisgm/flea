@@ -213,6 +213,10 @@ impl Shell {
             self.new_window();
             return;
         }
+        if crate::dual::focuses_pane(action) {
+            self.focus_drawn_pane(action, window, cx);
+            return;
+        }
         if self.operation_action(action, cx) {
             return;
         }

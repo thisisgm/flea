@@ -76,7 +76,11 @@ impl Eligibility {
         let writable =
             self.has(Self::DIR_WRITABLE) && !self.has(Self::IN_RECENT) && !self.has(Self::IN_TRASH);
         match action {
-            "swapPanes" if !self.has(Self::IN_DUAL) => Some("palette.reason.dual_only"),
+            "swapPanes" | "focusLeftPane" | "focusRightPane" | "openInOtherPane"
+                if !self.has(Self::IN_DUAL) =>
+            {
+                Some("palette.reason.dual_only")
+            }
             "tabNext" | "tabPrevious" | "tabMoveLeft" | "tabMoveRight" | "tabClose"
                 if !self.has(Self::MULTI_TABS) =>
             {

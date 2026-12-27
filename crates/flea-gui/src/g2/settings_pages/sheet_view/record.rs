@@ -97,7 +97,13 @@ impl SheetView {
     pub(super) fn reset(&mut self, action: Option<&str>, cx: &mut Context<Self>) {
         self.sheet.hover = None;
         let keys = &self.sheet.bindings.facts.keys;
-        let change = action.map_or_else(|| keys.reset_all(), |action| keys.reset_action(action));
+        let change = action.map_or_else(
+            || keys.reset_all(),
+            |action| Change {
+                drop: self.sheet.custom_entries(action).collect(),
+                ..Change::default()
+            },
+        );
         match self.snapshot() {
             Ok(seen) if action.is_none() => {
                 self.edit = Edit::ResetAll {

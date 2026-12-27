@@ -6,7 +6,7 @@ use crate::{
 };
 use flea::ui_logic_rail_places::recent::Visit;
 
-fn recent(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) {
+pub(super) fn recent(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) {
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let visits = vec![Visit {
@@ -202,7 +202,7 @@ fn a_recent_closed_over_the_root_before_its_answer_lists_the_root(cx: &mut TestA
 }
 
 // The newest query's rows land over `root`, the scope's own folder.
-fn found(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, root: &str) {
+pub(super) fn found(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, root: &str) {
     let r#gen = shell.read_with(cx, |shell, _| {
         let host = shell.panes[side].as_ref().unwrap();
         host.search.owner.session.r#gen as usize

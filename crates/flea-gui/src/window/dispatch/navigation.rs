@@ -30,6 +30,10 @@ pub(super) fn run(
         shell.swap_panes(window, cx);
         return true;
     }
+    if event.action == "openInOtherPane" {
+        shell.open_in_other_pane(window, cx);
+        return true;
+    }
     // Focus.js pageForward: a symlink drawn as a folder browses in like one.
     let folder = host
         .pane

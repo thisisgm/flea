@@ -47,7 +47,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<bool> {
-        use crate::window::{input::Dispatch, user_keys::Bound};
+        use crate::window::{
+            input::{shortcut_action, Dispatch},
+            user_keys::Bound,
+        };
         use flea::keys::{sequence::Seat, Match};
         let join = self.rail.as_mut()?;
         if !self.dual_focus.rail.contains_focused(window, cx) && join.focus_pending != Some(true) {
@@ -77,20 +80,31 @@ impl Shell {
         let name = flea::keys::preset(self.key_preset());
         let held = window.modifiers();
         let action = self.keyboard.lookup(name, context, event, held, mirrored);
-        // The sidebar can take a listing chord while the rail keeps its navigation keys.
-        let custom = match action {
-            Match::Action(shared @ ("sidebar" | "addNetwork")) => {
-                self.user_override(name, event, held, shared)
+        let owns = rail_owns(action.action());
+        let listing = (self.view == crate::window::startup::View::Dual && !owns)
+            .then(|| self.listing_shortcut(event, window));
+        let listing_custom = listing.and_then(|table| self.shortcut_override(table, event, held));
+        if let Some(table) = listing {
+            let pane = shortcut_action(table, listing_custom.as_ref());
+            if crate::dual::focuses_pane(pane) {
+                self.focus_drawn_pane(pane, window, cx);
+                return Some(true);
             }
-            Match::Action(source) if !rail_owns(source) => self
-                .user_override(name, event, held, source)
-                .filter(|bound| matches!(bound, Some(Bound::Builtin("sidebar")))),
-            Match::Unbound => self
-                .user_key(name, event, held)
-                .filter(|bound| matches!(bound, Bound::Builtin("sidebar" | "addNetwork")))
-                .map(Some),
-            _ => None,
+        }
+        // The sidebar can take a listing chord while the rail keeps its navigation keys.
+        let custom = if listing == Some(action) {
+            listing_custom
+        } else if !owns {
+            self.shortcut_override(action, event, held)
+        } else {
+            None
         };
+        let custom = custom.filter(|bound| match action {
+            Match::Action("sidebar" | "addNetwork") => true,
+            Match::Action(_) => matches!(bound, Some(Bound::Builtin("sidebar"))),
+            Match::Unbound => matches!(bound, Some(Bound::Builtin("sidebar" | "addNetwork"))),
+            Match::Suppressed => false,
+        });
         if let Some(custom) = custom {
             self.keyboard.disarm();
             // Consume a removal or a replacement even when its target needs listing focus.
