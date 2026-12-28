@@ -1,6 +1,9 @@
+use super::menu_actions::Selected;
+use super::opsreq::destdir::{spelled, DestDir};
 use super::opsname::name_refusal;
 use super::undo::{ItemIdentity, Step};
 use crate::error::{from_io, FleaError};
+use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
 
 const NAME_TRIES: usize = 999;
@@ -25,6 +28,15 @@ pub fn mkdir_with_base(
     name: &str,
     default_base: Option<&str>,
 ) -> Result<(PathBuf, Vec<Step>), FleaError> {
+    mkdir_in(parent, name, default_base, None)
+}
+
+pub(crate) fn mkdir_in(
+    parent: &Path,
+    name: &str,
+    default_base: Option<&str>,
+    expected: Option<(u64, u64)>,
+) -> Result<(PathBuf, Vec<Step>), FleaError> {
     // Relative would resolve against the backend's own working directory, which no listing ever names.
     if !parent.is_absolute() {
         return Err(named("mkdir", parent, "a parent must be an absolute path"));
@@ -37,11 +49,17 @@ pub fn mkdir_with_base(
     if let Some(refusal) = name_refusal(base) {
         return Err(named("mkdir", parent, refusal));
     }
+    let changed = |why| named("mkdir", parent, why);
+    let held = expected
+        .map(|id| DestDir::open(Selected::opened(&parent.exact_text(), id)))
+        .transpose()
+        .map_err(changed)?;
     if let Some(refusal) = super::fsname::refuse_in(parent, base) {
         return Err(named("mkdir", parent, &refusal));
     }
+    let at = held.as_ref().map_or(parent, DestDir::at);
     let dir = if name.is_empty() {
-        match free_new_folder(parent, base) {
+        match free_new_folder(at, base) {
             Some(d) => d,
             None => {
                 return Err(named(
@@ -52,23 +70,29 @@ pub fn mkdir_with_base(
             }
         }
     } else {
-        parent.join(name)
+        at.join(name)
     };
+    if let Some(held) = &held {
+        held.stands().map_err(changed)?;
+    }
+    let path = spelled(&dir).into_owned();
     match std::fs::create_dir(&dir) {
-        Ok(()) => Ok((
-            dir.clone(),
-            vec![Step::MadeDir {
-                path: dir.clone(),
-                identity: ItemIdentity::inspect(&dir)?,
-            }],
-        )),
+        Ok(()) => {
+            let identity = ItemIdentity::inspect(&dir).map_err(|mut error| {
+                if held.is_some() {
+                    error.path = path.exact_text().into_owned();
+                }
+                error
+            })?;
+            Ok((path.clone(), vec![Step::MadeDir { path, identity }]))
+        }
         // create_dir, never create_dir_all: a name already taken is a collision and must never merge.
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(named(
             "mkdir",
-            &dir,
+            &path,
             "a folder or file with that name already exists",
         )),
-        Err(e) => Err(from_io("mkdir", &dir.to_string_lossy(), &e)),
+        Err(e) => Err(from_io("mkdir", &path.exact_text(), &e)),
     }
 }
 

@@ -9,6 +9,8 @@ use flea::json::field_str;
 use flea::protocol::{FolderFacts, OpenFolder, Reply, RowFacts};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
+#[path = "outline_creation_tests.rs"]
+mod outline_creation_tests;
 #[path = "outline_paste_guard_tests.rs"]
 mod outline_paste_guard_tests;
 #[path = "outline_paste_path_tests.rs"]

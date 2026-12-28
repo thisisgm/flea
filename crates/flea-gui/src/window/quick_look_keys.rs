@@ -145,6 +145,11 @@ impl Shell {
             && !(event.is_held && held_blocked(action))
         {
             let context = self.keyboard.context;
+            let action = match (context, action, stroke.key.as_str()) {
+                (Keys::Preview, "seekBack", "left") => "lookPrevious",
+                (Keys::Preview, "seekForward", "right") => "lookNext",
+                _ => action,
+            };
             let event = ActionEvent {
                 action,
                 context,
@@ -256,7 +261,11 @@ impl Shell {
             .is_some_and(|(last, direction)| direction == step && now - last < BURST_INTERVAL);
         // A folder leaves the current picture in place and cancels the settling file.
         let file = pane.pane.held.row(cursor).is_some_and(|row| !row.dir);
-        if file && host.row != Some(cursor) {
+        let next_file = file && host.row != Some(cursor);
+        if !next_file {
+            host.view.update(cx, |view, cx| view.defer_info(false, cx));
+        }
+        if next_file {
             let cached = pane.pane.held.row(cursor).is_some_and(|row| {
                 let path = crate::navigation::history::join(pane.pane.path(), &row.name);
                 host.view
@@ -264,6 +273,7 @@ impl Shell {
                     .cached_picture(std::path::Path::new(&path))
             });
             if burst && !cached {
+                host.view.update(cx, |view, cx| view.defer_info(true, cx));
                 host.follow.pending = Some(cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(BURST_SETTLE).await;
                     let _ = this.update_in(cx, |shell, window, cx| {
@@ -274,10 +284,16 @@ impl Shell {
                         {
                             shell.open_quick_look(side, window, cx);
                         }
+                        if let Some(host) = &shell.quick_look {
+                            host.view.update(cx, |view, cx| view.defer_info(false, cx));
+                        }
                     });
                 }));
             } else {
                 self.open_quick_look(side, window, cx);
+                if let Some(host) = &self.quick_look {
+                    host.view.update(cx, |view, cx| view.defer_info(false, cx));
+                }
             }
         }
         cx.notify();

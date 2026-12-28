@@ -51,7 +51,6 @@ pub fn text(
         "halfPageUp" => to(m, -((page / 2).max(1) as isize)),
         "first" | "cursorFirst" | "cursorFirstArm" => m.preview_scroll = 0,
         "last" | "cursorLast" => m.preview_scroll = limit,
-        "preview" if m.quicklook => m.quicklook = false,
         "preview" | "quit" | "quitNoCwd" | "keymapSheet" => {
             return super::actions::act(m, &action, w)
         }

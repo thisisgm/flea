@@ -120,6 +120,29 @@ impl QuickLook {
 
     /// One named action while Quick Look holds the keyboard.
     pub fn action(&mut self, action: &str, cx: &mut Context<Self>) -> Command {
+        if action == "quickLookInfo" {
+            self.info.shown = !self.info.shown && self.is_open();
+            cx.notify();
+            return Command::Nothing;
+        }
+        if matches!(action, "lookPrevious" | "lookNext")
+            && self.subject.as_ref().is_some_and(|subject| {
+                !subject.body.is_compare()
+                    && !subject.body.doc().is_some_and(|doc| {
+                        matches!(
+                            doc.view,
+                            super::doc::View::Model(_) | super::doc::View::Office(_)
+                        )
+                    })
+            })
+        {
+            return Command::Follow(if action == "lookPrevious" { -1 } else { 1 });
+        }
+        let action = match action {
+            "lookPrevious" => "seekBack",
+            "lookNext" => "seekForward",
+            _ => action,
+        };
         // A refused read draws the calm card, which takes the keys of a card with no document.
         let calm = self.calm_body(cx);
         if calm.is_none()

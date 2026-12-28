@@ -155,6 +155,7 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("all", "none", "Right", "right", "seekForward", "preview,pdf,media", "all", 0, 112, "keys.label.955c21c384ec", true),
     Binding::new("all", "text", "h", "h", "seekBack", "preview,pdf,media", "all", 0, 112, "keys.label.a1c41702fd35", true),
     Binding::new("all", "text", "l", "l", "pageForward", "preview,pdf,media", "all", 0, 112, "keys.label.fa0d5464127e", true),
+    Binding::new("all", "text", "i", "i", "quickLookInfo", "preview,pdf,media", "all", 0, 112, "keys.label.c395abe9172a", true),
     Binding::new("all", "text", "r", "r", "markdownView", "preview", "all", 0, 16, "keys.label.743d0f61c964", true),
     Binding::new("all", "text", "w", "w", "toggleWrap", "preview", "all", 0, 16, "keys.label.70bfd7fbcdb6", true),
     Binding::new("all", "text", "[", "[", "previousSheet", "preview,pdf", "all", 0, 48, "keys.label.e3a4d6eba0c6", true),
@@ -329,6 +330,7 @@ pub static BASE_SHEET: &[SheetBinding] = &[
     SheetBinding { action: "undo", keys: "z ^z", label_key: "keys.action.undo" },
     SheetBinding { action: "tags", keys: "T", label_key: "keys.action.tags" },
     SheetBinding { action: "factsToggle", keys: "i", label_key: "keys.action.factsToggle" },
+    SheetBinding { action: "quickLookInfo", keys: "i", label_key: "keys.action.quickLookInfo" },
     SheetBinding { action: "newFolder", keys: "^N", label_key: "keys.action.newFolder" },
     SheetBinding { action: "toggleSelect", keys: "v", label_key: "keys.action.toggleSelect" },
     SheetBinding { action: "sortNext", keys: "s", label_key: "keys.action.sortNext" },
@@ -348,7 +350,7 @@ pub static BASE_SHEET: &[SheetBinding] = &[
 #[rustfmt::skip]
 pub static SHEET_GROUPS: &[SheetGroup] = &[
     SheetGroup { id: "move", label_key: "keys.group.move", actions: &["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open", "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "swapPanes", "focusLeftPane", "focusRightPane", "openInOtherPane", "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape", "carry"] },
-    SheetGroup { id: "look", label_key: "keys.group.look", actions: &["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack", "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown", "textSizeReset", "keymapSheet", "commandPalette"] },
+    SheetGroup { id: "look", label_key: "keys.group.look", actions: &["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "quickLookInfo", "previewPageForward", "previewPageBack", "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown", "textSizeReset", "keymapSheet", "commandPalette"] },
     SheetGroup { id: "find", label_key: "keys.group.find", actions: &["filter", "search", "searchContents", "jumpTo", "nextJumpMatch", "prevJumpMatch", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"] },
     SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print"] },
 ];

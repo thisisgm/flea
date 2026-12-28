@@ -16,26 +16,30 @@ impl Shell {
             }
             return;
         }
-        let Some(host) = self
+        if self
             .panes
             .get(side)
             .and_then(Option::as_ref)
-            .filter(|host| host.backend.is_some())
-        else {
+            .is_none_or(|host| host.backend.is_none())
+        {
+            return;
+        }
+        let Some(folder) = self.creation_folder(side, chosen, cx) else {
             return;
         };
-        let folder =
-            chosen.map_or_else(|| host.path.clone(), |chosen| chosen.captured.path.clone());
         let Some(view) = self.operation_overlay(side, window, cx) else {
             return;
         };
         if chosen.is_some_and(|chosen| !chosen.claim()) {
             return;
         }
-        let Some(id) = self.fileops_creation_requested(side, "newFile", &folder, cx) else {
+        let Some(id) = self.fileops_creation_requested(side, "newFile", &folder.path, cx) else {
             return;
         };
-        view.update(cx, |overlay, cx| overlay.new_file(id, &folder, cx));
+        view.update(cx, |overlay, cx| {
+            overlay.new_file(id, &folder.path, cx);
+            overlay.new_file_destination = folder.expected.map(|expected| (id, expected));
+        });
         self.show_operation(&view, cx);
         self.flush_operations(side, cx);
     }
@@ -125,4 +129,21 @@ impl Shell {
             },
         ));
     }
+}
+
+pub(super) fn take_outbox(overlay: &mut Overlay) -> Vec<String> {
+    let mut outbox = std::mem::take(&mut overlay.model.outbox);
+    if let Some((id, expected)) = overlay.new_file_destination {
+        for line in &mut outbox {
+            if flea::json::field_str(line, "c").as_deref() == Some("newfile")
+                && flea::json::field_usize(line, "id") == usize::try_from(id).ok()
+                && line.ends_with('}')
+            {
+                line.pop();
+                line.push_str(&Shell::creation_destination_fields(Some(expected)));
+                line.push('}');
+            }
+        }
+    }
+    outbox
 }

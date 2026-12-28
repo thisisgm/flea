@@ -86,6 +86,7 @@ pub(crate) struct Observations {
     pub copy_hovered: bool,
     pub close: Option<Bounds<Pixels>>,
     pub close_hovered: bool,
+    pub info: Option<Bounds<Pixels>>,
     pub surface: Option<Bounds<Pixels>>,
     pub picture: Option<Bounds<Pixels>>,
     pub strip: [Option<Bounds<Pixels>>; STRIP_SLOTS],
@@ -236,6 +237,7 @@ impl super::QuickLook {
     pub(crate) fn forget_painted_bounds(&self) {
         let mut observed = self.observations.borrow_mut();
         observed.surface = None;
+        observed.info = None;
         observed.picture = None;
         observed.strip = [None; STRIP_SLOTS];
     }

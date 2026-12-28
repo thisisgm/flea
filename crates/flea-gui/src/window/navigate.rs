@@ -1,6 +1,6 @@
 //! Navigation steps routed to one pane's navigator and executed on its backend, never on a frame.
 use crate::{
-    navigation::{watch::Gate, Refusal},
+    navigation::{watch::Gate, CreationTarget, Refusal},
     state::Shell,
 };
 use gpui::{Context, Window};
@@ -18,6 +18,7 @@ pub enum Step {
     MouseBack,
     Up,
     Refresh(Option<String>),
+    RefreshCreated(CreationTarget),
     /// The re-list an operation's result owes: it supersedes a re-read in flight and lands on the first row with nothing marked.
     Fresh,
     /// The re-read that keeps the cursor's row and its marks by name, with no reload notice.
@@ -41,8 +42,10 @@ impl Shell {
         if self.lifecycle.phase() != super::lifecycle::Phase::Open {
             return Ok(false);
         }
-        if matches!(step, Step::Refresh(_) | Step::Reread | Step::Reload)
-            && let Some(host) = &self.panes[side]
+        if matches!(
+            step,
+            Step::Refresh(_) | Step::RefreshCreated(_) | Step::Reread | Step::Reload
+        ) && let Some(host) = &self.panes[side]
         {
             let base = host.search.owner.session.base_of(&host.path);
             crate::g2::plugins::custom_icons::refresh_folders(base, cx);
@@ -97,6 +100,7 @@ impl Shell {
             Step::MouseBack => nav.mouse_back(pane),
             Step::Up => nav.parent(pane),
             Step::Refresh(select) => nav.refresh(pane, select),
+            Step::RefreshCreated(target) => nav.refresh_created(pane, target),
             Step::Fresh => nav.fresh(pane),
             Step::Reread => Ok(nav.reread(pane, selected, false, false)),
             Step::Reload => nav.reload(pane, selected),
@@ -185,7 +189,7 @@ impl Shell {
             && listing == host.pane.held.listing
             && host.selected == [row]
         {
-            host.input.selection.only(&mut host.selected, row);
+            host.input.selection.land_only(&mut host.selected, row);
         }
         host.take_lone_mark();
         if let Err(error) = super::outline::landed(host) {

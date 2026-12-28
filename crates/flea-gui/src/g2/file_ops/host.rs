@@ -25,6 +25,7 @@ pub struct Overlay {
     pub feedback_paint: crate::g2::status_feedback::observe::Paint,
     pub owner: Option<usize>,
     pub model: Operations,
+    pub(super) new_file_destination: Option<(u64, (u64, u64))>,
     pub palette: CardPalette,
     pub catalog: Arc<I18n>,
     // Seam: a card already drawn under this one, such as Settings, so the window dims once.
@@ -47,6 +48,7 @@ impl Overlay {
             feedback_paint: Default::default(),
             owner: None,
             model: Operations::new(preset),
+            new_file_destination: None,
             palette,
             catalog,
             cards_below: 0,
@@ -131,6 +133,7 @@ impl Overlay {
 
     // Seam: the folder's background New File row, with the menu snapshot id its request carries.
     pub fn new_file(&mut self, id: u64, folder: &str, cx: &mut Context<Self>) {
+        self.new_file_destination = None;
         self.model.new_file(&self.catalog, id, folder);
         self.editor.restart();
         cx.notify();

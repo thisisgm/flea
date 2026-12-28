@@ -93,13 +93,7 @@ fn picture(m: &Model, row: &super::model::Row, kind: Kind, room: (usize, usize))
             // Nothing is reserved before the probe answers, and the decode waits for it too, so a picture is decoded once.
             Kind::Image if !pane_state::pictured(row) => (0, 0),
             Kind::Image | Kind::Video => m.media_probe.map_or((0, 0), |(w, h, _)| {
-                let orientation = m.preview_state.orientation;
-                let upright = if kind == Kind::Image && (5..=8).contains(&orientation) {
-                    (h, w)
-                } else {
-                    (w, h)
-                };
-                fit(upright, room, cell)
+                fit(upright(m, kind, (w, h)), room, cell)
             }),
             // An embedded thumbnail holds the box until the converted page replaces it; without one the kind mark stands.
             Kind::Office if !m.pdf.as_ref().is_some_and(super::office::page_drawn) => match (m.image_file.is_some(), m.media_probe) {
@@ -113,6 +107,11 @@ fn picture(m: &Model, row: &super::model::Row, kind: Kind, room: (usize, usize))
             _ => (0, 0),
         },
     }
+}
+
+// The decoder and metadata use the same displayed orientation for still images.
+pub fn upright(m: &Model, kind: Kind, (w, h): (usize, usize)) -> (usize, usize) {
+    if kind == Kind::Image && (5..=8).contains(&m.preview_state.orientation) { (h, w) } else { (w, h) }
 }
 
 // The cells a w by h picture takes fitted into a box of cells, as magick -resize fits it into the box's pixels.
@@ -153,7 +152,7 @@ fn frame(m: &Model) -> (Area, usize, usize) {
     if m.quicklook {
         let card = super::look::area(m.columns, m.height);
         let x0 = super::look::left(m.columns) + card.padding;
-        return (Area { height: super::look::text_rows(m.height), ..card }, x0, super::layout::BODY_ROW + 4);
+        return (card, x0, super::layout::BODY_ROW + 4);
     }
     let (start, _) = super::render::preview_area(m.columns, false);
     let columns = super::layout::panes(m.columns, true).2;

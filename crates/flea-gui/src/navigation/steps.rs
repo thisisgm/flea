@@ -1,6 +1,6 @@
 //! Each navigation step as one decision over the pane's committed snapshot.
 use super::{
-    anchor::{self, cursor_name, Anchor},
+    anchor::{cursor_name, Anchor},
     history::{parent_of, trim_slash, Entry, Restore, Stack},
     Command, Navigator, Refusal,
 };
@@ -180,35 +180,6 @@ impl Navigator {
         Ok(Some(path))
     }
 
-    // An operation changed the listing: re-read in place, re-selecting the path it produced.
-    pub fn refresh(&mut self, pane: &mut Pane, select: Option<String>) -> Result<bool, Refusal> {
-        let path = pane.path().to_owned();
-        if pane.busy() {
-            if pane.place() != path {
-                return Err(Refusal::Busy);
-            }
-            pane.swap.own();
-            // The older list did not ask for this target; let its pair finish before issuing the selected list.
-            self.refresh_owed = Some((path, select));
-            return Ok(false);
-        }
-        self.discard_anchor();
-        self.drop_select();
-        self.pending_select = select;
-        let options = Options {
-            kept_query: pane.state.query.clone(),
-            in_place: true,
-            independent_viewport: self.viewport.is_some(),
-            restore_name: self
-                .pending_select
-                .as_deref()
-                .and_then(|target| std::path::Path::new(target).strip_prefix(&path).ok())
-                .map(|name| name.to_string_lossy().into_owned()),
-            ..Options::default()
-        };
-        self.open_without_history(pane, &path, options, None, false)
-    }
-
     pub(crate) fn persist(&mut self, patch: String, failure: String) {
         self.writer.borrow_mut().write(patch.clone(), failure);
         self.emit(Command::Persist(patch));
@@ -347,26 +318,6 @@ impl Navigator {
         let busy = self.busy(pane);
         self.watch.settle(now, busy);
         self.locate_retry(pane);
-    }
-
-    pub(crate) fn landing_select(&mut self, pane: &mut Pane, selected: &mut Vec<usize>) {
-        // A search arms its return while the query stands, so its own landings leave it armed.
-        if pane.state.search {
-            return;
-        }
-        let Some(target) = self.pending_select.clone() else {
-            self.climb = None;
-            return;
-        };
-        if anchor::apply_select(pane, &target, selected) {
-            self.landed = Some((pane.held.listing, pane.cursor));
-            self.owe_line(pane, self.climb_line(&target));
-            self.drop_select();
-        } else if pane.held.total == 0 {
-            self.drop_select();
-        } else {
-            self.locate_select(pane, &target);
-        }
     }
 }
 

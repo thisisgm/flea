@@ -7,6 +7,8 @@ mod landing;
 pub(crate) mod line;
 mod orders;
 mod paths;
+mod refresh;
+pub use refresh::CreationTarget;
 mod retry;
 mod selected;
 #[path = "size_settle.rs"]
@@ -122,7 +124,9 @@ pub struct Navigator {
     pub preserve_sort: bool,
     pub pending_sort: Option<sort::Request>,
     pub pending_select: Option<String>,
-    pub(crate) refresh_owed: Option<(String, Option<String>)>,
+    refresh_owed: Option<refresh::OwedRefresh>,
+    creation_select: Option<(usize, CreationTarget)>,
+    rename_landed: Option<(usize, String)>,
     pub(crate) select_locate: Option<(usize, u64)>,
     /// The listing and row a navigation selected on landing, which Escape climbs through as no mark.
     pub landed: Option<(usize, usize)>,
@@ -360,6 +364,7 @@ impl Navigator {
             self.watch.clear();
         }
         self.refresh_owed = None;
+        self.cancel_refresh_rename();
         self.select_locate = None;
         self.relisting = relisting;
         // Set only once the pane took the request: the place already out, asked for again, keeps the row it owes.

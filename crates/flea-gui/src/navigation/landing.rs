@@ -1,9 +1,5 @@
 //! What a committed listing owes: the Back landing, the deep target, the anchor and the held sort.
-use super::{
-    history::{join, select_match},
-    line::Landing,
-    Command, Navigator,
-};
+use super::{history::join, line::Landing, Command, Navigator};
 use crate::{
     backend::Located,
     pane::{Kind, Pane},
@@ -13,23 +9,13 @@ impl Navigator {
     // Called after every reply the pane took; a new commit count means a listing landed.
     pub fn after_reply(&mut self, pane: &mut Pane, before: &str, selected: &mut Vec<usize>) {
         self.sync_orders(pane);
+        self.settle_creation_listed(pane);
         let commits = pane.swap.counters.commits;
         if commits != self.seen {
             self.seen = commits;
             self.watch.landed(pane.now());
-            if let Some((path, select)) = self.refresh_owed.take() {
-                // An owed watch refresh can supply fresh rows; a matching name alone cannot.
-                let names = pane.held.rows.iter().map(|row| row.name.as_str());
-                let held = select
-                    .as_deref()
-                    .is_some_and(|target| select_match(names, target, &path).is_some());
-                if path == pane.path() && held && self.watch.stale {
-                    self.pending_select = select;
-                    self.watch.owe(pane.now());
-                } else if path == pane.path() {
-                    let _ = self.refresh(pane, select);
-                    return;
-                }
+            if self.pay_refresh(pane) {
+                return;
             }
             if pane.path() != before {
                 self.watch.left();
@@ -268,6 +254,10 @@ impl Navigator {
         if ended {
             self.watch.landed(pane.now());
             self.refresh_owed = None;
+            self.cancel_refresh_rename();
+            if self.creation_select.is_some() {
+                self.drop_select();
+            }
             self.select_locate = None;
             self.orders.requests.clear();
             self.order = self.drawn_order();

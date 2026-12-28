@@ -2,8 +2,8 @@
 use super::undowork::Scope;
 use super::{busy, land_mkdir, menu_sources, pending_busy_for, pending_on_any, report_op, Ops};
 use crate::backend::{
-    iomount::{internal_failure, remote_mount, SLOW_MKDIR, SLOW_NEW_FILE},
-    opsreq::{op_err, run_duplicate_requested, OpMsg},
+    iomount::{internal_failure, remote_mount, CALL_DEADLINE, SLOW_MKDIR, SLOW_NEW_FILE},
+    opsreq::{destdir, op_err, run_duplicate_requested, OpMsg},
     proto::error_line,
     renamework::{spawn_remote_write, RemoteWrite},
     undo::{ItemIdentity, Step},
@@ -102,6 +102,65 @@ pub(crate) fn duplicate(
     let tx = ops.tx.clone();
     let owned = path.to_owned();
     thread::spawn(move || run_duplicate_requested(owned, tx, selection, request));
+}
+
+pub(crate) fn mkdir_into(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    parent: &str,
+    name: String,
+    default_base: Option<String>,
+    request: usize,
+    into: destdir::Asked,
+) -> Vec<PathBuf> {
+    let default = default_base.as_deref();
+    if into == Ok(None) {
+        return if request == 0 {
+            super::do_mkdir(out, ops, parent, &name, default)
+        } else {
+            super::do_mkdir_requested(out, ops, parent, &name, default, request)
+        };
+    }
+    let mut legacy = Vec::new();
+    let Some(expected) = destdir::asked_dest(&mut legacy, "mkdir", parent, into) else {
+        refused(out, request, "made", legacy);
+        return Vec::new();
+    };
+    if super::opscope::blocks_mkdir(ops, parent, &name, default) {
+        busy(&mut legacy, "mkdir");
+        refused(out, request, "made", legacy);
+        return Vec::new();
+    }
+    let dir = flea::bytename::exact(parent);
+    mkdir_with(out, ops, parent, request, CALL_DEADLINE, move || {
+        crate::backend::newfolder::mkdir_in(&dir, &name, default_base.as_deref(), expected)
+    })
+}
+
+pub(crate) fn newfile_into(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    parent: &str,
+    name: String,
+    id: usize,
+    into: destdir::Asked,
+) -> Vec<PathBuf> {
+    let expected = match into {
+        Ok(None) => return super::do_newfile(out, ops, parent, &name, id),
+        Ok(expected) => expected,
+        Err(error) => {
+            let touched = land_newfile(out, ops, 0, id, Err(error.into()));
+            out.flush().ok();
+            return touched;
+        }
+    };
+    if super::opscope::blocks_newfile(ops, parent, &name) {
+        return newfile_busy(out, id);
+    }
+    let dir = flea::bytename::exact(parent);
+    newfile_with(out, ops, parent, id, CALL_DEADLINE, move || {
+        crate::backend::menu_actions::create_file_in(&dir, &name, expected)
+    })
 }
 
 pub(super) fn mkdir_with<F>(

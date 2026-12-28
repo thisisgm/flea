@@ -7,6 +7,9 @@ use super::pane::Area;
 use super::pane_state::{self, Kind};
 use super::theme::Theme;
 use flea::ui_logic_preview_core::pixels::is_dxf_name;
+#[path = "look_info.rs"]
+mod info;
+pub use info::{close, key};
 #[cfg(test)]
 use std::time::Duration;
 
@@ -15,6 +18,7 @@ const MARGIN: usize = 9;
 const NARROWEST: usize = 24;
 // The bar, the rule and one blank row sit above the content, and the frame takes a row at each end.
 const ABOVE: usize = 4;
+const INFO_ROW: usize = 2;
 
 fn outer(columns: usize) -> (usize, usize) {
     let margin = MARGIN.min(columns.saturating_sub(NARROWEST) / 2);
@@ -53,23 +57,29 @@ pub fn frame_at(m: &Model, theme: &Theme, map: &super::keymap::Map, size: super:
 pub fn card(m: &Model, theme: &Theme, columns: usize) -> String {
     let (x, width) = outer(columns);
     let area = area(columns, m.height);
+    let info = info::header(m, area.width(), theme);
     let corners = super::render::cards::corners(m);
     let base = theme.base();
-    let edge = |row: usize, left: &str, right: &str| {
-        format!("\x1b[{row};{}H{base}{}{left}{}{right}{base}", x + 1, theme.frame, "\u{2500}".repeat(width.saturating_sub(2)))
+    let edge = |row: usize, left: &str, right: &str, ink: &str| {
+        format!("\x1b[{row};{}H{base}{}{left}{}{right}{base}", x + 1, ink, "\u{2500}".repeat(width.saturating_sub(2)))
     };
-    let mut out = edge(BODY_ROW, corners[0], corners[1]);
+    let mut out = edge(BODY_ROW, corners[0], corners[1], if info.is_some() { &theme.rule } else { &theme.frame });
     let pad = " ".repeat(area.padding);
     for r in 1..m.height.saturating_sub(1) {
-        let inner = match r {
-            1 => format!("{base}{pad}{}{base}{pad}", bar(m, area.width(), theme)),
-            2 => format!("{base}{pad}{}{}{base}{pad}", theme.rule, "\u{2500}".repeat(area.width())),
-            3 => format!("{base}{}", " ".repeat(area.columns)),
-            _ => super::pane::body(m, r - ABOVE, &area, theme),
+        let fact = r.checked_sub(INFO_ROW).and_then(|row| info.as_ref()?.get(row));
+        let inner = if let Some(fact) = fact {
+            format!("{base}{pad}{fact}{base}{pad}")
+        } else {
+            match r {
+                1 => format!("{base}{pad}{}{base}{pad}", bar(m, area.width(), theme)),
+                2 => format!("{base}{pad}{}{}{base}{pad}", theme.rule, "\u{2500}".repeat(area.width())),
+                3 => format!("{base}{}", " ".repeat(area.columns)),
+                _ => super::pane::body(m, r - ABOVE, &area, theme),
+            }
         };
         out.push_str(&format!("\x1b[{};{}H{base}{}\u{2502}{inner}{base}{}\u{2502}{base}", BODY_ROW + r, x + 1, theme.frame, theme.frame));
     }
-    out.push_str(&edge(BODY_ROW + m.height.saturating_sub(1), corners[2], corners[3]));
+    out.push_str(&edge(BODY_ROW + m.height.saturating_sub(1), corners[2], corners[3], &theme.frame));
     out
 }
 
@@ -130,12 +140,14 @@ fn plate_words(m: &Model, width: usize, theme: &Theme) -> (String, usize) {
 fn fact(m: &Model, row: &super::model::Row) -> String {
     let i18n = &m.preview_state.i18n;
     let probe = m.media_probe.unwrap_or((0, 0, 0));
-    match pane_state::kind(row) {
+    let kind = pane_state::kind(row);
+    match kind {
         Kind::Model3d => super::model3d::dimensions(m).unwrap_or_default(),
         Kind::Image | Kind::Video if probe.0 > 0 && probe.1 > 0 && !is_dxf_name(&row.name) => {
+            let (w, h) = super::picture::upright(m, kind, (probe.0, probe.1));
             i18n.tr_args(
                 "preview.pixels",
-                &[&i18n.locale().format_count(probe.0 as i64), &i18n.locale().format_count(probe.1 as i64)],
+                &[&i18n.locale().format_count(w as i64), &i18n.locale().format_count(h as i64)],
             )
         },
         Kind::Audio if probe.2 > 0 => super::media::localized_clock(probe.2 as f64 / 1000.0, i18n),
@@ -150,7 +162,8 @@ fn fact(m: &Model, row: &super::model::Row) -> String {
 pub fn press(m: &mut Model, pointer: &super::input::Pointer) -> bool {
     let closing = m.quicklook && pointer.button == 0 && !pointer.motion && !pointer.released && closes(m, pointer.x, pointer.y);
     if closing {
-        (m.quicklook, m.preview_focus) = (false, false);
+        close(m);
+        m.preview_focus = false;
     }
     closing
 }

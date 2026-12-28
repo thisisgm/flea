@@ -394,3 +394,6 @@ fn every_key_that_opens_quick_look_opens_it_in_every_view(cx: &mut TestAppContex
 
 #[path = "motion_frames_tests.rs"]
 mod motion_frames;
+
+#[path = "quick_look_info_tests.rs"]
+mod info;

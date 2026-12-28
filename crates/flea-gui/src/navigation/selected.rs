@@ -38,8 +38,9 @@ impl Navigator {
         if self.select_locate != Some((pane.held.listing, id)) || directory != pane.path() {
             return false;
         }
+        self.check_creation_parent(pane);
         let Some(target) = self.pending_select.as_ref() else {
-            return false;
+            return true;
         };
         let path = target_path(pane, target);
         let found = matches

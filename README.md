@@ -235,6 +235,8 @@ Default preset keys in the GUI window. Press `?` for the full keymap, or `,` to 
 | Move / parent / open folder | `j` `k` / `h` / `l` |
 | Open with default app | `Enter` |
 | Quick Look | `Space` |
+| Show or hide Quick Look info | `i` while Quick Look is open |
+| Previous or next file in ordinary Quick Look previews | `Left` / `Right` |
 | Select / extend selection | `v` / `Shift` + arrows |
 | Copy / cut / paste | `y` `x` `p` or `Ctrl+C` `Ctrl+X` `Ctrl+V` |
 | Rename / trash | `r` or `F2` / `dd` or `Delete` |
@@ -248,6 +250,10 @@ Default preset keys in the GUI window. Press `?` for the full keymap, or `,` to 
 | New / close / switch tab | `t` / `w` / `1` to `9` |
 | Open terminal / context menu | `Ctrl+T` / `m` |
 | Show hidden files | `.` |
+
+PDF, media, and 3D previews keep their page, playback, and orbit controls.
+In terminal Quick Look, use `Up`, `Down`, `k`, `j`, or the wheel to scroll text, and
+`Space` to activate the focused PDF control or play and pause media. `Esc` closes Quick Look.
 
 Other built-in presets differ from the table above:
 
