@@ -81,26 +81,54 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
     // The fixed header leaves all preview rows available for paging and native graphics.
     let mut lines = Vec::with_capacity(2);
     let detail = (facts.len() == 3).then(|| facts.pop()).flatten();
+    let detail_line = detail.as_ref().and_then(|detail| {
+        let left = facts.first()?;
+        let room = width.checked_sub(fact_width(left).checked_add(3)?)?;
+        let detail_width = detail_span(detail, room)?;
+        let lead = width - detail_width - 3;
+        let left = paint(left, lead, label_width);
+        let right = paint_detail(detail, detail_width, catalog, theme);
+        let separator = format!(" {}│ ", theme.rule);
+        Some(if catalog.locale().right_to_left {
+            format!("{right}{separator}{left}")
+        } else {
+            format!("{left}{separator}{right}")
+        })
+    });
+    let has_detail = detail_line.is_some();
+    if let Some(line) = detail_line {
+        lines.push(line);
+    }
     for (index, fact) in facts.iter().enumerate() {
-        if let Some(detail) = detail.as_ref().filter(|_| index == 0) {
-            let detail_label = text_width(&detail.label);
-            let detail_width = fact_width(detail).min(width / 2).min(width.saturating_sub(fact_width(fact) + 3));
-            if detail_width > detail_label + 2 {
-                let lead = width - detail_width - 3;
-                let left = paint(fact, lead, label_width);
-                let right = paint(detail, detail_width, detail_label);
-                let separator = format!(" {}│ ", theme.rule);
-                lines.push(if catalog.locale().right_to_left {
-                    format!("{right}{separator}{left}")
-                } else {
-                    format!("{left}{separator}{right}")
-                });
-                continue;
-            }
+        if index == 0 && has_detail {
+            continue;
         }
         lines.push(paint(fact, width, label_width));
     }
     Some(lines)
+}
+
+fn detail_span(fact: &quick_info::Fact, room: usize) -> Option<usize> {
+    let label = text_width(&fact.label);
+    let value = text_width(&fact.value);
+    let natural = label.checked_add(2)?.checked_add(value)?;
+    if fact.number {
+        return (value > 0 && natural <= room).then_some(natural);
+    }
+    let span = natural.min(room);
+    (span >= label + 4).then_some(span)
+}
+
+fn paint_detail(fact: &quick_info::Fact, width: usize, catalog: &crate::i18n::I18n, theme: &Theme) -> String {
+    let label_width = text_width(&fact.label);
+    let value_width = width.saturating_sub(label_width + 2);
+    let label = pane::direction(&fact.label, label_width, catalog, false);
+    let value = pane::direction(&fact.value, value_width, catalog, fact.number);
+    if catalog.locale().right_to_left {
+        format!("{}{value}  {}{label}", theme.foreground, theme.meta)
+    } else {
+        format!("{}{label}  {}{value}", theme.meta, theme.foreground)
+    }
 }
 
 fn detail(m: &Model, row: &Row) -> Option<(&'static str, String)> {

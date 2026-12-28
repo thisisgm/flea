@@ -139,20 +139,10 @@ fn round2_terminal_info_uses_lri_for_numbers_and_fsi_for_kind() {
     let row = m.rows.get_mut(&m.cursor).unwrap();
     row.modified = 1_700_000_000;
     row.kind = "ملف TXT".into();
-    let fixture = crate::backend::testdir::TestDir::new("quicklook-info-ar");
-    for path in ["catalog/ar", "omarchy/default/i18n"] {
-        std::fs::create_dir_all(fixture.join(path)).unwrap();
-    }
-    fixture.file("omarchy/default/i18n/locales.json", include_str!("../i18n/fixtures/locales.json"));
-    fixture.file(
-        "catalog/ar/flea.json",
+    let (_fixture, catalog) = info_catalog(
+        "ar",
         r#"{"preview.fact.size":"الحجم","preview.fact.modified":"تاريخ التعديل","preview.fact.kind":"النوع"}"#,
     );
-    let catalog = flea::i18n::I18n::load(flea::i18n::Paths {
-        omarchy: fixture.join("omarchy"),
-        language_file: fixture.file("language", "ar\n"),
-        catalogs: vec![fixture.join("catalog")],
-    });
     assert!(catalog.locale().right_to_left);
     let size = catalog.locale().format_size(row.size as u64);
     let date = catalog.locale().format_date(row.modified).unwrap();
@@ -260,17 +250,7 @@ fn narrow_info_facts(language: &str, catalog_text: &str, rtl: bool) {
 
     let (mut wire, reader) = wire::echo_wire();
     let theme = Theme::from_text("");
-    let fixture = crate::backend::testdir::TestDir::new("quicklook-narrow-info");
-    std::fs::create_dir_all(fixture.join("omarchy/default/i18n")).unwrap();
-    fixture.file("omarchy/default/i18n/locales.json", include_str!("../i18n/fixtures/locales.json"));
-    let catalog_dir = format!("catalog/{language}");
-    fixture.dir(&catalog_dir);
-    fixture.file(&format!("{catalog_dir}/flea.json"), catalog_text);
-    let catalog = flea::i18n::I18n::load(flea::i18n::Paths {
-        omarchy: fixture.join("omarchy"),
-        language_file: fixture.file("language", language),
-        catalogs: vec![fixture.join("catalog")],
-    });
+    let (_fixture, catalog) = info_catalog(language, catalog_text);
     assert_eq!(catalog.locale().right_to_left, rtl);
     let mut m = round3_text_model(31, 100);
     m.columns = 52;
@@ -333,4 +313,83 @@ fn round5_polish_info_preserves_size_and_date_at_52x31() {
 #[test]
 fn round5_arabic_info_preserves_size_and_date_at_52x31() {
     narrow_info_facts("ar", include_str!("../../i18n/ar/flea.json"), true);
+}
+
+fn info_catalog(language: &str, catalog_text: &str) -> (crate::backend::testdir::TestDir, flea::i18n::I18n) {
+    let fixture = crate::backend::testdir::TestDir::new("quicklook-info-catalog");
+    std::fs::create_dir_all(fixture.join("omarchy/default/i18n")).unwrap();
+    fixture.file("omarchy/default/i18n/locales.json", include_str!("../i18n/fixtures/locales.json"));
+    let dir = format!("catalog/{language}");
+    fixture.dir(&dir);
+    fixture.file(&format!("{dir}/flea.json"), catalog_text);
+    let catalog = flea::i18n::I18n::load(flea::i18n::Paths {
+        omarchy: fixture.join("omarchy"),
+        language_file: fixture.file("language", language),
+        catalogs: vec![fixture.join("catalog")],
+    });
+    (fixture, catalog)
+}
+
+fn round6_model(catalog: flea::i18n::I18n, columns: usize) -> Model {
+    let mut m = round3_text_model(31, 100);
+    m.columns = columns;
+    m.quicklook_info = true;
+    m.preview_state.i18n = catalog;
+    let row = m.rows.get_mut(&m.cursor).unwrap();
+    (row.size, row.kind) = (462, "Plain text document".into());
+    m
+}
+
+fn round6_rows(m: &Model, columns: usize) -> Vec<String> {
+    use crate::tui::{layout::BODY_ROW, render::frame_tests::grid};
+    let lines = grid(&look::card(m, &Theme::from_text(""), columns), columns, 31);
+    lines[BODY_ROW + 1..BODY_ROW + 3]
+        .iter()
+        .map(|line| line.trim_matches(|c| matches!(c, ' ' | '│')).to_string())
+        .collect()
+}
+
+#[test]
+fn round6_english_info_keeps_kind_label_at_52_60_and_72_columns() {
+    let (_fixture, catalog) = info_catalog("en", include_str!("../../i18n/en/flea.json"));
+    let size = catalog.locale().format_size(462);
+    let date = catalog.locale().format_date(1_700_000_000).unwrap();
+    for columns in [52, 60, 72] {
+        let rows = round6_rows(&round6_model(catalog.clone(), columns), columns);
+        assert!(rows[0].starts_with("Size") && rows[0].contains(&size), "en {columns} size: {}", rows[0]);
+        assert!(rows[0].contains("Kind  Plain"), "en {columns} kind label: {}", rows[0]);
+        assert!(rows[1].contains("Modified") && rows[1].contains(&date), "en {columns} date: {}", rows[1]);
+    }
+}
+
+#[test]
+fn round6_polish_info_keeps_kind_label_at_80_columns() {
+    let (_fixture, catalog) = info_catalog("pl", include_str!("../../i18n/pl/flea.json"));
+    let size = catalog.locale().format_size(462);
+    let date = catalog.locale().format_date(1_700_000_000).unwrap();
+    let mut m = round6_model(catalog, 80);
+    m.rows.get_mut(&m.cursor).unwrap().kind = "Zwykły dokument tekstowy".into();
+    let rows = round6_rows(&m, 80);
+    assert!(rows[0].starts_with("Rozmiar") && rows[0].contains(&size), "pl 80 size: {}", rows[0]);
+    assert!(rows[0].contains("Rodzaj  Zwykły dokument tekstowy"), "pl 80 kind: {}", rows[0]);
+    assert!(rows[1].contains("Zmodyfikowano") && rows[1].contains(&date), "pl 80 date: {}", rows[1]);
+}
+
+#[test]
+fn round6_narrow_info_omits_details_that_cannot_fit_cleanly() {
+    let (_fixture, catalog) = info_catalog("en", include_str!("../../i18n/en/flea.json"));
+    let text = round6_rows(&round6_model(catalog.clone(), 45), 45);
+    assert!(text[0].contains("Size") && text[0].contains("462 B"), "text 45 size: {}", text[0]);
+    assert!(!text[0].contains("Kind") && !text[0].contains('…'), "text 45 omitted: {}", text[0]);
+    let mut m = shown("image-png", "photo.png");
+    (m.quicklook, m.quicklook_info, m.columns) = (true, true, 52);
+    m.height = crate::tui::render::body_height(31);
+    m.preview_state.i18n = catalog.clone();
+    let row = m.rows.get_mut(&m.cursor).unwrap();
+    (row.size, row.modified) = (462, 1_700_000_000);
+    m.media_probe = Some((1120, 1440, 0));
+    let expected = catalog.locale().format_size(462);
+    let pixels = round6_rows(&m, 52);
+    assert!(pixels[0].contains("Size") && pixels[0].contains(&expected), "pixels 52 size: {}", pixels[0]);
+    assert!(!pixels[0].contains("Pixels") && !pixels[0].contains('…'), "pixels 52 omitted: {}", pixels[0]);
 }
