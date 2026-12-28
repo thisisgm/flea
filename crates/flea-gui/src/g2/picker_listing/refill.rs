@@ -8,7 +8,7 @@ pub(crate) struct LayoutMeasured;
 impl gpui::EventEmitter<LayoutMeasured> for ListingView {}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum SwitchReveal {
+enum SwitchPhase {
     AwaitingLayout,
     AwaitingLayoutQuiet,
     AwaitingLayoutNoReveal,
@@ -16,43 +16,77 @@ pub(super) enum SwitchReveal {
     MeasuredQuiet,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct SwitchReveal {
+    phase: SwitchPhase,
+    prior: (usize, usize),
+}
+
 impl SwitchReveal {
+    pub(super) fn awaiting(prior: Range<usize>) -> Self {
+        Self {
+            phase: SwitchPhase::AwaitingLayout,
+            prior: (prior.start, prior.end),
+        }
+    }
     pub(super) fn quiet(self) -> Self {
-        match self {
-            Self::AwaitingLayout | Self::AwaitingLayoutQuiet => Self::AwaitingLayoutQuiet,
-            Self::AwaitingLayoutNoReveal => Self::AwaitingLayoutNoReveal,
-            Self::Measured | Self::MeasuredQuiet => Self::MeasuredQuiet,
+        Self {
+            phase: match self.phase {
+                SwitchPhase::AwaitingLayout | SwitchPhase::AwaitingLayoutQuiet => {
+                    SwitchPhase::AwaitingLayoutQuiet
+                }
+                SwitchPhase::AwaitingLayoutNoReveal => SwitchPhase::AwaitingLayoutNoReveal,
+                SwitchPhase::Measured | SwitchPhase::MeasuredQuiet => SwitchPhase::MeasuredQuiet,
+            },
+            prior: self.prior,
         }
     }
     pub(super) fn cancel_reveal(self) -> Option<Self> {
-        match self {
-            Self::AwaitingLayout | Self::AwaitingLayoutQuiet | Self::AwaitingLayoutNoReveal => {
-                Some(Self::AwaitingLayoutNoReveal)
-            }
-            Self::Measured | Self::MeasuredQuiet => None,
+        match self.phase {
+            SwitchPhase::AwaitingLayout
+            | SwitchPhase::AwaitingLayoutQuiet
+            | SwitchPhase::AwaitingLayoutNoReveal => Some(Self {
+                phase: SwitchPhase::AwaitingLayoutNoReveal,
+                prior: self.prior,
+            }),
+            SwitchPhase::Measured | SwitchPhase::MeasuredQuiet => None,
         }
     }
     fn measured(self) -> Option<Self> {
-        match self {
-            Self::AwaitingLayout | Self::Measured => Some(Self::Measured),
-            Self::AwaitingLayoutQuiet | Self::MeasuredQuiet => Some(Self::MeasuredQuiet),
-            Self::AwaitingLayoutNoReveal => None,
-        }
+        let phase = match self.phase {
+            SwitchPhase::AwaitingLayout | SwitchPhase::Measured => SwitchPhase::Measured,
+            SwitchPhase::AwaitingLayoutQuiet | SwitchPhase::MeasuredQuiet => {
+                SwitchPhase::MeasuredQuiet
+            }
+            SwitchPhase::AwaitingLayoutNoReveal => return None,
+        };
+        Some(Self {
+            phase,
+            prior: self.prior,
+        })
     }
     fn awaiting_layout(self) -> bool {
         matches!(
-            self,
-            Self::AwaitingLayout | Self::AwaitingLayoutQuiet | Self::AwaitingLayoutNoReveal
+            self.phase,
+            SwitchPhase::AwaitingLayout
+                | SwitchPhase::AwaitingLayoutQuiet
+                | SwitchPhase::AwaitingLayoutNoReveal
         )
     }
     fn reveals(self) -> bool {
-        !matches!(self, Self::AwaitingLayoutNoReveal)
+        !matches!(self.phase, SwitchPhase::AwaitingLayoutNoReveal)
     }
     fn quiet_refusal(self) -> bool {
-        matches!(self, Self::AwaitingLayoutQuiet | Self::MeasuredQuiet)
+        matches!(
+            self.phase,
+            SwitchPhase::AwaitingLayoutQuiet | SwitchPhase::MeasuredQuiet
+        )
     }
     fn allows_refill(self) -> bool {
-        matches!(self, Self::AwaitingLayout | Self::Measured)
+        matches!(
+            self.phase,
+            SwitchPhase::AwaitingLayout | SwitchPhase::Measured
+        )
     }
 }
 
@@ -81,23 +115,59 @@ impl ListingView {
             return Some(crate::list::Reveal::Clamp);
         }
         let rank = self.drawn_cursor_rank().unwrap_or(0);
-        if !state.quiet_refusal() || held.row(self.listing().cursor()).is_some() {
+        if !state.quiet_refusal() {
             return Some(crate::list::Reveal::Contain(rank));
         }
-        if let Some(shown) = self.shown() {
-            let first = shown.iter().position(|&index| held.row(index).is_some());
-            let last = shown.iter().rposition(|&index| held.row(index).is_some());
-            if let (Some(first), Some(last)) = (first, last) {
-                return Some(crate::list::Reveal::Top { first, last });
+        let Some(shown) = self.shown() else {
+            if held.rows.is_empty() {
+                return Some(crate::list::Reveal::Contain(rank));
             }
-            Some(crate::list::Reveal::Contain(rank))
-        } else if !held.rows.is_empty() {
-            Some(crate::list::Reveal::Top {
-                first: held.start,
-                last: held.start + held.rows.len() - 1,
-            })
-        } else {
-            Some(crate::list::Reveal::Contain(rank))
+            let first = held.start;
+            let last = held.start + held.rows.len() - 1;
+            let at = (rank >= first && rank <= last).then_some(rank);
+            return Some(crate::list::Reveal::Within { at, first, last });
+        };
+        let prior_start = state.prior.0.min(shown.len());
+        let prior_end = state.prior.1.min(shown.len());
+        let best = longest_held_run(shown, held, prior_start, prior_end, None);
+        let cursor_run = held_run_at(shown, held, rank);
+        if let Some((cf, cl)) = cursor_run {
+            let prior_len = prior_end.saturating_sub(prior_start).max(1);
+            if best.is_none()
+                || (cf <= prior_end && cl + 1 >= prior_start)
+                || (cl - cf + 1 >= prior_len)
+            {
+                return Some(crate::list::Reveal::Within {
+                    at: Some(rank),
+                    first: cf,
+                    last: cl,
+                });
+            }
+        }
+        if let Some((first, last)) = best {
+            let len = last - first + 1;
+            if len * 2 >= held.rows.len()
+                || (prior_start < prior_end && first <= prior_start && last + 1 >= prior_end)
+            {
+                return Some(crate::list::Reveal::Within {
+                    at: None,
+                    first,
+                    last,
+                });
+            }
+        }
+        let seed = match (best, cursor_run) {
+            (Some(b), Some(c)) if c.1 - c.0 + 1 > b.1 - b.0 + 1 => Some(c),
+            (Some(b), _) => Some(b),
+            (None, c) => c,
+        };
+        match longest_held_run(shown, held, 0, shown.len(), seed) {
+            Some((first, last)) => Some(crate::list::Reveal::Within {
+                at: None,
+                first,
+                last,
+            }),
+            None => Some(crate::list::Reveal::Contain(rank)),
         }
     }
 
@@ -269,6 +339,47 @@ impl ListingView {
         let shown = self.shown()?;
         shown.get(self.visible_range())
     }
+}
+
+fn held_run_at(shown: &[usize], held: &Held, seed: usize) -> Option<(usize, usize)> {
+    if seed >= shown.len() || held.row(shown[seed]).is_none() {
+        return None;
+    }
+    let mut first = seed;
+    while first > 0 && held.row(shown[first - 1]).is_some() {
+        first -= 1;
+    }
+    let mut last = seed;
+    while last + 1 < shown.len() && held.row(shown[last + 1]).is_some() {
+        last += 1;
+    }
+    Some((first, last))
+}
+
+fn longest_held_run(
+    shown: &[usize],
+    held: &Held,
+    mut i: usize,
+    end: usize,
+    mut best: Option<(usize, usize)>,
+) -> Option<(usize, usize)> {
+    let mut best_len = best.map_or(0, |(first, last)| last - first + 1);
+    while i < end {
+        if shown.len() - i <= best_len {
+            break;
+        }
+        if let Some((first, last)) = held_run_at(shown, held, i) {
+            let len = last - first + 1;
+            if len > best_len {
+                best = Some((first, last));
+                best_len = len;
+            }
+            i = last + 1;
+        } else {
+            i += 1;
+        }
+    }
+    best
 }
 
 fn covers(held: &Held, visible: &Range<usize>) -> bool {

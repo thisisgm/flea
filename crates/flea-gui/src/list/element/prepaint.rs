@@ -39,8 +39,33 @@ impl ListElement {
                         self.scroll_y = top + metrics.row - height;
                     }
                 }
-                Reveal::Top { first, .. } => {
-                    self.scroll_y = first as f32 * metrics.row;
+                Reveal::Within { at, first, last } => {
+                    let mut min_scroll = first as f32 * metrics.row;
+                    if first > 0 && (min_scroll / metrics.row).floor() < first as f32 {
+                        min_scroll = min_scroll.next_up();
+                    }
+                    let mut max_scroll = if height > 0. {
+                        ((last + 1) as f32 * metrics.row - height).max(min_scroll)
+                    } else {
+                        min_scroll
+                    };
+                    if height > 0.
+                        && max_scroll > min_scroll
+                        && ((max_scroll + height) / metrics.row).ceil() as usize > last + 1
+                    {
+                        max_scroll = max_scroll.next_down().max(min_scroll);
+                    }
+                    if let Some(at) = at {
+                        let top = at as f32 * metrics.row;
+                        if top < self.scroll_y {
+                            self.scroll_y = top;
+                        } else if height > 0. && top + metrics.row > self.scroll_y + height {
+                            self.scroll_y = top + metrics.row - height;
+                        }
+                        self.scroll_y = self.scroll_y.clamp(min_scroll, max_scroll);
+                    } else {
+                        self.scroll_y = min_scroll;
+                    }
                 }
                 Reveal::Clamp => {}
             }

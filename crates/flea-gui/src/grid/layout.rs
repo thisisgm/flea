@@ -133,14 +133,46 @@ impl Layout {
         match reveal {
             None | Some(crate::list::Reveal::Clamp) => self.clamp(scroll),
             Some(crate::list::Reveal::Contain(view)) => self.reveal(scroll, view),
-            Some(crate::list::Reveal::Top { first, last }) => {
-                let next_row = first.div_ceil(self.columns);
-                let row = if next_row * self.columns <= last {
-                    next_row
+            Some(crate::list::Reveal::Within { at, first, last }) => {
+                let first_full = first.div_ceil(self.columns);
+                let last_full = if last + 1 >= self.total {
+                    Some(last / self.columns)
                 } else {
-                    first / self.columns
+                    ((last + 1) / self.columns).checked_sub(1)
                 };
-                self.clamp(self.row_top(row))
+                if let Some(last_full) = last_full.filter(|&l| first_full <= l) {
+                    let mut min_scroll = if first_full == 0 {
+                        0.
+                    } else {
+                        self.row_top(first_full)
+                    };
+                    if first_full > 0 && self.drawn(min_scroll).start < first {
+                        min_scroll = min_scroll.next_up();
+                    }
+                    let bottom = if last_full == self.tile_rows() - 1 {
+                        self.extent()
+                    } else {
+                        self.row_top(last_full) + self.cell_height
+                    };
+                    let mut max_scroll = (bottom - self.height).max(min_scroll);
+                    if max_scroll > min_scroll && self.drawn(max_scroll).end > last + 1 {
+                        max_scroll = max_scroll.next_down().max(min_scroll);
+                    }
+                    let target = match at {
+                        Some(at)
+                            if at / self.columns >= first_full
+                                && at / self.columns <= last_full =>
+                        {
+                            self.reveal(scroll, at).clamp(min_scroll, max_scroll)
+                        }
+                        Some(at) => self.row_top(at / self.columns),
+                        None => min_scroll,
+                    };
+                    self.clamp(target)
+                } else {
+                    let target = at.unwrap_or(first);
+                    self.clamp(self.row_top(target / self.columns))
+                }
             }
         }
     }

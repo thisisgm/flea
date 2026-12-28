@@ -21,7 +21,11 @@ pub const ROW_HEIGHT: f32 = 31.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reveal {
     Contain(usize),
-    Top { first: usize, last: usize },
+    Within {
+        at: Option<usize>,
+        first: usize,
+        last: usize,
+    },
     Clamp,
 }
 

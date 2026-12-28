@@ -173,10 +173,11 @@ impl ListingView {
     pub fn set_view(&mut self, mode: &str) {
         let mode = if mode == "grid" { "grid" } else { "list" };
         let switched = self.surface.mode != mode;
+        let prior = if switched { self.visible_range() } else { 0..0 };
         self.surface.mode = mode;
         if switched {
             self.surface.refill_after_layout = Some(self.generation());
-            self.surface.reveal_after_layout = Some(super::refill::SwitchReveal::AwaitingLayout);
+            self.surface.reveal_after_layout = Some(super::refill::SwitchReveal::awaiting(prior));
         } else {
             self.reveal();
         }
