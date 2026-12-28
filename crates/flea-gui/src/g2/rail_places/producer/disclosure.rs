@@ -6,6 +6,19 @@ use crate::rail::geometry::Point;
 mod tests;
 
 impl Producer {
+    /// Listing actions need the latest rows even under folded headings. Keep
+    /// section order for mount lookup; sidebar indices still use `entries()`.
+    pub(crate) fn all_entries(&self) -> impl Iterator<Item = &RailEntry> {
+        self.sections.iter().flat_map(|section| {
+            self.collapsed
+                .iter()
+                .find(|hidden| hidden.heading == section.heading)
+                .unwrap_or(section)
+                .rows
+                .iter()
+        })
+    }
+
     pub(crate) fn expandable(&self, index: usize) -> bool {
         self.sections.get(index).is_some_and(|s| {
             !self.provider.drawn[index].heading.is_empty()
