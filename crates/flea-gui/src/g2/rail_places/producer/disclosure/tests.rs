@@ -20,6 +20,49 @@ fn sections(device: &str) -> Vec<RailSection> {
 }
 
 #[gpui::test]
+fn right_reveals_first_row_of_collapsed_bottom_section(cx: &mut TestAppContext) {
+    let mut sections = sections("Laptop");
+    sections[0].rows.resize(100, RailEntry::default());
+    let (producer, cx) = cx.add_window_view(|_, cx| {
+        Producer::from_sections(
+            Arc::new(crate::test_catalogs::english()),
+            sections,
+            "/bin/false".into(),
+            cx,
+        )
+    });
+    let draw = |cx: &mut gpui::VisualTestContext, ms| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+    };
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    producer.update(cx, |p, cx| {
+        p.set_cursor(100, cx);
+        assert!(p.heading_key("left", cx));
+        assert!(p.heading_key("enter", cx));
+    });
+    draw(cx, 180);
+    producer.update(cx, |p, cx| {
+        assert!(p.model.borrow().scroll > 0.);
+        assert!(p.heading_key("right", cx));
+        assert_eq!(p.cursor(), Some(100));
+    });
+    draw(cx, 0);
+    draw(cx, 15);
+    draw(cx, 165);
+    producer.read_with(cx, |p, _| {
+        let laid = p.laid.borrow();
+        let row = laid.row(100).expect("the selected row must be visible");
+        assert!(row.rect.y + row.rect.height <= laid.height);
+        assert!(!p.model.borrow().reveal_cursor);
+    });
+}
+
+#[gpui::test]
 fn rail_fold_glides_reverses_and_honors_reduced_motion(cx: &mut TestAppContext) {
     let (producer, cx) = cx.add_window_view(|_, cx| {
         Producer::from_sections(

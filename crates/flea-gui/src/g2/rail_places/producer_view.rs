@@ -80,6 +80,7 @@ impl Render for Producer {
                 let before = model.scroll;
                 model.scroll = (model.scroll - delta).clamp(0., limit);
                 if model.scroll != before {
+                    model.reveal_cursor = false;
                     producer.inspected_visible.clear();
                 }
                 drop(model);

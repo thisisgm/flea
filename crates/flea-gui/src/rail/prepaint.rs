@@ -12,10 +12,10 @@ impl RailElement {
         let palette = rail_palette(&window.text_style(), theme);
         let metrics = RailMetrics::for_typeface(&self.typeface);
         let mut model = self.model.borrow_mut();
-        if model
+        let folding = model
             .folds
-            .advance(cx.background_executor().now(), cx.reduce_motion())
-        {
+            .advance(cx.background_executor().now(), cx.reduce_motion());
+        if folding {
             window.request_animation_frame();
         }
         let mut cache = std::mem::take(&mut model.cache);
@@ -42,7 +42,9 @@ impl RailElement {
                 model.scroll += top + ch + inset - laid.height;
             }
         }
-        model.reveal_cursor = false;
+        // Right can select a row before it has any height. Reapply the request
+        // through the final frame, when the full scroll range is available.
+        model.reveal_cursor &= folding;
         model.scroll = model
             .scroll
             .min((laid.content_height - laid.height).max(0.));
