@@ -31,11 +31,26 @@ impl MountView {
             renumbers: fuse,
         }
     }
-    // An item at the path it was reviewed at: only the device number may read differently.
-    pub(in crate::backend::trashdelete) fn home(&self, mut live: Identity) -> Identity {
-        if live.dev == self.live_dev {
-            live.dev = self.saved_dev;
+    // After a remount another mount can hold the old number, and this one can hold another mount's.
+    fn same_mount(&self, saved: &Identity, live: &Identity) -> bool {
+        if saved.dev == self.saved_dev {
+            live.dev == self.live_dev
+        } else {
+            live.dev == saved.dev && live.dev != self.live_dev
         }
+    }
+    // An item at the path it was reviewed at: only the device number may read differently.
+    // An item on any other mount gets a number that is never the saved one.
+    pub(in crate::backend::trashdelete) fn home(
+        &self,
+        saved: &Identity,
+        mut live: Identity,
+    ) -> Identity {
+        live.dev = if self.same_mount(saved, &live) {
+            saved.dev
+        } else {
+            !saved.dev
+        };
         live
     }
     // An item renamed since its review. Size, time and mode are still compared by the caller.
@@ -44,17 +59,9 @@ impl MountView {
         saved: &Identity,
         live: Identity,
     ) -> Identity {
-        let mut live = self.home(live);
-        if self.renumbers {
+        let mut live = self.home(saved, live);
+        if self.renumbers && saved.dev == self.saved_dev && live.dev == saved.dev {
             live.ino = saved.ino;
-        }
-        live
-    }
-    // A saved identity as this mount numbers its device, for checks made against the live folder.
-    pub(super) fn live(&self, saved: &Identity) -> Identity {
-        let mut live = saved.clone();
-        if live.dev == self.saved_dev {
-            live.dev = self.live_dev;
         }
         live
     }
@@ -72,43 +79,85 @@ impl MountView {
         if moved {
             self.moved(saved, live)
         } else {
-            self.home(live)
+            self.home(saved, live)
         }
     }
 }
 
 #[cfg(test)]
 thread_local! {
-    pub(super) static SIMULATED_FUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static SIMULATED_FUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+// Every mount replayed on this thread counts as FUSE until the guard is dropped.
+#[cfg(test)]
+pub(in crate::backend::trashdelete) struct Fuse;
+#[cfg(test)]
+impl Fuse {
+    pub(in crate::backend::trashdelete) fn on() -> Self {
+        SIMULATED_FUSE.set(true);
+        Self
+    }
+}
+#[cfg(test)]
+impl Drop for Fuse {
+    fn drop(&mut self) {
+        SIMULATED_FUSE.set(false);
+    }
 }
 
+// Edits every saved identity, named by its header key or its relative path. Records are read and
+// written whole, so a frame length that happens to equal a device number stays a length.
+#[cfg(test)]
+pub(in crate::backend::trashdelete) fn edit_record(
+    journal: &Path,
+    mut edit: impl FnMut(&str, &mut Identity),
+) {
+    let record = Manifest::open_inactive(journal).unwrap().unwrap();
+    let (records, mut offset) = (record.records(), 0);
+    let mut header = String::from_utf8(records.next(&mut offset).unwrap().unwrap()).unwrap();
+    for key in [
+        "parent",
+        "payload",
+        "metadata",
+        "infoParent",
+        "quarantineIdentity",
+    ] {
+        let Some(saved) = field_str(&header, key).filter(|saved| !saved.is_empty()) else {
+            continue;
+        };
+        let mut identity = Identity::from_saved(&saved).unwrap();
+        edit(key, &mut identity);
+        header = header.replace(
+            &format!("\"{key}\":\"{saved}\""),
+            &format!("\"{key}\":\"{}\"", identity.saved()),
+        );
+    }
+    let mut frames = vec![header.into_bytes()];
+    while let Some(bytes) = records.next(&mut offset).unwrap() {
+        let mut node = Node::decode(&bytes).unwrap();
+        edit(node.relative.to_str().unwrap(), &mut node.identity);
+        frames.push(node.encode());
+    }
+    let mut edited = Manifest::over(File::create(journal).unwrap(), 0);
+    for frame in frames {
+        edited.append(&frame).unwrap();
+    }
+}
+#[cfg(test)]
+pub(super) fn renumber_device(journal: &Path, dev: u64, other: u64) {
+    let mut found = 0;
+    edit_record(journal, |_, identity| {
+        if identity.dev == dev {
+            identity.dev = other;
+            found += 1;
+        }
+    });
+    assert!(found > 0, "no saved device number in the record");
+}
 // The record as an earlier mount would have written it: every saved device number is another one.
 #[cfg(test)]
 pub(in crate::backend::trashdelete) fn remount_record(folder: &Path, journal: &Path) {
     assert!(journal.is_absolute() && journal.starts_with(folder));
-    let dev = std::os::unix::fs::MetadataExt::dev(&folder.metadata().unwrap()).to_string();
-    let other: String = dev
-        .chars()
-        .map(|digit| if digit == '1' { '2' } else { '1' })
-        .collect();
-    let other_dev: u64 = other.parse().unwrap();
-    let mut bytes = std::fs::read(journal).unwrap();
-    let (saved, replaced) = (format!(":\"{dev},"), format!(":\"{other},"));
-    let mut found = 0;
-    for at in 0..bytes.len().saturating_sub(saved.len()) {
-        if bytes[at..].starts_with(saved.as_bytes()) {
-            bytes[at..at + saved.len()].copy_from_slice(replaced.as_bytes());
-            found += 1;
-        }
-    }
-    assert!(found > 0, "no saved device number in the record");
-    // The reviewed tree holds the same number in binary.
-    let dev: u64 = dev.parse().unwrap();
-    let (saved, replaced) = (dev.to_le_bytes(), other_dev.to_le_bytes());
-    for at in 0..bytes.len().saturating_sub(7) {
-        if bytes[at..at + 8] == saved {
-            bytes[at..at + 8].copy_from_slice(&replaced);
-        }
-    }
-    std::fs::write(journal, bytes).unwrap();
+    let dev = std::os::unix::fs::MetadataExt::dev(&folder.metadata().unwrap());
+    renumber_device(journal, dev, dev + 1);
 }
