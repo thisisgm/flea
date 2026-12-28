@@ -272,3 +272,5 @@ mod r15;
 mod r17;
 #[path = "browse_refresh_r18_tests.rs"]
 mod r18;
+#[path = "browse_refresh_r19_tests.rs"]
+mod r19;

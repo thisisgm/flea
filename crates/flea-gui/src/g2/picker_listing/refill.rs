@@ -5,6 +5,15 @@ use gpui::{Context, Window};
 use std::ops::Range;
 
 impl ListingView {
+    pub(crate) fn reveal_pending(&self) -> bool {
+        self.surface.reveal_after_layout.is_some()
+    }
+
+    pub(crate) fn clear_pending_layout(&mut self) {
+        self.surface.reveal_after_layout = None;
+        self.surface.refill_after_layout = None;
+    }
+
     // Use the body bounds from this frame after a resize, view switch, or query strip change.
     pub(super) fn refill_after_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let size = window.viewport_size();

@@ -22,10 +22,13 @@ impl ListingView {
     pub fn set_scroll_y(&mut self, y: f32) {
         let y = y.max(0.);
         let moved = self.scroll_y != y;
-        self.set_scroll(y);
         if moved {
+            self.set_scroll(y);
             self.scroll_revision = self.scroll_revision.wrapping_add(1);
             self.scroll_user = true;
+        } else {
+            self.scroll_y = y;
+            self.surface.grid.scroll = y;
         }
         self.surface.reveal_after_layout = None;
     }
@@ -33,6 +36,15 @@ impl ListingView {
     pub(crate) fn set_scroll(&mut self, y: f32) {
         self.scroll_user = false;
         let y = y.max(0.);
+        self.scroll_y = y;
+        self.surface.grid.scroll = y;
+    }
+
+    pub(crate) fn set_scroll_cursor(&mut self, y: f32) {
+        let y = y.max(0.);
+        if self.scroll_y != y {
+            self.scroll_user = true;
+        }
         self.scroll_y = y;
         self.surface.grid.scroll = y;
     }

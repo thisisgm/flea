@@ -228,13 +228,15 @@ impl ListingView {
                 .as_ref()
                 .map_or(self.listing.total(), |rows| rows.len());
             let layout = view.layout(crate::grid::Shown::All(total));
-            self.set_scroll(layout.reveal(self.scroll_y, self.drawn_cursor_rank().unwrap_or(0)));
+            self.set_scroll_cursor(
+                layout.reveal(self.scroll_y, self.drawn_cursor_rank().unwrap_or(0)),
+            );
             return;
         }
         let height = f32::from(self.state.borrow().drawn.bounds.size.height);
         let row_height = self.state.borrow().file_metrics().row;
         let top = self.drawn_cursor_rank().unwrap_or(0) as f32 * row_height;
-        self.set_scroll(self.list_reveal_scroll(top, row_height, height));
+        self.set_scroll_cursor(self.list_reveal_scroll(top, row_height, height));
     }
 
     pub(crate) fn drawn(&self) -> std::cell::Ref<'_, ListState> {

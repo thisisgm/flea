@@ -230,9 +230,10 @@ impl Picker {
             _ => None,
         };
         let revision = view.scroll_revision();
-        let reveal = refresh
-            .viewport
-            .reveals(revision, same_row, shown, cursor, query);
+        let reveal = view.reveal_pending()
+            || refresh
+                .viewport
+                .reveals(revision, same_row, shown, cursor, query);
         let (scroll, visible) = layout.drawn(view.scroll_y(), rank.unwrap_or(0), offset, reveal);
         let count = view.window_size();
         if !failed {
