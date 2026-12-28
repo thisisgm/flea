@@ -11,6 +11,7 @@ impl gpui::EventEmitter<LayoutMeasured> for ListingView {}
 pub(super) enum SwitchReveal {
     AwaitingLayout,
     AwaitingLayoutQuiet,
+    AwaitingLayoutNoReveal,
     Measured,
     MeasuredQuiet,
 }
@@ -19,17 +20,36 @@ impl SwitchReveal {
     pub(super) fn quiet(self) -> Self {
         match self {
             Self::AwaitingLayout | Self::AwaitingLayoutQuiet => Self::AwaitingLayoutQuiet,
+            Self::AwaitingLayoutNoReveal => Self::AwaitingLayoutNoReveal,
             Self::Measured | Self::MeasuredQuiet => Self::MeasuredQuiet,
         }
     }
-    fn measured(self) -> Self {
+    pub(super) fn cancel_reveal(self) -> Option<Self> {
         match self {
-            Self::AwaitingLayout | Self::Measured => Self::Measured,
-            Self::AwaitingLayoutQuiet | Self::MeasuredQuiet => Self::MeasuredQuiet,
+            Self::AwaitingLayout | Self::AwaitingLayoutQuiet | Self::AwaitingLayoutNoReveal => {
+                Some(Self::AwaitingLayoutNoReveal)
+            }
+            Self::Measured | Self::MeasuredQuiet => None,
+        }
+    }
+    fn measured(self) -> Option<Self> {
+        match self {
+            Self::AwaitingLayout | Self::Measured => Some(Self::Measured),
+            Self::AwaitingLayoutQuiet | Self::MeasuredQuiet => Some(Self::MeasuredQuiet),
+            Self::AwaitingLayoutNoReveal => None,
         }
     }
     fn awaiting_layout(self) -> bool {
-        matches!(self, Self::AwaitingLayout | Self::AwaitingLayoutQuiet)
+        matches!(
+            self,
+            Self::AwaitingLayout | Self::AwaitingLayoutQuiet | Self::AwaitingLayoutNoReveal
+        )
+    }
+    fn reveals(self) -> bool {
+        !matches!(self, Self::AwaitingLayoutNoReveal)
+    }
+    fn quiet_refusal(self) -> bool {
+        matches!(self, Self::AwaitingLayoutQuiet | Self::MeasuredQuiet)
     }
     fn allows_refill(self) -> bool {
         matches!(self, Self::AwaitingLayout | Self::Measured)
@@ -38,7 +58,9 @@ impl SwitchReveal {
 
 impl ListingView {
     pub(crate) fn reveal_pending(&self) -> bool {
-        self.surface.reveal_after_layout.is_some()
+        self.surface
+            .reveal_after_layout
+            .is_some_and(SwitchReveal::reveals)
     }
 
     pub(crate) fn awaiting_switch_layout(&self) -> bool {
@@ -51,6 +73,24 @@ impl ListingView {
         self.surface.refill_after_layout = None;
         self.surface.reveal_after_layout =
             self.surface.reveal_after_layout.map(SwitchReveal::quiet);
+    }
+
+    pub(super) fn prepaint_reveal_rank(&self, held: &Held) -> Option<usize> {
+        let state = self.surface.reveal_after_layout.filter(|s| s.reveals())?;
+        let rank = self.drawn_cursor_rank().unwrap_or(0);
+        if !state.quiet_refusal() || held.row(self.listing().cursor()).is_some() {
+            return Some(rank);
+        }
+        if let Some(shown) = self.shown() {
+            shown
+                .iter()
+                .position(|&index| held.row(index).is_some())
+                .or(Some(rank))
+        } else if !held.rows.is_empty() {
+            Some(held.start)
+        } else {
+            Some(rank)
+        }
     }
 
     // Use the body bounds from this frame after a resize, view switch, or query strip change.
@@ -80,19 +120,21 @@ impl ListingView {
                     resized || pending.is_some() || prior.is_some_and(SwitchReveal::allows_refill);
                 let mut moved = false;
                 if let Some(state) = prior {
-                    let before = view.scroll_y();
-                    let measured = if view.view_mode() == "grid" {
-                        view.surface.state.borrow().scroll
-                    } else {
-                        view.state.borrow().drawn.scroll_y
-                    };
-                    view.set_scroll(measured);
-                    moved = view.scroll_y() != before;
+                    if state.reveals() {
+                        let before = view.scroll_y();
+                        let measured = if view.view_mode() == "grid" {
+                            view.surface.state.borrow().scroll
+                        } else {
+                            view.state.borrow().drawn.scroll_y
+                        };
+                        view.set_scroll(measured);
+                        moved = view.scroll_y() != before;
+                    }
                     view.surface.reveal_after_layout =
                         if !view.listing().is_pending() && view.generation() == generation {
                             None
                         } else {
-                            Some(state.measured())
+                            state.measured()
                         };
                     if moved {
                         cx.notify();
@@ -100,9 +142,6 @@ impl ListingView {
                 }
                 if was_unmeasured && view.listing().is_pending() {
                     cx.emit(LayoutMeasured);
-                    if !view.listing().is_pending() && view.generation() == generation {
-                        view.surface.reveal_after_layout = None;
-                    }
                 }
                 if view.generation() != generation || view.listing().is_pending() {
                     return;

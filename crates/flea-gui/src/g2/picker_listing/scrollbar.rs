@@ -30,7 +30,10 @@ impl ListingView {
             self.scroll_y = y;
             self.surface.grid.scroll = y;
         }
-        self.surface.reveal_after_layout = None;
+        self.surface.reveal_after_layout = self
+            .surface
+            .reveal_after_layout
+            .and_then(super::refill::SwitchReveal::cancel_reveal);
     }
 
     pub(crate) fn set_scroll(&mut self, y: f32) {

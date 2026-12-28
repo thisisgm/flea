@@ -157,8 +157,8 @@ fn r20_refusal_before_first_switched_draw_reveals_list_without_retrying(cx: &mut
     let frame = r20_frame(&mut f);
     assert!(!frame.is_empty(), "the List frame is non-empty");
     assert!(
-        frame.contains(&0),
-        "the List frame reveals cursor 0: {frame:?}"
+        r20_missing_held(&mut f, &frame).is_empty(),
+        "the List frame holds every drawn row: {frame:?}"
     );
     f.cx.run_until_parked();
     assert_eq!(

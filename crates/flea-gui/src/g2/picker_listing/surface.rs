@@ -264,11 +264,7 @@ impl ListingView {
         let location = self.listing().row_base().to_owned();
         let recent = flea::ui_logic_picker_listing::is_recent(&location);
         let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location.as_str() });
-        let reveal = self
-            .surface
-            .reveal_after_layout
-            .is_some()
-            .then(|| self.drawn_cursor_rank().unwrap_or(0));
+        let reveal = self.prepaint_reveal_rank(&held);
         self.settle_tags();
         if self.surface.mode == "list" {
             {

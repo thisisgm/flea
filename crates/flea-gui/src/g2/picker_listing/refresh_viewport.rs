@@ -100,6 +100,7 @@ impl ListingView {
         }
         self.settle_tags();
         self.set_scroll(scroll);
+        self.surface.reveal_after_layout = None;
     }
 }
 
