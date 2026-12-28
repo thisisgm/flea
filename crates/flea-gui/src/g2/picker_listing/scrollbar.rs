@@ -20,17 +20,33 @@ impl ListingView {
     }
 
     pub fn set_scroll_y(&mut self, y: f32) {
+        let y = y.max(0.);
+        let moved = self.scroll_y != y;
         self.set_scroll(y);
+        if moved {
+            self.scroll_revision = self.scroll_revision.wrapping_add(1);
+            self.scroll_user = true;
+        }
         self.surface.reveal_after_layout = None;
     }
 
     pub(crate) fn set_scroll(&mut self, y: f32) {
+        self.scroll_user = false;
         let y = y.max(0.);
-        if self.scroll_y != y {
-            self.scroll_revision = self.scroll_revision.wrapping_add(1);
-        }
         self.scroll_y = y;
         self.surface.grid.scroll = y;
+    }
+
+    pub(crate) fn list_reveal_scroll(&self, top: f32, row: f32, height: f32) -> f32 {
+        let max = (self.drawn_total() as f32 * row - height).max(0.);
+        let scroll = if top < self.scroll_y {
+            top
+        } else if height > 0. && top + row > self.scroll_y + height {
+            top + row - height
+        } else {
+            self.scroll_y
+        };
+        scroll.clamp(0., max)
     }
 
     // The rows the body draws: the name filter's when one stands, the whole listing otherwise.
@@ -50,12 +66,18 @@ impl Owner for ListingView {
     }
 
     fn viewport(&self, bounds: Bounds<Pixels>) -> Option<(View, (f64, f64))> {
-        let content = if self.surface.mode == "list" {
-            self.drawn_total() as f32 * self.state.borrow().file_metrics().row
+        let (content, scroll) = if self.surface.mode == "list" {
+            let state = self.state.borrow();
+            (
+                self.drawn_total() as f32 * state.file_metrics().row,
+                f64::from(state.drawn.scroll_y),
+            )
         } else {
-            self.grid_view()
+            let content = self
+                .grid_view()
                 .layout(Shown::All(self.drawn_total()))
-                .extent()
+                .extent();
+            (content, f64::from(self.surface.state.borrow().scroll))
         };
         Some((
             View {
@@ -64,8 +86,12 @@ impl Owner for ListingView {
                 content_h: f64::from(content),
                 sideways: false,
             },
-            (0., f64::from(self.scroll_y)),
+            (0., scroll),
         ))
+    }
+
+    fn take_scroll_wake(&mut self) -> bool {
+        std::mem::take(&mut self.scroll_user)
     }
 
     // A knob drag or lane press moves the body and asks for the rows it now shows, as the wheel does.

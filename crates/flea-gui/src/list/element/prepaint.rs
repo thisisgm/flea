@@ -25,12 +25,21 @@ impl ListElement {
         let mut state = self.state.borrow_mut();
         let (metrics, _, layout) = state.layout(f32::from(bounds.size.width), window);
         let height = f32::from(bounds.size.height);
+        let drawn_total = self
+            .shown
+            .as_ref()
+            .map_or(self.held.total, |rows| rows.len());
         if let Some(at) = self.reveal {
             let top = at as f32 * metrics.row;
             if top < self.scroll_y {
                 self.scroll_y = top;
             } else if height > 0. && top + metrics.row > self.scroll_y + height {
                 self.scroll_y = top + metrics.row - height;
+            }
+            if height > 0. {
+                self.scroll_y = self
+                    .scroll_y
+                    .clamp(0., (drawn_total as f32 * metrics.row - height).max(0.));
             }
         }
         let advance = state.advance(window);
@@ -95,7 +104,6 @@ impl ListElement {
             });
             (index, x, width, cells)
         });
-        let drawn_total = self.shown.as_ref().map_or(held.total, |rows| rows.len());
         // A refused rename grows its row and moves the rows below it down by the band.
         let grow = self.states.grow;
         let (first, last) = grow.span(self.scroll_y, height, metrics.row, drawn_total);

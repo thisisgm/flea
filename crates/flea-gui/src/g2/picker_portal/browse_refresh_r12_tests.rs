@@ -270,3 +270,5 @@ mod viewport_r14;
 mod r15;
 #[path = "browse_refresh_r17_tests.rs"]
 mod r17;
+#[path = "browse_refresh_r18_tests.rs"]
+mod r18;

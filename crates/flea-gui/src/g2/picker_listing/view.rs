@@ -13,6 +13,7 @@ pub struct ListingView {
     pub(super) i18n: I18n,
     pub(super) state: Rc<RefCell<ListState>>,
     pub(super) scroll_y: f32,
+    pub(super) scroll_user: bool,
     pub(super) scroll_revision: u64,
     // The name filter's drawn rows, None while every row is drawn, and its strip under the column titles.
     pub(super) shown: Option<Rc<[usize]>>,
@@ -125,6 +126,7 @@ impl ListingView {
             i18n,
             state: Rc::new(RefCell::new(state)),
             scroll_y: 0.,
+            scroll_user: false,
             scroll_revision: 0,
             shown: None,
             cursor_rank: Default::default(),
@@ -181,6 +183,7 @@ impl ListingView {
 
     pub fn open(&mut self, path: &str) {
         self.set_scroll(0.);
+        self.surface.reveal_after_layout = None;
         self.listing.open(path);
         self.state.borrow_mut().view.order = self.listing.order();
     }
@@ -231,11 +234,7 @@ impl ListingView {
         let height = f32::from(self.state.borrow().drawn.bounds.size.height);
         let row_height = self.state.borrow().file_metrics().row;
         let top = self.drawn_cursor_rank().unwrap_or(0) as f32 * row_height;
-        if top < self.scroll_y {
-            self.set_scroll(top);
-        } else if height > 0. && top + row_height > self.scroll_y + height {
-            self.set_scroll(top + row_height - height);
-        }
+        self.set_scroll(self.list_reveal_scroll(top, row_height, height));
     }
 
     pub(crate) fn drawn(&self) -> std::cell::Ref<'_, ListState> {
@@ -291,10 +290,11 @@ impl Render for ListingView {
                 let row = self.state.borrow().file_metrics().row;
                 let bottom =
                     self.shown().map_or(self.listing.total(), |rows| rows.len()) as f32 * row;
-                let scroll = self.scroll_y;
+                let state = self.state.clone();
                 gpui::canvas(
                     |_, _, _| {},
                     move |bounds, _, window, _| {
+                        let scroll = state.borrow().drawn.scroll_y;
                         let foot = scroll + f32::from(bounds.size.height);
                         let height = (foot % row).min(12.).floor();
                         if bottom > foot && height > 0. {

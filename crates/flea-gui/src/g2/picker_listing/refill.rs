@@ -13,25 +13,21 @@ impl ListingView {
             size.height > old.height || size.width > old.width || (grid && size.width != old.width)
         });
         let pending = self.surface.refill_after_layout.take();
+        let reveal = self.surface.reveal_after_layout.is_some();
         let generation = if resized {
             self.generation()
         } else if let Some(generation) = pending {
             generation
+        } else if reveal {
+            self.generation()
         } else {
             return;
         };
         let view = cx.entity().downgrade();
         window.defer(cx, move |_, cx| {
             let _ = view.update(cx, |view, cx| {
-                if view.generation() != generation {
-                    if view.surface.reveal_after_layout == Some(generation) {
-                        view.surface.reveal_after_layout = None;
-                    }
-                    return;
-                }
                 let mut moved = false;
-                if view.surface.reveal_after_layout == Some(generation) {
-                    view.surface.reveal_after_layout = None;
+                if view.surface.reveal_after_layout.is_some() {
                     let before = view.scroll_y();
                     let measured = if view.view_mode() == "grid" {
                         view.surface.state.borrow().scroll
@@ -40,9 +36,15 @@ impl ListingView {
                     };
                     view.set_scroll(measured);
                     moved = view.scroll_y() != before;
+                    if !view.listing().is_pending() && view.generation() == generation {
+                        view.surface.reveal_after_layout = None;
+                    }
                     if moved {
                         cx.notify();
                     }
+                }
+                if view.generation() != generation {
+                    return;
                 }
                 if let Some(line) = view.visible_window_request() {
                     cx.emit(Scrolled(Some(line)));
