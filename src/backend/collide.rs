@@ -4,7 +4,7 @@ use crate::backend::menu_actions::Selected;
 use crate::backend::mime::Db;
 use crate::backend::ops::free_copy_path;
 use crate::backend::opsdispatch::Ops;
-use crate::backend::opsreq::{OpMsg, ALREADY_THERE};
+use crate::backend::opsreq::{destdir::spelled, OpMsg, ALREADY_THERE};
 use crate::backend::undo::{ItemIdentity, Step};
 use crate::json::{field_str, field_usize};
 use flea::bytename::ExactText as _;
@@ -190,14 +190,14 @@ impl Policy {
     }
 
     fn covers_with(&self, src: &Path, dst: &Path, mount: Option<(&Table, bool)>) -> bool {
-        let hit = self.seen.get(src).is_some_and(|seen| {
+        let hit = self.seen.get(&*spelled(src)).is_some_and(|seen| {
             let cur = match mount {
                 Some((table, dir_remote)) => identity_under(dst, table, dir_remote),
                 None => ItemIdentity::inspect(dst),
             };
             cur.is_ok_and(|current| seen.same_item(&current))
         });
-        hit || (self.twins.contains(src) && (self.choice == Some(Collide::Skip) || dst.symlink_metadata().is_ok()))
+        hit || (self.twins.contains(&*spelled(src)) && (self.choice == Some(Collide::Skip) || dst.symlink_metadata().is_ok()))
     }
 
     // Skip's test for the sweep beside the copy, which leaves out of the batch's total what place will leave in place.
@@ -253,7 +253,7 @@ impl Policy {
 
 // The question listed this source and its name still holds the item the question saw there: the one test every choice waits on.
 pub(crate) fn covers(seen: &HashMap<PathBuf, ItemIdentity>, src: &Path, dst: &Path) -> bool {
-    seen.get(src).is_some_and(|seen| ItemIdentity::inspect(dst).is_ok_and(|current| seen.same_item(&current)))
+    seen.get(&*spelled(src)).is_some_and(|seen| ItemIdentity::inspect(dst).is_ok_and(|current| seen.same_item(&current)))
 }
 
 // What a Skip leaves in place, shared with the sweep's own thread so the first byte never waits on its lstat per name.
@@ -264,7 +264,7 @@ pub struct Skipping {
 
 impl Skipping {
     pub fn leaves(&self, src: &Path, dst: &Path) -> bool {
-        covers(&self.seen, src, dst) || self.twins.contains(src)
+        covers(&self.seen, src, dst) || self.twins.contains(&*spelled(src))
     }
 }
 

@@ -48,8 +48,7 @@ impl Jobs {
         };
         let provider = work.provider();
         self.next_order += 1;
-        let work_dir = Default::default();
-        let proof = super::opsdispatch::opscope::Proof::of(&work, &work_dir);
+        let proof = super::opsdispatch::opscope::Proof::of(&work, &cancel);
         self.rows.push(Job {
             id,
             order: self.next_order,
@@ -76,7 +75,7 @@ impl Jobs {
             cancelled: false,
             failed: Vec::new(),
             work: Some(work),
-            work_dir,
+            work_dir: Default::default(),
             proof,
             cancel,
             drive: None,

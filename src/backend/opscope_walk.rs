@@ -1,6 +1,7 @@
 // Local-only path walk and directory resolution for opscope; never touches behind a remote mount.
 use crate::backend::mountinfo::{MountRef, MountTable};
 pub(super) use crate::backend::mountinfo::fold_name as norm_name;
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -166,6 +167,7 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
     raw.is_absolute().then_some(()).ok_or(())?;
     let (mut at, mut rest, mut links) = (PathBuf::from("/"), raw.to_path_buf(), 0);
     let (mut chain, mut hops, mut detours) = (Vec::new(), Vec::new(), Vec::new());
+    let mut left = HashSet::new();
     let push_id = |p: &Path, ids: &mut Vec<FileId>| -> Result<(), ()> {
         if let Some(id) = lstat_id(p, false)?
             && !ids.contains(&id)
@@ -193,7 +195,9 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
                 continue;
             }
             Component::ParentDir => {
-                if !detours.contains(&at) {
+                #[cfg(test)]
+                super::round6_tests::detour_check();
+                if left.insert(at.clone()) {
                     detours.push(at.clone());
                 }
                 at.pop();

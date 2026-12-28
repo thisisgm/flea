@@ -20,6 +20,8 @@ use std::sync::{Mutex, MutexGuard};
 #[path = "destcheck.rs"]
 mod check;
 pub(crate) use check::{checked_dest, checked_dest_in, dest_or_later, Later};
+#[path = "destproved.rs"]
+pub(crate) mod proved;
 
 pub const DEST_REPLACED: &str = "the destination folder changed, so nothing was written there";
 pub(crate) const NOT_RETURNED: &str = "the Trash could not return it to the held folder";
@@ -99,6 +101,10 @@ fn held() -> MutexGuard<'static, Vec<(RawFd, PathBuf)>> {
     HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+pub(crate) fn open_folders() -> usize {
+    held().len()
+}
+
 // Sample input: "/proc/self/fd/9/a/b" while 9 holds the folder shown as "/d/A" gives that folder and "a/b".
 fn split(path: &Path) -> Option<(PathBuf, PathBuf)> {
     let rest = path.as_os_str().as_bytes().strip_prefix(FD_ROOT)?;
@@ -172,6 +178,10 @@ impl DestDir {
             .is_ok_and(|meta| self.shown.is(&meta))
     }
 
+    pub(crate) fn is(&self, shown: &Selected) -> bool {
+        self.dir.metadata().is_ok_and(|meta| shown.is(&meta))
+    }
+
     // Which folder the descriptor holds, whatever any name leads to.
     pub(crate) fn identity(&self) -> std::io::Result<ItemIdentity> {
         Ok(ItemIdentity::record(&self.dir.metadata()?))
@@ -216,7 +226,8 @@ impl DestDir {
                     respell(from);
                     respell(to);
                 }
-                Step::Copied { to, manifest, .. } => {
+                Step::Copied { from, to, manifest, .. } => {
+                    respell(from);
                     respell(to);
                     if let Some(manifest) = manifest {
                         manifest.respell(respell);
@@ -235,24 +246,7 @@ impl DestDir {
 
     // Runs a transfer on the held path and passes its answers on under the shown name, in the order they were sent.
     pub(crate) fn relay(self, tx: &Sender<OpMsg>, run: impl FnOnce(&DestDir, Sender<OpMsg>)) {
-        let (inner, answers) = channel();
-        let folder = &self;
-        let done = std::thread::scope(|scope| {
-            let relay = scope.spawn(move || {
-                let mut done = None;
-                for answer in answers {
-                    let answer = folder.answer(answer);
-                    if matches!(answer, OpMsg::TransferDone { .. } | OpMsg::MergeDone { .. }) {
-                        done = Some(answer);
-                    } else {
-                        let _ = tx.send(answer);
-                    }
-                }
-                done
-            });
-            run(folder, inner);
-            relay.join().ok().flatten()
-        });
+        let done = relayed(tx, |answer| self.answer(answer), |inner| run(&self, inner));
         // The done line lets the drive be ejected, so the folder closes before it goes out.
         drop(self);
         if let Some(done) = done {
@@ -267,15 +261,18 @@ impl DestDir {
                 entry,
                 note,
                 refused,
+                retry,
                 ..
             }
             | OpMsg::MergeDone {
                 entry,
                 note,
                 refused,
+                retry,
                 ..
             } => {
                 self.respell(&mut entry.steps);
+                retry.iter_mut().for_each(|(path, _)| respell(path));
                 *note = self.say(std::mem::take(note));
                 for (name, why) in refused {
                     *name = self.say(std::mem::take(name));
@@ -286,6 +283,27 @@ impl DestDir {
         }
         answer
     }
+}
+
+// Passes a transfer's answers on in their order as answer spells them, and keeps the done line for the caller.
+fn relayed(tx: &Sender<OpMsg>, answer: impl Fn(OpMsg) -> OpMsg + Send, run: impl FnOnce(Sender<OpMsg>)) -> Option<OpMsg> {
+    let (inner, answers) = channel();
+    std::thread::scope(|scope| {
+        let relay = scope.spawn(move || {
+            let mut done = None;
+            for said in answers {
+                let said = answer(said);
+                if matches!(said, OpMsg::TransferDone { .. } | OpMsg::MergeDone { .. }) {
+                    done = Some(said);
+                } else {
+                    let _ = tx.send(said);
+                }
+            }
+            done
+        });
+        run(inner);
+        relay.join().ok().flatten()
+    })
 }
 
 impl Drop for DestDir {

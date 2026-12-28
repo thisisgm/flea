@@ -1,9 +1,10 @@
 // Scope builders for live operations and queued jobs, including Trash roots for replacing ops.
 use super::super::super::{jobwork::Work, menu_actions::Selected};
+use super::mounts::Coverage;
 use super::proof::Proof;
 use super::walk::{is_local_link, is_remote_or_present, walk_path, Walk};
-use crate::backend::{archivework::workhome, iomount::mount_table, mountinfo::MountTable};
-use std::collections::{HashMap, HashSet};
+use crate::backend::{archivework::workhome, iomount::mount_table, mountinfo::{MountRef, MountTable}};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub(crate) struct LiveScope {
@@ -11,24 +12,25 @@ pub(crate) struct LiveScope {
     pub targets: Vec<PathBuf>,
     // Only the first targets are transfer destinations whose incoming names are known.
     pub(super) transfer_targets: usize,
+    // The archive stage and the Trash roots of a mount: the operation makes or opens these itself and follows no link there.
+    pub(super) owned: Vec<PathBuf>,
     pub(super) proof: Proof,
 }
 
 impl LiveScope {
     fn new(sources: Vec<PathBuf>, targets: Vec<PathBuf>, transfer_targets: usize) -> Self {
-        Self { sources, targets, transfer_targets, proof: Proof::default() }
+        Self { sources, targets, transfer_targets, owned: Vec::new(), proof: Proof::default() }
     }
 
-    // Every folder the operation goes through on its way to an item.
-    pub(super) fn folders(&self) -> HashSet<PathBuf> {
-        let parents: HashSet<&Path> = self.sources.iter().filter_map(|source| source.parent()).collect();
-        parents.into_iter().map(Path::to_path_buf).chain(self.targets.iter().cloned()).collect()
+    fn owning(self, owned: Vec<PathBuf>) -> Self {
+        Self { owned, ..self }
     }
 
-    fn proving(self) -> Self {
-        let folders = self.folders();
-        self.proof.start(move |_| folders);
-        self
+    // Whether dir can only lead to path on its server for as long as the operation runs.
+    pub(super) fn stays_at(&self, dir: &Path, path: &Path, mount: MountRef<'_>, coverage: Coverage<'_>) -> bool {
+        // The same folder as a source or a destination is opened by name like any other.
+        let own = matches!(coverage, Coverage::Tree) && self.owned.iter().any(|own| own == dir);
+        (own && path.parent().is_some_and(|around| mount.scope_at_root(around))) || self.proof.holds(dir, path, mount)
     }
 }
 
@@ -36,7 +38,7 @@ pub(crate) fn trash_scope(sources: &[PathBuf]) -> Option<LiveScope> {
     let table = mount_table().ok()?;
     let home = crate::backend::hometrash::home_trash_root()?;
     let roots = crate::backend::topdirtrash::roots();
-    Some(trash_scope_in(sources, home, roots, &table).proving())
+    Some(trash_scope_in(sources, home, roots, &table))
 }
 
 pub(super) fn trash_scope_in(
@@ -46,19 +48,19 @@ pub(super) fn trash_scope_in(
     table: &MountTable,
 ) -> LiveScope {
     let (mut srcs, mut tgts) = (sources.to_vec(), Vec::new());
-    push_trash_roots(sources, home, roots, table, &mut srcs, &mut tgts);
-    LiveScope::new(srcs, tgts, 0)
+    let owned = push_trash_roots(sources, home, roots, table, &mut srcs, &mut tgts);
+    LiveScope::new(srcs, tgts, 0).owning(owned)
 }
 
 pub(crate) fn transfer_scope(sources: Vec<PathBuf>, dest: PathBuf, replaces: bool) -> Option<LiveScope> {
     let mut tgts = vec![dest];
     if !replaces {
-        return Some(LiveScope::new(sources, tgts, 1).proving());
+        return Some(LiveScope::new(sources, tgts, 1));
     }
     let table = mount_table().ok()?;
     let mut srcs = sources;
-    add_replace_trash(&mut srcs, &mut tgts, &table)?;
-    Some(LiveScope::new(srcs, tgts, 1).proving())
+    let owned = add_replace_trash(&mut srcs, &mut tgts, &table)?;
+    Some(LiveScope::new(srcs, tgts, 1).owning(owned))
 }
 
 pub(crate) fn duplicate_scope(sources: &[PathBuf], path: &str) -> Option<LiveScope> {
@@ -68,14 +70,14 @@ pub(crate) fn duplicate_scope(sources: &[PathBuf], path: &str) -> Option<LiveSco
         .collect::<Option<Vec<_>>>()?;
     tgts.sort();
     tgts.dedup();
-    Some(LiveScope::new(sources.to_vec(), tgts, 0).proving())
+    Some(LiveScope::new(sources.to_vec(), tgts, 0))
 }
 
 fn add_replace_trash(
     srcs: &mut Vec<PathBuf>,
     tgts: &mut Vec<PathBuf>,
     table: &MountTable,
-) -> Option<()> {
+) -> Option<Vec<PathBuf>> {
     let home = crate::backend::hometrash::home_trash_root()?;
     let roots = crate::backend::topdirtrash::roots();
     let mut items = tgts.clone();
@@ -91,10 +93,10 @@ fn add_replace_trash(
             Err(()) => return None,
         }
     }
-    push_trash_roots(&items, home, roots, table, srcs, tgts);
-    Some(())
+    Some(push_trash_roots(&items, home, roots, table, srcs, tgts))
 }
 
+// Answers the roots at the top of a mount, which Trash opens one name at a time and never through a link.
 fn push_trash_roots(
     items: &[PathBuf],
     home: PathBuf,
@@ -102,10 +104,8 @@ fn push_trash_roots(
     table: &MountTable,
     srcs: &mut Vec<PathBuf>,
     tgts: &mut Vec<PathBuf>,
-) {
-    let mut candidates = Vec::with_capacity(1 + roots.len() + 2);
-    candidates.push(home);
-    candidates.extend(roots);
+) -> Vec<PathBuf> {
+    let mut candidates = roots;
     // Trash acts on each link itself, so resolve each parent folder's links once per batch.
     let mut parents: HashMap<&Path, PathBuf> = HashMap::new();
     let mut mounts: Vec<&Path> = items
@@ -129,6 +129,10 @@ fn push_trash_roots(
     }
     candidates.sort();
     candidates.dedup();
+    let owned = candidates.clone();
+    if let Err(at) = candidates.binary_search(&home) {
+        candidates.insert(at, home);
+    }
     // Runs on the loop, so a Trash root on or behind a remote or autofs mount is never lstat'd.
     for d in candidates {
         if is_remote_or_present(&d, table) {
@@ -137,6 +141,7 @@ fn push_trash_roots(
             srcs.push(d);
         }
     }
+    owned
 }
 
 // A command opens a selected link's target, so every hop is a source and a folder or server at the end is a target.
@@ -180,7 +185,7 @@ pub(super) fn work_roots(
         );
         s.extend(sel.into_iter().flatten().map(|i| i.path.clone()));
     };
-    let mut transfer_targets = 0;
+    let (mut transfer_targets, mut owned) = (0, Vec::new());
     let t = match work {
         Work::Transfer {
             paths,
@@ -197,7 +202,7 @@ pub(super) fn work_roots(
             }
             transfer_targets = v.len();
             if policy.can_replace() {
-                add_replace_trash(&mut s, &mut v, table)?;
+                owned = add_replace_trash(&mut s, &mut v, table)?;
             }
             v
         }
@@ -224,9 +229,8 @@ pub(super) fn work_roots(
                 }
             }
             let mut v = vec![dest.parent()?.to_path_buf()];
-            if let Some(dir) = workhome::read_slot(work_dir) {
-                v.push(dir);
-            }
+            owned.extend(workhome::read_slot(work_dir));
+            v.extend(owned.iter().cloned());
             v
         }
         Work::Send {
@@ -258,5 +262,5 @@ pub(super) fn work_roots(
             v
         }
     };
-    Some(LiveScope::new(s, t, transfer_targets))
+    Some(LiveScope::new(s, t, transfer_targets).owning(owned))
 }

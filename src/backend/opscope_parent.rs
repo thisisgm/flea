@@ -94,23 +94,26 @@ impl RemoteParent {
         })
     }
 
-    // Only the worker opens the mount. Pin its checked view before walking any further.
-    fn pin(self) -> Result<Parent, ()> {
-        let root = self.open_root()?;
-        let file = if self.suffix.as_os_str().is_empty() {
-            root
-        } else {
-            self.open_suffix(&root).map_err(|_| ())?
-        };
-        Parent::from_file(file, &self.root.join(&self.suffix))
+    pub(super) fn mount(&self) -> (PathBuf, u32) {
+        (self.key.clone(), self.mount_id)
     }
 
-    // Also only for a worker. A path that ends early or in a file passes no link either.
-    pub(super) fn is_direct(&self) -> bool {
-        self.open_root().is_ok_and(|root| match self.open_suffix(&root) {
-            Ok(_) => true,
-            Err(error) => matches!(error.raw_os_error(), Some(libc::ENOENT | libc::ENOTDIR)),
-        })
+    // Only the worker opens the mount. Pin its checked view before walking any further.
+    fn pin(self) -> Result<Parent, ()> {
+        Parent::from_file(self.open()?, &self.root.join(&self.suffix))
+    }
+
+    // Also only for a worker: the checked folder held open for a transfer, under the name its job gave it.
+    pub(super) fn hold(&self, shown: &Path) -> Result<DestDir, ()> {
+        Parent::from_file(self.open()?, shown).map(|parent| parent.dir)
+    }
+
+    fn open(&self) -> Result<File, ()> {
+        let root = self.open_root()?;
+        if self.suffix.as_os_str().is_empty() {
+            return Ok(root);
+        }
+        self.open_suffix(&root).map_err(|_| ())
     }
 
     fn open_root(&self) -> Result<File, ()> {
@@ -119,6 +122,8 @@ impl RemoteParent {
     }
 
     fn open_suffix(&self, root: &File) -> io::Result<File> {
+        #[cfg(test)]
+        super::round6_tests::suffix_open(&self.root.join(&self.suffix));
         open_dir(root.as_raw_fd(), &self.suffix, libc::RESOLVE_NO_XDEV)
     }
 }

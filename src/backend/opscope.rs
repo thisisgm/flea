@@ -230,7 +230,7 @@ impl Gate<'_> {
             } else {
                 Coverage::Tree
             };
-            self.dir_conflicts(target, coverage, &scope.proof)
+            self.dir_conflicts(target, coverage, scope)
         }) {
             return true;
         }
@@ -242,7 +242,7 @@ impl Gate<'_> {
             match (s.parent(), s.file_name()) {
                 (Some(p), Some(_)) => by_parent.entry(p).or_default().push(s.as_path()),
                 _ => {
-                    if self.dir_conflicts(s, Coverage::Tree, &scope.proof) {
+                    if self.dir_conflicts(s, Coverage::Tree, scope) {
                         return true;
                     }
                 }
@@ -250,10 +250,10 @@ impl Gate<'_> {
         }
         by_parent
             .into_iter()
-            .any(|(p, g)| self.dir_conflicts(p, Coverage::Selected(&g), &scope.proof))
+            .any(|(p, g)| self.dir_conflicts(p, Coverage::Selected(&g), scope))
     }
 
-    fn dir_conflicts(&mut self, dir: &Path, coverage: Coverage<'_>, proof: &Proof) -> bool {
+    fn dir_conflicts(&mut self, dir: &Path, coverage: Coverage<'_>, scope: &LiveScope) -> bool {
         if !self.cache.contains_key(dir) {
             self.cache
                 .insert(dir.to_path_buf(), resolve_dir(dir, self.table));
@@ -262,8 +262,10 @@ impl Gate<'_> {
             return true;
         };
         let job = match place {
+            // The transfer holds the server folder this name led to, not the one it leads to now.
+            Place::Local(_) if scope.proof.has_pin(dir) => return true,
             Place::Local(job) => job,
-            Place::Remote(remote) => return self.remote_job_conflicts(remote, coverage, proof),
+            Place::Remote(remote) => return self.remote_job_conflicts(dir, remote, coverage, scope),
         };
         let Local { id: jp_id, canon: jp_canon, chain: jp_chain, .. } = job;
         if self.act.mounts.iter().any(|m| m.opaque) {
@@ -315,14 +317,14 @@ impl Gate<'_> {
         })
     }
 
-    fn remote_job_conflicts(&self, job: &Remote, coverage: Coverage<'_>, proof: &Proof) -> bool {
+    fn remote_job_conflicts(&self, dir: &Path, job: &Remote, coverage: Coverage<'_>, scope: &LiveScope) -> bool {
         job.key.opaque
             || self.act.ids.iter().any(|id| job.chain.contains(id))
             || self.act.mounts.iter().any(|m| m.opaque || m.overlaps(&job.key))
             || self.act.old_canon.as_deref().is_some_and(|o| job.key.mount.starts_with(o))
             || self.table.scope_enclosing(&job.path).is_none_or(|mount| {
                 // The walk stopped at a remote boundary, so a local view or an unproven path behind it may lead anywhere.
-                !mount.can_wedge() || !proof.holds(&job.path, mount) || mounts::nested_conflict(
+                !mount.can_wedge() || !scope.stays_at(dir, &job.path, mount, coverage) || mounts::nested_conflict(
                     self.table, mount, &job.path, coverage,
                     self.act.local.as_ref().map(|local| local.mount), &self.nested,
                 )
@@ -365,3 +367,7 @@ mod round4_tests;
 #[cfg(test)]
 #[path = "opscope_round5_tests.rs"]
 mod round5_tests;
+
+#[cfg(test)]
+#[path = "opscope_round6_tests.rs"]
+mod round6_tests;

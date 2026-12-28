@@ -26,13 +26,13 @@ pub(super) fn leaf_check() {
 }
 
 // The mount the test folder really is on, so a worker's own check of it can pass.
-fn real_mount_id(dir: &Path) -> u32 {
+pub(super) fn real_mount_id(dir: &Path) -> u32 {
     let held = std::fs::File::open(dir).unwrap();
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", held.as_raw_fd())).unwrap();
     info.lines().find_map(|line| line.strip_prefix("mnt_id:")).unwrap().trim().parse().unwrap()
 }
 
-fn server_body(mount: &Path, id: u32, kind: &str) -> String {
+pub(super) fn server_body(mount: &Path, id: u32, kind: &str) -> String {
     let root = if id == 1 { 2 } else { 1 };
     format!(
         "{root} 0 8:1 / / rw - ext4 /dev/vda rw\n{id} {root} 0:50 / {} rw - {kind} rw\n",
@@ -71,7 +71,7 @@ fn r5_link_in_a_remote_source_path_refuses_the_local_write() { check_link_behind
 fn r5_link_in_a_remote_destination_path_refuses_the_local_write() { check_link_behind_the_job(false); }
 
 // Queues a real copy, whose own thread looks at the server, and leaves it waiting.
-fn queued(source: PathBuf, dest: PathBuf) -> Ops {
+pub(super) fn queued(source: PathBuf, dest: PathBuf) -> Ops {
     let mut ops = make_ops();
     let spec = Spec { kind: "copy", label: "", target: Some(dest.clone()) };
     let (flags, tx) = (ops.detached.clone(), ops.tx.clone());
@@ -79,7 +79,7 @@ fn queued(source: PathBuf, dest: PathBuf) -> Ops {
     ops
 }
 
-fn lands(ops: &mut Ops, dir: &Path, wait: Duration) -> bool {
+pub(super) fn lands(ops: &mut Ops, dir: &Path, wait: Duration) -> bool {
     let (made, until) = (dir.join("fresh"), Instant::now() + wait);
     loop {
         opsdispatch::do_newfile(&mut Vec::new(), ops, &dir.exact_text(), "fresh", 11);
