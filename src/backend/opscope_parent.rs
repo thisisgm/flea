@@ -1,7 +1,7 @@
 use super::walk::{FileId, Local};
 use crate::backend::{mountinfo::MountTable, opsreq::destdir::{DestDir, DEST_REPLACED}, undo::ItemIdentity};
 use libc::{O_DIRECTORY, O_NOFOLLOW, O_PATH};
-use std::ffi::CString;
+use std::ffi::{CString, OsStr};
 use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -127,14 +127,14 @@ impl RemoteParent {
     }
 
     fn open_root(&self) -> Result<File, ()> {
-        let root = open_dir(libc::AT_FDCWD, &self.root, 0).map_err(|_| ())?;
+        let root = open_at(libc::AT_FDCWD, &self.root, O_DIRECTORY, 0).map_err(|_| ())?;
         (mount_id(&root) == Some(self.mount_id)).then_some(root).ok_or(())
     }
 
     fn open_suffix(&self, root: &File) -> io::Result<File> {
         #[cfg(test)]
         super::round6_tests::suffix_open(&self.root.join(&self.suffix));
-        open_dir(root.as_raw_fd(), &self.suffix, libc::RESOLVE_NO_XDEV)
+        open_at(root.as_raw_fd(), &self.suffix, O_DIRECTORY, libc::RESOLVE_NO_XDEV)
     }
 }
 
@@ -147,11 +147,16 @@ fn mount_id(file: &File) -> Option<u32> {
         .ok()
 }
 
-fn open_dir(base: i32, path: &Path, resolve: u64) -> io::Result<File> {
+// What a held folder has under this name on its own mount; None where a mount covers the name.
+pub(super) fn leaf_in(folder: &DestDir, name: &OsStr) -> Option<Metadata> {
+    open_at(folder.fd(), Path::new(name), O_NOFOLLOW, libc::RESOLVE_NO_XDEV).ok()?.metadata().ok()
+}
+
+fn open_at(base: i32, path: &Path, flags: i32, resolve: u64) -> io::Result<File> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: open_how contains integer fields, all of which accept zero.
     let mut how: libc::open_how = unsafe { std::mem::zeroed() };
-    how.flags = (O_PATH | O_DIRECTORY | libc::O_CLOEXEC) as u64;
+    how.flags = (O_PATH | flags | libc::O_CLOEXEC) as u64;
     how.resolve = resolve | libc::RESOLVE_NO_SYMLINKS;
     // SAFETY: The directory fd is live or AT_FDCWD, and the kernel reads a NUL-terminated path and initialized open_how.
     let fd = unsafe {

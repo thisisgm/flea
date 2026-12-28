@@ -29,6 +29,8 @@ pub(super) struct Act<'a> {
     pub(super) items: Vec<(OsString, Option<FileId>)>,
     // The items that are mount points of a server, by name, and where each one was found.
     pub(super) roots: Vec<(OsString, PathBuf)>,
+    // Every item and name in a folder on a server, all on that folder's own mount.
+    pub(super) leaves: Vec<PathBuf>,
     pub(super) mounts: Vec<RemoteKey>,
     ids: HashSet<FileId>,
     names: HashSet<String>,
@@ -54,6 +56,7 @@ impl<'a> Act<'a> {
                         return Err(());
                     }
                     act.names.insert(norm_name(name).ok_or(())?);
+                    act.leaves.push(candidate);
                 }
                 act.mounts.push(remote.key.clone());
                 act.remote = Some(remote);

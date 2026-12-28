@@ -280,3 +280,7 @@ mod writes_mounts_tests;
 #[cfg(test)]
 #[path = "opscope_writes_review_tests.rs"]
 mod writes_review_tests;
+
+#[cfg(test)]
+#[path = "opscope_writes_covered_tests.rs"]
+mod writes_covered_tests;

@@ -165,6 +165,11 @@ impl DestDir {
         &self.at
     }
 
+    // For an open that must not leave this directory's mount; `at` names it to everything else.
+    pub(crate) fn fd(&self) -> i32 {
+        self.dir.as_raw_fd()
+    }
+
     // The shown name still means this directory, so an item not started yet may still land in it.
     pub(crate) fn stands(&self) -> Result<(), &'static str> {
         self.shown.current().map_err(|_| self.shown.gone)?;

@@ -1,5 +1,6 @@
 // The five writes that run beside an unrelated job: Trash, a confirmed delete, Duplicate, Paste as links and batch permissions.
 use super::act::{Act, Want};
+use super::parent::leaf_in;
 use super::walk::{look, norm_name, walk_path, FileId, RemoteKey, Walk};
 use super::{active, pass, roots, Proof};
 use crate::backend::collide::Ask;
@@ -29,6 +30,8 @@ pub(crate) struct Stand {
     pub(super) items: HashMap<PathBuf, Option<FileId>>,
     // Mount points of a server that are selected or hold what is, each with the path it was found at.
     pub(super) roots: HashMap<PathBuf, PathBuf>,
+    // The items and names in server folders. A mount that covers one later leaves the folder's own mount as it was.
+    pub(super) leaves: Vec<PathBuf>,
     // The mounts as they were compared. A server that takes one of these places later is another one.
     pub(super) table: Option<Arc<MountTable>>,
 }
@@ -69,6 +72,7 @@ impl<'p> Plan<'p> {
             let mut act = Act::resolve(want, table)?;
             stand.items.extend(act.items.drain(..).map(|(name, id)| (shown.join(name), id)));
             stand.roots.extend(act.roots.drain(..).map(|(name, at)| (shown.join(name), at)));
+            stand.leaves.append(&mut act.leaves);
             if let Some(local) = &act.local {
                 stand.folders.push((shown.to_path_buf(), local.id));
                 stand.folders.push((local.canon.clone(), local.id));
@@ -237,13 +241,17 @@ impl Stand {
         }
     }
 
-    // Whether each server folder is on the mount it was compared on, in the table its proof was built with.
+    // Whether each server folder and each name in one is on the mount it was compared on, in the table its proof was
+    // built with.
     pub(super) fn same_mounts(&self, now: Option<&MountTable>) -> bool {
         let same = |at: &PathBuf| {
             let was = self.table.as_ref().and_then(|table| table.scope_enclosing(at));
             was.zip(now.and_then(|now| now.scope_enclosing(at))).is_some_and(|(was, now)| was.is_still(now))
         };
-        self.servers.iter().map(|(_, at)| at).chain(self.roots.values()).all(same)
+        // The gate already compared the names with this very table when nothing was mounted since.
+        let same_table = self.table.as_deref().zip(now).is_some_and(|(was, now)| std::ptr::eq(was, now));
+        let leaves = if same_table { &[][..] } else { &self.leaves[..] };
+        self.servers.iter().map(|(_, at)| at).chain(self.roots.values()).chain(leaves).all(same)
     }
 
     // Whether `meta` is the item that was compared with the job: the same local item, the checked mount itself, or what
@@ -256,7 +264,8 @@ impl Stand {
             folder(item).is_some_and(|root| root.has_id(id))
         } else {
             let held = item.parent().and_then(folder).zip(item.file_name());
-            let there = held.and_then(|(held, leaf)| look(&held.at().join(leaf), false).ok()?);
+            // Looked up on the folder's own mount, so an item opened through a mount that covers it is another one.
+            let there = held.and_then(|(held, leaf)| leaf_in(&held, leaf));
             there.is_some_and(|there| {
                 let (there, made) = (ItemIdentity::record(&there), ItemIdentity::record(meta));
                 // sshfs numbers a new hard link anew.
