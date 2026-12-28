@@ -153,11 +153,20 @@ pub fn each<I: Sync, S>(
     job: impl Fn(&mut S, &I) + Sync,
 ) {
     let threads = (std::thread::available_parallelism().map_or(4, |n| n.get()) * 2).clamp(2, 16);
+    // Claim work in small chunks on large lists to cut atomic contention across 16 workers.
+    let chunk = if items.len() >= 64 { 8 } else { 1 };
     let next = std::sync::atomic::AtomicUsize::new(0);
     let work = || {
         let mut state = start();
-        while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
-            job(&mut state, item);
+        loop {
+            let from = next.fetch_add(chunk, Ordering::Relaxed);
+            if from >= items.len() {
+                break;
+            }
+            let to = (from + chunk).min(items.len());
+            for item in &items[from..to] {
+                job(&mut state, item);
+            }
         }
     };
     if items.len() < 4 {

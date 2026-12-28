@@ -76,19 +76,23 @@ impl Listing {
 
     /// `dir` is None at the virtual root, whose rows are the volumes.
     pub fn read(dir: Option<&Path>, hidden: bool) -> io::Result<Self> {
+        Self::read_with(dir, hidden, &mut Default::default())
+    }
+
+    /// Reads `dir` using a caller-owned enumeration buffer so repeated reads reuse one allocation.
+    pub fn read_with(
+        dir: Option<&Path>,
+        hidden: bool,
+        buffer: &mut <Os as Platform>::Buffer,
+    ) -> io::Result<Self> {
         let Some(dir) = dir else {
             return Ok(Self::volumes());
         };
         let mut listing = Self::default();
-        Os::read_dir(dir, &mut Default::default(), |entry| {
+        Os::read_dir(dir, buffer, |entry| {
             if hidden || !entry.hidden {
                 let size = if entry.kind.is_dir() { 0 } else { entry.size };
-                listing.push(
-                    &entry.name.to_string_lossy(),
-                    entry.kind.is_dir(),
-                    size,
-                    entry.mtime,
-                );
+                listing.push(&entry.text(), entry.kind.is_dir(), size, entry.mtime);
             }
             // Row offsets are 32-bit; a directory past 4 GiB of names stops there rather than wrapping.
             listing.names.len() < (u32::MAX as usize) - 0x2_0000

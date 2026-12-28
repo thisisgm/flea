@@ -8,11 +8,13 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
-use std::time::Instant;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 const EDGE: u32 = 256;
 const MAX_QUEUED: usize = 192;
+/// Idle thumbnail workers exit after this long, freeing their thread stacks, COM apartments, and GDI DCs.
+const IDLE_RETIRE: Duration = Duration::from_secs(30);
 const DRAWN: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "ico", "tif", "tiff", "heic", "heif", "avif",
     "svg", "psd", "qoi", "tga", "hdr", "cr2", "nef", "arw", "dng", "mp4", "mkv", "webm", "mov",
@@ -95,6 +97,8 @@ struct Queue {
     jobs: VecDeque<(u64, Request)>,
     /// Rows cancelled while a thread was already drawing them.
     dropped: Vec<usize>,
+    live: usize,
+    next_id: u64,
     closed: bool,
 }
 
@@ -108,7 +112,7 @@ struct Shared {
 
 pub struct Pool {
     shared: Arc<Shared>,
-    threads: OnceLock<()>,
+    dir_ready: Mutex<bool>,
 }
 
 impl Shared {
@@ -122,15 +126,21 @@ impl Shared {
             let mut queue = self.queue();
             let (generation, job) = loop {
                 if queue.closed {
+                    queue.live = queue.live.saturating_sub(1);
                     return;
                 }
                 match queue.jobs.pop_front() {
                     Some(job) => break job,
                     None => {
-                        queue = self
+                        let (next, waited) = self
                             .wake
-                            .wait(queue)
-                            .unwrap_or_else(PoisonError::into_inner)
+                            .wait_timeout(queue, IDLE_RETIRE)
+                            .unwrap_or_else(PoisonError::into_inner);
+                        queue = next;
+                        if waited.timed_out() && queue.jobs.is_empty() {
+                            queue.live = queue.live.saturating_sub(1);
+                            return;
+                        }
                     }
                 }
             };
@@ -189,7 +199,7 @@ impl Pool {
                 dir,
                 out,
             }),
-            threads: OnceLock::new(),
+            dir_ready: Mutex::new(false),
         }
     }
 
@@ -220,18 +230,19 @@ impl Pool {
         if requests.is_empty() {
             return;
         }
-        self.threads.get_or_init(|| {
-            let _ = fs::create_dir_all(&self.shared.dir);
-            let threads = std::thread::available_parallelism()
-                .map_or(3, |n| n.get() / 2)
-                .clamp(2, 4);
-            for at in 0..threads {
-                let shared = Arc::clone(&self.shared);
-                let _ = std::thread::Builder::new()
-                    .name(format!("flea-thumb-{at}"))
-                    .spawn(move || shared.work());
+        {
+            let mut ready = self
+                .dir_ready
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if !*ready {
+                let _ = fs::create_dir_all(&self.shared.dir);
+                *ready = true;
             }
-        });
+        }
+        let max_threads = std::thread::available_parallelism()
+            .map_or(3, |n| n.get() / 2)
+            .clamp(2, 4);
         let generation = self.shared.generation.load(Ordering::Acquire);
         let mut queue = self.shared.queue();
         for request in requests {
@@ -240,6 +251,21 @@ impl Pool {
                 queue.jobs.pop_front();
             }
             queue.jobs.push_back((generation, request));
+        }
+        let need = queue.jobs.len().min(max_threads).saturating_sub(queue.live);
+        for _ in 0..need {
+            queue.live += 1;
+            let id = queue.next_id;
+            queue.next_id += 1;
+            let shared = Arc::clone(&self.shared);
+            if std::thread::Builder::new()
+                .name(format!("flea-thumb-{id}"))
+                .spawn(move || shared.work())
+                .is_err()
+            {
+                queue.live = queue.live.saturating_sub(1);
+                break;
+            }
         }
         drop(queue);
         self.shared.wake.notify_all();

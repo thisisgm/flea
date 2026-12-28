@@ -170,29 +170,54 @@ impl Folder {
     }
 }
 
-/// The handles to wait on, the folder behind each one after the stop event, and whether all could be watched.
-fn arm_watches(folders: &[Folder], stop: HANDLE, flags: u32) -> (Vec<HANDLE>, Vec<usize>, bool) {
+/// Nearest existing directory at or above `dir`, so a missing config folder still arms a kernel watch
+/// instead of falling back to a polling loop.
+fn existing_ancestor(dir: &Path) -> Option<(&Path, bool)> {
+    if dir.is_dir() {
+        return Some((dir, true));
+    }
+    let mut cur = dir.parent();
+    while let Some(p) = cur {
+        if p.is_dir() {
+            return Some((p, false));
+        }
+        cur = p.parent();
+    }
+    None
+}
+
+/// The handles to wait on, the folder behind each one after the stop event, whether every handle is
+/// armed, and whether any watch is currently watching a parent placeholder until the target appears.
+fn arm_watches(
+    folders: &[Folder],
+    stop: HANDLE,
+    flags: u32,
+) -> (Vec<HANDLE>, Vec<usize>, bool, bool) {
     let mut handles: Vec<HANDLE> = Vec::with_capacity(1 + folders.len().min(32));
     let mut armed = Vec::new();
     if !stop.is_null() {
         handles.push(stop);
     }
     let mut all_armed = true;
+    let mut has_placeholder = false;
     for (at, Folder { dir, .. }) in folders.iter().enumerate().take(32) {
-        if !dir.is_dir() {
+        let Some((watch_dir, exact)) = existing_ancestor(dir) else {
             all_armed = false;
             continue;
-        }
-        let wide: Vec<u16> = OsStr::new(dir).encode_wide().chain(Some(0)).collect();
+        };
+        let wide: Vec<u16> = OsStr::new(watch_dir).encode_wide().chain(Some(0)).collect();
         let h = unsafe { FindFirstChangeNotificationW(wide.as_ptr(), 0, flags) };
         if h != INVALID_HANDLE_VALUE && !h.is_null() {
             handles.push(h);
             armed.push(at);
+            if !exact {
+                has_placeholder = true;
+            }
         } else {
             all_armed = false;
         }
     }
-    (handles, armed, all_armed)
+    (handles, armed, all_armed, has_placeholder)
 }
 
 fn start_inner(
@@ -221,14 +246,13 @@ fn start_inner(
 
             let has_stop = !stop_worker.raw().is_null();
             let first_dir_idx = usize::from(has_stop);
-            let (mut handles, mut armed, mut all_armed) =
+            let (mut handles, mut armed, mut all_armed, mut has_placeholder) =
                 arm_watches(&folders, stop_worker.raw(), flags);
             let mut backoff = Backoff::new(tick.max(Duration::from_millis(500)));
 
             while !stop_bg.load(Ordering::Acquire) {
-                let has_mounts = matches!(mounts, MountEvents::Kernel(_));
-                let wait_ms = if all_armed && !has_mounts {
-                    // Every directory is watched by the kernel: sleep indefinitely at 0% CPU.
+                let wait_ms = if all_armed {
+                    // Every directory (or its nearest existing ancestor) has a kernel watch: sleep at 0% CPU.
                     INFINITE
                 } else {
                     backoff.wait().as_millis().min(u32::MAX as u128 - 1) as u32
@@ -261,7 +285,15 @@ fn start_inner(
                     let idx = (wait - WAIT_OBJECT_0) as usize;
                     // Armed again before the stamps are read, so a write between the two still notifies.
                     unsafe { FindNextChangeNotification(handles[idx]) };
-                    if !folders[armed[idx - first_dir_idx]].concerned() {
+                    let folder_idx = armed[idx - first_dir_idx];
+                    if has_placeholder && folders[folder_idx].dir.is_dir() {
+                        for &h in &handles[first_dir_idx..] {
+                            unsafe { FindCloseChangeNotification(h) };
+                        }
+                        (handles, armed, all_armed, has_placeholder) =
+                            arm_watches(&folders, stop_worker.raw(), flags);
+                    }
+                    if !folders[folder_idx].concerned() {
                         continue;
                     }
                     backoff.reset();
@@ -272,7 +304,7 @@ fn start_inner(
                         for &h in &handles[first_dir_idx..] {
                             unsafe { FindCloseChangeNotification(h) };
                         }
-                        (handles, armed, all_armed) =
+                        (handles, armed, all_armed, has_placeholder) =
                             arm_watches(&folders, stop_worker.raw(), flags);
                     }
                     if let MountEvents::Kernel(ref mut mw) = mounts {

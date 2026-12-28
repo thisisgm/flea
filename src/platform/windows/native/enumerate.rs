@@ -46,25 +46,29 @@ pub fn kind(attributes: u32, tag: u32) -> EntryKind {
 
 /// Decodes into `scratch` without allocating per file. Pure ASCII takes a tight byte loop; non-ASCII
 /// decodes UTF-16, and a lone surrogate keeps its exact form so the file can still be opened and deleted.
-fn with_name<R>(units: &[u16], scratch: &mut Vec<u8>, run: impl FnOnce(&OsStr) -> R) -> R {
+fn with_name<R>(
+    units: &[u16],
+    scratch: &mut Vec<u8>,
+    run: impl FnOnce(&OsStr, Option<&str>) -> R,
+) -> R {
     scratch.clear();
     if units.iter().all(|&unit| unit < 0x80) {
         scratch.reserve(units.len());
         scratch.extend(units.iter().map(|&unit| unit as u8));
         // SAFETY: every byte pushed is `< 0x80`, which is valid UTF-8.
         let text = unsafe { std::str::from_utf8_unchecked(scratch) };
-        return run(OsStr::new(text));
+        return run(OsStr::new(text), Some(text));
     }
     let mut encoded = [0u8; 4];
     for unit in char::decode_utf16(units.iter().copied()) {
         match unit {
             Ok(c) => scratch.extend_from_slice(c.encode_utf8(&mut encoded).as_bytes()),
-            Err(_) => return run(&OsString::from_wide(units)),
+            Err(_) => return run(&OsString::from_wide(units), None),
         }
     }
     // SAFETY: only UTF-8 bytes from `char::encode_utf8` were pushed.
     let text = unsafe { std::str::from_utf8_unchecked(scratch) };
-    run(OsStr::new(text))
+    run(OsStr::new(text), Some(text))
 }
 
 fn dots(units: &[u16]) -> bool {
@@ -146,9 +150,10 @@ fn records(buffer: &mut Buffer, visit: &mut impl FnMut(DirEntry<'_>) -> bool) ->
                 record.EndOfFile as u64,
                 unix_time(record.LastWriteTime as u64),
             );
-            if !with_name(units, &mut buffer.name, |name| {
+            if !with_name(units, &mut buffer.name, |name, utf8| {
                 visit(DirEntry {
                     name,
+                    utf8,
                     kind,
                     hidden,
                     size,
@@ -195,9 +200,10 @@ fn find_files(
             dwLowDateTime: low,
             dwHighDateTime: high,
         } = data.ftLastWriteTime;
-        let entry = |name: &OsStr| {
+        let entry = |name: &OsStr, utf8: Option<&str>| {
             visit(DirEntry {
                 name,
+                utf8,
                 kind: kind(data.dwFileAttributes, data.dwReserved0),
                 hidden: hidden(units, data.dwFileAttributes),
                 size: (u64::from(data.nFileSizeHigh) << 32) | u64::from(data.nFileSizeLow),

@@ -1,5 +1,5 @@
 //! Drives: which letters are mounted, how full they are and what they are formatted as.
-use super::paths::{from_wide, long, wide};
+use super::paths::{from_wide, wide, with_long};
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Component, Path};
 use windows_sys::Win32::Storage::FileSystem::{
@@ -16,7 +16,10 @@ pub fn letters() -> impl Iterator<Item = char> {
 pub fn free_bytes(dir: &Path) -> u64 {
     let mut free = 0u64;
     let (total, whole) = (std::ptr::null_mut(), std::ptr::null_mut());
-    if unsafe { GetDiskFreeSpaceExW(long(dir).as_ptr(), &mut free, total, whole) } != 0 {
+    if with_long(dir, |wide| unsafe {
+        GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, total, whole)
+    }) != 0
+    {
         free
     } else {
         0

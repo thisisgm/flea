@@ -1,5 +1,6 @@
 //! The contract one desktop OS fills in. `Os` names the implementation chosen at compile time, so every
 //! call is static and a missing piece is a compile error. Anything not listed here is shared code.
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -24,10 +25,22 @@ impl EntryKind {
 /// One directory entry, as the enumeration itself reported it: no per-file stat behind it.
 pub struct DirEntry<'a> {
     pub name: &'a OsStr,
+    /// Set when the adapter already decoded valid UTF-8, avoiding a second scan per filename.
+    pub utf8: Option<&'a str>,
     pub kind: EntryKind,
     pub hidden: bool,
     pub size: u64,
     pub mtime: i64,
+}
+
+impl<'a> DirEntry<'a> {
+    #[inline]
+    pub fn text(&self) -> Cow<'a, str> {
+        match self.utf8 {
+            Some(text) => Cow::Borrowed(text),
+            None => self.name.to_string_lossy(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

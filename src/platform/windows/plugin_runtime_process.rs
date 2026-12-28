@@ -20,7 +20,11 @@ pub(super) struct Process {
 
 impl Process {
     pub(super) fn start(config: &Config, stop: &Stop) -> Result<Self, String> {
-        let _checkout = config.startup_lock.as_ref().map(|lock| lock()).transpose()?;
+        let _checkout = config
+            .startup_lock
+            .as_ref()
+            .map(|lock| lock())
+            .transpose()?;
         let mut child = Self::spawn(config, stop)?;
         let deadline = Instant::now() + config.ready_timeout;
         let input = child.stdin.take().ok_or("missing plugin stdin")?;
@@ -69,7 +73,9 @@ impl Process {
                 error
             }
         };
-        process.write(&config.hello, deadline, stop).map_err(hello)?;
+        process
+            .write(&config.hello, deadline, stop)
+            .map_err(hello)?;
         let (ready, _) = process.read("ready", deadline, stop).map_err(hello)?;
         protocol::ready(&ready)?;
         Ok(process)
@@ -220,8 +226,20 @@ impl Process {
     }
 }
 
-pub(super) fn wait_exit(_pid: u32) {
-    std::thread::sleep(Duration::from_millis(250));
+/// Blocks at 0% CPU until `pid` exits, using a kernel process handle rather than polling.
+pub(super) fn wait_exit(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
+    };
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    if handle.is_null() {
+        return;
+    }
+    unsafe {
+        WaitForSingleObject(handle, INFINITE);
+        CloseHandle(handle);
+    }
 }
 
 impl Drop for Process {

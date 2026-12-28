@@ -6,6 +6,9 @@ use std::time::Duration;
 
 type Job = Box<dyn FnOnce() + Send>;
 
+/// Idle lane threads retire after this long so inactive backends shed thread stacks and handles.
+const IDLE_RETIRE: Duration = Duration::from_secs(30);
+
 /// Jobs accepted and not finished, across every lane that shares it.
 #[derive(Clone, Default)]
 pub struct Pending(Arc<(Mutex<usize>, Condvar)>);
@@ -83,7 +86,7 @@ impl Lane {
         let started = std::thread::Builder::new()
             .name(self.name.into())
             .spawn(move || {
-                while let Ok(job) = queue.recv() {
+                while let Ok(job) = queue.recv_timeout(IDLE_RETIRE) {
                     job();
                 }
             });

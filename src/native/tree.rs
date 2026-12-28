@@ -7,9 +7,42 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// Failure details kept per run; the counts stay exact past it.
 const KEPT_FAILURES: usize = 64;
+/// Below this size, skip mid-file progress callbacks and batch per-thread accounting.
+const PROGRESS_MIN_BYTES: u64 = 256 * 1024;
+const BATCH_FILES: usize = 32;
+const TICK_PACE: Duration = Duration::from_millis(50);
+
+struct Batch<'a> {
+    meter: &'a Meter,
+    left: &'a [AtomicUsize],
+    item: usize,
+    done: usize,
+    bytes: u64,
+    last_tick: Instant,
+}
+
+impl Batch<'_> {
+    fn flush(&mut self) {
+        if self.bytes > 0 {
+            self.meter.bytes.fetch_add(self.bytes, Ordering::Relaxed);
+            self.bytes = 0;
+        }
+        if self.done > 0 {
+            self.left[self.item].fetch_sub(self.done, Ordering::Relaxed);
+            self.done = 0;
+        }
+    }
+}
+
+impl Drop for Batch<'_> {
+    fn drop(&mut self) {
+        self.flush();
+    }
+}
 
 #[derive(Default)]
 pub struct Meter {
@@ -179,11 +212,19 @@ impl Plan {
         let failures = Mutex::new(self.failures);
         each(
             &self.files,
-            || (),
-            |(), file| {
+            || Batch {
+                meter,
+                left: &left,
+                item: 0,
+                done: 0,
+                bytes: 0,
+                last_tick: Instant::now() - TICK_PACE,
+            },
+            |batch, file| {
                 if meter.cancelled() {
                     return;
                 }
+                let small = file.link.is_some() || file.size < PROGRESS_MIN_BYTES;
                 let seen = AtomicU64::new(0);
                 let progress = |bytes: u64| {
                     meter.bytes.fetch_add(
@@ -193,17 +234,28 @@ impl Plan {
                     tick(&file.src);
                     !meter.cancelled()
                 };
-                /// Below this size, skip mid-file progress callbacks so small files run without per-chunk FFI transitions.
-                const PROGRESS_MIN_BYTES: u64 = 256 * 1024;
-
                 let copied = match file.link {
                     Some(to_dir) => Os::copy_link(&file.src, &file.dst, to_dir),
-                    None if file.size < PROGRESS_MIN_BYTES => {
-                        Os::copy_file(&file.src, &file.dst, None)
-                    }
+                    None if small => Os::copy_file(&file.src, &file.dst, None),
                     None => Os::copy_file(&file.src, &file.dst, Some(&progress)),
                 };
                 match copied {
+                    Ok(()) if small => {
+                        if batch.done > 0 && batch.item != file.item {
+                            batch.flush();
+                        }
+                        batch.item = file.item;
+                        batch.done += 1;
+                        batch.bytes += file.size;
+                        if batch.done >= BATCH_FILES || batch.bytes >= PROGRESS_MIN_BYTES {
+                            batch.flush();
+                        }
+                        if batch.last_tick.elapsed() >= TICK_PACE {
+                            batch.flush();
+                            batch.last_tick = Instant::now();
+                            tick(&file.src);
+                        }
+                    }
                     Ok(()) => {
                         progress(file.size.max(seen.load(Ordering::Relaxed)));
                         left[file.item].fetch_sub(1, Ordering::Relaxed);
@@ -272,106 +324,6 @@ pub fn relocate(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-#[derive(Default)]
-struct Doomed {
-    files: Vec<(usize, PathBuf)>,
-    dirs: Vec<(usize, usize, PathBuf)>,
-    failures: Vec<Failure>,
-}
-
-impl Visitor<(usize, usize)> for Doomed {
-    fn entry(
-        &mut self,
-        parent: &Node<(usize, usize)>,
-        entry: &DirEntry<'_>,
-    ) -> ControlFlow<(), Option<(usize, usize)>> {
-        let (item, depth) = parent.carry;
-        let path = parent.path.join(entry.name);
-        if entry.kind.is_dir() {
-            self.dirs.push((depth + 1, item, path));
-            return ControlFlow::Continue(Some((item, depth + 1)));
-        }
-        self.files.push((item, path));
-        ControlFlow::Continue(None)
-    }
-
-    fn unread(&mut self, node: &Node<(usize, usize)>, error: io::Error) {
-        self.failures.push(Failure {
-            item: node.carry.0,
-            path: node.path.clone(),
-            error: error.to_string(),
-        });
-    }
-}
-
-/// Permanently removes each path. A link goes without what it names. Answers what is still there.
-pub fn delete(paths: &[PathBuf]) -> Vec<Failure> {
-    let mut all = Doomed::default();
-    let mut roots = Vec::new();
-    for (item, path) in paths.iter().enumerate() {
-        match Os::kind(path) {
-            Ok(EntryKind::Dir) => {
-                all.dirs.push((0, item, path.clone()));
-                roots.push(Node {
-                    path: path.clone(),
-                    carry: (item, 0),
-                });
-            }
-            Ok(EntryKind::DirLink) => all.dirs.push((0, item, path.clone())),
-            Ok(_) => all.files.push((item, path.clone())),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => all.failures.push(Failure {
-                item,
-                path: path.clone(),
-                error: error.to_string(),
-            }),
-        }
-    }
-    if !roots.is_empty() {
-        for part in walk(roots, &|| false, Doomed::default) {
-            all.files.extend(part.files);
-            all.dirs.extend(part.dirs);
-            all.failures.extend(part.failures);
-        }
-    }
-    let failures = Mutex::new(all.failures);
-    let failed = |item: usize, path: &Path, removed: io::Result<()>| {
-        if let Err(error) = removed
-            && error.kind() != io::ErrorKind::NotFound
-        {
-            failures
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(Failure {
-                    item,
-                    path: path.to_path_buf(),
-                    error: error.to_string(),
-                });
-        }
-    };
-    each(
-        &all.files,
-        || (),
-        |(), (item, path)| failed(*item, path, Os::remove_file(path)),
-    );
-    // Deepest first, one level at a time: a directory is empty once the level below it is gone.
-    all.dirs
-        .sort_unstable_by_key(|dir| std::cmp::Reverse(dir.0));
-    for level in all.dirs.chunk_by(|a, b| a.0 == b.0) {
-        each(
-            level,
-            || (),
-            |(), (_, item, path)| failed(*item, path, Os::remove_dir(path)),
-        );
-    }
-    failures
-        .into_inner()
-        .unwrap_or_else(PoisonError::into_inner)
-}
-
-/// How many of `count` items a failure list names.
-pub fn failed_items(failures: &[Failure], count: usize) -> usize {
-    let mut hit = vec![false; count];
-    failures.iter().for_each(|failure| hit[failure.item] = true);
-    hit.iter().filter(|&&hit| hit).count()
-}
+#[path = "tree_delete.rs"]
+mod remove;
+pub use remove::{delete, failed_items};

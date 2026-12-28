@@ -87,6 +87,7 @@ impl Platform for Portable {
             let hidden = name.as_bytes().starts_with(b".");
             if !visit(DirEntry {
                 name: &name,
+                utf8: name.to_str(),
                 kind,
                 hidden,
                 size: meta.len(),

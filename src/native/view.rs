@@ -57,7 +57,8 @@ impl Scope {
     }
 
     pub fn load(&self) -> io::Result<Loaded> {
-        let mut rows = Listing::read(self.dir.as_deref(), self.hidden)?;
+        let mut buffer = <Os as Platform>::Buffer::default();
+        let mut rows = Listing::read_with(self.dir.as_deref(), self.hidden, &mut buffer)?;
         rows.sort(self.order);
         let mut loaded = Loaded::default();
         let Some(dir) = self
@@ -68,7 +69,7 @@ impl Scope {
             loaded.rows = rows;
             return Ok(loaded);
         };
-        self.unfold(&mut loaded, dir, "", &rows, 0);
+        self.unfold(&mut loaded, dir, "", &rows, 0, &mut buffer);
         Ok(loaded)
     }
 
@@ -78,7 +79,15 @@ impl Scope {
             .any(|path| super::tree::within(path, dir))
     }
 
-    fn unfold(&self, into: &mut Loaded, dir: &Path, prefix: &str, rows: &Listing, depth: usize) {
+    fn unfold(
+        &self,
+        into: &mut Loaded,
+        dir: &Path,
+        prefix: &str,
+        rows: &Listing,
+        depth: usize,
+        buffer: &mut <Os as Platform>::Buffer,
+    ) {
         for at in 0..rows.len() {
             let name = rows.name(at).unwrap_or_default();
             let rel = format!("{prefix}{name}");
@@ -90,9 +99,9 @@ impl Scope {
             {
                 continue;
             }
-            if let Ok(mut inner) = Listing::read(Some(&path), self.hidden) {
+            if let Ok(mut inner) = Listing::read_with(Some(&path), self.hidden, buffer) {
                 inner.sort(self.order);
-                self.unfold(into, &path, &format!("{rel}/"), &inner, depth + 1);
+                self.unfold(into, &path, &format!("{rel}/"), &inner, depth + 1, buffer);
             }
             into.open.push(rel);
         }

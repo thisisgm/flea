@@ -19,7 +19,7 @@ mod thumbnail;
 mod volumes;
 mod watch;
 
-use paths::{long, with_long};
+use paths::with_long;
 
 pub struct Windows;
 

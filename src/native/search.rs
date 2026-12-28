@@ -117,7 +117,7 @@ impl Visitor<String> for Collect {
                 return ControlFlow::Break(());
             }
         }
-        let name = entry.name.to_string_lossy();
+        let name = entry.text();
         self.scratch.clear();
         if !parent.carry.is_empty() {
             self.scratch.push_str(&parent.carry);

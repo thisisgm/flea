@@ -1,6 +1,6 @@
 //! A folder watch on `ReadDirectoryChangesW`. The kernel keeps collecting between reads, so a burst is one
 //! notice at its start and one at its end rather than one per file.
-use super::long;
+use super::with_long;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::sync::Arc;
@@ -63,9 +63,9 @@ fn ask(dir: &OwnedHandle, ready: &OwnedHandle, pending: &mut Pending) -> bool {
 
 impl Watch {
     pub fn start(dir: &Path, mut changed: impl FnMut() + Send + 'static) -> Option<Self> {
-        let handle = unsafe {
+        let handle = with_long(dir, |wide| unsafe {
             CreateFileW(
-                long(dir).as_ptr(),
+                wide.as_ptr(),
                 FILE_LIST_DIRECTORY,
                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                 std::ptr::null(),
@@ -73,7 +73,7 @@ impl Watch {
                 FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
                 std::ptr::null_mut(),
             )
-        };
+        });
         if handle == INVALID_HANDLE_VALUE {
             return None;
         }
