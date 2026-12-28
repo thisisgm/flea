@@ -5,6 +5,8 @@ use gpui::TestAppContext;
 #[gpui::test]
 fn vf3_share_browser_service_effect_paints_and_reports_its_owner(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx);
+    draw(cx);
+    let listing = read(&shell, cx, "listAreaRect", &[]);
     shell.update_in(cx, |shell, window, cx| {
         let origin = shell.network_origin(0);
         shell.network_service(
@@ -30,7 +32,7 @@ fn vf3_share_browser_service_effect_paints_and_reports_its_owner(cx: &mut TestAp
     );
     assert_eq!(
         read(&shell, cx, "shareBrowserRect", &[]),
-        read(&shell, cx, "listAreaRect", &[]),
+        listing,
         "the browser covers the listing slot, leaving the header visible"
     );
     let state = flea::jsondoc::parse(&read(&shell, cx, "shareBrowserState", &[])).unwrap();

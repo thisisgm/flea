@@ -7,6 +7,8 @@ use flea::{
 };
 use gpui::TestAppContext;
 
+#[path = "search_contents_dual_tests.rs"]
+mod dual_columns;
 #[path = "pvset_reveal_tests.rs"]
 mod pvset_reveal;
 #[path = "search_contents_quick_look_tests.rs"]

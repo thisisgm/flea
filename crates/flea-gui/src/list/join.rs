@@ -28,7 +28,7 @@ impl Shell {
             }
             return None;
         }
-        let shares = self.network_cover(side, cx).is_some();
+        let shares = self.cover(side).is_some();
         let host = self.panes[side].as_ref()?;
         {
             let mut list = host.list.borrow_mut();
@@ -48,18 +48,21 @@ impl Shell {
         Some((
             div()
                 .size_full()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |shell, event, window, cx| {
-                        shell.list_header_down(side, event, window, cx);
-                    }),
-                )
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |shell, event, window, cx| {
-                        shell.header_menu_open(side, event, window, cx);
-                    }),
-                )
+                .when(!shares, |header| {
+                    header
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |shell, event, window, cx| {
+                                shell.list_header_down(side, event, window, cx);
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |shell, event, window, cx| {
+                                shell.header_menu_open(side, event, window, cx);
+                            }),
+                        )
+                })
                 .child(
                     HeaderElement::new(Rc::clone(&host.list))
                         .name_only(shares)
@@ -169,7 +172,7 @@ impl Shell {
         for (side, host) in self.panes.iter().enumerate() {
             let Some(host) = host else { continue };
             let mut list = host.list.borrow_mut();
-            if !self.list_header_visible(side) || card {
+            if !self.list_header_visible(side) || self.cover(side).is_some() || card {
                 list.header.drag.cancel();
                 list.header.hot = None;
                 list.header.press = None;

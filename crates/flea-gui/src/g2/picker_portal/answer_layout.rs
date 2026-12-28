@@ -96,12 +96,16 @@ impl Picker {
     pub(super) fn clear_path_popup(
         &self,
         layout: &Layout,
-        save_status: Option<&String>,
+        save_status: Option<&str>,
         row: Pixels,
         face: &Typeface,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
+        let path = self.browse.path.read(cx).path();
+        if !(path.read(cx).editing() && path.read(cx).jump.shown()) {
+            return;
+        }
         let size = Size::of(window, cx);
         let rows = 1 + u8::from(layout.filter_above) + u8::from(layout.leading_above);
         let save = save_status.map_or(0., |line| {
@@ -117,7 +121,7 @@ impl Picker {
             let lines = window
                 .text_system()
                 .shape_text(
-                    line.clone().into(),
+                    line.to_owned().into(),
                     px(size.caption),
                     &[run],
                     Some(width),
@@ -133,7 +137,6 @@ impl Picker {
         });
         let clearance = f32::from(row) * f32::from(rows) + save + f32::from(size.bar);
         // The path draws after this frame's bands are known, so it needs no second frame.
-        let path = self.browse.path.read(cx).path();
         path.update(cx, |path, _| path.clearance = clearance);
     }
 }

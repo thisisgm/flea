@@ -165,7 +165,7 @@ fn columns_rows(host: &PaneHost) -> Option<Want> {
 impl Shell {
     // Which surface draws this pane's rows: the Grid and Columns on the first pane, the List there or on either Dual pane.
     pub(super) fn picture_surface(&self, side: usize) -> Option<Surface> {
-        if self.slots.covers[side].is_some() {
+        if self.cover(side).is_some() {
             return None;
         }
         match self.shown_view() {

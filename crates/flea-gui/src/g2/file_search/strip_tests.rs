@@ -95,6 +95,7 @@ fn words(query: &str, scope: &str) -> Words {
         query: query.into(),
         scope: scope.into(),
         note: "9 found".into(),
+        count: "9".into(),
         way_out: "esc returns".into(),
         typing: true,
     }
@@ -240,6 +241,7 @@ fn long_tag_chip_elides_cleanly_inside_narrow_strip_without_overlapping_note(
         }),
         scope: "Home".into(),
         note: "12 items".into(),
+        count: "12".into(),
         way_out: "Esc".into(),
         typing: false,
     };

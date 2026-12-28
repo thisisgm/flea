@@ -5,6 +5,19 @@ use crate::strips::query_input::place;
 use gpui::ElementInputHandler;
 use std::cell::Cell;
 
+/// The end of the last glyph that ends by `limit`, so a clip there never slices a character.
+pub(super) fn whole_before(run: &GlyphRun, limit: Pixels) -> Pixels {
+    let line = run.line();
+    if line.width <= limit {
+        return limit;
+    }
+    let starts = line.runs.iter().flat_map(|run| &run.glyphs);
+    starts
+        .map(|glyph| glyph.position.x)
+        .filter(|x| *x <= limit)
+        .fold(px(0.), Pixels::max)
+}
+
 #[derive(Default)]
 pub struct QueryPaint {
     pub line: Rc<RefCell<Line>>,
@@ -93,13 +106,28 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
             ),
             size(text.size.width, px(CARET_H * scale)),
         );
-        let placed = place(
+        let mut placed = place(
             &mut line,
             &entry,
             band,
             px(CARET_W * scale),
             px(CARET_GAP * scale),
         );
+        // A scrolled query starts on a whole character, its caret moving with it.
+        let start = line
+            .edges()
+            .filter(|x| *x >= line.scroll)
+            .reduce(Pixels::min)
+            .unwrap_or(line.scroll);
+        if line.scroll > px(0.) && start > line.scroll {
+            for part in [&mut placed.caret, &mut placed.marked, &mut placed.selection]
+                .into_iter()
+                .flatten()
+            {
+                part.origin.x -= start - line.scroll;
+            }
+            line.scroll = start;
+        }
         draw.bounds.set(Some(text));
         draw.input_bounds.set(Some(band));
         draw.caret = placed.caret;
@@ -148,8 +176,10 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
         };
         let height = crate::list::Metrics::for_typeface(&state.typeface).header;
         let line = draw.line.borrow();
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            if let Some(run) = &line.run {
+        if let Some(run) = &line.run {
+            let whole = whole_before(run, line.scroll + bounds.size.width) - line.scroll;
+            let mask = Bounds::new(bounds.origin, size(whole, bounds.size.height));
+            window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
                 let paint = |ink, window: &mut Window| {
                     paint_line(
                         run,
@@ -164,7 +194,9 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
                 if active && let Some(selection) = draw.selection {
                     crate::path::field::paint_selection(selection, colors, window, paint);
                 }
-            }
+            });
+        }
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if active {
                 if let Some(marked) = draw.marked {
                     window.paint_quad(fill(marked, foreground));

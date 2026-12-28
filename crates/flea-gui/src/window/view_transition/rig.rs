@@ -135,11 +135,16 @@ impl<'a> Rig<'a> {
             shell.visual.pending = Some(Pending { spec, answer });
             shell.visual.probe = Probe::default();
         });
+        self.paint();
+        self.edit(|shell, _, _| shell.visual.pending = None);
+    }
+
+    /// One frame without the probe's scene, which puts the cursor and the scroll back on the first row.
+    pub fn paint(&mut self) {
         self.cx.update(|window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         });
-        self.edit(|shell, _, _| shell.visual.pending = None);
     }
 
     pub fn resize(&mut self, width: f32, height: f32) {
@@ -325,7 +330,7 @@ impl<'a> Rig<'a> {
         });
     }
 
-    fn trash_answer(&mut self, op: &str, fields: &str) {
+    pub fn trash_answer(&mut self, op: &str, fields: &str) {
         self.edit(|shell, window, cx| {
             let host = shell.trash.as_ref().unwrap();
             let id = host.pane.read(cx).view().request_id;

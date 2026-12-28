@@ -14,7 +14,8 @@ impl ChromeView {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let present = self.inputs.view != View::Dual && !self.path.read(cx).editing();
+        let present =
+            self.inputs.view != View::Dual && !self.inputs.covered && !self.path.read(cx).editing();
         let mark = present.then(|| {
             let control = self.frame.borrow().controls[COPY];
             // Nothing draws at rest: the pointer over the slot, the keyboard or a held press shows the mark.

@@ -21,6 +21,7 @@ fn review_u07_drag_beyond_the_oracle_threshold_cannot_rearm_a_tap(cx: &mut TestA
                 up: true,
                 filter: true,
                 sort: true,
+                covered: false,
                 live: true,
                 corner: 0.,
             },

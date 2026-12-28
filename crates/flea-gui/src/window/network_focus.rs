@@ -12,6 +12,13 @@ impl Shell {
         }
     }
 
+    /// A page that takes the pane over from the shares keeps the keys, so their older return target is dropped.
+    pub(crate) fn network_forget_focus(&mut self) {
+        if let Some(network) = self.network() {
+            network.return_focus = None;
+        }
+    }
+
     pub(crate) fn network_restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let remembered = self
             .network()
@@ -23,13 +30,15 @@ impl Shell {
                 .rail
                 .as_ref()
                 .is_some_and(|join| join.host.read(cx).rail.mode() != Mode::Hidden);
+        // A Trash that took this pane over keeps the keys its open gave it.
+        let listing = self.overlay_return_focus(cx);
         self.rail_focus(rail, cx);
         self.keyboard.context = if rail { Keys::Rail } else { Keys::Listing };
         window.focus(
             if rail {
                 &self.dual_focus.rail
             } else {
-                &self.focus
+                &listing
             },
             cx,
         );

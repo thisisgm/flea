@@ -215,13 +215,12 @@ fn compact_trash_actions_accept_both_edge_rows() {
                 })
                 .unwrap();
                 let mut visual = VisualTestContext::from_window(window.into(), &cx);
-                let strip_bottom = visual.debug_bounds("trash-header").unwrap().top();
+                let rows_top = visual.debug_bounds("trash-list-area").unwrap().top();
                 let target = visual.debug_bounds(id).unwrap();
-                assert!(target.top() >= px(0.) && target.bottom() <= strip_bottom);
+                assert!(target.top() >= px(0.) && target.bottom() <= rows_top);
                 assert!(target.left() >= px(0.) && target.right() <= px(908.));
                 assert!(
-                    target.size.width >= px(24.)
-                        && target.size.height >= (strip_bottom - px(1.)).min(px(24.)),
+                    target.size.width >= px(24.) && target.size.height >= px(24.),
                     "{body} {id} {target:?}"
                 );
                 let y = if bottom {

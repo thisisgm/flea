@@ -25,11 +25,7 @@ pub fn cells_in(
     let Metrics { pad, lane, .. } = *metrics;
     let content = (width - lane).max(0.);
     let chevron_w = if chevron { CHEVRON } else { 0. };
-    let air = if shows_size {
-        air(content, metrics, size_w)
-    } else {
-        1.
-    };
+    let air = air(content, metrics, shows_size, size_w);
     let (pad, gap) = (pad * air, metrics.gap * air);
     let size_right = content - pad - chevron_w - if shows_size { gap } else { 0. };
     Cells {
@@ -41,11 +37,15 @@ pub fn cells_in(
     }
 }
 
-/// The share of the metadata's padding and gaps a track keeps: at large text a narrow one gives them up before the name's last cells.
-fn air(content: f32, metrics: &Metrics, size_w: f32) -> f32 {
-    let name = NAME_ROOM * metrics.pad;
-    let left = content - CHEVRON - metrics.label_x() - size_w - name;
-    (left / (metrics.pad + 2. * metrics.gap)).clamp(0.2, 1.)
+/// The share of the right padding and gaps a track keeps: at large text a narrow one gives them up before the name's last cells.
+fn air(content: f32, metrics: &Metrics, shows_size: bool, size_w: f32) -> f32 {
+    let left = content - CHEVRON - metrics.label_x() - NAME_ROOM * metrics.pad;
+    if shows_size {
+        ((left - size_w) / (metrics.pad + 2. * metrics.gap)).clamp(0.2, 1.)
+    } else {
+        // Without a size the scrollbar's lane is margin enough beside the name.
+        (left / metrics.pad).clamp(0., 1.)
+    }
 }
 
 impl Cells {

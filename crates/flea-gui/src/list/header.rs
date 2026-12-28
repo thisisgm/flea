@@ -84,6 +84,7 @@ pub fn width_patch(column: Column, width: u32) -> String {
 struct TitleKey {
     order: Order,
     recent: bool,
+    plain: bool,
     font: Font,
     caption: Pixels,
     scale: f32,
@@ -362,7 +363,7 @@ impl HeaderElement {
         }
     }
 
-    /// A share browser over the rows lists names alone, so no other title stands above it.
+    /// A share browser over the rows lists names alone, so one plain title stands above it and sorts nothing.
     pub(crate) fn name_only(mut self, on: bool) -> Self {
         self.name_only = on;
         self

@@ -43,10 +43,10 @@ pub struct TrashPane {
     pub button: Button,
     pub(super) restore: super::restore::Restore,
     pub(super) scrollbar: super::scrollbar::Bar,
-    pub menu_open: bool,
-    pub width: f32,
     /// The window view the pane was laid out in; in Dual it matches the folder beside it.
     pub laid: crate::window::startup::View,
+    pub menu_open: bool,
+    pub width: f32,
     pub(super) height: f32,
     pub presentation_loading: bool,
     /// Reading Trash… may draw from this instant, once the opening has waited `delay::SHOW_AFTER_MS`; the list is blank before.

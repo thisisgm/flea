@@ -17,11 +17,11 @@ impl Shell {
                 self.quick_look_tab_switch(window, cx);
             }
             if overlay {
-                // A running write keeps its cover; an idle one closes with the folder it stood over.
-                let flash = &mut self.operations.archive.flash;
-                if flash.shown() && self.operations.archive.flash_side == side && !flash.running() {
-                    let effects = flash.close();
-                    self.archive_effects(side, effects, window, cx);
+                // A write sent or running keeps its cover; an idle page closes with the folder it stood over.
+                let flash = &self.operations.archive.flash;
+                let writing = flash.running() || flash.pending();
+                if !(writing && self.flash_covers(side)) {
+                    self.close_page(side, window, cx);
                 }
                 if let Some(host) = self.panes[side].as_mut()
                     && host.jump.owner.up()

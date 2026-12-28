@@ -36,6 +36,13 @@ impl BlockLayout {
         }
     }
 
+    /// The Dual pane's narrower mark column, so a result's name stands where that pane's folder names do.
+    pub(crate) fn for_dual(mut self, dual: bool, body: Pixels) -> Self {
+        self.metrics = self.metrics.for_dual(dual, body);
+        self.label = px(self.metrics.label_x());
+        self
+    }
+
     pub(super) fn mark(&self, left: Pixels, top: Pixels) -> Bounds<Pixels> {
         let Metrics {
             pad, slot, mark, ..
@@ -48,6 +55,31 @@ impl BlockLayout {
             ),
             size(side, side),
         )
+    }
+}
+
+impl ContentsState {
+    pub fn apply_settings(&mut self, data: &flea::jsondoc::Json) {
+        self.languages =
+            data.get("langMarks").and_then(flea::jsondoc::Json::as_bool) != Some(false);
+    }
+
+    pub(crate) fn layout(&self) -> BlockLayout {
+        BlockLayout::new(&self.typeface).for_dual(self.dual, self.typeface.body)
+    }
+
+    pub fn new(typeface: Typeface, words: row::format::Words) -> Self {
+        Self {
+            languages: true,
+            typeface,
+            dual: false,
+            query: String::new(),
+            entries: Default::default(),
+            shaped_for: String::new(),
+            visible: Vec::new(),
+            misses: 0,
+            words,
+        }
     }
 }
 
@@ -285,6 +317,9 @@ fn a_blocks_name_stands_on_the_listings_label_column() {
         let layout = BlockLayout::new(&face);
         let metrics = Metrics::for_typeface(&face);
         assert_eq!(layout.label, px(metrics.label_x()), "text {text}");
+        let half = BlockLayout::new(&face).for_dual(true, face.body);
+        let folder = metrics.for_dual(true, face.body);
+        assert_eq!(half.label, px(folder.label_x()), "text {text} in Dual");
         let mark = layout.mark(px(0.), px(0.));
         assert!(mark.left() >= px(metrics.pad) && mark.right() <= layout.label);
         assert!(

@@ -6,6 +6,7 @@ use super::{
     view::{Out, PathView},
 };
 use crate::{
+    g2::archive_flash::Cover,
     state::Shell,
     window::{navigate::Step, startup::View},
 };
@@ -27,7 +28,16 @@ pub struct Chrome {
     /// Each side's jump asks not answered yet; a lost backend owes none.
     pub jumps: [usize; 2],
     home: gpui::SharedString,
+    cover: CoverName,
     subscriptions: Vec<Subscription>,
+}
+
+/// The covering page's title as last resolved, so an unchanged frame builds no string.
+#[derive(Default)]
+struct CoverName {
+    // The page, its locale revision and, for a share browser, which listing it shows.
+    key: Option<(Cover, u64, u64)>,
+    text: gpui::SharedString,
 }
 
 /// A typed network address keeps the originating pane when the network service takes it.
@@ -55,8 +65,7 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return;
         };
-        let cover = self.cover(side);
-        let covered = cover.is_some();
+        let covered = self.cover(side).is_some();
         let inputs = Inputs {
             view: self.view,
             preview: self.launch.settings.render().preview(self.view),
@@ -70,6 +79,7 @@ impl Shell {
             up: !covered && (host.nav.can_go_up(&host.pane) || host.recent.on),
             filter: !covered && !host.search.owner.active() && !host.pane.state.search,
             sort: !covered && !host.search.owner.active() && !host.pane.state.search,
+            covered,
             live: !self.modal_card_holds_keyboard(cx),
             corner: self.corner,
         };
@@ -106,19 +116,21 @@ impl Shell {
         }
         self.sync_chrome_stops(window, cx);
         let path = chrome.read_with(cx, |view, _| view.path.clone());
+        self.name_cover(side, cx);
         let host = self.panes[side].as_ref().expect("focused pane");
         let face = self.active_typeface();
         let shown = path.read(cx);
         let address_path = self.launch.settings.render().address_path;
         let dual = self.view == View::Dual;
+        let copy_mark = !dual && !covered;
         let failed = host.nav.path_failed(&host.pane);
         let show_hidden = host.nav.folders.borrow().hidden;
         let first = host.pane.first_count();
         let git_label = if covered { "" } else { &host.git.paint.label };
-        let cover = cover.map_or_else(Default::default, |key| self.locale.catalog.tr(key));
+        let cover = &self.chrome.cover.text;
         let before = &shown.inputs;
         let changed = before.git_label != git_label
-            || before.cover != cover
+            || before.cover != *cover
             || before.paths != self.path_labels
             || before.home != self.chrome.home
             || before.aliases != self.chrome.aliases
@@ -129,7 +141,7 @@ impl Shell {
             || before.blocked == inputs.live
             || before.address_path != address_path
             || before.elide_start
-            || before.copy_mark == dual
+            || before.copy_mark != copy_mark
             || before.sidebar_mark != inputs.sidebar.is_some()
             || before.first != first;
         let clearance = self.geometry(window).status.height;
@@ -141,7 +153,7 @@ impl Shell {
             let path_inputs = super::view::Inputs {
                 git_label: git_label.to_owned(),
                 paths: self.path_labels.clone(),
-                cover: cover.into(),
+                cover: cover.clone(),
                 home: self.chrome.home.clone(),
                 aliases: self.chrome.aliases.clone(),
                 side,
@@ -151,7 +163,7 @@ impl Shell {
                 blocked: !inputs.live,
                 address_path,
                 elide_start: false,
-                copy_mark: !dual,
+                copy_mark,
                 sidebar_mark: inputs.sidebar.is_some(),
                 first,
             };
@@ -182,6 +194,29 @@ impl Shell {
                 self.chrome.panes[side] = Some(strip);
             }
         }
+    }
+
+    // The toolbar names the page over the folder in place of the path.
+    fn name_cover(&mut self, side: usize, cx: &gpui::App) {
+        let network = self.rail.as_ref().and_then(|join| join.network.as_ref());
+        let shares = network.map(|network| &network.shares.read(cx).model);
+        let key = self.cover(side).map(|cover| {
+            let listing = shares.filter(|_| cover == Cover::Shares);
+            let listing = listing.map_or(0, |model| model.generation);
+            (cover, self.locale.revision, listing)
+        });
+        if self.chrome.cover.key == key {
+            return;
+        }
+        let text = match key {
+            None => Default::default(),
+            Some((Cover::Trash, ..)) => self.locale.catalog.tr("trash.title").into(),
+            Some((Cover::Flash, ..)) => self.locale.catalog.tr("archive.flash.title").into(),
+            Some((Cover::Shares, ..)) => {
+                shares.map_or_else(Default::default, |model| model.label.clone().into())
+            }
+        };
+        self.chrome.cover = CoverName { key, text };
     }
 
     pub(crate) fn sync_chrome_probe(&mut self, cx: &mut Context<Self>) {

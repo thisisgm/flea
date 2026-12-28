@@ -168,6 +168,8 @@ pub struct Inputs {
     pub up: bool,
     pub filter: bool,
     pub sort: bool,
+    /// A page stands over the folder, so the view modes, Preview and Copy have nothing to act on.
+    pub covered: bool,
     pub live: bool,
     pub corner: f32,
 }
@@ -224,6 +226,8 @@ impl Render for ChromeView {
                 3
             } else if grid && self.inputs.sort {
                 4
+            } else if self.inputs.covered {
+                8
             } else {
                 5
             };
@@ -238,6 +242,7 @@ impl Render for ChromeView {
         }
         let sizes = Sizes::toolbar(&face, width, sidebar);
         let ink = |enabled| resting_ink(enabled, true, &palette);
+        let open = !self.inputs.covered;
         let mut right = div()
             .h_full()
             .flex()
@@ -261,8 +266,12 @@ impl Render for ChromeView {
             right = right.child(self.button(
                 sizes,
                 index,
-                true,
-                resting_ink(true, self.inputs.view == mode, &palette),
+                open || mode == View::Dual,
+                resting_ink(
+                    open || mode == View::Dual,
+                    self.inputs.view == mode,
+                    &palette,
+                ),
                 palette.foreground,
                 cx,
             ));
@@ -273,8 +282,8 @@ impl Render for ChromeView {
             let btn = self.button(
                 sizes,
                 PREVIEW,
-                true,
-                resting_ink(true, on, &palette),
+                open,
+                resting_ink(open, on, &palette),
                 palette.foreground,
                 cx,
             );

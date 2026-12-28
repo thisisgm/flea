@@ -204,6 +204,8 @@ fn assert_search_strip(rig: &mut Rig, query: &str, at: &str) {
     rig.edit(|shell, _, cx| {
         let host = shell.panes[0].as_mut().unwrap();
         host.search.owner.session.query = query.clone();
+        host.search.owner.session.total = 12;
+        host.search.owner.session.running = false;
         let mut entry = host.search.owner.entry.borrow_mut();
         let all = 0..entry.text.len();
         entry.replace(Some(all), &query);
@@ -245,6 +247,11 @@ fn assert_search_strip(rig: &mut Rig, query: &str, at: &str) {
                 "{at}: {name} {a:?} leaves the pane {pane:?}"
             );
         }
+        assert!(
+            ["12 found", "12", ""].contains(&prepared.note_text.as_str()),
+            "{at}: the count reads {:?}",
+            prepared.note_text
+        );
         let count = parts[2].1;
         assert!(
             count[2] == 0. || count[0] + count[2] + GAP * 0.5 <= parts[3].1[0],

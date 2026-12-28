@@ -178,7 +178,8 @@ impl Shell {
     pub(crate) fn sync_list_sizes(&mut self, side: usize, window: &Window, cx: &mut Context<Self>) {
         let geometry = self.geometry(window);
         let visible = matches!(self.view, View::List | View::Dual | View::Columns)
-            && (side == 0 || self.view == View::Dual);
+            && (side == 0 || self.view == View::Dual)
+            && self.cover(side).is_none();
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };

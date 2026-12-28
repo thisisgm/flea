@@ -17,8 +17,7 @@ impl Shell {
         if self.view != View::Dual
             || !self.file_pane_focused(self.focus_side, window, cx)
             || cx.has_active_drag()
-            || self.slots.covers.get(self.focus_side)?.is_some()
-            || self.flash_covers(self.focus_side)
+            || self.cover(self.focus_side).is_some()
         {
             return None;
         }

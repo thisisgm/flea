@@ -1,4 +1,5 @@
 //! The live network join: PL2's mount service, its card, its share browser and the rail's NETWORK rows, owned per window.
+use crate::g2::archive_flash::Cover;
 use crate::g2::device_rail::listing::Listing;
 use crate::g2::device_rail::process::Runner;
 use crate::g2::device_rail::secret::Secret;
@@ -19,7 +20,7 @@ use flea::ui_logic_device_rail::RailEntry;
 use flea::ui_logic_rail_places::order::{Heading, RailSection};
 use flea::ui_logic_rail_places::rail::{self as rail, Group, Kind};
 use gpui::{AppContext, Context, Entity, Subscription, Task, Window};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
@@ -28,6 +29,7 @@ pub struct Network {
     pub service: Entity<Service>,
     pub card: Entity<NetworkView>,
     pub shares: Entity<ShareView>,
+    pub(crate) shares_over: Rc<Cell<Option<u64>>>,
     pub rows: Vec<RailEntry>,
     /// Bumped by each rebuild and each saved bookmark write, so a read a newer one superseded never publishes its rows.
     pub rows_generation: u64,
@@ -172,6 +174,7 @@ impl Shell {
                 sources: cloud::Sources::default(),
                 service,
                 card,
+                shares_over: shares.read(cx).over.clone(),
                 shares,
                 rows: Vec::new(),
                 rows_generation: 0,
@@ -236,13 +239,10 @@ impl Shell {
     }
 
     /// The pane's state surface, withheld while the share browser covers it, as WindowBody.qml hides it in v0.3.12.
-    pub(crate) fn pane_state_view(&self, side: usize, cx: &gpui::App) -> Option<gpui::AnyView> {
-        let Some(network) = self.rail.as_ref().and_then(|join| join.network.as_ref()) else {
-            return self.slots.states[side].clone();
-        };
-        let browser = network.shares.read(cx);
-        let covered = browser.visible() && self.network_side(browser.model.origin) == Some(side);
-        self.slots.states[side].clone().filter(|_| !covered)
+    pub(crate) fn pane_state_view(&self, side: usize) -> Option<gpui::AnyView> {
+        self.slots.states[side]
+            .clone()
+            .filter(|_| self.cover(side) != Some(Cover::Shares))
     }
 
     /// Opens Add a Network Share for this pane; the shipped addNetwork key and the rail's plus both land here.

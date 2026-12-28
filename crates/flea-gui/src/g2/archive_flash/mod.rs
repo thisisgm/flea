@@ -12,6 +12,7 @@ pub mod extract;
 pub mod flash;
 pub mod host;
 pub mod keys;
+pub(crate) use host::Cover;
 
 #[cfg(test)]
 mod card_tests;

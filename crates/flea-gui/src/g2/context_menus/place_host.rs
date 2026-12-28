@@ -326,16 +326,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let archive = &mut self.operations.archive;
-        if archive.flash.running() && archive.flash_side != side {
-            let text = flea::ui_logic_archive_flash::flash::already_running(&self.locale.catalog);
-            let effects = vec![crate::g2::archive_flash::Effect::Say { text, error: true }];
-            self.archive_effects(side, effects, window, cx);
-            return;
-        }
-        archive.flash_side = side;
-        let effects = archive.flash.open_with_drive(device);
-        self.archive_effects(side, effects, window, cx);
+        self.show_flash(side, window, cx, |flash| flash.open_with_drive(device));
         // FlashView.qml open(): the view takes the keys, so the rail the menu came from no longer holds them.
         if self.operations.archive.flash.shown() {
             self.flash_take_keys(window, cx);

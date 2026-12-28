@@ -81,6 +81,7 @@ impl Element for HeaderElement {
         let key = TitleKey {
             order: state.view.order,
             recent: state.view.recent,
+            plain: self.name_only,
             font: state.typeface.font.clone().bold(),
             caption: state.typeface.caption,
             scale: window.scale_factor(),
@@ -93,7 +94,11 @@ impl Element for HeaderElement {
         {
             let text = window.text_system();
             let shape = |column: Option<Column>| {
-                let title = words::painted(view, column);
+                let title = if key.plain {
+                    words::label(view, column).to_owned()
+                } else {
+                    words::painted(view, column)
+                };
                 Title {
                     run: GlyphRun::new(text.layout_line(
                         &title,

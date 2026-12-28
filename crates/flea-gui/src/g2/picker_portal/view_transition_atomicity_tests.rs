@@ -251,3 +251,28 @@ fn control_12_the_toolbar_keeps_the_hit_floor(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// The save line is measured for the jump list under the path alone, so a frame without that list leaves it be.
+#[gpui::test]
+fn a_closed_jump_list_costs_no_save_line_measure(cx: &mut TestAppContext) {
+    let mut f = opened(cx, REQUESTS[1].1, State::SaveLine);
+    text(&mut f, 14);
+    let path = f.read(|picker| picker.browse.path.clone());
+    let view = f.cx.update(|_, cx| path.read(cx).path());
+    // A frame that measures writes the clearance again.
+    view.update(f.cx, |view, _| view.clearance = -1.);
+    draw(&mut f);
+    assert!(f.cx.debug_bounds("picker-save-line").is_some());
+    assert_eq!(view.read_with(f.cx, |view, _| view.clearance), -1.);
+    view.update_in(f.cx, |view, window, cx| {
+        view.open(window, cx);
+        view.jump.entries = vec![Suggestion::default(); 20];
+        cx.notify();
+    });
+    draw(&mut f);
+    let clearance = view.read_with(f.cx, |view, _| view.clearance);
+    let foot = foot(&mut f);
+    let height =
+        f.cx.update(|window, _| f32::from(window.viewport_size().height));
+    assert_eq!(clearance, height - foot, "the open list clears every band");
+}

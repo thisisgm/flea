@@ -317,3 +317,6 @@ fn a_place_and_the_toolbar_back_leave_flash() {
         "the toolbar's Back leaves Flash"
     );
 }
+
+#[path = "pages.rs"]
+mod pages;

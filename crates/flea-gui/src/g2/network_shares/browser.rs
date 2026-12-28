@@ -19,14 +19,18 @@ use gpui::{
     Entity, EventEmitter, FocusHandle, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
     Pixels, Style, Window,
 };
-use std::{cell::RefCell, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
 
 pub struct Activated(pub String, pub String, pub u64);
 pub struct Closed(pub u64);
 pub struct ShareView {
     pub model: Browser,
     pub palette: CardPalette,
-    catalog: Arc<I18n>,
+    pub(super) catalog: Arc<I18n>,
     focus: FocusHandle,
     pub(super) cache: RefCell<Option<Cache>>,
     visible: usize,
@@ -36,6 +40,8 @@ pub struct ShareView {
     pressed: Option<usize>,
     /// The browser stands in a Dual pane, whose rows keep a narrower mark column.
     pub(crate) dual: bool,
+    /// The origin the open browser stands over, which the window reads without a context.
+    pub(crate) over: Rc<Cell<Option<u64>>>,
 }
 pub(super) struct Cache {
     generation: u64,
@@ -64,17 +70,8 @@ impl ShareView {
             hovered: None,
             pressed: None,
             dual: false,
+            over: Rc::default(),
         }
-    }
-    pub fn set_catalog(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
-        self.catalog = catalog;
-        self.cache.borrow_mut().take();
-        cx.notify();
-    }
-    pub fn set_palette(&mut self, palette: CardPalette, cx: &mut Context<Self>) {
-        self.palette = palette;
-        self.cache.borrow_mut().take();
-        cx.notify();
     }
     pub fn show(
         &mut self,
@@ -86,6 +83,7 @@ impl ShareView {
         cx: &mut Context<Self>,
     ) {
         self.model.show(uri, label, names, origin);
+        self.over.set(Some(origin));
         self.bounds = None;
         self.slot_bounds = None;
         self.hovered = None;
@@ -96,6 +94,7 @@ impl ShareView {
     pub fn close(&mut self, cx: &mut Context<Self>) {
         if self.model.open {
             self.model.close();
+            self.over.set(None);
             cx.emit(Closed(self.model.origin));
             cx.notify();
         }
@@ -140,10 +139,8 @@ impl ShareView {
     }
     fn activate(&mut self, cx: &mut Context<Self>) {
         if let Some((uri, label, origin)) = self.model.activate() {
-            self.model.close();
             cx.emit(Activated(uri, label, origin));
-            cx.emit(Closed(origin));
-            cx.notify();
+            self.close(cx);
         }
     }
 }

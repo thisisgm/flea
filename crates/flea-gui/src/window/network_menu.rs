@@ -1,6 +1,7 @@
 //! The NETWORK row menu on mn1's shared card, the share browser over its own pane's listing and the card's layer.
 use super::Network;
 use crate::{
+    g2::archive_flash::Cover,
     g2::context_menus::{element::MenuElement, menu::Face, menu::Outcome},
     g2::network_shares::{bookmarks, menus},
     state::Shell,
@@ -163,11 +164,7 @@ impl Shell {
             return false;
         };
         let menu_open = network.menu.borrow().opened();
-        let shares = network.shares.clone();
-        let browser = &shares.read(cx).model;
-        if !menu_open
-            && (!browser.open || self.network_side(browser.origin) != Some(self.focus_side))
-        {
+        if !menu_open && self.cover(self.focus_side) != Some(Cover::Shares) {
             return false;
         }
         let preset = self
@@ -214,9 +211,7 @@ impl Shell {
             let env = self.menu_env(&typeface);
             let outcome = menu.borrow_mut().act(action, None, "", &env, window);
             self.network_menu_outcome(outcome, window, cx);
-        } else if shares.read(cx).model.open
-            && self.network_side(shares.read(cx).model.origin) == Some(self.focus_side)
-        {
+        } else if self.cover(self.focus_side) == Some(Cover::Shares) {
             shares.update(cx, |shares, cx| shares.action(action, cx));
         } else {
             return false;
@@ -228,7 +223,6 @@ impl Shell {
     pub(crate) fn network_browser(
         &self,
         panes: &mut [Option<AnyElement>; 2],
-        window: &Window,
         cx: &mut Context<Self>,
     ) {
         let Some(network) = self.rail.as_ref().and_then(|join| join.network.as_ref()) else {
@@ -236,28 +230,13 @@ impl Shell {
         };
         let dual = self.view == crate::window::startup::View::Dual;
         network.shares.update(cx, |shares, _| shares.dual = dual);
-        let browser = network.shares.read(cx);
-        if !browser.visible() {
-            return;
-        }
-        let Some(side) = self.network_side(browser.model.origin) else {
+        let Some(side) = (0..2).find(|side| self.cover(*side) == Some(Cover::Shares)) else {
             return;
         };
-        let Some(content) = panes[side].take() else {
-            return;
-        };
-        use crate::window::glass::producers::{self, Producer};
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
-        let clear = producers::color(Producer::Listing, theme.background, window, cx).a < 1.;
-        let underlay = (!clear || !browser.model.open).then_some(content);
         panes[side] = Some(
             div()
                 .relative()
                 .size_full()
-                .children(underlay)
                 .child(
                     div()
                         .absolute()

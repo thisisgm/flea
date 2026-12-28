@@ -62,7 +62,7 @@ fn rows(m: &Model, columns: usize, lines: usize) -> Vec<String> {
 }
 
 fn is_rule(row: &str) -> bool {
-    row.chars().all(|cell| matches!(cell, '─' | '┬' | '┴' | '┼'))
+    row.chars().all(|cell| matches!(cell, '\u{2500}' | '\u{252c}' | '\u{2534}' | '\u{253c}'))
 }
 
 #[test]

@@ -63,7 +63,10 @@ fn key(
         }
         // Pane.qml copyDirPath: the folder the pane shows, shell quoted, as text.
         "copydirpath" => {
-            if let Some(host) = &shell.panes[side] {
+            // A page over the folder names itself, so its hidden path is never what Y copies.
+            if shell.held_cover(side, cx).is_none()
+                && let Some(host) = &shell.panes[side]
+            {
                 cx.write_to_clipboard(ClipboardItem::new_string(folder_text(host.pane.path())));
             }
         }

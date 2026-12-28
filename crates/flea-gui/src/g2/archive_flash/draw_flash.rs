@@ -235,7 +235,8 @@ impl StandIn {
                 .font_family(draw.typeface.font.family.clone())
                 .text_size(draw.px(BOARD_BODY))
                 .line_height(relative(1.2))
-                .child(self.strip(&draw, ink, &view.title))
+                // One pane's toolbar already names the page; Dual's carries no path, so each side names its own.
+                .when(dual, |page| page.child(self.strip(&draw, ink, &view.title)))
                 .child(body),
         )
         .into_any_element()

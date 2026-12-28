@@ -2,6 +2,19 @@ use super::*;
 
 impl Shell {
     pub(crate) fn sync_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A page over Columns stops its reads, builds and deadlines, and keeps the scroll it comes back to.
+        if self.view == View::Columns && self.cover(0).is_some() {
+            if let Some(columns) = self.panes[0]
+                .as_mut()
+                .and_then(|host| host.columns.as_mut())
+                && columns.area.visible
+            {
+                columns.area.park();
+                columns.timer = None;
+                columns.seen = None;
+            }
+            return;
+        }
         let geometry = self.geometry(window);
         let visible = self.view == View::Columns;
         let folder_mtimes = flea::ui_logic_settings_pages::pages::is_true(

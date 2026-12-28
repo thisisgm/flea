@@ -78,8 +78,7 @@ impl Shell {
         if self.wheel_blocked(cx)
             || self.jobs_card_at(event.position, cx)
             || (side == 1 && self.view != View::Dual)
-            || self.slots.covers[side].is_some()
-            || self.flash_covers(side)
+            || self.cover(side).is_some()
         {
             return;
         }

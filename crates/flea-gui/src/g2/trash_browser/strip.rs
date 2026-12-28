@@ -2,7 +2,6 @@
 use super::controls::track;
 use super::pane::TrashPane;
 use crate::window::glass::producers::{backdrop, text_ink, Producer};
-use flea::ui_logic_trash_browser::words;
 use gpui::{
     div, prelude::*, px, AnyElement, App, Context, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
@@ -27,8 +26,6 @@ impl TrashPane {
         #[cfg(test)]
         super::paint_tests::record_ink("toolbar", foreground);
         let board = self.board();
-        let paint = self.paint.borrow();
-        let count: SharedString = words::strip_count(catalog, paint.total, paint.bytes).into();
         let label: SharedString = catalog.tr("trash.empty_action").into();
         let mut button = self
             .strip_button(
@@ -84,7 +81,14 @@ impl TrashPane {
                             .flex_none()
                             .child(SharedString::from(catalog.tr("trash.title"))),
                     )
-                    .child(div().flex_1().min_w(px(0.)).truncate().child(count))
+                    .child(
+                        div()
+                            .debug_selector(|| "trash-count".into())
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .children(self.strip_count(window)),
+                    )
                     .when(self.restore.visible, |bar| {
                         bar.child(self.restore_button(window, cx))
                     })

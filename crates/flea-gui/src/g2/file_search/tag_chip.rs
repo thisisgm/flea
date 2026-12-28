@@ -34,7 +34,7 @@ pub(super) fn prepare(
     let query_x = (PAD_X + MARK + GAP) * scale;
     let way_x = width - PAD_X * scale - f32::from(way_w);
     let max_w =
-        (way_x - query_x - f32::from(note_w) - (CARET_GAP + CARET_W + 3. * GAP) * scale).max(0.);
+        (way_x - query_x - f32::from(note_w) - (CARET_GAP + CARET_W + 2. * GAP) * scale).max(0.);
     let chrome_w = (2. * CHIP_PAD_X + DOT_SIZE + CHIP_GAP) * scale;
     let mut label_run = shape(label, typeface.caption, typeface, window);
     let mut chip_w = chrome_w + f32::from(label_run.line().width);
@@ -128,15 +128,36 @@ pub(super) fn paint(
     });
 }
 
+/// Every glyph's byte index and advance; a right-to-left run lists its glyphs from its right end.
+fn advances(line: &gpui::LineLayout) -> Vec<(usize, f32)> {
+    let glyphs = line.runs.iter().flat_map(|run| &run.glyphs);
+    let mut edges: Vec<(f32, usize)> = glyphs
+        .map(|glyph| (glyph.position.x.into(), glyph.index))
+        .collect();
+    edges.sort_unstable_by(|left, right| left.0.total_cmp(&right.0));
+    let ends = edges.iter().skip(1).map(|edge| edge.0);
+    let ends = ends.chain([line.width.into()]);
+    let widths = edges.iter().zip(ends);
+    widths
+        .map(|((start, index), end)| (*index, end - start))
+        .collect()
+}
+
+/// The advance of the characters `kept` names, whichever way their run reads.
+fn extent(advances: &[(usize, f32)], kept: impl Fn(usize) -> bool) -> f32 {
+    let kept = advances.iter().filter(|(index, _)| kept(*index));
+    kept.map(|(_, advance)| advance).sum()
+}
+
 fn right_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String {
     if room <= ellipsis {
         return ELLIPSIS.to_owned();
     }
-    let line = full.line();
+    let advances = advances(full.line());
     let mut keep = 0;
     for (at, ch) in text.char_indices() {
         let next = at + ch.len_utf8();
-        if f32::from(line.x_for_index(next)) + ellipsis <= room {
+        if extent(&advances, |index| index < next) + ellipsis <= room {
             keep = next;
         } else {
             break;
@@ -179,12 +200,11 @@ pub(super) fn shape(text: &str, size: Pixels, typeface: &Typeface, window: &Wind
 }
 
 pub(super) fn left_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String {
-    let line = full.line();
-    let total = f32::from(line.width);
+    let advances = advances(full.line());
     let cut = text
         .char_indices()
         .map(|(at, _)| at)
-        .find(|at| total - f32::from(line.x_for_index(*at)) + ellipsis <= room)
+        .find(|at| extent(&advances, |index| index >= *at) + ellipsis <= room)
         .unwrap_or(text.len());
     format!("{ELLIPSIS}{}", &text[cut..])
 }
@@ -195,3 +215,7 @@ impl super::Prepared {
         self.chip.is_some()
     }
 }
+
+#[cfg(test)]
+#[path = "elide_tests.rs"]
+mod elide_tests;

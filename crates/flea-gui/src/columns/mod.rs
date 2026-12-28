@@ -314,12 +314,24 @@ impl Area {
     ) {
         self.visible = visible;
         if !visible {
-            self.host.edge.hovered = false;
-            if self.host.edge.dragging {
-                self.edge_release();
-            }
+            self.leave_edge();
         }
         self.sync(pane, ports, now);
+    }
+
+    /// A page over the view: nothing is asked or built until the sync that reveals it, which reads each folder again.
+    pub fn park(&mut self) {
+        self.visible = false;
+        self.seen.visible = false;
+        self.drawn.clear();
+        self.leave_edge();
+    }
+
+    fn leave_edge(&mut self) {
+        self.host.edge.hovered = false;
+        if self.host.edge.dragging {
+            self.edge_release();
+        }
     }
 
     fn rebuild(&mut self, pane: &PaneView<'_>) {

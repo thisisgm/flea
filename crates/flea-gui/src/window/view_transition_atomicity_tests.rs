@@ -2,14 +2,22 @@
 use crate::{list::Metrics, window::startup::View};
 use gpui::TestAppContext;
 
+#[path = "view_transition/cover_work.rs"]
+mod cover_work;
+#[path = "view_transition/covers.rs"]
+mod covers;
 #[path = "view_transition/layers.rs"]
 mod layers;
+#[path = "view_transition/narrow.rs"]
+mod narrow;
 #[path = "view_transition/overlays.rs"]
 mod overlays;
 #[path = "view_transition/rig.rs"]
 mod rig;
 #[path = "view_transition/rows.rs"]
 mod rows;
+#[path = "view_transition/trash_count.rs"]
+mod trash_count;
 
 use rig::{Place, Rig, Sidebar, PLACES, SIDEBARS, SIZES};
 

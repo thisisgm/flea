@@ -211,7 +211,6 @@ impl Shell {
         }
         self.mount_trash(window, cx);
         self.clear_under_trash(cx);
-        let geometry = self.pane_geometry(self.view, window);
         let host = self.trash.as_mut().expect("mounted Trash");
         host.sweep_timer = None;
         let view = host.pane.read(cx).view();
@@ -225,17 +224,26 @@ impl Shell {
                 host.backend_side = self.focus_side;
             }
         }
-        self.user_keys.goto.cancel_side(host.side);
-        let pane = host.pane.clone();
-        let rect = geometry.panes[host.side];
+        let (pane, side) = (host.pane.clone(), host.side);
+        self.user_keys.goto.cancel_side(side);
+        let opens = matches!(action, "openTrash" | "emptyTrash" | "restoreAll");
+        if opens {
+            // One page covers a pane: Trash takes this one over, and a running flash moves to the status line.
+            self.network_forget_focus();
+            self.close_page(side, window, cx);
+        }
+        let laid = self.view;
+        let rect = self.pane_geometry(laid, window).panes[side];
         if opening {
             self.begin_trash_presentation(window, cx);
         }
         let face = self.active_typeface();
         pane.update(cx, |pane, cx| {
+            // The first frame is laid out for this view, so a slow read in Dual never moves its header.
+            pane.laid = laid;
             pane.set_face(&face, cx);
             pane.resize(rect.width, rect.height, cx);
-            if matches!(action, "openTrash" | "emptyTrash" | "restoreAll") {
+            if opens {
                 pane.open(if action == "openTrash" { "" } else { action }, cx);
             } else {
                 pane.menu_action(

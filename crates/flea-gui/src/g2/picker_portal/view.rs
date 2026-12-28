@@ -258,7 +258,7 @@ impl Render for Picker {
         let save_status = self.save_status();
         self.clear_path_popup(
             &layout,
-            save_status.as_ref(),
+            save_status.as_deref(),
             answer_height,
             &face,
             window,

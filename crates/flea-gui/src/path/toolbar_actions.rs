@@ -5,6 +5,17 @@ use crate::{
 };
 use gpui::{Context, Window};
 
+/// The toolbar's actions on the folder itself, which a page over the folder turns off.
+const FOLDER_ACTIONS: [&str; 7] = [
+    "filter",
+    "sortNext",
+    "viewList",
+    "viewColumns",
+    "viewGrid",
+    "togglePreview",
+    "copyAddress",
+];
+
 impl Shell {
     /// Where the toolbar last drew Back and Up.
     pub(crate) fn toolbar_steps(&self, cx: &gpui::App) -> [Option<gpui::Bounds<gpui::Pixels>>; 2] {
@@ -25,11 +36,17 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let side = self.focus_side;
-        if action == "search" && self.cover(side).is_some() {
-            // Search reads the folder, so it leaves the page over it first; a page that stays keeps the keys.
-            let _ = self.user_step(side, Step::Back, window, cx);
-            if self.trash_opened(cx) || self.flash_covers(side) {
+        if self.held_cover(side, cx).is_some() {
+            // These act on the folder a page hides, so they wait for it as their greyed marks show.
+            if FOLDER_ACTIONS.contains(&action) {
                 return;
+            }
+            // Search reads the folder, so it leaves the page over it first; a page that stays keeps the keys.
+            if action == "search" {
+                let _ = self.user_step(side, Step::Back, window, cx);
+                if self.held_cover(side, cx).is_some() {
+                    return;
+                }
             }
         }
         if self.search_action(action, window, cx) {
