@@ -46,7 +46,7 @@ impl ListingView {
             Demand {
                 held: &held,
                 path: &path,
-                live: self.view_mode() == "grid" && self.listing().state() == "ready",
+                live: self.view_mode() == "grid" && held.total > 0 && !self.listing().failed(),
                 busy: self.listing().is_pending(),
                 want: self.picture_want(),
                 policy: self.picture_policy,

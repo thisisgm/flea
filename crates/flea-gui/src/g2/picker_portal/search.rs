@@ -217,7 +217,7 @@ impl Picker {
     }
 
     fn open_search_destination(&mut self, path: &str, select: String, cx: &mut Context<Self>) {
-        self.drop_paste();
+        self.drop_paste(cx);
         self.browse.route.leaf.clear();
         self.browse.route.select_only = !select.is_empty();
         self.browse.route.leaf = select;
@@ -249,6 +249,7 @@ impl Picker {
             "search" | "searchContents" => {
                 if self.backend_unavailable()
                     || self.folder_busy()
+                    || self.browse.refresh.is_some()
                     || self.accept_state().submitting()
                 {
                     return true;

@@ -1,5 +1,6 @@
 //! "/" in the chooser: the main window's Filter040 line over the chooser's listing, its strip under the column titles (picker-filter board).
 use super::picker::Picker;
+use super::refresh::RefreshTarget;
 use crate::g2::listing_filter::{
     filter::{Asked, Filter, PaneSeam},
     present,
@@ -11,6 +12,12 @@ use crate::list::Typeface;
 use gpui::{prelude::*, AnyView, AppContext, Context, Entity, WeakEntity, Window};
 use std::{cell::RefCell, rc::Rc};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FindReturn {
+    Answer(u64),
+    Refresh(super::find_input::MatchReturn),
+}
+
 pub struct Find {
     pub owner: Filter,
     pub(super) strip: Rc<RefCell<StripState>>,
@@ -20,8 +27,9 @@ pub struct Find {
     kept: Option<(usize, Rc<[usize]>, String)>,
     // The backend's listing stamp on the rows in force, the numbering every answer must name.
     pub(super) stamp: Option<usize>,
-    pub(super) enter_after: Option<u64>,
+    pub(super) enter_after: Option<FindReturn>,
     pub(super) enter_window: Option<(usize, usize)>,
+    pub(super) edit_scroll_revision: u64,
 }
 
 struct QueryView {
@@ -93,6 +101,7 @@ impl Find {
             stamp: None,
             enter_after: None,
             enter_window: None,
+            edit_scroll_revision: 0,
         }
     }
 
@@ -153,6 +162,8 @@ impl Picker {
     ) -> bool {
         let stamp = self.find.stamp.unwrap_or(usize::MAX);
         let mut moved = false;
+        let visible_rank = self.refresh_filter_visible_rank(cx);
+        let had_query = self.find.holds_query();
         let selected = self.browse.listing.read(cx).selected_indices();
         let mut marks = Vec::new();
         let mut unmarked = false;
@@ -171,21 +182,38 @@ impl Picker {
             )
         });
         if let Some(asked) = asked {
-            self.send_listing(wire::request(asked.id, &asked.query).trim_end());
+            let recovering = self.retry_stale_listing(cx);
+            if self.find_refresh_stamp().is_some() {
+                self.find_ask_refresh();
+            } else if !recovering {
+                self.send_listing(wire::request(asked.id, &asked.query).trim_end());
+            }
         }
         if !self.find.owner.typing() {
             self.find.entry.close();
         }
+        let previous = self.listing.cursor;
+        let cleared = had_query && !self.find.holds_query();
+        if cleared {
+            self.cancel_refresh_return();
+        }
         self.find_refresh(cx);
-        if moved {
-            let cursor = self.browse.listing.read(cx).listing().cursor();
-            self.move_cursor(cursor, cx);
+        let cursor = self.browse.listing.read(cx).listing().cursor();
+        if self.browse.refresh.is_some() {
+            self.refresh_filter_feedback(previous, cursor, visible_rank, cleared, cx);
+        } else if moved || cleared {
+            self.browse.refresh_target = RefreshTarget::Ready;
+            self.place_cursor(cursor, true, cx);
         }
         if !marks.is_empty() {
             self.select_indices(marks, cx);
         }
         if unmarked {
             self.prune_filtered_marks(cx);
+        }
+        if cleared {
+            self.retry_stale_listing(cx);
+            self.finish_refresh(cx);
         }
         cx.notify();
         unmarked
@@ -251,8 +279,7 @@ impl Picker {
             return false;
         }
         self.popup_menu.close();
-        self.find.enter_after = None;
-        self.find.enter_window = None;
+        self.cancel_refresh_return();
         self.find_update(
             |filter, pane| {
                 filter.escape(pane);
@@ -268,6 +295,13 @@ impl Picker {
         match wire::read(line, self.find.owner.oldest()) {
             Ok(Line::Answer(answer)) => {
                 let id = answer.id;
+                let staged = self.find_refresh_stamp();
+                let ahead = self
+                    .find
+                    .owner
+                    .asked()
+                    .is_some_and(|asked| asked.id == id && Some(asked.listing) == staged);
+                let cursor = self.listing.cursor;
                 let mut landed = false;
                 let pruned = self.find_update(
                     |filter, pane| {
@@ -276,23 +310,52 @@ impl Picker {
                     },
                     cx,
                 );
+                if let Some(stamp) = staged.filter(|_| ahead) {
+                    if !landed && let Some(asked) = self.find.owner.retry_ahead(stamp) {
+                        self.send_listing(wire::request(asked.id, &asked.query).trim_end());
+                    }
+                    self.finish_refresh(cx);
+                    return;
+                }
                 if landed && !pruned {
                     self.prune_filtered_marks(cx);
                 }
-                if landed && self.find.enter_after == Some(id) {
-                    self.find.enter_after = None;
-                    self.find.enter_window = None;
+                if landed && self.listing.cursor == cursor && self.browse.refresh.is_none() {
+                    self.refill_viewport(cx);
+                }
+                if landed && self.find.enter_after == Some(FindReturn::Answer(id)) {
+                    self.cancel_refresh_return();
                     self.find_enter(true, cx);
                 }
+                self.finish_refresh(cx);
             }
-            Ok(Line::Other | Line::Stale) => {}
+            Ok(Line::Stale) => self.finish_refresh(cx),
+            Ok(Line::Other) => {}
             Err(detail) => {
                 let text = self
                     .locale
                     .catalog
                     .tr_args("window.backend_protocol", &[&detail]);
                 self.say(text, true, cx);
+                if self.browse.refresh.is_some() {
+                    self.fail_listing(crate::g2::picker_listing::Cause::Protocol, cx);
+                }
             }
+        }
+    }
+
+    pub(super) fn find_refresh_stamp(&self) -> Option<usize> {
+        self.browse
+            .refresh
+            .as_ref()
+            .and_then(|refresh| refresh.stamp)
+    }
+
+    pub(super) fn find_ask_refresh(&mut self) {
+        if let Some(stamp) = self.find_refresh_stamp()
+            && let Some(asked) = self.find.owner.ask_ahead(stamp)
+        {
+            self.send_listing(wire::request(asked.id, &asked.query).trim_end());
         }
     }
 
@@ -311,8 +374,7 @@ impl Picker {
     pub(super) fn find_abandon(&mut self, cx: &mut Context<Self>) {
         self.popup_menu.close();
         self.find.entry.close();
-        self.find.enter_after = None;
-        self.find.enter_window = None;
+        self.cancel_refresh_return();
         self.find.kept = None;
         let stamp = self.find.stamp.take().unwrap_or(usize::MAX);
         if !self.find.owner.up() {

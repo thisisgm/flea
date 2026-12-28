@@ -1,6 +1,7 @@
 //! Resolves the painted viewport and prepares its row contents.
 use super::*;
 use crate::{
+    g2::picker_listing::refresh_viewport::ViewportLayout,
     list::{
         columns::Column,
         outline,
@@ -16,7 +17,7 @@ use crate::{
 
 impl ListElement {
     pub(super) fn prepaint_rows(
-        &self,
+        &mut self,
         bounds: Bounds<Pixels>,
         accessible: &mut accessibility::Accessible,
         window: &mut Window,
@@ -24,6 +25,22 @@ impl ListElement {
     ) -> Frame {
         let mut state = self.state.borrow_mut();
         let (metrics, _, layout) = state.layout(f32::from(bounds.size.width), window);
+        let height = f32::from(bounds.size.height);
+        let drawn_total = self
+            .shown
+            .as_ref()
+            .map_or(self.held.total, |rows| rows.len());
+        let view = ViewportLayout::List {
+            row: metrics.row,
+            height,
+            total: drawn_total,
+        };
+        self.scroll_y = view.settle(
+            self.scroll_y,
+            self.reveal,
+            &self.held,
+            self.shown.as_deref(),
+        );
         let advance = state.advance(window);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = state.palette(window, theme);
@@ -86,8 +103,6 @@ impl ListElement {
             });
             (index, x, width, cells)
         });
-        let height = f32::from(bounds.size.height);
-        let drawn_total = self.shown.as_ref().map_or(held.total, |rows| rows.len());
         // A refused rename grows its row and moves the rows below it down by the band.
         let grow = self.states.grow;
         let (first, last) = grow.span(self.scroll_y, height, metrics.row, drawn_total);

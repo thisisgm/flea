@@ -52,7 +52,7 @@ fn assert_range(f: &mut Fixture, cursor: usize) {
         .listing
         .sent()
         .iter()
-        .any(|line| line == r#"{"c":"paths","rows":[0,2]}"#));
+        .any(|line| line == r#"{"c":"paths","rows":[0,2],"listing":1}"#));
 }
 
 #[gpui::test]

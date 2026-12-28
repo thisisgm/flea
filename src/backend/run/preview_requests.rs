@@ -244,14 +244,19 @@ pub(in crate::backend::run) fn route(
         ),
         Request::Locate { path } => {
             let index = st.listing.index_of(&st.base, &flea::bytename::view(&path));
-            say(
-                out,
-                &crate::backend::proto::located_line(
-                    &flea::bytename::path_text(&st.base),
-                    &path,
-                    index,
-                ),
+            let located = crate::backend::proto::located_line(
+                &flea::bytename::path_text(&st.base),
+                &path,
+                index,
             );
+            if let Some(generation) = crate::json::field_usize(line, "pickerGen") {
+                say(
+                    &mut listwork::requestgen::Writer::new(out, Some(generation)),
+                    &crate::backend::rowguard::stamped(located, st.generation),
+                );
+            } else {
+                say(out, &located);
+            }
         }
         Request::LocateMany {
             paths,

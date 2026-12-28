@@ -57,7 +57,14 @@ impl Picker {
         let rows: Vec<String> = listing
             .names
             .iter()
-            .map(|name| format!("{{\"n\":{}}}", quoted(name)))
+            .enumerate()
+            .map(|(offset, name)| {
+                format!(
+                    r#"{{"n":{},"index":{}}}"#,
+                    quoted(name),
+                    listing.index_at(offset)
+                )
+            })
             .collect();
         let marks: Vec<String> = self
             .marks

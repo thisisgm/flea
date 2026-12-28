@@ -155,6 +155,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ### Fixed
 
+- In the file chooser, folder changes keep the focused item, scroll position, and typed filter in List and Grid.
 - The toolbar, the tabs, the sidebar and the status bar stay exactly where they are when a pane shows Trash, a disk image to flash or the shares of a server, in one pane and in Dual pane. Back in the toolbar leaves these views, their own Back and Up buttons are gone, and switching tabs closes them unless a disk image is being written. Their rows line up with the folder listing at every text size (#1072, @filip-spaldon).
 - At large text sizes and in small windows, a long name search no longer runs over the match count or the way out, the jump list under the path stays clear of the status bar and of the file chooser's buttons, and the Jobs card stays above an open error detail. A filter in one half of the Dual pane no longer shortens the other, and going from its last row to Columns no longer leaves a gap under that row. At small text sizes the file chooser's toolbar buttons stay large enough to click.
 - New Folder and New File use the focused folder in List view when folders are open in place (#1084, @muellan).

@@ -57,15 +57,15 @@ impl Picker {
 
     // PickerList.qml moveCursor walks the rows a standing filter shows, so g and G land on a shown row.
     fn shown_edge(&mut self, last: bool, cx: &mut Context<Self>) {
-        let shown = self.browse.listing.read(cx).shown().map(<[usize]>::to_vec);
-        let total = shown.as_ref().map_or(self.listing.total, Vec::len);
+        let shown = self.browse.listing.read(cx).shown();
+        let total = filter::shown_total(shown, self.listing.total);
         if total == 0 {
             return;
         }
         let at = if last { total - 1 } else { 0 };
         let target = shown.map_or(at, |rows| rows[at]);
         self.end_range();
-        self.move_cursor(target, cx);
+        self.move_cursor_with_end(target, last, cx);
     }
 
     // PickerList.qml moveCursor(±visibleRows): a page clamps to the first or last shown row.
@@ -78,7 +78,7 @@ impl Picker {
         let from = filter::view_of(shown, self.listing.cursor).unwrap_or(0);
         let at = flea::ui_logic_picker_listing::page_target(from, delta, total);
         if let Some(target) = filter::at(shown, at) {
-            if extend {
+            if extend && self.browse.refresh.is_none() {
                 self.extend_to(target, cx);
             } else {
                 self.end_range();
@@ -194,7 +194,8 @@ impl Picker {
         } else if action == "selectAll" && !text_focus {
             self.select_all(cx);
         } else if key == "space" && !text_focus {
-            if !self.name_from_row(self.listing.cursor, cx) {
+            self.cancel_refresh_return();
+            if self.browse.refresh.is_none() && !self.name_from_row(self.listing.cursor, cx) {
                 self.toggle_mark(self.listing.cursor, cx);
             }
         } else if self.browse.listing.read(cx).view_mode() == "grid" && !text_focus {
@@ -245,14 +246,15 @@ impl Picker {
                 _ => return false,
             }
         };
-        let Some(target) = shown.map_or(Some(target), |rows| rows.get(target).copied()) else {
+        let target = shown.map_or(Some(target), |rows| rows.get(target).copied());
+        let Some(target) = target else {
             return true;
         };
-        if extend {
+        if extend && self.browse.refresh.is_none() {
             self.extend_to(target, cx);
         } else {
             self.end_range();
-            self.move_cursor(target, cx);
+            self.move_cursor_with_end(target, delta.is_none() && action == "cursorLast", cx);
         }
         true
     }

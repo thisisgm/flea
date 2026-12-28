@@ -308,3 +308,6 @@ fn each_child_takes_only_its_own_role_lines() {
         "the listing child never takes a write"
     );
 }
+
+#[path = "browse_refresh_tests.rs"]
+mod refresh;

@@ -6,6 +6,8 @@ use flea::protocol::{parse_reply, Reply, RowFacts};
 use flea::ui_logic_picker_listing::{self as core, FilterDef};
 use std::rc::Rc;
 
+#[path = "refresh_state.rs"]
+mod refresh_state;
 #[path = "result_rows.rs"]
 mod result_rows;
 
@@ -86,6 +88,7 @@ pub struct Facts {
     pub first: usize,
     pub held: usize,
     pub names: Vec<String>,
+    pub indices: Option<Vec<usize>>,
     pub cursor: usize,
     pub state: &'static str,
     pub failed: bool,
@@ -120,13 +123,8 @@ impl Listing {
     pub fn open(&mut self, path: &str) {
         self.location = path.to_owned();
         self.search_base = None;
-        self.generation += 1;
-        self.pending = true;
-        self.cause = None;
-        self.said.clear();
+        self.refresh();
         self.cursor = 0;
-        self.pending_filter = None;
-        self.filtered = None;
         self.held = Rc::new(Held {
             listing: self.generation as usize,
             total: 0,
@@ -263,6 +261,7 @@ impl Listing {
             return false;
         }
         self.pending = false;
+        self.cursor = self.cursor.min(total.saturating_sub(1));
         self.held = Rc::new(Held {
             listing: self.generation as usize,
             total,
@@ -349,7 +348,7 @@ impl Listing {
             .iter()
             .enumerate()
             .find(|(_, row)| matcher.keeps(&row.name))
-            .map(|(at, _)| self.held.start + at)?;
+            .map(|(at, _)| self.held.index_at(at))?;
         self.cursor = found;
         Some(found)
     }
@@ -373,16 +372,18 @@ impl Listing {
     }
 
     pub fn facts(&self) -> Facts {
-        let at = self
-            .cursor
-            .checked_sub(self.held.start)
-            .and_then(|at| self.held.rows.get(at));
+        let at = self.held.row(self.cursor);
         Facts {
             location: self.location.clone(),
             total: self.total(),
             first: self.held.start,
             held: self.held.rows.len(),
             names: self.held.rows.iter().map(|row| row.name.clone()).collect(),
+            indices: self.held.indexed().then(|| {
+                (0..self.held.rows.len())
+                    .map(|at| self.held.index_at(at))
+                    .collect()
+            }),
             cursor: self.cursor,
             state: self.state(),
             failed: self.cause.is_some(),

@@ -21,6 +21,7 @@ impl Picker {
         if !self.filter_enabled() {
             return;
         }
+        self.cancel_refresh_return();
         let mut chips: Vec<Chip> = self
             .req
             .filters

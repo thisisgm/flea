@@ -26,6 +26,10 @@ use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 pub struct Surface {
     pub mode: &'static str,
+    pub(super) refill_after_layout: Option<u64>,
+    pub(super) reveal_after_layout: Option<super::refill::SwitchReveal>,
+    pub(super) filter_cleared: Option<u64>,
+    pub(super) viewport_size: Option<gpui::Size<gpui::Pixels>>,
     pub grid: GridView,
     pub state: Rc<RefCell<GridState>>,
     pub marks: Rc<HashSet<String>>,
@@ -42,6 +46,10 @@ impl Default for Surface {
     fn default() -> Self {
         Self {
             mode: "list",
+            refill_after_layout: None,
+            reveal_after_layout: None,
+            filter_cleared: None,
+            viewport_size: None,
             grid: GridView::new(Metrics::board(), (720., 290.)),
             state: Rc::new(RefCell::new(GridState::omarchy_default())),
             marks: Rc::default(),
@@ -78,7 +86,7 @@ impl ListingView {
             crate::grid::Shown::Only,
         );
         let answer = change(&mut grid, shown, &focus);
-        self.scroll_y = grid.scroll;
+        self.set_scroll(grid.scroll);
         self.surface.grid = grid;
         answer
     }
@@ -98,9 +106,11 @@ impl ListingView {
     }
 
     pub fn grid_window_request(&self) -> Option<String> {
-        // GridArea.qml canAsk: a narrowing filter keeps its own rows, so only the whole listing asks for a window.
-        if self.surface.mode != "grid" || self.shown.is_some() {
+        if self.surface.mode != "grid" {
             return None;
+        }
+        if self.shown.is_some() || self.listing().held().indexed() {
+            return self.visible_window_request();
         }
         let grid = self.grid_view();
         let total = self.listing().total();
@@ -137,25 +147,11 @@ impl ListingView {
 
     /// The window request for List rows the scrolled body shows but the held window does not hold.
     pub fn list_window_request(&self) -> Option<String> {
-        if self.surface.mode != "list" || self.shown.is_some() {
-            return None;
+        if self.surface.mode == "list" {
+            self.visible_window_request()
+        } else {
+            None
         }
-        let (height, row) = {
-            let state = self.state.borrow();
-            (
-                f32::from(state.drawn.bounds.size.height),
-                state.file_metrics().row,
-            )
-        };
-        let first = (self.scroll_y / row).floor() as usize;
-        let end = (((self.scroll_y + height) / row).ceil() as usize).min(self.listing().total());
-        let held = self.listing().held();
-        if first >= held.start && end <= held.start + held.rows.len() {
-            return None;
-        }
-        let count = self.window_size();
-        let start = first.saturating_sub(count.saturating_sub(end - first) / 2);
-        self.listing().window_request(start, count)
     }
 
     pub fn set_selection_fill(&mut self, fill: gpui::Hsla) {
@@ -175,8 +171,16 @@ impl ListingView {
     }
 
     pub fn set_view(&mut self, mode: &str) {
-        self.surface.mode = if mode == "grid" { "grid" } else { "list" };
-        self.reveal();
+        let mode = if mode == "grid" { "grid" } else { "list" };
+        let switched = self.surface.mode != mode;
+        let prior = if switched { self.visible_range() } else { 0..0 };
+        self.surface.mode = mode;
+        if switched {
+            self.surface.refill_after_layout = Some(self.generation());
+            self.surface.reveal_after_layout = Some(super::refill::SwitchReveal::awaiting(prior));
+        } else {
+            self.reveal();
+        }
     }
 
     pub fn view_mode(&self) -> &'static str {
@@ -205,11 +209,6 @@ impl ListingView {
         self.surface.marks = paths;
         self.surface.marks_allowed = allowed;
         self.state.borrow_mut().view.picker = Some(allowed);
-    }
-
-    pub fn set_scroll_y(&mut self, y: f32) {
-        self.scroll_y = y.max(0.);
-        self.surface.grid.scroll = self.scroll_y;
     }
 }
 
@@ -245,7 +244,7 @@ impl ListingView {
                 self.surface
                     .marks
                     .contains(&self.listing().row_path(&row.name))
-                    .then_some(held.start + at)
+                    .then_some(held.index_at(at))
             })
             .collect()
     }
@@ -266,7 +265,9 @@ impl ListingView {
         let location = self.listing().row_base().to_owned();
         let recent = flea::ui_logic_picker_listing::is_recent(&location);
         let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location.as_str() });
+        // The reveal measures the tiles, so the tag room settles first.
         self.settle_tags();
+        let reveal = self.prepaint_reveal();
         if self.surface.mode == "list" {
             {
                 let mut state = self.state.borrow_mut();
@@ -288,7 +289,8 @@ impl ListingView {
             let mut list =
                 ListElement::with_states(held, self.scroll_y, states, self.state.clone())
                     .with_icon_path(icon_base)
-                    .with_filter(self.shown.clone());
+                    .with_filter(self.shown.clone())
+                    .with_reveal(reveal);
             if let Some(click) = self.surface.a11y_click.clone() {
                 list = list.with_a11y_click(click, Some(&location));
             }
@@ -315,7 +317,8 @@ impl ListingView {
             },
             self.surface.state.clone(),
         )
-        .with_icon_path(icon_base);
+        .with_icon_path(icon_base)
+        .with_reveal(reveal);
         if let Some(click) = self.surface.a11y_click.clone() {
             grid = grid.with_a11y_click(click, location.to_owned());
         }
@@ -353,11 +356,7 @@ impl ListingView {
                             }),
                             |window| {
                                 for tile in state.drawn() {
-                                    let Some(row) = tile
-                                        .listing
-                                        .checked_sub(held.start)
-                                        .and_then(|at| held.rows.get(at))
-                                    else {
+                                    let Some(row) = held.row(tile.listing) else {
                                         continue;
                                     };
                                     if flea::ui_logic_picker_listing::directory(

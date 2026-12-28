@@ -35,6 +35,9 @@ pub(crate) trait Owner: Sized + 'static {
     fn overlay(&mut self) -> &mut Overlay;
     fn viewport(&self, bounds: Bounds<Pixels>) -> Option<(View, (f64, f64))>;
     fn position(&mut self, position: (f64, f64), cx: &mut Context<Self>);
+    fn take_scroll_wake(&mut self) -> bool {
+        true
+    }
 }
 
 fn reveal<T: Owner>(owner: &mut T, axis: Axis, cx: &mut Context<T>) {
@@ -70,8 +73,9 @@ fn prepare<T: Owner>(owner: &mut T, bounds: Bounds<Pixels>, cx: &mut Context<T>)
     bar.scroll.y = position.1;
     bar.scroll.fit(view);
     let changed = AXES.map(|axis| !settling && old.at(axis) != bar.scroll.at(axis));
+    let wake = owner.take_scroll_wake();
     for (axis, changed) in AXES.into_iter().zip(changed) {
-        if changed {
+        if changed && wake {
             reveal(owner, axis, cx);
         }
     }

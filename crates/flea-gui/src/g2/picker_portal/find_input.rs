@@ -1,10 +1,11 @@
 //! Committed query edits go through the existing filter controller in one transaction.
-use super::picker::Picker;
+use super::{find::FindReturn, picker::Picker};
 use crate::g2::listing_filter::{
-    filter::LineKey,
+    filter::{Drawn, LineKey},
     keys::{self, Classified},
 };
 use crate::window::input::read_dialog_paste;
+use flea::ui_logic_listing_filter as listing_filter;
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
 use std::cell::RefCell;
 
@@ -24,8 +25,7 @@ impl Picker {
     }
 
     pub(super) fn find_begin(&mut self, cx: &mut Context<Self>) {
-        self.find.enter_after = None;
-        self.find.enter_window = None;
+        self.cancel_refresh_return();
         crate::strips::query_input::reopen(&mut self.find.entry, self.find.owner.query());
         self.find_update(
             |filter, _| {
@@ -46,7 +46,8 @@ impl Picker {
             return self.find.owner.up()
                 && self.find.owner.asked().is_some()
                 && event.keystroke.key == "enter"
-                && crate::window::input::modifiers(event.keystroke.modifiers) == 0;
+                && crate::window::input::modifiers(event.keystroke.modifiers) == 0
+                && self.browse.refresh.is_none();
         }
         let stroke = &event.keystroke;
         let name = stroke.key.as_str();
@@ -119,9 +120,6 @@ impl Picker {
             Classified::Key(key) => key,
         };
         let enter = matches!(key, LineKey::Enter);
-        if enter {
-            self.find.enter_after = self.find.owner.asked().map(|asked| asked.id);
-        }
         let mut consumed = true;
         self.find_update(
             |filter, pane| {
@@ -136,8 +134,14 @@ impl Picker {
             },
             cx,
         );
-        if enter && self.find.enter_after.is_none() {
-            self.find_enter(false, cx);
+        if enter {
+            if self.browse.refresh.is_none()
+                && let Some(asked) = self.find.owner.asked()
+            {
+                self.find.enter_after = Some(FindReturn::Answer(asked.id));
+            } else {
+                self.find_enter(false, cx);
+            }
         }
         consumed || self.parity_key(event, window, cx)
     }
@@ -191,42 +195,66 @@ impl Picker {
         } else {
             -1
         };
+        let shown = view.shown();
+        let total = self.listing.total;
+        let cursor = self.listing.cursor;
+        let target = match action {
+            "pageDown" => listing_filter::step(shown, total, cursor, page),
+            "pageUp" => listing_filter::step(shown, total, cursor, -page),
+            "cursorDown" | "cursorUp" => listing_filter::step(shown, total, cursor, step),
+            "cursorFirst" => listing_filter::cursor_at_view(shown, total, 0),
+            _ => listing_filter::cursor_at_view(shown, total, isize::MAX),
+        };
         self.end_range();
-        self.find_update(
-            |filter, pane| {
-                match action {
-                    "cursorDown" | "cursorUp" => filter.step(step, pane),
-                    "pageDown" => filter.step(page, pane),
-                    "pageUp" => filter.step(-page, pane),
-                    "cursorFirst" => filter.set_cursor_view(0, pane),
-                    _ => filter.set_cursor_view(isize::MAX, pane),
-                }
-                None
-            },
-            cx,
-        );
+        if let Some((row, _)) = target {
+            self.move_cursor_with_end(row, action == "cursorLast", cx);
+        }
+        true
+    }
+
+    pub(super) fn refresh_query_drawn(&self) -> bool {
+        let owner = &self.find.owner;
+        !self.find.holds_query()
+            || self
+                .find
+                .stamp
+                .and_then(|stamp| owner.drawn(stamp))
+                .is_some_and(|drawn| drawn.query == owner.query())
+    }
+
+    pub(super) fn defer_refresh_filter_return(&mut self) -> bool {
+        if self.refresh_query_drawn() {
+            return false;
+        }
+        let owner = &self.find.owner;
+        let pending = self
+            .find_refresh_stamp()
+            .and_then(|stamp| owner.ahead_drawn(stamp))
+            .map(|drawn| FindReturn::Refresh(MatchReturn::pending(drawn)))
+            .or_else(|| owner.asked().map(|asked| FindReturn::Answer(asked.id)));
+        self.cancel_refresh_return();
+        self.find.enter_after = pending;
         true
     }
 
     pub(super) fn find_enter(&mut self, replay: bool, cx: &mut Context<Self>) {
+        if replay && !self.listing_has_focus(cx) {
+            return;
+        }
         let ready = self
             .find
             .stamp
             .and_then(|stamp| self.find.owner.drawn(stamp))
             .is_some();
+        if self.browse.refresh.is_some() && !self.find.owner.typing() {
+            self.activate_cursor(cx);
+            return;
+        }
         if !ready
             || !self.find.owner.up()
             || self.find.owner.typing()
             || self.listing_input_blocked()
-        {
-            return;
-        }
-        if replay
-            && !self.browse.window.is_some_and(|window| {
-                window
-                    .update(cx, |_, window, _| self.focus.is_focused(window))
-                    .unwrap_or(false)
-            })
+            || self.refresh_target_missing()
         {
             return;
         }
@@ -235,7 +263,10 @@ impl Picker {
         if !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(cursor)) {
             return;
         }
-        if view.listing().held().row(cursor).is_some() {
+        if self
+            .focused_or_held(cursor, &view.listing().held())
+            .is_some()
+        {
             self.find.enter_window = None;
             self.activate_row(cursor, cx);
         } else if let Some(stamp) = self.find.stamp {
@@ -243,13 +274,41 @@ impl Picker {
         }
     }
 
+    pub(super) fn listing_has_focus(&self, cx: &mut Context<Self>) -> bool {
+        self.browse.window.is_some_and(|window| {
+            window
+                .update(cx, |_, window, _| self.focus.is_focused(window))
+                .unwrap_or(false)
+        })
+    }
+
     pub(super) fn find_window_landed(&mut self, cx: &mut Context<Self>) {
-        let Some((stamp, cursor)) = self.find.enter_window.take() else {
-            return;
-        };
-        if self.find.stamp == Some(stamp) && self.listing.cursor == cursor {
-            self.find_enter(true, cx);
+        if self.take_current_find_window(cx) {
+            self.find_enter(false, cx);
         }
+    }
+
+    pub(super) fn take_current_find_window(&mut self, cx: &mut Context<Self>) -> bool {
+        self.find
+            .enter_window
+            .take()
+            .is_some_and(|(stamp, cursor)| {
+                self.find.stamp == Some(stamp)
+                    && self.listing.cursor == cursor
+                    && self.listing_has_focus(cx)
+            })
+    }
+
+    pub(super) fn drawn_match_return(&self) -> Option<MatchReturn> {
+        let drawn = self.find.owner.drawn(self.find.stamp?)?;
+        if drawn.query != self.find.owner.query() {
+            return None;
+        }
+        let rank = flea::ui_logic_listing_filter::view_of(Some(drawn.rows()), self.listing.cursor)?;
+        Some(MatchReturn {
+            exact: !drawn.narrowed.exact.is_empty(),
+            position: Some((rank, drawn.rows().len())),
+        })
     }
 
     pub(super) fn find_changed(&mut self, cx: &mut Context<Self>) {
@@ -264,9 +323,37 @@ impl Picker {
             cx.notify();
             return;
         }
-        self.find.enter_after = None;
-        self.find.enter_window = None;
+        self.cancel_refresh_return();
+        self.refresh_query_edited(cx);
         self.find_update(|filter, pane| filter.replace_query(text, pane), cx);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct MatchReturn {
+    exact: bool,
+    // The rank and number of matches in the answer drawn when Return was pressed.
+    position: Option<(usize, usize)>,
+}
+
+impl MatchReturn {
+    fn pending(drawn: &Drawn) -> Self {
+        Self {
+            exact: !drawn.narrowed.exact.is_empty(),
+            position: None,
+        }
+    }
+
+    pub(super) fn fits(self, drawn: Option<&Drawn>, cursor: usize) -> bool {
+        drawn.is_some_and(|drawn| {
+            let exact = !drawn.narrowed.exact.is_empty();
+            (!self.exact || exact)
+                && self.position.is_none_or(|(rank, count)| {
+                    exact == self.exact
+                        && drawn.rows().len() == count
+                        && drawn.rows().get(rank) == Some(&cursor)
+                })
+        })
     }
 }
 

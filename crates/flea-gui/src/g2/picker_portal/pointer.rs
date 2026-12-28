@@ -41,7 +41,13 @@ impl Picker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.listing_input_blocked() || self.listing.state != "ready" {
+        let refreshing = self.browse.refresh.is_some();
+        if self.pointer_blocked()
+            || self.chrome.menu_view.is_some()
+            || self.popup_menu.opened()
+            || self.listing.failed
+            || !refreshing && self.listing.state != "ready"
+        {
             return;
         }
         let view = self.browse.listing.read(cx);
@@ -59,7 +65,11 @@ impl Picker {
         let path = view.listing().row_path(&row.name);
         window.focus(&self.focus, cx);
         self.end_range();
-        self.move_cursor(target.index, cx);
+        if refreshing {
+            self.move_cursor(target.index, cx);
+            return;
+        }
+        self.select_drawn_row(target.index, cx);
         if logic::saving(&self.req) {
             self.activate_row(target.index, cx);
         } else {
@@ -79,16 +89,17 @@ impl Picker {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus, cx);
+        let refreshing = self.browse.refresh.is_some();
         if self.backend_unavailable()
             || self.answered()
             || self.accept_state().submitting()
             || self.listing.failed
-            || self.listing.state != "ready"
+            || (!refreshing && self.listing.state != "ready")
             || self.chrome.menu_view.is_some()
         {
             return;
         }
-        if self.header_press(event, cx) {
+        if !refreshing && self.header_press(event, cx) {
             return;
         }
         let hit = self
@@ -116,12 +127,17 @@ impl Picker {
                 cx,
             );
         }
+        if refreshing {
+            self.end_range();
+            self.move_cursor(hit.index, cx);
+            return;
+        }
         if event.modifiers.shift && self.marks_allowed() {
             self.extend_to(hit.index, cx);
             return;
         }
         self.end_range();
-        self.move_cursor(hit.index, cx);
+        self.select_drawn_row(hit.index, cx);
         if hit.checkbox {
             self.toggle_mark(hit.index, cx);
         } else if logic::saving(&self.req) && !hit.directory {
@@ -179,7 +195,7 @@ impl Picker {
         cx: &mut Context<Self>,
     ) {
         // Every press reaches this capture first, and any of them outranks a paste still being checked.
-        self.drop_paste();
+        self.drop_paste(cx);
         if !matches!(event.button, MouseButton::Navigate(_)) {
             return;
         }
@@ -213,7 +229,7 @@ impl Picker {
             return;
         }
         let view = self.browse.listing.read(cx);
-        if view.listing().is_pending() {
+        if view.listing().is_pending() && self.browse.refresh.is_none() {
             return;
         }
         if view.view_mode() == "list" {
@@ -226,6 +242,9 @@ impl Picker {
         }
         drop(state);
         let zooming = event.modifiers.control && self.preferences.followed.ctrl_zoom;
+        if zooming && view.listing().is_pending() {
+            return;
+        }
         let Some(delivery) = wheel_delivery(event, true) else {
             return;
         };
@@ -237,6 +256,7 @@ impl Picker {
             pixels: delivery.pixel as f32,
             angle: delivery.angle as f32,
         };
+        let before_zoom = zooming.then(|| view.visible_range());
         let next = self.browse.listing.update(cx, |view, cx| {
             let next = if zooming {
                 view.zoom_grid(input)
@@ -262,7 +282,17 @@ impl Picker {
             self.persist_thumbnail(size, cx);
         }
         if !zooming || next.is_some() {
-            self.refill_grid(cx);
+            let view = self.browse.listing.read(cx);
+            let refill = before_zoom.is_none_or(|before| {
+                if view.shown().is_some() {
+                    view.newly_visible_matches_missing(&before)
+                } else {
+                    view.visible_window_request().is_some()
+                }
+            });
+            if !self.retry_stale_listing(cx) && refill {
+                self.refill_grid(cx);
+            }
             cx.notify();
         }
         cx.stop_propagation();
@@ -285,16 +315,28 @@ impl Picker {
             cx.notify();
             view.list_window_request()
         });
-        if let Some(line) = ask {
+        if !self.retry_stale_listing(cx)
+            && let Some(line) = ask
+        {
             self.send_listing(&line);
         }
         cx.notify();
         cx.stop_propagation();
     }
 
+    pub(super) fn refill_viewport(&self, cx: &mut Context<Self>) {
+        if !self.browse.rows_stale()
+            && !self.answered()
+            && !self.backend_unavailable()
+            && let Some(line) = self.browse.listing.read(cx).visible_window_request()
+        {
+            self.send_listing(&self.listing_request(line, cx));
+        }
+    }
+
     pub(super) fn refill_grid(&self, cx: &mut Context<Self>) {
         // Rows are data, not input: a menu or pending request never holds back the rows a grid draws.
-        if self.answered() || self.backend_unavailable() {
+        if self.browse.rows_stale() || self.answered() || self.backend_unavailable() {
             return;
         }
         if let Some(line) = self.browse.listing.read(cx).grid_window_request() {

@@ -1,9 +1,10 @@
 //! The grid's placement in one pass: tile rows, the scroll extent, tile boxes, and the Contain reveal with its last-row gap.
 use super::geometry::{
-    cell_height_for, cell_width_for, centred_x, columns_for, grid_pad_y, Density, Metrics, Rect,
-    ThumbSize, GLYPH_CAP,
+    cell_height_for, cell_width_for, centred_x, columns_for, grid_pad_y, loading_order, Density,
+    Metrics, Rect, ThumbSize, GLYPH_CAP,
 };
 use super::{GridView, Shown};
+use crate::list::Reveal;
 use flea::ui_logic_rail_places::tags::tile_mark_reserve;
 use std::ops::Range;
 
@@ -129,8 +130,150 @@ impl Layout {
     pub fn clamp(&self, scroll: f32) -> f32 {
         scroll.clamp(0., self.max_scroll())
     }
+    pub fn scroll_for(&self, scroll: f32, reveal: Option<Reveal>) -> f32 {
+        match reveal {
+            None | Some(Reveal::Clamp) => self.clamp(scroll),
+            Some(Reveal::Contain(view) | Reveal::Refused { rank: view, .. }) => {
+                self.reveal(scroll, view)
+            }
+            Some(Reveal::Within { at, first, last }) => {
+                self.clamp(self.within(scroll, at, (first, last)))
+            }
+        }
+    }
+
+    /// Keep the view over the held run. A cursor on a partly held row at either end stays beside the held rows.
+    fn within(&self, scroll: f32, at: Option<usize>, run: (usize, usize)) -> f32 {
+        let own = |drawn: Range<usize>| {
+            let end = drawn.end.min(run.1 + 1);
+            end.saturating_sub(drawn.start.max(run.0))
+        };
+        // One run is best at its own edges, so no other row needs a try.
+        if let Some(short) = self.place_short(at, run, 0..0, own) {
+            return short;
+        }
+        let Some((first_full, last_full)) = self.full_rows(run) else {
+            return scroll;
+        };
+        let min_scroll = self.top_aligned(first_full);
+        match at.map(|at| (at, at / self.columns)) {
+            Some((_, row)) if row < first_full => self.top_aligned(row),
+            Some((_, row)) if row > last_full => self.bottom_aligned(row, min_scroll),
+            Some((at, _)) => self
+                .reveal(scroll, at)
+                .clamp(min_scroll, self.bottom_aligned(last_full, min_scroll)),
+            None => min_scroll,
+        }
+    }
+
+    /// The first and last tile rows a run holds whole, the short last row of the listing counted whole.
+    fn full_rows(&self, (first, last): (usize, usize)) -> Option<(usize, usize)> {
+        let first_full = first.div_ceil(self.columns);
+        let last_full = if last + 1 >= self.total {
+            last / self.columns
+        } else {
+            ((last + 1) / self.columns).checked_sub(1)?
+        };
+        (first_full <= last_full).then_some((first_full, last_full))
+    }
+
+    /// Full rows that leave the view short let the run's partial end rows compete: least share of loading tiles, then most held.
+    /// `held` counts the held ranks of a drawn span, so other runs in view count too, and `nearby` adds top rows to try for them.
+    /// A tie keeps the run's own edges, then the earliest row. None when the full rows fill the view.
+    pub fn place_short(
+        &self,
+        at: Option<usize>,
+        (first, last): (usize, usize),
+        nearby: Range<usize>,
+        held: impl Fn(Range<usize>) -> usize,
+    ) -> Option<f32> {
+        let leading = first / self.columns;
+        let full = self.full_rows((first, last)).map(|(row, _)| row);
+        if let Some(row) = full {
+            let drawn = self.drawn(self.clamp(self.top_aligned(row)));
+            if first <= drawn.start && drawn.end <= last + 1 {
+                return None;
+            }
+        }
+        // The cursor's row is whole in every try, so its own loading tiles count against none.
+        let own_row = at.map_or(0, |at| {
+            let start = at / self.columns * self.columns;
+            let row = start..(start + self.columns).min(self.total);
+            row.len() - held(row)
+        });
+        [
+            (full.unwrap_or(leading), false),
+            (leading, false),
+            (last / self.columns, true),
+        ]
+        .into_iter()
+        .chain(nearby.map(|row| (row, false)))
+        .map(|(row, bottom)| {
+            let scroll = self.clamp(if bottom {
+                self.bottom_aligned(row, 0.)
+            } else {
+                self.top_aligned(row)
+            });
+            self.clamp(at.map_or(scroll, |at| self.containing(scroll, at / self.columns)))
+        })
+        .filter_map(|scroll| {
+            let drawn = self.drawn(scroll);
+            let total = drawn.len();
+            // The top margin can draw a row less, so a view past the run could win on size alone.
+            (drawn.start <= last && drawn.end > first)
+                .then(|| (scroll, (total.saturating_sub(held(drawn) + own_row), total)))
+        })
+        .min_by(|(_, a), (_, b)| loading_order(*a, *b).then(b.1.cmp(&a.1)))
+        .map(|(scroll, _)| scroll)
+    }
+
+    /// The least move that brings a whole tile row into view, on the aligned offsets so no extra row is drawn.
+    fn containing(&self, scroll: f32, row: usize) -> f32 {
+        if self.row_top(row) < scroll {
+            self.top_aligned(row)
+        } else if self.row_bottom(row) > scroll + self.height {
+            self.bottom_aligned(row, 0.)
+        } else {
+            scroll
+        }
+    }
+
+    /// The offset with a tile row at the view top, one float step on when rounding would draw the row above it.
+    fn top_aligned(&self, row: usize) -> f32 {
+        if row == 0 {
+            return 0.;
+        }
+        let top = self.row_top(row);
+        if self.drawn(top).start < row * self.columns {
+            top.next_up()
+        } else {
+            top
+        }
+    }
+
+    /// The offset with a tile row at the view bottom, never above `min_scroll`, one float step back when rounding would draw the row below it.
+    fn bottom_aligned(&self, row: usize, min_scroll: f32) -> f32 {
+        let target = (self.row_bottom(row) - self.height)
+            .min(self.row_top(row))
+            .max(min_scroll);
+        if target > min_scroll && self.drawn(target).end > (row + 1) * self.columns {
+            target.next_down().max(min_scroll)
+        } else {
+            target
+        }
+    }
+
     pub fn row_top(&self, row: usize) -> f32 {
         self.metrics.gap + row as f32 * self.cell_height
+    }
+
+    /// The last row keeps its bottom margin.
+    fn row_bottom(&self, row: usize) -> f32 {
+        if row == self.tile_rows() - 1 {
+            self.extent()
+        } else {
+            self.row_top(row) + self.cell_height
+        }
     }
 
     /// GridView.Contain then keepLastRowClear in the same pass, so a cursor landing on the last row is lifted before any frame draws it flush.

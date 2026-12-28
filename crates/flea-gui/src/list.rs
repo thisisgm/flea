@@ -49,7 +49,7 @@ mod typeface;
 mod lang;
 pub use lang::lang_marks;
 
-pub use element::{ListElement, Shown};
+pub use element::{ListElement, Reveal, Shown};
 pub use header::HeaderElement;
 pub use palette::Palette;
 pub use typeface::Typeface;

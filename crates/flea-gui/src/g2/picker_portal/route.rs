@@ -1,5 +1,6 @@
 //! The typed-path route on the picker: a committed line is peeked, a folder opens, a file is located then activated.
 use super::picker::Picker;
+use super::refresh::RefreshTarget;
 use crate::g2::picker_listing::route::{self, Located, Peeked, RouteHost};
 use crate::path::view::Out;
 use crate::path::{answer, Said};
@@ -55,10 +56,15 @@ impl Picker {
         }
         if route.leaf_parent != self.listing.location {
             route.leaf.clear();
+            route.pasted = false;
             return;
         }
         route.leaf_index = -1;
-        let line = format!(r#"{{"c":"locate","path":"{}"}}"#, escape(&route.leaf));
+        let mut line = format!(r#"{{"c":"locate","path":"{}"}}"#, escape(&route.leaf));
+        if let Some(refresh) = &self.browse.refresh {
+            let generation = refresh.listing.generation();
+            line.insert_str(line.len() - 1, &format!(",\"pickerGen\":{generation}"));
+        }
         self.send_listing(&line);
     }
 
@@ -66,16 +72,21 @@ impl Picker {
         let route = &self.browse.route;
         if self.listing.failed {
             self.browse.route.leaf = route::leaf_on_listing_failed(&route.leaf, true).to_owned();
+            self.browse.route.pasted = false;
             return;
         }
         let held = self.browse.listing.read(cx).listing().held();
         let index = usize::try_from(route.leaf_index).ok();
-        let holds = index.is_some_and(|at| at >= held.start && at < held.start + held.rows.len());
+        let holds = index.is_some_and(|at| held.row(at).is_some());
         if let Some(index) = route::take_row(&route.leaf, route.leaf_index, holds) {
             self.browse.route.leaf.clear();
             self.browse.route.leaf_index = -1;
+            let pasted = std::mem::take(&mut self.browse.route.pasted);
             if !std::mem::take(&mut self.browse.route.select_only) {
                 self.host(cx).activate_row(index);
+            } else if pasted && self.refresh_target_missing() {
+                self.browse.refresh_target = RefreshTarget::Ready;
+                self.sync_facts(cx);
             }
         }
     }
@@ -118,10 +129,11 @@ impl Picker {
             return;
         }
         if self.browse.route.pasted && self.paste_blocked(cx) {
-            self.drop_paste();
+            self.drop_paste(cx);
             return cx.notify();
         }
         self.browse.route.asked.clear();
+        let pasted = std::mem::take(&mut self.browse.route.pasted);
         match answer {
             Peeked::Stale => {}
             Peeked::OpenFolder(path) => self.host(cx).open_folder(path),
@@ -130,26 +142,31 @@ impl Picker {
             Peeked::LocateFile { parent, leaf } => {
                 // A typed line left the search and the filter when it was sent; a pasted one leaves them once it names a file.
                 // The paste itself leaves them, so it keeps its hold on the keys until its row is found.
-                let pasted = std::mem::take(&mut self.browse.route.pasted);
                 if pasted {
                     self.search_exit(cx);
-                    self.find_escape(cx);
-                    self.browse.route.select_only = true;
                 }
-                self.browse.route.pasted = pasted;
                 let route = &mut self.browse.route;
+                route.pasted = pasted;
                 route.leaf = leaf.clone();
                 route.leaf_parent = parent.clone();
                 route.leaf_index = -1;
-                if parent != self.listing.location {
+                if pasted {
+                    self.find_escape(cx);
+                    self.browse.route.select_only = true;
+                }
+                if parent != self.listing.location
+                    || self.browse.refresh_after_route
+                    || self.browse.rows_stale()
+                {
                     self.host(cx).open_folder(parent);
                 } else if self.listing.failed {
                     self.browse.route.leaf.clear();
+                    self.browse.route.pasted = false;
                 } else if self.browse.in_flight == 0 {
                     self.host(cx).locate_file(leaf);
                 }
             }
-            Peeked::Say(..) if self.browse.route.pasted => cx.notify(),
+            Peeked::Say(..) if pasted => cx.notify(),
             Peeked::Say(said, loud) => self.host(cx).say_route(said, loud),
         }
     }
@@ -164,11 +181,19 @@ impl Picker {
             .and_then(Json::as_str)
             .unwrap_or_default();
         let index = number(document, "index").unwrap_or(-1);
+        if let Some(refresh) = &self.browse.refresh
+            && (refresh.listing.is_pending()
+                || number(document, "listing")
+                    .is_some_and(|stamp| refresh.stamp != Some(stamp as usize)))
+        {
+            return;
+        }
         let route = &self.browse.route;
         match route::located(&route.leaf, &route.leaf_parent, directory, path, index) {
             Located::Stale => {}
             Located::Filtered(name) => {
                 self.browse.route.leaf.clear();
+
                 self.browse.route.leaf_index = -1;
                 let silent = std::mem::take(&mut self.browse.route.select_only);
                 if std::mem::take(&mut self.browse.route.pasted) {
@@ -182,7 +207,15 @@ impl Picker {
             }
             Located::Row(row) => {
                 self.browse.route.leaf_index = row as i64;
-                self.host(cx).move_cursor(row);
+                if let Some(refresh) = &mut self.browse.refresh {
+                    refresh.anchor_row = Some(row);
+                    refresh.resolved = None;
+                    self.browse.route.leaf.clear();
+                    self.browse.route.leaf_index = -1;
+                    self.browse.route.select_only = false;
+                    return;
+                }
+                self.place_cursor(row, true, cx);
                 self.take_leaf(cx);
             }
         }
@@ -196,16 +229,27 @@ impl Picker {
         match out {
             // PathBar.js hands a typed smb:// line back untouched, and the chooser peeks it as it peeks a path.
             Out::Open { path, .. } | Out::Network(path) => {
-                self.drop_paste();
+                let interrupted_refresh = self.browse.refresh.take().is_some();
+                self.browse.refresh_target = RefreshTarget::Ready;
+                self.drop_paste(cx);
                 self.search_exit(cx);
+                self.browse.route.asked = path.clone();
                 self.find_escape(cx);
                 let view = self.browse.path_view(cx);
                 self.chrome.restore = Some(view.read(cx).focus.clone());
                 self.chrome.restore_path = Some(view.read(cx).entry.text.clone());
                 self.chrome.reopen_path = false;
                 self.browse.route.select_only = false;
-                self.browse.route.asked = path.clone();
                 self.browse.route.leaf.clear();
+                if interrupted_refresh {
+                    self.browse.in_flight = 0;
+                    self.browse.reply_gen = 0;
+                    self.browse
+                        .listing
+                        .update(cx, |view, _| view.listing_mut().cancel());
+                    self.browse.refresh_after_route = true;
+                    self.sync_facts(cx);
+                }
                 self.send_listing(&crate::path::peek_line(&path, 0, self.show_hidden()));
             }
             Out::Send { line, .. } => {
@@ -213,14 +257,18 @@ impl Picker {
             }
             Out::Said(text) => self.say(text, false, cx),
             Out::Closed => {
-                self.drop_paste();
+                self.drop_paste(cx);
                 self.browse.route.asked.clear();
-                self.browse.route.leaf.clear();
+                if self.browse.refresh.is_none() {
+                    self.browse.route.leaf.clear();
+                }
+                self.finish_route_refresh(cx);
                 self.browse.focus_filename = self.browse.filename.is_some();
                 cx.notify();
             }
             Out::ReadHistory => self.read_jump_history(cx),
-            Out::Focus(_) | Out::Editing => {}
+            Out::Editing => self.cancel_refresh_return(),
+            Out::Focus(_) => {}
         }
     }
 }

@@ -19,6 +19,7 @@ pub struct ListingFacts {
     pub shown_total: usize,
     pub held: usize,
     pub names: Vec<String>,
+    pub(super) indices: Option<Vec<usize>>,
     pub cursor: usize,
     pub state: &'static str,
     pub failed: bool,
@@ -37,6 +38,7 @@ impl ListingFacts {
             shown_total: 0,
             held: 0,
             names: Vec::new(),
+            indices: None,
             cursor: 0,
             state: "loading",
             failed: false,
@@ -46,11 +48,18 @@ impl ListingFacts {
             save_name: logic::initial_save_name(req).to_owned(),
         }
     }
+    pub(super) fn index_at(&self, offset: usize) -> usize {
+        self.indices
+            .as_ref()
+            .map_or(self.held + offset, |rows| rows[offset])
+    }
+
     pub fn row(&self, index: usize) -> Option<&str> {
-        index
-            .checked_sub(self.held)
-            .and_then(|at| self.names.get(at))
-            .map(String::as_str)
+        let offset = match &self.indices {
+            Some(rows) => rows.binary_search(&index).ok(),
+            None => index.checked_sub(self.held),
+        }?;
+        self.names.get(offset).map(String::as_str)
     }
 }
 

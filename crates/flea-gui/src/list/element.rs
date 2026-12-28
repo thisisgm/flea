@@ -18,6 +18,65 @@ pub use super::loading::loading_bar;
 // The list surface's fixed row height: the scroll model and every reader share it from here.
 pub const ROW_HEIGHT: f32 = 31.;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reveal {
+    Contain(usize),
+    Within {
+        at: Option<usize>,
+        first: usize,
+        last: usize,
+    },
+    /// A refused view switch: prepaint settles it in the frame's own bounds, on the rows the listing holds.
+    Refused {
+        rank: usize,
+        prior: (usize, usize),
+    },
+    Clamp,
+}
+
+impl Reveal {
+    /// The List offset this reveal settles on, from the offset the view had.
+    pub(crate) fn list_scroll(self, scroll: f32, row: f32, height: f32, total: usize) -> f32 {
+        let contain = |at: usize| {
+            let top = at as f32 * row;
+            if top < scroll {
+                top
+            } else if height > 0. && top + row > scroll + height {
+                top + row - height
+            } else {
+                scroll
+            }
+        };
+        let scroll = match self {
+            Self::Contain(at) | Self::Refused { rank: at, .. } => contain(at),
+            Self::Within { at, first, last } => {
+                let mut min_scroll = first as f32 * row;
+                if first > 0 && (min_scroll / row).floor() < first as f32 {
+                    min_scroll = min_scroll.next_up();
+                }
+                let mut max_scroll = if height > 0. {
+                    ((last + 1) as f32 * row - height).max(min_scroll)
+                } else {
+                    min_scroll
+                };
+                if height > 0.
+                    && max_scroll > min_scroll
+                    && ((max_scroll + height) / row).ceil() as usize > last + 1
+                {
+                    max_scroll = max_scroll.next_down().max(min_scroll);
+                }
+                at.map_or(min_scroll, |at| contain(at).clamp(min_scroll, max_scroll))
+            }
+            Self::Clamp => scroll,
+        };
+        if height > 0. {
+            scroll.clamp(0., (total as f32 * row - height).max(0.))
+        } else {
+            scroll
+        }
+    }
+}
+
 pub struct ListElement {
     held: Rc<Held>,
     scroll_y: f32,
@@ -31,6 +90,7 @@ pub struct ListElement {
     accessible_path: Option<String>,
     icon_path: Option<Rc<str>>,
     covered: bool,
+    reveal: Option<Reveal>,
 }
 
 impl ListElement {
@@ -64,6 +124,7 @@ impl ListElement {
             accessible_path: None,
             icon_path: None,
             covered: false,
+            reveal: None,
         }
     }
 
@@ -100,6 +161,11 @@ impl ListElement {
     /// A filter's drawn rows, None for every row; a view position then draws the listing row at that place.
     pub(crate) fn with_filter(mut self, shown: Option<Rc<[usize]>>) -> Self {
         self.shown = shown;
+        self
+    }
+
+    pub(crate) fn with_reveal(mut self, reveal: Option<Reveal>) -> Self {
+        self.reveal = reveal;
         self
     }
 

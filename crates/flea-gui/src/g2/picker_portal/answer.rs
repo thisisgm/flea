@@ -3,7 +3,7 @@ use super::picker::Picker;
 use flea::ui_logic_picker_portal::{
     self as logic, AcceptState, AcceptStep, Check, CheckResult, DoubleAction, Mark, SaveReview,
 };
-use gpui::Context;
+use gpui::{Context, Window};
 
 impl Picker {
     pub(super) fn composing(&self, cx: &gpui::App) -> bool {
@@ -41,7 +41,25 @@ impl Picker {
     }
 
     pub fn can_accept(&self) -> bool {
-        !self.folder_busy() && logic::can_accept(&self.accept_state())
+        !self.folder_busy()
+            && (self.can_queue_refresh_open() || logic::can_accept(&self.accept_state()))
+    }
+
+    pub(super) fn answer_clicked(
+        &mut self,
+        reviewing: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.record_submission_focus(window, cx);
+        if reviewing {
+            self.replace(cx);
+        } else {
+            if self.can_queue_refresh_open() {
+                window.focus(&self.chrome.answer, cx);
+            }
+            self.accept(cx);
+        }
     }
 
     // PickerSave.qml's status line in the collision review, with the wrap joints it draws.
@@ -63,6 +81,9 @@ impl Picker {
 
     pub fn accept(&mut self, cx: &mut Context<Self>) {
         if self.answered() || self.folder_busy() || self.composing(cx) {
+            return;
+        }
+        if self.queue_refresh_open() {
             return;
         }
         let state = self.accept_state();

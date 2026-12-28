@@ -74,10 +74,7 @@ impl Picker {
         }
         self.end_range();
         let held = self.browse.listing.read(cx).listing().held();
-        let Some(row) = index
-            .checked_sub(held.start)
-            .and_then(|at| held.rows.get(at))
-        else {
+        let Some(row) = held.row(index) else {
             return;
         };
         if flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon)
@@ -99,7 +96,7 @@ impl Picker {
     }
 
     pub fn extend_to(&mut self, index: usize, cx: &mut Context<Self>) {
-        if !self.selection_permitted() {
+        if !self.selection_permitted() || self.retry_stale_listing(cx) {
             return;
         }
         let listing = self.browse.listing.read(cx);
@@ -133,7 +130,7 @@ impl Picker {
     }
 
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
-        if !self.selection_permitted() {
+        if !self.selection_permitted() || self.retry_stale_listing(cx) {
             return;
         }
         self.end_range();
@@ -159,7 +156,7 @@ impl Picker {
     }
 
     fn resolve_paths(&mut self, mut rows: Vec<usize>, pending: Paths, cx: &mut Context<Self>) {
-        if !self.search.current() {
+        if self.browse.rows_stale() || !self.search.current() {
             return;
         }
         if self.search.owner.session.live() {
@@ -181,20 +178,20 @@ impl Picker {
             self.selection.queued.push_back((rows, pending));
             return;
         }
+        let stamp = if self.search.landed.is_some() {
+            Some(self.browse.listing.read(cx).listing().held().listing)
+        } else {
+            self.find.stamp
+        };
+        let Some(stamp) = stamp else {
+            return;
+        };
         let rows = rows
             .iter()
             .map(usize::to_string)
             .collect::<Vec<_>>()
             .join(",");
-        let line = if let Some(stamp) = self
-            .search
-            .landed
-            .map(|_| self.browse.listing.read(cx).listing().held().listing)
-        {
-            format!(r#"{{"c":"paths","rows":[{rows}],"listing":{stamp}}}"#)
-        } else {
-            format!(r#"{{"c":"paths","rows":[{rows}]}}"#)
-        };
+        let line = format!(r#"{{"c":"paths","rows":[{rows}],"listing":{stamp}}}"#);
         if !self.send_listing(&line) {
             return;
         }
