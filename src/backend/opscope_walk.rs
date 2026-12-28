@@ -138,20 +138,15 @@ pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place
         .enclosing_raw(&canon)
         .filter(|m| m.scope_has_coordinates())
         .ok_or(())?;
-    let mut chain = Vec::new();
+    let (mut chain, mut known) = (Vec::new(), HashSet::new());
     for anc in canon.ancestors().chain(raw.ancestors()) {
         if table.is_autofs(anc) {
             return Err(());
         }
-        let aid = lstat_id(anc, anc == canon)?.ok_or(())?;
-        if !chain.contains(&aid) {
-            chain.push(aid);
-        }
+        push_new(lstat_id(anc, anc == canon)?.ok_or(())?, &mut chain, &mut known);
     }
     for id in walk_chain {
-        if !chain.contains(&id) {
-            chain.push(id);
-        }
+        push_new(id, &mut chain, &mut known);
     }
     Ok(Place::Local(Local {
         id: *chain.first().ok_or(())?,
@@ -162,20 +157,21 @@ pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place
     }))
 }
 
+// The order is kept for the folder itself, which comes first; the set answers whether an identity is new.
+fn push_new(id: FileId, ids: &mut Vec<FileId>, known: &mut HashSet<FileId>) {
+    #[cfg(test)]
+    super::round7_tests::identity_check();
+    if known.insert(id) {
+        ids.push(id);
+    }
+}
+
 // Follows links from the root down, collecting every local component and link visited without ever reading behind a remote mount.
 pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
     raw.is_absolute().then_some(()).ok_or(())?;
     let (mut at, mut rest, mut links) = (PathBuf::from("/"), raw.to_path_buf(), 0);
     let (mut chain, mut hops, mut detours) = (Vec::new(), Vec::new(), Vec::new());
-    let mut left = HashSet::new();
-    let push_id = |p: &Path, ids: &mut Vec<FileId>| -> Result<(), ()> {
-        if let Some(id) = lstat_id(p, false)?
-            && !ids.contains(&id)
-        {
-            ids.push(id);
-        }
-        Ok(())
-    };
+    let (mut left, mut known) = (HashSet::new(), HashSet::new());
     loop {
         let mut parts = rest.components();
         let Some(part) = parts.next() else {
@@ -228,7 +224,9 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
             hops.push(full);
             return Ok(Walk::Remote { mount, chain, hops, detours });
         }
-        push_id(&at, &mut chain)?;
+        if let Some(id) = lstat_id(&at, false)? {
+            push_new(id, &mut chain, &mut known);
+        }
         rest = if check_link {
             #[cfg(test)]
             check_probe(&at);
@@ -252,19 +250,20 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
     }
 }
 
-// Whether a selected item, spelled through its resolved folder, is a link; an item on a server is never read.
-pub(super) fn is_local_link(item: &Path, table: &MountTable) -> Result<bool, ()> {
+// Whether a selected item, spelled through its resolved folder, is a link; one on a server is never read here, so it answers None.
+pub(super) fn is_link(item: &Path, table: &MountTable) -> Result<Option<bool>, ()> {
     if table.is_autofs(item) {
         return Err(());
     }
     if table.is_remote_raw(item) {
-        return Ok(false);
+        // A mount point is a folder, whatever server it leads to.
+        return Ok(table.scope_enclosing(item).is_some_and(|mount| mount.scope_at_root(item)).then_some(false));
     }
     #[cfg(test)]
     check_probe(item);
     match item.symlink_metadata() {
-        Ok(m) => Ok(m.is_symlink()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Ok(m) => Ok(Some(m.is_symlink())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Some(false)),
         Err(_) => Err(()),
     }
 }

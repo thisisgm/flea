@@ -99,9 +99,9 @@ pub(crate) fn duplicate(
     }
     let (id, _) = ops.claim_transfer();
     ops.live_scope = super::opscope::duplicate_scope(&sources, path).map(|scope| (id, scope));
-    let tx = ops.tx.clone();
+    let (tx, proof) = (ops.tx.clone(), super::opscope::live_proof(ops));
     let owned = path.to_owned();
-    thread::spawn(move || run_duplicate_requested(owned, tx, selection, request));
+    thread::spawn(move || run_duplicate_requested(owned, tx, selection, request, proof));
 }
 
 pub(super) fn mkdir_with<F>(

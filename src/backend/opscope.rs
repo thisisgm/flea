@@ -1,7 +1,7 @@
 // Conservative path-conflict gate for mkdir, newfile, and single-item rename while jobs run.
 use super::super::jobs::State;
 use super::Ops;
-use crate::backend::{iomount::mount_table, mountinfo::{MountRef, MountTable}};
+use crate::backend::{iomount::mount_table, mountinfo::{has_trailing_follow, MountRef, MountTable}};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ mod mounts;
 mod parent;
 #[path = "opscope_proof.rs"]
 mod proof;
-pub(crate) use proof::Proof;
+pub(crate) use proof::{Proof, View, MOVED};
 pub(crate) use parent::CHANGED as PARENT_CHANGED;
 use mounts::Coverage;
 use parent::{Admission, Parent, RemoteParent};
@@ -69,6 +69,11 @@ pub(crate) fn admit_rename(ops: &Ops, path: &str, to: &str) -> Result<Option<Adm
         None if active(ops) => Err(()),
         None => Ok(None),
     }
+}
+
+// The folders the live operation's scope is proven on, which its worker takes.
+pub(crate) fn live_proof(ops: &Ops) -> Proof {
+    ops.live_scope.as_ref().map(|(_, scope)| scope.proof.clone()).unwrap_or_default()
 }
 
 fn active(ops: &Ops) -> bool {
@@ -224,6 +229,9 @@ impl Act<'_> {
 
 impl Gate<'_> {
     fn conflicts(&mut self, scope: &LiveScope) -> bool {
+        if scope.unread.iter().any(|item| !scope.proof.is_plain(item)) {
+            return true;
+        }
         if scope.targets.iter().enumerate().any(|(index, target)| {
             let coverage = if index < scope.transfer_targets {
                 Coverage::TransferTarget(&scope.sources)
@@ -237,6 +245,10 @@ impl Gate<'_> {
         let mut by_parent: HashMap<&Path, Vec<&Path>> = HashMap::new();
         for s in &scope.sources {
             if !s.is_absolute() {
+                return true;
+            }
+            // A closing "/" or "/." opens the source as a folder, through a link if it is one now.
+            if has_trailing_follow(s) && self.dir_conflicts(s, Coverage::Tree, scope) {
                 return true;
             }
             match (s.parent(), s.file_name()) {
@@ -371,3 +383,11 @@ mod round5_tests;
 #[cfg(test)]
 #[path = "opscope_round6_tests.rs"]
 mod round6_tests;
+
+#[cfg(test)]
+#[path = "opscope_round7_tests.rs"]
+mod round7_tests;
+
+#[cfg(test)]
+#[path = "opscope_round7_run_tests.rs"]
+mod round7_run_tests;

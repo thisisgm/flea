@@ -1,6 +1,6 @@
 // A trash batch's worker and its landing: the line and the slot go at the announce, the journal entry after the settle list.
 use crate::backend::opsdispatch::Ops;
-use crate::backend::opsreq::{op_err, trashed_line, OpMsg};
+use crate::backend::opsreq::{destdir::proved, op_err, trashed_line, OpMsg};
 use crate::backend::trash;
 use crate::backend::undo::{Entry, Step};
 use flea::bytename::ExactText as _;
@@ -16,6 +16,7 @@ pub(crate) fn run_trash(id: usize, request: usize, paths: Vec<String>, tx: Sende
     let mut announced = false;
     let early = tx.clone();
     let mut announce = |moved: &[PathBuf], failed: usize, reason: &str| {
+        proved::release();
         let reason = read_only_reason(&owned, moved, failed, reason);
         let ok = moved.len();
         let moved = moved_anchors(moved.iter().map(PathBuf::as_path));
@@ -63,6 +64,7 @@ pub(crate) fn run_trash(id: usize, request: usize, paths: Vec<String>, tx: Sende
         op: "trash".to_string(),
         steps,
     };
+    proved::release();
     let _ = tx.send(OpMsg::Trashed {
         id,
         request,

@@ -2,7 +2,7 @@
 use super::super::super::{jobwork::Work, menu_actions::Selected};
 use super::mounts::Coverage;
 use super::proof::Proof;
-use super::walk::{is_local_link, is_remote_or_present, walk_path, Walk};
+use super::walk::{is_link, is_remote_or_present, walk_path, Walk};
 use crate::backend::{archivework::workhome, iomount::mount_table, mountinfo::{MountRef, MountTable}};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -14,23 +14,30 @@ pub(crate) struct LiveScope {
     pub(super) transfer_targets: usize,
     // The archive stage and the Trash roots of a mount: the operation makes or opens these itself and follows no link there.
     pub(super) owned: Vec<PathBuf>,
+    // An action's items on a server: any of them could be a link to a local folder, until the worker has read it.
+    pub(super) unread: Vec<PathBuf>,
     pub(super) proof: Proof,
 }
 
 impl LiveScope {
     fn new(sources: Vec<PathBuf>, targets: Vec<PathBuf>, transfer_targets: usize) -> Self {
-        Self { sources, targets, transfer_targets, owned: Vec::new(), proof: Proof::default() }
+        Self { sources, targets, transfer_targets, owned: Vec::new(), unread: Vec::new(), proof: Proof::default() }
     }
 
     fn owning(self, owned: Vec<PathBuf>) -> Self {
         Self { owned, ..self }
     }
 
+    fn proved(self, proof: Proof) -> Self {
+        Self { proof, ..self }
+    }
+
     // Whether dir can only lead to path on its server for as long as the operation runs.
     pub(super) fn stays_at(&self, dir: &Path, path: &Path, mount: MountRef<'_>, coverage: Coverage<'_>) -> bool {
         // The same folder as a source or a destination is opened by name like any other.
         let own = matches!(coverage, Coverage::Tree) && self.owned.iter().any(|own| own == dir);
-        (own && path.parent().is_some_and(|around| mount.scope_at_root(around))) || self.proof.holds(dir, path, mount)
+        let around = || dir.parent().zip(path.parent()).is_some_and(|(dir, path)| self.proof.holds(dir, path, mount));
+        (own && around()) || self.proof.holds(dir, path, mount)
     }
 }
 
@@ -38,7 +45,7 @@ pub(crate) fn trash_scope(sources: &[PathBuf]) -> Option<LiveScope> {
     let table = mount_table().ok()?;
     let home = crate::backend::hometrash::home_trash_root()?;
     let roots = crate::backend::topdirtrash::roots();
-    Some(trash_scope_in(sources, home, roots, &table))
+    Some(trash_scope_in(sources, home, roots, &table).proved(Proof::over(&[], sources)))
 }
 
 pub(super) fn trash_scope_in(
@@ -54,13 +61,14 @@ pub(super) fn trash_scope_in(
 
 pub(crate) fn transfer_scope(sources: Vec<PathBuf>, dest: PathBuf, replaces: bool) -> Option<LiveScope> {
     let mut tgts = vec![dest];
+    let proof = Proof::over(&tgts, &sources);
     if !replaces {
-        return Some(LiveScope::new(sources, tgts, 1));
+        return Some(LiveScope::new(sources, tgts, 1).proved(proof));
     }
     let table = mount_table().ok()?;
     let mut srcs = sources;
     let owned = add_replace_trash(&mut srcs, &mut tgts, &table)?;
-    Some(LiveScope::new(srcs, tgts, 1).owning(owned))
+    Some(LiveScope::new(srcs, tgts, 1).owning(owned).proved(proof))
 }
 
 pub(crate) fn duplicate_scope(sources: &[PathBuf], path: &str) -> Option<LiveScope> {
@@ -70,7 +78,8 @@ pub(crate) fn duplicate_scope(sources: &[PathBuf], path: &str) -> Option<LiveSco
         .collect::<Option<Vec<_>>>()?;
     tgts.sort();
     tgts.dedup();
-    Some(LiveScope::new(sources.to_vec(), tgts, 0))
+    let proof = Proof::over(&tgts, sources);
+    Some(LiveScope::new(sources.to_vec(), tgts, 0).proved(proof))
 }
 
 fn add_replace_trash(
@@ -145,20 +154,26 @@ fn push_trash_roots(
 }
 
 // A command opens a selected link's target, so every hop is a source and a folder or server at the end is a target.
+// Answers the items on a server, whose links only the worker may read.
 fn add_link_targets(
     srcs: &mut Vec<PathBuf>,
     tgts: &mut Vec<PathBuf>,
     table: &MountTable,
-) -> Option<()> {
+) -> Option<Vec<PathBuf>> {
     let mut bases: HashMap<&Path, PathBuf> = HashMap::new();
-    let mut found = Vec::new();
+    let (mut found, mut unread) = (Vec::new(), Vec::new());
     for item in srcs.iter() {
         let (parent, name) = (item.parent()?, item.file_name()?);
         let base = bases
             .entry(parent)
             .or_insert_with(|| table.resolve_path(parent).into_owned());
-        if !is_local_link(&base.join(name), table).ok()? {
-            continue;
+        match is_link(&base.join(name), table).ok()? {
+            Some(true) => {}
+            Some(false) => continue,
+            None => {
+                unread.push(item.clone());
+                continue;
+            }
         }
         let (hops, on_server) = match walk_path(item, table).ok()? {
             Walk::Local { hops, .. } => (hops, false),
@@ -168,7 +183,7 @@ fn add_link_targets(
         found.extend(hops);
     }
     srcs.extend(found);
-    Some(())
+    Some(unread)
 }
 
 pub(super) fn work_roots(
@@ -185,7 +200,7 @@ pub(super) fn work_roots(
         );
         s.extend(sel.into_iter().flatten().map(|i| i.path.clone()));
     };
-    let (mut transfer_targets, mut owned) = (0, Vec::new());
+    let (mut transfer_targets, mut owned, mut unread) = (0, Vec::new(), Vec::new());
     let t = match work {
         Work::Transfer {
             paths,
@@ -258,9 +273,9 @@ pub(super) fn work_roots(
             parents.sort_unstable();
             parents.dedup();
             let mut v = parents.into_iter().map(Path::to_path_buf).collect();
-            add_link_targets(&mut s, &mut v, table)?;
+            unread = add_link_targets(&mut s, &mut v, table)?;
             v
         }
     };
-    Some(LiveScope::new(s, t, transfer_targets).owning(owned))
+    Some(LiveScope { unread, ..LiveScope::new(s, t, transfer_targets).owning(owned) })
 }

@@ -14,15 +14,16 @@ const SOON: Duration = Duration::from_secs(10);
 
 // A share at d/disk in the mount table alone, on the mount the test folder really is on.
 fn share(d: &TestDir) -> impl Drop + use<> {
+    iomount::test_hold_body(table(d, "nfs4 nas:/export"))
+}
+
+fn table(d: &TestDir, kind: &str) -> String {
     let disk = d.dir("disk");
     let held = std::fs::File::open(&disk).unwrap();
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", held.as_raw_fd())).unwrap();
     let id: u32 = info.lines().find_map(|line| line.strip_prefix("mnt_id:")).unwrap().trim().parse().unwrap();
     let root = if id == 1 { 2 } else { 1 };
-    iomount::test_hold_body(format!(
-        "{root} 0 8:1 / / rw - ext4 /dev/vda rw\n{id} {root} 0:50 / {} rw - nfs4 nas:/export rw\n",
-        disk.display(),
-    ))
+    format!("{root} 0 8:1 / / rw - ext4 /dev/vda rw\n{id} {root} 0:50 / {} rw - {kind} rw\n", disk.display())
 }
 
 struct Queue {
@@ -168,3 +169,67 @@ fn a_waiting_job_lets_its_folders_go_when_it_is_cancelled_or_refused() {
         assert_eq!(open_below(&dest), 0, "refused: {refused}");
     }
 }
+
+fn names(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries.flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()
+}
+
+// Replaces one item below a server folder, on this thread, and answers where the old one went.
+fn check_replace(kind: &str, folder: bool) {
+    // The home Trash is on another filesystem, as it is for a real server.
+    let (d, home) = (TestDir::new("proved-replace"), TestDir::new_in("proved-replace-home", Path::new("/dev/shm")));
+    assert!(!d.path().starts_with("/dev/shm"));
+    let body = table(&d, kind);
+    let to = d.dir("disk/deep/to");
+    let there = to.join("report");
+    let content = if folder { d.dir("disk/deep/to/report").join("inside") } else { there.clone() };
+    std::fs::write(&content, "old").unwrap();
+    let source = d.dir("from").join("report");
+    std::fs::write(&source, "new").unwrap();
+    let _share = iomount::test_hold_body(body.clone());
+    crate::backend::topdirtrash::test_set_mount_body(Some(body));
+    crate::backend::topdirtrash::test_set_mount_options(Some([String::new(), String::new()]));
+    crate::backend::hometrash::set_test_trash_root(Some(home.join("Trash")));
+    let question = Question {
+        id: 7, dest: to.clone(), menu: None, fat: None, twins: Default::default(),
+        seen: [(source.clone(), ItemIdentity::inspect(&there).unwrap())].into(),
+    };
+    let policy = Ask::parse(r#"{"collide":"replace","collideId":7}"#).policy(Some(question), &to);
+    let work = transfer(false, std::slice::from_ref(&source), &to, policy);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let proof = Proof::of(&work, &cancel);
+    assert_eq!(proof.wait_until_held(), 1, "the destination is held");
+    let Work::Transfer { paths, dest, policy, .. } = work else { panic!("a transfer") };
+    let (tx, answers) = channel();
+    let checks = TransferChecks { selection: None, destination: None, collision: policy };
+    run_transfer(1, false, paths, dest, cancel, tx, checks, proof);
+    let Some(OpMsg::TransferDone { ok, failed, entry, .. }) = answers.try_iter().last() else { panic!("a done line") };
+    assert_eq!((ok, failed), (1, 0), "{kind}");
+    assert_eq!(std::fs::read_to_string(&there).unwrap(), "new");
+    let trash = d.join(&format!("disk/.Trash-{}/files", crate::backend::manifestdir::current_uid()));
+    let kept = names(&trash);
+    assert!(matches!(&kept[..], [name] if name.starts_with("report")), "{kind}, folder: {folder}: the old item belongs in the server's own Trash, which holds {kept:?}");
+    assert!(names(&home.join("Trash/files")).is_empty(), "{kind}, folder: {folder}: nothing is copied off the server");
+    let old = if folder { trash.join(&kept[0]).join("inside") } else { trash.join(&kept[0]) };
+    assert_eq!(std::fs::read_to_string(old).unwrap(), "old");
+    let mut journal = Journal::new();
+    journal.push(entry);
+    assert_eq!(journal.undo().unwrap(), "copy");
+    assert_eq!(std::fs::read_to_string(content).unwrap(), "old", "undo returns it");
+    crate::backend::topdirtrash::test_set_mount_body(None);
+    crate::backend::topdirtrash::test_set_mount_options(None);
+    crate::backend::hometrash::set_test_trash_root(None);
+}
+
+#[test]
+fn r7_replace_of_a_folder_on_nfs_uses_the_servers_own_trash() { check_replace("nfs4 nas:/export", true); }
+
+#[test]
+fn r7_replace_of_a_small_file_on_nfs_uses_the_servers_own_trash() { check_replace("nfs4 nas:/export", false); }
+
+#[test]
+fn r7_replace_of_a_folder_on_sshfs_uses_the_servers_own_trash() { check_replace("fuse.sshfs box:/media", true); }
+
+#[test]
+fn r7_replace_of_a_small_file_on_sshfs_uses_the_servers_own_trash() { check_replace("fuse.sshfs box:/media", false); }

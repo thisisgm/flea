@@ -240,6 +240,7 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
     }
     if terminal {
         ops.detached.remove(id);
+        job.proof.close();
         let undo = job.undo;
         if undo {
             job.undo = false;

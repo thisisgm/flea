@@ -6,7 +6,7 @@ use crate::backend::opsreq::{
     transferdone_line, transferitem_line, transferprogress_line, transferstarted_line,
     LinkOutcome, OpMsg,
 };
-use crate::backend::opsreq::destdir::{dest_or_later, DestDir, Later};
+use crate::backend::opsreq::destdir::{dest_or_later, proved, DestDir};
 use crate::backend::listing::Listing;
 use crate::backend::proto::error_line;
 use crate::backend::undo::{Entry, ItemIdentity, Journal, Step};
@@ -277,8 +277,8 @@ pub(crate) fn start_trash(out: &mut impl Write, ops: &mut Ops, paths: Vec<String
     ops.live_scope = opscope::trash_scope(&sources).map(|scope| (id, scope));
     writeln!(out, r#"{{"t":"trashstarted","id":{},"n":{},"cancellable":false}}"#, id, paths.iter().filter(|path| !path.is_empty()).count()).ok();
     out.flush().ok();
-    let tx = ops.tx.clone();
-    thread::spawn(move || run_trash(id, request, paths, tx, selection));
+    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops));
+    thread::spawn(move || proved::by_name(proof, Default::default(), |_| run_trash(id, request, paths, tx, selection)));
 }
 
 pub(crate) fn start_duplicate(out: &mut impl Write, ops: &mut Ops, path: &str, menu_id: usize) {
@@ -468,18 +468,17 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
     let policy = collide.policy(ops.question.take(), &dest_path).for_batch(&paths);
     let (id, _) = ops.claim_transfer();
     ops.live_scope = opscope::transfer_scope(sources, dest_path.clone(), policy.can_replace()).map(|sc| (id, sc));
-    let tx = ops.tx.clone();
+    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops));
     let owned_op = op.to_string();
     let owned_dest = dest.to_string();
     let shown = dest_held.map(|held| super::menu_actions::Selected::opened(dest, held));
     thread::spawn(move || {
-        if let Some(Err(e)) = later.map(Later::check) {
-            let entry = Entry { op: "link".to_string(), steps: Vec::new() };
-            let _ = tx.send(OpMsg::Linked { ok: 0, failed: paths.len(), skipped: 0,
-                entry, note: String::new(), first_err: e.msg, dest: owned_dest });
-            return;
-        }
-        let done = run_link_held(&owned_op, paths, dest_path, policy, held.as_deref(), shown);
+        let failed = paths.len();
+        let checked = later.map_or(Ok(()), |later| later.check().map(drop).map_err(|e| e.msg));
+        let done = checked.and_then(|()| proved::by_name(proof, Default::default(), |_| {
+            proved::steady().map(|()| run_link_held(&owned_op, paths, dest_path, policy, held.as_deref(), shown))
+        }));
+        let done = done.unwrap_or_else(|first_err| LinkOutcome { ok: 0, failed, skipped: 0, steps: Vec::new(), first_err, note: String::new() });
         let entry = Entry { op: "link".to_string(), steps: done.steps };
         let _ = tx.send(OpMsg::Linked { ok: done.ok, failed: done.failed, skipped: done.skipped,
             entry, note: done.note, first_err: done.first_err, dest: owned_dest });

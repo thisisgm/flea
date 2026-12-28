@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 mod resolve;
 mod table;
-pub(crate) use resolve::{body_has_mounts, is_read_only_nofollow_in, stops_in_body, ByParent};
+pub(crate) use resolve::{body_has_mounts, has_trailing_follow, is_read_only_nofollow_in, stops_in_body, ByParent};
 #[cfg(test)]
 pub(crate) use resolve::{test_link_reads, test_reset_link_reads};
 pub(crate) use table::{fold_name, MountRef, MountTable};

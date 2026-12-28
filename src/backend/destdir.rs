@@ -10,18 +10,22 @@ use flea::bytename::ExactText as _;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::io::{AsRawFd, RawFd};
+use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{channel, Sender};
-use std::sync::{Mutex, MutexGuard};
+#[cfg(test)]
+use std::sync::Mutex;
 
 #[path = "destcheck.rs"]
 mod check;
 pub(crate) use check::{checked_dest, checked_dest_in, dest_or_later, Later};
 #[path = "destproved.rs"]
 pub(crate) mod proved;
+#[path = "destheld.rs"]
+mod registry;
+pub(crate) use registry::{below_held, is_held, is_proved, open_folders, spelled};
+use registry::{forget, note, prove};
 
 pub const DEST_REPLACED: &str = "the destination folder changed, so nothing was written there";
 pub(crate) const NOT_RETURNED: &str = "the Trash could not return it to the held folder";
@@ -32,8 +36,6 @@ pub(crate) const DEST_OUT_OF_SCOPE: &str =
 
 const SOURCE_MALFORMED: &str =
     "the shelf or menu this transfer names was not readable, so nothing was written there";
-
-const FD_ROOT: &[u8] = b"/proc/self/fd/";
 
 // The dev and ino a request names for its destination: none, a whole pair, or why the request is refused.
 pub(crate) type Asked = Result<Option<(u64, u64)>, &'static str>;
@@ -94,45 +96,6 @@ pub(crate) fn asked_dest(
         .ok()
 }
 
-// Every folder held open now, by descriptor, with the name it was shown under.
-static HELD: Mutex<Vec<(RawFd, PathBuf)>> = Mutex::new(Vec::new());
-
-fn held() -> MutexGuard<'static, Vec<(RawFd, PathBuf)>> {
-    HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-pub(crate) fn open_folders() -> usize {
-    held().len()
-}
-
-// Sample input: "/proc/self/fd/9/a/b" while 9 holds the folder shown as "/d/A" gives that folder and "a/b".
-fn split(path: &Path) -> Option<(PathBuf, PathBuf)> {
-    let rest = path.as_os_str().as_bytes().strip_prefix(FD_ROOT)?;
-    let mut parts = Path::new(std::ffi::OsStr::from_bytes(rest)).components();
-    let fd: RawFd = parts.next()?.as_os_str().to_str()?.parse().ok()?;
-    let shown = held().iter().find(|(held, _)| *held == fd)?.1.clone();
-    Some((shown, parts.as_path().to_path_buf()))
-}
-
-// Whether a path reaches its item through a held folder, which no child process and no later reader can follow.
-pub(crate) fn is_held(path: &Path) -> bool {
-    below_held(path).is_some()
-}
-
-// Sample input: "/proc/self/fd/9/a/b" gives "a/b" while 9 is a held folder.
-pub(crate) fn below_held(path: &Path) -> Option<PathBuf> {
-    split(path).map(|(_, rest)| rest)
-}
-
-// The name a held path was shown under, for a rule that reads mounts or records by name; any other path is itself.
-pub(crate) fn spelled(path: &Path) -> Cow<'_, Path> {
-    match split(path) {
-        Some((shown, rest)) if rest.as_os_str().is_empty() => Cow::Owned(shown),
-        Some((shown, rest)) => Cow::Owned(shown.join(rest)),
-        None => Cow::Borrowed(path),
-    }
-}
-
 // One operation's destination: the directory itself, by descriptor, and the name its asker was shown.
 pub(crate) struct DestDir {
     dir: std::fs::File,
@@ -166,8 +129,14 @@ impl DestDir {
 
     fn hold(dir: std::fs::File, shown: Selected) -> DestDir {
         let at = held_path(&dir);
-        held().push((dir.as_raw_fd(), shown.path.clone()));
+        note(dir.as_raw_fd(), &shown.path);
         DestDir { dir, at, shown }
+    }
+
+    // A folder held for a gate's proof: its asker named no destination, so a Replace in it keeps the drive's own Trash.
+    pub(crate) fn proved(self) -> DestDir {
+        prove(self.dir.as_raw_fd());
+        self
     }
 
     // The shown name, through a link if it is one, still leads to this directory.
@@ -309,8 +278,7 @@ fn relayed(tx: &Sender<OpMsg>, answer: impl Fn(OpMsg) -> OpMsg + Send, run: impl
 impl Drop for DestDir {
     // The number is forgotten before the descriptor closes, so a later file that takes it is never read as this folder.
     fn drop(&mut self) {
-        let fd = self.dir.as_raw_fd();
-        held().retain(|(held, _)| *held != fd);
+        forget(self.dir.as_raw_fd());
     }
 }
 

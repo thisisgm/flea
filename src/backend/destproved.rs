@@ -1,15 +1,56 @@
-// A queued transfer on the server folders its job holds open, so no rename on the server moves a read or a write elsewhere.
+// A job on the server folders its scope was proven on, so no rename on the server moves a read or a write elsewhere.
+// A transfer and a duplicate run on the held folders. A job that hands names to other code runs by name and asks here first.
 use super::{relayed, DestDir};
 use crate::backend::collide::Policy;
 use crate::backend::menu_actions::Selected;
-use crate::backend::opsdispatch::opscope::Proof;
-use crate::backend::opsreq::{run_transfer_listed, OpMsg, TransferChecks};
-use crate::backend::undo::list::session;
+use crate::backend::mountinfo::has_trailing_follow;
+use crate::backend::opsdispatch::opscope::{Proof, View, MOVED};
+use crate::backend::opsreq::{op_err, run_transfer_listed, OpMsg, TransferChecks};
+use crate::backend::undo::{list::session, ItemIdentity, Step};
+use crate::error::FleaError;
 use flea::bytename::ExactText as _;
+use std::cell::RefCell;
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
+
+// The closing "/" or "/." that makes the kernel open a path as a folder, which joining a file name would drop.
+fn folder_ending(path: &Path) -> &OsStr {
+    let bytes = path.as_os_str().as_bytes();
+    let mut end = bytes.len();
+    while has_trailing_follow(Path::new(OsStr::from_bytes(&bytes[..end]))) {
+        end -= 1;
+    }
+    OsStr::from_bytes(&bytes[end..])
+}
+
+// A source below its held folder; None is one no held folder covers, and an error is one that is no longer what was held.
+fn held_source(view: &View, path: &Path) -> Result<Option<PathBuf>, ()> {
+    let (Some(parent), Some(leaf)) = (path.parent(), path.file_name()) else { return Ok(None) };
+    let ending = folder_ending(path);
+    let around = view.get(parent);
+    let own = view.get(path).filter(|_| !ending.is_empty());
+    if around.is_none() && own.is_none() {
+        return Ok(None);
+    }
+    let mut at = around.map_or(parent, |folder| folder.at()).join(leaf);
+    match own {
+        // Held as a folder, so its bare name is the same item and a link put there later is never followed.
+        Some(folder) => {
+            let now = at.symlink_metadata().map_err(drop)?;
+            let held = folder.identity().map_err(drop)?;
+            if !ItemIdentity::record(&now).same_item(&held) {
+                return Err(());
+            }
+        }
+        // Never proven to be a folder, so the kernel still refuses a file that is asked for as one.
+        None => at.as_mut_os_string().push(ending),
+    }
+    Ok(Some(at))
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_transfer(
@@ -20,7 +61,13 @@ pub(crate) fn run_transfer(
     if view.is_empty() {
         return run_transfer_listed(id, moving, paths, dest, cancel, tx, checks, session());
     }
-    let held = |path: &Path| Some(view.get(path.parent()?)?.at().join(path.file_name()?));
+    let mut changed = false;
+    let mut held = |path: &Path| {
+        held_source(&view, path).unwrap_or_else(|()| {
+            changed = true;
+            None
+        })
+    };
     for path in &mut paths {
         if let Some(at) = held(&flea::bytename::view(path.as_str())) {
             *path = at.exact_text().into_owned();
@@ -30,6 +77,10 @@ pub(crate) fn run_transfer(
         if let Some(at) = held(&item.path) {
             item.path = at;
         }
+    }
+    if changed {
+        // A list that names nothing refuses every source as changed.
+        checks.selection = Some(Vec::new());
     }
     if let Some(folder) = view.get(&dest) {
         match &mut checks.destination {
@@ -54,6 +105,58 @@ pub(crate) fn run_transfer(
     if let Some(done) = done {
         let _ = tx.send(done);
     }
+}
+
+// Duplicates in the held folder and answers under the names the asker knows; every folder is closed again by then.
+pub(crate) fn duplicate(
+    path: &Path, proof: &Proof, run: impl FnOnce(&Path) -> (Result<PathBuf, FleaError>, Vec<Step>),
+) -> (Result<PathBuf, FleaError>, Vec<Step>) {
+    let view = proof.view(&AtomicBool::new(false));
+    let (mut outcome, mut steps) = match held_source(&view, path) {
+        Ok(at) => run(at.as_deref().unwrap_or(path)),
+        Err(()) => (Err(op_err("duplicate", &path.exact_text(), MOVED)), Vec::new()),
+    };
+    for folder in view.values() {
+        folder.respell(&mut steps);
+        outcome = outcome.map(|made| super::spelled(&made).into_owned()).map_err(|error| FleaError { msg: folder.say(error.msg), ..error });
+    }
+    drop(view);
+    proof.close();
+    (outcome, steps)
+}
+
+thread_local! {
+    // The proof of the job this thread runs by name.
+    static RUNNING: RefCell<Option<Proof>> = const { RefCell::new(None) };
+}
+
+// Ends the job's hold on its folders however the job ends.
+struct Running;
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        release();
+        RUNNING.with_borrow_mut(Option::take);
+    }
+}
+
+// Runs a job that hands names to programs or walks. Its folders stay held, so `steady` can compare each name with them.
+pub(crate) fn by_name<T>(proof: Proof, cancel: Arc<AtomicBool>, run: impl FnOnce(Arc<AtomicBool>) -> T) -> T {
+    drop(proof.view(&cancel));
+    RUNNING.with_borrow_mut(|running| *running = Some(proof));
+    let _running = Running;
+    run(cancel)
+}
+
+// Asked right before each use of a name: every folder and item the job was proven on is still the one its name leads to.
+pub(crate) fn steady() -> Result<(), String> {
+    let proof = RUNNING.with_borrow(Clone::clone);
+    proof.map_or(Ok(()), |proof| proof.steady())
+}
+
+// Closes the job's folders once its last use of them is over, so a drive can be ejected as soon as it answers.
+pub(crate) fn release() {
+    RUNNING.with_borrow(|running| running.iter().for_each(Proof::close));
 }
 
 #[cfg(test)]

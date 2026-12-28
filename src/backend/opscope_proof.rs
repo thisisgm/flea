@@ -1,22 +1,24 @@
-// The server folders a queued transfer runs on: a worker opens each one without following a link, and the transfer uses that descriptor.
+// The server folders a job runs on: a worker opens each one without following a link, and the job uses or checks that descriptor.
 use super::parent::RemoteParent;
-use super::walk::{walk_path, Walk};
+use super::walk::{walk_path, FileId, Walk};
 use crate::backend::iomount::{self, mount_table};
 use crate::backend::jobwork::Work;
-use crate::backend::mountinfo::{MountRef, MountTable};
+use crate::backend::mountinfo::{has_trailing_follow, MountRef, MountTable};
 use crate::backend::opsreq::{destdir::{self, DestDir}, SourceReads};
 use std::collections::{HashMap, HashSet};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-// Descriptors are few, so a job past either limit runs by name and keeps other writes waiting.
+// Descriptors are few, so a job past either limit runs unproven and keeps other writes waiting.
 const MAX_PINS: usize = 64;
 const MAX_HELD: usize = 256;
-// The loop resolves at most this many folders of one job; a server folder after them stays unproven.
+// The worker resolves at most this many folders and items of one job; a server path after them stays unproven.
 const MAX_LOOKED: usize = 1024;
 const CANCEL_POLL: Duration = Duration::from_millis(25);
+pub(crate) const MOVED: &str = "a folder on the server changed, so nothing more was done there";
 
 // Each held folder under the name the job gave it.
 pub(crate) type View = HashMap<PathBuf, Arc<DestDir>>;
@@ -24,14 +26,25 @@ pub(crate) type View = HashMap<PathBuf, Arc<DestDir>>;
 struct Pin {
     path: PathBuf,
     mount: u32,
-    folder: Arc<DestDir>,
+    server: PathBuf,
+    // Gone once the job is done with it; where the job worked is still known until its row goes.
+    folder: Option<Arc<DestDir>>,
+}
+
+// An action's item on a server that is no link, so the action opens nothing outside the item's own folder.
+#[derive(Clone)]
+struct Plain {
+    id: FileId,
+    server: PathBuf,
 }
 
 #[derive(Default)]
 struct State {
+    table: Option<Arc<MountTable>>,
     pins: HashMap<PathBuf, Pin>,
+    plain: HashMap<PathBuf, Plain>,
     looking: bool,
-    // The transfer took its folders, or the job ended: a pin added now would be one no transfer uses.
+    // The job took its folders, or it ended: a pin added now would be one no job uses.
     sealed: bool,
 }
 
@@ -40,6 +53,67 @@ pub(crate) struct Proof {
     shared: Arc<(Mutex<State>, Condvar)>,
     #[cfg(test)]
     fixture: bool,
+}
+
+// What a job names, as it spells it. The request loop reads no file for this; the worker finds out which are on a server.
+#[derive(Default)]
+struct Named {
+    folders: Vec<PathBuf>,
+    seen: HashSet<PathBuf>,
+    items: Vec<PathBuf>,
+}
+
+impl Named {
+    fn folder(&mut self, folder: &Path) {
+        if self.folders.len() < MAX_LOOKED && !self.seen.contains(folder) {
+            self.seen.insert(folder.to_path_buf());
+            self.folders.push(folder.to_path_buf());
+        }
+    }
+
+    // A source's own folder, and the source itself where a closing "/" or "/." makes the job open it as a folder.
+    fn source(&mut self, source: &Path) {
+        if let Some(parent) = source.parent() {
+            self.folder(parent);
+        }
+        if has_trailing_follow(source) {
+            self.folder(source);
+        }
+    }
+
+    fn of(work: &Work) -> Self {
+        let mut named = Self::default();
+        let selection = match work {
+            Work::Transfer { dest, destination, selection, .. } => {
+                named.folder(dest);
+                destination.iter().for_each(|shown| named.folder(&shown.path));
+                selection
+            }
+            Work::Archive { compressing, archive, dest, selection, .. } => {
+                dest.parent().into_iter().for_each(|parent| named.folder(parent));
+                if !compressing {
+                    named.source(archive);
+                }
+                selection
+            }
+            Work::Rclone(send) => &send.selection,
+            Work::Action { selection, .. } | Work::Send { selection, .. } => selection,
+        };
+        let action = matches!(work, Work::Action { .. });
+        let mut source = |path: &Path| {
+            named.source(path);
+            if action && named.items.len() < MAX_LOOKED {
+                named.items.push(path.to_path_buf());
+            }
+        };
+        let paths = match work {
+            Work::Rclone(send) => &send.paths,
+            Work::Transfer { paths, .. } | Work::Archive { paths, .. } | Work::Action { paths, .. } | Work::Send { paths, .. } => paths,
+        };
+        paths.iter().filter(|path| !path.is_empty()).for_each(|path| source(&flea::bytename::view(path)));
+        selection.iter().flatten().for_each(|item| source(&item.path));
+        named
+    }
 }
 
 // Ends the look however its thread ends, so a transfer never waits for one that is gone.
@@ -53,42 +127,71 @@ impl Drop for Looking {
 }
 
 impl Proof {
-    // The mount table alone says whether a job goes below a server's mount root, so a local job starts no thread.
     pub(crate) fn of(work: &Work, cancel: &Arc<AtomicBool>) -> Self {
-        let proof = Self::default();
-        // A merge opens folders inside its items by name again, and the other jobs hand names to programs.
-        let Work::Transfer { paths, dest, policy, .. } = work else { return proof };
-        if policy.is_merge() {
-            return proof;
-        }
-        let Ok(table) = mount_table() else { return proof };
-        let folders = server_folders(paths, dest, &table);
-        if !folders.is_empty() {
-            proof.look(folders, table, Arc::clone(cancel));
-        }
-        proof
+        Self::look(Named::of(work), Arc::clone(cancel))
+    }
+
+    // The same for an operation that runs outside the queue.
+    pub(super) fn over(targets: &[PathBuf], sources: &[PathBuf]) -> Self {
+        let mut named = Named::default();
+        targets.iter().for_each(|target| named.folder(target));
+        sources.iter().for_each(|source| named.source(source));
+        Self::look(named, Default::default())
     }
 
     // One waiting thread a job, gone at a cancel or the deadline; the reads themselves share their server's two readers.
-    fn look(&self, folders: Vec<(PathBuf, PathBuf)>, table: Arc<MountTable>, cancel: Arc<AtomicBool>) {
+    fn look(named: Named, cancel: Arc<AtomicBool>) -> Self {
+        let proof = Self::default();
+        let Ok(table) = mount_table() else { return proof };
+        // No server is mounted, so no name of the job leads to one.
+        if named.folders.is_empty() || !table.mounts().any(MountRef::can_wedge) {
+            return proof;
+        }
         #[cfg(test)]
-        super::round6_tests::look_started();
-        self.state().looking = true;
-        let looking = Looking(self.clone());
+        if named.folders.iter().any(|folder| table.scope_enclosing(folder).is_some_and(|m| m.can_wedge() && !m.scope_at_root(folder))) {
+            super::round6_tests::look_started();
+        }
+        let mut state = proof.state();
+        (state.looking, state.table) = (true, Some(Arc::clone(&table)));
+        drop(state);
+        let looking = Looking(proof.clone());
         let _ = std::thread::Builder::new().spawn(move || {
             let proof = &looking.0;
             let until = Instant::now() + iomount::CALL_DEADLINE;
             let stop = || cancel.load(Ordering::Relaxed) || proof.state().sealed || Instant::now() >= until;
             let mut reads = SourceReads::new(Arc::clone(&table));
-            for (shown, path) in folders {
+            let below_root = |folder: &PathBuf| on_server(folder, &table).filter(|(_, at_root)| !at_root);
+            let folders = named.folders.into_iter().filter_map(|shown| below_root(&shown).map(|(path, _)| (shown, path)));
+            for (shown, path) in folders.take(MAX_PINS) {
                 if stop() {
-                    break;
+                    return;
                 }
                 if let Some(pin) = open_pin(&shown, path, &table, &mut reads, &stop) {
                     proof.publish(shown, pin);
                 }
             }
+            for item in named.items {
+                if stop() {
+                    return;
+                }
+                if let Some(plain) = proof.look_at_item(&item, &table, &mut reads, &stop) {
+                    proof.state().plain.insert(item, plain);
+                }
+            }
         });
+        proof
+    }
+
+    // Reads the item in its held folder, or by its resolved name at a mount root, which nothing can swap.
+    fn look_at_item(&self, item: &Path, table: &MountTable, reads: &mut SourceReads, stop: &dyn Fn() -> bool) -> Option<Plain> {
+        let (parent, leaf) = (item.parent()?, item.file_name()?);
+        let (path, at_root) = on_server(parent, table)?;
+        let held = self.state().pins.get(parent).and_then(|pin| pin.folder.clone());
+        let at = if at_root { path.join(leaf) } else { held.as_ref()?.at().join(leaf) };
+        let (server, _) = RemoteParent::checked(&path, table).ok()?.mount();
+        let read = move || at.symlink_metadata().ok().filter(|meta| !meta.is_symlink());
+        let meta = reads.queued(&path, server.clone(), "action", Some(stop), read).ok()??;
+        Some(Plain { id: (meta.dev(), meta.ino()), server })
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -102,23 +205,61 @@ impl Proof {
         }
     }
 
-    // The folders the transfer must use from here on; none is added once it has them.
+    // The folders the job must use from here on; none is added once it has them.
     pub(crate) fn view(&self, cancel: &AtomicBool) -> View {
         let mut state = self.state();
         while state.looking && !cancel.load(Ordering::Relaxed) {
             state = self.shared.1.wait_timeout(state, CANCEL_POLL).unwrap_or_else(PoisonError::into_inner).0;
         }
         state.sealed = true;
-        state.pins.iter().map(|(shown, pin)| (shown.clone(), Arc::clone(&pin.folder))).collect()
+        let view: View = state.pins.iter().filter_map(|(shown, pin)| Some((shown.clone(), pin.folder.clone()?))).collect();
+        drop(state);
+        #[cfg(test)]
+        view.keys().for_each(|shown| destdir::test_hook::passed(shown));
+        view
     }
 
-    // Lets the folders go once no transfer will use them, so their drive can be ejected.
+    // Lets the folders go once no job will use them, so their drive can be ejected.
     pub(crate) fn close(&self) {
         let mut state = self.state();
         state.sealed = true;
-        let pins = std::mem::take(&mut state.pins);
+        let folders: Vec<_> = state.pins.values_mut().filter_map(|pin| pin.folder.take()).collect();
         drop(state);
-        drop(pins);
+        drop(folders);
+    }
+
+    // Whether every name still leads to the folder held for it, asked right before a job that works by name uses one.
+    pub(crate) fn steady(&self) -> Result<(), String> {
+        let state = self.state();
+        let Some(table) = state.table.clone() else { return Ok(()) };
+        let folders: Vec<_> = state.pins.iter()
+            .filter_map(|(shown, pin)| Some((shown.clone(), pin.server.clone(), pin.folder.clone()?))).collect();
+        let items = state.plain.clone();
+        drop(state);
+        let mut reads = SourceReads::new(table);
+        let mut ask = |path: &Path, server: PathBuf, look: Box<dyn FnOnce() -> bool + Send>| {
+            let same = reads.queued(path, server, "transfer", None, look).map_err(|error| error.msg)?;
+            if same { Ok(()) } else { Err(MOVED.to_string()) }
+        };
+        for (shown, server, folder) in folders {
+            ask(&shown, server, Box::new(move || folder.leads()))?;
+        }
+        for (item, Plain { id, server }) in items {
+            let at = item.clone();
+            ask(&item, server, Box::new(move || {
+                at.symlink_metadata().is_ok_and(|meta| !meta.is_symlink() && (meta.dev(), meta.ino()) == id)
+            }))?;
+        }
+        Ok(())
+    }
+
+    // Whether an action's item on a server was seen to be no link.
+    pub(super) fn is_plain(&self, item: &Path) -> bool {
+        #[cfg(test)]
+        if self.fixture {
+            return !item.is_symlink();
+        }
+        self.state().plain.contains_key(item)
     }
 
     pub(super) fn holds(&self, dir: &Path, path: &Path, mount: MountRef<'_>) -> bool {
@@ -140,7 +281,7 @@ impl Proof {
     #[cfg(test)]
     pub(crate) fn wait_until_held(&self) -> usize {
         let state = self.shared.1.wait_while(self.state(), |state| state.looking).unwrap();
-        state.pins.len()
+        state.pins.values().filter(|pin| pin.folder.is_some()).count()
     }
 
     // Stands for a finished proof under a mount table that exists only in the test.
@@ -150,32 +291,13 @@ impl Proof {
     }
 }
 
-// Every folder of a transfer that resolves below a server's mount root, as named and as resolved.
-fn server_folders(paths: &[String], dest: &Path, table: &MountTable) -> Vec<(PathBuf, PathBuf)> {
-    if !table.mounts().any(MountRef::can_wedge) {
-        return Vec::new();
-    }
-    let mut folders = vec![dest.to_path_buf()];
-    let mut seen: HashSet<PathBuf> = folders.iter().cloned().collect();
-    for path in paths {
-        let path = flea::bytename::view(path);
-        if let Some(parent) = path.parent()
-            && !seen.contains(parent)
-        {
-            if folders.len() == MAX_LOOKED {
-                break;
-            }
-            seen.insert(parent.to_path_buf());
-            folders.push(parent.to_path_buf());
-        }
-    }
-    let below_root = |folder: PathBuf| {
-        let Ok(Walk::Remote { mut hops, .. }) = walk_path(&folder, table) else { return None };
-        let path = hops.pop()?;
-        let mount = table.scope_enclosing(&path)?;
-        (mount.can_wedge() && !mount.scope_at_root(&path)).then_some((folder, path))
-    };
-    folders.into_iter().filter_map(below_root).take(MAX_PINS).collect()
+// The path a folder's name leads to on a server and whether it is the mount root; a local folder answers None.
+fn on_server(folder: &Path, table: &MountTable) -> Option<(PathBuf, bool)> {
+    let Ok(Walk::Remote { mut hops, .. }) = walk_path(folder, table) else { return None };
+    let path = hops.pop()?;
+    let mount = table.scope_enclosing(&path).filter(|mount| mount.can_wedge())?;
+    let at_root = mount.scope_at_root(&path);
+    Some((path, at_root))
 }
 
 fn open_pin(shown: &Path, path: PathBuf, table: &MountTable, reads: &mut SourceReads, stop: &dyn Fn() -> bool) -> Option<Pin> {
@@ -185,6 +307,6 @@ fn open_pin(shown: &Path, path: PathBuf, table: &MountTable, reads: &mut SourceR
         return None;
     }
     let name = shown.to_path_buf();
-    let folder = reads.queued(&path, server, "transfer", Some(stop), move || parent.hold(&name)).ok()?.ok()?;
-    Some(Pin { path, mount, folder: Arc::new(folder) })
+    let folder = reads.queued(&path, server.clone(), "transfer", Some(stop), move || parent.hold(&name)).ok()?.ok()?;
+    Some(Pin { path, mount, server, folder: Some(Arc::new(folder.proved())) })
 }

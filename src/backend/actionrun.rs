@@ -129,6 +129,7 @@ pub(crate) fn background(
             vec![flea::bytename::exact(path)]
         };
         let result = super::menu_actions::validate_sources(Some(&selected), &checked_paths)
+            .and_then(|()| super::opsreq::destdir::proved::steady())
             .and_then(|()| {
                 invoke(
                     &argv,

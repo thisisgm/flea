@@ -1,8 +1,8 @@
 // A drop out of the shelf, redeemed. DragOut rule 1: the token names the entries and the intent, and
 // the transfer engine the rest of the app uses runs it; rule 3: the pile changes only on completion.
 use crate::backend::collide::{Ask, Policy};
-use crate::backend::opsdispatch::Ops;
-use crate::backend::opsreq::{op_err, run_transfer_listed, transferstarted_line, usable_dest, OpMsg};
+use crate::backend::opsdispatch::{opscope, Ops};
+use crate::backend::opsreq::{destdir::proved, op_err, transferstarted_line, usable_dest, OpMsg};
 use crate::backend::proto::error_line;
 use crate::backend::undo::Entry;
 use crate::shelf::{now_ms, Shelf};
@@ -53,7 +53,7 @@ fn start_from(
     let dest = landing;
     let (id, cancel) = ops.claim_transfer();
     let sources = redeemed.paths.iter().map(flea::bytename::exact).collect();
-    ops.live_scope = crate::backend::opsdispatch::opscope::transfer_scope(sources, dest.clone(), policy.can_replace())
+    ops.live_scope = opscope::transfer_scope(sources, dest.clone(), policy.can_replace())
         .map(|sc| (id, sc));
     writeln!(out, "{}", transferstarted_line(id, redeemed.paths.len(), redeemed.moving)).ok();
     // The client sent only the token, so the shelf's own entries are named for its eject check.
@@ -67,12 +67,13 @@ fn start_from(
     )
     .ok();
     out.flush().ok();
-    let tx = ops.tx.clone();
-    thread::spawn(move || run_and_settle(id, redeemed, dest, cancel, tx, shelf, policy));
+    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops));
+    thread::spawn(move || run_and_settle(id, redeemed, dest, cancel, tx, shelf, policy, proof));
 }
 
 // The pile is updated from what the engine reported, not from what the drag asked for: an item that
 // failed or was skipped stays on the shelf, and a copy leaves every reference where it was.
+#[allow(clippy::too_many_arguments)]
 fn run_and_settle(
     id: usize,
     redeemed: crate::shelfdrag::Redeemed,
@@ -81,6 +82,7 @@ fn run_and_settle(
     tx: Sender<OpMsg>,
     shelf: Shelf,
     policy: Policy,
+    proof: opscope::Proof,
 ) {
     let crate::shelfdrag::Redeemed { moving, paths } = redeemed;
     // The engine's own channel, watched on the way past: the client still sees every line unchanged.
@@ -114,7 +116,7 @@ fn run_and_settle(
     });
     // The guard owns the join, because a JoinHandle dropped any other way only detaches its thread.
     let _terminal = Terminal { tx: done_tx, held: Arc::clone(&held), forward: Some(forward), id, total, moving };
-    run_transfer_listed(id, moving, paths, dest, cancel, mine, crate::backend::opsreq::TransferChecks { selection: None, destination: None, collision: policy }, crate::backend::undo::list::session());
+    proved::run_transfer(id, moving, paths, dest, cancel, mine, crate::backend::opsreq::TransferChecks { selection: None, destination: None, collision: policy }, proof);
 }
 
 // A guard, because the engine runs on this thread and a panic there unwinds past any send after it.
@@ -177,6 +179,10 @@ fn refuse(out: &mut impl Write, dest: &str, why: &str) {
     writeln!(out, "{}", error_line(&op_err("transfer", dest, why))).ok();
     out.flush().ok();
 }
+
+#[cfg(test)]
+#[path = "shelfdrop_proof_tests.rs"]
+mod proof_tests;
 
 #[cfg(test)]
 mod tests {

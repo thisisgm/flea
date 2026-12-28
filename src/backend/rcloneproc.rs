@@ -158,6 +158,7 @@ pub(super) fn run_with_input(
     if cancel.load(Ordering::Relaxed) {
         return Err("Send cancelled.".into());
     }
+    super::opsreq::destdir::proved::steady()?;
     let mut command = Command::new("rclone");
     super::rcloneenv::sanitize(&mut command);
     command.args(flea::bytename::args(args));

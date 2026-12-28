@@ -3,7 +3,7 @@ use flea::bytename::ExactText as _;
 use super::archive::Formats;
 use super::collide::Policy;
 use super::menu_actions::Selected;
-use super::opsreq::OpMsg;
+use super::opsreq::{destdir::proved, OpMsg};
 use super::undo::ItemIdentity;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -225,7 +225,7 @@ impl Work {
         match self {
             Self::Rclone(send) => {
                 let send = send.clone();
-                std::thread::spawn(move || super::rclonerun::background(id, send, cancel, tx));
+                std::thread::spawn(move || proved::by_name(proof, cancel, |cancel| super::rclonerun::background(id, send, cancel, tx)));
             }
             Self::Transfer {
                 moving,
@@ -239,7 +239,7 @@ impl Work {
                 let (selection, destination, policy) =
                     (selection.clone(), destination.clone(), policy.clone());
                 std::thread::spawn(move || {
-                    super::opsreq::destdir::proved::run_transfer(
+                    proved::run_transfer(
                         id,
                         moving,
                         paths,
@@ -275,7 +275,7 @@ impl Work {
                     password.clone(),
                     *encrypt_names,
                 );
-                std::thread::spawn(move || {
+                std::thread::spawn(move || proved::by_name(proof, cancel, |cancel| {
                     let _track = super::archivework::workhome::track_slot(work_dir);
                     let sources = if compressing {
                         paths.clone()
@@ -306,7 +306,7 @@ impl Work {
                         error: crate::json::field_str(&line, "err").unwrap_or_default(),
                         line,
                     });
-                });
+                }));
             }
             Self::Action {
                 action,
@@ -315,14 +315,14 @@ impl Work {
             } => {
                 let (action, paths, selection) = (action.clone(), paths.clone(), selection.clone());
                 std::thread::spawn(move || {
-                    super::actionrun::background(id, &action, paths, selection, cancel, tx)
+                    proved::by_name(proof, cancel, |cancel| super::actionrun::background(id, &action, paths, selection, cancel, tx))
                 });
             }
             Self::Send { peer, name, paths, request, selection, transport } => {
                 let (peer, name, paths, request, selection, transport) = (
                     peer.clone(), name.clone(), paths.clone(), *request, selection.clone(), *transport,
                 );
-                std::thread::spawn(move || match transport {
+                std::thread::spawn(move || proved::by_name(proof, cancel, |cancel| match transport {
                     SendTransport::AirDrop => airdropsend::background(
                         id,
                         airdropsend::Send {
@@ -348,7 +348,7 @@ impl Work {
                     SendTransport::LocalSend => {
                         super::localsend::background(id, peer, name, paths, request, selection, cancel, tx)
                     }
-                });
+                }));
             }
         }
     }
