@@ -1,5 +1,5 @@
 //! Advance a filtered viewport by the missing raw indices it draws.
-use super::{pictures::RequestLine, view::ListingView};
+use super::{scrollbar::Scrolled, view::ListingView};
 use crate::list::pane::Held;
 use gpui::{Context, Window};
 use std::ops::Range;
@@ -26,7 +26,7 @@ impl ListingView {
                 if view.generation() == generation
                     && let Some(line) = view.visible_window_request()
                 {
-                    cx.emit(RequestLine(line));
+                    cx.emit(Scrolled(Some(line)));
                 }
             });
         });
