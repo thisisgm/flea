@@ -1,9 +1,11 @@
 //! A confirmed delete runs on its own thread under its own cancellation, so another menu neither stops it nor waits for it.
 use super::*;
+use crate::backend::opsdispatch::opscope::Proof;
+use crate::backend::opsreq::destdir::proved;
 
 impl MenuActions {
     // Sample input: {"c":"menuaction","op":"delete","id":4,"token":12}; the reviewed token is taken here, before any later snapshot.
-    pub(super) fn start_delete(&self, line: String) -> bool {
+    pub(crate) fn start_delete(&self, line: String, proof: Proof) -> bool {
         let id = field_usize(&line, "id").unwrap_or(0);
         let claimed = self
             .snapshot
@@ -29,10 +31,12 @@ impl MenuActions {
         std::thread::spawn(move || {
             let run = || {
                 let recovery = crate::backend::trashdelete::recovery_root()?;
+                proved::steady()?;
                 review.delete(&recovery, &cancel).or_else(|error| {
                     Ok(format!(r#""stale":true,"error":"{}""#, escape(&error)))
                 })
             };
+            let run = || proved::by_name(proof, Default::default(), |_| run());
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
                 .unwrap_or_else(|_| Err(remote::stopped_error()));
             if let Ok(mut done) = completed.lock() {

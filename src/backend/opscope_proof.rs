@@ -1,6 +1,7 @@
 // The server folders a job runs on: a worker opens each one without following a link, and the job uses or checks that descriptor.
 use super::parent::RemoteParent;
 use super::walk::{walk_path, FileId, Walk};
+use super::Stand;
 use crate::backend::iomount::{self, mount_table};
 use crate::backend::jobwork::Work;
 use crate::backend::mountinfo::{has_trailing_follow, MountRef, MountTable};
@@ -19,6 +20,8 @@ const MAX_HELD: usize = 256;
 const MAX_LOOKED: usize = 1024;
 const CANCEL_POLL: Duration = Duration::from_millis(25);
 pub(crate) const MOVED: &str = "a folder on the server changed, so nothing more was done there";
+const SWAPPED: &str = "a folder of this action changed while another job runs, so nothing was done";
+const UNPROVEN: &str = "a folder on the server could not be checked while another job runs, so nothing was done";
 
 // Each held folder under the name the job gave it.
 pub(crate) type View = HashMap<PathBuf, Arc<DestDir>>;
@@ -43,6 +46,8 @@ struct State {
     table: Option<Arc<MountTable>>,
     pins: HashMap<PathBuf, Pin>,
     plain: HashMap<PathBuf, Plain>,
+    // Where a write beside a job was compared with it.
+    stand: Option<Stand>,
     looking: bool,
     // The job took its folders, or it ended: a pin added now would be one no job uses.
     sealed: bool,
@@ -198,6 +203,24 @@ impl Proof {
         Some(Plain { id: (meta.dev(), meta.ino()), server })
     }
 
+    pub(crate) fn standing(self, stand: Option<Stand>) -> Self {
+        self.state().stand = stand;
+        self
+    }
+
+    // Whether a write beside a job still goes where it was compared with that job. Reads local folders alone.
+    pub(crate) fn stands(&self) -> Result<(), String> {
+        let state = self.state();
+        let Some(stand) = state.stand.clone() else { return Ok(()) };
+        let held = stand.servers.iter().all(|(shown, path)| state.pins.get(shown).is_some_and(|pin| pin.path == *path));
+        drop(state);
+        if !held {
+            return Err(UNPROVEN.to_string());
+        }
+        let same = |(folder, id): &(PathBuf, FileId)| folder.metadata().is_ok_and(|meta| (meta.dev(), meta.ino()) == *id);
+        if stand.folders.iter().all(same) { Ok(()) } else { Err(SWAPPED.to_string()) }
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.shared.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -235,6 +258,9 @@ impl Proof {
     // Whether each name still leads to the folder held for it, asked right before a job that works by name uses one.
     // A step that uses one item asks about that item and its folder alone: the job itself may have changed the others.
     pub(crate) fn steady(&self, only: Option<&Path>, cancel: &AtomicBool) -> Result<(), String> {
+        if only.is_none() {
+            self.stands()?;
+        }
         let state = self.state();
         let Some(table) = state.table.clone() else { return Ok(()) };
         let folder = |(shown, pin): (&PathBuf, &Pin)| Some((shown.clone(), pin.server.clone(), pin.folder.clone()?));

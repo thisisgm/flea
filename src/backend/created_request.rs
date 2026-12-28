@@ -72,7 +72,7 @@ pub(crate) fn duplicate(
     request: usize,
 ) {
     let mut legacy = Vec::new();
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         busy(&mut legacy, "duplicate");
         refused(out, request, "duplicated", legacy);
         return;
@@ -98,9 +98,14 @@ pub(crate) fn duplicate(
         refused(out, request, "duplicated", legacy);
         return;
     }
+    let Ok(stand) = super::opscope::admit_duplicate(ops, &sources, &sources[0]) else {
+        busy(&mut legacy, "duplicate");
+        refused(out, request, "duplicated", legacy);
+        return;
+    };
     let (id, _) = ops.claim_transfer();
     ops.live_scope = super::opscope::duplicate_scope(&sources, path).map(|scope| (id, scope));
-    let (tx, proof) = (ops.tx.clone(), super::opscope::live_proof(ops));
+    let (tx, proof) = (ops.tx.clone(), super::opscope::live_proof(ops).standing(stand));
     let owned = path.to_owned();
     thread::spawn(move || run_duplicate_requested(owned, tx, selection, request, proof));
 }

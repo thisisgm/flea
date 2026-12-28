@@ -3,6 +3,7 @@ use crate::backend::mountinfo::{MountRef, MountTable};
 pub(super) use crate::backend::mountinfo::fold_name as norm_name;
 use std::collections::HashSet;
 use std::ffi::OsStr;
+use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -292,11 +293,16 @@ pub(super) fn remote_of(raw: &Path, table: &MountTable) -> Option<PathBuf> {
 }
 
 pub(super) fn lstat_id(path: &Path, single: bool) -> Result<Option<FileId>, ()> {
+    Ok(look(path, single)?.map(|m| (m.dev(), m.ino())))
+}
+
+// What has this name now. A file with a second name may be one a job uses under the other.
+pub(super) fn look(path: &Path, single: bool) -> Result<Option<Metadata>, ()> {
     #[cfg(test)]
     check_probe(path);
     match std::fs::symlink_metadata(path) {
         Ok(m) if single && !m.is_dir() && m.nlink() > 1 => Err(()),
-        Ok(m) => Ok(Some((m.dev(), m.ino()))),
+        Ok(m) => Ok(Some(m)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(()),
     }

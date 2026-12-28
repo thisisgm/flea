@@ -150,22 +150,30 @@ pub(crate) fn request_menu_action(out: &mut impl Write, ops: &mut Ops, line: Str
 
 pub(crate) fn request_menu_action_listed(out: &mut impl Write, ops: &mut Ops, line: String, paths: Vec<String>, cursor: Option<String>, listed: super::menu_actions::Listed) {
     let deleting = crate::json::field_str(&line, "op").as_deref() == Some("delete");
-    if deleting && (ops.live.running().is_some() || ops.jobs.unfinished() > 0) {
+    let refuse = |out: &mut dyn Write| {
         writeln!(out, "{}", super::menu_actions::response(&line, Err("An operation is already running.".into()))).ok();
         out.flush().ok();
-        return;
+    };
+    if deleting && ops.live.running().is_some() {
+        return refuse(out);
     }
     // A delete names its targets by snapshot, so with no paths to check any pending write blocks it.
     let snapshot = deleting.then(|| crate::json::field_usize(&line, "id")).flatten()
         .and_then(|id| menu_sources(ops, id).ok()).flatten();
     if deleting && delete_blocked(ops, &paths, cursor.as_deref(), snapshot.as_deref()) {
-        writeln!(out, "{}", super::menu_actions::response(&line, Err("An operation is already running.".into()))).ok();
-        out.flush().ok();
+        return refuse(out);
+    }
+    // The delete takes what its snapshot holds, so beside a job that list alone is compared.
+    let items: Vec<PathBuf> = snapshot.into_iter().flatten().map(|item| item.path).collect();
+    let stand = if deleting { opscope::admit_items(ops, &items) } else { Ok(None) };
+    let Ok(stand) = stand else { return refuse(out) };
+    let replies = ops.tx.clone();
+    let menu = ops.menuactions.get_or_insert_with(|| super::menu_actions::MenuActions::new(replies));
+    if deleting {
+        if menu.start_delete(line, opscope::Stand::over(stand, &items)) { ops.claim_transfer(); }
         return;
     }
-    let replies = ops.tx.clone();
-    let accepted = ops.menuactions.get_or_insert_with(|| super::menu_actions::MenuActions::new(replies)).request_listed(line, paths, cursor, listed);
-    if deleting && accepted { ops.claim_transfer(); }
+    menu.request_listed(line, paths, cursor, listed);
 }
 
 pub(crate) fn start_menu_transfer(out: &mut impl Write, ops: &mut Ops, op: &str, id: usize, dest: &str, collide: super::collide::Ask) {
@@ -257,7 +265,7 @@ pub(crate) fn menu_sources(ops: &Ops, id: usize) -> Result<Option<Vec<super::men
 }
 
 pub(crate) fn start_trash(out: &mut impl Write, ops: &mut Ops, paths: Vec<String>, menu_id: usize, request: usize) {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         busy(out, "trash");
         return;
     }
@@ -273,11 +281,17 @@ pub(crate) fn start_trash(out: &mut impl Write, ops: &mut Ops, paths: Vec<String
     if pending_busy_for(out, ops, "trash", &sources, &[]) {
         return;
     }
+    // An empty path marks a drag, not an item.
+    let items: Vec<PathBuf> = sources.iter().filter(|path| !path.as_os_str().is_empty()).cloned().collect();
+    let Ok(stand) = opscope::admit_trash(ops, &items) else {
+        busy(out, "trash");
+        return;
+    };
     let (id, _) = ops.claim_transfer();
     ops.live_scope = opscope::trash_scope(&sources).map(|scope| (id, scope));
     writeln!(out, r#"{{"t":"trashstarted","id":{},"n":{},"cancellable":false}}"#, id, paths.iter().filter(|path| !path.is_empty()).count()).ok();
     out.flush().ok();
-    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops));
+    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops).standing(stand));
     thread::spawn(move || proved::by_name(proof, Default::default(), |_| run_trash(id, request, paths, tx, selection)));
 }
 
@@ -423,7 +437,7 @@ pub(crate) fn start_link(
 }
 pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, paths: Vec<String>,
     (dest, dest_held): (&str, Option<(u64, u64)>), collide: super::collide::Ask, held: Option<Vec<super::linkheld::Identity>>) {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         busy(out, "link");
         return;
     }
@@ -442,10 +456,15 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
     if pending_busy_for(out, ops, "link", &sources, &[target]) {
         return;
     }
+    // A refusal keeps the question, so the same answer can be sent again.
+    let Ok(stand) = opscope::admit_link(ops, &sources, &dest_path, &collide) else {
+        busy(out, "link");
+        return;
+    };
     let policy = collide.policy(ops.question.take(), &dest_path).for_batch(&paths);
     let (id, _) = ops.claim_transfer();
     ops.live_scope = opscope::transfer_scope(sources, dest_path.clone(), policy.can_replace()).map(|sc| (id, sc));
-    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops));
+    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops).standing(stand));
     let owned_op = op.to_string();
     let owned_dest = dest.to_string();
     let shown = dest_held.map(|held| super::menu_actions::Selected::opened(dest, held));
@@ -884,6 +903,7 @@ pub(crate) fn report_op(out: &mut impl Write, ops: &mut Ops, mut msg: OpMsg) {
         OpMsg::PermissionsBatchDone { id, request_id, shown, result } => {
             super::permissions::work::land_batch(out, ops, id, (request_id, &shown), result);
             forget_pending(ops, id);
+            ops.live.finished_if(id);
         }
         OpMsg::BulkRenameDone { id, result } => {
             super::bulkrename::land_bulkrename(out, ops, id, result);

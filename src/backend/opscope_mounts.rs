@@ -1,5 +1,5 @@
 use super::walk::{norm_name, Local, Remote, RemoteKey};
-use super::Act;
+use super::act::Act;
 use crate::backend::mountinfo::{MountRef, MountTable};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;

@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Trash, permanent delete, Duplicate, Paste as links and permission changes on several files work beside a running copy, move, archive or send job when they touch none of its files, instead of being refused until it ends. One of them runs at a time, and Undo and Redo still wait for the job (#1080, @filip-spaldon).
 - Press `i` in Quick Look to show the filename, size, modified time, and available dimensions, duration, page count, or kind. Left and Right step through ordinary file previews in the window and terminal. In terminal Quick Look, Up, Down, `j`, `k`, and the wheel scroll text. Space activates the focused PDF control or plays and pauses media (#1078, @muellan).
 - Escape leaves running jobs alone. Cancel in the Jobs card and Stop running operation in the Command Palette ask before stopping an operation, with Keep running selected by default (#496, @filip-spaldon).
 - Unrelated file and folder changes within the search scope keep your selection and scroll position in place during settled name searches, including searches that combine tags and text. This also applies to hidden folders like `.cache` when hidden files are shown.

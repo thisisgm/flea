@@ -116,9 +116,10 @@ pub(crate) fn duplicate(
     path: &Path, proof: &Proof, run: impl FnOnce(&Path) -> (Result<PathBuf, FleaError>, Vec<Step>),
 ) -> (Result<PathBuf, FleaError>, Vec<Step>) {
     let view = proof.view(&AtomicBool::new(false));
-    let (mut outcome, mut steps) = match held_source(proof, &view, path) {
+    let source = proof.stands().and_then(|()| held_source(proof, &view, path).map_err(|()| MOVED.to_string()));
+    let (mut outcome, mut steps) = match source {
         Ok(at) => run(at.as_deref().unwrap_or(path)),
-        Err(()) => (Err(op_err("duplicate", &path.exact_text(), MOVED)), Vec::new()),
+        Err(why) => (Err(op_err("duplicate", &path.exact_text(), &why)), Vec::new()),
     };
     for folder in view.values() {
         folder.respell(&mut steps);
