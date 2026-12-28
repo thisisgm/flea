@@ -9,6 +9,7 @@ impl Navigator {
     // Called after every reply the pane took; a new commit count means a listing landed.
     pub fn after_reply(&mut self, pane: &mut Pane, before: &str, selected: &mut Vec<usize>) {
         self.sync_orders(pane);
+        self.settle_creation_listed(pane);
         let commits = pane.swap.counters.commits;
         if commits != self.seen {
             self.seen = commits;

@@ -1372,12 +1372,13 @@ that names a `shelf` or a `menuId`, whose sources carry their own checks. The fi
 so spacing and escapes in a key change nothing, and a `shelf` that is not a string or a `menuId` that is not a whole
 number, `null` included, is refused the same way.
 
-With the pair, the backend opens `dest` once without following a link, compares the open directory with the pair, and
-does all its work in `dest` through that open directory: the collision check, the staging, the landing, a Replace's
-Trash move and its return, and the cleanup. When `dest` is no longer that directory, or is a link now, the request is
-refused and nothing is written there. A swap after the check cannot move a write into whatever took the name: the item
-already checked lands in the directory that was shown, wherever that went, and each later item is refused and keeps its
-source. A `link` made while the folder was swapped is taken back and counted as failed.
+With the pair, the backend opens `dest`, or `path` for `mkdir` and `newfile`, once without following a link,
+compares the open directory with the pair, and does all its work in that directory through the open handle: the
+collision check, the staging, the landing, a Replace's Trash move and its return, and the cleanup. When `dest` (or
+`path`) is no longer that directory, or is a link now, the request is refused and nothing is written there. A swap
+after the check cannot move a write into whatever took the name: the item already checked lands in the directory that
+was shown, wherever that went, and each later item is refused and keeps its source. A `link` made while the folder was
+swapped is taken back and counted as failed.
 
 An MTP phone is the exception: `gio` addresses its copy by URI, so there the identity is checked before and after
 the copy and not held through it.

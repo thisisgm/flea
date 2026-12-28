@@ -5,6 +5,7 @@ use super::{
     Navigator, Refusal,
 };
 use crate::pane::{swap::Options, Pane};
+use flea::protocol::OpenFolder;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CreationTarget {
@@ -14,16 +15,26 @@ pub struct CreationTarget {
 }
 
 impl CreationTarget {
-    fn parent_matches(&self, pane: &Pane) -> bool {
+    fn parent_in(&self, base: &str, open: &[OpenFolder]) -> bool {
         let Some(name) = parent_of(&self.path)
-            .strip_prefix(pane.path().trim_end_matches('/'))
+            .strip_prefix(base.trim_end_matches('/'))
             .and_then(|name| name.strip_prefix('/'))
         else {
             return false;
         };
-        pane.open_folders
-            .iter()
-            .any(|open| open.name == name && open.identity == Some(self.expected_parent))
+        open.iter()
+            .any(|folder| folder.name == name && folder.identity == Some(self.expected_parent))
+    }
+
+    fn parent_matches(&self, pane: &Pane) -> bool {
+        self.parent_in(pane.path(), &pane.open_folders)
+    }
+
+    fn leaf_name(&self, folder: &str) -> Option<String> {
+        std::path::Path::new(&self.path)
+            .strip_prefix(folder)
+            .ok()
+            .map(|name| name.to_string_lossy().into_owned())
     }
 }
 
@@ -96,6 +107,22 @@ impl Navigator {
             self.creation_select = creation.map(|target| (pane.list_requests, target));
         }
         Ok(opened)
+    }
+
+    // The listed line carries the parent facts before the rows choose their landing window.
+    pub(super) fn settle_creation_listed(&mut self, pane: &mut Pane) {
+        let Some((request, target)) = self.creation_select.clone() else {
+            return;
+        };
+        if request != pane.list_requests {
+            return;
+        }
+        let Some(pending) = pane.swap.pending.as_mut() else {
+            return;
+        };
+        if pending.ready.is_none() && target.parent_in(&pending.path, &pending.folder.open) {
+            pending.options.restore_name = target.leaf_name(&pending.path);
+        }
     }
 
     fn select_refresh_target(&mut self, target: RefreshTarget) -> Option<CreationTarget> {
