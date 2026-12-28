@@ -1,5 +1,6 @@
 //! Round 26 controls: a short Grid run lands where the fewest tiles are loading, counting every loaded stretch in view.
 use super::r23::r23_missing_held;
+use super::r24::r24_assert_whole;
 use super::r25::{r25_refused_once, Case, Scroll};
 use gpui::TestAppContext;
 
@@ -24,6 +25,7 @@ fn r26_stretch_above(cx: &mut TestAppContext, late: bool) {
     r25_refused_once(cx, &case, late, |f, frame, when| {
         assert!(frame.contains(&952), "{when}: {frame:?}");
         assert_eq!(r23_missing_held(f, frame), [280], "{when}");
+        r24_assert_whole(f, 952, when);
     });
 }
 
@@ -58,6 +60,7 @@ fn r26_stretch_below(cx: &mut TestAppContext, cursor: usize, scroll: Scroll, lat
     r25_refused_once(cx, &case, late, |f, frame, when| {
         assert_eq!(r23_missing_held(f, frame), [286, 287], "{when}");
         assert!(frame.contains(&952), "{when}: {frame:?}");
+        r24_assert_whole(f, 952, when);
     });
 }
 

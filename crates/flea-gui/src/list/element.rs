@@ -26,11 +26,10 @@ pub enum Reveal {
         first: usize,
         last: usize,
     },
-    /// A tile row at the Grid's top or bottom edge, moved only as far as the cursor's whole row needs.
-    Row {
-        at: Option<usize>,
-        row: usize,
-        bottom: bool,
+    /// A refused view switch: prepaint settles it in the frame's own bounds, on the rows the listing holds.
+    Refused {
+        rank: usize,
+        prior: (usize, usize),
     },
     Clamp,
 }
@@ -49,7 +48,7 @@ impl Reveal {
             }
         };
         let scroll = match self {
-            Self::Contain(at) => contain(at),
+            Self::Contain(at) | Self::Refused { rank: at, .. } => contain(at),
             Self::Within { at, first, last } => {
                 let mut min_scroll = first as f32 * row;
                 if first > 0 && (min_scroll / row).floor() < first as f32 {
@@ -68,8 +67,7 @@ impl Reveal {
                 }
                 at.map_or(min_scroll, |at| contain(at).clamp(min_scroll, max_scroll))
             }
-            // Only the Grid places tile rows.
-            Self::Row { .. } | Self::Clamp => scroll,
+            Self::Clamp => scroll,
         };
         if height > 0. {
             scroll.clamp(0., (total as f32 * row - height).max(0.))

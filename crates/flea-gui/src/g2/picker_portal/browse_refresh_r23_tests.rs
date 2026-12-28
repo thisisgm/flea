@@ -16,7 +16,7 @@ pub(super) fn r23_rows(f: &mut Fixture, start: usize, names: &[String], stamp: u
     f.cx.run_until_parked();
 }
 
-fn r23_drawn(picker: &Picker, cx: &gpui::App) -> Vec<usize> {
+pub(super) fn r23_drawn(picker: &Picker, cx: &gpui::App) -> Vec<usize> {
     let view = picker.browse.listing.read(cx);
     if view.view_mode() == "grid" {
         view.grid_state()

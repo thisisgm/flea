@@ -1,6 +1,7 @@
 //! Resolves the painted viewport and prepares its row contents.
 use super::*;
 use crate::{
+    g2::picker_listing::refresh_viewport::ViewportLayout,
     list::{
         columns::Column,
         outline,
@@ -29,9 +30,17 @@ impl ListElement {
             .shown
             .as_ref()
             .map_or(self.held.total, |rows| rows.len());
-        if let Some(reveal) = self.reveal {
-            self.scroll_y = reveal.list_scroll(self.scroll_y, metrics.row, height, drawn_total);
-        }
+        let view = ViewportLayout::List {
+            row: metrics.row,
+            height,
+            total: drawn_total,
+        };
+        self.scroll_y = view.settle(
+            self.scroll_y,
+            self.reveal,
+            &self.held,
+            self.shown.as_deref(),
+        );
         let advance = state.advance(window);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = state.palette(window, theme);

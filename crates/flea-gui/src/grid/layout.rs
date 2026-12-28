@@ -133,17 +133,11 @@ impl Layout {
     pub fn scroll_for(&self, scroll: f32, reveal: Option<Reveal>) -> f32 {
         match reveal {
             None | Some(Reveal::Clamp) => self.clamp(scroll),
-            Some(Reveal::Contain(view)) => self.reveal(scroll, view),
+            Some(Reveal::Contain(view) | Reveal::Refused { rank: view, .. }) => {
+                self.reveal(scroll, view)
+            }
             Some(Reveal::Within { at, first, last }) => {
                 self.clamp(self.within(scroll, at, (first, last)))
-            }
-            Some(Reveal::Row { at, row, bottom }) => {
-                let scroll = self.clamp(if bottom {
-                    self.bottom_aligned(row, 0.)
-                } else {
-                    self.top_aligned(row)
-                });
-                self.clamp(at.map_or(scroll, |at| self.containing(scroll, at / self.columns)))
             }
         }
     }
@@ -154,8 +148,9 @@ impl Layout {
             let end = drawn.end.min(run.1 + 1);
             end.saturating_sub(drawn.start.max(run.0))
         };
-        if let Some(short) = self.place_short(at, run, own) {
-            return self.scroll_for(scroll, Some(short));
+        // One run is best at its own edges, so no other row needs a try.
+        if let Some(short) = self.place_short(at, run, 0..0, own) {
+            return short;
         }
         let Some((first_full, last_full)) = self.full_rows(run) else {
             return scroll;
@@ -183,13 +178,15 @@ impl Layout {
     }
 
     /// Full rows that leave the view short let the run's partial end rows compete: fewest loading tiles, then most held.
-    /// `held` counts the held ranks of a drawn span, so other runs in view count too. None when the full rows fill the view.
+    /// `held` counts the held ranks of a drawn span, so other runs in view count too, and `nearby` adds top rows to try for them.
+    /// A tie keeps the run's own edges, then the earliest row. None when the full rows fill the view.
     pub fn place_short(
         &self,
         at: Option<usize>,
         (first, last): (usize, usize),
+        nearby: Range<usize>,
         held: impl Fn(Range<usize>) -> usize,
-    ) -> Option<Reveal> {
+    ) -> Option<f32> {
         let leading = first / self.columns;
         let full = self.full_rows((first, last)).map(|(row, _)| row);
         if let Some(row) = full {
@@ -203,10 +200,18 @@ impl Layout {
             (leading, false),
             (last / self.columns, true),
         ]
-        .map(|(row, bottom)| Reveal::Row { at, row, bottom })
         .into_iter()
-        .min_by_key(|&place| {
-            let drawn = self.drawn(self.scroll_for(0., Some(place)));
+        .chain(nearby.map(|row| (row, false)))
+        .map(|(row, bottom)| {
+            let scroll = self.clamp(if bottom {
+                self.bottom_aligned(row, 0.)
+            } else {
+                self.top_aligned(row)
+            });
+            self.clamp(at.map_or(scroll, |at| self.containing(scroll, at / self.columns)))
+        })
+        .min_by_key(|&scroll| {
+            let drawn = self.drawn(scroll);
             let total = drawn.len();
             let held = held(drawn);
             (total - held, Reverse(held))

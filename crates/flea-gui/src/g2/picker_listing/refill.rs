@@ -109,7 +109,7 @@ impl ListingView {
             self.surface.reveal_after_layout.map(SwitchReveal::quiet);
     }
 
-    pub(super) fn prepaint_reveal(&self, held: &Held) -> Option<crate::list::Reveal> {
+    pub(super) fn prepaint_reveal(&self) -> Option<crate::list::Reveal> {
         let state = self.surface.reveal_after_layout?;
         if !state.reveals() {
             return Some(crate::list::Reveal::Clamp);
@@ -118,7 +118,10 @@ impl ListingView {
         if !state.quiet_refusal() {
             return Some(crate::list::Reveal::Contain(rank));
         }
-        Some(self.held_reveal(held, rank, state.prior, state.awaiting_layout()))
+        Some(crate::list::Reveal::Refused {
+            rank,
+            prior: state.prior,
+        })
     }
 
     // Use the body bounds from this frame after a resize, view switch, or query strip change.

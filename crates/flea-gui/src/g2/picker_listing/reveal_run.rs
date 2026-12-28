@@ -1,7 +1,7 @@
 //! Choose the held rows a view switch lands on when its refresh window is refused.
-use super::{refresh_viewport::ViewportLayout, view::ListingView};
+use super::refresh_viewport::ViewportLayout;
 use crate::{
-    grid::Shown,
+    grid::layout::Layout,
     list::{
         pane::{Grow, Held},
         Reveal,
@@ -66,14 +66,104 @@ impl Ranks<'_> {
             Some(run)
         })
     }
+
+    /// The offset that leaves the fewest loading rows in this view, on the cursor whenever its own run serves.
+    fn settle(&self, view: ViewportLayout, scroll: f32, rank: usize, prior: (usize, usize)) -> f32 {
+        let held = self.held;
+        let contain = || view.scroll_for(scroll, Some(Reveal::Contain(rank)));
+        if held.rows.is_empty() {
+            return contain();
+        }
+        let within =
+            |at, (first, last)| view.scroll_for(scroll, Some(Reveal::Within { at, first, last }));
+        if self.shown.is_none() && !held.indexed() {
+            let run = (held.start, held.start + held.rows.len() - 1);
+            return within(self.holds(rank).then_some(rank), run);
+        }
+        let total = self.total();
+        // A run too short for the Grid tries every tile row within one view of the cursor, or of the run without one.
+        let place = |at: Option<usize>, run: Run| match view {
+            ViewportLayout::Grid(grid) => {
+                let (from, to) = at.map_or(run, |at| (at, at));
+                let top = (from / grid.columns).saturating_sub(grid.visible_rows());
+                grid.place_short(at, run, top..to / grid.columns + 1, |drawn| {
+                    drawn.filter(|&rank| self.holds(rank)).count()
+                })
+                .unwrap_or_else(|| within(at, run))
+            }
+            ViewportLayout::List { .. } => within(at, run),
+        };
+        let blanks = |scroll| view.drawn_at(scroll).filter(|&rank| !self.holds(rank));
+        let prior = prior.0.min(total)..prior.1.min(total);
+        let committed = self
+            .runs(prior.clone())
+            .max_by_key(|&(first, last)| (last - first, Reverse(first)));
+        let mut pick = None;
+        if let Some((first, last)) = self.run_at(rank) {
+            let offset = place(Some(rank), (first, last));
+            let (line, page) = view.line_and_page();
+            let (mut missing, mut on_its_row) = (0, true);
+            for blank in blanks(offset) {
+                missing += 1;
+                on_its_row &= blank / line == rank / line;
+            }
+            // Focus the user can see never leaves the screen while its run covers all the old view drew.
+            let covers_prior =
+                prior.contains(&rank) && first <= prior.start && last + 1 >= prior.end;
+            let overlaps = !prior.is_empty() && first < prior.end && last >= prior.start;
+            let serves = committed.is_none() || overlaps || last - first + 1 >= page;
+            // Any other focus stays when only the unheld neighbors on its own tile row are blank.
+            if covers_prior || missing == 0 || (on_its_row && serves) {
+                return offset;
+            }
+            pick = Some(((missing, Reverse(usize::MAX)), offset));
+        }
+        // The committed run answers in the rows on screen; only a run too short for this view walks the rest.
+        for run in committed.into_iter().chain(self.runs(0..total)) {
+            let offset = place(None, run);
+            let missing = blanks(offset).count();
+            if missing == 0 {
+                return offset;
+            }
+            let score = (missing, Reverse(run.1 - run.0));
+            if pick.is_none_or(|(best, _)| score < best) {
+                pick = Some((score, offset));
+            }
+        }
+        pick.map_or_else(contain, |(_, offset)| offset)
+    }
 }
 
 impl ViewportLayout {
-    fn drawn_by(self, scroll: f32, reveal: Reveal) -> Range<usize> {
+    /// The offset a frame draws at. A refused view switch chooses here, so a resize in the same frame is already measured.
+    pub(crate) fn settle(
+        self,
+        scroll: f32,
+        reveal: Option<Reveal>,
+        held: &Held,
+        shown: Option<&[usize]>,
+    ) -> f32 {
+        match reveal {
+            Some(Reveal::Refused { rank, prior }) => {
+                Ranks { shown, held }.settle(self, scroll, rank, prior)
+            }
+            _ => self.scroll_for(scroll, reveal),
+        }
+    }
+
+    fn scroll_for(self, scroll: f32, reveal: Option<Reveal>) -> f32 {
         match self {
-            Self::Grid(layout) => layout.drawn(layout.scroll_for(scroll, Some(reveal))),
+            Self::Grid(layout) => layout.scroll_for(scroll, reveal),
+            Self::List { row, height, total } => reveal.map_or(scroll, |reveal| {
+                reveal.list_scroll(scroll, row, height, total)
+            }),
+        }
+    }
+
+    fn drawn_at(self, scroll: f32) -> Range<usize> {
+        match self {
+            Self::Grid(layout) => layout.drawn(scroll),
             Self::List { row, height, total } => {
-                let scroll = reveal.list_scroll(scroll, row, height, total);
                 let (first, end) = Grow::default().span(scroll, height, row, total);
                 first..end
             }
@@ -89,108 +179,14 @@ impl ViewportLayout {
     }
 }
 
-impl ListingView {
-    /// The reveal that leaves the fewest loading rows in the view being switched to, on the cursor whenever its own run serves.
-    pub(super) fn held_reveal(
-        &self,
+impl Layout {
+    pub(crate) fn settle(
+        self,
+        scroll: f32,
+        reveal: Option<Reveal>,
         held: &Held,
-        rank: usize,
-        prior: (usize, usize),
-        awaiting_layout: bool,
-    ) -> Reveal {
-        let ranks = Ranks {
-            shown: self.shown(),
-            held,
-        };
-        if held.rows.is_empty() {
-            return Reveal::Contain(rank);
-        }
-        let within = |at, (first, last)| Reveal::Within { at, first, last };
-        if ranks.shown.is_none() && !held.indexed() {
-            let run = (held.start, held.start + held.rows.len() - 1);
-            return within(ranks.holds(rank).then_some(rank), run);
-        }
-        let total = ranks.total();
-        let layout = self.switched_layout(total, awaiting_layout);
-        let ranks = &ranks;
-        // A run too short for the Grid settles its row here, on every held rank, and prepaint draws that row.
-        let place = |at, run| match layout {
-            ViewportLayout::Grid(grid) => grid
-                .place_short(at, run, |drawn| {
-                    drawn.filter(|&rank| ranks.holds(rank)).count()
-                })
-                .unwrap_or(within(at, run)),
-            ViewportLayout::List { .. } => within(at, run),
-        };
-        let blanks = |reveal| {
-            layout
-                .drawn_by(self.scroll_y(), reveal)
-                .filter(|&rank| !ranks.holds(rank))
-        };
-        let prior = prior.0.min(total)..prior.1.min(total);
-        let committed = ranks
-            .runs(prior.clone())
-            .max_by_key(|&(first, last)| (last - first, Reverse(first)));
-        let mut pick = None;
-        if let Some((first, last)) = ranks.run_at(rank) {
-            let reveal = place(Some(rank), (first, last));
-            let (line, page) = layout.line_and_page();
-            let (mut missing, mut on_its_row) = (0, true);
-            for blank in blanks(reveal) {
-                missing += 1;
-                on_its_row &= blank / line == rank / line;
-            }
-            // Focus the user can see never leaves the screen while its run covers all the old view drew.
-            let covers_prior =
-                prior.contains(&rank) && first <= prior.start && last + 1 >= prior.end;
-            let overlaps = !prior.is_empty() && first < prior.end && last >= prior.start;
-            let serves = committed.is_none() || overlaps || last - first + 1 >= page;
-            // Any other focus stays when only the unheld neighbors on its own tile row are blank.
-            if covers_prior || missing == 0 || (on_its_row && serves) {
-                return reveal;
-            }
-            pick = Some(((missing, Reverse(usize::MAX)), reveal));
-        }
-        // The committed run answers in the rows on screen; only a run too short for this view walks the rest.
-        for run in committed.into_iter().chain(ranks.runs(0..total)) {
-            let reveal = place(None, run);
-            let missing = blanks(reveal).count();
-            if missing == 0 {
-                return reveal;
-            }
-            let score = (missing, Reverse(run.1 - run.0));
-            if pick.is_none_or(|(best, _)| score < best) {
-                pick = Some((score, reveal));
-            }
-        }
-        pick.map_or(Reveal::Contain(rank), |(_, reveal)| reveal)
-    }
-
-    // Before its first frame the new view takes the body the old one left: Grid also covers the List header.
-    fn switched_layout(&self, total: usize, awaiting_layout: bool) -> ViewportLayout {
-        let state = self.drawn();
-        let metrics = state.file_metrics();
-        let list = state.drawn.bounds.size;
-        if self.view_mode() == "grid" {
-            let mut grid = self.grid_view();
-            if awaiting_layout && f32::from(list.width) > 0. {
-                grid.size = (
-                    f32::from(list.width),
-                    f32::from(list.height) + metrics.header,
-                );
-            }
-            return ViewportLayout::Grid(grid.layout(Shown::All(total)));
-        }
-        let grid = self.surface.state.borrow().bounds.size;
-        let height = if awaiting_layout && f32::from(grid.width) > 0. {
-            f32::from(grid.height) - metrics.header
-        } else {
-            f32::from(list.height)
-        };
-        ViewportLayout::List {
-            row: metrics.row,
-            height,
-            total,
-        }
+        shown: Option<&[usize]>,
+    ) -> f32 {
+        ViewportLayout::Grid(self).settle(scroll, reveal, held, shown)
     }
 }

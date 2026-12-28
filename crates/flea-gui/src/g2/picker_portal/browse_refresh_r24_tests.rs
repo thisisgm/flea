@@ -60,15 +60,46 @@ pub(super) fn r24_held(f: &mut Fixture) -> std::ops::Range<usize> {
     })
 }
 
-// Switches the view and refuses the refresh window sent since `after`, then answers with the first and settled frames.
-pub(super) fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) -> [Vec<usize>; 2] {
+// The offset the view last drew at.
+pub(super) fn r24_offset(picker: &Picker, cx: &gpui::App) -> f32 {
+    let view = picker.browse.listing.read(cx);
+    if view.view_mode() == "grid" {
+        view.grid_state().borrow().scroll
+    } else {
+        view.drawn().drawn.scroll_y
+    }
+}
+
+// The file's whole tile is inside the drawn Grid.
+pub(super) fn r24_assert_whole(f: &mut Fixture, file: usize, when: &str) {
+    let (top, bottom, height) = f.update(|picker, cx| {
+        let state = picker.browse.listing.read(cx).grid_state();
+        let state = state.borrow();
+        let layout = state.layout.expect("drawn Grid");
+        let tile = state.drawn().iter().find(|tile| tile.listing == file);
+        let cell = layout.cell(state.scroll, tile.expect("drawn tile").view);
+        (cell.y, cell.y + cell.height, layout.height)
+    });
+    assert!(
+        top >= -0.01 && bottom <= height + 0.01,
+        "{when}: {file} spans {top}..{bottom} of {height}"
+    );
+}
+
+// The backend's refusal of the refresh window sent since `after`.
+pub(super) fn r24_refusal(f: &Fixture, after: usize) -> String {
     let generation = f.listing.sent()[after..]
         .iter()
         .rev()
         .filter(|line| flea::json::field_str(line, "c").as_deref() == Some("window"))
         .find_map(|line| flea::json::field_usize(line, "pickerGen"))
         .expect("refresh window request");
-    let reply = r23_refused_window(generation);
+    r23_refused_window(generation)
+}
+
+// Switches the view and refuses the refresh window sent since `after`, then answers with the first and settled frames.
+pub(super) fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) -> [Vec<usize>; 2] {
+    let reply = r24_refusal(f, after);
     let calls = r23_list_calls(f);
     f.update(|picker, cx| picker.user_set_view(to, cx));
     if late {
@@ -77,9 +108,12 @@ pub(super) fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) ->
     f.update(|picker, cx| picker.listing_line(&reply, cx));
     assert!(f.read(|picker| picker.browse.rows_stale()));
     let first = r23_frame(f);
+    let offset = f.update(|picker, cx| r24_offset(picker, cx));
     f.cx.run_until_parked();
     let settled = r23_frame(f);
     assert!(!first.is_empty(), "the switched frame draws rows");
+    let after = f.update(|picker, cx| r24_offset(picker, cx));
+    assert_eq!(after, offset, "the settled frame never moves");
     assert_eq!(r23_list_calls(f), calls, "a refusal never retries alone");
     [first, settled]
 }
@@ -127,6 +161,7 @@ fn r24_trailing(cx: &mut TestAppContext, thumb: &str, row: Option<usize>, held: 
             });
             assert_ne!(held.1 % columns, 0, "{thumb} ends on a partial tile row");
             assert!(frame.contains(&cursor), "{when} {thumb}: {frame:?}");
+            r24_assert_whole(&mut f, cursor, when);
             let missing = r23_missing_held(&mut f, frame);
             let unavoidable: Vec<_> = (held.1..held.1.next_multiple_of(columns)).collect();
             assert_eq!(missing, unavoidable, "{when} {thumb} late={late}");

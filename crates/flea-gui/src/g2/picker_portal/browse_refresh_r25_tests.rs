@@ -1,6 +1,8 @@
 //! Round 25 controls: a refused view switch keeps a visible focus and fills the Grid around a short held run.
 use super::r23::{r23_assert_held, r23_filtered_close, r23_frame, r23_missing_held, r23_rows};
-use super::r24::{r24_held, r24_names, r24_open, r24_refuse, r24_supply, r24_wheel_retries};
+use super::r24::{
+    r24_assert_whole, r24_held, r24_names, r24_open, r24_refuse, r24_supply, r24_wheel_retries,
+};
 use super::*;
 use crate::grid::{
     geometry::{Density, Metrics, ThumbSize},
@@ -36,6 +38,20 @@ fn r25_drag_bottom(f: &mut Fixture, names: &[String]) {
     r24_supply(f, mark, names);
 }
 
+// Lists the changed folder again up to the request for its window, and answers where that request can start.
+pub(super) fn r25_relist(f: &mut Fixture, case: &Case, stamp: usize) -> usize {
+    let (names, cursor) = (r24_names(), case.cursor);
+    let close: Vec<_> = case.close.iter().cloned().flatten().collect();
+    let after = f.listing.sent().len();
+    f.listing.say(Line::Reply(format!(
+        r#"{{"t":"listed","n":1000,"path":"/d","listing":{stamp}}}"#
+    )));
+    r23_rows(f, 400, &names[400..401], stamp);
+    located(f, &names[cursor], cursor as i64);
+    r23_filtered_close(f, "f", &close, stamp);
+    after
+}
+
 type Check = fn(&mut Fixture, &[usize], &str);
 
 fn r25_refused(cx: &mut TestAppContext, case: Case, check: Check) {
@@ -44,10 +60,9 @@ fn r25_refused(cx: &mut TestAppContext, case: Case, check: Check) {
     }
 }
 
-// One refusal order: `late` draws a switched frame before the refusal lands.
-pub(super) fn r25_refused_once(cx: &mut TestAppContext, case: &Case, late: bool, check: Check) {
+// The scrolled and filtered view the case starts from, after its folder changed.
+pub(super) fn r25_changed<'a>(cx: &'a mut TestAppContext, case: &Case) -> Fixture<'a> {
     let Case { from, cursor, .. } = *case;
-    let to = if from == "grid" { "list" } else { "grid" };
     let close: Vec<_> = case.close.iter().cloned().flatten().collect();
     let names = r24_names();
     let mut f = r24_open(cx, case.thumb, &names);
@@ -74,20 +89,21 @@ pub(super) fn r25_refused_once(cx: &mut TestAppContext, case: &Case, late: bool,
     let visible = matches!(case.scroll, Scroll::Top | Scroll::Cursor);
     assert_eq!(old.contains(&cursor), visible);
     changed(&mut f);
-    let after = f.listing.sent().len();
-    f.listing.say(Line::Reply(
-        r#"{"t":"listed","n":1000,"path":"/d","listing":2}"#.into(),
-    ));
-    r23_rows(&mut f, 400, &names[400..401], 2);
-    located(&mut f, &names[cursor], cursor as i64);
-    r23_filtered_close(&mut f, "f", &close, 2);
+    f
+}
+
+// One refusal order: `late` draws a switched frame before the refusal lands.
+pub(super) fn r25_refused_once(cx: &mut TestAppContext, case: &Case, late: bool, check: Check) {
+    let to = if case.from == "grid" { "list" } else { "grid" };
+    let mut f = r25_changed(cx, case);
+    let after = r25_relist(&mut f, case, 2);
     for (frame, when) in r24_refuse(&mut f, to, late, after)
         .iter()
         .zip(["first", "settled"])
     {
         check(&mut f, frame, &format!("{when} {to} late={late}"));
     }
-    assert_eq!(f.read(|picker| picker.listing.cursor), cursor);
+    assert_eq!(f.read(|picker| picker.listing.cursor), case.cursor);
     r24_wheel_retries(&mut f);
 }
 
@@ -101,8 +117,9 @@ fn r25_visible_focus_stays_when_its_run_covered_the_list(cx: &mut TestAppContext
         scroll: Scroll::Top,
         held: 0..128,
     };
-    r25_refused(cx, case, |_, frame, when| {
+    r25_refused(cx, case, |f, frame, when| {
         assert!(frame.contains(&0), "{when}: {frame:?}");
+        r24_assert_whole(f, 0, when);
     });
 }
 
@@ -134,6 +151,7 @@ fn r25_short_run_starts_on_its_leading_partial_row(cx: &mut TestAppContext) {
     r25_refused(cx, case, |f, frame, when| {
         assert!(frame.contains(&952), "{when}: {frame:?}");
         assert_eq!(r23_missing_held(f, frame), [280], "{when}");
+        r24_assert_whole(f, 952, when);
     });
 }
 

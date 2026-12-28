@@ -267,7 +267,7 @@ impl ListingView {
         let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location.as_str() });
         // The reveal measures the tiles, so the tag room settles first.
         self.settle_tags();
-        let reveal = self.prepaint_reveal(&held);
+        let reveal = self.prepaint_reveal();
         if self.surface.mode == "list" {
             {
                 let mut state = self.state.borrow_mut();
