@@ -88,6 +88,7 @@ pub(crate) fn held_blocked(action: &str) -> bool {
                 | "redo"
                 | "escape"
                 | "preview"
+                | "quickLookInfo"
                 | "viewDual"
                 | "togglePreview"
                 | "toggleHidden"

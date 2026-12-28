@@ -9,6 +9,7 @@ pub mod meta;
 pub mod photo;
 pub mod pixels;
 pub mod property;
+pub mod quick_info;
 pub mod rect;
 pub mod scroll;
 pub mod settle;

@@ -56,6 +56,7 @@ const LOOK: &[&str] = &[
     "i|Facts",
     "ctrl-space|Preview",
     "space|Quick Look",
+    "i|Quick Look info",
     "F|Page preview forward",
     "B|Page preview back",
     ". / ctrl-shift-.|Show hidden files",

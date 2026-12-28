@@ -28,6 +28,8 @@ const ROWS: &[Row] = &[
     ("move", &["quit"], "keys.quit", &["q"]),
     ("look", &["keymapSheet"], "keys.keymapSheet", &["?"]),
     ("look", &["preview"], "keys.preview", &["space"]),
+    // Inside Quick Look, the preview context owns i. Space stays with the active PDF or player.
+    ("look", &["quickLookInfo"], "keys.action.quickLookInfo", &["i"]),
     ("look", &["toggleHidden"], "keys.toggleHidden", &["."]),
     ("look", &["detailNext"], "keys.detailNext", &["I"]),
     ("find", &["filter"], "keys.filter", &["/"]),
@@ -83,7 +85,8 @@ const ROWS: &[Row] = &[
 
 ];
 fn context(actions: &[&str]) -> &'static str {
-    if actions.iter().any(|a| a.starts_with("word") || a.starts_with("kill")) { "editor" }
+    if actions == ["quickLookInfo"] { "preview" }
+        else if actions.iter().any(|a| a.starts_with("word") || a.starts_with("kill")) { "editor" }
         else if actions.iter().any(|a| a.ends_with("JumpMatch")) { "jump" } else { "listing" }
 }
 const GROUPS: [&str; 4] = ["move", "look", "find", "change"];

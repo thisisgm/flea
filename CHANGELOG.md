@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Press `i` in Quick Look to show the filename, size, modified time, and available dimensions, duration, page count, or kind. Left and Right step through ordinary file previews in the window and terminal. In terminal Quick Look, Up, Down, `j`, `k`, and the wheel scroll text. Space activates the focused PDF control or plays and pauses media (#1078, @muellan).
 - Escape leaves running jobs alone. Cancel in the Jobs card and Stop running operation in the Command Palette ask before stopping an operation, with Keep running selected by default (#496, @filip-spaldon).
 - Unrelated file and folder changes within the search scope keep your selection and scroll position in place during settled name searches, including searches that combine tags and text. This also applies to hidden folders like `.cache` when hidden files are shown.
 - Undo of a bulk rename that swaps names first checks that no file is missing or was replaced and that every name it needs is free, and otherwise changes nothing. If it still stops halfway, or on sshfs, mergerfs, rclone and other FUSE drives, where it works as it did, the message names the files that may be left under a hidden name.

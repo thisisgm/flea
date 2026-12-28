@@ -10,6 +10,7 @@ const QUIET: &[&str] = &[
     "previewPageForward",
     "previewPageBack",
     "factsToggle",
+    "quickLookInfo",
     "loadPreview",
     "focusPreview",
     "zoomIn",
@@ -76,7 +77,7 @@ impl Shell {
             "preview" if preview.read(cx).focus.is_focused(window) => {
                 preview.update(cx, |view, cx| view.play_pause(window, cx))
             }
-            "factsToggle" => {
+            "factsToggle" | "quickLookInfo" => {
                 let full = self
                     .launch
                     .settings
