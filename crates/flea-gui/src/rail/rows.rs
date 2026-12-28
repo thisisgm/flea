@@ -174,6 +174,8 @@ impl LaidRow {
 /// Everything one paint put on the rail: the loaded boxes, never an expected rectangle.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Laid {
+    // Closing and partly revealed rows are paint only, never input or accessibility targets.
+    transient: Vec<(LaidRow, f32)>,
     #[cfg(test)]
     pub palette: Option<Palette>,
     pub painted: bool,
@@ -196,6 +198,7 @@ impl Laid {
 /// The producer's rail cursor, the place it lights and the one row whose label is a field.
 #[derive(Default)]
 pub struct RowsModel {
+    pub(crate) folds: folds::Folds,
     pub heading_cursor: Option<usize>,
     pub heading_hovered: Option<usize>,
     pub sections: Rc<Vec<DrawnSection>>,
@@ -364,6 +367,8 @@ fn indicator_slot(
 
 #[path = "add.rs"]
 mod add;
+#[path = "folds.rs"]
+mod folds;
 pub use add::add_hit;
 #[path = "accessibility.rs"]
 mod accessibility;

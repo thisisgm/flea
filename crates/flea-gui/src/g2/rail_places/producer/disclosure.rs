@@ -45,6 +45,9 @@ impl Producer {
         }
         let mut sections = self.sections.clone();
         let section = &mut sections[index];
+        self.model
+            .borrow_mut()
+            .animate_fold(&section.heading, index, cx);
         if let Some(at) = self
             .collapsed
             .iter()

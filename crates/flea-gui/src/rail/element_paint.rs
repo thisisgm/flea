@@ -69,7 +69,8 @@ impl RailElement {
                         window
                             .paint_quad(fill(hit, grounds.controls.fg.opacity(crate::list::HOVER)));
                     }
-                    let name = if model.sections[header.section].rows.is_empty() {
+                    let fold = model.folds.at(header.section);
+                    let name = if fold.is_some() || model.sections[header.section].rows.is_empty() {
                         crate::locale_geometry::trailing_chevron(window.layout_mirrored())
                     } else {
                         "chevron-down"
@@ -89,7 +90,9 @@ impl RailElement {
                             slot,
                             key,
                             Some(data),
-                            TransformationMatrix::unit(),
+                            fold.map_or_else(TransformationMatrix::unit, |f| {
+                                folds::chevron_rotation(slot, f.open, window)
+                            }),
                             heading_ink(&palette),
                             cx,
                         );
@@ -110,11 +113,11 @@ impl RailElement {
                 }
             }
             let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
-            for (at, row) in laid.rows.iter().enumerate() {
+            let mut paint_row = |at: usize, row: &LaidRow, window: &mut Window| {
                 if row.rect.y + row.rect.height <= f32::from(bounds.top())
                     || row.rect.y >= f32::from(bounds.bottom())
                 {
-                    continue;
+                    return;
                 }
                 // SidebarRow.qml held: the favourite under its reorder drag ghosts at the disabled opacity.
                 let held = model
@@ -267,6 +270,18 @@ impl RailElement {
                         cx,
                     );
                 }
+            };
+            for (at, row) in laid.rows.iter().enumerate() {
+                paint_row(at, row, window);
+            }
+            for (at, (row, height)) in laid.transient.iter().enumerate() {
+                let bounds = box_of(Rect {
+                    height: *height,
+                    ..row.rect
+                });
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    paint_row(laid.rows.len() + at, row, window);
+                });
             }
             // Sidebar.qml's reorder bar: Theme.accentEdge hairlines over the boundary, one in the row above.
             if let Some((at, below)) = model.reorder.and_then(|held| held.boundary())

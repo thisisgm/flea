@@ -232,6 +232,7 @@ impl Producer {
         );
         let mut model = self.model.borrow_mut();
         model.sections = Rc::new(self.provider.drawn.clone());
+        model.folds.remap(&self.sections);
         model.heading_cursor = heading;
         model.lit = remap(model.lit);
         model.hovered = None;

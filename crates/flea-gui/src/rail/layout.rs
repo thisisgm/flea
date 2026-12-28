@@ -152,7 +152,28 @@ pub(super) fn layout(
             });
             y += rect.height;
         }
-        for row in &section.rows {
+        let fold = model.folds.at(slide);
+        let outgoing = fold.and_then(|f| f.outgoing());
+        let rows = &outgoing.unwrap_or(section).rows;
+        let end = fold.map(|f| {
+            let full = rows
+                .iter()
+                .map(|row| metrics.row + usage::row_extra(&fit, row, window, cache))
+                .sum::<f32>();
+            y + (full * f.open).round()
+        });
+        let first_index = index;
+        index += section.rows.len();
+        for (offset, row) in rows.iter().enumerate() {
+            if end.is_some_and(|bottom| y >= bottom) {
+                break;
+            }
+            // Outgoing rows have already left the producer's flat index space.
+            let index = if outgoing.is_some() {
+                usize::MAX
+            } else {
+                first_index + offset
+            };
             let row_height = metrics.row + usage::row_extra(&fit, row, window, cache);
             let top = y - model.scroll;
             if Some(index) == model.cursor {
@@ -160,7 +181,6 @@ pub(super) fn layout(
                 laid.cursor_height = row_height;
             }
             if top + row_height <= 0. || top >= height {
-                index += 1;
                 y += row_height;
                 continue;
             }
@@ -274,7 +294,7 @@ pub(super) fn layout(
             );
             let editor = (model.renaming == Some(index))
                 .then(|| Rect::new(label_left, top + 3., label_width, metrics.row - 6.));
-            laid.rows.push(LaidRow {
+            let painted = LaidRow {
                 index,
                 label: row.label.to_string(),
                 rect: Rect::new(0., top, width, row_height),
@@ -297,9 +317,18 @@ pub(super) fn layout(
                 mounted: row.mounted,
                 editor,
                 usage: laid_usage,
-            });
-            index += 1;
+            };
+            if let Some(bottom) = end
+                && (outgoing.is_some() || bottom < y + row_height)
+            {
+                laid.transient.push((painted, (bottom - y).min(row_height)));
+            } else {
+                laid.rows.push(painted);
+            }
             y += row_height;
+        }
+        if let Some(bottom) = end {
+            y = bottom;
         }
     }
     laid.content_height = y + metrics.top;

@@ -12,6 +12,12 @@ impl RailElement {
         let palette = rail_palette(&window.text_style(), theme);
         let metrics = RailMetrics::for_typeface(&self.typeface);
         let mut model = self.model.borrow_mut();
+        if model
+            .folds
+            .advance(cx.background_executor().now(), cx.reduce_motion())
+        {
+            window.request_animation_frame();
+        }
         let mut cache = std::mem::take(&mut model.cache);
         let original_scroll = model.scroll;
         let mut laid = layout(
@@ -62,7 +68,11 @@ impl RailElement {
                 add.y += dy;
             }
         }
-        for row in &mut laid.rows {
+        for row in laid
+            .rows
+            .iter_mut()
+            .chain(laid.transient.iter_mut().map(|(r, _)| r))
+        {
             row.rect.x += dx;
             row.rect.y += dy;
             row.label_rect.x += dx;
@@ -96,6 +106,7 @@ impl RailElement {
         let labels: Vec<Rc<text::Prepared>> = laid
             .rows
             .iter()
+            .chain(laid.transient.iter().map(|(r, _)| r))
             .map(|row| {
                 if model.renaming == Some(row.index) {
                     cache.get(
@@ -138,6 +149,7 @@ impl RailElement {
         let details = laid
             .rows
             .iter_mut()
+            .chain(laid.transient.iter_mut().map(|(r, _)| r))
             .map(|row| {
                 let ink = super::paint::detail_ink(&model, row.index, &palette);
                 row.detail_color = Some(ink);
@@ -154,6 +166,7 @@ impl RailElement {
         let usage_labels = laid
             .rows
             .iter()
+            .chain(laid.transient.iter().map(|(r, _)| r))
             .map(|row| {
                 row.usage
                     .as_ref()
@@ -180,6 +193,7 @@ impl RailElement {
         let digits = laid
             .rows
             .iter()
+            .chain(laid.transient.iter().map(|(r, _)| r))
             .map(|row| match row.mark {
                 RowMark::Tag(tag) if tag.fill.is_none() => {
                     Some(cache.get(tag.digit, px(10.), TAG, 0., &digit_face, window))

@@ -20,6 +20,63 @@ fn sections(device: &str) -> Vec<RailSection> {
 }
 
 #[gpui::test]
+fn rail_fold_glides_reverses_and_honors_reduced_motion(cx: &mut TestAppContext) {
+    let (producer, cx) = cx.add_window_view(|_, cx| {
+        Producer::from_sections(
+            Arc::new(crate::test_catalogs::english()),
+            sections("Laptop"),
+            "/bin/false".into(),
+            cx,
+        )
+    });
+    let frame = |cx: &mut gpui::VisualTestContext, ms| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let p = producer.read(cx);
+            let laid = p.laid.borrow();
+            let tailnet = laid.headers[1].rect.y;
+            for row in &laid.rows {
+                assert_eq!(row.label, p.entry_at(row.index).unwrap().label);
+            }
+            tailnet
+        })
+    };
+    let toggle = |cx: &mut gpui::VisualTestContext| {
+        producer.update(cx, |p, cx| p.toggle_heading(0, cx));
+    };
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    let expanded = frame(cx, 0);
+    toggle(cx);
+    let middle = frame(cx, 45);
+    assert!(middle < expanded);
+    producer.read_with(cx, |p, _| {
+        let laid = p.laid.borrow();
+        assert_eq!(laid.rows.len(), 1, "closing rows cannot be clicked");
+        assert_eq!(laid.rows[0].label, "Laptop");
+    });
+    toggle(cx);
+    assert_eq!(
+        frame(cx, 0),
+        middle,
+        "reversal starts where the last frame stopped"
+    );
+    assert_eq!(frame(cx, 180), expanded);
+    toggle(cx);
+    let closed = frame(cx, 180);
+    assert!(closed < middle);
+    toggle(cx);
+    let opening = frame(cx, 45);
+    assert!(closed < opening && opening < expanded);
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    assert_eq!(frame(cx, 0), expanded);
+    toggle(cx);
+    assert_eq!(frame(cx, 0), closed);
+}
+
+#[gpui::test]
 fn rail_headings_hide_rows_independently_and_restore_fresh_contents(cx: &mut TestAppContext) {
     let (producer, cx) = cx.add_window_view(|_, cx| {
         Producer::from_sections(
