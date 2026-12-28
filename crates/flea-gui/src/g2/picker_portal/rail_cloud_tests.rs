@@ -4,6 +4,7 @@ use crate::g2::device_rail::process::{
     Event as ChildEvent, Handle, Job, KillProbe, Outcome, Runner,
 };
 use crate::g2::device_rail::source::fixture::Services;
+use flea::ui_logic_rail_places::rail::Group;
 use gpui::{Modifiers, TestAppContext};
 use std::path::{Path, PathBuf};
 use std::{cell::RefCell, rc::Rc};
@@ -300,4 +301,94 @@ fn duplicate_path_favourites_keep_cursor_on_second_entry_across_rebuild(cx: &mut
     f.cx.run_until_parked();
     assert_eq!(f.read(|picker| picker.rail.cursor), second);
     assert_eq!(labels(&mut f).get(second).map(String::as_str), Some("Same"));
+}
+
+fn focus_rail(f: &mut Fixture) {
+    super::ey313_tests::draw(f);
+    let focus = f.read(|picker| picker.rail.focus.clone());
+    f.cx.update(|window, cx| window.focus(&focus, cx));
+    super::ey313_tests::draw(f);
+}
+
+fn apply_network(f: &mut Fixture, home: &str, mountinfo: &str, gio: &str) {
+    let rows = super::network::share_rows(gio, "", mountinfo, "", home, "");
+    f.update(|picker, cx| {
+        picker.browse.home = home.to_owned();
+        picker.rail.network.as_mut().unwrap().rows = rows;
+        picker.rebuild_rail(cx);
+    });
+    f.cx.run_until_parked();
+}
+
+fn network_rows(f: &mut Fixture) -> Vec<(usize, String)> {
+    f.read(|picker| {
+        picker
+            .rail
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.group == Group::Network)
+            .map(|(at, entry)| (at, entry.path.to_string()))
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn kernel_share_keeps_cursor_and_enter_when_gio_uri_changes_across_cloud_insert(
+    cx: &mut TestAppContext,
+) {
+    let (mut f, _service) = open(cx, &flea::jsondoc::parse("{}").unwrap());
+    let home = f.root.0.join("home");
+    let cloud = home.join("pCloud++");
+    let cloud2 = home.join("OneDrive");
+    let nas = f.root.0.join("mnt/nas");
+    std::fs::create_dir_all(&cloud).unwrap();
+    std::fs::create_dir_all(&cloud2).unwrap();
+    std::fs::create_dir_all(&nas).unwrap();
+    let home_text = home.to_string_lossy().into_owned();
+    let nas_text = nas.to_string_lossy().into_owned();
+    let nas_line = format!("37 25 0:46 / {} rw - nfs4 nas:/media rw\n", nas.display());
+    let cloud_line = format!(
+        "38 25 0:47 / {} rw - fuse.pcloudpp pcloudpp rw\n",
+        cloud.display()
+    );
+    let cloud2_line = format!(
+        "39 25 0:48 / {} rw - fuse.onedrive onedrive rw\n",
+        cloud2.display()
+    );
+    apply_network(&mut f, &home_text, &nas_line, "");
+    focus_rail(&mut f);
+    let (nas_at, path) = network_rows(&mut f).pop().expect("nas row");
+    assert_eq!(path, nas_text);
+    f.update(|picker, cx| {
+        picker.rail.cursor = nas_at;
+        cx.notify();
+    });
+    assert!(labels(&mut f).iter().any(|label| label == "nas"));
+
+    let both = format!("{cloud_line}{nas_line}");
+    let gio = format!("Mount(0): nas -> file://{}\n", nas.display());
+    apply_network(&mut f, &home_text, &both, &gio);
+    let rows = network_rows(&mut f);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].1, nas_text);
+    assert_eq!(f.read(|picker| picker.rail.cursor), rows[1].0);
+    f.cx.simulate_keystrokes("enter");
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.read(|picker| picker.listing.location.clone()),
+        nas_text,
+        "Enter opens nas, not pCloud++"
+    );
+
+    let three = format!("{cloud2_line}{both}");
+    focus_rail(&mut f);
+    apply_network(&mut f, &home_text, &three, "");
+    let rows = network_rows(&mut f);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2].1, nas_text);
+    assert_eq!(f.read(|picker| picker.rail.cursor), rows[2].0);
+    f.cx.simulate_keystrokes("enter");
+    f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.listing.location.clone()), nas_text);
 }
