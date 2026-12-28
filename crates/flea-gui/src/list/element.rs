@@ -26,6 +26,12 @@ pub enum Reveal {
         first: usize,
         last: usize,
     },
+    /// A tile row at the Grid's top or bottom edge, moved only as far as the cursor's whole row needs.
+    Row {
+        at: Option<usize>,
+        row: usize,
+        bottom: bool,
+    },
     Clamp,
 }
 
@@ -62,7 +68,8 @@ impl Reveal {
                 }
                 at.map_or(min_scroll, |at| contain(at).clamp(min_scroll, max_scroll))
             }
-            Self::Clamp => scroll,
+            // Only the Grid places tile rows.
+            Self::Row { .. } | Self::Clamp => scroll,
         };
         if height > 0. {
             scroll.clamp(0., (total as f32 * row - height).max(0.))

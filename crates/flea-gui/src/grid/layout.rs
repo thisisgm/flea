@@ -4,6 +4,7 @@ use super::geometry::{
     ThumbSize, GLYPH_CAP,
 };
 use super::{GridView, Shown};
+use crate::list::Reveal;
 use flea::ui_logic_rail_places::tags::tile_mark_reserve;
 use std::{cmp::Reverse, ops::Range};
 
@@ -129,33 +130,38 @@ impl Layout {
     pub fn clamp(&self, scroll: f32) -> f32 {
         scroll.clamp(0., self.max_scroll())
     }
-    pub fn scroll_for(&self, scroll: f32, reveal: Option<crate::list::Reveal>) -> f32 {
+    pub fn scroll_for(&self, scroll: f32, reveal: Option<Reveal>) -> f32 {
         match reveal {
-            None | Some(crate::list::Reveal::Clamp) => self.clamp(scroll),
-            Some(crate::list::Reveal::Contain(view)) => self.reveal(scroll, view),
-            Some(crate::list::Reveal::Within { at, first, last }) => {
+            None | Some(Reveal::Clamp) => self.clamp(scroll),
+            Some(Reveal::Contain(view)) => self.reveal(scroll, view),
+            Some(Reveal::Within { at, first, last }) => {
                 self.clamp(self.within(scroll, at, (first, last)))
+            }
+            Some(Reveal::Row { at, row, bottom }) => {
+                let scroll = self.clamp(if bottom {
+                    self.bottom_aligned(row, 0.)
+                } else {
+                    self.top_aligned(row)
+                });
+                self.clamp(at.map_or(scroll, |at| self.containing(scroll, at / self.columns)))
             }
         }
     }
 
     /// Keep the view over the held run. A cursor on a partly held row at either end stays beside the held rows.
-    fn within(&self, scroll: f32, at: Option<usize>, (first, last): (usize, usize)) -> f32 {
-        let first_full = first.div_ceil(self.columns);
-        let last_full = if last + 1 >= self.total {
-            Some(last / self.columns)
-        } else {
-            ((last + 1) / self.columns).checked_sub(1)
+    fn within(&self, scroll: f32, at: Option<usize>, run: (usize, usize)) -> f32 {
+        let own = |drawn: Range<usize>| {
+            let end = drawn.end.min(run.1 + 1);
+            end.saturating_sub(drawn.start.max(run.0))
         };
-        let last_full = last_full.filter(|&row| first_full <= row);
+        if let Some(short) = self.place_short(at, run, own) {
+            return self.scroll_for(scroll, Some(short));
+        }
+        let Some((first_full, last_full)) = self.full_rows(run) else {
+            return scroll;
+        };
         let min_scroll = self.top_aligned(first_full);
-        let drawn = self.drawn(self.clamp(min_scroll));
-        let at_row = at.map(|at| at / self.columns);
-        let Some(last_full) = last_full.filter(|_| first <= drawn.start && drawn.end <= last + 1)
-        else {
-            return self.within_short(last_full.map(|_| min_scroll), at_row, (first, last));
-        };
-        match at.zip(at_row) {
+        match at.map(|at| (at, at / self.columns)) {
             Some((_, row)) if row < first_full => self.top_aligned(row),
             Some((_, row)) if row > last_full => self.bottom_aligned(row, min_scroll),
             Some((at, _)) => self
@@ -165,30 +171,46 @@ impl Layout {
         }
     }
 
-    /// Full rows alone leave the view short, so its partial end rows compete too: fewest loading tiles, then most held.
-    fn within_short(
+    /// The first and last tile rows a run holds whole, the short last row of the listing counted whole.
+    fn full_rows(&self, (first, last): (usize, usize)) -> Option<(usize, usize)> {
+        let first_full = first.div_ceil(self.columns);
+        let last_full = if last + 1 >= self.total {
+            last / self.columns
+        } else {
+            ((last + 1) / self.columns).checked_sub(1)?
+        };
+        (first_full <= last_full).then_some((first_full, last_full))
+    }
+
+    /// Full rows that leave the view short let the run's partial end rows compete: fewest loading tiles, then most held.
+    /// `held` counts the held ranks of a drawn span, so other runs in view count too. None when the full rows fill the view.
+    pub fn place_short(
         &self,
-        full: Option<f32>,
-        at_row: Option<usize>,
+        at: Option<usize>,
         (first, last): (usize, usize),
-    ) -> f32 {
-        let leading = self.top_aligned(first / self.columns);
-        let trailing = self.bottom_aligned(last / self.columns, 0.);
-        full.into_iter()
-            .chain([leading, trailing])
-            .map(|scroll| {
-                let scroll = self.clamp(scroll);
-                at_row.map_or(scroll, |row| self.containing(scroll, row))
-            })
-            .min_by_key(|&scroll| {
-                let drawn = self.drawn(scroll);
-                let held = drawn
-                    .end
-                    .min(last + 1)
-                    .saturating_sub(drawn.start.max(first));
-                (drawn.len() - held, Reverse(held))
-            })
-            .unwrap_or(leading)
+        held: impl Fn(Range<usize>) -> usize,
+    ) -> Option<Reveal> {
+        let leading = first / self.columns;
+        let full = self.full_rows((first, last)).map(|(row, _)| row);
+        if let Some(row) = full {
+            let drawn = self.drawn(self.clamp(self.top_aligned(row)));
+            if first <= drawn.start && drawn.end <= last + 1 {
+                return None;
+            }
+        }
+        [
+            (full.unwrap_or(leading), false),
+            (leading, false),
+            (last / self.columns, true),
+        ]
+        .map(|(row, bottom)| Reveal::Row { at, row, bottom })
+        .into_iter()
+        .min_by_key(|&place| {
+            let drawn = self.drawn(self.scroll_for(0., Some(place)));
+            let total = drawn.len();
+            let held = held(drawn);
+            (total - held, Reverse(held))
+        })
     }
 
     /// The least move that brings a whole tile row into view, on the aligned offsets so no extra row is drawn.

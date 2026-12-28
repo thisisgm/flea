@@ -11,21 +11,23 @@ use gpui::TestAppContext;
 use std::ops::Range;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Scroll {
+pub(super) enum Scroll {
     Top,
     // The last page is loaded, then the cursor brings its own row into view.
     Cursor,
     // The cursor is moved off screen again.
     Bottom,
+    // The last page is loaded and the cursor never moved from file 0.
+    Unmoved,
 }
 
-struct Case<'a> {
-    from: &'a str,
-    thumb: &'a str,
-    close: &'a [Range<usize>],
-    cursor: usize,
-    scroll: Scroll,
-    held: Range<usize>,
+pub(super) struct Case<'a> {
+    pub(super) from: &'a str,
+    pub(super) thumb: &'a str,
+    pub(super) close: &'a [Range<usize>],
+    pub(super) cursor: usize,
+    pub(super) scroll: Scroll,
+    pub(super) held: Range<usize>,
 }
 
 fn r25_drag_bottom(f: &mut Fixture, names: &[String]) {
@@ -34,49 +36,59 @@ fn r25_drag_bottom(f: &mut Fixture, names: &[String]) {
     r24_supply(f, mark, names);
 }
 
-fn r25_refused(cx: &mut TestAppContext, case: Case, check: fn(&mut Fixture, &[usize], &str)) {
-    let Case { from, cursor, .. } = case;
+type Check = fn(&mut Fixture, &[usize], &str);
+
+fn r25_refused(cx: &mut TestAppContext, case: Case, check: Check) {
+    for late in [false, true] {
+        r25_refused_once(cx, &case, late, check);
+    }
+}
+
+// One refusal order: `late` draws a switched frame before the refusal lands.
+pub(super) fn r25_refused_once(cx: &mut TestAppContext, case: &Case, late: bool, check: Check) {
+    let Case { from, cursor, .. } = *case;
     let to = if from == "grid" { "list" } else { "grid" };
     let close: Vec<_> = case.close.iter().cloned().flatten().collect();
-    for late in [false, true] {
-        let names = r24_names();
-        let mut f = r24_open(cx, case.thumb, &names);
-        f.update(|picker, cx| picker.user_set_view(from, cx));
-        draw(&mut f);
-        begin(&mut f, "f");
-        draw(&mut f);
-        let after = f.listing.sent().len();
-        r23_filtered_close(&mut f, "f", &close, 1);
-        drain_windows(&mut f, after, &names, 1);
-        if case.scroll != Scroll::Top {
-            r25_drag_bottom(&mut f, &names);
-        }
+    let names = r24_names();
+    let mut f = r24_open(cx, case.thumb, &names);
+    f.update(|picker, cx| picker.user_set_view(from, cx));
+    draw(&mut f);
+    begin(&mut f, "f");
+    draw(&mut f);
+    let after = f.listing.sent().len();
+    r23_filtered_close(&mut f, "f", &close, 1);
+    drain_windows(&mut f, after, &names, 1);
+    if case.scroll != Scroll::Top {
+        r25_drag_bottom(&mut f, &names);
+    }
+    if case.scroll != Scroll::Unmoved {
         f.update(|picker, cx| picker.move_cursor(cursor, cx));
         draw(&mut f);
-        if case.scroll == Scroll::Bottom {
-            r25_drag_bottom(&mut f, &names);
-        }
-        assert_eq!(r24_held(&mut f), case.held, "the held window");
-        let old = r23_frame(&mut f);
-        r23_assert_held(&mut f, &old, "the old view");
-        assert_eq!(old.contains(&cursor), case.scroll != Scroll::Bottom);
-        changed(&mut f);
-        let after = f.listing.sent().len();
-        f.listing.say(Line::Reply(
-            r#"{"t":"listed","n":1000,"path":"/d","listing":2}"#.into(),
-        ));
-        r23_rows(&mut f, 400, &names[400..401], 2);
-        located(&mut f, &names[cursor], cursor as i64);
-        r23_filtered_close(&mut f, "f", &close, 2);
-        for (frame, when) in r24_refuse(&mut f, to, late, after)
-            .iter()
-            .zip(["first", "settled"])
-        {
-            check(&mut f, frame, &format!("{when} {to} late={late}"));
-        }
-        assert_eq!(f.read(|picker| picker.listing.cursor), cursor);
-        r24_wheel_retries(&mut f);
     }
+    if case.scroll == Scroll::Bottom {
+        r25_drag_bottom(&mut f, &names);
+    }
+    assert_eq!(r24_held(&mut f), case.held, "the held window");
+    let old = r23_frame(&mut f);
+    r23_assert_held(&mut f, &old, "the old view");
+    let visible = matches!(case.scroll, Scroll::Top | Scroll::Cursor);
+    assert_eq!(old.contains(&cursor), visible);
+    changed(&mut f);
+    let after = f.listing.sent().len();
+    f.listing.say(Line::Reply(
+        r#"{"t":"listed","n":1000,"path":"/d","listing":2}"#.into(),
+    ));
+    r23_rows(&mut f, 400, &names[400..401], 2);
+    located(&mut f, &names[cursor], cursor as i64);
+    r23_filtered_close(&mut f, "f", &close, 2);
+    for (frame, when) in r24_refuse(&mut f, to, late, after)
+        .iter()
+        .zip(["first", "settled"])
+    {
+        check(&mut f, frame, &format!("{when} {to} late={late}"));
+    }
+    assert_eq!(f.read(|picker| picker.listing.cursor), cursor);
+    r24_wheel_retries(&mut f);
 }
 
 #[gpui::test]

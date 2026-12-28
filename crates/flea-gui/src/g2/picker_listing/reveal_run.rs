@@ -113,6 +113,15 @@ impl ListingView {
         let total = ranks.total();
         let layout = self.switched_layout(total, awaiting_layout);
         let ranks = &ranks;
+        // A run too short for the Grid settles its row here, on every held rank, and prepaint draws that row.
+        let place = |at, run| match layout {
+            ViewportLayout::Grid(grid) => grid
+                .place_short(at, run, |drawn| {
+                    drawn.filter(|&rank| ranks.holds(rank)).count()
+                })
+                .unwrap_or(within(at, run)),
+            ViewportLayout::List { .. } => within(at, run),
+        };
         let blanks = |reveal| {
             layout
                 .drawn_by(self.scroll_y(), reveal)
@@ -124,7 +133,7 @@ impl ListingView {
             .max_by_key(|&(first, last)| (last - first, Reverse(first)));
         let mut pick = None;
         if let Some((first, last)) = ranks.run_at(rank) {
-            let reveal = within(Some(rank), (first, last));
+            let reveal = place(Some(rank), (first, last));
             let (line, page) = layout.line_and_page();
             let (mut missing, mut on_its_row) = (0, true);
             for blank in blanks(reveal) {
@@ -144,7 +153,7 @@ impl ListingView {
         }
         // The committed run answers in the rows on screen; only a run too short for this view walks the rest.
         for run in committed.into_iter().chain(ranks.runs(0..total)) {
-            let reveal = within(None, run);
+            let reveal = place(None, run);
             let missing = blanks(reveal).count();
             if missing == 0 {
                 return reveal;
