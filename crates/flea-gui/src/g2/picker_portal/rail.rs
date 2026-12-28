@@ -108,7 +108,7 @@ impl Picker {
             .rail
             .network
             .as_ref()
-            .map(|n| n.rows.clone())
+            .map(super::network::Network::visible_sections)
             .unwrap_or_default();
         sections.extend(
             self.rail
@@ -161,11 +161,19 @@ impl Picker {
         }));
     }
 
+    fn follow_dropbox(&mut self, state: &Json) {
+        let shown = flea::ui_logic_plugin_settings::store::enabled(state, "flea.dropbox", true);
+        if let Some(network) = &mut self.rail.network {
+            network.dropbox_shown = shown;
+        }
+    }
+
     pub(super) fn rail_favourites(&mut self, state: &Json, cx: &mut Context<Self>) {
         self.rail.favourites = flea::ui_logic_rail_places::order::saved_places(state).favourites;
         if let Some(source) = &self.rail.devices {
             source.update(cx, |source, cx| source.adopt_state(state, cx));
         }
+        self.follow_dropbox(state);
         self.rebuild_rail(cx);
     }
 
@@ -193,6 +201,7 @@ impl Picker {
         #[cfg(test)]
         let (runner, hostname, wakes) = crate::g2::device_rail::source::fixture::services(cx);
         self.start_network(runner.clone(), cx);
+        self.follow_dropbox(state);
         let source = cx.new(|_| {
             #[cfg(test)]
             let source = match wakes {

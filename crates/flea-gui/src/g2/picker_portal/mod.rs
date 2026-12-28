@@ -119,6 +119,8 @@ mod pointer_tests;
 #[cfg(test)]
 mod rail2_tests;
 #[cfg(test)]
+mod rail_cloud_tests;
+#[cfg(test)]
 mod rail_press_tests;
 #[cfg(test)]
 mod rail_scroll_tests;

@@ -9,7 +9,7 @@ use crate::g2::network_shares::{
 use crate::window::network::cloud;
 use flea::ui_logic_rail_places::{
     order::RailSection,
-    rail::{Group, RailEntry},
+    rail::{Group, Kind, RailEntry},
 };
 use gpui::{prelude::*, Context, Entity, Subscription, Task};
 use std::{path::PathBuf, rc::Rc};
@@ -21,6 +21,7 @@ pub(super) struct Network {
     pub(super) mountinfo: PathBuf,
     pub(super) fstab: PathBuf,
     pub(super) dropbox: PathBuf,
+    pub(super) dropbox_shown: bool,
     pub shares: Entity<ShareView>,
     service: Entity<Service>,
     origin: u64,
@@ -28,6 +29,25 @@ pub(super) struct Network {
     read: Option<Task<()>>,
     tasks: Vec<Task<()>>,
     _events: Vec<Subscription>,
+}
+
+impl Network {
+    // A hidden built-in place is dropped here too, so a late read cannot undo a settings toggle.
+    pub(super) fn visible_sections(&self) -> Vec<RailSection> {
+        self.rows
+            .iter()
+            .filter_map(|section| {
+                let mut section = section.clone();
+                if !self.dropbox_shown {
+                    section.rows.retain(|row| row.kind != Kind::Dropbox);
+                    if section.rows.is_empty() {
+                        return None;
+                    }
+                }
+                Some(section)
+            })
+            .collect()
+    }
 }
 
 impl Picker {
@@ -85,6 +105,11 @@ impl Picker {
         } else {
             PathBuf::from(&self.browse.home)
         };
+        let dropbox = if home.as_os_str().is_empty() {
+            PathBuf::new()
+        } else {
+            home.join(".dropbox/info.json")
+        };
         self.rail.network = Some(Network {
             service,
             shares,
@@ -104,7 +129,8 @@ impl Picker {
                 "/proc/self/mountinfo".into()
             },
             fstab: cloud::fstab_path(),
-            dropbox: home.join(".dropbox/info.json"),
+            dropbox,
+            dropbox_shown: true,
             home,
             _events: events,
         });
@@ -125,7 +151,13 @@ impl Picker {
         let home = network.home.clone();
         let mountinfo = network.mountinfo.clone();
         let fstab = network.fstab.clone();
-        let dropbox = network.dropbox.clone();
+        let dropbox = if !network.dropbox.as_os_str().is_empty() {
+            network.dropbox.clone()
+        } else if !home.as_os_str().is_empty() {
+            home.join(".dropbox/info.json")
+        } else {
+            PathBuf::new()
+        };
         let read = cx.background_spawn(async move {
             let marks = std::fs::read_to_string(bookmarks).unwrap_or_default();
             let info = flea::mount_table::read_path(mountinfo).unwrap_or_default();
