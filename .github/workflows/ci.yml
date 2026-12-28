@@ -446,15 +446,26 @@ jobs:
                 ;;
               dnf) dnf install -y libxcb fontconfig libxkbcommon libxkbcommon-x11 gdk-pixbuf2 ;;
               zypper)
+                zypper --non-interactive modifyrepo --disable repo-non-oss repo-openh264 repo-update >/dev/null 2>&1 || true
                 ok=0
                 for attempt in 1 2 3; do
-                  if zypper --non-interactive refresh \
-                    && zypper --non-interactive install libxcb1 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libgdk_pixbuf-2_0-0; then
+                  case "$attempt" in
+                    2)
+                      zypper --non-interactive removerepo repo-oss >/dev/null 2>&1 || true
+                      zypper --non-interactive addrepo --refresh https://mirrorcache-us.opensuse.org/tumbleweed/repo/oss/ repo-oss
+                      ;;
+                    3)
+                      zypper --non-interactive removerepo repo-oss >/dev/null 2>&1 || true
+                      zypper --non-interactive addrepo --refresh https://mirrorcache-eu.opensuse.org/tumbleweed/repo/oss/ repo-oss
+                      ;;
+                  esac
+                  if zypper --non-interactive refresh repo-oss \
+                    && zypper --non-interactive install --no-recommends libxcb1 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libgdk_pixbuf-2_0-0; then
                     ok=1
                     break
                   fi
                   if [ "$attempt" -lt 3 ]; then
-                    echo "zypper attempt $attempt failed, retrying..." >&2
+                    echo "zypper attempt $attempt failed, retrying with next mirror..." >&2
                     sleep 5
                   fi
                 done
