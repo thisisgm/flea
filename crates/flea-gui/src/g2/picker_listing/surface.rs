@@ -27,7 +27,7 @@ use std::{cell::RefCell, collections::HashSet, rc::Rc};
 pub struct Surface {
     pub mode: &'static str,
     pub(super) refill_after_layout: Option<u64>,
-    pub(super) reveal_after_layout: Option<u64>,
+    pub(super) reveal_after_layout: Option<super::refill::SwitchReveal>,
     pub(super) filter_cleared: Option<u64>,
     pub(super) viewport_size: Option<gpui::Size<gpui::Pixels>>,
     pub grid: GridView,
@@ -176,7 +176,7 @@ impl ListingView {
         self.surface.mode = mode;
         if switched {
             self.surface.refill_after_layout = Some(self.generation());
-            self.surface.reveal_after_layout = Some(self.generation());
+            self.surface.reveal_after_layout = Some(super::refill::SwitchReveal::AwaitingLayout);
         } else {
             self.reveal();
         }

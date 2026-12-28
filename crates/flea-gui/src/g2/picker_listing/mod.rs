@@ -5,6 +5,7 @@ pub mod listing;
 pub(crate) mod pictures;
 mod pointer;
 mod refill;
+pub(crate) use refill::LayoutMeasured;
 pub(crate) mod refresh_viewport;
 pub mod route;
 pub mod save;

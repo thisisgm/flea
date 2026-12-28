@@ -66,6 +66,7 @@ pub struct Browse {
     _path: Subscription,
     _pictures: Subscription,
     _scroll: Subscription,
+    _layout: Subscription,
     _filename: Option<Subscription>,
 }
 
@@ -114,6 +115,12 @@ impl Browse {
                 }
             },
         );
+        let layout = cx.subscribe(
+            &listing,
+            |picker: &mut Picker, _, _: &crate::g2::picker_listing::LayoutMeasured, cx| {
+                picker.finish_refresh(cx);
+            },
+        );
         let path = cx.new(|cx| PathBar::new(catalog, cx));
         let view = path.read(cx).path();
         let subscription = cx.subscribe(&view, |picker: &mut Picker, _, out: &Out, cx| {
@@ -156,6 +163,7 @@ impl Browse {
             _path: subscription,
             _pictures: pictures,
             _scroll: scroll,
+            _layout: layout,
         }
     }
 

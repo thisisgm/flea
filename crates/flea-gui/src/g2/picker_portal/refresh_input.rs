@@ -287,7 +287,7 @@ impl Picker {
         self.browse.route.leaf_index = -1;
         self.browse.route.select_only = false;
         self.browse.listing.update(cx, |view, _| {
-            view.clear_pending_layout();
+            view.suppress_pending_refill();
             view.listing_mut().abort_refresh(notice);
         });
         self.sync_facts(cx);

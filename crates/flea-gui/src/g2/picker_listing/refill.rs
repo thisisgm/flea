@@ -4,14 +4,53 @@ use crate::list::pane::Held;
 use gpui::{Context, Window};
 use std::ops::Range;
 
+pub(crate) struct LayoutMeasured;
+impl gpui::EventEmitter<LayoutMeasured> for ListingView {}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SwitchReveal {
+    AwaitingLayout,
+    AwaitingLayoutQuiet,
+    Measured,
+    MeasuredQuiet,
+}
+
+impl SwitchReveal {
+    pub(super) fn quiet(self) -> Self {
+        match self {
+            Self::AwaitingLayout | Self::AwaitingLayoutQuiet => Self::AwaitingLayoutQuiet,
+            Self::Measured | Self::MeasuredQuiet => Self::MeasuredQuiet,
+        }
+    }
+    fn measured(self) -> Self {
+        match self {
+            Self::AwaitingLayout | Self::Measured => Self::Measured,
+            Self::AwaitingLayoutQuiet | Self::MeasuredQuiet => Self::MeasuredQuiet,
+        }
+    }
+    fn awaiting_layout(self) -> bool {
+        matches!(self, Self::AwaitingLayout | Self::AwaitingLayoutQuiet)
+    }
+    fn allows_refill(self) -> bool {
+        matches!(self, Self::AwaitingLayout | Self::Measured)
+    }
+}
+
 impl ListingView {
     pub(crate) fn reveal_pending(&self) -> bool {
         self.surface.reveal_after_layout.is_some()
     }
 
-    pub(crate) fn clear_pending_layout(&mut self) {
-        self.surface.reveal_after_layout = None;
+    pub(crate) fn awaiting_switch_layout(&self) -> bool {
+        self.surface
+            .reveal_after_layout
+            .is_some_and(SwitchReveal::awaiting_layout)
+    }
+
+    pub(crate) fn suppress_pending_refill(&mut self) {
         self.surface.refill_after_layout = None;
+        self.surface.reveal_after_layout =
+            self.surface.reveal_after_layout.map(SwitchReveal::quiet);
     }
 
     // Use the body bounds from this frame after a resize, view switch, or query strip change.
@@ -35,8 +74,12 @@ impl ListingView {
         let view = cx.entity().downgrade();
         window.defer(cx, move |_, cx| {
             let _ = view.update(cx, |view, cx| {
+                let prior = view.surface.reveal_after_layout;
+                let was_unmeasured = prior.is_some_and(SwitchReveal::awaiting_layout);
+                let allow_refill =
+                    resized || pending.is_some() || prior.is_some_and(SwitchReveal::allows_refill);
                 let mut moved = false;
-                if view.surface.reveal_after_layout.is_some() {
+                if let Some(state) = prior {
                     let before = view.scroll_y();
                     let measured = if view.view_mode() == "grid" {
                         view.surface.state.borrow().scroll
@@ -45,19 +88,28 @@ impl ListingView {
                     };
                     view.set_scroll(measured);
                     moved = view.scroll_y() != before;
-                    if !view.listing().is_pending() && view.generation() == generation {
-                        view.surface.reveal_after_layout = None;
-                    }
+                    view.surface.reveal_after_layout =
+                        if !view.listing().is_pending() && view.generation() == generation {
+                            None
+                        } else {
+                            Some(state.measured())
+                        };
                     if moved {
                         cx.notify();
                     }
                 }
-                if view.generation() != generation {
+                if was_unmeasured && view.listing().is_pending() {
+                    cx.emit(LayoutMeasured);
+                    if !view.listing().is_pending() && view.generation() == generation {
+                        view.surface.reveal_after_layout = None;
+                    }
+                }
+                if view.generation() != generation || view.listing().is_pending() {
                     return;
                 }
-                if let Some(line) = view.visible_window_request() {
+                if allow_refill && let Some(line) = view.visible_window_request() {
                     cx.emit(Scrolled(Some(line)));
-                } else if moved {
+                } else if allow_refill && moved {
                     cx.emit(Scrolled(None));
                 }
             });

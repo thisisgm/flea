@@ -190,7 +190,8 @@ impl Picker {
         if !failed
             && (refresh.rows != RefreshRows::Ready
                 || !self.browse.route.leaf.is_empty()
-                || self.find.holds_query() && drawn.is_none())
+                || self.find.holds_query() && drawn.is_none()
+                || self.browse.listing.read(cx).awaiting_switch_layout())
         {
             return;
         }
