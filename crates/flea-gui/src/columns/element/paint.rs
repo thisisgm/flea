@@ -26,7 +26,7 @@ impl TrackElement {
         let active = view.slot == Slot::Active;
         let corner = crate::compositor::corner(cx);
         let width = f32::from(bounds.size.width);
-        let lane = crate::columns::geometry::lane(&paint.typeface);
+        let metrics = &drawn.metrics;
         let left = bounds.origin.x;
         let grow = paint
             .drawn
@@ -86,7 +86,7 @@ impl TrackElement {
                     let chevron = prepared.dir && (cursor || lifted);
                     for &(from, to) in prepared.washes(chevron, cursor) {
                         let line = prepared.name(chevron).line();
-                        let x = left + px(cells_in(width, lane, active, chevron, size_w).name_x);
+                        let x = left + px(cells_in(width, metrics, active, chevron, size_w).name_x);
                         let y = top + (px(self.band) - line.ascent - line.descent) / 2.;
                         window.paint_quad(fill(
                             Bounds::new(
@@ -122,7 +122,9 @@ impl TrackElement {
                         bounds: Bounds::new(
                             point(left, top),
                             size(
-                                (bounds.size.width - px(PAD_X + GAP) - run.line().width)
+                                (bounds.size.width
+                                    - px(metrics.pad + metrics.gap)
+                                    - run.line().width)
                                     .max(px(0.)),
                                 px(self.row_height),
                             ),
@@ -155,8 +157,9 @@ impl TrackElement {
                                 inks.chevron = palette.selection.icon;
                                 inks.clip = palette.selection.icon;
                             }
-                            let geometry = cells_in(width, lane, drawn.shows_size, chevron, size_w);
-                            let (mark_x, mark_y, mark) = mark_box(self.band);
+                            let geometry =
+                                cells_in(width, metrics, drawn.shows_size, chevron, size_w);
+                            let (mark_x, mark_y, mark) = mark_box(metrics, self.band);
                             let slot = Bounds::new(
                                 point(left + px(mark_x), top + px(mark_y)),
                                 size(px(mark), px(mark)),
@@ -176,7 +179,7 @@ impl TrackElement {
                             let badge_slot = if painted_plugin {
                                 slot
                             } else if let Some(picture) = picture {
-                                let (slot_x, slot_y, side) = picture_box(self.band);
+                                let (slot_x, slot_y, side) = picture_box(metrics, self.band);
                                 let pic_slot = Bounds::new(
                                     point(left + px(slot_x), top + px(slot_y)),
                                     size(px(side), px(side)),
@@ -343,7 +346,7 @@ impl TrackElement {
                         crate::window::glass::record_drop_caption(ink);
                         paint_line(
                             caption,
-                            bounds.right() - px(PAD_X) - caption.line().width,
+                            bounds.right() - px(metrics.pad) - caption.line().width,
                             top,
                             self.band,
                             ink,

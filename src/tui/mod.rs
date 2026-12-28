@@ -113,6 +113,8 @@ mod taildrop;
 mod terminal;
 mod tmux;
 mod trashview;
+#[cfg(test)]
+mod view_transition_atomicity_tests;
 mod wait;
 mod wake;
 mod words;

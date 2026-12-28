@@ -84,13 +84,16 @@ impl Shell {
             return (height, height);
         }
         let geometry = self.geometry_for(next, window);
-        let height = geometry.content_height(next, self.slots.strip_height);
+        // One pane shows after the switch, or the focused one keeps its own strip in Dual.
+        let side = if next == View::Dual {
+            self.focus_side
+        } else {
+            0
+        };
+        let strip = self.slots.strip_height_for(side);
+        let height = geometry.content_height(next, strip);
         let landing = self.panes[self.focus_side].as_ref().map_or(height, |host| {
-            host.landing_height(
-                next,
-                geometry.content_height(View::List, self.slots.strip_height),
-                height,
-            )
+            host.landing_height(next, geometry.content_height(View::List, strip), height)
         });
         (height, landing)
     }
@@ -147,7 +150,8 @@ impl Shell {
     }
 
     pub(crate) fn finish_grid_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.view != View::Grid {
+        // Under a page the staged switch asks for nothing; the frame that reveals the Grid finishes it.
+        if self.view != View::Grid || self.cover(self.focus_side).is_some() {
             return;
         }
         let Some(next) = self.panes[self.focus_side]

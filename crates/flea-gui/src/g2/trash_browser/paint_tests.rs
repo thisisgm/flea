@@ -34,8 +34,8 @@ fn draw(cx: &mut TestAppContext, window: WindowHandle<TrashPane>) {
 fn trash_columns_follow_the_board() {
     assert_eq!(
         columns(&super::board::Board::default(), 908.),
-        (42., 489., 540., 759.),
-        "14 pad, 19 slot, 9 gaps, Original Location 210, Deleted 135, 14 end"
+        (46., 485., 540., 759.),
+        "14 pad, 23 slot, 9 gaps, Original Location 210, Deleted 135, 14 end"
     );
     assert_eq!(
         columns(&super::board::Board::default(), 100.).1,
@@ -271,7 +271,7 @@ fn trash_glassy_lifts_row_header_and_toolbar_inks() {
 
     let mut cx = real_cx();
     let (handle, _) = opened(&mut cx, &[row("a.txt", None), row("b.txt", None)]);
-    let (expected, header, up) = handle
+    let (expected, header) = handle
         .update(&mut cx, |pane, window, cx| {
             let theme = test_glassy(
                 window,
@@ -298,8 +298,7 @@ fn trash_glassy_lifts_row_header_and_toolbar_inks() {
             assert_ne!(label, header(ink.metadata));
             assert_ne!(lifted.foreground, ink.foreground);
             assert_ne!(lifted.muted_frame, ink.muted_frame);
-            let disabled = producers::text_ink(ink.controls.disabled_ink, window, cx);
-            (lifted.foreground, label, disabled)
+            (lifted.foreground, label)
         })
         .unwrap();
 
@@ -308,8 +307,6 @@ fn trash_glassy_lifts_row_header_and_toolbar_inks() {
     let painted = PAINTED_INKS.take().unwrap();
     for (role, color) in [
         ("toolbar", expected),
-        ("trash-back", expected),
-        ("trash-up", up),
         ("trash-restore", expected),
         ("trash-empty", expected),
         ("header", header),

@@ -119,6 +119,10 @@ impl Shell {
             overlay.update(cx, |overlay, cx| overlay.key(event, window, cx));
             return true;
         }
+        // Trash's own menu is walked below; any other one takes its keys before the rows.
+        if self.any_menu_active() {
+            return false;
+        }
         let host = self.trash.as_ref().expect("opened");
         let pane = host.pane.clone();
         let menu_open = host.menu.borrow().opened();

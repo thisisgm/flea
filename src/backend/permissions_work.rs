@@ -4,10 +4,10 @@ use crate::backend::iomount::{
     first_remote, internal_failure, remote_mount, CALL_DEADLINE, SLOW_PERMISSIONS,
 };
 use crate::backend::opsdispatch::undowork::Scope;
-use crate::backend::opsdispatch::{pending_on_any, Ops};
-use crate::backend::opsreq::OpMsg;
+use crate::backend::opsdispatch::{opscope, pending_on_any, Ops};
+use crate::backend::opsreq::{destdir::proved, OpMsg};
 use crate::backend::proto::permissions_batch_line;
-use crate::backend::renamework::{spawn_remote_write, RemoteWrite};
+use crate::backend::renamework::{spawn_claimed, spawn_remote_write, RemoteWrite};
 use crate::backend::undo::{Journal, Step};
 use crate::json::{escape, field_str, field_usize};
 use flea::bytename::ExactText as _;
@@ -18,6 +18,8 @@ use std::time::Duration;
 #[path = "permissions_inspect.rs"]
 mod inspect;
 pub(crate) use inspect::{inspect_with, landed, Inspections};
+
+const BUSY: &str = "an operation is already running";
 
 // The reply line and the object it was read from, or the sentence that says why not.
 pub(crate) type Inspected = Result<(String, Reviewed), String>;
@@ -224,30 +226,16 @@ pub(crate) fn apply_batch_with<F>(
 where
     F: FnOnce(Vec<(PathBuf, String)>) -> Result<Vec<Step>, super::BatchError> + Send + 'static,
 {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
-        writeln!(
-            out,
-            "{}",
-            permissions_batch_line(id, false, "", "an operation is already running")
-        )
-        .ok();
+    let refuse = |out: &mut dyn Write, shown: &str, why: &str| {
+        writeln!(out, "{}", permissions_batch_line(id, false, shown, why)).ok();
         out.flush().ok();
-        return Vec::new();
+        Vec::new()
+    };
+    if ops.live.running().is_some() {
+        return refuse(out, "", BUSY);
     }
     if paths.len() != modes.len() {
-        writeln!(
-            out,
-            "{}",
-            permissions_batch_line(
-                id,
-                false,
-                "",
-                "every selected item needs its own target mode"
-            )
-        )
-        .ok();
-        out.flush().ok();
-        return Vec::new();
+        return refuse(out, "", "every selected item needs its own target mode");
     }
     let items: Vec<(PathBuf, String)> = paths
         .into_iter()
@@ -257,15 +245,19 @@ where
     let shown = items.first().map(|(_, m)| m.clone()).unwrap_or_default();
     let sources: Vec<PathBuf> = items.iter().map(|(p, _)| p.clone()).collect();
     if pending_on_any(ops, &[], &sources) {
-        writeln!(
-            out,
-            "{}",
-            permissions_batch_line(id, false, &shown, "an operation is already running")
-        )
-        .ok();
-        out.flush().ok();
-        return Vec::new();
+        return refuse(out, &shown, BUSY);
     }
+    let Ok(stand) = opscope::admit_items(ops, &sources) else {
+        return refuse(out, &shown, BUSY);
+    };
+    let beside = stand.is_some();
+    let proof = opscope::Stand::over(stand, &sources);
+    let work = |proof, items| {
+        proved::by_name(proof, Default::default(), |_| match proved::steady() {
+            Ok(()) => work(items),
+            Err(msg) => Err(super::BatchError { msg, applied: Vec::new() }),
+        })
+    };
     if let Some((first, mount)) = first_remote(&sources) {
         let slow_path = first
             .parent()
@@ -273,8 +265,17 @@ where
             .exact_text()
             .into_owned();
         let panic_msg = internal_failure("permissions", first).msg;
-        spawn_remote_write(
+        let claim = ops.claim_id();
+        if beside {
+            // It holds the slot that Trash, delete, Duplicate and Paste as links share. A job may end first, so the
+            // journal takes the two in the order they end.
+            ops.live.claim(claim, &Default::default());
+        } else {
+            ops.journal.reserve(claim);
+        }
+        spawn_claimed(
             ops,
+            claim,
             RemoteWrite {
                 op: "permissions",
                 path: slow_path,
@@ -283,7 +284,7 @@ where
                 sentence: SLOW_PERMISSIONS,
                 deadline,
             },
-            move || work(items),
+            move || work(proof, items),
             move || {
                 Err(super::BatchError {
                     msg: panic_msg,
@@ -299,7 +300,7 @@ where
         );
         return Vec::new();
     }
-    let result = work(items);
+    let result = work(proof, items);
     let paths = batch_write_paths(&result);
     land_batch(out, ops, 0, (id, &shown), result);
     out.flush().ok();

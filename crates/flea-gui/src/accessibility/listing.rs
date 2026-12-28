@@ -91,7 +91,7 @@ impl Shell {
         let shown = self.shown_view();
         let dual_list = shown == View::Dual && view == View::List;
         if (!dual_list && (side != self.focus_side || shown != view))
-            || self.slots.covers[side].is_some()
+            || self.cover(side).is_some()
             || self.input_blocked(cx)
             || cx.has_active_drag()
         {

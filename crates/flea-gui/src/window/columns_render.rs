@@ -55,7 +55,7 @@ impl Shell {
             .as_ref()
             .is_some_and(|host| self.tag_slot(side, host.pane.held.listing));
         let dropping = self.file_column_cue(side, window, cx);
-        let state_view = self.pane_state_view(side, cx);
+        let state_view = self.pane_state_view(side);
         let (menu_target, rename_slot) = self.column_menu_focus(side);
         let host = self.panes[side].as_mut()?;
         let caption = mark_drawn.then(|| host.loading_caption(&self.chrome.aliases));

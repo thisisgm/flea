@@ -61,9 +61,10 @@ fn an_icon_tab_is_44_wide_and_has_no_close_slot() {
     assert_eq!(bar.hit(PAD_X + WIDTH + 2., 3), Hit::Tab(1));
     assert_eq!(bar.hit(PAD_X + 3. * WIDTH + 2., 3), Hit::New);
     assert_eq!(
-        bar.menu_at(PAD_X + WIDTH - 1., 3).map(|ask| ask.index),
-        Some(0),
-        "the tab menu still opens"
+        bar.menu_at(PAD_X + WIDTH - 1., 3, 43.)
+            .map(|ask| (ask.index, ask.y)),
+        Some((0, 46.)),
+        "the tab menu still opens, under the bar it was pressed on"
     );
 }
 

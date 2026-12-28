@@ -144,7 +144,7 @@ impl Shell {
         self.focus_side = 0;
         let height = self.geometry(window).rows_height(
             spec.view == crate::window::startup::View::Dual,
-            self.slots.strip_height,
+            self.slots.strip_height_for(0),
         );
         for (side, host) in self.panes.iter_mut().enumerate() {
             let Some(host) = host else { continue };

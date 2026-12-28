@@ -1,6 +1,9 @@
 // Local-only path walk and directory resolution for opscope; never touches behind a remote mount.
-use crate::backend::mountinfo::MountTable;
+use crate::backend::mountinfo::{MountRef, MountTable};
+pub(super) use crate::backend::mountinfo::fold_name as norm_name;
+use std::collections::HashSet;
 use std::ffi::OsStr;
+use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -11,53 +14,86 @@ const MAX_LINKS: usize = 40;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct RemoteKey {
     pub(super) mount: PathBuf,
+    pub(super) opaque: bool,
+    device: Option<u64>,
+    gvfs_share: bool,
     export: Option<(String, String)>,
 }
 
 impl RemoteKey {
     pub(super) fn of(path: &Path, table: &MountTable) -> Self {
-        let mount = table.mount_key_raw(path).into_owned();
-        let export = table
-            .enclosing_lexical(path)
-            .filter(|e| e.can_wedge())
-            .and_then(|e| {
-                let src = e.source();
-                let generic = src.is_empty()
-                    || e.fstype() == "autofs"
-                    || matches!(src, "none" | "gvfsd-fuse" | "portal" | "fuse" | "fusectl");
-                (!generic).then(|| (e.fstype().to_string(), src.to_string()))
-            });
-        Self { mount, export }
+        Self::on_mount(path, table.enclosing_lexical(path).filter(|e| e.can_wedge()))
+    }
+
+    pub(super) fn on_mount(path: &Path, entry: Option<MountRef<'_>>) -> Self {
+        let share = crate::backend::extclass::gvfs_root(path);
+        let gvfs_share = share.is_some();
+        let mount = share.unwrap_or_else(|| entry.map_or(Path::new("/"), MountRef::mount).to_path_buf());
+        let export = entry.and_then(|e| {
+            let src = e.source();
+            let generic = gvfs_share || src.is_empty()
+                || e.fstype() == "autofs"
+                || matches!(src, "none" | "gvfsd-fuse" | "portal" | "fuse" | "fusectl");
+            (!generic).then(|| (e.fstype().to_string(), src.to_string()))
+        });
+        Self {
+            mount,
+            opaque: entry.is_some_and(MountRef::scope_can_project),
+            device: entry.and_then(MountRef::scope_device),
+            gvfs_share,
+            export,
+        }
     }
 
     pub(super) fn overlaps(&self, other: &Self) -> bool {
         self.mount == other.mount
             || self.mount.starts_with(&other.mount)
             || other.mount.starts_with(&self.mount)
+            || (self.device.is_some() && self.device == other.device
+                && !(self.gvfs_share && other.gvfs_share))
             || (self.export.is_some() && self.export == other.export)
     }
 }
 
-pub(super) enum Place {
-    Local(FileId, PathBuf, Vec<FileId>),
-    Remote(RemoteKey, Vec<FileId>),
+pub(super) struct Local<'a> {
+    pub(super) id: FileId,
+    pub(super) canon: PathBuf,
+    pub(super) chain: Vec<FileId>,
+    pub(super) mount: MountRef<'a>,
+    pub(super) trail: Vec<PathBuf>,
+}
+
+pub(super) enum Place<'a> {
+    Local(Local<'a>),
+    Remote(Remote),
+}
+
+pub(super) struct Remote {
+    pub(super) key: RemoteKey,
+    pub(super) chain: Vec<FileId>,
+    pub(super) path: PathBuf,
+    // Every link followed and every folder left again through "..", spelled where each one sits.
+    pub(super) trail: Vec<PathBuf>,
 }
 
 pub(super) enum Walk {
     Local {
         chain: Vec<FileId>,
         hops: Vec<PathBuf>,
+        detours: Vec<PathBuf>,
     },
     Remote {
         mount: RemoteKey,
         chain: Vec<FileId>,
         hops: Vec<PathBuf>,
+        detours: Vec<PathBuf>,
     },
 }
 
 #[cfg(test)]
 thread_local! {
     pub(super) static RESOLVE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static FORBID_PROBE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -68,6 +104,8 @@ pub(super) fn set_forbid_probe(prefix: Option<PathBuf>) {
 
 #[cfg(test)]
 fn check_probe(path: &Path) {
+    super::round8_tests::probed(path);
+    PROBES.with(|n| n.set(n.get() + 1));
     FORBID_PROBE.with(|slot| {
         if let Some(prefix) = slot.borrow().as_ref() {
             assert!(!path.starts_with(prefix), "probed beneath forbidden prefix {}: {}", prefix.display(), path.display());
@@ -75,12 +113,19 @@ fn check_probe(path: &Path) {
     });
 }
 
-pub(super) fn resolve_dir(raw: &Path, table: &MountTable) -> Result<Place, ()> {
+pub(super) fn resolve_dir<'a>(raw: &Path, table: &'a MountTable) -> Result<Place<'a>, ()> {
     #[cfg(test)]
     RESOLVE_CALLS.with(|c| c.set(c.get() + 1));
-    let walk_chain = match walk_path(raw, table)? {
-        Walk::Remote { mount, chain, .. } => return Ok(Place::Remote(mount, chain)),
-        Walk::Local { chain, .. } => chain,
+    let (walk_chain, trail) = match walk_path(raw, table)? {
+        Walk::Remote { mount, chain, mut hops, detours } => {
+            let path = hops.pop().ok_or(())?;
+            hops.extend(detours);
+            return Ok(Place::Remote(Remote { key: mount, chain, path, trail: hops }));
+        }
+        Walk::Local { chain, mut hops, detours } => {
+            hops.extend(detours);
+            (chain, hops)
+        }
     };
     #[cfg(test)]
     check_probe(raw);
@@ -89,47 +134,53 @@ pub(super) fn resolve_dir(raw: &Path, table: &MountTable) -> Result<Place, ()> {
         return Err(());
     }
     if table.is_remote_raw(&canon) {
-        return Ok(Place::Remote(RemoteKey::of(&canon, table), walk_chain));
+        return Err(());
     }
-    (!is_bind(&canon, table)).then_some(()).ok_or(())?;
-    let mut chain = Vec::new();
+    let mount = table
+        .enclosing_raw(&canon)
+        .filter(|m| m.scope_has_coordinates())
+        .ok_or(())?;
+    let (mut chain, mut known) = (Vec::new(), HashSet::new());
     for anc in canon.ancestors().chain(raw.ancestors()) {
         if table.is_autofs(anc) {
             return Err(());
         }
-        let aid = lstat_id(anc, anc == canon)?.ok_or(())?;
-        if !chain.contains(&aid) {
-            chain.push(aid);
-        }
+        push_new(lstat_id(anc, anc == canon)?.ok_or(())?, &mut chain, &mut known);
     }
     for id in walk_chain {
-        if !chain.contains(&id) {
-            chain.push(id);
-        }
+        push_new(id, &mut chain, &mut known);
     }
-    Ok(Place::Local(*chain.first().ok_or(())?, canon, chain))
+    Ok(Place::Local(Local {
+        id: *chain.first().ok_or(())?,
+        canon,
+        chain,
+        mount,
+        trail,
+    }))
+}
+
+// The order is kept for the folder itself, which comes first; the set answers whether an identity is new.
+fn push_new(id: FileId, ids: &mut Vec<FileId>, known: &mut HashSet<FileId>) {
+    #[cfg(test)]
+    super::round7_tests::identity_check();
+    if known.insert(id) {
+        ids.push(id);
+    }
 }
 
 // Follows links from the root down, collecting every local component and link visited without ever reading behind a remote mount.
 pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
     raw.is_absolute().then_some(()).ok_or(())?;
     let (mut at, mut rest, mut links) = (PathBuf::from("/"), raw.to_path_buf(), 0);
-    let (mut chain, mut hops) = (Vec::new(), Vec::new());
-    let push_id = |p: &Path, ids: &mut Vec<FileId>| -> Result<(), ()> {
-        if let Some(id) = lstat_id(p, false)?
-            && !ids.contains(&id)
-        {
-            ids.push(id);
-        }
-        Ok(())
-    };
+    let (mut chain, mut hops, mut detours) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut left, mut known) = (HashSet::new(), HashSet::new());
     loop {
         let mut parts = rest.components();
         let Some(part) = parts.next() else {
             if at != Path::new("/") && !hops.contains(&at) {
                 hops.push(at);
             }
-            return Ok(Walk::Local { chain, hops });
+            return Ok(Walk::Local { chain, hops, detours });
         };
         let after = parts.as_path().to_path_buf();
         let check_link = match part {
@@ -142,6 +193,11 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
                 continue;
             }
             Component::ParentDir => {
+                #[cfg(test)]
+                super::round6_tests::detour_check();
+                if left.insert(at.clone()) {
+                    detours.push(at.clone());
+                }
                 at.pop();
                 rest = after;
                 continue;
@@ -167,12 +223,12 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
                 return Err(());
             }
             let mount = RemoteKey::of(&full, table);
-            if !hops.contains(&full) {
-                hops.push(full);
-            }
-            return Ok(Walk::Remote { mount, chain, hops });
+            hops.push(full);
+            return Ok(Walk::Remote { mount, chain, hops, detours });
         }
-        push_id(&at, &mut chain)?;
+        if let Some(id) = lstat_id(&at, false)? {
+            push_new(id, &mut chain, &mut known);
+        }
         rest = if check_link {
             #[cfg(test)]
             check_probe(&at);
@@ -196,19 +252,20 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
     }
 }
 
-// Whether a selected item, spelled through its resolved folder, is a link; an item on a server is never read.
-pub(super) fn is_local_link(item: &Path, table: &MountTable) -> Result<bool, ()> {
+// Whether a selected item, spelled through its resolved folder, is a link; one on a server is never read here, so it answers None.
+pub(super) fn is_link(item: &Path, table: &MountTable) -> Result<Option<bool>, ()> {
     if table.is_autofs(item) {
         return Err(());
     }
     if table.is_remote_raw(item) {
-        return Ok(false);
+        // A mount point is a folder, whatever server it leads to.
+        return Ok(table.scope_enclosing(item).is_some_and(|mount| mount.scope_at_root(item)).then_some(false));
     }
     #[cfg(test)]
     check_probe(item);
     match item.symlink_metadata() {
-        Ok(m) => Ok(m.is_symlink()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Ok(m) => Ok(Some(m.is_symlink())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Some(false)),
         Err(_) => Err(()),
     }
 }
@@ -235,29 +292,20 @@ pub(super) fn remote_of(raw: &Path, table: &MountTable) -> Option<PathBuf> {
     }
 }
 
-pub(super) fn is_bind(path: &Path, table: &MountTable) -> bool {
-    table.enclosing_raw(path).is_none_or(|e| {
-        if e.fstype() == "btrfs" {
-            table.has_btrfs_alias(e)
-        } else {
-            e.root() != Path::new("/")
-        }
-    })
+pub(super) fn lstat_id(path: &Path, single: bool) -> Result<Option<FileId>, ()> {
+    Ok(look(path, single)?.map(|m| (m.dev(), m.ino())))
 }
 
-pub(super) fn lstat_id(path: &Path, single: bool) -> Result<Option<FileId>, ()> {
+// What has this name now. A file with a second name may be one a job uses under the other.
+pub(super) fn look(path: &Path, single: bool) -> Result<Option<Metadata>, ()> {
     #[cfg(test)]
     check_probe(path);
     match std::fs::symlink_metadata(path) {
         Ok(m) if single && !m.is_dir() && m.nlink() > 1 => Err(()),
-        Ok(m) => Ok(Some((m.dev(), m.ino()))),
+        Ok(m) => Ok(Some(m)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(()),
     }
-}
-
-pub(super) fn norm_name(s: &OsStr) -> Option<String> {
-    Some(s.to_str()?.trim_end_matches(['.', ' ']).to_lowercase())
 }
 
 pub(super) fn normal_leaf(name: &str) -> Option<&OsStr> {

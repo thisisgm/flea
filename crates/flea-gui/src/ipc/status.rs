@@ -78,7 +78,7 @@ impl StatusAdapter<'_> {
             let headline = self
                 .shell
                 .no_match_headline(side)
-                .filter(|_| self.shell.slots.covers[side].is_none());
+                .filter(|_| self.shell.cover(side).is_none());
             return Some(encode(object([
                 ("empty", Json::Bool(empty)),
                 ("message", Json::Bool(message || headline.is_some())),

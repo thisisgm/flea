@@ -128,7 +128,9 @@ impl Deferred {
         if dst.symlink_metadata().is_err() {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
-        if destdir::is_held(dst) {
+        // A folder the asker named by its identity keeps the shorter chain, which leaves a slow server's small items to the home Trash.
+        let by_proof = destdir::is_proved(dst);
+        if destdir::is_held(dst) && !by_proof {
             return destdir::trash_held(
                 dst,
                 cancel,
@@ -139,7 +141,8 @@ impl Deferred {
             .map(|entry| self.keep_home(dst, entry));
         }
         // A location with no Trash of its own keeps the old item in the home Trash, which names its own entry, so it needs no list.
-        if !crate::backend::hometrash::trashable(dst) {
+        let shown = destdir::spelled(dst);
+        if !crate::backend::hometrash::trashable(&shown) {
             return crate::backend::hometrash::trash_to_home(dst, cancel)
                 .map(|entry| self.keep_home(dst, entry));
         }
@@ -170,7 +173,11 @@ impl Deferred {
         }
         // Stamped before gio runs, as a chunk is, so the deletion date falls after it and undo's window starts there.
         let began = crate::backend::hometrash::deletion_date_local();
-        let _ = crate::backend::trash::gio(&["trash", "--", &dst.exact_text()]);
+        // gio takes the item by its name, so that name must still lead to the item in the held folder.
+        if by_proof && !same_place(dst, &shown) {
+            return Err(crate::backend::collide::TRASH_REFUSED.to_string());
+        }
+        let _ = crate::backend::trash::gio(&["trash", "--", &shown.exact_text()]);
         if !matches!(dst.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
@@ -201,7 +208,7 @@ impl Deferred {
         self.before
             .as_ref()
             .zip(after.as_ref())
-            .and_then(|(b, a)| NewEntries::between(b, a).first(dst).cloned())
+            .and_then(|(b, a)| NewEntries::between(b, a).first(&destdir::spelled(dst)).cloned())
             .unwrap_or_else(|| match self.before_uris(dst) {
                 Some(uris) => crate::backend::trash::Entry::unresolved(
                     dst.to_path_buf(),
@@ -219,7 +226,7 @@ impl Deferred {
     fn before_uris(&self, dst: &Path) -> Option<Vec<String>> {
         self.before
             .as_ref()
-            .map(|before| crate::backend::trash::uris_at(before, dst))
+            .map(|before| crate::backend::trash::uris_at(before, &destdir::spelled(dst)))
     }
     // The time this path's newest trash began; a path this session never trashed takes the time now.
     fn trashed_at(&self, dst: &Path) -> String {
@@ -267,7 +274,7 @@ impl Deferred {
                 }
                 continue;
             }
-            let found = listed.as_ref().and_then(|new| new.first(&dst));
+            let found = listed.as_ref().and_then(|new| new.first(&destdir::spelled(&dst)));
             let Some(slot) = slots.get_mut(&dst) else {
                 continue;
             };
@@ -288,7 +295,7 @@ impl Deferred {
                             let by_path =
                                 before_by_path.get_or_insert_with(|| index_before(before));
                             existing.before =
-                                by_path.get(dst.as_path()).cloned().unwrap_or_default();
+                                by_path.get(&*destdir::spelled(&dst)).cloned().unwrap_or_default();
                             existing.trashed_at.clone_from(&at);
                         }
                     }
@@ -296,6 +303,11 @@ impl Deferred {
             }
         }
     }
+}
+
+fn same_place(held: &Path, shown: &Path) -> bool {
+    let item = |path: &Path| path.symlink_metadata().ok().map(|meta| crate::backend::undo::ItemIdentity::record(&meta));
+    item(held).zip(item(shown)).is_some_and(|(held, shown)| held.same_item(&shown))
 }
 
 // Replace through the batch's deferred session: trash now, journal now, and a failed landing attributes its own entry and puts it back at once like the old path did.

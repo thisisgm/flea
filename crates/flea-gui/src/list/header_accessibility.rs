@@ -15,7 +15,7 @@ impl HeaderElement {
     ) {
         let state = self.state.borrow();
         let bounds = viewport.bounds;
-        for (key, node, cell) in columns(frame, &state.view, self.owner.is_some()) {
+        for (key, node, cell) in columns(frame, &state.view, self.owner.is_some(), self.name_only) {
             let rect = Bounds::new(
                 point(bounds.left() + px(cell.x), bounds.top()),
                 size(px(cell.width), bounds.size.height),
@@ -23,7 +23,7 @@ impl HeaderElement {
             let click = self
                 .owner
                 .as_ref()
-                .filter(|_| !state.view.searching)
+                .filter(|_| !state.view.searching && !self.name_only)
                 .map(|_| key);
             let id = builder.synthetic_node_id(key);
             viewport.push(builder, id, rect, node, click);
@@ -51,6 +51,7 @@ fn columns<'a>(
     frame: &'a HeaderFrame,
     view: &'a ListView,
     has_owner: bool,
+    plain: bool,
 ) -> impl Iterator<Item = (&'static str, Node, Cell)> + 'a {
     // Left to right as drawn, so a reader meets the titles in the order they stand.
     let titles = std::iter::once(None).chain(frame.layout.drawn().map(Some));
@@ -58,6 +59,11 @@ fn columns<'a>(
         let key = sort_key(column)?;
         let cell = HeaderState::title_cell(&frame.layout, &frame.metrics, column, view.dual)
             .filter(|cell| cell.width > 0.)?;
+        if plain {
+            let mut node = Node::new(Role::ColumnHeader);
+            node.set_label(words::label(view, column));
+            return Some((key, node, cell));
+        }
         let mut node = Node::new(Role::Button);
         node.set_label(words::label(view, column));
         if view.searching {
@@ -86,7 +92,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.list_header_visible(side) || self.card_holds_keyboard(cx) {
+        if !self.list_header_visible(side)
+            || self.cover(side).is_some()
+            || self.card_holds_keyboard(cx)
+        {
             return;
         }
         let can_sort = self.panes[side].as_ref().is_some_and(|host| {

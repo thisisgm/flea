@@ -90,23 +90,7 @@ impl Shell {
         } else {
             let path = chosen.paths[0].clone();
             self.archive_menu_close(side, menu, cx);
-            if self.operations.archive.flash.running() && self.operations.archive.flash_side != side
-            {
-                let busy = flea::ui_logic_archive_flash::flash::already_running(&catalog);
-                self.archive_effects(
-                    side,
-                    vec![Effect::Say {
-                        text: busy,
-                        error: true,
-                    }],
-                    window,
-                    cx,
-                );
-                return true;
-            }
-            self.operations.archive.flash_side = side;
-            let effects = self.operations.archive.flash.open_with_image(&path);
-            self.archive_effects(side, effects, window, cx);
+            self.show_flash(side, window, cx, |flash| flash.open_with_image(&path));
         }
         cx.notify();
         true

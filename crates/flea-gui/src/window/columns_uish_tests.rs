@@ -152,7 +152,8 @@ fn ey444_columns_row_rect_keeps_the_text_size_lane_inside_the_whole_area() {
 
 #[test]
 fn uish_columns_answers_row_name_end_header_and_background_from_the_active_column() {
-    use crate::columns::geometry::{FOOTER, LANE};
+    let lane = crate::list::Metrics::at(gpui::px(14.)).lane;
+    use crate::columns::geometry::FOOTER;
     let mut cx = host::context();
     let (window, _requests) = host::open(&mut cx, "/srv/a/b/c");
     host::change(&mut cx, window, |shell, window, cx| {
@@ -191,14 +192,14 @@ fn uish_columns_answers_row_name_end_header_and_background_from_the_active_colum
         let row = crate::list::pane::ROW_HEIGHT;
         assert_eq!(
             numbers(&read(shell, "rowRect", &["1"], window, cx)),
-            vec![ax, ay + row, aw - LANE, row],
+            vec![ax, ay + row, aw - lane, row],
             "row 1's whole box sits one row down, the lane left out"
         );
         assert!(
             read(shell, "rowRect", &["2"], window, cx).is_empty(),
             "no row 2 is drawn"
         );
-        let (rx, rw) = (ax, aw - LANE);
+        let (rx, rw) = (ax, aw - lane);
         let name = numbers(&read(shell, "rowNameRect", &["1"], window, cx));
         let (nx, ny, nw, nh) = (name[0], name[1], name[2], name[3]);
         assert!(nx > rx && nx + nw < rx + rw && ny >= ay + row && ny + nh <= ay + 2. * row);

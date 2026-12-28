@@ -123,9 +123,9 @@ fn s1_autofs_parent_passes_through_deeper_local_mount_and_stops_idle_triggers() 
 
     let body = format!(
         "1 0 8:1 / / rw - ext4 /dev/root rw
-{}{}{}{}",
+{}51 50 0:51 / {} rw - ext4 src rw\n{}{}",
         row(50, &home, "autofs"),
-        row(51, &gm, "ext4"),
+        gm.display(),
         row(52, &direct_auto, "autofs"),
         row(53, &remote, "fuse.sshfs"),
     );

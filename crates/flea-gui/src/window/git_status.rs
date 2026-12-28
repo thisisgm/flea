@@ -100,7 +100,9 @@ fn build_gitrows_line(rows_id: usize, folder: &str, paths: &[String]) -> String 
 impl Shell {
     pub(crate) fn sync_git(&mut self) {
         let enabled = self.launch.settings.render().git;
-        for host in self.panes.iter_mut().flatten() {
+        let covered = [0, 1].map(|side| self.cover(side).is_some());
+        for (side, host) in self.panes.iter_mut().enumerate() {
+            let Some(host) = host else { continue };
             let on = enabled && !host.pane.state.search && !host.recent.on;
             if host.pane.busy() {
                 continue;
@@ -135,7 +137,7 @@ impl Shell {
                     }
                 }
             }
-            if !on || git.status != Status::Ready || git.pending {
+            if !on || git.status != Status::Ready || git.pending || covered[side] {
                 continue;
             }
             let list = host.list.borrow();

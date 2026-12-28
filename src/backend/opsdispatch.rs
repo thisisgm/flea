@@ -6,7 +6,7 @@ use crate::backend::opsreq::{
     transferdone_line, transferitem_line, transferprogress_line, transferstarted_line,
     LinkOutcome, OpMsg,
 };
-use crate::backend::opsreq::destdir::{dest_or_later, DestDir, Later};
+use crate::backend::opsreq::destdir::{dest_or_later, proved, DestDir};
 use crate::backend::listing::Listing;
 use crate::backend::proto::error_line;
 use crate::backend::undo::{Entry, ItemIdentity, Journal, Step};
@@ -150,22 +150,30 @@ pub(crate) fn request_menu_action(out: &mut impl Write, ops: &mut Ops, line: Str
 
 pub(crate) fn request_menu_action_listed(out: &mut impl Write, ops: &mut Ops, line: String, paths: Vec<String>, cursor: Option<String>, listed: super::menu_actions::Listed) {
     let deleting = crate::json::field_str(&line, "op").as_deref() == Some("delete");
-    if deleting && (ops.live.running().is_some() || ops.jobs.unfinished() > 0) {
+    let refuse = |out: &mut dyn Write| {
         writeln!(out, "{}", super::menu_actions::response(&line, Err("An operation is already running.".into()))).ok();
         out.flush().ok();
-        return;
+    };
+    if deleting && ops.live.running().is_some() {
+        return refuse(out);
     }
     // A delete names its targets by snapshot, so with no paths to check any pending write blocks it.
     let snapshot = deleting.then(|| crate::json::field_usize(&line, "id")).flatten()
         .and_then(|id| menu_sources(ops, id).ok()).flatten();
     if deleting && delete_blocked(ops, &paths, cursor.as_deref(), snapshot.as_deref()) {
-        writeln!(out, "{}", super::menu_actions::response(&line, Err("An operation is already running.".into()))).ok();
-        out.flush().ok();
+        return refuse(out);
+    }
+    // The delete takes what its snapshot holds, so beside a job that list alone is compared.
+    let items: Vec<PathBuf> = snapshot.into_iter().flatten().map(|item| item.path).collect();
+    let stand = if deleting { opscope::admit_items(ops, &items) } else { Ok(None) };
+    let Ok(stand) = stand else { return refuse(out) };
+    let replies = ops.tx.clone();
+    let menu = ops.menuactions.get_or_insert_with(|| super::menu_actions::MenuActions::new(replies));
+    if deleting {
+        if menu.start_delete(line, opscope::Stand::over(stand, &items)) { ops.claim_transfer(); }
         return;
     }
-    let replies = ops.tx.clone();
-    let accepted = ops.menuactions.get_or_insert_with(|| super::menu_actions::MenuActions::new(replies)).request_listed(line, paths, cursor, listed);
-    if deleting && accepted { ops.claim_transfer(); }
+    menu.request_listed(line, paths, cursor, listed);
 }
 
 pub(crate) fn start_menu_transfer(out: &mut impl Write, ops: &mut Ops, op: &str, id: usize, dest: &str, collide: super::collide::Ask) {
@@ -257,7 +265,7 @@ pub(crate) fn menu_sources(ops: &Ops, id: usize) -> Result<Option<Vec<super::men
 }
 
 pub(crate) fn start_trash(out: &mut impl Write, ops: &mut Ops, paths: Vec<String>, menu_id: usize, request: usize) {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         busy(out, "trash");
         return;
     }
@@ -273,12 +281,18 @@ pub(crate) fn start_trash(out: &mut impl Write, ops: &mut Ops, paths: Vec<String
     if pending_busy_for(out, ops, "trash", &sources, &[]) {
         return;
     }
+    // An empty path marks a drag, not an item.
+    let items: Vec<PathBuf> = sources.iter().filter(|path| !path.as_os_str().is_empty()).cloned().collect();
+    let Ok(stand) = opscope::admit_trash(ops, &items) else {
+        busy(out, "trash");
+        return;
+    };
     let (id, _) = ops.claim_transfer();
     ops.live_scope = opscope::trash_scope(&sources).map(|scope| (id, scope));
     writeln!(out, r#"{{"t":"trashstarted","id":{},"n":{},"cancellable":false}}"#, id, paths.iter().filter(|path| !path.is_empty()).count()).ok();
     out.flush().ok();
-    let tx = ops.tx.clone();
-    thread::spawn(move || run_trash(id, request, paths, tx, selection));
+    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops).standing(stand));
+    thread::spawn(move || proved::by_name(proof, Default::default(), |_| run_trash(id, request, paths, tx, selection)));
 }
 
 pub(crate) fn start_duplicate(out: &mut impl Write, ops: &mut Ops, path: &str, menu_id: usize) {
@@ -304,28 +318,15 @@ pub(crate) fn do_mkdir(out: &mut impl Write, ops: &mut Ops, parent: &str, name: 
     do_mkdir_requested(out, ops, parent, name, default_base, 0)
 }
 pub(crate) fn do_mkdir_requested(out: &mut impl Write, ops: &mut Ops, parent: &str, name: &str, default_base: Option<&str>, request: usize) -> Vec<PathBuf> {
-    if opscope::blocks_mkdir(ops, parent, name, default_base) {
-        let mut legacy = Vec::new();
-        busy(&mut legacy, "mkdir");
-        created_request::refused(out, request, "made", legacy);
-        return Vec::new();
-    }
-    let base = parent.to_string();
-    let given = name.to_string();
-    let default_base = default_base.map(str::to_owned);
-    let work = move || match default_base.as_deref() {
-        Some(default_base) => ops::mkdir_with_base(&flea::bytename::view(&base), &given, Some(default_base)),
-        None => ops::mkdir(&flea::bytename::view(&base), &given),
-    };
-    if request == 0 { do_mkdir_with(out, ops, parent, CALL_DEADLINE, work) }
-    else { created_request::mkdir_with(out, ops, parent, request, CALL_DEADLINE, work) }
+    created_request::mkdir_into(out, ops, parent, name.to_string(), default_base.map(str::to_owned), request, Ok(None))
 }
 // The work is a parameter so tests hold it on a channel while production runs the real mkdir.
+#[cfg(test)]
 pub(crate) fn do_mkdir_with<F>(out: &mut impl Write, ops: &mut Ops, parent: &str, deadline: Duration, work: F) -> Vec<PathBuf>
 where
     F: FnOnce() -> Result<(PathBuf, Vec<Step>), FleaError> + Send + 'static,
 {
-    created_request::mkdir_with(out, ops, parent, 0, deadline, work)
+    created_request::mkdir_with(out, ops, parent, 0, deadline, None, work)
 }
 // One journal entry per request, so one undo reverses the in-time answer and the late one alike.
 fn land_mkdir(out: &mut impl Write, ops: &mut Ops, claim: usize, result: Result<(PathBuf, Vec<Step>), FleaError>) -> Vec<PathBuf> {
@@ -436,7 +437,7 @@ pub(crate) fn start_link(
 }
 pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, paths: Vec<String>,
     (dest, dest_held): (&str, Option<(u64, u64)>), collide: super::collide::Ask, held: Option<Vec<super::linkheld::Identity>>) {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if ops.live.running().is_some() {
         busy(out, "link");
         return;
     }
@@ -455,21 +456,27 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
     if pending_busy_for(out, ops, "link", &sources, &[target]) {
         return;
     }
+    // A refusal keeps the question, so the same answer can be sent again.
+    let Ok(stand) = opscope::admit_link(ops, &sources, &dest_path, &collide) else {
+        busy(out, "link");
+        return;
+    };
     let policy = collide.policy(ops.question.take(), &dest_path).for_batch(&paths);
     let (id, _) = ops.claim_transfer();
     ops.live_scope = opscope::transfer_scope(sources, dest_path.clone(), policy.can_replace()).map(|sc| (id, sc));
-    let tx = ops.tx.clone();
+    let (tx, proof) = (ops.tx.clone(), opscope::live_proof(ops).standing(stand));
     let owned_op = op.to_string();
     let owned_dest = dest.to_string();
     let shown = dest_held.map(|held| super::menu_actions::Selected::opened(dest, held));
     thread::spawn(move || {
-        if let Some(Err(e)) = later.map(Later::check) {
-            let entry = Entry { op: "link".to_string(), steps: Vec::new() };
-            let _ = tx.send(OpMsg::Linked { ok: 0, failed: paths.len(), skipped: 0,
-                entry, note: String::new(), first_err: e.msg, dest: owned_dest });
-            return;
-        }
-        let done = run_link_held(&owned_op, paths, dest_path, policy, held.as_deref(), shown);
+        let failed = paths.len();
+        let checked = later.map_or(Ok(()), |later| later.check().map(drop).map_err(|e| e.msg));
+        // A refused link uses no folder, so none stays open on its drive.
+        if checked.is_err() { proof.close(); }
+        let done = checked.and_then(|()| proved::by_name(proof, Default::default(), |_| {
+            proved::steady().map(|()| run_link_held(&owned_op, paths, dest_path, policy, held.as_deref(), shown))
+        }));
+        let done = done.unwrap_or_else(|first_err| LinkOutcome { ok: 0, failed, skipped: 0, steps: Vec::new(), first_err, note: String::new() });
         let entry = Entry { op: "link".to_string(), steps: done.steps };
         let _ = tx.send(OpMsg::Linked { ok: done.ok, failed: done.failed, skipped: done.skipped,
             entry, note: done.note, first_err: done.first_err, dest: owned_dest });
@@ -519,13 +526,24 @@ pub(crate) fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy:
             let _ = held.release.recv();
         }
     }
-    // Opened once the worker runs, so every name below is looked up, made and removed in the folder that was shown.
-    let folder = match shown.map(DestDir::open).transpose() {
+    // Opened once the worker runs, so every name below is looked up, made and removed in the folder that was shown, or
+    // beside a job in the one that was compared with it. That one may have been named through a link.
+    let named = shown.is_some();
+    let folder = proved::folder(&dest).and_then(|admitted| match shown {
+        Some(shown) if admitted.as_ref().is_some_and(|folder| !folder.is(&shown)) => Err(shown.gone.into()),
+        Some(shown) => DestDir::open(shown).map(|folder| Some(folder.into())).map_err(Into::into),
+        None => Ok(admitted),
+    });
+    let folder = match folder {
         Ok(folder) => folder,
-        Err(gone) => return LinkOutcome { ok: 0, failed: paths.len(), skipped: 0, steps: Vec::new(), first_err: gone.into(), note: String::new() },
+        Err(first_err) => return LinkOutcome { ok: 0, failed: paths.len(), skipped: 0, steps: Vec::new(), first_err, note: String::new() },
     };
-    let stands = || folder.as_ref().map_or(Ok(()), DestDir::stands);
-    let into = folder.as_ref().map_or(dest.as_path(), DestDir::at);
+    let stands = || match &folder {
+        Some(folder) if named => folder.stands(),
+        Some(folder) if !folder.leads() => Err(super::opsreq::destdir::DEST_REPLACED),
+        _ => Ok(()),
+    };
+    let into = folder.as_ref().map_or(dest.as_path(), |folder| folder.at());
     let kind = match op {
         "absolute" => super::link::LinkKind::Absolute,
         "hard" => super::link::LinkKind::Hard,
@@ -549,9 +567,14 @@ pub(crate) fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy:
         // The held list is searched once for each source, and the record found is what every later look compares with.
         let asked = super::linkheld::recorded(held, src);
         let same = || asked.map_or(held.is_none(), |item| super::linkheld::is_at(item, src));
-        if !same() || src.symlink_metadata().is_err() {
+        // Beside a job it must also be the item that was compared, before anything makes room for its link.
+        let why = match src.symlink_metadata() {
+            Ok(meta) if same() => (!proved::admitted(src, &meta, 1)).then_some("changed or has a second name while another job runs"),
+            _ => Some("changed or no longer exists"),
+        };
+        if let Some(why) = why {
             failed += 1;
-            if first_err.is_empty() { first_err = format!("the link source {shown} changed or no longer exists"); }
+            if first_err.is_empty() { first_err = format!("the link source {shown} {why}"); }
             continue;
         }
         let Some(dst) = super::link::dest_path(into, src) else {
@@ -721,14 +744,7 @@ pub(crate) fn do_permissions_batch(out: &mut impl Write, ops: &mut Ops, paths: V
 }
 
 pub(crate) fn do_newfile(out: &mut impl Write, ops: &mut Ops, parent: &str, name: &str, id: usize) -> Vec<PathBuf> {
-    if opscope::blocks_newfile(ops, parent, name) {
-        return created_request::newfile_busy(out, id);
-    }
-    let dir = flea::bytename::exact(parent);
-    let given = name.to_string();
-    created_request::newfile_with(out, ops, parent, id, CALL_DEADLINE, move || {
-        super::menu_actions::create_file(&dir, &given)
-    })
+    created_request::newfile_into(out, ops, parent, name.to_string(), id, Ok(None))
 }
 
 pub(crate) fn start_redo(out: &mut impl Write, ops: &mut Ops) {
@@ -903,6 +919,7 @@ pub(crate) fn report_op(out: &mut impl Write, ops: &mut Ops, mut msg: OpMsg) {
         OpMsg::PermissionsBatchDone { id, request_id, shown, result } => {
             super::permissions::work::land_batch(out, ops, id, (request_id, &shown), result);
             forget_pending(ops, id);
+            ops.live.finished_if(id);
         }
         OpMsg::BulkRenameDone { id, result } => {
             super::bulkrename::land_bulkrename(out, ops, id, result);

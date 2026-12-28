@@ -10,7 +10,7 @@ fn fixlogic2_locked_hero_menu_opens_at_the_listing_centre(cx: &mut TestAppContex
             let pane = shell.geometry(window).rows(
                 0,
                 shell.view == crate::window::startup::View::Dual,
-                shell.slots.strip_height,
+                shell.slots.strip_height_for(0),
             );
             (
                 (pane.x + pane.width / 2., pane.y + pane.height / 2.),

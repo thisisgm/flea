@@ -50,6 +50,44 @@ pub(crate) fn read_fstab(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+pub(crate) fn read_dropbox(home: &Path, path: &Path) -> String {
+    if home.as_os_str().is_empty() {
+        return String::new();
+    }
+    flea::backend::regfile::open_if_regular(path, 0)
+        .ok()
+        .and_then(|file| {
+            let mut text = String::new();
+            file.take(65_537).read_to_string(&mut text).ok()?;
+            (text.len() <= 65_536).then_some(text)
+        })
+        .map(|text| flea::ui_logic_send_share::dropbox::account(&text, "").path)
+        .unwrap_or_default()
+}
+
+pub(crate) fn merge_rows(
+    gio: &str,
+    marks: &str,
+    info: &str,
+    fstab: &str,
+    home: &str,
+    dropbox: &str,
+) -> Vec<RailEntry> {
+    let mut rows = flea::ui_logic_network_shares::rail::rebuild(
+        gio,
+        &flea::ui_logic_device_rail::mounts::non_file_bookmarks(marks),
+        info,
+        fstab,
+    );
+    let local = flea::ui_logic_network_shares::cloud::rows(info, home, dropbox);
+    let at = rows
+        .iter()
+        .position(|row| !row.path.is_empty())
+        .unwrap_or(rows.len());
+    rows.splice(at..at, local);
+    rows
+}
+
 // A kernel or cloud mount is its folder; a gio mount and a saved place are their share's address.
 fn rail_key(row: &RailEntry) -> String {
     if row.path.is_empty() {
@@ -74,35 +112,14 @@ impl Sources {
     }
 
     pub fn load_rows(&self, gio: &str, marks: &str, info: &str) -> Vec<RailEntry> {
-        let mut rows = flea::ui_logic_network_shares::rail::rebuild(
+        let mut rows = merge_rows(
             gio,
-            &flea::ui_logic_device_rail::mounts::non_file_bookmarks(marks),
+            marks,
             info,
             &read_fstab(&self.fstab),
-        );
-        let dropbox = if self.home.as_os_str().is_empty() {
-            String::new()
-        } else {
-            flea::backend::regfile::open_if_regular(&self.dropbox, 0)
-                .ok()
-                .and_then(|file| {
-                    let mut text = String::new();
-                    file.take(65_537).read_to_string(&mut text).ok()?;
-                    (text.len() <= 65_536).then_some(text)
-                })
-                .map(|text| flea::ui_logic_send_share::dropbox::account(&text, "").path)
-                .unwrap_or_default()
-        };
-        let local = flea::ui_logic_network_shares::cloud::rows(
-            info,
             &self.home.to_string_lossy(),
-            &dropbox,
+            &read_dropbox(&self.home, &self.dropbox),
         );
-        let at = rows
-            .iter()
-            .position(|row| !row.path.is_empty())
-            .unwrap_or(rows.len());
-        rows.splice(at..at, local);
         if !self.drawn.is_empty() {
             rows.sort_by_cached_key(|row| {
                 let key = rail_key(row);

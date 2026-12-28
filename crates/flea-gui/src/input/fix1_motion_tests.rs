@@ -189,7 +189,7 @@ fn fix1_list_frame_follows_the_composition_rows(cx: &mut TestAppContext) {
             let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
             let rows = shell
                 .geometry(window)
-                .rows(0, false, shell.slots.strip_height);
+                .rows(0, false, shell.slots.strip_height_for(0));
             (frame, rows)
         })
     });

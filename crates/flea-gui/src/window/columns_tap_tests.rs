@@ -1,9 +1,6 @@
 //! A Columns file opens on a double click and renames on a slow second click (EY-319, EY-146), as Finder and v0.3.12 do.
 use super::host;
-use crate::{
-    columns::geometry::{Slot, NAME_X},
-    state::Shell,
-};
+use crate::{columns::geometry::Slot, state::Shell};
 use gpui::{
     point, px, Modifiers, MouseButton, MouseDownEvent, Pixels, Point, TestAppContext,
     VisualTestContext, WindowHandle,
@@ -46,7 +43,7 @@ fn columns(cx: &mut TestAppContext) -> (WindowHandle<Shell>, Point<Pixels>, Line
             let drawn = paint.drawn.as_ref().unwrap();
             let y = drawn.row_height * 1.5 - drawn.scroll;
             point(
-                drawn.bounds.left() + px(NAME_X + 4.),
+                drawn.bounds.left() + px(drawn.metrics.label_x() + 4.),
                 drawn.bounds.top() + px(y),
             )
         })

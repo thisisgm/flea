@@ -29,7 +29,7 @@ pub(crate) fn test_link_reads() -> Vec<PathBuf> {
     LINK_READS.with(|reads| reads.borrow().clone())
 }
 
-fn has_trailing_follow(path: &Path) -> bool {
+pub(crate) fn has_trailing_follow(path: &Path) -> bool {
     let bytes = path.as_os_str().as_bytes();
     bytes.len() > 1 && (bytes.ends_with(b"/") || bytes.ends_with(b"/.") || bytes.ends_with(b"/.."))
 }

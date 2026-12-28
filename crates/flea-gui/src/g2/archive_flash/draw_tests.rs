@@ -51,6 +51,7 @@ impl Render for FlashProbe {
             chrome: theme.chrome(),
             typeface: &typeface,
             radius: self.radius,
+            dual: false,
             taps: &super::draw_flash::FlashTaps::default(),
             press: &super::flash::PressAnim::settled(false),
             window,

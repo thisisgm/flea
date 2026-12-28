@@ -96,6 +96,8 @@ struct Key {
 pub struct ContentsState {
     languages: bool,
     pub typeface: Typeface,
+    /// The results stand in a Dual pane, whose rows keep a narrower mark column.
+    pub(crate) dual: bool,
     pub query: String,
     entries: HashMap<usize, (Key, Rc<Prepared>)>,
     // The query the held entries were shaped for; a new query drops them all.
@@ -104,26 +106,6 @@ pub struct ContentsState {
     pub misses: u64,
     // The localized words the size cell prints, the same ones the list reads.
     words: row::format::Words,
-}
-
-impl ContentsState {
-    pub fn apply_settings(&mut self, data: &flea::jsondoc::Json) {
-        self.languages =
-            data.get("langMarks").and_then(flea::jsondoc::Json::as_bool) != Some(false);
-    }
-
-    pub fn new(typeface: Typeface, words: row::format::Words) -> Self {
-        Self {
-            languages: true,
-            typeface,
-            query: String::new(),
-            entries: HashMap::new(),
-            shaped_for: String::new(),
-            visible: Vec::new(),
-            misses: 0,
-            words,
-        }
-    }
 }
 
 pub struct ContentsElement {
@@ -202,7 +184,7 @@ impl Element for ContentsElement {
         _: &mut App,
     ) {
         let mut state = self.state.borrow_mut();
-        let layout = BlockLayout::new(&state.typeface);
+        let layout = state.layout();
         let width = bounds.size.width;
         let range = visible_at(
             self.scroll_y,
@@ -261,7 +243,7 @@ impl Element for ContentsElement {
     ) {
         let state = self.state.borrow();
         let palette = self.palette;
-        let layout = BlockLayout::new(&state.typeface);
+        let layout = state.layout();
         let (band, line) = (layout.band, layout.line);
         let selection = palette
             .selected(RUN_WASH)

@@ -31,6 +31,7 @@ fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(cx: &m
                 up: true,
                 filter: true,
                 sort: true,
+                covered: false,
                 corner: 0.,
             },
             cx,
@@ -92,6 +93,7 @@ fn sidebar_toggle_announces_the_hidden_rail_and_refuses_stale_activation(cx: &mu
             up: true,
             filter: true,
             sort: true,
+            covered: false,
             corner: 0.,
         };
         ChromeView::new(path, inputs, cx)
@@ -156,6 +158,7 @@ fn painted(
         up: true,
         filter: true,
         sort: true,
+        covered: false,
         corner: 0.,
     };
     cx.add_window_view(|_, cx| ChromeView::new(path, inputs, cx))

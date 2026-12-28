@@ -1,5 +1,5 @@
 //! Retry and Edit carry their original pane and status into a card only when no draft owns it.
-use super::{mount, view::NetworkView};
+use super::{browser::ShareView, mount, view::NetworkView};
 use gpui::{Context, Window};
 
 impl NetworkView {
@@ -82,5 +82,27 @@ impl NetworkView {
         self.load_input();
         self.changed(cx);
         true
+    }
+}
+
+impl ShareView {
+    pub fn set_catalog(
+        &mut self,
+        catalog: std::sync::Arc<flea::i18n::I18n>,
+        cx: &mut Context<Self>,
+    ) {
+        self.catalog = catalog;
+        self.cache.borrow_mut().take();
+        cx.notify();
+    }
+
+    pub fn set_palette(
+        &mut self,
+        palette: crate::g2::file_ops::palette::CardPalette,
+        cx: &mut Context<Self>,
+    ) {
+        self.palette = palette;
+        self.cache.borrow_mut().take();
+        cx.notify();
     }
 }

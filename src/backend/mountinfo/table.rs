@@ -5,6 +5,15 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
+#[path = "scope.rs"]
+mod scope;
+pub(crate) use scope::fold_name;
+pub(super) use scope::parse_majmin;
+
+#[path = "visibility.rs"]
+mod visibility;
+use visibility::Visibility;
+
 const FLAG_CAN_WEDGE: u8 = 1 << 0;
 const FLAG_IS_NETWORK: u8 = 1 << 1;
 const FLAG_MODES_REAL: u8 = 1 << 2;
@@ -47,6 +56,8 @@ impl MountPath {
 }
 
 struct ParsedMount {
+    id: u32,
+    parent_id: u32,
     root: MountPath,
     mount: MountPath,
     fstype: Span,
@@ -61,37 +72,37 @@ struct ParsedMount {
 
 #[derive(Clone, Copy)]
 pub(crate) struct MountRef<'a> {
-    body: &'a str,
+    table: &'a MountTable,
     entry: &'a ParsedMount,
 }
 
 impl<'a> MountRef<'a> {
     pub(crate) fn root(self) -> &'a Path {
-        self.entry.root.as_path(self.body)
+        self.entry.root.as_path(&self.table.body)
     }
 
     pub(crate) fn mount(self) -> &'a Path {
-        self.entry.mount.as_path(self.body)
+        self.entry.mount.as_path(&self.table.body)
     }
 
     pub(crate) fn fstype(self) -> &'a str {
-        self.entry.fstype.get(self.body)
+        self.entry.fstype.get(&self.table.body)
     }
 
     pub(crate) fn majmin(self) -> &'a str {
-        self.entry.majmin.get(self.body)
+        self.entry.majmin.get(&self.table.body)
     }
 
     pub(crate) fn source(self) -> &'a str {
-        self.entry.source.get(self.body)
+        self.entry.source.get(&self.table.body)
     }
 
     pub(crate) fn super_options(self) -> &'a str {
-        self.entry.super_options.get(self.body)
+        self.entry.super_options.get(&self.table.body)
     }
 
     pub(crate) fn raw_options(self) -> &'a str {
-        self.entry.raw_options.get(self.body)
+        self.entry.raw_options.get(&self.table.body)
     }
 
     pub(crate) fn can_wedge(self) -> bool {
@@ -130,6 +141,7 @@ pub(crate) struct MountTable {
     // Indices into entries ordered by (depth DESC, file_index DESC) so the first match is the deepest/latest mount.
     by_depth: Box<[usize]>,
     has_autofs: bool,
+    visibility: Option<Visibility>,
 }
 
 impl Default for MountTable {
@@ -139,6 +151,7 @@ impl Default for MountTable {
             entries: Box::default(),
             by_depth: Box::default(),
             has_autofs: false,
+            visibility: None,
         }
     }
 }
@@ -162,7 +175,10 @@ impl MountTable {
         }
         let mut entries = Vec::new();
         let mut has_autofs = false;
+        let mut complete = true;
+        let mut lines = 0;
         for line in body.lines() {
+            lines += 1;
             let Some(raw) = parse_borrowed(line) else {
                 continue;
             };
@@ -183,6 +199,13 @@ impl MountTable {
                 span
             };
             let mount_cow = unescape_path(raw.mount_escaped);
+            let root_cow = unescape_path(raw.root_escaped);
+            let dev = parse_majmin(raw.majmin);
+            let mut fields = line.split_ascii_whitespace();
+            let id = fields.next().and_then(scope::mount_id);
+            let parent_id = fields.next().and_then(scope::mount_id);
+            complete &= dev.is_some() && id.is_some() && parent_id.is_some()
+                && scope::valid_fields(&raw, &root_cow, &mount_cow);
             let depth = mount_cow.components().count();
             let mut flags = 0u8;
             if crate::backend::netfs::can_wedge(raw.fstype) {
@@ -199,7 +222,7 @@ impl MountTable {
                 flags |= FLAG_IS_AUTOFS;
                 has_autofs = true;
             }
-            let root = match unescape_path(raw.root_escaped) {
+            let root = match root_cow {
                 Cow::Borrowed(_) => {
                     let Some(span) = Span::from_slice(&body, raw.root_escaped) else {
                         continue;
@@ -218,6 +241,8 @@ impl MountTable {
                 Cow::Owned(path) => MountPath::Owned(path),
             };
             entries.push(ParsedMount {
+                id: id.unwrap_or(0),
+                parent_id: parent_id.unwrap_or(0),
                 root,
                 mount,
                 fstype,
@@ -225,7 +250,7 @@ impl MountTable {
                 source,
                 super_options,
                 raw_options,
-                dev: parse_majmin(raw.majmin),
+                dev,
                 depth,
                 flags,
             });
@@ -237,12 +262,22 @@ impl MountTable {
                 .cmp(&entries[a].depth)
                 .then_with(|| b.cmp(&a))
         });
+        let visibility = if complete && lines == entries.len() {
+            Visibility::read(&body, &entries, &by_depth)
+        } else {
+            None
+        };
         Self {
             body,
             entries: entries.into_boxed_slice(),
             by_depth: by_depth.into_boxed_slice(),
             has_autofs,
+            visibility,
         }
+    }
+
+    fn mount_ref(&self, index: usize) -> MountRef<'_> {
+        MountRef { table: self, entry: &self.entries[index] }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -259,6 +294,9 @@ impl MountTable {
     }
 
     pub(crate) fn enclosing_raw(&self, path: &Path) -> Option<MountRef<'_>> {
+        if self.visibility.is_some() {
+            return self.scope_enclosing(path);
+        }
         let path_bytes = path.as_os_str().as_bytes();
         // When byte 1 is a normal segment start, any mount starting with a different first byte cannot enclose path.
         let fast_first = path_bytes
@@ -267,6 +305,8 @@ impl MountTable {
             .and_then(|_| path_bytes.get(1).copied())
             .filter(|&b| b != b'/' && b != b'.');
         for &idx in &self.by_depth {
+            #[cfg(test)]
+            visit_row();
             let entry = &self.entries[idx];
             let mount = entry.mount.as_path(&self.body);
             if let Some(first) = fast_first {
@@ -281,10 +321,7 @@ impl MountTable {
                 }
             }
             if path.starts_with(mount) {
-                return Some(MountRef {
-                    body: &self.body,
-                    entry,
-                });
+                return Some(self.mount_ref(idx));
             }
         }
         None
@@ -299,27 +336,9 @@ impl MountTable {
             .iter()
             .find(|entry| entry.dev == Some(dev))
             .map(|entry| MountRef {
-                body: &self.body,
+                table: self,
                 entry,
             })
-    }
-
-    pub(crate) fn has_btrfs_alias(&self, entry: MountRef<'_>) -> bool {
-        if entry.fstype() != "btrfs" {
-            return false;
-        }
-        let (root, mount, majmin, source) =
-            (entry.root(), entry.mount(), entry.majmin(), entry.source());
-        self.entries.iter().any(|other| {
-            let omount = other.mount.as_path(&self.body);
-            if omount == mount || other.fstype.get(&self.body) != "btrfs" {
-                return false;
-            }
-            let same_fs = other.majmin.get(&self.body) == majmin
-                || (!source.is_empty() && other.source.get(&self.body) == source);
-            let oroot = other.root.as_path(&self.body);
-            same_fs && (oroot.starts_with(root) || root.starts_with(oroot))
-        })
     }
 
     pub(crate) fn on_system_volume(&self, majmin: &str) -> bool {
@@ -336,52 +355,28 @@ impl MountTable {
         crate::backend::extclass::gvfs_class(path).is_some()
             || self.enclosing_lexical(path).is_some_and(MountRef::can_wedge)
     }
-    pub(crate) fn mount_key_raw<'a>(&'a self, path: &Path) -> Cow<'a, Path> {
-        if let Some(root) = crate::backend::extclass::gvfs_root(path) {
-            return Cow::Owned(root);
-        }
-        self.enclosing_lexical(path)
-            .map(|e| Cow::Borrowed(e.mount()))
-            .unwrap_or_else(|| Cow::Borrowed(Path::new("/")))
-    }
     pub(crate) fn is_autofs(&self, path: &Path) -> bool {
         self.has_autofs && self.enclosing_lexical(path).is_some_and(MountRef::is_autofs)
-    }
-    pub(crate) fn has_autofs_child(&self, dir: &Path) -> bool {
-        self.has_autofs && self.entries.iter().any(|e| e.flags & FLAG_IS_AUTOFS != 0 && e.mount.as_path(&self.body).parent() == Some(dir))
     }
     pub(crate) fn mount_key_plain<'a>(&'a self, path: &'a Path) -> &'a Path {
         self.enclosing_spelled(path)
             .map(MountRef::mount)
             .unwrap_or(path)
     }
-    pub(crate) fn mounts(&self) -> impl Iterator<Item = MountRef<'_>> { self.entries.iter().map(|entry| MountRef { body: &self.body, entry }) }
-}
-
-// Canonical "major:minor" packed into glibc's dev_t layout, rejecting non-canonical spellings so it matches dev_majmin.
-pub(super) fn parse_majmin(majmin: &str) -> Option<u64> {
-    let (major, minor) = majmin.split_once(':')?;
-    if !is_canonical_u32_str(major) || !is_canonical_u32_str(minor) {
-        return None;
-    }
-    let major: u64 = major.parse::<u32>().ok()?.into();
-    let minor: u64 = minor.parse::<u32>().ok()?.into();
-    Some(
-        ((major & 0xfff) << 8)
-            | ((major & !0xfff) << 32)
-            | (minor & 0xff)
-            | ((minor & !0xff) << 12),
-    )
-}
-
-fn is_canonical_u32_str(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (s == "0" || !s.starts_with('0'))
+    pub(crate) fn mounts(&self) -> impl Iterator<Item = MountRef<'_>> { self.entries.iter().map(|entry| MountRef { table: self, entry }) }
 }
 
 #[cfg(test)]
 thread_local! {
+    static ROWS_VISITED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
+
+#[cfg(test)]
+fn visit_row() { ROWS_VISITED.with(|n| n.set(n.get() + 1)); }
+
+#[cfg(test)]
+pub(crate) fn take_rows_visited() -> usize { ROWS_VISITED.with(|n| n.replace(0)) }
 
 #[cfg(test)]
 pub(crate) fn reset_parses() {

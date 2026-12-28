@@ -2,12 +2,13 @@
 use crate::backend::iomount::{self, Delivery, ReadLaunchError, ReadTask};
 use crate::backend::menu_actions::Selected;
 use crate::backend::mountinfo::{ByParent, MountTable};
-use crate::error::io_message;
+use crate::error::{io_message, FleaError};
 use std::collections::{HashMap, VecDeque};
 use std::fs::Metadata;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::time::Duration;
 
 // The device beside the path, so a share mounted again over one that hangs never waits for the old one.
 type Mount = (PathBuf, String);
@@ -163,22 +164,30 @@ impl SourceReads {
         if !remote {
             return read(path, shown);
         }
+        let (owned, shown) = (path.to_path_buf(), shown.cloned());
+        let limit = if stop.is_some() { Duration::MAX } else { iomount::CALL_DEADLINE };
+        let result = self.queued(path, mount, where_, (stop, limit), move || read(&owned, shown.as_ref()));
+        if stop.is_some_and(|stop| stop()) {
+            return Err(crate::backend::collide::CANCELLED.into());
+        }
+        result.map_err(|error| error.msg)?
+    }
+
+    // One read behind its server's readers. A caller that stops takes its request back, and a read already running ends alone.
+    pub(crate) fn queued<T: Send + 'static>(
+        &mut self, path: &Path, mount: PathBuf, where_: &str, until: (Option<&dyn Fn() -> bool>, Duration), read: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, FleaError> {
         let known = self.used.iter().find(|used| used.0 == mount).cloned();
         let server = known.unwrap_or_else(|| self.named(mount));
-        let (owned, shown) = (path.to_path_buf(), shown.cloned());
         let mut ticket = None;
         let mut launch = |call: Arc<Delivery>, task| {
             self.hand_over(&server, Arc::clone(&call), task)?;
             ticket = Some(ReadTicket { mount: &server, call });
             Ok(())
         };
-        let result = iomount::read_remote_until(path, &server.0, where_, stop, Some(&mut launch),
-            move || read(&owned, shown.as_ref()));
+        let result = iomount::read_remote_until(path, &server.0, where_, until, Some(&mut launch), read);
         drop(ticket);
-        if stop.is_some_and(|stop| stop()) {
-            return Err(crate::backend::collide::CANCELLED.into());
-        }
-        result.map_err(|error| error.msg)?
+        result
     }
 
     fn hand_over(&mut self, mount: &Mount, call: Arc<Delivery>, task: ReadTask) -> Result<(), ReadLaunchError> {

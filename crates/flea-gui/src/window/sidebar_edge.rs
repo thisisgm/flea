@@ -77,7 +77,8 @@ impl Shell {
         let (left, top, width, height) = zone(geometry)?;
         let lit = self.sidebar.hovered || self.sidebar.dragging();
         // The mark sits on the Columns area's middle row, where every Columns hairline draws it.
-        let area_top = geometry.panes[0].y + self.slots.strip_height + self.columns_search_strip(0);
+        let area_top =
+            geometry.panes[0].y + self.slots.strip_height_for(0) + self.columns_search_strip(0);
         let area_height = (geometry.panes[0].height - (area_top - geometry.panes[0].y)).max(0.);
         let line = (EDGE_ZONE / 2.).floor();
         let paint = EdgePaint {

@@ -58,8 +58,7 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
                     job.target = target.clone();
                 }
                 Err(error) => {
-                    job.state = State::Failed;
-                    job.reason = error.msg.clone();
+                    job.refuse(&error.msg);
                     if let Some(work) = &job.work {
                         let line = work.failed_line(id, job.total, &error.msg);
                         if !line.is_empty() {
@@ -241,6 +240,7 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
     }
     if terminal {
         ops.detached.remove(id);
+        job.proof.close();
         let undo = job.undo;
         if undo {
             job.undo = false;
@@ -316,8 +316,8 @@ pub(crate) fn request(out: &mut impl Write, ops: &mut Ops, line: &str) -> super:
                 Ok(()) => {
                     // A retry narrows the work to its failed items, which it names again before it queues.
                     if let Some(work) = &job.work {
-                        let roots =
-                            super::jobview::roots_line(id, true, &job.kind, None, &work.roots());
+                        job.proof = super::opsdispatch::opscope::Proof::of(work, &job.cancel);
+                        let roots = super::jobview::roots_line(id, true, &job.kind, None, &work.roots());
                         writeln!(out, "{roots}").ok();
                     }
                     ops.jobs.next_order += 1;

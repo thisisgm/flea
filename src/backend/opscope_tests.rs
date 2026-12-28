@@ -42,6 +42,7 @@ pub(super) fn push_job(ops: &mut Ops, id: usize, kind: &str, state: State, work:
         failed: Vec::new(),
         work,
         work_dir: Default::default(),
+        proof: Proof::fixture(),
         cancel: Arc::new(AtomicBool::new(false)),
         drive: None,
         prepared: true,
@@ -325,10 +326,9 @@ fn bind_mount_and_remote_mount_rules_hold_without_remote_syscalls() {
 fn large_50k_batch_resolves_parent_once_and_undo_order_reverses_both() {
     let d = TestDir::new("opscope-50k-undo");
     let (src, dst, other) = (d.dir("src"), d.dir("dst"), d.dir("other"));
-    let (sf, rme, pf) = (
+    let (sf, rme) = (
         d.file("src/item.txt", "payload"),
         d.file("other/a.txt", "a"),
-        d.file("other/p.txt", "p"),
     );
     let sources: Vec<PathBuf> = (0..50_000)
         .map(|i| src.join(format!("f{i:05}.txt")))
@@ -356,7 +356,7 @@ fn large_50k_batch_resolves_parent_once_and_undo_order_reverses_both() {
     do_undo(&mut buf, &mut ops);
     assert!(String::from_utf8_lossy(&buf).contains("already running"));
     buf.clear();
-    do_permissions_batch(&mut buf, &mut ops, vec![s(&pf)], vec!["600".into()], 1);
+    do_permissions_batch(&mut buf, &mut ops, vec![s(&src.join("f00000.txt"))], vec!["600".into()], 1);
     assert!(String::from_utf8_lossy(&buf).contains("already running"));
 
     buf.clear();

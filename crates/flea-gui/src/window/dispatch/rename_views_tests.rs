@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     backend::Event as BackendEvent,
-    columns::geometry::{cells_in, Slot, NAME_X},
+    columns::geometry::{cells_in, Slot},
     state::Shell,
     window::{startup::View, u07_tests::read},
 };
@@ -65,17 +65,17 @@ fn f2_in_columns_draws_the_field_over_the_active_tracks_name(cx: &mut TestAppCon
         "the editor opens on the cursor row with its stem selected"
     );
     let frame = frame(&shell, cx).expect("Columns drew the rename field");
-    let (track, scroll) = shell.read_with(cx, |shell, _| {
+    let (track, scroll, name_x) = shell.read_with(cx, |shell, _| {
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
         let paint = columns.painters.get(Slot::Active).unwrap().borrow();
         let drawn = paint.drawn.as_ref().unwrap();
-        (drawn.bounds, drawn.scroll)
+        (drawn.bounds, drawn.scroll, drawn.metrics.label_x())
     });
     let row = crate::list::pane::ROW_HEIGHT;
     let top = track.origin.y + px(2. * row - scroll.max(0.));
     assert_eq!(
         frame.origin.x,
-        track.origin.x + px(NAME_X),
+        track.origin.x + px(name_x),
         "the frame sits on the name column"
     );
     assert!(
@@ -217,7 +217,7 @@ fn columns_name_right(shell: &Entity<Shell>, cx: &mut VisualTestContext, chevron
         let drawn = paint.drawn.as_ref().unwrap();
         let cells = cells_in(
             drawn.bounds.size.width.into(),
-            drawn.lane,
+            &drawn.metrics,
             drawn.shows_size,
             chevron,
             drawn.size_w,

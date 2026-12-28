@@ -140,7 +140,7 @@ fn trash_wire_pins_hold_in_the_rust_sources() {
     );
     let reply = include_str!("../../../../../src/ui_logic_trash_browser/view_reply.rs");
     assert!(
-        reply.contains("if self.landing && self.total > 0 {")
+        reply.contains("if self.landing && self.total > 0 && self.selection.is_empty() {")
             && ops.contains(
                 "words::menu_target(self.total, self.selected_count(), self.is_selected(&row.uri))"
             ),

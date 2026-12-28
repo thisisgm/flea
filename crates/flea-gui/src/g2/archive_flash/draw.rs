@@ -292,6 +292,7 @@ impl StandIn {
                 ..Tokens::of(palette)
             },
             s,
+            metrics: crate::list::Metrics::for_typeface(typeface),
             typeface,
             hover,
             r: radius,

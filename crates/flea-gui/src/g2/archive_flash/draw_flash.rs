@@ -1,7 +1,7 @@
 //! The flash pane's own draw pass: the strip, the IMAGE, DRIVES and FLASH sections and the running bar.
 use super::cards::*;
 use super::draw::StandIn;
-use super::draw_flash_rows::{RowInk, INSET};
+use super::draw_flash_rows::RowInk;
 use super::flash::{PressAnim, StepMark, View, SEL_EMPTY_MARK, SEL_STEP_BAR, SEL_STEP_BYTE};
 use crate::g2::open_with_properties::shell::glyph;
 use crate::list::{Palette, Typeface};
@@ -28,10 +28,9 @@ pub type CancelTap = Rc<dyn Fn(&mut Window, &mut App)>;
 pub type ActionProbe =
     Rc<std::cell::Cell<Option<(super::flash::StepAction, gpui::Bounds<gpui::Pixels>)>>>;
 
-/// The pointer entries op2 installs itself: Back, the image tap, one tap per drive row, and the step action's own hover, press and tap.
+/// The pointer entries op2 installs itself: the image tap, one tap per drive row, and the step action's own hover, press and tap.
 #[derive(Clone, Default)]
 pub struct FlashTaps {
-    pub back: Option<ClickTap>,
     pub image: Option<ClickTap>,
     pub drives: Vec<ClickTap>,
     pub step: Option<StepTap>,
@@ -51,6 +50,8 @@ pub struct FlashFrame<'a> {
     pub chrome: Hsla,
     pub typeface: &'a Typeface,
     pub radius: f32,
+    /// Dual narrows the mark column, so the rows line up with the pane beside them.
+    pub dual: bool,
     pub taps: &'a FlashTaps,
     pub press: &'a PressAnim,
     pub window: &'a mut Window,
@@ -76,8 +77,8 @@ impl StandIn {
             .flex()
             .flex_col()
             .gap(draw.px(BAR_GAP))
-            .pl(draw.px(MARK_INDENT))
-            .pr(draw.px(INSET))
+            .pl(px(draw.metrics.label_x()))
+            .pr(px(draw.metrics.pad))
             .child(
                 div()
                     .debug_selector(|| SEL_STEP_BAR.into())
@@ -99,6 +100,7 @@ impl StandIn {
             chrome,
             typeface,
             radius,
+            dual,
             taps,
             press,
             window,
@@ -111,6 +113,7 @@ impl StandIn {
             language: i18n.language(),
             t: Tokens::of(&palette),
             s,
+            metrics: crate::list::Metrics::for_typeface(typeface).for_dual(dual, typeface.body),
             typeface,
             hover: false,
             r: radius,
@@ -121,11 +124,12 @@ impl StandIn {
         let selection = palette.selection.for_window(t.surface, window, cx);
         let ink = RowInk::of(&palette, chrome, selection);
         let step = &view.step;
+        let side = draw.metrics.mark;
         let mark = match step.mark {
-            StepMark::Alert => glyph(Glyph::Alert, MARK * s, t.error).into_any_element(),
-            StepMark::Spinner => div().size(px(MARK * s)).flex_none().into_any_element(),
-            StepMark::Check => glyph(Glyph::Check, MARK * s, t.fg).into_any_element(),
-            StepMark::Cross => glyph(Glyph::Cross, MARK * s, t.muted).into_any_element(),
+            StepMark::Alert => glyph(Glyph::Alert, side, t.error).into_any_element(),
+            StepMark::Spinner => div().size(px(side)).flex_none().into_any_element(),
+            StepMark::Check => glyph(Glyph::Check, side, t.fg).into_any_element(),
+            StepMark::Cross => glyph(Glyph::Cross, side, t.muted).into_any_element(),
         };
         let mut body = div()
             .flex_1()
@@ -184,7 +188,7 @@ impl StandIn {
                     .flex()
                     .items_center()
                     .text_color(line_ink)
-                    .child(div().mr(draw.px(ROW_GAP)).flex_none().child(mark))
+                    .child(self.mark_slot(&draw).child(mark))
                     .child(
                         div()
                             .debug_selector(|| "op2-flash-step-line".into())
@@ -200,7 +204,7 @@ impl StandIn {
             step_row = step_row.child(
                 div()
                     .debug_selector(|| "op2-flash-step-action".into())
-                    .ml(draw.px(ROW_GAP))
+                    .ml(px(draw.metrics.gap))
                     .flex_none()
                     .child(action),
             );
@@ -231,7 +235,8 @@ impl StandIn {
                 .font_family(draw.typeface.font.family.clone())
                 .text_size(draw.px(BOARD_BODY))
                 .line_height(relative(1.2))
-                .child(self.strip(&draw, ink, &view.title, taps))
+                // One pane's toolbar already names the page; Dual's carries no path, so each side names its own.
+                .when(dual, |page| page.child(self.strip(&draw, ink, &view.title)))
                 .child(body),
         )
         .into_any_element()

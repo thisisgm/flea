@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Trash, permanent delete, Duplicate, Paste as links and permission changes on several files work beside a running copy, move, archive or send job when they touch none of its files, instead of being refused until it ends. One of them runs at a time, and Undo and Redo still wait for the job (#1080, @filip-spaldon).
 - Press `i` in Quick Look to show the filename, size, modified time, and available dimensions, duration, page count, or kind. Left and Right step through ordinary file previews in the window and terminal. In terminal Quick Look, Up, Down, `j`, `k`, and the wheel scroll text. Space activates the focused PDF control or plays and pauses media (#1078, @muellan).
 - Escape leaves running jobs alone. Cancel in the Jobs card and Stop running operation in the Command Palette ask before stopping an operation, with Keep running selected by default (#496, @filip-spaldon).
 - Unrelated file and folder changes within the search scope keep your selection and scroll position in place during settled name searches, including searches that combine tags and text. This also applies to hidden folders like `.cache` when hidden files are shown.
@@ -155,6 +156,8 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 ### Fixed
 
 - In the file chooser, folder changes keep the focused item, scroll position, and typed filter in List and Grid.
+- The toolbar, the tabs, the sidebar and the status bar stay exactly where they are when a pane shows Trash, a disk image to flash or the shares of a server, in one pane and in Dual pane. Back in the toolbar leaves these views, their own Back and Up buttons are gone, and switching tabs closes them unless a disk image is being written. Their rows line up with the folder listing at every text size (#1072, @filip-spaldon).
+- At large text sizes and in small windows, a long name search no longer runs over the match count or the way out, the jump list under the path stays clear of the status bar and of the file chooser's buttons, and the Jobs card stays above an open error detail. A filter in one half of the Dual pane no longer shortens the other, and going from its last row to Columns no longer leaves a gap under that row. At small text sizes the file chooser's toolbar buttons stay large enough to click.
 - New Folder and New File use the focused folder in List view when folders are open in place (#1084, @muellan).
 - Local hidden-file activity stays out of list and column refreshes when hidden files are off. Network folders can refresh when a hidden file is added or removed. A folder watched by both the list and columns refreshes once and leaves cleanly when moved or unmounted.
 - Name search keeps its current rows when only watch coverage changes. Copies and redo refresh search results once, and contents search follows edits, copies and removal of its folder.

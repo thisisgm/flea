@@ -6,8 +6,9 @@ use super::{
     view::{Out, PathView},
 };
 use crate::{
+    g2::archive_flash::Cover,
     state::Shell,
-    window::{dispatch::Order, input::ActionEvent, navigate::Step, startup::View},
+    window::{navigate::Step, startup::View},
 };
 use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{AppContext, Context, Entity, Subscription, Window};
@@ -27,7 +28,16 @@ pub struct Chrome {
     /// Each side's jump asks not answered yet; a lost backend owes none.
     pub jumps: [usize; 2],
     home: gpui::SharedString,
+    cover: CoverName,
     subscriptions: Vec<Subscription>,
+}
+
+/// The covering page's title as last resolved, so an unchanged frame builds no string.
+#[derive(Default)]
+struct CoverName {
+    // The page, its locale revision and, for a share browser, which listing it shows.
+    key: Option<(Cover, u64, u64)>,
+    text: gpui::SharedString,
 }
 
 /// A typed network address keeps the originating pane when the network service takes it.
@@ -55,6 +65,8 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return;
         };
+        // The buttons answer to the page that has the keys, as their actions do; the title names the page drawn.
+        let covered = self.held_cover(side, cx).is_some();
         let inputs = Inputs {
             view: self.view,
             preview: self.launch.settings.render().preview(self.view),
@@ -63,10 +75,12 @@ impl Shell {
                 .as_ref()
                 .and_then(|join| (!join.host.read(cx).rail.shown()).then_some(false)),
             // Back and Up close Recent onto the folder it opened over, so both stand at full ink there, as v0.3.12 draws them.
-            back: !host.nav.history.back.is_empty() || host.recent.on,
-            up: host.nav.can_go_up(&host.pane) || host.recent.on,
-            filter: !host.search.owner.active() && !host.pane.state.search,
-            sort: !host.search.owner.active() && !host.pane.state.search,
+            // A cover has one way out, Back, and nothing in it to filter or sort.
+            back: covered || !host.nav.history.back.is_empty() || host.recent.on,
+            up: !covered && (host.nav.can_go_up(&host.pane) || host.recent.on),
+            filter: !covered && !host.search.owner.active() && !host.pane.state.search,
+            sort: !covered && !host.search.owner.active() && !host.pane.state.search,
+            covered,
             live: !self.modal_card_holds_keyboard(cx),
             corner: self.corner,
         };
@@ -103,16 +117,22 @@ impl Shell {
         }
         self.sync_chrome_stops(window, cx);
         let path = chrome.read_with(cx, |view, _| view.path.clone());
+        self.name_cover(side, cx);
         let host = self.panes[side].as_ref().expect("focused pane");
         let face = self.active_typeface();
         let shown = path.read(cx);
         let address_path = self.launch.settings.render().address_path;
         let dual = self.view == View::Dual;
+        let titled = self.cover(side).is_some();
+        let copy_mark = !dual && !titled;
         let failed = host.nav.path_failed(&host.pane);
         let show_hidden = host.nav.folders.borrow().hidden;
         let first = host.pane.first_count();
+        let git_label = if titled { "" } else { &host.git.paint.label };
+        let cover = &self.chrome.cover.text;
         let before = &shown.inputs;
-        let changed = before.git_label != host.git.paint.label
+        let changed = before.git_label != git_label
+            || before.cover != *cover
             || before.paths != self.path_labels
             || before.home != self.chrome.home
             || before.aliases != self.chrome.aliases
@@ -123,13 +143,19 @@ impl Shell {
             || before.blocked == inputs.live
             || before.address_path != address_path
             || before.elide_start
-            || before.copy_mark == dual
+            || before.copy_mark != copy_mark
             || before.sidebar_mark != inputs.sidebar.is_some()
             || before.first != first;
-        if changed || shown.corner != self.corner || shown.paint.borrow().typeface != face {
+        let clearance = self.geometry(window).status.height;
+        if changed
+            || shown.corner != self.corner
+            || shown.clearance != clearance
+            || shown.paint.borrow().typeface != face
+        {
             let path_inputs = super::view::Inputs {
-                git_label: host.git.paint.label.clone(),
+                git_label: git_label.to_owned(),
                 paths: self.path_labels.clone(),
+                cover: cover.clone(),
                 home: self.chrome.home.clone(),
                 aliases: self.chrome.aliases.clone(),
                 side,
@@ -139,7 +165,7 @@ impl Shell {
                 blocked: !inputs.live,
                 address_path,
                 elide_start: false,
-                copy_mark: !dual,
+                copy_mark,
                 sidebar_mark: inputs.sidebar.is_some(),
                 first,
             };
@@ -151,6 +177,7 @@ impl Shell {
                     view.close(cx);
                 }
                 view.corner = self.corner;
+                view.clearance = clearance;
                 view.sync_frame(path_inputs);
             });
             self.refresh_shared_slots();
@@ -171,6 +198,29 @@ impl Shell {
         }
     }
 
+    // The toolbar names the page over the folder in place of the path.
+    fn name_cover(&mut self, side: usize, cx: &gpui::App) {
+        let network = self.rail.as_ref().and_then(|join| join.network.as_ref());
+        let shares = network.map(|network| &network.shares.read(cx).model);
+        let key = self.cover(side).map(|cover| {
+            let listing = shares.filter(|_| cover == Cover::Shares);
+            let listing = listing.map_or(0, |model| model.generation);
+            (cover, self.locale.revision, listing)
+        });
+        if self.chrome.cover.key == key {
+            return;
+        }
+        let text = match key {
+            None => Default::default(),
+            Some((Cover::Trash, ..)) => self.locale.catalog.tr("trash.title").into(),
+            Some((Cover::Flash, ..)) => self.locale.catalog.tr("archive.flash.title").into(),
+            Some((Cover::Shares, ..)) => {
+                shares.map_or_else(Default::default, |model| model.label.clone().into())
+            }
+        };
+        self.chrome.cover = CoverName { key, text };
+    }
+
     pub(crate) fn sync_chrome_probe(&mut self, cx: &mut Context<Self>) {
         let Some(chrome) = &self.chrome.view else {
             return;
@@ -185,62 +235,6 @@ impl Shell {
             path.update(cx, |view, _| view.probe = probe);
             self.refresh_shared_slots();
         }
-    }
-
-    pub(crate) fn chrome_action(
-        &mut self,
-        action: &'static str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.search_action(action, window, cx) {
-            return;
-        }
-        if action == "viewDual" {
-            self.choose_settings_view(View::Dual, window, cx);
-            return;
-        }
-        if self.settings_action(action, window, cx) {
-            return;
-        }
-        if action == "pathBar" {
-            self.sync_chrome(window, cx);
-            if let Some(chrome) = &self.chrome.view {
-                let path = chrome.read_with(cx, |view, _| view.path.clone());
-                path.update(cx, |view, cx| view.open(window, cx));
-            }
-            return;
-        } else if action == "copyAddress" {
-            self.copy_address(cx);
-        } else if action == "sidebar" {
-            self.toggle_sidebar(window, cx);
-            self.sync_chrome(window, cx);
-            return;
-        } else if let Some(step) = match action {
-            "back" => Some(Step::Back),
-            "up" => Some(Step::Up),
-            _ => None,
-        } {
-            let _ = self.user_step(self.focus_side, step, window, cx);
-        } else {
-            let Some(host) = &self.panes[self.focus_side] else {
-                return;
-            };
-            let event = ActionEvent {
-                action,
-                context: self.keyboard.context,
-                pair_armed: false,
-                seat: flea::keys::sequence::Seat {
-                    listing: host.pane.held.listing as u64,
-                    cursor: host.pane.cursor,
-                    view: self.view as u64,
-                    focus: self.focus_side as u64,
-                    ..Default::default()
-                },
-            };
-            self.dispatch(Order::Action(event), window, cx);
-        }
-        window.focus(&self.focus, cx);
     }
 
     fn path_out(&mut self, out: &Out, window: &mut Window, cx: &mut Context<Self>) {

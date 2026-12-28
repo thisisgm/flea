@@ -68,6 +68,7 @@ impl Shell {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let face = self.active_typeface();
         let open = self.quick_look_open(cx);
+        let covered = self.cover(side).is_some();
         let Some(host) = &mut self.panes[side] else {
             return;
         };
@@ -96,7 +97,7 @@ impl Shell {
                             | State::Code
                     ))
         });
-        let row = row.filter(|_| !open && !host.stopped && !host.pane.busy());
+        let row = row.filter(|_| !open && !covered && !host.stopped && !host.pane.busy());
         let Some(row) = row else {
             warm.key = None;
             if !open {
@@ -173,6 +174,7 @@ impl Shell {
     fn warm_matches(&self, side: usize, key: &Key, cx: &App) -> bool {
         side == self.focus_side
             && !self.quick_look_open(cx)
+            && self.cover(side).is_none()
             && self.panes[side].as_ref().is_some_and(|host| {
                 !host.stopped
                     && !host.pane.busy()

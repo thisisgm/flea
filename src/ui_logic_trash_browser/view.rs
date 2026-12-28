@@ -69,6 +69,7 @@ pub struct View {
     pub confirming: bool,
     pub initial_action: String,
     pub(super) pending_selection: Option<(usize, Extend)>,
+    /// No list has settled for this opening, so the total counts nothing yet; a view starts here and only an accepted list ends it.
     pub landing: bool,
     /// The last list went out over held rows, so it and its summary keep those rows drawn; an open clears them first.
     pub relist: bool,
@@ -102,7 +103,7 @@ pub(super) struct Review {
 
 impl View {
     pub fn new(row_height: f32) -> Self {
-        Self { shown: true, row_height, ..Self::default() }
+        Self { shown: true, landing: true, row_height, ..Self::default() }
     }
 
     /// Request lines in send order, thumbnail lines included.
@@ -265,19 +266,26 @@ impl View {
             self.settle_ready();
             return;
         }
-        self.selection.clear();
-        self.cursor = 0;
-        self.total = 0;
-        self.set_rows(0, Vec::new());
-        self.error_text = None;
-        self.bytes = None;
-        self.landing = true;
+        self.unlist();
         self.confirming = false;
         self.confirmation = None;
         self.refresh_pending = false;
         self.initial_action = action.into();
         let count = self.window_rows();
         self.send("list", Self::browse().number("start", 0).number("count", count).flag("recover", true));
+    }
+
+    /// Let the last listing go: until a list settles again the view holds no rows, no count, no scroll and no row still to choose.
+    pub(super) fn unlist(&mut self) {
+        self.selection.clear();
+        self.pending_selection = None;
+        self.cursor = 0;
+        self.scroll_y = 0.0;
+        self.total = 0;
+        self.set_rows(0, Vec::new());
+        self.error_text = None;
+        self.bytes = None;
+        self.landing = true;
     }
 
     pub fn close(&mut self) {

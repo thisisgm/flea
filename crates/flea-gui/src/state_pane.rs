@@ -24,7 +24,7 @@ impl Shell {
         let height = self.seam.viewport().map_or_else(
             || {
                 self.geometry(window)
-                    .content_height(self.view, self.slots.strip_height)
+                    .content_height(self.view, self.slots.strip_height_for(side))
             },
             |viewport| f32::from(viewport.height),
         );

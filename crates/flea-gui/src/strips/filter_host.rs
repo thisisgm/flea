@@ -3,7 +3,7 @@ use crate::list::Metrics;
 use gpui::Pixels;
 use std::collections::HashSet;
 
-/// The strip's height for Slots::strip_height: Theme.chromeHeight, the list header metric at the live body size.
+/// The strip's height for Slots::strip_heights: Theme.chromeHeight, the list header metric at the live body size.
 pub fn height(body: Pixels) -> f32 {
     Metrics::at(body).header
 }

@@ -275,6 +275,7 @@ fn escape_refusal(message: &str) -> Option<&'static str> {
 
 // Issue 370: a stage workhome kept off a copy-fallback mount crosses a filesystem, so it lands by the exclusive copy, which the cancel stops.
 fn publish(staged: &Path, dest: &Path, cancel: &AtomicBool) -> Result<(), FleaError> {
+    crate::backend::opsreq::destdir::proved::steady().map_err(|why| op_err("archive", &dest.to_string_lossy(), &why))?;
     match crate::backend::renamecompat::rename_cancellable(staged, dest, cancel) {
         // The copy landed whole and flushed and only the stage would not go: that is clear's to retry, not a failed job.
         Err(error) if error.where_ == crate::backend::renamecompat::KEPT => Ok(()),

@@ -106,6 +106,7 @@ impl Shell {
                     message: trash_message.as_deref(),
                     overlay: self.overlay.as_ref(),
                     rail: self.rail_trash_badge(cx),
+                    toolbar: self.toolbar_steps(cx),
                     cx,
                 };
                 let omi = crate::g2::file_ops::ipc::OmiAdapter {

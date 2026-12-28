@@ -46,6 +46,7 @@ pub(crate) struct Job {
     pub failed: Vec<(PathBuf, ItemIdentity)>,
     pub work: Option<Work>,
     pub work_dir: super::archivework::workhome::WorkSlot,
+    pub proof: super::opsdispatch::opscope::Proof,
     pub cancel: Arc<AtomicBool>,
     pub drive: Option<String>,
     pub prepared: bool,
@@ -53,6 +54,15 @@ pub(crate) struct Job {
     pub reported: Instant,
     pub moved: u64,
     pub index: Option<usize>,
+}
+
+impl Job {
+    // A job that never started: its transfer will not use the folders held for it.
+    pub fn refuse(&mut self, reason: &str) {
+        self.state = State::Failed;
+        self.reason = reason.into();
+        self.proof.close();
+    }
 }
 
 #[derive(Default)]
@@ -165,6 +175,7 @@ impl Jobs {
                 self.rows[index].state = State::Done;
                 self.rows[index].cancelled = true;
                 self.rows[index].reason.clear();
+                self.rows[index].proof.close();
                 flags.remove(self.rows[index].id);
                 self.update(out, self.rows[index].id);
                 continue;
@@ -199,7 +210,7 @@ impl Jobs {
             job.reason.clear();
             job.started = Instant::now();
             if let Some(work) = &mut job.work {
-                work.start_tracked(job.id, Arc::clone(&job.cancel), Arc::clone(&job.work_dir), tx.clone());
+                work.start_tracked(job.id, Arc::clone(&job.cancel), Arc::clone(&job.work_dir), job.proof.clone(), tx.clone());
             }
             self.update(out, self.rows[index].id);
         }
@@ -249,6 +260,7 @@ impl Jobs {
             failed: Vec::new(),
             work: None,
             work_dir: Default::default(),
+            proof: Default::default(),
             cancel,
             drive: None,
             prepared: true,

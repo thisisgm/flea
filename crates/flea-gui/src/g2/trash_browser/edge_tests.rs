@@ -82,26 +82,18 @@ fn ey380_the_trash_rows_strip_and_header_follow_the_text_size() {
 fn the_trash_board_at_text_size_14_keeps_the_boards_numbers() {
     let b = Board::default();
     assert_eq!(
-        [
-            b.strip_h,
-            b.pad_x,
-            b.gap,
-            b.cbtn_w,
-            b.cbtn_glyph,
-            b.button_h,
-            b.button_pad
-        ],
-        [30., 14., 9., 24., 16., 23., 9.],
-        "the strip, its back slot and Empty Trash"
+        [b.strip_h, b.pad_x, b.gap, b.button_h, b.button_pad],
+        [30., 14., 9., 23., 9.],
+        "the strip and Empty Trash"
     );
     assert_eq!(
         [b.header_h, b.slot, b.location_w, b.deleted_w],
-        [30., 19., 210., 135.],
+        [30., 23., 210., 135.],
         "the column header"
     );
     assert_eq!(
         [b.row_h, b.glyph, b.edge, b.menu_drop],
-        [31., 19., 2., 3.],
+        [31., 18.85, 2., 3.],
         "the rows and the menu's drop"
     );
 }
@@ -223,9 +215,9 @@ fn compact_trash_actions_accept_both_edge_rows() {
                 })
                 .unwrap();
                 let mut visual = VisualTestContext::from_window(window.into(), &cx);
-                let strip_bottom = visual.debug_bounds("trash-header").unwrap().top();
+                let rows_top = visual.debug_bounds("trash-list-area").unwrap().top();
                 let target = visual.debug_bounds(id).unwrap();
-                assert!(target.top() >= px(0.) && target.bottom() <= strip_bottom);
+                assert!(target.top() >= px(0.) && target.bottom() <= rows_top);
                 assert!(target.left() >= px(0.) && target.right() <= px(908.));
                 assert!(
                     target.size.width >= px(24.) && target.size.height >= px(24.),

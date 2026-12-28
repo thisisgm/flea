@@ -269,14 +269,11 @@ fn escape_backspace_and_the_back_button_close_while_a_review_runs() {
         .unwrap();
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
     visual.run_until_parked();
-    let back = visual
-        .debug_bounds("trash-back")
-        .expect("the back button is drawn");
-    visual.simulate_click(back.center(), Modifiers::none());
     assert!(
-        calls.borrow().contains(&Call::Back),
-        "the back button closes during a review, as backButton calls root.close()"
+        visual.debug_bounds("trash-back").is_none(),
+        "the toolbar above the pane holds the only Back"
     );
+    assert!(!calls.borrow().contains(&Call::Back));
     let (window, calls) = reviewed(&mut cx);
     window
         .update(&mut cx, |pane, _, cx| pane.action("escape", false, cx))

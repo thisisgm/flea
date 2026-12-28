@@ -70,7 +70,7 @@ impl Render for ChromeView {
                 .attach(div().relative(), id)
                 .id(id)
                 .debug_selector(move || id.into())
-                .w(size.px(MARK_WIDTH))
+                .w(px(size.len(MARK_WIDTH).max(crate::controls::HIT_MIN)))
                 .h_full()
                 .flex_none()
                 .flex()

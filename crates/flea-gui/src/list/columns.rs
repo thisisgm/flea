@@ -270,6 +270,11 @@ impl Layout {
         out
     }
 
+    /// The name alone across the row, for a header over rows that have no other column.
+    pub fn name_only(&self, tokens: &Tokens, row: f32) -> Self {
+        chain(row, tokens, [false; 5], [0.; 5], self.order)
+    }
+
     /// The same set with one column drawn at a drag's preview width, so the header follows the pointer and the rows do not.
     pub fn previewing(&self, column: Column, width: f32, tokens: &Tokens, row: f32) -> Self {
         let mut widths = [0.; 5];

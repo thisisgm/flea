@@ -42,7 +42,7 @@ fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
             },
             ..ListView::default()
         };
-        let shown: Vec<_> = columns(&frame, &view, true).collect();
+        let shown: Vec<_> = columns(&frame, &view, true, false).collect();
         assert_eq!(
             shown.iter().map(|(key, _, _)| *key).collect::<Vec<_>>(),
             ["name", "size", "mtime"]
@@ -57,11 +57,11 @@ fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
             .iter()
             .all(|(_, node, _)| node.supports_action(Action::Click)));
         view.order.desc = false;
-        let size = columns(&frame, &view, true).nth(1).unwrap().1;
+        let size = columns(&frame, &view, true, false).nth(1).unwrap().1;
         assert_eq!(size.sort_direction(), Some(SortDirection::Ascending));
         assert_eq!(size.description(), Some("Sorted ascending"));
         view.searching = true;
-        assert!(columns(&frame, &view, true)
+        assert!(columns(&frame, &view, true, false)
             .all(|(_, node, _)| node.is_disabled() && !node.supports_action(Action::Click)));
     });
 
@@ -119,7 +119,9 @@ fn header_accessibility_names_the_columns_in_the_order_they_are_drawn(cx: &mut T
             layout: state.header.drawn.layout,
             line: None,
         };
-        let keys: Vec<_> = columns(&frame, &state.view, true).map(|c| c.0).collect();
+        let keys: Vec<_> = columns(&frame, &state.view, true, false)
+            .map(|c| c.0)
+            .collect();
         assert_eq!(keys, ["name", "mtime", "size"]);
     });
 }

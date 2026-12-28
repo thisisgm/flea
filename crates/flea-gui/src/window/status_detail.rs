@@ -76,5 +76,9 @@ impl Shell {
             self.surfaces[0].detail_layout.height(key, window)
         };
         self.surfaces[0].detail_height = height;
+        // The shell draws before the Jobs card, so the card clears this frame's footer.
+        if let Some(overlay) = &self.overlay {
+            overlay.update(cx, |overlay, _| overlay.footer_detail = height);
+        }
     }
 }

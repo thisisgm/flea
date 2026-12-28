@@ -861,7 +861,7 @@ impl Bar {
         }
     }
 
-    // A peek answer from side's backend; only the pending drop's own pane and discriminator settle it.
+    // A peek answer from side's backend; only the pending drop's own pane and discriminator settle it, which is true.
     #[allow(clippy::too_many_arguments)]
     pub fn on_peeked(
         &mut self,
@@ -872,15 +872,15 @@ impl Bar {
         read_failed: bool,
         hidden_last: bool,
         first: usize,
-    ) {
+    ) -> bool {
         if self.pane != Some(side) {
-            return;
+            return false;
         }
         let Some(pending) = self.pending.clone() else {
-            return;
+            return false;
         };
         if path != pending.path || hidden || hidden_last || first != PEEK_FIRST {
-            return;
+            return false;
         }
         self.pending = None;
         self.deadline = None;
@@ -896,6 +896,7 @@ impl Bar {
         if received {
             self.send_taken(&pending.pid, &pending.token);
         }
+        true
     }
 
     // Sends the taken acknowledgment only after the receiving tab opens; acks queue one at a time.

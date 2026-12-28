@@ -1,5 +1,5 @@
 //! Deterministic Columns geometry tests for Flea #533 item-count width reservation.
-use super::{cells_in, lane, name_budget_in, GAP, SIZE_W};
+use super::{cells_in, name_budget_in, GAP, SIZE_W};
 use crate::columns::paint::TrackPaint;
 use crate::list::bench::{bench_typeface, english, held, open, real_cx};
 use crate::row::format::Words;
@@ -37,18 +37,18 @@ fn columns_items_mode_reserves_derived_width_with_positive_gap_beside_long_filen
             assert!(items_w > SIZE_W, "items mode must reserve wider than {SIZE_W}, got {items_w}");
 
             let body_adv = f32::from(paint.body_advance(window));
-            let track_lane = lane(&face);
+            let metrics = crate::list::Metrics::for_typeface(&face);
             let long_name = "Quarterly_Engineering_Dataset_Frames_Archive_2026_Final";
             let count_label = "12,345 items";
             let count_px = shape_width(&face.font, face.caption, count_label, window);
 
             for chevron in [false, true] {
-                let size_cells = cells_in(360., track_lane, true, chevron, SIZE_W);
-                let items_cells = cells_in(360., track_lane, true, chevron, items_w);
+                let size_cells = cells_in(360., &metrics, true, chevron, SIZE_W);
+                let items_cells = cells_in(360., &metrics, true, chevron, items_w);
                 assert!(
                     (size_cells.clip_x() - items_cells.clip_x() - (items_w - SIZE_W)).abs() < 0.01
                 );
-                let budget = name_budget_in(360., track_lane, true, chevron, items_w, body_adv);
+                let budget = name_budget_in(360., &metrics, true, chevron, items_w, body_adv);
                 let (fitted, _, _) = crate::row::fitted_shaped(
                     long_name,
                     budget,
@@ -70,8 +70,8 @@ fn columns_items_mode_reserves_derived_width_with_positive_gap_beside_long_filen
             let de_label = de_words.items.format(&de_words.locale, 12_345);
             let de_px = shape_width(&face.font, face.caption, &de_label, window);
             assert!(de_w >= de_px, "de width {de_w} must hold {de_label} ({de_px} px)");
-            let de_cells = cells_in(360., track_lane, true, true, de_w);
-            let de_budget = name_budget_in(360., track_lane, true, true, de_w, body_adv);
+            let de_cells = cells_in(360., &metrics, true, true, de_w);
+            let de_budget = name_budget_in(360., &metrics, true, true, de_w, body_adv);
             let (fitted, _, _) = crate::row::fitted_shaped(
                 long_name,
                 de_budget,
@@ -102,7 +102,7 @@ fn columns_items_mode_drops_the_word_then_elides_with_zero_overlap_and_preserves
             let words = Rc::new(Words::from_catalog(&english()));
             let items_w = paint.size_width(FolderSize::Items, &words, window);
             let body_adv = f32::from(paint.body_advance(window));
-            let track_lane = lane(&face);
+            let metrics = crate::list::Metrics::for_typeface(&face);
             let track_w = 360.;
 
             let raw_7 = "1,234,567 items";
@@ -116,8 +116,8 @@ fn columns_items_mode_drops_the_word_then_elides_with_zero_overlap_and_preserves
                 font: face.font.clone(),
                 body: face.body,
                 caption: face.caption,
-                plain_cells: name_budget_in(track_w, track_lane, true, false, items_w, body_adv),
-                chevron_cells: name_budget_in(track_w, track_lane, true, true, items_w, body_adv),
+                plain_cells: name_budget_in(track_w, &metrics, true, false, items_w, body_adv),
+                chevron_cells: name_budget_in(track_w, &metrics, true, true, items_w, body_adv),
                 clip_cells: 0,
                 size: true,
                 size_fit_limit: Some(items_w),
@@ -179,7 +179,7 @@ fn columns_items_mode_drops_the_word_then_elides_with_zero_overlap_and_preserves
                 "elided 12-digit count ({drawn_size_w} px) exceeded reserved items_w ({items_w} px)"
             );
             for chevron in [false, true] {
-                let cells = cells_in(track_w, track_lane, true, chevron, items_w);
+                let cells = cells_in(track_w, &metrics, true, chevron, items_w);
                 let name_right_px =
                     cells.name_x + f32::from(huge.name(chevron).line().width);
                 let size_left_px = cells.size_right.unwrap() - drawn_size_w;

@@ -11,7 +11,9 @@ fn flash_paints_disjoint_translucent_strip_and_body_grounds() {
             cx,
             "background='#eff1f5'\ndark_background='#e3e4e8'\nforeground='#4c4f69'\naccent='#1e66f5'",
         );
-        LiveFlash::with_targets(vec![fit(), small()], false)
+        let mut live = LiveFlash::with_targets(vec![fit(), small()], false);
+        live.dual = true;
+        live
     });
     let mut visual = VisualTestContext::from_window(handle.into(), &cx);
     visual.run_until_parked();

@@ -118,28 +118,45 @@ fn selected(
     to: &str,
     item: super::super::menu_actions::Selected,
 ) -> Vec<PathBuf> {
-    if super::opscope::blocks_rename(ops, path, to) {
-        busy(out, "rename");
-        return Vec::new();
-    }
-    let from = path.to_string();
-    let name = to.to_string();
-    do_rename_with(out, ops, path, CALL_DEADLINE, move || {
-        item.current()
-            .map_err(|error| op_err("rename", &from, &error))?;
-        ops::rename(&flea::bytename::view(&from), &name)
-    })
+    queue(out, ops, path, to, Some(item))
 }
 
 // Even a local rename can wait on the filesystem; the dispatcher only accepts its immutable paths.
 pub(crate) fn do_rename(out: &mut impl Write, ops: &mut Ops, path: &str, to: &str) -> Vec<PathBuf> {
-    if super::opscope::blocks_rename(ops, path, to) {
+    queue(out, ops, path, to, None)
+}
+
+fn queue(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    path: &str,
+    to: &str,
+    item: Option<super::super::menu_actions::Selected>,
+) -> Vec<PathBuf> {
+    let Ok(admission) = super::opscope::admit_rename(ops, path, to) else {
         busy(out, "rename");
         return Vec::new();
-    }
+    };
+    #[cfg(test)]
+    super::opscope::round2_tests::handoff();
     let from = path.to_string();
     let name = to.to_string();
     do_rename_with(out, ops, path, CALL_DEADLINE, move || {
-        ops::rename(&flea::bytename::view(&from), &name)
+        let path = flea::bytename::view(&from);
+        if let Some(admitted) = admission {
+            let changed = || op_err("rename", &from, super::opscope::PARENT_CHANGED);
+            let held = admitted.pin(path.parent().ok_or_else(changed)?).map_err(|()| changed())?;
+            let parent = held.path();
+            let io_path = parent.join(path.file_name().ok_or_else(changed)?);
+            if let Some(item) = item {
+                item.current_at(&io_path).map_err(|error| op_err("rename", &from, &error))?;
+            }
+            ops::rename_at(&path, &name, parent)
+        } else {
+            if let Some(item) = item {
+                item.current().map_err(|error| op_err("rename", &from, &error))?;
+            }
+            ops::rename(&path, &name)
+        }
     })
 }

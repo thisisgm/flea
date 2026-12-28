@@ -249,3 +249,50 @@ fn an_idle_fstab_automount_is_drawn_on_the_rail_and_a_click_opens_its_folder(
         "no helper is asked to mount it"
     );
 }
+
+#[gpui::test]
+fn a_home_cloud_fuse_mount_is_drawn_on_the_rail_and_a_click_opens_its_folder(
+    cx: &mut TestAppContext,
+) {
+    let (mut f, service) = open(cx);
+    let home = f.root.0.join("home");
+    let target = home.join("pCloud++");
+    let mountinfo = f.root.0.join("mountinfo");
+    let line = format!(
+        "37 25 0:46 / {} rw - fuse.pcloudpp pcloudpp rw\n",
+        target.to_string_lossy()
+    );
+    std::fs::write(&mountinfo, line).unwrap();
+    f.update(|picker, cx| {
+        let network = picker.rail.network.as_mut().unwrap();
+        network.home = home;
+        network.mountinfo = mountinfo;
+        picker.read_network(cx);
+    });
+    f.cx.run_until_parked();
+    super::ey313_tests::draw(&mut f);
+    let row = f.read(|picker| {
+        let labels: Vec<_> = picker.rail.labels.iter().map(|row| row.as_ref()).collect();
+        assert_eq!(labels[2..], ["pCloud++", "Alpha", "Beta"]);
+        picker.rail.entries[2].clone()
+    });
+    assert_eq!(
+        (&*row.path, row.mounted),
+        (target.to_str().unwrap(), Some(true))
+    );
+    let drawn = f.cx.debug_bounds("picker-rail-row-2");
+    let at = drawn.expect("the row is painted").center();
+    f.cx.simulate_click(at, gpui::Modifiers::none());
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.read(|picker| picker.listing.location.clone()),
+        target.to_str().unwrap(),
+        "clicking a mounted cloud folder opens it locally"
+    );
+    let jobs = service.jobs.borrow();
+    assert!(
+        jobs.iter()
+            .all(|(argv, _, _)| !argv.contains(&target.to_string_lossy().into_owned())),
+        "no helper is asked to mount it"
+    );
+}

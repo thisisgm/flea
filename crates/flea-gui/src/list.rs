@@ -23,9 +23,7 @@ mod tags;
 mod text_revision;
 pub use measure::Density;
 pub use metrics::Metrics;
-pub(crate) use metrics::{
-    line_bounds, mark_bounds, mark_bounds_at, CONTROL_PADDING_Y, MARK_RATIO, STOCK_BASE,
-};
+pub(crate) use metrics::{line_bounds, mark_bounds_at, CONTROL_PADDING_Y, MARK_RATIO, STOCK_BASE};
 #[cfg(test)]
 mod bidi_name_tests;
 #[cfg(test)]
@@ -67,8 +65,6 @@ use gpui::{px, Bounds, LineLayout, Pixels, SharedString, Window};
 use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
 
 // The standalone contents-results Element still uses the reference board's fixed columns.
-pub(crate) const PAD_X: f32 = 14.;
-pub(crate) const LABEL_X: f32 = PAD_X + 23. + 9.;
 pub(crate) const END_W: f32 = 28.;
 // Rows kept shaped past the viewport, so a short scroll back reshapes nothing.
 const CACHE_SCREENS: usize = 3;

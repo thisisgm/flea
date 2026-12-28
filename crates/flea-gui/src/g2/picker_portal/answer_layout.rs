@@ -5,7 +5,8 @@ use super::size::Size;
 use super::view::{GAP, SIDE};
 use super::Picker;
 use crate::g2::status_feedback::caption;
-use gpui::{px, Font, Window};
+use crate::list::Typeface;
+use gpui::{div, prelude::*, px, Context, Div, Font, Hsla, Pixels, Window};
 
 pub(super) const FILTER_WIDTH: f32 = flea::ui_logic_context_menus::fit::MENU_W;
 const ICON: f32 = 16.;
@@ -19,6 +20,27 @@ pub(super) struct Layout {
     pub icon_gap: f32,
     pub filter_above: bool,
     pub leading_above: bool,
+}
+
+/// One wrapped line of the save status, GPUI's golden line box on whole pixels.
+fn save_line_height(size: Size) -> f32 {
+    (size.caption * 1.618).round()
+}
+
+/// PickerSave.qml's status line, above Cancel and the answer, in the error ink.
+pub(super) fn save_line(line: String, ink: Hsla, surface: Hsla, rule: Hsla, size: Size) -> Div {
+    div()
+        .debug_selector(|| "picker-save-line".into())
+        .flex_none()
+        .px(size.px(SIDE))
+        .pt(size.px(GAP))
+        .bg(surface)
+        .border_t_1()
+        .border_color(rule)
+        .text_size(px(size.caption))
+        .line_height(px(save_line_height(size)))
+        .text_color(ink)
+        .child(line)
 }
 
 impl Picker {
@@ -68,5 +90,53 @@ impl Picker {
             filter_above,
             leading_above,
         }
+    }
+
+    /// The path's popup opens over the listing, so it stops above every band drawn under the body this frame.
+    pub(super) fn clear_path_popup(
+        &self,
+        layout: &Layout,
+        save_status: Option<&str>,
+        row: Pixels,
+        face: &Typeface,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = self.browse.path.read(cx).path();
+        if !(path.read(cx).editing() && path.read(cx).jump.shown()) {
+            return;
+        }
+        let size = Size::of(window, cx);
+        let rows = 1 + u8::from(layout.filter_above) + u8::from(layout.leading_above);
+        let save = save_status.map_or(0., |line| {
+            let run = gpui::TextRun {
+                len: line.len(),
+                font: face.font.clone(),
+                color: Default::default(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let width = window.viewport_size().width - px(2. * size.len(SIDE));
+            let lines = window
+                .text_system()
+                .shape_text(
+                    line.to_owned().into(),
+                    px(size.caption),
+                    &[run],
+                    Some(width),
+                    None,
+                )
+                .map_or(1, |lines| {
+                    lines
+                        .iter()
+                        .map(|line| line.wrap_boundaries().len() + 1)
+                        .sum()
+                });
+            1. + size.len(GAP) + lines as f32 * save_line_height(size)
+        });
+        let clearance = f32::from(row) * f32::from(rows) + save + f32::from(size.bar);
+        // The path draws after this frame's bands are known, so it needs no second frame.
+        path.update(cx, |path, _| path.clearance = clearance);
     }
 }

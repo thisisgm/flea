@@ -240,7 +240,7 @@ fn server_browser_navigation_only_dismisses_its_own_panes_cover(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn server_browser_back_and_up_keep_their_navigation_destination(cx: &mut TestAppContext) {
+fn server_browser_back_and_up_reveal_the_folder_underneath(cx: &mut TestAppContext) {
     for step in [Step::Back, Step::MouseBack, Step::Up] {
         let recorder = Rc::new(Recorder::default());
         let (shell, cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
@@ -271,10 +271,9 @@ fn server_browser_back_and_up_keep_their_navigation_destination(cx: &mut TestApp
                 .pane
                 .place()
                 .to_owned()),
-            HOME,
-            "closing the browser preserves the requested navigation"
+            pictures,
+            "{step:?} reveals the current folder"
         );
-        land(&shell, cx, HOME, vec![row("home.txt", false)], 3);
         shell.update(cx, |shell, _| shell.stop_for_app_quit());
     }
 }

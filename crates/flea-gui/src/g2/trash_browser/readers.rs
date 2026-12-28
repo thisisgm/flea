@@ -14,6 +14,8 @@ pub struct TrashAdapter<'a> {
     pub overlay: Option<&'a gpui::Entity<crate::g2::file_ops::host::Overlay>>,
     /// The rail's Trash count and the text its Trash row draws (Shell::rail_trash_badge).
     pub rail: (u64, String),
+    /// The window toolbar's Back and Up, the one pair that steps out of Trash.
+    pub toolbar: [Option<gpui::Bounds<gpui::Pixels>>; 2],
     pub cx: &'a App,
 }
 fn object(fields: Vec<(&str, Json)>) -> Json {
@@ -117,11 +119,10 @@ impl TrashAdapter<'_> {
             ("count", number(host.count)),
             (
                 "countText",
-                Json::Str(flea::ui_logic_trash_browser::words::strip_count(
-                    &pane.catalog,
-                    pane.paint.borrow().total,
-                    pane.paint.borrow().bytes,
-                )),
+                Json::Str(pane.confirmed_total().map_or_else(String::new, |total| {
+                    let bytes = pane.paint.borrow().bytes;
+                    flea::ui_logic_trash_browser::words::strip_count(&pane.catalog, total, bytes)
+                })),
             ),
             // One readiness with trashRowCentre: held, loading or not yet drawn is busy, never idle with no centre.
             (

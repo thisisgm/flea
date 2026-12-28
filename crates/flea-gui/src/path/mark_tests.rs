@@ -111,6 +111,7 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
                 up: true,
                 filter: false,
                 sort: false,
+                covered: false,
                 corner: 0.,
             },
             cx,

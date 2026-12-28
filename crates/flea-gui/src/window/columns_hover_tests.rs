@@ -1,6 +1,6 @@
 //! Pointer moves must reach the focus snapshot actually used by the mounted track painter.
 use super::host;
-use crate::columns::geometry::{Slot, LANE};
+use crate::columns::geometry::Slot;
 use gpui::{point, px, Modifiers, VisualTestContext};
 use std::rc::Rc;
 
@@ -28,6 +28,7 @@ fn pb_columns1_hover_tracks_rows_and_clears_on_background_and_lane() {
     });
     host::frame(&mut cx, handle);
     let mut cx = VisualTestContext::from_window(handle.into(), &cx);
+    let lane = crate::list::Metrics::at(px(14.)).lane;
     for (slot, row) in [(Slot::Parent, 1), (Slot::Active, 1), (Slot::Child, 0)] {
         let bounds = handle
             .read_with(&cx, |shell, _| {
@@ -53,7 +54,7 @@ fn pb_columns1_hover_tracks_rows_and_clears_on_background_and_lane() {
         );
         for (position, expected) in [
             (at, Some((slot, row))),
-            (point(bounds.right() - px(LANE / 2.), at.y), None),
+            (point(bounds.right() - px(lane / 2.), at.y), None),
             (point(at.x, bounds.top() + px(300.)), None),
             (at, Some((slot, row))),
             (point(at.x, px(10.)), None),

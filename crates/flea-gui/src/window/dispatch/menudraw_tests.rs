@@ -112,7 +112,7 @@ fn menudraw_blank_ground_right_click_opens_the_background_menu_in_an_empty_folde
         shell.update(cx, |shell, _| {
             shell
                 .geometry(window)
-                .rows(0, false, shell.slots.strip_height)
+                .rows(0, false, shell.slots.strip_height_for(0))
         })
     });
     let (x, y) = (pane.x + pane.width * 0.65, pane.y + pane.height * 0.85);

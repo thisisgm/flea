@@ -255,7 +255,7 @@ fn gcomp_g70_asymmetric_strips_match_prepared_hits_viewports_and_scroll_extent()
     ] {
         edit(&mut cx, handle, |shell, window, cx| {
             shell.set_view(view, window, cx);
-            shell.slots.strip_height = strip_height;
+            shell.slots.strip_heights = [strip_height; 2];
             shell.slots.strips =
                 mounted.map(|mounted| mounted.then(|| cx.new(|_| GeometryStrip).into()));
             for host in shell.panes.iter_mut().flatten() {

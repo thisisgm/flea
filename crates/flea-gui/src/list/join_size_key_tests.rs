@@ -23,7 +23,7 @@ fn u04_a_settle_rechecks_live_ownership_even_before_the_next_frame() {
         let handle = folders(&mut cx, "");
         classify(&mut cx, handle);
         handle
-            .update(&mut cx, |shell, _, _| {
+            .update(&mut cx, |shell, _, cx| {
                 let host = shell.panes[0].as_mut().unwrap();
                 match change {
                     "scroll" => host.pane.scroll_y = 31.,
@@ -55,7 +55,10 @@ fn u04_a_settle_rechecks_live_ownership_even_before_the_next_frame() {
                         shell.launch.settings.data =
                             jsondoc::parse(r#"{"columnWidths":{"size":480}}"#).unwrap()
                     }
-                    "strip" => shell.slots.strip_height = 100.,
+                    "strip" => {
+                        shell.slots.strip_heights[0] = 100.;
+                        shell.slots.strips[0] = Some(cx.new(|_| Strip).into());
+                    }
                     "columns" => {
                         shell.launch.settings.data =
                             jsondoc::parse(r#"{"columns":["mode"]}"#).unwrap()
@@ -86,7 +89,7 @@ fn u04_a_strip_height_change_settles_newly_exposed_rows_at_the_same_pane_size() 
     let handle = folders(&mut cx, "");
     handle
         .update(&mut cx, |shell, _, cx| {
-            shell.slots.strip_height = 550.;
+            shell.slots.strip_heights[0] = 550.;
             shell.slots.strips[0] = Some(cx.new(|_| Strip).into());
             let host = shell.panes[0].as_mut().unwrap();
             let mut rows = bench::fixture("2k");
@@ -117,7 +120,7 @@ fn u04_a_strip_height_change_settles_newly_exposed_rows_at_the_same_pane_size() 
     }
     frame(&mut cx, handle);
     handle
-        .update(&mut cx, |shell, _, _| shell.slots.strip_height = 0.)
+        .update(&mut cx, |shell, _, _| shell.slots.strip_heights[0] = 0.)
         .unwrap();
     frame(&mut cx, handle);
     settle(&mut cx);

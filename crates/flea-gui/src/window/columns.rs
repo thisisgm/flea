@@ -264,10 +264,13 @@ fn with_area<R>(
             preview: &mut preview,
         };
         let done = change(columns, pane, &mut ports);
-        columns.settle_entry(&pane, &mut ports, now);
-        if columns.area.landing.version != revision {
-            columns.area.sync(&pane, &mut ports, now);
-            columns.seen = None;
+        // A hidden area keeps its store and its entry hold; the reveal settles both and lays the tracks out.
+        if columns.area.visible {
+            columns.settle_entry(&pane, &mut ports, now);
+            if columns.area.landing.version != revision {
+                columns.area.sync(&pane, &mut ports, now);
+                columns.seen = None;
+            }
         }
         done
     }))

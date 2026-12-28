@@ -87,6 +87,7 @@ pub(crate) fn work_for(
     leaf: &str,
     need: impl FnOnce() -> u64,
 ) -> Result<Work, FleaError> {
+    crate::backend::opsreq::destdir::proved::steady().map_err(|why| op_err(what, leaf, &why))?;
     record_work(choose(dest_parent, tag, what, leaf, need))
 }
 

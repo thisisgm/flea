@@ -4,7 +4,7 @@ use super::Picker;
 use crate::g2::file_ops::glyph::{Glyph, Paint};
 use crate::g2::rail_places::rows::glyph;
 use crate::list::Palette;
-use flea::ui_logic_rail_places::rail::{Group, Kind, RailEntry};
+use flea::ui_logic_rail_places::rail::{Group, Identity, Kind, RailEntry};
 use gpui::{div, prelude::*, px, Context, MouseButton, WeakEntity, Window};
 
 // picker-open: Theme.space(172) at body 14 and its 24% rule, rows 29 px from a 7 px top, 14 px sides, a 15 px mark 9 px before its label.
@@ -31,6 +31,47 @@ pub(super) fn dot(entry: &RailEntry) -> Option<bool> {
 // The probe id a rail row's laid-out box is kept under, read back by the controls reader.
 pub(super) fn rail_row(index: usize) -> String {
     format!("picker-rail-row-{index}")
+}
+
+#[derive(PartialEq)]
+enum CursorKey<'a> {
+    NetworkPath(&'a str),
+    Identity(Identity),
+}
+
+fn cursor_key(entry: &RailEntry) -> CursorKey<'_> {
+    if entry.group == Group::Network && entry.kind == Kind::Share && !entry.path.is_empty() {
+        CursorKey::NetworkPath(entry.path.as_str())
+    } else {
+        CursorKey::Identity(entry.identity())
+    }
+}
+
+pub(super) fn preserved_cursor(
+    previous: &[flea::ui_logic_rail_places::rail::RailEntry],
+    cursor: usize,
+    focused: bool,
+    next: &[flea::ui_logic_rail_places::rail::RailEntry],
+) -> usize {
+    let was = (focused || cursor > 0)
+        .then(|| previous.get(cursor))
+        .flatten()
+        .map(|entry| {
+            let id = cursor_key(entry);
+            let nth = previous[..cursor]
+                .iter()
+                .filter(|other| cursor_key(other) == id)
+                .count();
+            (id, nth)
+        });
+    was.and_then(|(id, nth)| {
+        next.iter()
+            .enumerate()
+            .filter(|(_, entry)| cursor_key(entry) == id)
+            .nth(nth)
+            .map(|(at, _)| at)
+    })
+    .unwrap_or_else(|| cursor.min(next.len().saturating_sub(1)))
 }
 
 /// The rail's own view beside the listing; it reads the picker and draws, and every press goes back to it.

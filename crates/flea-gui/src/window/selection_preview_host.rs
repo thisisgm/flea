@@ -88,6 +88,7 @@ impl Shell {
             .data
             .get("preview")
             .unwrap_or(&Json::Null);
+        let paged = [0, 1].map(|side| self.cover(side).is_some());
         for side in 0..2 {
             let Some(host) = self.panes[side].as_mut() else {
                 continue;
@@ -98,7 +99,7 @@ impl Shell {
                     View::List | View::Grid => geometry.list_preview.is_some(),
                     View::Dual => false,
                 }
-                && self.slots.covers[side].is_none()
+                && !paged[side]
                 && !host.stopped
                 && host.backend.is_some();
             if host.preview.is_none() && visible {

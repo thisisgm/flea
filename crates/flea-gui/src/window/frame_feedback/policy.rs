@@ -14,7 +14,7 @@ impl Shell {
             )
             && self.menu.captured.is_none()
             && !self.card_holds_keyboard(cx)
-            && self.slots.covers[side].is_none()
+            && self.cover(side).is_none()
             && self
                 .shown_pane(side)
                 .is_some_and(|host| host.drawn_view == Some(crate::window::startup::View::List))
@@ -41,7 +41,7 @@ impl Shell {
         let legacy = !eligible
             && self.presentation.observer.is_some()
             && window.is_visible()
-            && self.slots.covers[side].is_none()
+            && self.cover(side).is_none()
             && self
                 .shown_pane(side)
                 .is_some_and(|host| host.pane.swap.mark_since.is_none());

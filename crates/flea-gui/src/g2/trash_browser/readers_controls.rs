@@ -5,27 +5,28 @@ use flea::ui_logic_file_ops::trash::Button;
 use gpui::{Bounds, Pixels};
 
 impl TrashAdapter<'_> {
-    /// trashControlCentre: the strip control's centre, or the confirmation card's Cancel and Delete while that card is drawn.
+    /// trashControlCentre: the toolbar's Back or Up, Empty Trash in the strip, or the confirmation card's Cancel and Delete while that card is drawn.
     pub(super) fn control_centre(&self, arguments: &[String]) -> String {
         let Some(host) = self.host else {
             return String::new();
         };
-        let id = match arguments.first().map(String::as_str) {
-            Some("back") => "trash-back",
-            Some("up") => "trash-up",
-            Some("empty") => "trash-empty",
-            Some("cancel") => return self.card_centre(Button::Cancel),
-            Some("danger") => return self.card_centre(Button::Delete),
-            _ => return String::new(),
-        };
+        let name = arguments.first().map_or("", String::as_str);
+        match name {
+            "cancel" => return self.card_centre(Button::Cancel),
+            "danger" => return self.card_centre(Button::Delete),
+            _ => {}
+        }
         let pane = host.pane.read(self.cx);
         if !pane.view().opened {
             return String::new();
         }
-        let controls = pane.controls.borrow();
-        controls
-            .get(id)
-            .map_or_else(String::new, |bounds| bounds_centre(*bounds))
+        let bounds = match name {
+            "back" => self.toolbar[0],
+            "up" => self.toolbar[1],
+            "empty" => pane.controls.borrow().get("trash-empty").copied(),
+            _ => None,
+        };
+        bounds.map_or_else(String::new, bounds_centre)
     }
 
     /// The Trash confirmation card's button, read from the overlay's own measured frame.

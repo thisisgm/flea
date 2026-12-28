@@ -1,4 +1,5 @@
 //! The chooser's own bands, title, answers and status, drawn to the picker boards; the body belongs to the listing owner.
+use super::answer_layout::save_line;
 use super::answers::answer;
 use super::drawn::{Painted, Slot};
 use super::picker::Picker;
@@ -262,6 +263,15 @@ impl Render for Picker {
             );
         let layout = self.answer_layout(window, &face.font, size);
         let answer_height = size.px(ANSWERS_HEIGHT).max(size.button_height() + px(1.));
+        let save_status = self.save_status();
+        self.clear_path_popup(
+            &layout,
+            save_status.as_deref(),
+            answer_height,
+            &face,
+            window,
+            cx,
+        );
         let extra_row = |id: &'static str| {
             div()
                 .debug_selector(move || id.into())
@@ -281,20 +291,8 @@ impl Render for Picker {
         let leading_row = layout
             .leading_above
             .then(|| extra_row("picker-leading-row").children(leading.take()));
-        // PickerSave.qml's status line, above Cancel and the answer, in the error ink.
-        let save_line = self.save_status().map(|line| {
-            div()
-                .debug_selector(|| "picker-save-line".into())
-                .flex_none()
-                .px(size.px(SIDE))
-                .pt(size.px(GAP))
-                .bg(surface)
-                .border_t_1()
-                .border_color(rule)
-                .text_size(px(size.caption))
-                .text_color(palette.error_on_surface)
-                .child(line)
-        });
+        let save_line =
+            save_status.map(|line| save_line(line, palette.error_on_surface, surface, rule, size));
         let answers = div()
             .debug_selector(|| "picker-answers-band".into())
             .flex_none()

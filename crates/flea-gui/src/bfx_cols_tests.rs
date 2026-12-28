@@ -213,7 +213,7 @@ fn aligned_marks(view: View) {
                         let width = f32::from(drawn.bounds.size.width);
                         let cell = crate::columns::geometry::cells_in(
                             width,
-                            drawn.lane,
+                            &drawn.metrics,
                             drawn.shows_size,
                             true,
                             drawn.size_w,

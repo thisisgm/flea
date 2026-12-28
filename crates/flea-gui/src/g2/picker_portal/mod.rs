@@ -120,6 +120,8 @@ mod pointer_tests;
 #[cfg(test)]
 mod rail2_tests;
 #[cfg(test)]
+mod rail_cloud_tests;
+#[cfg(test)]
 mod rail_press_tests;
 #[cfg(test)]
 mod rail_scroll_tests;
@@ -166,3 +168,5 @@ mod recent_parity_tests;
 mod save_layout_tests;
 #[cfg(test)]
 mod settings_parity_tests;
+#[cfg(test)]
+mod view_transition_atomicity_tests;
