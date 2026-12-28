@@ -7,7 +7,7 @@ fn r23_row(name: &str) -> String {
     format!(r#"{{"n":"{name}","d":false,"s":3,"m":0,"p":33188,"i":"text-x-generic"}}"#)
 }
 
-fn r23_rows(f: &mut Fixture, start: usize, names: &[String], stamp: usize) {
+pub(super) fn r23_rows(f: &mut Fixture, start: usize, names: &[String], stamp: usize) {
     let rows: Vec<_> = names.iter().map(|name| r23_row(name.as_str())).collect();
     f.listing.say(Line::Reply(format!(
         r#"{{"t":"rows","start":{start},"rows":[{}],"listing":{stamp}}}"#,
@@ -35,7 +35,7 @@ fn r23_drawn(picker: &Picker, cx: &gpui::App) -> Vec<usize> {
     }
 }
 
-fn r23_frame(f: &mut Fixture) -> Vec<usize> {
+pub(super) fn r23_frame(f: &mut Fixture) -> Vec<usize> {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
@@ -44,7 +44,7 @@ fn r23_frame(f: &mut Fixture) -> Vec<usize> {
     })
 }
 
-fn r23_list_calls(f: &Fixture) -> usize {
+pub(super) fn r23_list_calls(f: &Fixture) -> usize {
     f.listing
         .sent()
         .iter()
@@ -52,7 +52,7 @@ fn r23_list_calls(f: &Fixture) -> usize {
         .count()
 }
 
-fn r23_requested_window(f: &Fixture, after: usize) -> Option<(usize, usize)> {
+pub(super) fn r23_requested_window(f: &Fixture, after: usize) -> Option<(usize, usize)> {
     let sent = f.listing.sent();
     let line = sent[after..]
         .iter()
@@ -64,7 +64,7 @@ fn r23_requested_window(f: &Fixture, after: usize) -> Option<(usize, usize)> {
     ))
 }
 
-fn r23_missing_held(f: &mut Fixture, frame: &[usize]) -> Vec<usize> {
+pub(super) fn r23_missing_held(f: &mut Fixture, frame: &[usize]) -> Vec<usize> {
     f.update(|picker, cx| {
         let held = picker.browse.listing.read(cx).listing().held();
         frame
@@ -75,14 +75,14 @@ fn r23_missing_held(f: &mut Fixture, frame: &[usize]) -> Vec<usize> {
     })
 }
 
-fn r23_assert_held(f: &mut Fixture, frame: &[usize], label: &str) {
+pub(super) fn r23_assert_held(f: &mut Fixture, frame: &[usize], label: &str) {
     assert!(
         r23_missing_held(f, frame).is_empty(),
         "{label} holds every drawn index: {frame:?}"
     );
 }
 
-fn r23_refused_window(generation: usize) -> String {
+pub(super) fn r23_refused_window(generation: usize) -> String {
     format!(
         concat!(
             r#"{{"t":"error","where":"window","path":"/d","#,
@@ -116,7 +116,7 @@ fn r23_asked_filter(f: &Fixture) -> usize {
         .expect("filter request");
     flea::json::field_usize(ask, "id").unwrap()
 }
-fn r23_filtered_close(f: &mut Fixture, query: &str, close: &[usize], stamp: usize) {
+pub(super) fn r23_filtered_close(f: &mut Fixture, query: &str, close: &[usize], stamp: usize) {
     let id = r23_asked_filter(f);
     f.listing.say(Line::Reply(format!(
         concat!(

@@ -265,8 +265,9 @@ impl ListingView {
         let location = self.listing().row_base().to_owned();
         let recent = flea::ui_logic_picker_listing::is_recent(&location);
         let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location.as_str() });
-        let reveal = self.prepaint_reveal(&held);
+        // The reveal measures the tiles, so the tag room settles first.
         self.settle_tags();
+        let reveal = self.prepaint_reveal(&held);
         if self.surface.mode == "list" {
             {
                 let mut state = self.state.borrow_mut();

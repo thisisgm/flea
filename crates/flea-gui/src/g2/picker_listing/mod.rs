@@ -7,6 +7,7 @@ mod pointer;
 mod refill;
 pub(crate) use refill::LayoutMeasured;
 pub(crate) mod refresh_viewport;
+mod reveal_run;
 pub mod route;
 pub mod save;
 pub(crate) mod scrollbar;

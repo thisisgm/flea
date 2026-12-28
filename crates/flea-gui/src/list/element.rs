@@ -29,6 +29,49 @@ pub enum Reveal {
     Clamp,
 }
 
+impl Reveal {
+    /// The List offset this reveal settles on, from the offset the view had.
+    pub(crate) fn list_scroll(self, scroll: f32, row: f32, height: f32, total: usize) -> f32 {
+        let contain = |at: usize| {
+            let top = at as f32 * row;
+            if top < scroll {
+                top
+            } else if height > 0. && top + row > scroll + height {
+                top + row - height
+            } else {
+                scroll
+            }
+        };
+        let scroll = match self {
+            Self::Contain(at) => contain(at),
+            Self::Within { at, first, last } => {
+                let mut min_scroll = first as f32 * row;
+                if first > 0 && (min_scroll / row).floor() < first as f32 {
+                    min_scroll = min_scroll.next_up();
+                }
+                let mut max_scroll = if height > 0. {
+                    ((last + 1) as f32 * row - height).max(min_scroll)
+                } else {
+                    min_scroll
+                };
+                if height > 0.
+                    && max_scroll > min_scroll
+                    && ((max_scroll + height) / row).ceil() as usize > last + 1
+                {
+                    max_scroll = max_scroll.next_down().max(min_scroll);
+                }
+                at.map_or(min_scroll, |at| contain(at).clamp(min_scroll, max_scroll))
+            }
+            Self::Clamp => scroll,
+        };
+        if height > 0. {
+            scroll.clamp(0., (total as f32 * row - height).max(0.))
+        } else {
+            scroll
+        }
+    }
+}
+
 pub struct ListElement {
     held: Rc<Held>,
     scroll_y: f32,

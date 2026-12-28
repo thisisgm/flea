@@ -134,48 +134,68 @@ impl Layout {
             None | Some(crate::list::Reveal::Clamp) => self.clamp(scroll),
             Some(crate::list::Reveal::Contain(view)) => self.reveal(scroll, view),
             Some(crate::list::Reveal::Within { at, first, last }) => {
-                let first_full = first.div_ceil(self.columns);
-                let last_full = if last + 1 >= self.total {
-                    Some(last / self.columns)
-                } else {
-                    ((last + 1) / self.columns).checked_sub(1)
-                };
-                if let Some(last_full) = last_full.filter(|&l| first_full <= l) {
-                    let mut min_scroll = if first_full == 0 {
-                        0.
-                    } else {
-                        self.row_top(first_full)
-                    };
-                    if first_full > 0 && self.drawn(min_scroll).start < first {
-                        min_scroll = min_scroll.next_up();
-                    }
-                    let bottom = if last_full == self.tile_rows() - 1 {
-                        self.extent()
-                    } else {
-                        self.row_top(last_full) + self.cell_height
-                    };
-                    let mut max_scroll = (bottom - self.height).max(min_scroll);
-                    if max_scroll > min_scroll && self.drawn(max_scroll).end > last + 1 {
-                        max_scroll = max_scroll.next_down().max(min_scroll);
-                    }
-                    let target = match at {
-                        Some(at)
-                            if at / self.columns >= first_full
-                                && at / self.columns <= last_full =>
-                        {
-                            self.reveal(scroll, at).clamp(min_scroll, max_scroll)
-                        }
-                        Some(at) => self.row_top(at / self.columns),
-                        None => min_scroll,
-                    };
-                    self.clamp(target)
-                } else {
-                    let target = at.unwrap_or(first);
-                    self.clamp(self.row_top(target / self.columns))
-                }
+                self.clamp(self.within(scroll, at, (first, last)))
             }
         }
     }
+
+    /// Keep the view over the held run. A cursor on a partly held row at either end stays beside the held rows.
+    fn within(&self, scroll: f32, at: Option<usize>, (first, last): (usize, usize)) -> f32 {
+        let first_full = first.div_ceil(self.columns);
+        let last_full = if last + 1 >= self.total {
+            Some(last / self.columns)
+        } else {
+            ((last + 1) / self.columns).checked_sub(1)
+        };
+        let at_row = at.map(|at| at / self.columns);
+        let Some(last_full) = last_full.filter(|&row| first_full <= row) else {
+            let first_row = first / self.columns;
+            let min_scroll = self.top_aligned(first_row);
+            return match at_row {
+                Some(row) if row > first_row => self.bottom_aligned(row, min_scroll),
+                _ => min_scroll,
+            };
+        };
+        let min_scroll = self.top_aligned(first_full);
+        match at.zip(at_row) {
+            Some((_, row)) if row < first_full => self.top_aligned(row),
+            Some((_, row)) if row > last_full => self.bottom_aligned(row, min_scroll),
+            Some((at, _)) => self
+                .reveal(scroll, at)
+                .clamp(min_scroll, self.bottom_aligned(last_full, min_scroll)),
+            None => min_scroll,
+        }
+    }
+
+    /// The offset with a tile row at the view top, one float step on when rounding would draw the row above it.
+    fn top_aligned(&self, row: usize) -> f32 {
+        if row == 0 {
+            return 0.;
+        }
+        let top = self.row_top(row);
+        if self.drawn(top).start < row * self.columns {
+            top.next_up()
+        } else {
+            top
+        }
+    }
+
+    /// The offset with a tile row at the view bottom, never above `min_scroll`, one float step back when rounding would draw the row below it.
+    fn bottom_aligned(&self, row: usize, min_scroll: f32) -> f32 {
+        let top = self.row_top(row);
+        let bottom = if row == self.tile_rows() - 1 {
+            self.extent()
+        } else {
+            top + self.cell_height
+        };
+        let target = (bottom - self.height).min(top).max(min_scroll);
+        if target > min_scroll && self.drawn(target).end > (row + 1) * self.columns {
+            target.next_down().max(min_scroll)
+        } else {
+            target
+        }
+    }
+
     pub fn row_top(&self, row: usize) -> f32 {
         self.metrics.gap + row as f32 * self.cell_height
     }
