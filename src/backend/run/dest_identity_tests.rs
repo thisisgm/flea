@@ -1,9 +1,41 @@
 // destDev and destIno at the request loop: a whole pair or none, and nothing written for anything else.
 use super::*;
+use crate::backend::{opsdispatch, opsreq::destdir};
 use std::os::unix::fs::MetadataExt;
 
 // One request through the loop: the lines it answered at once, and what its worker answered, if one started.
 fn asked(cache_root: std::path::PathBuf, line: &str) -> (String, Option<OpMsg>) {
+    with_request(cache_root, line, |out, ops, rx| {
+        let refused = String::from_utf8_lossy(&*out).contains(r#""t":"error""#);
+        let mut landed = None;
+        if refused {
+            assert!(
+                rx.try_recv().is_err() && ops.jobs.unfinished() == 0,
+                "{line} started a worker"
+            );
+        }
+        while !refused && landed.is_none() {
+            let answer = rx
+                .recv_timeout(REPLY_DEADLINE)
+                .expect("a started operation answers");
+            if matches!(
+                answer,
+                OpMsg::TransferDone { .. } | OpMsg::Linked { .. } | OpMsg::Pasted { .. }
+            ) {
+                landed = Some(answer);
+            } else {
+                report_op(out, ops, answer);
+            }
+        }
+        (String::from_utf8(std::mem::take(out)).unwrap(), landed)
+    })
+}
+
+fn with_request<T>(
+    cache_root: PathBuf,
+    line: &str,
+    check: impl FnOnce(&mut Vec<u8>, &mut Ops, &std::sync::mpsc::Receiver<OpMsg>) -> T,
+) -> T {
     let tb = Tables::load();
     let (events, _events_rx) = crate::backend::events::channel();
     let mut st = State::new(crate::backend::dirsizeworker::Worker::new(events.clone()));
@@ -40,28 +72,7 @@ fn asked(cache_root: std::path::PathBuf, line: &str) -> (String, Option<OpMsg>) 
         gate: &mut Gate::new(events.clone()),
     };
     assert!(handle_line(line, &mut out, &mut st, context) == Control::Continue);
-    let refused = String::from_utf8_lossy(&out).contains(r#""t":"error""#);
-    let mut landed = None;
-    if refused {
-        assert!(
-            rx.try_recv().is_err() && ops.jobs.unfinished() == 0,
-            "{line} started a worker"
-        );
-    }
-    while !refused && landed.is_none() {
-        let answer = rx
-            .recv_timeout(REPLY_DEADLINE)
-            .expect("a started operation answers");
-        if matches!(
-            answer,
-            OpMsg::TransferDone { .. } | OpMsg::Linked { .. } | OpMsg::Pasted { .. }
-        ) {
-            landed = Some(answer);
-        } else {
-            report_op(&mut out, &mut ops, answer);
-        }
-    }
-    (String::from_utf8(out).unwrap(), landed)
+    check(&mut out, &mut ops, &rx)
 }
 
 fn requests(source: &std::path::Path, dest: &std::path::Path, pair: &str) -> [String; 4] {
@@ -209,5 +220,93 @@ fn an_explicit_null_shelf_or_menu_starts_no_transfer() {
             assert_eq!(std::fs::read_to_string(&source).unwrap(), "a");
             assert!(std::fs::read_dir(&dest).unwrap().next().is_none());
         }
+    }
+}
+
+
+// The client sends an identity from the listing it opened, including while a card or write waits.
+fn creation_request(command: &str, dest: &std::path::Path, pair: &str) -> String {
+    let path = crate::json::escape(&dest.to_string_lossy());
+    format!(r#"{{"c":"{command}","id":41,"request":42,"path":"{path}","name":"made"{pair}}}"#)
+}
+
+fn pair_for(dest: &std::path::Path) -> String {
+    let meta = dest.metadata().unwrap();
+    format!(r#","destDev":{},"destIno":{}"#, meta.dev(), meta.ino())
+}
+
+fn refused_replacement(command: &str) {
+    let d = TestDir::new("create-replaced");
+    d.dir("A");
+    let dest = d.dir("A/B");
+    let line = creation_request(command, &dest, &pair_for(&dest));
+    let old = d.join("A/B-old");
+    std::fs::rename(&dest, &old).unwrap();
+    std::fs::create_dir(&dest).unwrap();
+
+    with_request(d.join("cache"), &line, |out, ops, rx| {
+        let reply = std::str::from_utf8(out).unwrap();
+        assert!(
+            reply.contains(destdir::DEST_REPLACED),
+            "changed-folder refusal for {command}: {reply}"
+        );
+        let (op, id) = if command == "mkdir" { ("creation", 42) } else { ("newFile", 41) };
+        assert!(reply.lines().any(|line| {
+            crate::json::field_str(line, "op").as_deref() == Some(op)
+                && crate::json::field_usize(line, "id") == Some(id)
+                && line.contains(r#""ok":false"#)
+        }));
+        assert!(rx.try_recv().is_err() && ops.jobs.unfinished() == 0);
+        assert!(std::fs::read_dir(&dest).unwrap().next().is_none());
+        assert!(std::fs::read_dir(&old).unwrap().next().is_none());
+    });
+}
+
+#[test]
+fn issue_1084_r2_new_file_refuses_a_replacement_folder() {
+    refused_replacement("newfile");
+}
+
+#[test]
+fn issue_1084_r2_delayed_mkdir_refuses_a_replacement_folder() {
+    refused_replacement("mkdir");
+}
+
+#[test]
+fn issue_1084_r2_guarded_creation_and_undo_keep_the_shown_path() {
+    for command in ["newfile", "mkdir"] {
+        let d = TestDir::new("create-same-folder");
+        let dest = d.dir("B");
+        let line = creation_request(command, &dest, &pair_for(&dest));
+        d.file("B/earlier", "keep");
+        let made = dest.join("made");
+        with_request(d.join("cache"), &line, |out, ops, _| {
+            let reply = std::str::from_utf8(out).unwrap();
+            assert!(reply.lines().any(|line| {
+                crate::json::field_str(line, "path").as_deref() == made.to_str()
+                    && line.contains(r#""ok":true"#)
+            }), "{reply}");
+            assert_eq!(made.is_dir(), command == "mkdir");
+            assert_eq!(made.is_file(), command == "newfile");
+            opsdispatch::do_undo(out, ops);
+            assert!(!made.exists(), "undo must remove the item at its displayed path");
+            assert_eq!(std::fs::read_to_string(dest.join("earlier")).unwrap(), "keep");
+        });
+    }
+}
+
+#[test]
+fn issue_1084_r2_creation_refuses_a_partial_identity() {
+    for command in ["newfile", "mkdir"] {
+        let d = TestDir::new("create-malformed-destination");
+        let dest = d.dir("B");
+        let line = creation_request(command, &dest, r#","destDev":7"#);
+        with_request(d.join("cache"), &line, |out, _, _| {
+            assert!(
+                std::str::from_utf8(out).unwrap().contains(destdir::DEST_MALFORMED),
+                "malformed-destination refusal for {command}: {out:?}"
+            );
+            assert!(std::fs::read_dir(&dest).unwrap().next().is_none());
+        });
     }
 }

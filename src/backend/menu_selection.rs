@@ -2,7 +2,8 @@
 use super::{MenuActions, Selected, Snapshot, MENU_STOPPED, SELECTION_CHANGED};
 use crate::backend::{jobwork::SendTransport, trashmanifest::Cancellation, undo::ItemIdentity};
 use flea::bytename::ExactText as _;
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 pub(super) fn send_validation(op: &str, line: &str) -> Option<(String, SendTransport)> {
     if op != "validate" {
@@ -127,4 +128,14 @@ impl Snapshot {
         // Older callers capture one item without a separate cursor identity.
         Ok(self.cursor.as_ref().unwrap_or(item))
     }
+}
+
+pub(crate) fn validate_sources(items: Option<&[Selected]>, paths: &[PathBuf]) -> Result<(), String> { validate_with(items, paths, |item| item.current().map(|_| ())) }
+pub(crate) fn validate_with(items: Option<&[Selected]>, paths: &[PathBuf], mut check: impl FnMut(&Selected) -> Result<(), String>) -> Result<(), String> {
+    let Some(items) = items else { return Ok(()); };
+    let captured: HashSet<_> = items.iter().map(|item| item.path.as_path()).collect();
+    let requested: HashSet<_> = paths.iter().map(|path| path.as_path()).collect();
+    if captured != requested { return Err(SELECTION_CHANGED.into()); }
+    for item in items { check(item).map_err(|error| format!("{}: {}", item.path.display(), error))?; }
+    Ok(())
 }

@@ -361,6 +361,7 @@ impl Shell {
                 true
             }
             "selectAll" => {
+                host.input.selection.user_marked();
                 self.filter_update(
                     side,
                     |filter, pane| {
