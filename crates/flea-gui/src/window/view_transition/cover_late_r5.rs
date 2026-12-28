@@ -1,4 +1,4 @@
-//! A hidden answer wakes neither a waiting tab drop nor an open sheet, and a Trash still loading claims no count.
+//! A hidden answer wakes neither a waiting tab drop nor an open sheet, and a Trash that has read nothing claims no count.
 use super::*;
 use crate::{
     g2::settings_pages::SheetView,
@@ -207,5 +207,169 @@ fn trash_left_by_flash_counts_nothing_before_its_reply(cx: &mut TestAppContext) 
 fn trash_left_by_the_shares_counts_nothing_before_its_reply(cx: &mut TestAppContext) {
     for side in [0, 1] {
         count_waits(Place::Shares, side, cx);
+    }
+}
+
+/// Everything that counts the drawn Trash: its strip, the status bar while Trash has the focus, and the `countText` scripts read.
+fn counts(rig: &mut Rig) -> [String; 3] {
+    let strip = count(rig).0.unwrap_or_default();
+    let (footer, state) = rig.edit(|shell, window, cx| {
+        let footer = shell.surfaces[0].footer.as_ref().unwrap().read(cx);
+        let footer = footer.counts_text.text();
+        let (answer, reply) = std::sync::mpsc::sync_channel(1);
+        let request = flea::ipc::wire::Request::Call {
+            target: "flea".into(),
+            function: "trashState".into(),
+            arguments: Vec::new(),
+        };
+        shell.ipc(
+            crate::ipc::server::Event::Call { request, answer },
+            window,
+            cx,
+        );
+        (footer, reply.try_recv().unwrap().reply.stdout)
+    });
+    let state = flea::jsondoc::parse(&state).unwrap();
+    let script = state.get("countText").and_then(|text| text.as_str());
+    [strip, footer, script.unwrap().into()]
+}
+
+const UNCOUNTED: [&str; 3] = [""; 3];
+
+/// The other pane's shares answer late and take the page there while the focus stays on the Trash that waited behind it.
+fn focused_count_waits(side: usize, cx: &mut TestAppContext) {
+    let other = 1 - side;
+    for (list, late) in [(LIST, false), (LIST, true), (EMPTY, false), (EMPTY, true)] {
+        let empty = list == EMPTY;
+        let at = format!("focus on side {side}, empty {empty}, late {late}");
+        let mut rig = Rig::new(cx, SIZES[2]);
+        rig.view(View::Dual);
+        let (backend, _lines) = Backend::test_lines();
+        rig.edit(|shell, _, _| shell.panes[1].as_mut().unwrap().backend = Some(backend));
+        rig.enter(Place::Shares, side);
+        let origin = rig.edit(|shell, _, _| shell.network_origin(other));
+        ask_trash(&mut rig);
+        rig.paint();
+        rig.edit(|shell, window, cx| {
+            let shares = Effect::Shares {
+                uri: "smb://nas/".into(),
+                label: "nas".into(),
+                names: vec!["Docs".into()],
+                origin,
+            };
+            shell.network_service(&shares, window, cx);
+        });
+        let drawn = |rig: &mut Rig, when: &str| {
+            rig.paint();
+            rig.paint();
+            let focus = rig.edit(|shell, _, _| shell.focus_side);
+            assert_eq!(focus, side, "{at}: the focus {when}");
+            assert!(rig.shows(Place::Trash, side), "{at}: Trash {when}");
+            assert!(rig.shows(Place::Shares, other), "{at}: the shares {when}");
+            counts(rig)
+        };
+        assert_eq!(drawn(&mut rig, "at first"), UNCOUNTED, "{at}: at first");
+        if late {
+            for ms in [crate::feedback::delay::SHOW_AFTER_MS, 100] {
+                wait(&mut rig, ms);
+                assert_eq!(drawn(&mut rig, "late"), UNCOUNTED, "{at}: still reading");
+            }
+        }
+        rig.trash_answer("list", list);
+        assert_eq!(drawn(&mut rig, "listed"), UNCOUNTED, "{at}: no summary yet");
+        let bytes = if empty { 0 } else { 6 };
+        let summary = format!(r#", "bytes":{bytes},"partial":false"#);
+        rig.trash_answer("summary", &summary);
+        // Reading Trash stays for its minimum once it has shown.
+        wait(&mut rig, 1000);
+        let [strip, footer, script] = drawn(&mut rig, "settled");
+        // An opening selects the first item, and the status bar counts the selection.
+        let (words, bar) = if empty {
+            ("0 items", "0 items")
+        } else {
+            ("1 item", "1 of 1 selected")
+        };
+        assert!(strip.starts_with(words), "{at}: the strip says {strip}");
+        assert_eq!(footer, bar, "{at}: the status bar");
+        assert_eq!(script, strip, "{at}: scripts read the strip");
+        rig.done();
+    }
+}
+
+#[gpui::test]
+fn a_focused_trash_on_the_left_counts_nothing_before_its_reply(cx: &mut TestAppContext) {
+    focused_count_waits(0, cx);
+}
+
+#[gpui::test]
+fn a_focused_trash_on_the_right_counts_nothing_before_its_reply(cx: &mut TestAppContext) {
+    focused_count_waits(1, cx);
+}
+
+fn trash_fails(rig: &mut Rig) {
+    rig.edit(|shell, window, cx| {
+        let host = shell.trash.as_ref().unwrap();
+        let id = host.pane.read(cx).view().request_id;
+        let line = format!(
+            r#"{{"t":"trashbrowse","id":{id},"op":"list","ok":false,"error":"gio failed"}}"#
+        );
+        shell.receive(host.side, Event::TrashLine(line), window, cx);
+    });
+    wait(rig, 1000);
+    rig.draw();
+}
+
+/// A first read that fails leaves its error alone in the pane: nothing was counted, so nothing says 0 items over it.
+#[gpui::test]
+fn a_failed_first_read_of_trash_counts_nothing(cx: &mut TestAppContext) {
+    for late in [false, true] {
+        let mut rig = Rig::new(cx, SIZES[2]);
+        ask_trash(&mut rig);
+        rig.paint();
+        if late {
+            wait(&mut rig, crate::feedback::delay::SHOW_AFTER_MS);
+            rig.paint();
+        }
+        trash_fails(&mut rig);
+        let error = |rig: &mut Rig| {
+            let line = rig.edit(|shell, _, cx| {
+                let pane = shell.trash.as_ref().unwrap().pane.read(cx);
+                (!pane.presentation_loading).then(|| pane.empty_line())
+            });
+            line.expect("the read is over")
+        };
+        assert!(rig.shows(Place::Trash, 0), "late {late}: Trash is drawn");
+        let failed = Some(("gio failed".into(), true));
+        assert_eq!(error(&mut rig), failed, "late {late}: the error stands");
+        assert_eq!(counts(&mut rig), UNCOUNTED, "late {late}: over the error");
+        // A second read that works counts, and one that fails after it takes no confirmed count away.
+        for works in [true, false] {
+            rig.edit(|shell, _, cx| {
+                let pane = shell.trash.as_ref().unwrap().pane.clone();
+                pane.update(cx, |pane, cx| {
+                    pane.host.view.refresh();
+                    pane.pump(cx);
+                });
+            });
+            if works {
+                rig.trash_answer("list", EMPTY);
+                rig.trash_answer("summary", r#", "bytes":0,"partial":false"#);
+                wait(&mut rig, 1000);
+                rig.draw();
+            } else {
+                trash_fails(&mut rig);
+            }
+            let [strip, footer, script] = counts(&mut rig);
+            let at = format!("late {late}, works {works}");
+            assert!(strip.starts_with("0 items"), "{at}: the strip says {strip}");
+            assert_eq!(footer, "0 items", "{at}: the status bar");
+            assert_eq!(script, strip, "{at}: scripts read the strip");
+        }
+        // The next opening starts over, also for a script that asks before Trash is drawn.
+        rig.leave(Place::Trash, 0);
+        ask_trash(&mut rig);
+        assert!(!rig.shows(Place::Trash, 0), "late {late}: Trash waits");
+        assert_eq!(counts(&mut rig)[2], "", "late {late}: a new opening");
+        rig.done();
     }
 }

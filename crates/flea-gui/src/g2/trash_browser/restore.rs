@@ -98,16 +98,15 @@ impl TrashPane {
         f32::from(line.width).ceil()
     }
 
+    /// How many items the drawn Trash holds: none while it loads, or when its first read failed, since no reply confirmed a count.
+    pub(crate) fn confirmed_total(&self) -> Option<usize> {
+        self.confirmed.filter(|_| !self.presentation_loading)
+    }
+
     /// The count with its size, the bare count, or nothing: whichever stands whole beside the actions.
-    /// Nothing either while Trash still loads, since no reply has confirmed a count yet.
     pub(crate) fn strip_count(&self, window: &Window) -> Option<SharedString> {
-        if self.presentation_loading {
-            return None;
-        }
-        let (total, bytes) = {
-            let paint = self.paint.borrow();
-            (paint.total, paint.bytes)
-        };
+        let total = self.confirmed_total()?;
+        let bytes = self.paint.borrow().bytes;
         let mut room = self.strip_room(window);
         if self.restore.visible {
             room -= self.action_width("trash.menu.restore", window);

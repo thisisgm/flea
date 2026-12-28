@@ -29,6 +29,7 @@ impl TrashPane {
             paint.font != face.font || paint.board != Board::of(face, self.half())
         });
         paint.source_request = self.rows_request;
+        self.confirmed = (view.opened && !view.landing).then_some(view.total);
         paint.bytes = view.bytes;
         paint.error_text = view.error_text.clone();
         let lines: Vec<Line> = view

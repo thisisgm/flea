@@ -49,6 +49,8 @@ pub struct TrashPane {
     pub width: f32,
     pub(super) height: f32,
     pub presentation_loading: bool,
+    /// The drawn total once a list has settled since Trash opened; before that `paint.total` is only the zero it starts from.
+    pub(super) confirmed: Option<usize>,
     /// Reading Trash… may draw from this instant, once the opening has waited `delay::SHOW_AFTER_MS`; the list is blank before.
     pub reading_from: Option<Instant>,
     pub loading_at: Option<Instant>,
@@ -104,6 +106,7 @@ impl TrashPane {
             height: 0.,
             laid: crate::window::startup::View::List,
             presentation_loading: false,
+            confirmed: None,
             reading_from: None,
             loading_at: None,
             rows_request: 0,

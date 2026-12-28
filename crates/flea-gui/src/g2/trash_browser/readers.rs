@@ -119,11 +119,10 @@ impl TrashAdapter<'_> {
             ("count", number(host.count)),
             (
                 "countText",
-                Json::Str(flea::ui_logic_trash_browser::words::strip_count(
-                    &pane.catalog,
-                    pane.paint.borrow().total,
-                    pane.paint.borrow().bytes,
-                )),
+                Json::Str(pane.confirmed_total().map_or_else(String::new, |total| {
+                    let bytes = pane.paint.borrow().bytes;
+                    flea::ui_logic_trash_browser::words::strip_count(&pane.catalog, total, bytes)
+                })),
             ),
             // One readiness with trashRowCentre: held, loading or not yet drawn is busy, never idle with no centre.
             (
