@@ -99,7 +99,11 @@ impl TrashPane {
     }
 
     /// The count with its size, the bare count, or nothing: whichever stands whole beside the actions.
+    /// Nothing either while Trash still loads, since no reply has confirmed a count yet.
     pub(crate) fn strip_count(&self, window: &Window) -> Option<SharedString> {
+        if self.presentation_loading {
+            return None;
+        }
         let (total, bytes) = {
             let paint = self.paint.borrow();
             (paint.total, paint.bytes)

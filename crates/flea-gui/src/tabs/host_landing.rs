@@ -67,21 +67,21 @@ impl Shell {
         pending
     }
 
-    /// A peeked line is every owner's to read; the strip takes only the reserved check it asked for.
+    /// A peeked line is every owner's to read; the strip takes only the reserved check it asked for, and says so.
     pub(crate) fn tab_peeked(
         &mut self,
         side: usize,
         document: &flea::jsondoc::Json,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let Some(reply) = transfer::peeked(document) else {
-            return;
+            return false;
         };
         if self.strip.bar.pending.is_none() {
-            return;
+            return false;
         }
-        self.with_tabs(|bar, panes| {
+        let settled = self.with_tabs(|bar, panes| {
             bar.on_peeked(
                 panes,
                 side,
@@ -92,8 +92,11 @@ impl Shell {
                 reply.first,
             )
         });
-        self.tabs_changed(window, cx);
-        self.pump_tab_acks(cx);
+        if settled {
+            self.tabs_changed(window, cx);
+            self.pump_tab_acks(cx);
+        }
+        settled
     }
 
     fn pump_tab_acks(&mut self, cx: &mut Context<Self>) {

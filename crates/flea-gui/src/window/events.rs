@@ -7,6 +7,8 @@ use gpui::{Context, Window};
 mod backend;
 #[path = "events_batch.rs"]
 mod batch;
+#[path = "events_effect.rs"]
+mod effect;
 #[path = "events_filesystem.rs"]
 mod filesystem;
 #[path = "events_ipc.rs"]
@@ -19,6 +21,7 @@ mod routes;
 mod session;
 #[path = "events_slow.rs"]
 mod slow;
+use effect::Effect;
 // Only the status tests read the sentence directly; the window reads it through slow_line.
 #[cfg(test)]
 pub(crate) use slow::slow_sentence;
@@ -31,10 +34,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.receive_drawn(side, event, window, cx) {
-            cx.notify();
-        }
-        self.refresh_sheet_after_reply(side, window, cx);
+        let effect = self.receive_drawn(side, event, window, cx);
+        self.settle_effect(side, effect, window, cx);
         self.cancel_covered_input(cx);
     }
 
@@ -44,13 +45,13 @@ impl Shell {
         event: BackendEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) -> Effect {
         let (event, undo) = match event {
             BackendEvent::UndoRefused { refusal, progress } => (*refusal, progress),
             event => (event, Default::default()),
         };
         let Some((event, folder)) = self.routed_backend_event(side, event, window, cx) else {
-            return true;
+            return Effect::Frame;
         };
         let (event, system) = self.filesystem_flags(side, event);
         let paths_reply = match &event {
@@ -66,7 +67,7 @@ impl Shell {
                 .is_some_and(|host| host.nav.consume_orphan_paths())
         {
             self.after_paths_release(side, window, cx);
-            return true;
+            return Effect::Frame;
         }
         // PaneWire.qml onFailed: a dead backend with a rename out names the rename, in the state slot and the bar.
         let rename_out = matches!(event, BackendEvent::Failed(_))
@@ -76,18 +77,20 @@ impl Shell {
                 .as_ref()
                 .is_some_and(|edit| edit.side == side && edit.pending.is_some());
         if self.git_event(side, &event, cx) || self.tags_event(side, &event, window, cx) {
-            return true;
+            return Effect::Frame;
         }
         let renamed = self.rename_event(side, &event, window, cx);
         self.rename_sync_gate(window, cx);
         if renamed {
-            return true;
+            return Effect::Frame;
         }
-        if let BackendEvent::Peeked(document) = &event {
-            self.tab_peeked(side, document, window, cx);
-        }
+        let tab_settled = if let BackendEvent::Peeked(document) = &event {
+            self.tab_peeked(side, document, window, cx)
+        } else {
+            false
+        };
         if self.permissions_event(side, &event, window, cx) {
-            return true;
+            return Effect::Frame;
         }
         if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained)
             && self
@@ -101,18 +104,18 @@ impl Shell {
         if let BackendEvent::Producer(line) = &event
             && self.listing_query_line(side, line, window, cx)
         {
-            return true;
+            return Effect::Frame;
         }
         if self.route_surface_event(side, &event, window, cx) {
-            return true;
+            return Effect::Frame;
         }
         if let BackendEvent::Producer(line) = &event
             && self.search_line(side, line, window, cx)
         {
-            return true;
+            return Effect::Frame;
         }
         if self.output_event(side, &event, cx) {
-            return true;
+            return Effect::Frame;
         }
         if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained) {
             self.swap_dying(side, cx);
@@ -122,18 +125,18 @@ impl Shell {
         let event = match event {
             BackendEvent::Producer(line) | BackendEvent::Operations(line) => {
                 self.receive_producer(side, line, window, cx);
-                return true;
+                return Effect::Frame;
             }
             BackendEvent::Path(answer) => {
                 // Only jumped replies use this variant; peeks keep the complete document below.
                 let _stale_jump = self.path_answer(side, answer, window, cx);
-                return true;
+                return Effect::Frame;
             }
             BackendEvent::Peeked(document) => {
                 if let Some(answer) = crate::path::answer(&document)
                     && self.path_answer(side, answer, window, cx).is_none()
                 {
-                    return true;
+                    return Effect::Frame;
                 }
                 // The protected unclaimed return retains the original complete Columns wire input.
                 BackendEvent::Peeked(document)
@@ -142,16 +145,21 @@ impl Shell {
         };
         if let BackendEvent::Plugins(line) = &event {
             self.settings_plugins_reply(line, cx);
-            return true;
+            return Effect::Frame;
         }
         if matches!(event, BackendEvent::Drained | BackendEvent::Failed(_)) {
             self.settings_plugins_failed(side, cx);
         }
         if let Some(drawn) = self.columns_event(side, &event, window, cx) {
-            return drawn;
+            // A stored hidden answer changes nothing; one that also settled a dropped tab does.
+            return if drawn || tab_settled {
+                Effect::Frame
+            } else {
+                Effect::Silent
+            };
         }
         if self.trash_event(side, &event, window, cx) {
-            return true;
+            return Effect::Frame;
         }
         if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained)
             && let Some(host) = self.trash.as_ref().filter(|host| host.backend_side == side)
@@ -161,12 +169,12 @@ impl Shell {
         self.report_operation_failure(side, &event, undo, cx);
         let event = self.filesystem_details(side, event, cx);
         let Some(host) = &mut self.panes[side] else {
-            return true;
+            return Effect::Frame;
         };
         match host.refuse_jump(&event) {
             crate::input::jump::JumpRefusal::Retired => {
                 self.finish_jump(side, cx);
-                return true;
+                return Effect::Frame;
             }
             crate::input::jump::JumpRefusal::Active => {}
             crate::input::jump::JumpRefusal::None => {
@@ -178,7 +186,7 @@ impl Shell {
         match event {
             BackendEvent::Session { .. } | BackendEvent::ContentsRefresh { .. } => {
                 self.route_search_session(side, event, window, cx);
-                return true;
+                return Effect::Frame;
             }
             BackendEvent::Plugins(_) => unreachable!("plugins handled above"),
             BackendEvent::FilesystemDetails { .. } | BackendEvent::FilesystemSystem { .. } => {
@@ -199,7 +207,7 @@ impl Shell {
                 if changed == Some(true) {
                     self.settle_size_order(side, window, cx);
                 }
-                return changed.is_some();
+                return changed.is_some().into();
             }
             BackendEvent::Filesystem(facts) => {
                 let supported = self.can_tag(side);
@@ -207,7 +215,7 @@ impl Shell {
                 if supported != self.can_tag(side) {
                     self.refresh_tag_capability(side, window, cx);
                 }
-                return false;
+                return Effect::Sheet;
             }
             BackendEvent::Drained => self.backend_drained(side, window, cx),
             BackendEvent::Failed(error) => {
@@ -220,27 +228,27 @@ impl Shell {
                 mode,
             } => {
                 if !self.backend_refused(side, operation, path, message, mode, undo, window, cx) {
-                    return true;
+                    return Effect::Frame;
                 }
             }
             BackendEvent::ReloadChanged(changed) => {
                 host.nav.reload_changed = Some(changed);
-                return false;
+                return Effect::Sheet;
             }
             BackendEvent::Changed { path } => {
                 let now = host.pane.now();
                 host.nav.changed(&host.pane, &path, now);
                 self.arm_watch(side, window, cx);
                 // The re-read this owes paints when it lands; until then nothing on screen differs.
-                return false;
+                return Effect::Sheet;
             }
             BackendEvent::Located(located) => {
                 if self.retry_located(side, &located, window, cx) {
-                    return true;
+                    return Effect::Frame;
                 }
                 let tab_taken = self.tab_located(side, &located);
                 let Some(host) = self.panes[side].as_mut() else {
-                    return true;
+                    return Effect::Frame;
                 };
                 let mut replacing = false;
                 let cursor_before = host.pane.cursor;
@@ -294,14 +302,14 @@ impl Shell {
                     self.settle_size_order(side, window, cx);
                     self.rows_released(side, window, cx);
                 }
-                return taken || tab_taken;
+                return (taken || tab_taken).into();
             }
             BackendEvent::Paths(paths) => {
                 if host.nav.take_paths(&mut host.pane, &paths, &host.selected) {
                     self.after_paths_release(side, window, cx);
-                    return true;
+                    return Effect::Frame;
                 }
-                return false;
+                return Effect::Sheet;
             }
             BackendEvent::Reply(reply) => {
                 let mut said = None;
@@ -353,7 +361,7 @@ impl Shell {
                     Ok(false) => {
                         self.after_navigation(side, &before, window, cx);
                         self.arm_transition(side, window, cx);
-                        return !silent;
+                        return (!silent).into();
                     }
                     Err(message) => {
                         said = Some(("protocol".into(), String::new()));
@@ -386,6 +394,6 @@ impl Shell {
         self.arm_transition(side, window, cx);
         self.fileops_arrival(side, window, cx);
         self.ipc_listing_answered(side, window, cx);
-        true
+        Effect::Frame
     }
 }

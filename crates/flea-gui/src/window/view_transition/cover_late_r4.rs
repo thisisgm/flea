@@ -3,6 +3,9 @@ use super::*;
 use crate::{state::Shell, window::columns_tests::host::document};
 use std::{cell::Cell, rc::Rc};
 
+#[path = "cover_late_r5.rs"]
+mod r5;
+
 const CHILD: &str = "/files/entry-0000";
 
 /// Opens Flash as `show_flash` does but without asking for a frame, so a frame asked for later is somebody else's.
@@ -236,6 +239,28 @@ fn a_covered_grid_finishes_its_switch_at_the_reveal(cx: &mut TestAppContext) {
     rig.done();
 }
 
+/// Opens Flash or the shares in the `other` pane while they stand in this one, which moves them there.
+fn take_page(rig: &mut Rig, place: Place, other: usize) {
+    rig.edit(|shell, window, cx| {
+        shell.focus_pane(other, cx);
+        window.focus(&shell.focus, cx);
+        if place == Place::Flash {
+            assert!(shell.show_flash(other, window, cx, |flash| {
+                flash.open_with_image("/files/disk.img")
+            }));
+            return;
+        }
+        let origin = shell.network_origin(other);
+        let shares = Effect::Shares {
+            uri: "smb://nas/".into(),
+            label: "nas".into(),
+            names: vec!["Docs".into()],
+            origin,
+        };
+        shell.network_service(&shares, window, cx);
+    });
+}
+
 /// In Dual, Flash or the shares opened in the other pane leave a side where Trash still waits: that side goes to Trash, not to its folder.
 fn page_taken(place: Place, side: usize, cx: &mut TestAppContext) {
     for answered in [true, false] {
@@ -253,24 +278,7 @@ fn page_taken(place: Place, side: usize, cx: &mut TestAppContext) {
             |rig: &mut Rig| rig.edit(|shell, _, _| shell.panes[side].as_ref().unwrap().drawn_view);
         assert_eq!(folder(&mut rig), None, "{at}: the page hides the folder");
         assert!(!rig.shows(Place::Trash, side), "{at}: Trash still waits");
-        rig.edit(|shell, window, cx| {
-            shell.focus_pane(other, cx);
-            window.focus(&shell.focus, cx);
-            if place == Place::Flash {
-                assert!(shell.show_flash(other, window, cx, |flash| {
-                    flash.open_with_image("/files/disk.img")
-                }));
-                return;
-            }
-            let origin = shell.network_origin(other);
-            let shares = Effect::Shares {
-                uri: "smb://nas/".into(),
-                label: "nas".into(),
-                names: vec!["Docs".into()],
-                origin,
-            };
-            shell.network_service(&shares, window, cx);
-        });
+        take_page(&mut rig, place, other);
         let settled = |rig: &mut Rig, when: &str| {
             rig.paint();
             rig.cx.run_until_parked();
