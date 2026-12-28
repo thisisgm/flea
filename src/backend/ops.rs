@@ -150,7 +150,8 @@ pub(crate) fn dir_writable(path: &Path) -> bool {
     unsafe { access(c.as_ptr(), W_OK) == 0 }
 }
 
-pub use super::newfolder::{mkdir, mkdir_with_base};
+#[cfg(test)]
+pub use super::newfolder::mkdir;
 
 #[cfg(test)]
 mod tests {

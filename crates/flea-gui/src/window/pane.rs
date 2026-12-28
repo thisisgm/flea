@@ -300,7 +300,7 @@ impl PaneHost {
         if let Some(row) = self.nav.lone_mark.take()
             && self.selected == [row]
         {
-            self.input.selection.only(&mut self.selected, row);
+            self.input.selection.land_only(&mut self.selected, row);
         }
     }
 

@@ -2,8 +2,9 @@
 use super::undowork::Scope;
 use super::{busy, land_mkdir, menu_sources, pending_busy_for, pending_on_any, report_op, Ops};
 use crate::backend::{
-    iomount::{internal_failure, remote_mount, SLOW_MKDIR, SLOW_NEW_FILE},
-    opsreq::{op_err, run_duplicate_requested, OpMsg},
+    iomount::{internal_failure, remote_mount, CALL_DEADLINE, SLOW_MKDIR, SLOW_NEW_FILE},
+    newfolder::{create_file_in, mkdir_in, Folder},
+    opsreq::{destdir, op_err, run_duplicate_requested, OpMsg},
     proto::error_line,
     renamework::{spawn_remote_write, RemoteWrite},
     undo::{ItemIdentity, Step},
@@ -102,6 +103,70 @@ pub(crate) fn duplicate(
     let (tx, proof) = (ops.tx.clone(), super::opscope::live_proof(ops));
     let owned = path.to_owned();
     thread::spawn(move || run_duplicate_requested(owned, tx, selection, request, proof));
+}
+
+pub(crate) fn mkdir_into(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    parent: &str,
+    name: String,
+    default_base: Option<String>,
+    request: usize,
+    into: destdir::Asked,
+) -> Vec<PathBuf> {
+    let mut legacy = Vec::new();
+    let Some(shown) = destdir::asked_dest(&mut legacy, "mkdir", parent, into) else {
+        refused(out, request, "made", legacy);
+        return Vec::new();
+    };
+    let Ok(admission) = super::opscope::admit_mkdir(ops, parent, &name, default_base.as_deref()) else {
+        busy(&mut legacy, "mkdir");
+        refused(out, request, "made", legacy);
+        return Vec::new();
+    };
+    #[cfg(test)]
+    super::opscope::round2_tests::handoff();
+    let base = parent.to_owned();
+    let mount = admission.as_ref().and_then(|a| a.worker_mount());
+    mkdir_with(out, ops, parent, request, CALL_DEADLINE, mount, move || {
+        let dir = flea::bytename::view(&base);
+        let held = admission
+            .map(|admitted| admitted.pin_shown(&dir, shown))
+            .transpose()
+            .map_err(|why| op_err("mkdir", &base, why))?;
+        let folder = held.as_ref().map_or(Folder::Named(shown), |held| Folder::Held(held.path()));
+        mkdir_in(&dir, &name, default_base.as_deref(), folder)
+    })
+}
+
+pub(crate) fn newfile_into(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    parent: &str,
+    name: String,
+    id: usize,
+    into: destdir::Asked,
+) -> Vec<PathBuf> {
+    let shown = match into {
+        Ok(shown) => shown,
+        Err(error) => {
+            let touched = land_newfile(out, ops, 0, id, Err(error.into()));
+            out.flush().ok();
+            return touched;
+        }
+    };
+    let Ok(admission) = super::opscope::admit_newfile(ops, parent, &name) else {
+        return newfile_busy(out, id);
+    };
+    #[cfg(test)]
+    super::opscope::round2_tests::handoff();
+    let dir = flea::bytename::exact(parent);
+    let mount = admission.as_ref().and_then(|a| a.worker_mount());
+    newfile_with(out, ops, parent, id, CALL_DEADLINE, mount, move || {
+        let held = admission.map(|admitted| admitted.pin_shown(&dir, shown)).transpose()?;
+        let folder = held.as_ref().map_or(Folder::Named(shown), |held| Folder::Held(held.path()));
+        create_file_in(&dir, &name, folder)
+    })
 }
 
 pub(super) fn mkdir_with<F>(

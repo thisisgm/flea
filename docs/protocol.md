@@ -1363,20 +1363,22 @@ A client hashes the PNG bytes it holds, or asks `clipImage` where it holds none.
 
 #### Destination identity: `destDev` and `destIno`
 
-`transfer`, `link` and `pasteimage` take optional `destDev` and `destIno`, the `dev` and `ino` a `listed`
-line's `open` gave for `dest`. No other command reads them. Both are whole unsigned numbers, sent together or not at
+`transfer`, `link`, `pasteimage`, `mkdir` and `newfile` take optional `destDev` and `destIno`, the `dev` and
+`ino` a `listed` line's `open` gave for the destination directory. That directory is `path` for `mkdir` and
+`newfile` and `dest` for the other commands. Both are whole unsigned numbers, sent together or not at
 all: a request with neither is checked by name alone, as before. One without the other, or a value that is negative,
 fractional, quoted, `null` or past 64 bits, answers an `error` line and writes nothing. So does a pair on a `transfer`
 that names a `shelf` or a `menuId`, whose sources carry their own checks. The fields are read from the whole JSON line,
 so spacing and escapes in a key change nothing, and a `shelf` that is not a string or a `menuId` that is not a whole
 number, `null` included, is refused the same way.
 
-With the pair, the backend opens `dest` once without following a link, compares the open directory with the pair, and
-does all its work in `dest` through that open directory: the collision check, the staging, the landing, a Replace's
-Trash move and its return, and the cleanup. When `dest` is no longer that directory, or is a link now, the request is
-refused and nothing is written there. A swap after the check cannot move a write into whatever took the name: the item
-already checked lands in the directory that was shown, wherever that went, and each later item is refused and keeps its
-source. A `link` made while the folder was swapped is taken back and counted as failed.
+With the pair, the backend opens `dest`, or `path` for `mkdir` and `newfile`, once without following a link,
+compares the open directory with the pair, and does all its work in that directory through the open handle: the
+collision check, the staging, the landing, a Replace's Trash move and its return, and the cleanup. When `dest` (or
+`path`) is no longer that directory, or is a link now, the request is refused and nothing is written there. A swap
+after the check cannot move a write into whatever took the name: the item already checked lands in the directory that
+was shown, wherever that went, and each later item is refused and keeps its source. A `link` made while the folder was
+swapped is taken back and counted as failed.
 
 An MTP phone is the exception: `gio` addresses its copy by URI, so there the identity is checked before and after
 the copy and not held through it.
@@ -1821,7 +1823,8 @@ relative or missing `path` is refused before any syscall, because a bare name wo
 the backend's own working directory, which no listing ever names. `name` is a bare name under the rule
 `rename` applies to `to`: `.`, `..`, anything containing `/` or an interior NUL is refused with an
 `error` line whose `where` is `mkdir`. A name of only spaces is a legal name and is created as sent,
-as it would be by `rename`; trimming is the field's job.
+as it would be by `rename`; trimming is the field's job. The optional `destDev` and `destIno` pair identifies
+the parent directory as described under [Destination identity](#destination-identity-destdev-and-destino).
 
 **A missing or empty `name` asks for the first free default name**, `New Folder`, then `New Folder 2`
 and up, the same way `duplicate` picks ` copy N` itself rather than leaving it to the client: a client

@@ -1,16 +1,17 @@
+use super::round2_tests::at_handoff;
 use super::round7_run_tests::last;
-use super::round7_tests::{action, live, submit, Server};
+use super::round7_tests::{action, live, submit, waiting, Server};
 use super::tests::{copy_work, s};
 use super::*;
 use crate::backend::iomount::mount_table;
 use crate::backend::jobwork::Work;
 use crate::backend::menu_actions::{remote::test_seams::HoldGuard, Selected};
-use crate::backend::opsdispatch::{start_duplicate, start_link_held};
-use crate::backend::opsreq::destdir::{proved, test_hook::after_check};
+use crate::backend::opsdispatch::{created_request, start_duplicate, start_link_held};
+use crate::backend::opsreq::destdir::{proved, test_hook::after_check, DEST_REPLACED};
 use crate::backend::opsreq::{run_duplicate_requested, OpMsg, SourceReads};
-use crate::backend::{actionrun, collide::Ask};
+use crate::backend::{actionrun, collide::Ask, renamework::test_request};
 use std::cell::Cell;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, MetadataExt};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
@@ -302,4 +303,70 @@ fn r8_cancel_ends_a_check_that_waits_for_a_silent_server() {
     println!("the cancelled check ended after {took:?}: {done:?}");
     assert!(item.exists(), "the program ran without its check");
     assert!(took < PROMPT, "Cancel waited {took:?} for a silent server");
+}
+
+// Asks for "made" in a folder the request names by its identity, and reads every line up to the last.
+fn create(ops: &mut Ops, command: &str, parent: &Path, shown: (u64, u64)) -> String {
+    let mut out = Vec::new();
+    test_request(&mut out, ops, |out, ops| {
+        let (parent, name, into) = (s(parent), "made".to_string(), Ok(Some(shown)));
+        match command {
+            "mkdir" => created_request::mkdir_into(out, ops, &parent, name, None, 7, into),
+            _ => created_request::newfile_into(out, ops, &parent, name, 7, into),
+        }
+    });
+    String::from_utf8(out).unwrap()
+}
+
+// A local copy from "from" into "dst" that has not ended, and the folder a request was shown.
+fn beside_a_copy(folder: &str) -> (Server, Ops, PathBuf, (u64, u64)) {
+    let server = Server::nfs();
+    let ops = waiting(copy_work(vec![server.d.join("from/item")], server.d.join("dst"), false));
+    ops.jobs.rows[0].proof.wait_until_held();
+    let parent = server.d.join(folder);
+    let meta = parent.metadata().unwrap();
+    (server, ops, parent, (meta.dev(), meta.ino()))
+}
+
+#[test]
+fn r9_a_creation_with_an_identity_writes_through_the_folder_the_gate_holds() {
+    for command in ["mkdir", "newfile"] {
+        for folder in ["disk/deep", "local/b"] {
+            let (_server, mut ops, parent, shown) = beside_a_copy(folder);
+            let looked = Arc::new(AtomicBool::new(false));
+            let seen = Arc::clone(&looked);
+            after_check(&parent, 1, move || seen.store(true, Ordering::Relaxed));
+            let reply = create(&mut ops, command, &parent, shown);
+            let on = format!("{command} in {folder}: {reply}");
+            assert!(parent.join("made").exists() && reply.contains(&format!("\"path\":\"{}\"", s(&parent.join("made")))), "{on}");
+            assert!(!looked.load(Ordering::Relaxed), "the held folder was looked up by name again: {on}");
+            assert_eq!(open_below(&parent), 0, "{on}");
+        }
+        let (_server, mut ops, parent, shown) = beside_a_copy("dst");
+        let reply = create(&mut ops, command, &parent, shown);
+        assert!(reply.contains("operation is already running") && !parent.join("made").exists(), "{command}: {reply}");
+    }
+}
+
+#[test]
+fn r9_a_creation_refuses_a_folder_that_is_not_the_one_it_was_shown() {
+    for command in ["mkdir", "newfile"] {
+        for folder in ["disk/deep", "local/b"] {
+            for (link, late) in [(false, false), (false, true), (true, false), (true, true)] {
+                let (_server, mut ops, parent, shown) = beside_a_copy(folder);
+                let (name, saved) = (parent.clone(), parent.with_file_name("saved"));
+                let moved = saved.clone();
+                let swap = move || {
+                    std::fs::rename(&name, &moved).unwrap();
+                    if link { symlink(moved, name).unwrap() } else { std::fs::create_dir(name).unwrap() }
+                };
+                if late { at_handoff(swap) } else { swap() }
+                let reply = create(&mut ops, command, &parent, shown);
+                let on = format!("{command} in {folder}, link: {link}, after the gate: {late}: {reply}");
+                assert!(saved.exists() && reply.contains(DEST_REPLACED), "{on}");
+                assert!(!parent.join("made").exists() && !saved.join("made").exists(), "{on}");
+                assert_eq!((open_below(&parent), open_below(&saved)), (0, 0), "{on}");
+            }
+        }
+    }
 }

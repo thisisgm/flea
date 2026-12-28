@@ -1,5 +1,5 @@
 use super::walk::{FileId, Local};
-use crate::backend::{mountinfo::MountTable, opsreq::destdir::DestDir, undo::ItemIdentity};
+use crate::backend::{mountinfo::MountTable, opsreq::destdir::{DestDir, DEST_REPLACED}, undo::ItemIdentity};
 use libc::{O_DIRECTORY, O_NOFOLLOW, O_PATH};
 use std::ffi::CString;
 use std::fs::{File, Metadata, OpenOptions};
@@ -35,6 +35,16 @@ impl Admission {
             }
             Self::Remote(parent) => parent.pin(),
         }
+    }
+
+    // A pair a request gives for its folder must match the folder that was pinned. A server's name is not looked up
+    // again for that: its folder was opened without following a link.
+    pub(crate) fn pin_shown(self, spelling: &Path, shown: Option<FileId>) -> Result<Parent, &'static str> {
+        let local = matches!(self, Self::Local(_));
+        let pinned = self.pin(spelling);
+        let Some(shown) = shown else { return pinned.map_err(|()| CHANGED) };
+        let stands = || !local || spelling.symlink_metadata().is_ok_and(|meta| dir_id(&meta) == Some(shown));
+        pinned.ok().filter(|parent| parent.id == shown && stands()).ok_or(DEST_REPLACED)
     }
 }
 

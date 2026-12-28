@@ -288,28 +288,6 @@ impl Shell {
         self.fileops_send(side, line, cx);
     }
 
-    // The backend takes the first free name from the client catalog's suggestion.
-    fn fileops_new_folder(&mut self, side: usize, chosen: Option<&Chosen>, cx: &mut Context<Self>) {
-        // Focus.js:271: Recent holds no folder, so the refusal lands before any mkdir.
-        if self.recent_refuses(side, "places.recent.new_folder_refused", cx) {
-            return;
-        }
-        let path = match chosen {
-            Some(chosen) => chosen.captured.path.clone(),
-            None => match self.panes[side].as_ref() {
-                Some(host) => host.path.clone(),
-                None => return,
-            },
-        };
-        let base = self.locale.catalog.tr("prompt.newFolder");
-        let line = format!(
-            "{{\"c\":\"mkdir\",\"path\":\"{}\",\"defaultBase\":\"{}\"}}",
-            escape(&path),
-            escape(&base)
-        );
-        self.fileops_send(side, line, cx);
-    }
-
     // The rows an action takes, or the sentence that says why it takes none.
     pub(super) fn fileops_targets(&self, side: usize) -> Result<(usize, Vec<usize>), String> {
         let catalog = &self.locale.catalog;
@@ -357,6 +335,9 @@ impl Shell {
         self.operations.fileops.deleting[side] = None;
         self.operations.fileops.copying_other[side] = None;
         self.operations.fileops.arrival[side] = None;
+        if let Some(host) = self.panes[side].as_mut() {
+            host.nav.cancel_refresh_rename();
+        }
     }
 
     pub(crate) fn fileops_say(

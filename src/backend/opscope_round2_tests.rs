@@ -230,6 +230,11 @@ pub(in crate::backend::opsdispatch) fn handoff() {
     }
 }
 
+// Runs once, between the gate's answer and the write it admitted.
+pub(super) fn at_handoff(swap: impl FnOnce() + 'static) {
+    HANDOFF.with(|slot| slot.replace(Some(Box::new(swap))));
+}
+
 pub(super) fn branch_work() {
     BRANCH_WORK.with(|n| n.set(n.get() + 1));
 }
@@ -245,10 +250,8 @@ pub(super) fn check_handoff(op: &str, remote: Option<&str>) {
     let replacement = d.join("next");
     symlink(&b, &current).unwrap();
     symlink(&a, &replacement).unwrap();
-    HANDOFF.with(|slot| {
-        let current = current.clone();
-        slot.replace(Some(Box::new(move || std::fs::rename(replacement, current).unwrap())));
-    });
+    let name = current.clone();
+    at_handoff(move || std::fs::rename(replacement, name).unwrap());
     let mut body = omarchy(d.path());
     if let Some(row) = remote {
         let disk = d.join("disk");

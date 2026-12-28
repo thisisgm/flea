@@ -231,11 +231,13 @@ pub fn parse_request(line: &str) -> Request {
             path: field_str(line, "path").unwrap_or_default(),
             name: field_str(line, "name").unwrap_or_default(),
             default_base: field_str(line, "defaultBase"),
+            into: creation_destination(line),
         },
         Some("newfile") => Request::NewFile {
             path: field_str(line, "path").unwrap_or_default(),
             name: field_str(line, "name").unwrap_or_default(),
             id: field_usize(line, "id").unwrap_or(0),
+            into: creation_destination(line),
         },
         Some("undo") => Request::Undo,
         Some("redo") => Request::Redo,
@@ -389,4 +391,9 @@ fn localsend_send_reads_an_optional_address() {
             matches!(parse_request(line), Request::LocalSend { address, .. } if address == expected)
         );
     }
+}
+
+fn creation_destination(line: &str) -> destdir::Asked {
+    let doc = crate::jsondoc::parse(line).map_err(|_| destdir::DEST_MALFORMED)?;
+    destdir::held_dest(&doc)
 }

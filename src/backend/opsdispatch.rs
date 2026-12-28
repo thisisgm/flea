@@ -304,30 +304,7 @@ pub(crate) fn do_mkdir(out: &mut impl Write, ops: &mut Ops, parent: &str, name: 
     do_mkdir_requested(out, ops, parent, name, default_base, 0)
 }
 pub(crate) fn do_mkdir_requested(out: &mut impl Write, ops: &mut Ops, parent: &str, name: &str, default_base: Option<&str>, request: usize) -> Vec<PathBuf> {
-    let Ok(admission) = opscope::admit_mkdir(ops, parent, name, default_base) else {
-        let mut legacy = Vec::new();
-        busy(&mut legacy, "mkdir");
-        created_request::refused(out, request, "made", legacy);
-        return Vec::new();
-    };
-    #[cfg(test)]
-    opscope::round2_tests::handoff();
-    let base = parent.to_string();
-    let given = name.to_string();
-    let default_base = default_base.map(str::to_owned);
-    let mount = admission.as_ref().and_then(|a| a.worker_mount());
-    let work = move || {
-        let dir = flea::bytename::view(&base);
-        if let Some(admitted) = admission {
-            let held = admitted.pin(&dir).map_err(|()| op_err("mkdir", &base, opscope::PARENT_CHANGED))?;
-            super::newfolder::mkdir_at(&dir, held.path(), &given, default_base.as_deref())
-        } else if let Some(base) = default_base.as_deref() {
-            ops::mkdir_with_base(&dir, &given, Some(base))
-        } else {
-            ops::mkdir(&dir, &given)
-        }
-    };
-    created_request::mkdir_with(out, ops, parent, request, CALL_DEADLINE, mount, work)
+    created_request::mkdir_into(out, ops, parent, name.to_string(), default_base.map(str::to_owned), request, Ok(None))
 }
 // The work is a parameter so tests hold it on a channel while production runs the real mkdir.
 #[cfg(test)]
@@ -732,22 +709,7 @@ pub(crate) fn do_permissions_batch(out: &mut impl Write, ops: &mut Ops, paths: V
 }
 
 pub(crate) fn do_newfile(out: &mut impl Write, ops: &mut Ops, parent: &str, name: &str, id: usize) -> Vec<PathBuf> {
-    let Ok(admission) = opscope::admit_newfile(ops, parent, name) else {
-        return created_request::newfile_busy(out, id);
-    };
-    #[cfg(test)]
-    opscope::round2_tests::handoff();
-    let dir = flea::bytename::exact(parent);
-    let given = name.to_string();
-    let mount = admission.as_ref().and_then(|a| a.worker_mount());
-    created_request::newfile_with(out, ops, parent, id, CALL_DEADLINE, mount, move || {
-        if let Some(admitted) = admission {
-            let held = admitted.pin(&dir).map_err(|()| opscope::PARENT_CHANGED.to_owned())?;
-            super::newfolder::create_file_at(&dir, held.path(), &given)
-        } else {
-            super::menu_actions::create_file(&dir, &given)
-        }
-    })
+    created_request::newfile_into(out, ops, parent, name.to_string(), id, Ok(None))
 }
 
 pub(crate) fn start_redo(out: &mut impl Write, ops: &mut Ops) {

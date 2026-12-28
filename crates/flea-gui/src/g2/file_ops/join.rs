@@ -263,7 +263,7 @@ impl Shell {
             let (said, sticky) =
                 overlay.publication_if_pending(cx, &self.operations.sticky[side])?;
             Some((
-                std::mem::take(&mut overlay.model.outbox),
+                chosen::take_outbox(overlay),
                 said,
                 sticky,
                 std::mem::take(&mut overlay.model.spent_cut),
