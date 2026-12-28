@@ -23,6 +23,7 @@ use std::{process::Command, rc::Rc, time::Instant};
 
 mod chosen;
 mod cover;
+mod flash_pane;
 mod layer;
 mod reply;
 

@@ -1,7 +1,5 @@
 //! The Trash strip, the column header and the empty-state line, laid out by the boards' numbers.
-use super::board::Glyph;
 use super::controls::track;
-use super::glyph::GlyphBox;
 use super::pane::TrashPane;
 use crate::window::glass::producers::{backdrop, text_ink, Producer};
 use flea::ui_logic_trash_browser::words;
@@ -19,55 +17,6 @@ impl TrashPane {
     /// Empty Trash uses the focused plate while it holds keyboard focus.
     pub fn empty_focused(&self) -> bool {
         self.on_empty() && !self.keys_away
-    }
-
-    fn chrome_button(
-        &self,
-        glyph: Glyph,
-        enabled: bool,
-        id: &'static str,
-        label: String,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let ink = self.paint.borrow().ink;
-        let board = self.board();
-        let mark = GlyphBox {
-            glyph,
-            side: board.cbtn_glyph,
-            ink: text_ink(
-                if enabled {
-                    ink.foreground
-                } else {
-                    ink.controls.disabled_ink
-                },
-                window,
-                cx,
-            ),
-        };
-        #[cfg(test)]
-        super::paint_tests::record_ink(id, mark.ink);
-        let button = crate::accessibility::button(
-            div().id(id).debug_selector(|| id.into()),
-            label,
-            None,
-            enabled,
-        )
-        .w(px(board.cbtn_w))
-        .h(px(board.strip_h))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(mark)
-        .child(track(&self.controls, id));
-        if enabled {
-            crate::controls::toolbar(button, ink.controls)
-                .on_click(cx.listener(|pane, _, _, cx| pane.back_pressed(cx)))
-                .into_any_element()
-        } else {
-            button.into_any_element()
-        }
     }
 
     fn strip(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -118,7 +67,7 @@ impl TrashPane {
             .h(px(board.strip_h))
             .flex_none()
             .relative()
-            .child(backdrop(Producer::Listing, ink.surface))
+            .child(backdrop(Producer::Path, ink.surface))
             .child(
                 div()
                     .size_full()
@@ -130,22 +79,6 @@ impl TrashPane {
                     .border_color(ink.hair())
                     .text_size(board.caption)
                     .text_color(foreground)
-                    .child(self.chrome_button(
-                        Glyph::Back,
-                        true,
-                        "trash-back",
-                        catalog.tr("keys.action.historyBack"),
-                        window,
-                        cx,
-                    ))
-                    .child(self.chrome_button(
-                        Glyph::Up,
-                        false,
-                        "trash-up",
-                        catalog.tr("keys.action.parent"),
-                        window,
-                        cx,
-                    ))
                     .child(
                         div()
                             .flex_none()
@@ -178,7 +111,7 @@ impl TrashPane {
             .h(px(board.header_h))
             .flex_none()
             .relative()
-            .child(backdrop(Producer::Listing, ink.background))
+            .child(backdrop(Producer::Header, ink.background))
             .child(
                 div()
                     .absolute()
@@ -192,13 +125,14 @@ impl TrashPane {
                     .flex()
                     .items_center()
                     .gap(px(board.gap))
-                    .px(px(board.pad_x))
+                    .pl(px(board.title_x))
+                    .pr(px(board.pad_x))
                     .text_size(board.caption)
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(label)
                     .border_b_1()
                     .border_color(ink.hair())
-                    // Name stands above the marks, as every folder's header sets it.
+                    // Name stands above the marks, or over the names in Dual, as every folder's header sets it.
                     .child(
                         div()
                             .debug_selector(|| "trash-header-name".into())

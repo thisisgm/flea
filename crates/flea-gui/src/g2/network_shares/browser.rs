@@ -28,20 +28,24 @@ pub struct ShareView {
     pub palette: CardPalette,
     catalog: Arc<I18n>,
     focus: FocusHandle,
-    cache: RefCell<Option<Cache>>,
+    pub(super) cache: RefCell<Option<Cache>>,
     visible: usize,
     bounds: Option<Bounds<Pixels>>,
     slot_bounds: Option<Bounds<Pixels>>,
     hovered: Option<usize>,
     pressed: Option<usize>,
+    /// The browser stands in a Dual pane, whose rows keep a narrower mark column.
+    pub(crate) dual: bool,
 }
-struct Cache {
+pub(super) struct Cache {
     generation: u64,
     start: usize,
     count: usize,
     width: Pixels,
     typeface: Typeface,
     metrics: flea::ui_logic_context_menus::fit::Metrics,
+    /// The mark and name columns of the folder listing this browser covers.
+    pub(super) columns: crate::list::Metrics,
     lines: Built,
 }
 impl EventEmitter<Activated> for ShareView {}
@@ -59,6 +63,7 @@ impl ShareView {
             slot_bounds: None,
             hovered: None,
             pressed: None,
+            dual: false,
         }
     }
     pub fn set_catalog(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
@@ -252,6 +257,8 @@ impl Element for Rows {
         self.0.update(cx, |view, cx| {
             let typeface = Typeface::for_window(window, cx);
             let metrics = flea::ui_logic_context_menus::fit::Metrics::at(f32::from(typeface.body));
+            let columns =
+                crate::list::Metrics::for_typeface(&typeface).for_dual(view.dual, typeface.body);
             let count = (f32::from(bounds.size.height) / metrics.row as f32)
                 .ceil()
                 .max(1.) as usize;
@@ -264,6 +271,7 @@ impl Element for Rows {
                     && c.count == count
                     && c.width == bounds.size.width
                     && c.typeface == typeface
+                    && c.columns == columns
             }) {
                 return;
             }
@@ -299,6 +307,7 @@ impl Element for Rows {
                 width: bounds.size.width,
                 typeface,
                 metrics,
+                columns,
                 lines,
             });
         });
@@ -325,9 +334,7 @@ impl Element for Rows {
             return;
         };
         let height = cache.metrics.row as f32;
-        let inset = cache.metrics.pad_x;
-        let icon = cache.metrics.slot;
-        let label_x = inset + icon + cache.metrics.gap;
+        let columns = cache.columns;
         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
             for (index, row) in cache.lines.lines.iter().enumerate() {
                 let top = bounds.origin.y + px(index as f32 * height);
@@ -354,10 +361,13 @@ impl Element for Rows {
                 let _ = window.paint_svg(
                     Bounds::new(
                         point(
-                            window.pixel_snap(bounds.origin.x + px(inset)),
-                            window.pixel_snap(top + px((height - icon) / 2.)),
+                            window.pixel_snap(
+                                bounds.origin.x
+                                    + px(columns.pad + (columns.slot - columns.mark) / 2.),
+                            ),
+                            window.pixel_snap(top + px((height - columns.mark) / 2.)),
                         ),
-                        size(px(icon), px(icon)),
+                        size(px(columns.mark), px(columns.mark)),
                     ),
                     key,
                     Some(data),
@@ -376,7 +386,7 @@ impl Element for Rows {
                     let baseline =
                         top + (px(height) - line.ascent - line.descent) / 2. + line.ascent;
                     let _ = window.paint_glyph_run(
-                        point(bounds.origin.x + px(label_x), baseline),
+                        point(bounds.origin.x + px(columns.label_x()), baseline),
                         &label.run,
                         if picked { p.controls.fg } else { p.foreground },
                     );

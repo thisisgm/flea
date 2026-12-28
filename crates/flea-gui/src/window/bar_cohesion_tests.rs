@@ -93,7 +93,14 @@ fn bar_cohesion_path_controls_field_and_popup_anchor_to_30px_bar() {
     let scale = Scale::at(&face);
     assert_eq!(scale.chrome, 30.);
     assert_eq!(scale.top(), 33.);
-    let popup = Popup::measure(scale, 700., 60., 400., 50);
+    let popup = Popup::measure(
+        scale,
+        scale.top(),
+        700. - scale.top() - scale.chrome - scale.clear,
+        60.,
+        400.,
+        50,
+    );
     assert_eq!(popup.y, 33.);
     assert!(popup.y + popup.height <= 700. - 30. - scale.clear + 0.001);
 }

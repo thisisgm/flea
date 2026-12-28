@@ -12,7 +12,16 @@ impl Shell {
             && (side == 0 || self.view == View::Dual)
     }
 
-    fn network_cover(
+    /// The title of the page covering this side's folder, which the toolbar names in place of the path.
+    pub(crate) fn cover(&self, side: usize) -> Option<&'static str> {
+        if self.slots.covers[side].is_some() {
+            Some("trash.title")
+        } else {
+            self.flash_covers(side).then_some("archive.flash.title")
+        }
+    }
+
+    pub(crate) fn network_cover(
         &self,
         side: usize,
         cx: &App,

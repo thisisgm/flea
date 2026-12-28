@@ -145,6 +145,30 @@ fn right_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String 
     format!("{}{ELLIPSIS}", text[..keep].trim_end())
 }
 
+/// A caption run cut at its tail to `room`, or empty where not even the ellipsis fits.
+pub(super) fn fit(
+    full: GlyphRun,
+    text: &str,
+    room: f32,
+    size: Pixels,
+    typeface: &Typeface,
+    window: &Window,
+) -> GlyphRun {
+    if f32::from(full.line().width) <= room + 0.5 {
+        return full;
+    }
+    let ellipsis = f32::from(shape(ELLIPSIS, size, typeface, window).line().width);
+    if room < ellipsis {
+        return shape("", size, typeface, window);
+    }
+    shape(
+        &right_elide(&full, text, room, ellipsis),
+        size,
+        typeface,
+        window,
+    )
+}
+
 pub(super) fn shape(text: &str, size: Pixels, typeface: &Typeface, window: &Window) -> GlyphRun {
     let run = TextRun {
         len: text.len(),

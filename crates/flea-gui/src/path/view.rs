@@ -20,6 +20,8 @@ pub struct Inputs {
     pub git_label: String,
     /// Shared strings, so the window hands them over every frame without allocating.
     pub paths: [SharedString; 2],
+    /// The page covering the folder, which the toolbar names; the path stays the one the field edits.
+    pub cover: SharedString,
     pub home: SharedString,
     pub aliases: Vec<Alias>,
     pub side: usize,
@@ -65,6 +67,8 @@ pub struct PathView {
     /// The field was opened at least once, so its frame has a place to report.
     pub built: bool,
     pub corner: f32,
+    /// The height of the bands the host draws along the window's foot, which the popup stays above.
+    pub clearance: f32,
     pub(crate) probe: Option<crate::visual::Probe>,
     pub(crate) pointer: Pointer,
     pub(super) pressed_row: Option<(usize, String)>,
@@ -100,6 +104,7 @@ impl PathView {
             built: false,
             drop_target: None,
             corner: 0.,
+            clearance: 0.,
             probe: None,
             pointer: Pointer::default(),
             pressed_row: None,
@@ -379,7 +384,7 @@ impl PathView {
         let rows = self.jump.entries.len();
         let scale = self.paint.borrow().scale();
         let popup = self.paint.borrow().popup.map_or_else(
-            || Popup::measure(scale, f32::MAX, 0., 0., rows),
+            || Popup::measure(scale, scale.top(), f32::MAX, 0., 0., rows),
             |kept| Popup::framed(scale, kept.x, kept.y, kept.width, kept.height, rows),
         );
         self.scroll = popup.reveal(self.scroll, cursor, rows);

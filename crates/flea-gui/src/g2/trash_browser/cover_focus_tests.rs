@@ -88,7 +88,7 @@ fn list_keys_stay_on_trash(cx: &mut TestAppContext, window: WindowHandle<Root>) 
 }
 
 #[test]
-fn s11j7_the_ring_back_to_the_list_lands_on_trash_and_skips_the_hidden_toolbar() {
+fn s11j7_the_ring_back_to_the_list_lands_on_trash_after_the_toolbar() {
     let mut cx = real_cx();
     let window = trash_page(&mut cx);
     cx.simulate_keystrokes(window.into(), "tab");
@@ -112,8 +112,8 @@ fn s11j7_the_ring_back_to_the_list_lands_on_trash_and_skips_the_hidden_toolbar()
         stops.push(stop(&mut cx, window));
     }
     assert!(
-        !stops.contains(&"chrome"),
-        "the folder toolbar under the page is not a stop: {stops:?}"
+        stops.contains(&"chrome"),
+        "the toolbar over the page is a stop, for its Back: {stops:?}"
     );
     assert!(
         trash_holds_keys(&mut cx, window),
@@ -146,16 +146,44 @@ fn s11j7_escape_from_the_rail_returns_to_the_trash_list() {
 }
 
 #[test]
-fn s11j3_a_toolbar_glyph_holding_the_keys_under_the_page_hands_them_to_the_trash_list() {
+fn s11j3_escape_from_the_toolbar_over_the_page_hands_the_keys_to_the_trash_list() {
     let mut cx = real_cx();
     let window = trash_page(&mut cx);
     shell(&mut cx, window, |shell, window, cx| {
         window.focus(&shell.dual_focus.chrome, cx)
     });
     draw(&mut cx, window);
+    assert_eq!(
+        stop(&mut cx, window),
+        "chrome",
+        "the drawn toolbar holds them"
+    );
+    let total = |cx: &mut TestAppContext| {
+        shell(cx, window, |shell, _, _| {
+            shell.panes[0].as_ref().unwrap().pane.held.total
+        })
+    };
+    let before = total(&mut cx);
+    cx.simulate_keystrokes(window.into(), "f2");
+    cx.simulate_keystrokes(window.into(), "delete");
+    draw(&mut cx, window);
+    shell(&mut cx, window, |shell, _, _| {
+        assert_eq!(
+            shell.renaming_row(0),
+            None,
+            "F2 never reaches the hidden folder"
+        )
+    });
+    assert_eq!(
+        total(&mut cx),
+        before,
+        "Delete never reaches the hidden folder"
+    );
+    cx.simulate_keystrokes(window.into(), "escape");
+    draw(&mut cx, window);
     assert!(
         trash_holds_keys(&mut cx, window),
-        "the undrawn toolbar lets go: {}",
+        "Escape hands the keys to the page: {}",
         stop(&mut cx, window)
     );
     list_keys_stay_on_trash(&mut cx, window);

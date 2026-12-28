@@ -9,9 +9,7 @@ impl Shell {
         cx: &gpui::App,
     ) -> [Option<Rc<crate::feedback::spinner::Crawl>>; 5] {
         let mut marks = std::array::from_fn(|_| None);
-        if self.shown_view() != super::super::startup::View::Columns
-            || self.slots.covers[0].is_some()
-        {
+        if self.shown_view() != super::super::startup::View::Columns || self.cover(0).is_some() {
             return marks;
         }
         let Some(columns) = self.panes[0]
@@ -40,9 +38,7 @@ impl Shell {
     }
 
     pub(crate) fn paint_column_loading(&self, window: &mut gpui::Window, _cx: &gpui::App) {
-        if self.shown_view() != super::super::startup::View::Columns
-            || self.slots.covers[0].is_some()
-        {
+        if self.shown_view() != super::super::startup::View::Columns || self.cover(0).is_some() {
             return;
         }
         let Some(columns) = self.panes[0]

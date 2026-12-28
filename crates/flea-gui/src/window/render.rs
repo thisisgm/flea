@@ -65,7 +65,7 @@ impl Render for Shell {
         if geometry.list_preview.is_none() {
             self.list_preview_cancel(cx);
         }
-        self.size_trash(&geometry, cx);
+        self.size_trash(window, cx);
         self.trash_frame(window, cx);
         self.sync_chrome(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
@@ -305,6 +305,7 @@ impl Render for Shell {
             );
         }
         self.network_browser(&mut panes, window, cx);
+        let flash = self.flash_panes(&palette, window, cx);
         self.settle_list_sizes(window, cx);
         self.visual_frame(window, cx);
         self.sync_chrome_probe(cx);
@@ -353,6 +354,7 @@ impl Render for Shell {
                     rail_editor: self.rail_editor(&geometry, window, cx),
                     glass: super::glass::Grounds::for_window(window, self.focus_side, cx),
                     headers: lists.headers,
+                    flash,
                     status,
                     labels: &self.labels,
                     typeface: self.active_typeface(),

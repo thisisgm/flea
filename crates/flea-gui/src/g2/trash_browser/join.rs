@@ -4,7 +4,7 @@ use super::{
     pane::TrashPane,
     seams::{At, Card, Outside},
 };
-use crate::{list::Palette, palette::Theme, state::Shell, window::composition::Geometry};
+use crate::{list::Palette, palette::Theme, state::Shell};
 use flea::ui_logic_trash_browser::host::Item;
 use gpui::{AppContext, Context, Entity, Subscription, Window};
 use std::{
@@ -211,7 +211,7 @@ impl Shell {
         }
         self.mount_trash(window, cx);
         self.clear_under_trash(cx);
-        let geometry = self.geometry(window);
+        let geometry = self.pane_geometry(self.view, window);
         let host = self.trash.as_mut().expect("mounted Trash");
         host.sweep_timer = None;
         let view = host.pane.read(cx).view();
@@ -228,18 +228,13 @@ impl Shell {
         self.user_keys.goto.cancel_side(host.side);
         let pane = host.pane.clone();
         let rect = geometry.panes[host.side];
-        let height = if self.view == crate::window::startup::View::Dual {
-            rect.height
-        } else {
-            geometry.status.y
-        };
         if opening {
             self.begin_trash_presentation(window, cx);
         }
         let face = self.active_typeface();
         pane.update(cx, |pane, cx| {
             pane.set_face(&face, cx);
-            pane.resize(rect.width, height, cx);
+            pane.resize(rect.width, rect.height, cx);
             if matches!(action, "openTrash" | "emptyTrash" | "restoreAll") {
                 pane.open(if action == "openTrash" { "" } else { action }, cx);
             } else {
@@ -291,30 +286,28 @@ impl Shell {
         }
     }
 
-    pub(crate) fn size_trash(&mut self, geometry: &Geometry, cx: &mut Context<Self>) {
+    pub(crate) fn size_trash(&mut self, window: &Window, cx: &mut Context<Self>) {
         let Some(host) = &self.trash else {
             return;
         };
         if !host.pane.read(cx).view().opened {
             return;
         }
-        let rect = geometry.panes[host.side];
-        let height = if self.view == crate::window::startup::View::Dual {
-            rect.height
-        } else {
-            geometry.status.y
-        };
+        // The cover's own slot even while the folder is still held under it, so publishing it resizes nothing.
+        let rect = self.pane_geometry(self.view, window).panes[host.side];
         let face = self.active_typeface();
-        let board = super::board::Board::at(&face);
+        let laid = self.view;
+        let board = super::board::Board::of(&face, laid == crate::window::startup::View::Dual);
         let pane = host.pane.read(cx);
         if pane.width != rect.width
-            || pane.height != height
+            || pane.height != rect.height
             || pane.board() != board
-            || pane.view().height != (height - board.top()).max(0.)
+            || pane.view().height != (rect.height - board.top()).max(0.)
         {
             host.pane.update(cx, |pane, cx| {
+                pane.laid = laid;
                 pane.set_face(&face, cx);
-                pane.resize(rect.width, height, cx);
+                pane.resize(rect.width, rect.height, cx);
             });
         }
     }

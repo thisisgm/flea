@@ -68,12 +68,6 @@ fn s3_ey579_held_first_trash_browse_keeps_its_head_button_and_headers() {
         assert!(!pane.empty_available());
     });
     let mut visual = gpui::VisualTestContext::from_window(window.into(), &cx);
-    let back = visual
-        .debug_bounds("trash-back")
-        .expect("Trash back mark stays");
-    let up = visual
-        .debug_bounds("trash-up")
-        .expect("Trash up mark stays");
     let button = visual
         .debug_bounds("trash-empty")
         .expect("Empty Trash stays");
@@ -84,9 +78,8 @@ fn s3_ey579_held_first_trash_browse_keeps_its_head_button_and_headers() {
         .debug_bounds("trash-empty-line")
         .expect("Reading Trash stays");
     let area = visual.debug_bounds("trash-view").unwrap();
-    assert_eq!(back.origin.y, up.origin.y);
     assert!(button.size.width > gpui::px(0.));
-    assert!(header.origin.y > back.origin.y);
+    assert!(header.origin.y > button.origin.y);
     assert_eq!(line.center(), area.center());
 }
 

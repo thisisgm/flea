@@ -17,16 +17,17 @@ impl Shell {
             crate::window::selection_preview::host::tracks(&self.launch.settings.data);
         let limit = Some(self.launch.settings.columns as f64);
         let width = geometry.panes[0].width;
-        let height =
-            (geometry.panes[0].height - self.slots.strip_height - self.columns_search_strip(0))
-                .max(0.);
+        let height = (geometry.panes[0].height
+            - self.slots.strip_height_for(0)
+            - self.columns_search_strip(0))
+        .max(0.);
         let Some(host) = self.panes[0].as_mut() else {
             return;
         };
         if visible {
             let landing = host.landing_height(
                 View::Columns,
-                geometry.content_height(View::List, self.slots.strip_height),
+                geometry.content_height(View::List, self.slots.strip_height_for(0)),
                 height,
             );
             host.pane.set_height(landing);

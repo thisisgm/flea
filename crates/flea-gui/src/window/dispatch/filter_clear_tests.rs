@@ -145,7 +145,7 @@ fn the_buttons_stand_apart_and_neither_moves_as_the_pin_turns(cx: &mut TestAppCo
         let at = |cx: &mut VisualTestContext| {
             let pin = pin_box(cx);
             let clear = cx.debug_bounds("filter-clear").expect("the clear button");
-            let height = shell.read_with(cx, |shell, _| shell.slots.strip_height);
+            let height = shell.read_with(cx, |shell, _| shell.slots.strip_height_for(side));
             (pin, clear, height)
         };
         let resting = at(cx);

@@ -45,6 +45,8 @@ pub struct TrashPane {
     pub(super) scrollbar: super::scrollbar::Bar,
     pub menu_open: bool,
     pub width: f32,
+    /// The window view the pane was laid out in; in Dual it matches the folder beside it.
+    pub laid: crate::window::startup::View,
     pub(super) height: f32,
     pub presentation_loading: bool,
     /// Reading Trash… may draw from this instant, once the opening has waited `delay::SHOW_AFTER_MS`; the list is blank before.
@@ -100,6 +102,7 @@ impl TrashPane {
             menu_open: false,
             width: 0.,
             height: 0.,
+            laid: crate::window::startup::View::List,
             presentation_loading: false,
             reading_from: None,
             loading_at: None,
@@ -125,15 +128,20 @@ impl TrashPane {
         self.paint.borrow().board
     }
 
+    /// Dual gives the pane half the window, so its rows and strip take the narrower slot a Dual folder's do.
+    pub(super) fn half(&self) -> bool {
+        self.laid == crate::window::startup::View::Dual
+    }
+
     fn requested_board(&self) -> Board {
         self.pending_face
             .as_ref()
-            .map_or_else(|| self.board(), Board::at)
+            .map_or_else(|| self.board(), |face| Board::of(face, self.half()))
     }
 
     /// The window's face: the rows, the strip and the header follow its text size as the list does.
     pub fn set_face(&mut self, face: &crate::list::Typeface, cx: &mut Context<Self>) {
-        let board = Board::at(face);
+        let board = Board::of(face, self.half());
         if self.pending_face.as_ref() == Some(face) {
             return;
         }

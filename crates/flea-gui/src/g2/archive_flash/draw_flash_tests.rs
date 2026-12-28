@@ -293,6 +293,7 @@ impl Render for LiveFlash {
                 chrome: theme.chrome(),
                 typeface: &typeface,
                 radius: self.radius,
+                dual: false,
                 taps: &taps,
                 press: self.flash.press_anim(now),
                 window,
@@ -305,7 +306,6 @@ impl Render for LiveFlash {
             cx.notify();
         }));
         let taps = FlashTaps {
-            back: None,
             image: Some(image),
             drives,
             step: Some(step),
@@ -322,6 +322,7 @@ impl Render for LiveFlash {
             chrome: theme.chrome(),
             typeface: &typeface,
             radius: self.radius,
+            dual: false,
             taps: &taps,
             press: self.flash.press_anim(now),
             window,

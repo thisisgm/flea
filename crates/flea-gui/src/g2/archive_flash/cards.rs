@@ -1,5 +1,5 @@
 //! The seam op1's dialog shell and Jobs card fill: an archive card as plain data, a job block for a run.
-use crate::list::{Palette, Typeface};
+use crate::list::{Metrics, Palette, Typeface};
 use gpui::{AnyElement, Hsla};
 
 /// Every size below is the board's at its 14 px body; the shell multiplies by the live body over 14 (#310).
@@ -25,10 +25,7 @@ pub const LABEL_GAP: f32 = 5.;
 /// The caret's height in a field and the gap between a field's text and its eye.
 pub const CARET: f32 = 16.;
 pub const FIELD_GAP: f32 = 8.;
-/// The FLASH card's image and drive row height, its mark, the text indent past the mark, and a step row.
-pub const ROW_HEIGHT: f32 = 31.;
-pub const MARK: f32 = 19.;
-pub const MARK_INDENT: f32 = 42.;
+/// The FLASH view's step row; its other rows take the list's metrics.
 pub const STEP_ROW: f32 = 37.;
 /// The wash under a FLASH row's cursor or selection, and the running bar's empty track.
 pub const ROW_WASH: f32 = 0.18;
@@ -264,6 +261,8 @@ pub(super) struct Draw<'a> {
     pub(super) language: &'a str,
     pub(super) t: Tokens,
     pub(super) s: f32,
+    /// The pane's own row columns, which the flash rows share with every listing.
+    pub(super) metrics: Metrics,
     pub(super) typeface: &'a Typeface,
     pub(super) hover: bool,
     /// The live compositor corner value in board units, square at Omarchy's default 0.

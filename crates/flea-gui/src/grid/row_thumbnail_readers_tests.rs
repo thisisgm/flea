@@ -242,9 +242,9 @@ fn thumb_box(cx: &mut TestAppContext, handle: WindowHandle<Shell>, view: View) -
                 let drawn = paint.drawn.as_ref().unwrap();
                 let row = crate::list::pane::ROW_HEIGHT;
                 let top = f32::from(drawn.bounds.origin.y) + row - drawn.scroll.max(0.);
-                let side = crate::columns::geometry::MARK_SLOT;
+                let side = drawn.metrics.slot;
                 (
-                    f32::from(drawn.bounds.origin.x) + crate::columns::geometry::PAD_X,
+                    f32::from(drawn.bounds.origin.x) + drawn.metrics.pad,
                     top + (row - side) / 2.,
                     side,
                 )

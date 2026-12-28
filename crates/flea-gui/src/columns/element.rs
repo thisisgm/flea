@@ -1,7 +1,7 @@
 //! One custom Element per drawn track: fixed rows painted as quads, marks and prepared glyph runs, no layout node per row.
 use super::cache::{Row, Shaping};
 use super::geometry::{
-    cells_in, mark_box, name_budget_in, picture_box, Slot, CHEVRON, COUNT_MAX, DIVIDER, GAP, PAD_X,
+    cells_in, mark_box, name_budget_in, picture_box, Slot, CHEVRON, COUNT_MAX, DIVIDER, GAP,
 };
 use super::glyphs::{paint_line, paint_svg, CHEVRON_LEFT_SVG, CHEVRON_SVG, COPY_SVG, SCISSORS_SVG};
 use super::paint::{
@@ -94,13 +94,6 @@ impl TrackElement {
         }
     }
 
-    pub(crate) fn covered(mut self, covered: bool) -> Self {
-        if covered {
-            self.names = Names::Covered;
-        }
-        self
-    }
-
     fn view(&self) -> &TrackView {
         &self.tracks[self.at]
     }
@@ -180,12 +173,19 @@ impl Element for TrackElement {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let mut paint = self.paint.borrow_mut();
         let advance = f32::from(paint.body_advance(window));
-        let lane = super::geometry::lane(&paint.typeface);
+        let metrics = crate::list::Metrics::for_typeface(&paint.typeface);
         let view = &self.tracks[self.at];
         let width = f32::from(bounds.size.width);
         let active = view.slot == Slot::Active;
         let (shows_size, size_w) = if active {
-            paint.size_cell(width, lane, advance, self.folder_size, &self.words, window)
+            paint.size_cell(
+                width,
+                &metrics,
+                advance,
+                self.folder_size,
+                &self.words,
+                window,
+            )
         } else {
             (false, super::geometry::SIZE_W)
         };
@@ -202,7 +202,7 @@ impl Element for TrackElement {
             grow,
             row_height: self.row_height,
             band: self.band,
-            lane,
+            metrics,
             size_w,
             shows_size,
         });
@@ -210,8 +210,8 @@ impl Element for TrackElement {
             font: paint.typeface.font.clone(),
             body: paint.typeface.body,
             caption: paint.typeface.caption,
-            plain_cells: name_budget_in(width, lane, shows_size, false, size_w, advance),
-            chevron_cells: name_budget_in(width, lane, shows_size, true, size_w, advance),
+            plain_cells: name_budget_in(width, &metrics, shows_size, false, size_w, advance),
+            chevron_cells: name_budget_in(width, &metrics, shows_size, true, size_w, advance),
             clip_cells: ((GAP + CLIP) / advance.max(1.)).ceil() as usize,
             size: shows_size,
             size_fit_limit: (shows_size
@@ -278,7 +278,8 @@ impl Element for TrackElement {
         // ColumnRow.qml: only the listing's own column draws thumbnails, never a peek.
         let lender = self.pictures.as_deref().filter(|_| active);
         // A thumbnail is filtered to the mark slot's device pixels, the side paint draws it at.
-        let slot_pixels = (picture_box(self.band).2 * window.scale_factor()).ceil() as u32;
+        let slot_pixels =
+            (picture_box(&metrics, self.band).2 * window.scale_factor()).ceil() as u32;
         *start = first;
         for position in first..last.max(first) {
             let index = self.shown.as_ref().map_or(position, |rows| rows[position]);
@@ -301,10 +302,11 @@ impl Element for TrackElement {
                 .filter(|(target, _)| *target == index)
                 .map(|(_, label_width)| {
                     let mut narrow = row_shaping.clone();
-                    let room = ((width - PAD_X - label_width - GAP - super::geometry::NAME_X)
-                        / advance.max(1.))
-                    .floor()
-                    .max(0.) as usize;
+                    let room =
+                        ((width - metrics.pad - label_width - metrics.gap - metrics.label_x())
+                            / advance.max(1.))
+                        .floor()
+                        .max(0.) as usize;
                     let room = room.saturating_sub(if tagged { reserve } else { 0 });
                     narrow.plain_cells = narrow.plain_cells.min(room);
                     narrow.chevron_cells = narrow.chevron_cells.min(room);
@@ -359,7 +361,7 @@ impl Element for TrackElement {
             pictures.push(picture);
             visible.push((index, prepared, mark));
         }
-        row_icons.queue(mark_box(self.band).2, window, cx);
+        row_icons.queue(mark_box(&metrics, self.band).2, window, cx);
         row_emblems.finish(window, cx);
         let mut palette = Palette::inherited(&window.text_style(), theme);
         if view.slot == Slot::Active && !self.focus.selected.is_empty() {

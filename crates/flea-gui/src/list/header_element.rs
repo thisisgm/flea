@@ -65,6 +65,9 @@ impl Element for HeaderElement {
         let palette = state.palette(window, theme);
         let width = f32::from(bounds.size.width);
         let (metrics, tokens, mut layout) = state.layout(width, window);
+        if self.name_only {
+            layout = layout.name_only(&tokens, (width - metrics.lane).max(0.));
+        }
         let drag = state.header.drag;
         if let Some(column) = drag.column {
             // The preview moves the header alone; the rows keep the stored layout until the one write on release.

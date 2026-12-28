@@ -10,7 +10,7 @@ pub const DETAIL_PAD_Y: f32 = 7.;
 pub const DETAIL_LINE: f32 = 16.;
 
 pub fn detail_line_height(caption: Pixels) -> Pixels {
-    px(DETAIL_LINE).max(caption * (DETAIL_LINE / 12.))
+    px(DETAIL_LINE).max((caption * (DETAIL_LINE / 12.)).round())
 }
 
 #[derive(IntoElement)]

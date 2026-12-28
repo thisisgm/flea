@@ -144,7 +144,7 @@ impl Render for Root {
                 deferred(div().absolute().top_0().left_0().size_full().child(view))
                     .with_priority(usize::MAX)
             });
-        // The archive cards and the flash view take the same highest layer while one shows.
+        // The compress and extract cards take the same highest layer while one shows.
         let archive = self
             .shell
             .update(cx, |shell, cx| shell.archive_layer(window, cx))
@@ -260,7 +260,7 @@ impl Element for Overlay {
                 [0, 1].map(|side| {
                     shell
                         .shown_pane(side)
-                        .filter(|_| shell.slots.covers[side].is_none())
+                        .filter(|_| shell.cover(side).is_none())
                         .map(|host| {
                             (
                                 std::rc::Rc::clone(&host.pane.swap.mark),
@@ -334,7 +334,7 @@ impl Overlay {
             shell.paint_column_loading(window, cx);
             let arm = shell.seam.mark();
             for side in 0..2 {
-                if shell.slots.covers[side].is_some() {
+                if shell.cover(side).is_some() {
                     continue;
                 }
                 let Some(host) = shell.shown_pane(side) else {

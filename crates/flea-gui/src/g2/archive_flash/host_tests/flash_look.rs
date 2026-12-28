@@ -39,10 +39,11 @@ fn flash_covers_the_pane_slot_and_keeps_the_rail_and_the_status_bar() {
     let mut cx = crate::list::bench::real_cx();
     let handle = opened(&mut cx, View::List);
     let geometry = edit(&mut cx, handle, |shell, window, _| shell.geometry(window));
-    // The window chrome gives its row to the flash strip; the rail runs from the top down to the status bar.
-    assert_eq!(geometry.chrome.height, 0.);
-    assert_eq!((geometry.rail.y, geometry.rail.width), (0., 192.));
-    assert_eq!(geometry.rail.height, geometry.status.y);
+    // The window chrome keeps its row; the rail runs from under it down to the status bar.
+    let chrome = geometry.chrome.height;
+    assert!(chrome > 0., "the toolbar stays drawn");
+    assert_eq!((geometry.rail.y, geometry.rail.width), (chrome, 192.));
+    assert_eq!(geometry.rail.y + geometry.rail.height, geometry.status.y);
     assert!(geometry.status.height > 0., "the status bar stays drawn");
     let drawn = VisualTestContext::from_window(handle.into(), &cx)
         .debug_bounds("op2-flash")
@@ -55,7 +56,7 @@ fn flash_covers_the_pane_slot_and_keeps_the_rail_and_the_status_bar() {
             f32::from(drawn.size.width),
             f32::from(drawn.size.height),
         ),
-        (slot.x, 0., slot.width, geometry.status.y),
+        (slot.x, chrome, slot.width, geometry.status.y - chrome),
         "the flash view fills the pane's slot and nothing else"
     );
     let status = footer(&mut cx, handle);
@@ -282,7 +283,7 @@ fn back_and_up_leave_flash_and_stop_while_forward_is_refused() {
 }
 
 #[test]
-fn a_place_and_the_strip_back_leave_flash() {
+fn a_place_and_the_toolbar_back_leave_flash() {
     use crate::window::navigate::Step;
     let mut cx = crate::list::bench::real_cx();
     let handle = opened(&mut cx, View::List);
@@ -297,11 +298,15 @@ fn a_place_and_the_strip_back_leave_flash() {
     });
     let mut cx = crate::list::bench::real_cx();
     let handle = opened(&mut cx, View::List);
-    let mut visual = VisualTestContext::from_window(handle.into(), &cx);
-    let back = visual
-        .debug_bounds("op2-flash-back")
-        .expect("the strip's Back is drawn");
-    visual.simulate_click(back.center(), gpui::Modifiers::none());
+    edit(&mut cx, handle, |shell, window, cx| {
+        assert!(
+            matches!(
+                shell.covered_step(0, &Step::Back, window, cx),
+                Some(Ok(true))
+            ),
+            "Back stops at the folder under Flash"
+        );
+    });
     frame(&mut cx, handle);
     assert!(
         !edit(&mut cx, handle, |shell, _, _| shell
@@ -309,6 +314,6 @@ fn a_place_and_the_strip_back_leave_flash() {
             .archive
             .flash
             .shown()),
-        "the strip's Back leaves Flash"
+        "the toolbar's Back leaves Flash"
     );
 }

@@ -13,7 +13,7 @@ fn slot_size(cx: &mut TestAppContext, handle: WindowHandle<Shell>, view: View) -
                 .file_metrics();
             let side = match view {
                 View::Columns => {
-                    crate::columns::geometry::picture_box(crate::list::pane::ROW_HEIGHT).2
+                    crate::columns::geometry::picture_box(&metrics, crate::list::pane::ROW_HEIGHT).2
                 }
                 View::Dual => metrics.mark,
                 _ => metrics.slot,

@@ -114,7 +114,11 @@ fn fixreaders_picker_snapshot_reads_a_scrolled_jump_dropdown(cx: &mut TestAppCon
         source("z"),
         source("r")
     );
-    let open = typed(&mut f, &places, "al");
+    typed(&mut f, &places, "al");
+    // Tall enough for every row above the answers.
+    f.cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(1000.)));
+    f.cx.run_until_parked();
+    let open = jump(&mut f);
     let rows = number(&open, "rows").unwrap();
     assert_eq!(rows, (3 * rank_rows()) as f64, "{open:?}");
     assert_eq!(number(&open, "contentY"), Some(0.), "{open:?}");

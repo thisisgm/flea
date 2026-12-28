@@ -219,9 +219,7 @@ impl Shell {
         let owner = &host.filter.owner;
         if !owner.up() {
             self.slots.strips[side] = None;
-            if self.slots.strips.iter().all(Option::is_none) {
-                self.slots.strip_height = 0.;
-            }
+            self.slots.strip_heights[side] = 0.;
             return;
         }
         let folder = std::path::Path::new(&host.path)
@@ -257,7 +255,7 @@ impl Shell {
             host.filter.input_generation = None;
         }
         drop(entry);
-        self.slots.strip_height = strip.height();
+        self.slots.strip_heights[side] = strip.height();
         drop(strip);
         if let Some(counts) = owner.counts(listing) {
             host.status = present::status(&counts, &self.locale.catalog).into();

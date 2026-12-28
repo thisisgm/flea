@@ -41,7 +41,7 @@ fn u01_presentation_text_stops_reach_painted_rows_and_bounded_requests(cx: &mut 
                 );
                 let height = shell
                     .geometry(window)
-                    .rows_height(false, shell.slots.strip_height);
+                    .rows_height(false, shell.slots.strip_height_for(0));
                 assert_eq!(
                     host.pane.visible_rows(),
                     (height / list.drawn.metrics.row).ceil() as usize

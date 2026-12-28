@@ -15,12 +15,6 @@ use std::rc::Rc;
 mod frame;
 
 impl Shell {
-    pub(crate) fn list_header_visible(&self, side: usize) -> bool {
-        self.slots.covers[side].is_none()
-            && matches!(self.shown_view(), View::List | View::Dual)
-            && (side == 0 || self.view == View::Dual)
-    }
-
     pub(crate) fn list_header(
         &mut self,
         side: usize,
@@ -34,6 +28,7 @@ impl Shell {
             }
             return None;
         }
+        let shares = self.network_cover(side, cx).is_some();
         let host = self.panes[side].as_ref()?;
         {
             let mut list = host.list.borrow_mut();
@@ -45,7 +40,7 @@ impl Shell {
             list.view.order = host.nav.drawn_order();
             list.view.set_searching(host.pane.state.search);
             // A listing out keeps the handles, as Header.qml gates only on view, Dual and search.
-            if host.stopped || list.view.dual || list.view.searching {
+            if host.stopped || list.view.dual || list.view.searching || shares {
                 list.header.drag.cancel();
                 list.header.hot = None;
             }
@@ -67,6 +62,7 @@ impl Shell {
                 )
                 .child(
                     HeaderElement::new(Rc::clone(&host.list))
+                        .name_only(shares)
                         .with_accessibility(crate::accessibility::PaneOwner::new(side, cx)),
                 )
                 .child(header::probe_element(side, Rc::clone(&host.list)))

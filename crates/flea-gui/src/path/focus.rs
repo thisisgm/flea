@@ -9,9 +9,9 @@ use gpui::{Context, KeyDownEvent, Window};
 
 impl Shell {
     pub(crate) fn sync_chrome_stops(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A page that covers the folder (Trash, the flash card) gives up the toolbar's row, so the ring skips it.
+        // A page over the folder keeps the toolbar and the tabs, so the ring walks them there too.
         let geometry = self.geometry(window);
-        // Ctrl+L under a cover types a path in the toolbar's editor, which keeps the keys until it closes.
+        // The path's editor keeps the keys until it closes.
         let typing = self
             .chrome
             .view

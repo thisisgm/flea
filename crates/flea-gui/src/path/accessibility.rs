@@ -103,7 +103,7 @@ fn controls(view: &PathView, place: Place, bounds: Bounds<Pixels>, pad: f32) -> 
                 return None;
             }
             let mut node = Node::new(Role::Button);
-            if slot == 0 && view.inputs.address_path {
+            if slot == 0 && view.inputs.address_path && view.inputs.cover.is_empty() {
                 node.set_label(crate::row::shown_name(from).as_ref());
             } else {
                 // A parent draws a separator after its label, except for the root slash itself.

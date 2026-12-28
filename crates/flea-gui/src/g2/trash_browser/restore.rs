@@ -78,7 +78,7 @@ impl TrashPane {
             )
             .ceil()
         };
-        let fixed = 2. * (b.pad_x + b.cbtn_w) + 5. * b.gap + 4. * (b.button_pad + 1.);
+        let fixed = 2. * b.pad_x + 3. * b.gap + 4. * (b.button_pad + 1.);
         self.restore.visible = fixed
             + width("trash.title")
             + width("trash.menu.restore")
@@ -214,6 +214,8 @@ impl TrashPane {
             ..Default::default()
         };
         let hit = px(crate::controls::HIT_MIN);
+        // The smallest text sizes keep the strip as low as the folder's header, so its full height is the target.
+        let tall = hit.min(px(board.strip_h - 1.));
         let plate = div()
             .id("trash-action-plate")
             .h(px(board.button_h))
@@ -229,7 +231,7 @@ impl TrashPane {
         let button = div()
             .id(id)
             .debug_selector(move || id.into())
-            .h(px(board.button_h).max(hit))
+            .h(px(board.button_h).max(tall))
             .flex()
             .items_center()
             .flex_none()

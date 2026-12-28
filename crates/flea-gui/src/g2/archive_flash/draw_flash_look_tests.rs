@@ -94,13 +94,13 @@ fn the_board_state_lays_out_as_flash_png() {
     );
     live.radius = 8.;
     let (_cx, mut visual, _) = drawn(live);
-    // The pane's own strip: 30 tall, Back then an unavailable Up.
+    // The pane's own strip: 30 tall, and the toolbar above keeps the only Back and Up.
     assert_eq!(
         rect(at(&mut visual, "op2-flash-strip")),
         (0., 0., 908., 30.)
     );
-    assert_eq!(rect(at(&mut visual, "op2-flash-back")).0, 14.);
-    assert_eq!(rect(at(&mut visual, "op2-flash-up")).0, 47.);
+    assert!(visual.debug_bounds("op2-flash-back").is_none());
+    assert!(visual.debug_bounds("op2-flash-up").is_none());
     // Section titles sit at the 14 inset, 30 tall, at the board's tops under the strip.
     for (index, top) in [(0, 9.), (1, 84.), (2, 221.)] {
         let title = rect(at(&mut visual, &format!("op2-flash-title-{index}")));

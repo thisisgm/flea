@@ -179,4 +179,10 @@ impl Shell {
             self.sync_list_sizes(side, window, cx);
         }
     }
+
+    pub(crate) fn list_header_visible(&self, side: usize) -> bool {
+        self.slots.covers[side].is_none()
+            && matches!(self.shown_view(), View::List | View::Dual)
+            && (side == 0 || self.view == View::Dual)
+    }
 }

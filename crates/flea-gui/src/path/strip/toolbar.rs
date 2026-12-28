@@ -1,7 +1,7 @@
 //! The main toolbar fits the current folder in the space left by the controls.
 use super::{crumbs, Crumb, Fit, Strip};
 use crate::path::{
-    crumbs::alias_at,
+    crumbs::{alias_at, Alias},
     paint::{Paint, Size},
     view::Inputs,
 };
@@ -18,8 +18,17 @@ impl Strip {
     ) {
         let path = &inputs.paths[0];
         let home = &inputs.home;
-        let plain = inputs.address_path;
-        let alias = alias_at(path, &inputs.aliases);
+        let covered = !inputs.cover.is_empty();
+        let plain = inputs.address_path && !covered;
+        let alias = if covered {
+            Some(Alias {
+                path: path.to_string(),
+                label: inputs.cover.to_string(),
+                ..Alias::default()
+            })
+        } else {
+            alias_at(path, &inputs.aliases)
+        };
         let fit = Fit::Toolbar {
             room,
             face: paint.typeface.clone(),

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     state::Shell,
-    window::{dispatch::Order, input::ActionEvent, navigate::Step, startup::View},
+    window::{navigate::Step, startup::View},
 };
 use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{AppContext, Context, Entity, Subscription, Window};
@@ -55,6 +55,8 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return;
         };
+        let cover = self.cover(side);
+        let covered = cover.is_some();
         let inputs = Inputs {
             view: self.view,
             preview: self.launch.settings.render().preview(self.view),
@@ -63,10 +65,11 @@ impl Shell {
                 .as_ref()
                 .and_then(|join| (!join.host.read(cx).rail.shown()).then_some(false)),
             // Back and Up close Recent onto the folder it opened over, so both stand at full ink there, as v0.3.12 draws them.
-            back: !host.nav.history.back.is_empty() || host.recent.on,
-            up: host.nav.can_go_up(&host.pane) || host.recent.on,
-            filter: !host.search.owner.active() && !host.pane.state.search,
-            sort: !host.search.owner.active() && !host.pane.state.search,
+            // A cover has one way out, Back, and nothing in it to filter or sort.
+            back: covered || !host.nav.history.back.is_empty() || host.recent.on,
+            up: !covered && (host.nav.can_go_up(&host.pane) || host.recent.on),
+            filter: !covered && !host.search.owner.active() && !host.pane.state.search,
+            sort: !covered && !host.search.owner.active() && !host.pane.state.search,
             live: !self.modal_card_holds_keyboard(cx),
             corner: self.corner,
         };
@@ -111,8 +114,11 @@ impl Shell {
         let failed = host.nav.path_failed(&host.pane);
         let show_hidden = host.nav.folders.borrow().hidden;
         let first = host.pane.first_count();
+        let git_label = if covered { "" } else { &host.git.paint.label };
+        let cover = cover.map_or_else(Default::default, |key| self.locale.catalog.tr(key));
         let before = &shown.inputs;
-        let changed = before.git_label != host.git.paint.label
+        let changed = before.git_label != git_label
+            || before.cover != cover
             || before.paths != self.path_labels
             || before.home != self.chrome.home
             || before.aliases != self.chrome.aliases
@@ -126,10 +132,16 @@ impl Shell {
             || before.copy_mark == dual
             || before.sidebar_mark != inputs.sidebar.is_some()
             || before.first != first;
-        if changed || shown.corner != self.corner || shown.paint.borrow().typeface != face {
+        let clearance = self.geometry(window).status.height;
+        if changed
+            || shown.corner != self.corner
+            || shown.clearance != clearance
+            || shown.paint.borrow().typeface != face
+        {
             let path_inputs = super::view::Inputs {
-                git_label: host.git.paint.label.clone(),
+                git_label: git_label.to_owned(),
                 paths: self.path_labels.clone(),
+                cover: cover.into(),
                 home: self.chrome.home.clone(),
                 aliases: self.chrome.aliases.clone(),
                 side,
@@ -151,6 +163,7 @@ impl Shell {
                     view.close(cx);
                 }
                 view.corner = self.corner;
+                view.clearance = clearance;
                 view.sync_frame(path_inputs);
             });
             self.refresh_shared_slots();
@@ -185,62 +198,6 @@ impl Shell {
             path.update(cx, |view, _| view.probe = probe);
             self.refresh_shared_slots();
         }
-    }
-
-    pub(crate) fn chrome_action(
-        &mut self,
-        action: &'static str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.search_action(action, window, cx) {
-            return;
-        }
-        if action == "viewDual" {
-            self.choose_settings_view(View::Dual, window, cx);
-            return;
-        }
-        if self.settings_action(action, window, cx) {
-            return;
-        }
-        if action == "pathBar" {
-            self.sync_chrome(window, cx);
-            if let Some(chrome) = &self.chrome.view {
-                let path = chrome.read_with(cx, |view, _| view.path.clone());
-                path.update(cx, |view, cx| view.open(window, cx));
-            }
-            return;
-        } else if action == "copyAddress" {
-            self.copy_address(cx);
-        } else if action == "sidebar" {
-            self.toggle_sidebar(window, cx);
-            self.sync_chrome(window, cx);
-            return;
-        } else if let Some(step) = match action {
-            "back" => Some(Step::Back),
-            "up" => Some(Step::Up),
-            _ => None,
-        } {
-            let _ = self.user_step(self.focus_side, step, window, cx);
-        } else {
-            let Some(host) = &self.panes[self.focus_side] else {
-                return;
-            };
-            let event = ActionEvent {
-                action,
-                context: self.keyboard.context,
-                pair_armed: false,
-                seat: flea::keys::sequence::Seat {
-                    listing: host.pane.held.listing as u64,
-                    cursor: host.pane.cursor,
-                    view: self.view as u64,
-                    focus: self.focus_side as u64,
-                    ..Default::default()
-                },
-            };
-            self.dispatch(Order::Action(event), window, cx);
-        }
-        window.focus(&self.focus, cx);
     }
 
     fn path_out(&mut self, out: &Out, window: &mut Window, cx: &mut Context<Self>) {

@@ -126,7 +126,7 @@ fn columns_place(
     // The track draws a folder cursor row with its chevron, which narrows the name cell.
     let name = cells_in(
         f32::from(drawn.bounds.size.width),
-        drawn.lane,
+        &drawn.metrics,
         drawn.shows_size,
         chevron,
         drawn.size_w,

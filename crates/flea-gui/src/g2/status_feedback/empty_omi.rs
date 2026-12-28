@@ -27,7 +27,7 @@ pub(crate) fn heroes(shell: &Shell, cx: &App) -> [Option<Entity<EmptyHero>>; 12]
         let Some(host) = shell.shown_pane(side) else {
             continue;
         };
-        if shell.slots.covers[side].is_some() {
+        if shell.cover(side).is_some() {
             continue;
         }
         if let Some(hero) = shell.surfaces[side]

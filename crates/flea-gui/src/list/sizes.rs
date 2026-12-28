@@ -209,7 +209,7 @@ impl Shell {
             host,
             geometry.panes[side],
             self.view == View::Dual,
-            self.slots.strip_height,
+            self.slots.strip_height_for(side),
             &self.launch.settings.data,
         );
         let current = &host.pane.held;
@@ -310,7 +310,7 @@ impl Shell {
             host,
             geometry.panes[side],
             self.view == View::Dual,
-            self.slots.strip_height,
+            self.slots.strip_height_for(side),
             &self.launch.settings.data,
         );
         if host.pane.busy()

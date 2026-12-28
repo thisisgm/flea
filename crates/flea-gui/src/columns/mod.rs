@@ -1,6 +1,7 @@
 //! The Columns view: one track per drawn column over the pane's listing and its peeked neighbours, the third hosting the cursor row.
 pub mod cache;
 pub mod carry;
+mod cells;
 pub mod edge;
 pub mod element;
 mod focus_paint;

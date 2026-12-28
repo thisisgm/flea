@@ -95,9 +95,10 @@ fn tr2b_shift_tab_walks_the_same_ring_backwards() {
     assert_eq!(press(&mut cx, window, "shift-tab"), "restore");
     assert_eq!(
         press(&mut cx, window, "shift-tab"),
-        "rail",
-        "Shift+Tab leaves Restore for the stop before it"
+        "chrome",
+        "Shift+Tab leaves Restore for the toolbar before it"
     );
+    assert_eq!(press(&mut cx, window, "shift-tab"), "rail");
     assert!(
         !strip_focus(&mut cx, window),
         "the button lets its focus go with the keyboard"
@@ -150,7 +151,7 @@ fn tr2b_an_empty_trash_leaves_its_unavailable_button_out_of_the_ring() {
     );
     assert_eq!(
         press(&mut cx, window, "shift-tab"),
-        "rail",
+        "chrome",
         "Shift+Tab passes the unavailable button"
     );
 }

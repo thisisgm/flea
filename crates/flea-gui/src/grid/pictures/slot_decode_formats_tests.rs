@@ -190,7 +190,8 @@ fn decode_target_uses_dual_mark_and_columns_picture_box(cx: &mut TestAppContext)
                     .borrow_mut()
                     .set_typeface(Typeface::omarchy_default().at_base(base));
                 let metrics = host.list.borrow().file_metrics();
-                let col_side = crate::columns::geometry::picture_box(host.columns_rows().1).2;
+                let col_side =
+                    crate::columns::geometry::picture_box(&metrics, host.columns_rows().1).2;
                 for scale in [1.0f32, 2.0] {
                     let want = |side: f32| Some(((side * scale).ceil() as u32).max(1));
                     let grid = decode_target(host, Surface::Grid, View::Grid, scale);
@@ -204,9 +205,8 @@ fn decode_target_uses_dual_mark_and_columns_picture_box(cx: &mut TestAppContext)
                     assert_eq!(cols, want(col_side));
                     assert_ne!(dual, list);
                     assert_ne!(dual, cols);
-                    if base == 18 {
-                        assert_ne!(cols, list);
-                    }
+                    // Columns' rows are List's height here, so its thumbnail fills the same slot.
+                    assert_eq!(cols, list);
                 }
             }
             host.list
@@ -252,8 +252,10 @@ fn decode_target_uses_dual_mark_and_columns_picture_box(cx: &mut TestAppContext)
         .update(cx, |shell, window, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let scale = window.scale_factor();
-            let side = crate::columns::geometry::picture_box(host.columns_rows().1).2;
-            let slot = host.list.borrow().file_metrics().slot;
+            // Columns never narrow the slot as Dual does, which the undrawn list still remembers here.
+            let metrics = crate::list::Metrics::for_typeface(&host.list.borrow().typeface);
+            let side = crate::columns::geometry::picture_box(&metrics, host.columns_rows().1).2;
+            let slot = metrics.slot;
             (
                 shell.shown_view(),
                 pictures(shell).map.borrow().target,
@@ -264,7 +266,7 @@ fn decode_target_uses_dual_mark_and_columns_picture_box(cx: &mut TestAppContext)
         .unwrap();
     assert_eq!(cols_view, View::Columns);
     assert_eq!(cols_target, want_cols);
-    assert_ne!(cols_target, list_target);
+    assert_eq!(cols_target, list_target, "one slot in both views");
 }
 
 #[gpui::test]

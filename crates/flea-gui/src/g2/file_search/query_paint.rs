@@ -2,7 +2,7 @@
 use super::*;
 use crate::path::field::Line;
 use crate::strips::query_input::place;
-use gpui::{ContentMask, ElementInputHandler};
+use gpui::ElementInputHandler;
 use std::cell::Cell;
 
 #[derive(Default)]
@@ -69,18 +69,22 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
         };
         let boxes = prepared.boxes;
         let run = prepared.query.clone();
+        // A query wider than its room scrolls inside it instead of running under the count.
+        let cut = f32::from(run.line().width) > boxes.query_w + 0.5;
         let height = crate::list::Metrics::for_typeface(&state.typeface).header;
         let scale = height / HEIGHT;
         let draw = &mut state.edit;
         let mut line = draw.line.borrow_mut();
         line.run = Some(run);
         line.right_to_left = crate::path::entry::right_to_left(&entry.text);
+        let end = if cut {
+            boxes.caret_x + CARET_W * scale
+        } else {
+            boxes.way_x - GAP * scale
+        };
         let text = Bounds::new(
             point(bounds.left() + px(boxes.query_x), bounds.top()),
-            size(
-                px((boxes.way_x - GAP * scale - boxes.query_x).max(0.)),
-                px(height),
-            ),
+            size(px((end - boxes.query_x).max(0.)), px(height)),
         );
         let band = Bounds::new(
             point(

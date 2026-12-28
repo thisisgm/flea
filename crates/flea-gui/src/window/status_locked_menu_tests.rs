@@ -252,7 +252,7 @@ fn fixmenus_ey496_the_locked_menu_opens_at_its_hero_not_the_first_row(cx: &mut T
             assert!(shell.menu_opened(), "the locked menu opens");
             let pane = shell
                 .geometry(window)
-                .rows(0, false, shell.slots.strip_height);
+                .rows(0, false, shell.slots.strip_height_for(0));
             assert_eq!(
                 shell.menu.menu.borrow().anchor(),
                 (pane.x + pane.width / 2., pane.y + pane.height / 2.)

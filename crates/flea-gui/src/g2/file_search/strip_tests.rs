@@ -262,3 +262,41 @@ fn long_tag_chip_elides_cleanly_inside_narrow_strip_without_overlapping_note(
         prepared.boxes.note_x,
     );
 }
+
+#[test]
+fn a_long_query_gives_way_before_the_count_and_the_way_out_stay_clear() {
+    for width in [150., 237., 300., 390., 560.] {
+        for query in [0., 40., 400.] {
+            for note in [0., 60., 220.] {
+                let boxes = layout(width, query, 120., note, 70.);
+                let at = format!("{width} {query} {note}: {boxes:?}");
+                assert!(boxes.query_w <= query && boxes.note_w <= note, "{at}");
+                assert!(boxes.scope_w >= 0. && boxes.note_w >= 0., "{at}");
+                assert!(boxes.way_x + boxes.way_w <= width - PAD_X + 0.01, "{at}");
+                if boxes.note_w > 0. {
+                    let end = boxes.note_x + boxes.note_w + GAP;
+                    assert!(end <= boxes.way_x + 0.01, "{at}");
+                }
+                assert!(boxes.caret_x + CARET_W + GAP <= boxes.way_x + 0.01, "{at}");
+                if query > 0. && width >= 300. {
+                    assert!(boxes.query_w >= query.min(52.), "{at}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_long_query_at_the_smallest_window_paints_inside_its_own_box() {
+    let mut cx = real_cx();
+    let query = "a query much longer than the smallest pane can ever hold";
+    let (window, state) = open(&mut cx, words(query, "in ~/Work"), 340.);
+    frame(&mut cx, window, None);
+    let state = state.borrow();
+    let prepared = state.prepared.as_ref().expect("the strip shaped");
+    let boxes = prepared.boxes;
+    assert!(boxes.query_w < f32::from(prepared.query.line().width));
+    assert!(boxes.query_x + boxes.query_w < boxes.note_x);
+    let note = f32::from(prepared.note.line().width);
+    assert!(boxes.note_x + note + GAP <= boxes.way_x + 0.5);
+}

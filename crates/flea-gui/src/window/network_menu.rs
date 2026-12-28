@@ -234,6 +234,8 @@ impl Shell {
         let Some(network) = self.rail.as_ref().and_then(|join| join.network.as_ref()) else {
             return;
         };
+        let dual = self.view == crate::window::startup::View::Dual;
+        network.shares.update(cx, |shares, _| shares.dual = dual);
         let browser = network.shares.read(cx);
         if !browser.visible() {
             return;

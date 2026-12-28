@@ -154,7 +154,8 @@ impl Shell {
         let face = fonts.typeface(&self.launch.settings.data);
         // Windows without the shell's root read the global, so they follow the same face.
         cx.set_global(face.clone());
-        for host in self.panes.iter_mut().flatten() {
+        for (side, host) in self.panes.iter_mut().enumerate() {
+            let Some(host) = host else { continue };
             let mut list = host.list.borrow_mut();
             list.set_typeface(face.clone());
             host.pane.set_row_height(list.file_metrics().row);
@@ -162,14 +163,14 @@ impl Shell {
                 let mut strip = host.filter.strip.borrow_mut();
                 strip.typeface = face.clone();
                 if host.filter.owner.up() && !host.jump.owner.up() {
-                    self.slots.strip_height = strip.height();
+                    self.slots.strip_heights[side] = strip.height();
                 }
             }
             {
                 let mut strip = host.jump.strip.borrow_mut();
                 strip.typeface = face.clone();
                 if host.jump.owner.up() {
-                    self.slots.strip_height = strip.height();
+                    self.slots.strip_heights[side] = strip.height();
                 }
             }
             host.search.set_typeface(face.clone());

@@ -3,7 +3,7 @@ use super::suggestions::FRAME;
 use crate::list::{Metrics, Typeface, CONTROL_PADDING_Y, STOCK_BASE};
 
 // Board path-suggest: the popup opens 3 px under the chrome's rule and keeps 10 px clear beyond the gap above the status bar.
-const RULE_GAP: f32 = 3.;
+pub(super) const RULE_GAP: f32 = 3.;
 // The 10 px clear scales with the text like the menu's padding, so it reads 10 at body 14.
 const STATUS_EXTRA: f32 = 10.;
 // Board: the 13 px field draws a 16 px selection wash and a 17 px caret, the menu's padding is 5 px at 14.
