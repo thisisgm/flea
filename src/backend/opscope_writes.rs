@@ -4,7 +4,7 @@ use super::walk::{look, norm_name, walk_path, FileId, RemoteKey, Walk};
 use super::{active, pass, roots, Proof};
 use crate::backend::collide::Ask;
 use crate::backend::iomount::mount_table;
-use crate::backend::mountinfo::MountTable;
+use crate::backend::mountinfo::{has_trailing_follow, MountTable};
 use crate::backend::opsdispatch::Ops;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -16,11 +16,12 @@ const MAX_LINKED: usize = 1_000;
 // Every length a copy's number can have, up to the last number tried.
 const COPY_NUMBERS: [usize; 4] = [1, 2, 10, 100];
 
-// The folders an admitted write was compared in, which its worker checks again before it uses their names.
-#[derive(Clone, Default)]
+// The folders and local items an admitted write was compared with, which its worker checks again before it uses their names.
+#[derive(Default)]
 pub(crate) struct Stand {
     pub(super) folders: Vec<(PathBuf, FileId)>,
     pub(super) servers: Vec<(PathBuf, PathBuf)>,
+    pub(super) items: HashMap<PathBuf, Option<FileId>>,
 }
 
 // What the write does in each folder it names.
@@ -37,6 +38,10 @@ impl<'p> Plan<'p> {
 
     fn items(&mut self, items: impl IntoIterator<Item = &'p PathBuf>) -> Result<(), ()> {
         for item in items {
+            // A closing "/" or "/." follows a link, and one on a server is never read here.
+            if has_trailing_follow(item) {
+                return Err(());
+            }
             let (folder, name) = (item.parent().ok_or(())?, item.file_name().ok_or(())?);
             self.folder(folder)?.items.push(name);
         }
@@ -52,7 +57,8 @@ impl<'p> Plan<'p> {
     fn resolve<'t>(self, table: &'t MountTable) -> Result<(Vec<Act<'t>>, Stand), ()> {
         let (mut acts, mut stand) = (Vec::with_capacity(self.0.len()), Stand::default());
         for (shown, want) in self.0 {
-            let act = Act::resolve(want, table)?;
+            let mut act = Act::resolve(want, table)?;
+            stand.items.extend(act.items.drain(..).map(|(name, id)| (shown.join(name), id)));
             if let Some(local) = &act.local {
                 stand.folders.push((shown.to_path_buf(), local.id));
                 stand.folders.push((local.canon.clone(), local.id));
@@ -208,7 +214,12 @@ impl Stand {
     // The proof for a write that keeps no scope of its own.
     pub(crate) fn over(stand: Option<Self>, items: &[PathBuf]) -> Proof {
         match stand {
-            Some(_) => Proof::over(&[], items).standing(stand),
+            Some(mut stand) => {
+                // An item spelled as a folder is used as one, so it must be held as well.
+                let spelled = items.iter().filter(|item| has_trailing_follow(item));
+                stand.servers.extend(spelled.map(|item| (item.clone(), item.clone())));
+                Proof::over(&[], items).standing(Some(stand))
+            }
             None => Proof::default(),
         }
     }

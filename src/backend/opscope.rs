@@ -276,3 +276,7 @@ mod writes_tests;
 #[cfg(test)]
 #[path = "opscope_writes_mounts_tests.rs"]
 mod writes_mounts_tests;
+
+#[cfg(test)]
+#[path = "opscope_writes_review_tests.rs"]
+mod writes_review_tests;

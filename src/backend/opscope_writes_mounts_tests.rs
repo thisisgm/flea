@@ -26,12 +26,12 @@ impl Drop for Quiet {
     }
 }
 
-fn mode(path: &Path) -> u32 {
+pub(super) fn mode(path: &Path) -> u32 {
     path.metadata().unwrap().permissions().mode() & 0o777
 }
 
 // Every name below a folder with what it holds, to show that nothing there changed.
-fn tree(root: &Path) -> Vec<(PathBuf, u32, String)> {
+pub(super) fn tree(root: &Path) -> Vec<(PathBuf, u32, String)> {
     let (mut left, mut found) = (vec![root.to_path_buf()], Vec::new());
     while let Some(dir) = left.pop() {
         for entry in std::fs::read_dir(dir).unwrap() {

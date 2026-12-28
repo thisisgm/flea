@@ -4,7 +4,7 @@ use super::walk::{look, lstat_id, norm_name, resolve_dir, FileId, Local, Place, 
 use super::LiveScope;
 use crate::backend::mountinfo::{MountRef, MountTable};
 use std::collections::HashSet;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -25,6 +25,8 @@ pub(super) struct Act<'a> {
     pub(super) remote: Option<Remote>,
     // The items that are links, spelled where each one sits.
     pub(super) links: Vec<PathBuf>,
+    // What each item was here, by its name; None where nothing had it.
+    pub(super) items: Vec<(OsString, Option<FileId>)>,
     pub(super) mounts: Vec<RemoteKey>,
     ids: HashSet<FileId>,
     names: HashSet<String>,
@@ -72,7 +74,11 @@ impl<'a> Act<'a> {
             {
                 return Err(());
             }
-            if let Some(meta) = look(&cand, true)? {
+            let found = look(&cand, true)?;
+            if is_item {
+                act.items.push((name.to_os_string(), found.as_ref().map(|meta| (meta.dev(), meta.ino()))));
+            }
+            if let Some(meta) = found {
                 act.ids.insert((meta.dev(), meta.ino()));
                 if is_item && meta.is_symlink() {
                     act.links.push(cand);

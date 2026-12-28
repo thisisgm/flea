@@ -17,7 +17,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
 pub(super) const WRITES: [&str; 5] = ["trash", "delete", "duplicate", "link", "permissions"];
-const SOON: Duration = Duration::from_secs(10);
+pub(super) const SOON: Duration = Duration::from_secs(10);
 const CHILD: &str = "FLEA_TEST_WRITES_ROOT";
 
 // This thread's home Trash, inside the test's own folder.
@@ -133,10 +133,22 @@ impl Beside {
         self.finish(None)
     }
 
-    fn undo(&mut self) -> String {
+    pub(super) fn undo(&mut self) -> String {
         let mut out = Vec::new();
         do_undo(&mut out, &mut self.ops);
         String::from_utf8(out).unwrap()
+    }
+
+    // Ends the job as a copy that landed its one file.
+    pub(super) fn land_copy(&mut self, source: &Path, landed: &Path) {
+        std::fs::copy(source, landed).unwrap();
+        let step = copied(source, landed, ItemIdentity::inspect(source).unwrap()).unwrap();
+        let done = OpMsg::TransferDone {
+            id: self.ops.jobs.rows[0].id, ok: 1, failed: 0, skipped: 0, cancelled: false, retry: Vec::new(), durable: true,
+            entry: Entry { op: "copy".into(), steps: vec![step] }, note: String::new(), refused: Default::default(),
+        };
+        report_op(&mut Vec::new(), &mut self.ops, done);
+        assert_eq!(self.ops.jobs.unfinished(), 0);
     }
 
     fn redo(&mut self) -> String {
@@ -298,14 +310,7 @@ fn undo_waits_for_the_job_and_then_takes_everything_back_in_order() {
         assert_eq!(beside.ops.journal.len(), entries);
     }
     let (made, link, landed) = (d.join("other/a copy.txt"), links.join("a.txt"), dst.join("b.txt"));
-    std::fs::copy(&source, &landed).unwrap();
-    let step = copied(&source, &landed, ItemIdentity::inspect(&source).unwrap()).unwrap();
-    let done = OpMsg::TransferDone {
-        id: beside.ops.jobs.rows[0].id, ok: 1, failed: 0, skipped: 0, cancelled: false, retry: Vec::new(), durable: true,
-        entry: Entry { op: "copy".into(), steps: vec![step] }, note: String::new(), refused: Default::default(),
-    };
-    report_op(&mut Vec::new(), &mut beside.ops, done);
-    assert_eq!(beside.ops.jobs.unfinished(), 0);
+    beside.land_copy(&source, &landed);
     let mode = || item.metadata().unwrap().permissions().mode();
     let state = || (landed.exists(), gone.exists(), mode() == before, link.is_symlink(), made.exists());
     assert_eq!(state(), (true, false, false, true, true));

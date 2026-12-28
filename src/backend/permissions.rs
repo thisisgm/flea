@@ -1,4 +1,5 @@
 // One reviewed object stays open until its dialog closes; mode writes never walk a directory.
+use crate::backend::opsreq::destdir::proved;
 use crate::backend::undo::Step;
 use crate::json::escape;
 #[cfg(test)]
@@ -178,7 +179,8 @@ pub fn apply_many(items: &[(PathBuf, String)]) -> Result<Vec<crate::backend::und
             let (dev, ino, before_bits) = (before.dev(), before.ino(), before.mode() & 0o777);
             let (born, generation) = (born_of(&before), super::filegen::of_path(path));
             let target = requested.resolve(before_bits);
-            chmod_pinned(path, dev, ino, (born, generation), before_bits, target)
+            let admitted = |meta: &Metadata| proved::admitted(path, meta);
+            chmod_if(path, (dev, ino), (born, generation), before_bits, target, admitted)
                 .map_err(|e| format!("Could not change mode: {}.", e))?;
             Ok(crate::backend::undo::Step::Mode { path: path.clone(), before: before_bits, after: target, dev, ino, born, generation })
         })();
@@ -226,16 +228,24 @@ fn refusal_for(path: &Path) -> String {
 
 // The held O_PATH descriptor is identity-checked and changed by fchmodat2, never by pathname.
 pub(crate) fn chmod_pinned(path: &Path, dev: u64, ino: u64, birth: super::filegen::Birth, expected: u32, target: u32) -> Result<(), String> {
+    chmod_if(path, (dev, ino), birth, expected, target, |_| true)
+}
+
+// The same, where the opened item must also be `ours`.
+fn chmod_if(path: &Path, id: (u64, u64), birth: super::filegen::Birth, expected: u32, target: u32, ours: impl Fn(&Metadata) -> bool) -> Result<(), String> {
     let current = path.symlink_metadata().map_err(|e| crate::error::io_message(&e))?;
     if current.file_type().is_symlink() {
         return Err("Permissions takes one item, not a link.".into());
     }
-    same_identity(&current, super::filegen::of_path(path), (dev, ino), birth, expected)?;
+    same_identity(&current, super::filegen::of_path(path), id, birth, expected)?;
     swap_hook(path);
     let file = OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_PATH)
         .open(path).map_err(|e| crate::error::io_message(&e))?;
     let meta = file.metadata().map_err(|e| crate::error::io_message(&e))?;
-    same_identity(&meta, super::filegen::of_fd(&file), (dev, ino), birth, expected)?;
+    same_identity(&meta, super::filegen::of_fd(&file), id, birth, expected)?;
+    if !ours(&meta) {
+        return Err("the item was replaced, so its mode was left in place.".into());
+    }
     fchmod_fd(&file, target)?;
     // tests/fs-matrix.sh c_perms on vfat pins this readback with "refused mode stays put" after a successful no-op chmod.
     verify_applied_fd(&file, path, target)?;

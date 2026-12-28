@@ -526,13 +526,24 @@ pub(crate) fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy:
             let _ = held.release.recv();
         }
     }
-    // Opened once the worker runs, so every name below is looked up, made and removed in the folder that was shown.
-    let folder = match shown.map(DestDir::open).transpose() {
+    // Opened once the worker runs, so every name below is looked up, made and removed in the folder that was shown, or
+    // beside a job in the one that was compared with it. That one may have been named through a link.
+    let named = shown.is_some();
+    let folder = proved::folder(&dest).and_then(|admitted| match shown {
+        Some(shown) if admitted.as_ref().is_some_and(|folder| !folder.is(&shown)) => Err(shown.gone.into()),
+        Some(shown) => DestDir::open(shown).map(|folder| Some(folder.into())).map_err(Into::into),
+        None => Ok(admitted),
+    });
+    let folder = match folder {
         Ok(folder) => folder,
-        Err(gone) => return LinkOutcome { ok: 0, failed: paths.len(), skipped: 0, steps: Vec::new(), first_err: gone.into(), note: String::new() },
+        Err(first_err) => return LinkOutcome { ok: 0, failed: paths.len(), skipped: 0, steps: Vec::new(), first_err, note: String::new() },
     };
-    let stands = || folder.as_ref().map_or(Ok(()), DestDir::stands);
-    let into = folder.as_ref().map_or(dest.as_path(), DestDir::at);
+    let stands = || match &folder {
+        Some(folder) if named => folder.stands(),
+        Some(folder) if !folder.leads() => Err(super::opsreq::destdir::DEST_REPLACED),
+        _ => Ok(()),
+    };
+    let into = folder.as_ref().map_or(dest.as_path(), |folder| folder.at());
     let kind = match op {
         "absolute" => super::link::LinkKind::Absolute,
         "hard" => super::link::LinkKind::Hard,

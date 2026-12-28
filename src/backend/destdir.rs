@@ -151,6 +151,10 @@ impl DestDir {
         self.dir.metadata().is_ok_and(|meta| shown.is(&meta))
     }
 
+    pub(crate) fn has_id(&self, id: (u64, u64)) -> bool {
+        self.identity().is_ok_and(|held| (held.parts().0, held.parts().1) == id)
+    }
+
     // Which folder the descriptor holds, whatever any name leads to.
     pub(crate) fn identity(&self) -> std::io::Result<ItemIdentity> {
         Ok(ItemIdentity::record(&self.dir.metadata()?))

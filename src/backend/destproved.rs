@@ -11,6 +11,7 @@ use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::cell::RefCell;
 use std::ffi::OsStr;
+use std::fs::Metadata;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -161,6 +162,16 @@ pub(crate) fn steady() -> Result<(), String> {
 // The same for a step that uses one item alone, so what the job did to its other items does not count.
 pub(crate) fn steady_item(item: &Path) -> Result<(), String> {
     ask(Some(item))
+}
+
+// Whether an opened item is the one this thread's write was admitted for.
+pub(crate) fn admitted(item: &Path, meta: &Metadata) -> bool {
+    RUNNING.with_borrow(Clone::clone).is_none_or(|(proof, _)| proof.admitted(item, meta))
+}
+
+// The admitted folder new names go into; None is a write with no job beside it.
+pub(crate) fn folder(at: &Path) -> Result<Option<Arc<DestDir>>, String> {
+    RUNNING.with_borrow(Clone::clone).map_or(Ok(None), |(proof, _)| proof.folder(at))
 }
 
 fn ask(only: Option<&Path>) -> Result<(), String> {

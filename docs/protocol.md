@@ -1163,9 +1163,11 @@ unfinished job, or when the conflict cannot be ruled out; they do not claim the 
 an unfinished job they run only when nothing they use meets that job, and refuse when a conflict cannot
 be ruled out. They use every selected item with everything inside it, what a selected link leads to, the
 copy or link names they make, and the Trash folders they fill. A selection in more than 1,000 folders,
-and a file with a second hard link, always waits for the job. If one of their folders is replaced after
-the request was accepted, they answer with an error and change nothing. Other non-job mutations, including
-`undo` and `redo`, refuse while the slot or an unfinished job is active, and `convert` remains independent.
+a file with a second hard link, and an item whose path ends in `/` or `/.` always wait for the job. If one
+of their items or folders is replaced after the request was accepted, they answer with an error. A server
+`permissionsBatch` that runs beside a job is journaled when it ends, not when it was asked for, and keeps
+the slot until then. Other non-job mutations, including `undo` and `redo`, refuse while the slot or an
+unfinished job is active, and `convert` remains independent.
 
 Cancel releases a transfer waiting on its first check of a remote source item. A copy from a responsive
 source can then use the same destination. A cancelled move with already landed items finishes those

@@ -21,6 +21,7 @@ impl MenuActions {
         let (review, items) = match claimed {
             Ok(claimed) => claimed,
             Err(error) => {
+                proof.close();
                 let line = response(&line, Err(error));
                 return self.replies.send(OpMsg::MenuDeleteDone { line }).is_ok();
             }

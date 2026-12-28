@@ -7,7 +7,7 @@ use crate::backend::opsdispatch::undowork::Scope;
 use crate::backend::opsdispatch::{opscope, pending_on_any, Ops};
 use crate::backend::opsreq::{destdir::proved, OpMsg};
 use crate::backend::proto::permissions_batch_line;
-use crate::backend::renamework::{spawn_remote_write, RemoteWrite};
+use crate::backend::renamework::{spawn_claimed, spawn_remote_write, RemoteWrite};
 use crate::backend::undo::{Journal, Step};
 use crate::json::{escape, field_str, field_usize};
 use flea::bytename::ExactText as _;
@@ -265,8 +265,17 @@ where
             .exact_text()
             .into_owned();
         let panic_msg = internal_failure("permissions", first).msg;
-        spawn_remote_write(
+        let claim = ops.claim_id();
+        if beside {
+            // It holds the slot that Trash, delete, Duplicate and Paste as links share. A job may end first, so the
+            // journal takes the two in the order they end.
+            ops.live.claim(claim, &Default::default());
+        } else {
+            ops.journal.reserve(claim);
+        }
+        spawn_claimed(
             ops,
+            claim,
             RemoteWrite {
                 op: "permissions",
                 path: slow_path,
@@ -289,10 +298,6 @@ where
                 result,
             },
         );
-        // Beside a job the write holds the slot that Trash, delete, Duplicate and Paste as links share.
-        if beside && let Some(write) = ops.pending.last() {
-            ops.live.claim(write.id, &Default::default());
-        }
         return Vec::new();
     }
     let result = work(proof, items);

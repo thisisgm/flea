@@ -65,6 +65,20 @@ pub(crate) fn spawn_remote_write<T: Send + 'static>(
     on_panic: impl FnOnce() -> T + Send + 'static,
     done: impl FnOnce(usize, T) -> OpMsg + Send + 'static,
 ) {
+    let id = ops.claim_id();
+    ops.journal.reserve(id);
+    spawn_claimed(ops, id, write, work, on_panic, done);
+}
+
+// The same for an id its caller claimed; without a reserved place the entry is journaled when the write lands.
+pub(crate) fn spawn_claimed<T: Send + 'static>(
+    ops: &mut Ops,
+    id: usize,
+    write: RemoteWrite,
+    work: impl FnOnce() -> T + Send + 'static,
+    on_panic: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(usize, T) -> OpMsg + Send + 'static,
+) {
     let RemoteWrite {
         op,
         path,
@@ -73,8 +87,6 @@ pub(crate) fn spawn_remote_write<T: Send + 'static>(
         deadline,
         touches,
     } = write;
-    let id = ops.claim_id();
-    ops.journal.reserve(id);
     if let Some(touches) = touches {
         ops.undo.begin_remote(id, touches);
     }
