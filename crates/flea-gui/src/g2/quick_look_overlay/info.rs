@@ -1,5 +1,6 @@
 //! A read-only metadata card, driven by the subject that is actually on screen.
 use super::{look, Body, Look, QuickLook, Subject};
+use crate::g2::media_preview::ink::size::STRIP as MEDIA_STRIP_HEIGHT;
 use crate::palette::{color, role};
 use flea::theme::ensure_ratio;
 use flea::ui_logic_preview_core::quick_info::{self, Info};
@@ -64,26 +65,36 @@ impl QuickLook {
         let max_top = (viewport.height - inset - height).max(inset);
         let below = (card.bottom() + inset).min(max_top);
         let above = card.top() - inset - height;
-        let fits_card = compact_width <= card_room && local_top + height + bar <= card.size.height;
-        let (width, trailing, top, extra_height) = if fits_card {
-            let clearance = self.text_row_clearance(body, local_top + height, bar, cx);
-            let room = card.size.height - local_top - height - bar;
-            (
-                compact_width,
-                viewport.width - card.right() + inset,
-                card.top() + local_top,
-                clearance.min(room),
-            )
-        } else {
-            let trailing = viewport.width - card.center().x - width * 0.5;
-            let trailing = trailing.min(viewport.width - width - inset).max(inset);
-            let top = if below >= card.bottom() || above < inset {
-                below
-            } else {
-                above
-            };
-            (width, trailing, top, px(0.))
+        let fits_width = compact_width <= card_room;
+        let bottom_chrome = match body.doc().map(|doc| &doc.view) {
+            Some(super::doc::View::Media(_)) => bar.max(px(MEDIA_STRIP_HEIGHT)),
+            _ => bar,
         };
+        let room = card.size.height - local_top - height - bottom_chrome;
+        let fits_height = room >= px(0.);
+        let fits_below = below >= card.bottom();
+        let fits_above = above >= inset;
+        let centered_trailing = (viewport.width - card.center().x - width * 0.5)
+            .min(viewport.width - width - inset)
+            .max(inset);
+        // If the outside gaps are too short, keep the full width but use the inset's chrome clearance.
+        let (width, trailing, top, extra_height) =
+            if fits_height && (fits_width || (!fits_below && !fits_above)) {
+                let clearance = self.text_row_clearance(body, local_top + height, bar, cx);
+                let (width, trailing) = if fits_width {
+                    (compact_width, viewport.width - card.right() + inset)
+                } else {
+                    (width, centered_trailing)
+                };
+                (width, trailing, card.top() + local_top, clearance.min(room))
+            } else {
+                let top = if fits_below || !fits_above {
+                    below
+                } else {
+                    above
+                };
+                (width, centered_trailing, top, px(0.))
+            };
 
         let name = crate::row::shown_name(&subject.name);
         let name = crate::row::filename::strip_bidi_controls(&name).replace(char::is_control, " ");

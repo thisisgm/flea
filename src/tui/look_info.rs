@@ -61,10 +61,10 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
     let fact_width = |fact: &quick_info::Fact| text_width(&fact.label) + 2 + text_width(&fact.value);
     let paint = |fact: &quick_info::Fact, width: usize, label_width: usize| {
         let max_label = width.saturating_sub(3);
-        let label_span = text_width(&fact.label).min(max_label);
-        // Use only the spare cells to align this label with the other row.
-        let value_span = text_width(&fact.value).min(width.saturating_sub(label_span + 2));
+        // Keep the value ahead of the label's full text and any alignment padding.
+        let value_span = text_width(&fact.value).min(width.saturating_sub(2 + max_label.min(1)));
         let label_width = label_width.min(max_label.min(width.saturating_sub(value_span + 2)));
+        let label_span = text_width(&fact.label).min(label_width);
         let gap = 2.min(width - label_width);
         let value_width = width - label_width - gap;
         let label = pane::direction(&fact.label, label_span, catalog, false);

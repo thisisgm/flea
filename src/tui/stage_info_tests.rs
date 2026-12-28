@@ -251,22 +251,86 @@ fn round3_info_keeps_all_four_lines_of_a_short_text_file() {
     wire::finish(wire, reader);
 }
 
-#[test]
-fn round4_info_preserves_size_and_date_at_52x31() {
+fn narrow_info_facts(language: &str, catalog_text: &str, rtl: bool) {
+    use crate::tui::{
+        cells::{ellipsis, text_width},
+        layout::BODY_ROW,
+        render::{cards::corners, frame_tests::grid},
+    };
+
     let (mut wire, reader) = wire::echo_wire();
     let theme = Theme::from_text("");
+    let fixture = crate::backend::testdir::TestDir::new("quicklook-narrow-info");
+    std::fs::create_dir_all(fixture.join("omarchy/default/i18n")).unwrap();
+    fixture.file("omarchy/default/i18n/locales.json", include_str!("../i18n/fixtures/locales.json"));
+    let catalog_dir = format!("catalog/{language}");
+    fixture.dir(&catalog_dir);
+    fixture.file(&format!("{catalog_dir}/flea.json"), catalog_text);
+    let catalog = flea::i18n::I18n::load(flea::i18n::Paths {
+        omarchy: fixture.join("omarchy"),
+        language_file: fixture.file("language", language),
+        catalogs: vec![fixture.join("catalog")],
+    });
+    assert_eq!(catalog.locale().right_to_left, rtl);
     let mut m = round3_text_model(31, 100);
     m.columns = 52;
     let row = m.rows.get_mut(&m.cursor).unwrap();
     row.size = 462;
     row.kind = "Plain text document".into();
-    let date = m.preview_state.i18n.locale().format_date(row.modified).unwrap();
+    let size = catalog.locale().format_size(row.size as u64);
+    let date = catalog.locale().format_date(row.modified).unwrap();
+    assert_eq!(text_width(&date), 16);
+    let modified = catalog.tr("preview.fact.modified");
+    assert_eq!(text_width(&modified), if language == "en" { 8 } else { 13 });
+    let area_width = look::area(m.columns, m.height).width();
+    let label = plain(&ellipsis(
+        &modified, text_width(&modified).min(area_width - 2 - text_width(&date)),
+    ));
+    m.preview_state.i18n = catalog;
+
     press(&mut m, &mut wire, Input::character('i', ""));
-    let card = plain(&look::card(&m, &theme, m.columns));
-    assert!(card.contains("Size  462 B"), "the full size must fit: {card}");
-    assert!(card.contains(&format!("Modified  {date}")), "{card}");
+    let card = look::card(&m, &theme, m.columns);
+    let rows = grid(&card, 52, 31);
+    let (size_row, date_row) = (&rows[BODY_ROW + 1], &rows[BODY_ROW + 2]);
+    let expected_date = if rtl { format!("{date}  {label}") } else { format!("{label}  {date}") };
+    assert!(size_row.contains(&size), "{language}: the full size must fit: {size_row}");
+    assert!(
+        date_row.contains(&expected_date),
+        "{language}: the full modification date must fit: {date_row}, expected {expected_date}"
+    );
+    if rtl {
+        for value in [&size, &date] {
+            assert!(card.contains(&format!("\u{2066}{value}\u{2069}")), "{language}: {value}");
+        }
+        assert!(card.contains(&format!("\u{2068}{label}\u{2069}")), "{language}: {label}");
+    } else {
+        assert!(!card.contains(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}']), "{language}");
+    }
+    let borders = &rows[BODY_ROW - 1..BODY_ROW - 1 + m.height];
+    let [tl, tr, bl, br] = corners(&m);
+    assert_eq!(borders[0].trim(), format!("{tl}{}{tr}", "─".repeat(32)));
+    assert_eq!(borders[m.height - 1].trim(), format!("{bl}{}{br}", "─".repeat(32)));
+    for inner in &borders[1..m.height - 1] {
+        assert_eq!(inner.chars().nth(9), Some('│'), "{inner}");
+        assert_eq!(inner.chars().nth(42), Some('│'), "{inner}");
+    }
     assert_eq!(shown_line_numbers(&m, &theme, 31), (1..=22).collect::<Vec<_>>());
     press(&mut m, &mut wire, Input::named("PageDown", ""));
     assert_eq!(shown_line_numbers(&m, &theme, 31), (23..=44).collect::<Vec<_>>());
     wire::finish(wire, reader);
+}
+
+#[test]
+fn round4_info_preserves_size_and_date_at_52x31() {
+    narrow_info_facts("en", include_str!("../../i18n/en/flea.json"), false);
+}
+
+#[test]
+fn round5_polish_info_preserves_size_and_date_at_52x31() {
+    narrow_info_facts("pl", include_str!("../../i18n/pl/flea.json"), false);
+}
+
+#[test]
+fn round5_arabic_info_preserves_size_and_date_at_52x31() {
+    narrow_info_facts("ar", include_str!("../../i18n/ar/flea.json"), true);
 }
