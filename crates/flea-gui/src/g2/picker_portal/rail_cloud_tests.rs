@@ -160,6 +160,12 @@ fn disabled_dropbox_setting_hides_it_and_keeps_the_cloud_mount(cx: &mut TestAppC
     let state = flea::jsondoc::parse(r#"{"plugins":{"flea.dropbox":{"enabled":false}}}"#).unwrap();
     let (mut f, _service) = open(cx, &state);
     let (home, _dropbox) = place(&mut f, true);
+    f.update(|picker, cx| {
+        let network = picker.rail.network.as_mut().unwrap();
+        network.dropbox = home.join(".dropbox/info.json");
+        picker.read_network(cx);
+    });
+    f.cx.run_until_parked();
     let shown = labels(&mut f);
     assert!(!shown.iter().any(|label| label == "Dropbox"), "{shown:?}");
     let cloud = home.join("pCloud++");
@@ -188,8 +194,8 @@ fn disabled_dropbox_setting_hides_it_and_keeps_the_cloud_mount(cx: &mut TestAppC
 fn live_dropbox_toggle_hides_and_restores_through_a_late_read(cx: &mut TestAppContext) {
     let on = flea::jsondoc::parse(r#"{"plugins":{"flea.dropbox":{"enabled":true}}}"#).unwrap();
     let off = flea::jsondoc::parse(r#"{"plugins":{"flea.dropbox":{"enabled":false}}}"#).unwrap();
-    let (mut f, _service) = open(cx, &on);
-    let (_home, _dropbox) = place(&mut f, true);
+    let (mut f, service) = open(cx, &on);
+    let (home, _dropbox) = place(&mut f, true);
     assert!(labels(&mut f).iter().any(|label| label == "Dropbox"));
     f.update(|picker, cx| picker.rail_favourites(&off, cx));
     f.cx.run_until_parked();
@@ -201,9 +207,41 @@ fn live_dropbox_toggle_hides_and_restores_through_a_late_read(cx: &mut TestAppCo
     let late = labels(&mut f);
     assert!(!late.iter().any(|label| label == "Dropbox"), "{late:?}");
     assert!(late.iter().any(|label| label == "pCloud++"), "{late:?}");
+    let focus = f.read(|picker| picker.rail.focus.clone());
+    f.cx.update(|window, cx| window.focus(&focus, cx));
+    f.cx.run_until_parked();
+    let cloud = home.join("pCloud++").to_string_lossy().into_owned();
+    f.update(|picker, cx| {
+        let at = picker
+            .rail
+            .entries
+            .iter()
+            .position(|entry| entry.path.as_str() == cloud.as_str())
+            .expect("pCloud++ row");
+        picker.rail.cursor = at;
+        cx.notify();
+    });
+    f.cx.run_until_parked();
     f.update(|picker, cx| picker.rail_favourites(&on, cx));
     f.cx.run_until_parked();
     let back = labels(&mut f);
     assert!(back.iter().any(|label| label == "Dropbox"), "{back:?}");
     assert!(back.iter().any(|label| label == "pCloud++"), "{back:?}");
+    assert_eq!(
+        f.read(|picker| picker.rail.entries[picker.rail.cursor].path.clone()),
+        cloud,
+        "restoring Dropbox keeps the cursor on pCloud++"
+    );
+    f.cx.simulate_keystrokes("enter");
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.read(|picker| picker.listing.location.clone()),
+        cloud,
+        "Enter opens pCloud++, not Dropbox"
+    );
+    let cloud_path = PathBuf::from(&cloud);
+    assert!(
+        !service.invoked(&cloud_path),
+        "no helper is asked to mount it"
+    );
 }
