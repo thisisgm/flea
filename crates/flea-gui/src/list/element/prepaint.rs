@@ -16,7 +16,7 @@ use crate::{
 
 impl ListElement {
     pub(super) fn prepaint_rows(
-        &self,
+        &mut self,
         bounds: Bounds<Pixels>,
         accessible: &mut accessibility::Accessible,
         window: &mut Window,
@@ -24,6 +24,15 @@ impl ListElement {
     ) -> Frame {
         let mut state = self.state.borrow_mut();
         let (metrics, _, layout) = state.layout(f32::from(bounds.size.width), window);
+        let height = f32::from(bounds.size.height);
+        if let Some(at) = self.reveal {
+            let top = at as f32 * metrics.row;
+            if top < self.scroll_y {
+                self.scroll_y = top;
+            } else if height > 0. && top + metrics.row > self.scroll_y + height {
+                self.scroll_y = top + metrics.row - height;
+            }
+        }
         let advance = state.advance(window);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = state.palette(window, theme);
@@ -86,7 +95,6 @@ impl ListElement {
             });
             (index, x, width, cells)
         });
-        let height = f32::from(bounds.size.height);
         let drawn_total = self.shown.as_ref().map_or(held.total, |rows| rows.len());
         // A refused rename grows its row and moves the rows below it down by the band.
         let grow = self.states.grow;

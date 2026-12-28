@@ -20,7 +20,7 @@ fn refuse_window(f: &mut Fixture, before: usize) -> bool {
     true
 }
 
-fn stale_cursor_500<'a>(cx: &'a mut TestAppContext) -> (Fixture<'a>, Vec<String>) {
+pub(super) fn stale_cursor_500<'a>(cx: &'a mut TestAppContext) -> (Fixture<'a>, Vec<String>) {
     let mut names: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
@@ -189,8 +189,8 @@ fn r16_scroll_after_view_switch_overrides_pending_reveal(cx: &mut TestAppContext
     reply_rows(&mut f, 0, &names[..540], 1);
     draw(&mut f);
     f.cx.simulate_resize(gpui::size(px(1280.), px(800.)));
-    f.update(|p, cx| p.user_set_view("grid", cx));
     f.update(|p, cx| {
+        p.user_set_view("grid", cx);
         p.browse.listing.update(cx, |view, _| view.set_scroll_y(0.));
     });
     draw(&mut f);

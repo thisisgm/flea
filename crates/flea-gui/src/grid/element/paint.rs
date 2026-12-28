@@ -42,7 +42,7 @@ impl GridElement {
         let view = &self.view;
         let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let layout = view.layout_in(size, shown.total());
-        let scroll = layout.clamp(view.scroll);
+        let scroll = layout.scroll_for(view.scroll, self.reveal);
         let caption_size = px(layout.metrics.body_small);
         let advance = state.advance(caption_size, window);
         let shaping = Shaping {

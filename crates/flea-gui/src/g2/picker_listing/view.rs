@@ -180,7 +180,7 @@ impl ListingView {
     }
 
     pub fn open(&mut self, path: &str) {
-        self.set_scroll_y(0.);
+        self.set_scroll(0.);
         self.listing.open(path);
         self.state.borrow_mut().view.order = self.listing.order();
     }
@@ -225,16 +225,16 @@ impl ListingView {
                 .as_ref()
                 .map_or(self.listing.total(), |rows| rows.len());
             let layout = view.layout(crate::grid::Shown::All(total));
-            self.set_scroll_y(layout.reveal(self.scroll_y, self.drawn_cursor_rank().unwrap_or(0)));
+            self.set_scroll(layout.reveal(self.scroll_y, self.drawn_cursor_rank().unwrap_or(0)));
             return;
         }
         let height = f32::from(self.state.borrow().drawn.bounds.size.height);
         let row_height = self.state.borrow().file_metrics().row;
         let top = self.drawn_cursor_rank().unwrap_or(0) as f32 * row_height;
         if top < self.scroll_y {
-            self.scroll_y = top;
+            self.set_scroll(top);
         } else if height > 0. && top + row_height > self.scroll_y + height {
-            self.scroll_y = top + row_height - height;
+            self.set_scroll(top + row_height - height);
         }
     }
 

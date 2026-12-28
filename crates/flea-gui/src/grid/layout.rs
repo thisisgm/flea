@@ -129,6 +129,9 @@ impl Layout {
     pub fn clamp(&self, scroll: f32) -> f32 {
         scroll.clamp(0., self.max_scroll())
     }
+    pub fn scroll_for(&self, scroll: f32, reveal: Option<usize>) -> f32 {
+        reveal.map_or_else(|| self.clamp(scroll), |view| self.reveal(scroll, view))
+    }
     pub fn row_top(&self, row: usize) -> f32 {
         self.metrics.gap + row as f32 * self.cell_height
     }

@@ -99,7 +99,7 @@ impl ListingView {
             self.surface.tagged = Some(self.listing().held().listing);
         }
         self.settle_tags();
-        self.set_scroll_y(scroll);
+        self.set_scroll(scroll);
     }
 }
 

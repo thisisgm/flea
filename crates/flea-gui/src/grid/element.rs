@@ -334,12 +334,18 @@ pub struct GridElement {
     focus: Rc<dyn FocusFacts>,
     decor: Rc<dyn Decor>,
     overlay: Overlay,
+    reveal: Option<usize>,
     state: Rc<RefCell<GridState>>,
 }
 
 impl GridElement {
     pub(crate) fn with_icon_path(mut self, path: Rc<str>) -> Self {
         self.icon_path = Some(path);
+        self
+    }
+
+    pub(crate) fn with_reveal(mut self, reveal: Option<usize>) -> Self {
+        self.reveal = reveal;
         self
     }
 
@@ -384,6 +390,7 @@ impl GridElement {
             focus,
             decor,
             overlay,
+            reveal: None,
             state,
         }
     }

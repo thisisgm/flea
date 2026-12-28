@@ -24,13 +24,21 @@ impl ListingView {
         window.defer(cx, move |_, cx| {
             let _ = view.update(cx, |view, cx| {
                 if view.generation() != generation {
-                    view.surface.reveal_after_layout = None;
+                    if view.surface.reveal_after_layout == Some(generation) {
+                        view.surface.reveal_after_layout = None;
+                    }
                     return;
                 }
                 let mut moved = false;
-                if view.surface.reveal_after_layout.take() == Some(generation) {
+                if view.surface.reveal_after_layout == Some(generation) {
+                    view.surface.reveal_after_layout = None;
                     let before = view.scroll_y();
-                    view.reveal();
+                    let measured = if view.view_mode() == "grid" {
+                        view.surface.state.borrow().scroll
+                    } else {
+                        view.state.borrow().drawn.scroll_y
+                    };
+                    view.set_scroll(measured);
                     moved = view.scroll_y() != before;
                     if moved {
                         cx.notify();

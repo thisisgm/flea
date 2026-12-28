@@ -174,10 +174,11 @@ impl ListingView {
         let mode = if mode == "grid" { "grid" } else { "list" };
         let switched = self.surface.mode != mode;
         self.surface.mode = mode;
-        self.reveal();
         if switched {
             self.surface.refill_after_layout = Some(self.generation());
             self.surface.reveal_after_layout = Some(self.generation());
+        } else {
+            self.reveal();
         }
     }
 
@@ -263,6 +264,8 @@ impl ListingView {
         let location = self.listing().row_base().to_owned();
         let recent = flea::ui_logic_picker_listing::is_recent(&location);
         let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location.as_str() });
+        let reveal = (self.surface.reveal_after_layout == Some(self.generation()))
+            .then(|| self.drawn_cursor_rank().unwrap_or(0));
         self.settle_tags();
         if self.surface.mode == "list" {
             {
@@ -285,7 +288,8 @@ impl ListingView {
             let mut list =
                 ListElement::with_states(held, self.scroll_y, states, self.state.clone())
                     .with_icon_path(icon_base)
-                    .with_filter(self.shown.clone());
+                    .with_filter(self.shown.clone())
+                    .with_reveal(reveal);
             if let Some(click) = self.surface.a11y_click.clone() {
                 list = list.with_a11y_click(click, Some(&location));
             }
@@ -312,7 +316,8 @@ impl ListingView {
             },
             self.surface.state.clone(),
         )
-        .with_icon_path(icon_base);
+        .with_icon_path(icon_base)
+        .with_reveal(reveal);
         if let Some(click) = self.surface.a11y_click.clone() {
             grid = grid.with_a11y_click(click, location.to_owned());
         }

@@ -31,6 +31,7 @@ pub struct ListElement {
     accessible_path: Option<String>,
     icon_path: Option<Rc<str>>,
     covered: bool,
+    reveal: Option<usize>,
 }
 
 impl ListElement {
@@ -64,6 +65,7 @@ impl ListElement {
             accessible_path: None,
             icon_path: None,
             covered: false,
+            reveal: None,
         }
     }
 
@@ -100,6 +102,11 @@ impl ListElement {
     /// A filter's drawn rows, None for every row; a view position then draws the listing row at that place.
     pub(crate) fn with_filter(mut self, shown: Option<Rc<[usize]>>) -> Self {
         self.shown = shown;
+        self
+    }
+
+    pub(crate) fn with_reveal(mut self, reveal: Option<usize>) -> Self {
+        self.reveal = reveal;
         self
     }
 
