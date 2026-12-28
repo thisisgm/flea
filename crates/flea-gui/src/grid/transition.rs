@@ -150,7 +150,8 @@ impl Shell {
     }
 
     pub(crate) fn finish_grid_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.view != View::Grid {
+        // Under a page the staged switch asks for nothing; the frame that reveals the Grid finishes it.
+        if self.view != View::Grid || self.cover(self.focus_side).is_some() {
             return;
         }
         let Some(next) = self.panes[self.focus_side]

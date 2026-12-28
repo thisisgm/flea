@@ -134,6 +134,14 @@ impl Shell {
         self.menu.menu.borrow().opened()
     }
 
+    /// A menu is open or still being prepared, a NETWORK row's own menu included: its keys come before the page beside it.
+    pub(crate) fn any_menu_active(&self) -> bool {
+        let network = self.rail.as_ref().and_then(|join| join.network.as_ref());
+        self.menu_opened()
+            || self.menu.presentation.at.is_some()
+            || network.is_some_and(|network| network.menu.borrow().opened())
+    }
+
     /// Nav.js lockedTarget: the denied folder and its mode while the pane draws the Locked state, else None.
     pub(crate) fn locked_folder(&self, side: usize) -> Option<(String, u32)> {
         let host = self.panes.get(side)?.as_ref()?;

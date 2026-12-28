@@ -87,6 +87,7 @@ impl Shell {
             } => {
                 let side = self.network_open_side(*origin);
                 if let Some(side) = side.filter(|side| self.leave_trash(*side, window, cx)) {
+                    self.page_moves(Cover::Shares, side, window, cx);
                     self.close_flash(side, window, cx);
                     self.network_connected(side, cx);
                     self.network_remember_focus();

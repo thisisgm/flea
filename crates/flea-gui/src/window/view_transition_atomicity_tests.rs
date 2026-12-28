@@ -10,6 +10,8 @@ mod cover_work;
 mod covers;
 #[path = "view_transition/layers.rs"]
 mod layers;
+#[path = "view_transition/menu_keys.rs"]
+mod menu_keys;
 #[path = "view_transition/narrow.rs"]
 mod narrow;
 #[path = "view_transition/overlays.rs"]

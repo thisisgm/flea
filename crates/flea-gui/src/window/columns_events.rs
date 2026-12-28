@@ -21,16 +21,17 @@ impl Shell {
         cx.notify();
     }
 
+    /// None leaves the event to the next owner; otherwise Columns took it, and the value says whether it changed the frame.
     pub(crate) fn columns_event(
         &mut self,
         side: usize,
         event: &Event,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
-            return false;
-        };
+    ) -> Option<bool> {
+        // A page that opened since the last frame hides the columns already.
+        self.park_covered_columns();
+        let host = self.panes.get_mut(side).and_then(Option::as_mut)?;
         let now = host.pane.now();
         match event {
             Event::Peeked(document) => {
@@ -55,7 +56,7 @@ impl Shell {
                             });
                             // A page over Columns, or another view, has nothing of this reply to draw.
                             if !host.columns.as_ref().is_some_and(|c| c.area.visible) {
-                                return true;
+                                return Some(false);
                             }
                         }
                         Err(key) => host.record_error(
@@ -70,7 +71,7 @@ impl Shell {
             }
             Event::Changed { path } => {
                 if !host.columns.as_ref().is_some_and(|c| c.area.visible) {
-                    return false;
+                    return None;
                 }
                 let state = |host: &crate::window::pane::PaneHost| {
                     host.columns.as_ref().map(|c| {
@@ -96,20 +97,20 @@ impl Shell {
                 if changed {
                     cx.notify();
                 }
-                return false;
+                return None;
             }
             Event::Drained | Event::Failed(_) => {
                 if let Some(columns) = &mut host.columns {
                     columns.timer = None;
                 }
-                return false;
+                return None;
             }
-            _ => return false,
+            _ => return None,
         }
         flush(host, &self.locale);
         self.arm_columns(window, cx);
         cx.notify();
-        matches!(event, Event::Peeked(_))
+        Some(true)
     }
 
     pub(super) fn arm_columns(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -137,6 +138,10 @@ impl Shell {
                 .await;
             let _ = cx.update(|window, cx| {
                 this.update(cx, |shell, cx| {
+                    // What falls due under a page is settled by the frame that reveals the columns.
+                    if shell.park_covered_columns() {
+                        return;
+                    }
                     if let Some(host) = shell.panes[0].as_mut() {
                         let now = host.pane.now();
                         with_area(host, |columns, pane, ports| {
@@ -186,14 +191,16 @@ mod tests {
                 .peeks
                 .pending
                 .len();
-            assert!(!shell.columns_event(
-                0,
-                &Event::Changed {
-                    path: "/rows/d01".into(),
-                },
-                window,
-                cx,
-            ));
+            assert!(shell
+                .columns_event(
+                    0,
+                    &Event::Changed {
+                        path: "/rows/d01".into(),
+                    },
+                    window,
+                    cx,
+                )
+                .is_none());
             let area = &shell.panes[0]
                 .as_ref()
                 .unwrap()
@@ -262,14 +269,16 @@ mod tests {
             app.observe(&entity, move |_, _| heard.set(heard.get() + 1))
         });
         host::change(&mut cx, handle, |shell, window, cx| {
-            assert!(!shell.columns_event(
-                0,
-                &Event::Changed {
-                    path: "/srv/a/b/c/d01".into(),
-                },
-                window,
-                cx,
-            ));
+            assert!(shell
+                .columns_event(
+                    0,
+                    &Event::Changed {
+                        path: "/srv/a/b/c/d01".into(),
+                    },
+                    window,
+                    cx,
+                )
+                .is_none());
             let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
             let child = columns
                 .area

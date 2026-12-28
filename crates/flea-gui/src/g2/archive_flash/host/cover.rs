@@ -63,6 +63,21 @@ impl Shell {
             && (self.view != View::Dual || self.focus_side == side)
     }
 
+    /// The one flash or share page is about to stand over `to`. A Trash waiting behind it on the other side
+    /// draws its own page first, so the folder there never shows.
+    pub(crate) fn page_moves(
+        &mut self,
+        page: Cover,
+        to: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from = 1 - to;
+        if self.cover(from) == Some(page) {
+            self.publish_waiting_trash(from, window, cx);
+        }
+    }
+
     /// Closes the flash or share page over this side; a write still running moves to the status line.
     pub(crate) fn close_page(&mut self, side: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.shares_side() == Some(side)
@@ -135,6 +150,7 @@ impl Shell {
             return false;
         }
         if !self.flash_covers(side) {
+            self.page_moves(Cover::Flash, side, window, cx);
             self.close_page(side, window, cx);
         }
         // Flash covers the folder without listing it, so a network open asked for earlier sees the move here.

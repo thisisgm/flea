@@ -31,24 +31,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.receive_one(side, event, window, cx);
+        if self.receive_drawn(side, event, window, cx) {
+            cx.notify();
+        }
         self.refresh_sheet_after_reply(side, window, cx);
         self.cancel_covered_input(cx);
-        cx.notify();
-    }
-
-    fn refresh_sheet_after_reply(
-        &mut self,
-        side: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.settings.sheet.is_some() && side == self.focus_side {
-            self.sync_palette_menu(window, cx);
-            self.refresh_sheet_sources(cx);
-        } else if side != self.focus_side {
-            self.refresh_job_palette(cx);
-        }
     }
 
     fn receive_one(
@@ -160,8 +147,8 @@ impl Shell {
         if matches!(event, BackendEvent::Drained | BackendEvent::Failed(_)) {
             self.settings_plugins_failed(side, cx);
         }
-        if self.columns_event(side, &event, window, cx) {
-            return true;
+        if let Some(drawn) = self.columns_event(side, &event, window, cx) {
+            return drawn;
         }
         if self.trash_event(side, &event, window, cx) {
             return true;

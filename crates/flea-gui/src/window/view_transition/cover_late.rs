@@ -14,6 +14,9 @@ use flea::protocol::{Reply, RowFacts};
 use gpui::{point, px, Modifiers, TestAppContext};
 use std::time::Duration;
 
+#[path = "cover_late_r4.rs"]
+mod r4;
+
 const COVERS: [Place; 3] = [Place::Trash, Place::Flash, Place::Shares];
 const LIST: &str = r#", "total":1,"start":0,"present":["trash:///a"],"rows":[{"uri":"trash:///a","original":"/files/a.txt","identity":"a","size":6}]"#;
 

@@ -1,18 +1,25 @@
 use super::*;
 
 impl Shell {
+    /// A page over Columns stops its reads, builds and deadlines, and keeps the scroll it comes back to.
+    pub(super) fn park_covered_columns(&mut self) -> bool {
+        if self.view != View::Columns || self.cover(0).is_none() {
+            return false;
+        }
+        if let Some(columns) = self.panes[0]
+            .as_mut()
+            .and_then(|host| host.columns.as_mut())
+            && columns.area.visible
+        {
+            columns.area.park();
+            columns.timer = None;
+            columns.seen = None;
+        }
+        true
+    }
+
     pub(crate) fn sync_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A page over Columns stops its reads, builds and deadlines, and keeps the scroll it comes back to.
-        if self.view == View::Columns && self.cover(0).is_some() {
-            if let Some(columns) = self.panes[0]
-                .as_mut()
-                .and_then(|host| host.columns.as_mut())
-                && columns.area.visible
-            {
-                columns.area.park();
-                columns.timer = None;
-                columns.seen = None;
-            }
+        if self.park_covered_columns() {
             return;
         }
         let geometry = self.geometry(window);

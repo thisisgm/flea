@@ -36,6 +36,32 @@ fn deliver(
 }
 
 impl Shell {
+    pub(super) fn refresh_sheet_after_reply(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.settings.sheet.is_some() && side == self.focus_side {
+            self.sync_palette_menu(window, cx);
+            self.refresh_sheet_sources(cx);
+        } else if side != self.focus_side {
+            self.refresh_job_palette(cx);
+        }
+    }
+
+    /// Takes one event and says whether the window has anything new to draw; an ended backend always has.
+    pub(super) fn receive_drawn(
+        &mut self,
+        side: usize,
+        event: BackendEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let terminal = matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained);
+        self.receive_one(side, event, window, cx) || terminal
+    }
+
     pub(super) fn backend_drained(
         &mut self,
         side: usize,
@@ -100,8 +126,7 @@ impl Shell {
                 .is_some_and(|current| Rc::ptr_eq(current, token));
             if current {
                 delivered = true;
-                let terminal = matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained);
-                received |= self.receive_one(side, event, window, cx) || terminal;
+                received |= self.receive_drawn(side, event, window, cx);
             }
             current
         });
