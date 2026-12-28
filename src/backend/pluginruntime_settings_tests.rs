@@ -87,7 +87,7 @@ fn plugin_settings_starts_an_idle_enabled_plugin_and_delivers_after_ready() {
         );
     }
 
-    let pid = super::running(&dir, "starts");
+    let pid = super::pid(&dir, "starts");
     let process = std::path::PathBuf::from(format!("/proc/{pid}"));
     assert!(
         process.exists(),
@@ -96,7 +96,7 @@ fn plugin_settings_starts_an_idle_enabled_plugin_and_delivers_after_ready() {
     let (outcome, listing) = set(&env, 7);
     assert_eq!(code(outcome), "");
     assert!(get(&listing, ID).failure.is_none());
-    assert_eq!(super::running(&dir, "starts"), pid);
+    assert_eq!(super::pid(&dir, "starts"), pid);
     assert!(
         !process.exists(),
         "the previous live session stops after settings"
@@ -144,7 +144,7 @@ fn plugin_settings_reaches_live_worker_after_successful_hello_is_recorded() {
         });
         after_hello.recv_timeout(timeout).unwrap();
         assert_eq!(latest_hello_setting(&dir), Json::Num("3".into()));
-        let pid = super::running(&dir, "starts");
+        let pid = super::pid(&dir, "starts");
         let setting = scope.spawn(move || {
             AFTER_SETTINGS_FIND.set(Some(Box::new(move || {
                 found.send(()).unwrap();
@@ -175,7 +175,7 @@ fn plugin_settings_reaches_live_worker_after_successful_hello_is_recorded() {
         settings[0].get("settings").unwrap().get("n"),
         Some(&Json::Num("7".into())),
     );
-    assert_eq!(super::running(&dir, "starts"), pid);
+    assert_eq!(super::pid(&dir, "starts"), pid);
     assert!(retired, "original worker must retire before set returns");
 }
 
@@ -278,23 +278,29 @@ fn plugin_settings_skips_disabled_failed_builtin_and_previewer_only_plugins() {
 fn plugin_settings_keeps_saved_value_and_records_startup_timeout() {
     let dir = TestDir::new("plugin-settings-timeout");
     let mut env = env(&dir);
-    env.ready_deadline = std::time::Duration::from_millis(150);
+    env.ready_deadline = Duration::from_millis(400);
     let id = "example.settings-hook-timeout";
+    // Descriptor 3 keeps the reply pipe open, so the host meets its deadline and not an early close.
     plugin(
         &dir,
         &format!("config/flea/plugins/{id}"),
         id,
         &format!(
-            "#!/bin/sh\necho $$ > '{}/pid'\ncat >/dev/null\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$$\" > '{0}/pid.tmp' && mv '{0}/pid.tmp' '{0}/pid'\nexec cat 3>&1 >/dev/null\n",
             dir.path().display()
         ),
     );
     write(&env, &store::enable_patch(id, true)).unwrap();
     let before = epoch(&env, id);
-    let (outcome, listing) = ask(
-        &env,
-        &format!(r#"{{"c":"plugins","op":"set","id":2,"plugin":"{id}","key":"n","value":99}}"#),
-    );
+    let line =
+        format!(r#"{{"c":"plugins","op":"set","id":2,"plugin":"{id}","key":"n","value":99}}"#);
+    let (mut outcome, mut listing) = ask(&env, &line);
+    // A starved child can meet its deadline before it publishes the pid, so the next one gets longer.
+    while !dir.join("pid").exists() && env.ready_deadline < Duration::from_secs(10) {
+        clear_start(&env, id);
+        env.ready_deadline *= 2;
+        (outcome, listing) = ask(&env, &line);
+    }
     assert_eq!(code(outcome), "");
     let found = get(&listing, id);
     assert_eq!(found.settings, [("n".into(), Value::Int(10))]);
@@ -308,6 +314,7 @@ fn plugin_settings_keeps_saved_value_and_records_startup_timeout() {
     let cleared = clear_start(&env, id);
     assert!(cleared > failed);
     assert_eq!(clear_start(&env, id), cleared);
-    let pid = super::running(&dir, "pid");
+    // A hello timeout kills and reaps the child before the set request answers.
+    let pid = super::pid(&dir, "pid");
     assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
 }
