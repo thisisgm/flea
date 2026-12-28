@@ -166,7 +166,11 @@ impl Shell {
                     let service = network.service.clone();
                     service.update(cx, |service, _| service.close_browser(closed.0));
                 }
-                shell.network_restore_focus(window, cx);
+                // A Trash that replaced the shares took the keys when it opened.
+                let side = shell.network_origin_side(closed.0);
+                if side.and_then(|side| shell.held_cover(side, cx)) != Some(Cover::Trash) {
+                    shell.network_restore_focus(window, cx);
+                }
             }),
         ];
         if let Some(join) = &mut self.rail {

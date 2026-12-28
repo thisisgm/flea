@@ -94,6 +94,11 @@ fn trash_over_flash_takes_the_pane_and_every_key() {
             keys(&mut cx, handle, "enter");
             let sent = drain(&mut requests);
             assert!(writes(&sent).is_empty(), "running {running}: {sent:?}");
+            assert_eq!(
+                drawn(&mut cx, handle),
+                (false, true),
+                "running {running}: Flash stays drawn until Trash is"
+            );
             answer_trash(&mut cx, handle);
             assert_eq!(
                 drawn(&mut cx, handle),
@@ -156,6 +161,31 @@ fn flash_from_the_sidebar_replaces_an_open_trash() {
     let before = park(&mut cx);
     keys(&mut cx, handle, "down");
     assert_ne!(park(&mut cx), before, "Flash has the keys");
+}
+
+/// Trash still waits for its first read over Flash: Escape gives Flash its keys back, and a new image keeps the pane.
+#[test]
+fn a_flash_takes_its_pane_back_from_a_waiting_trash() {
+    for escape in [true, false] {
+        let mut cx = crate::list::bench::real_cx();
+        let (handle, mut requests) = ready(&mut cx);
+        open_trash(&mut cx, handle);
+        if escape {
+            keys(&mut cx, handle, "escape");
+        } else {
+            choose(&mut cx, handle, 46, "flashDrive", "", &["/files/disk.img"]);
+        }
+        let wait = std::time::Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS);
+        cx.executor().advance_clock(wait);
+        cx.run_until_parked();
+        frame(&mut cx, handle);
+        assert_eq!(drawn(&mut cx, handle), (false, true), "escape {escape}");
+        let keyed = edit(&mut cx, handle, |shell, window, cx| {
+            shell.flash_has_keys(window, cx)
+        });
+        assert!(keyed, "escape {escape}: Flash has the keys");
+        assert!(writes(&drain(&mut requests)).is_empty(), "escape {escape}");
+    }
 }
 
 /// The write is asked for but not confirmed: a tab change keeps its page, and the confirmation lands on it.

@@ -164,7 +164,7 @@ impl Shell {
             return false;
         };
         let menu_open = network.menu.borrow().opened();
-        if !menu_open && self.cover(self.focus_side) != Some(Cover::Shares) {
+        if !menu_open && self.held_cover(self.focus_side, cx) != Some(Cover::Shares) {
             return false;
         }
         let preset = self
@@ -211,7 +211,7 @@ impl Shell {
             let env = self.menu_env(&typeface);
             let outcome = menu.borrow_mut().act(action, None, "", &env, window);
             self.network_menu_outcome(outcome, window, cx);
-        } else if self.cover(self.focus_side) == Some(Cover::Shares) {
+        } else if self.held_cover(self.focus_side, cx) == Some(Cover::Shares) {
             shares.update(cx, |shares, cx| shares.action(action, cx));
         } else {
             return false;
@@ -250,7 +250,8 @@ impl Shell {
                                 }
                             },
                         ))
-                        .child(network.shares.clone()),
+                        .child(network.shares.clone())
+                        .children(self.page_shield(side, cx)),
                 )
                 .into_any_element(),
         );

@@ -2,6 +2,8 @@
 use crate::{list::Metrics, window::startup::View};
 use gpui::TestAppContext;
 
+#[path = "view_transition/cover_late.rs"]
+mod cover_late;
 #[path = "view_transition/cover_work.rs"]
 mod cover_work;
 #[path = "view_transition/covers.rs"]

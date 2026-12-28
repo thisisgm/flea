@@ -228,7 +228,7 @@ pub(crate) fn land(
 }
 
 // One side's answer, whose total may name rows the window does not hold yet.
-pub(super) fn land_on(
+pub(in crate::window) fn land_on(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
     side: usize,

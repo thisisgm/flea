@@ -14,7 +14,8 @@ impl Shell {
         }
         // A pane cover, not a modal: the rail or the other dual pane keeps its keys while it holds focus.
         if !self.operations.archive.card_open() {
-            if !self.flash_has_keys(window, cx) {
+            // A menu opened beside the flash is walked by the same keys, and Enter in it must not press Flash.
+            if self.menu_opened() || !self.flash_has_keys(window, cx) {
                 return false;
             }
             if keys::key_of(event) == Some(keys::Key::Tab) && self.flash_to_rail(window, cx) {

@@ -65,7 +65,8 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return;
         };
-        let covered = self.cover(side).is_some();
+        // The buttons answer to the page that has the keys, as their actions do; the title names the page drawn.
+        let covered = self.held_cover(side, cx).is_some();
         let inputs = Inputs {
             view: self.view,
             preview: self.launch.settings.render().preview(self.view),
@@ -122,11 +123,12 @@ impl Shell {
         let shown = path.read(cx);
         let address_path = self.launch.settings.render().address_path;
         let dual = self.view == View::Dual;
-        let copy_mark = !dual && !covered;
+        let titled = self.cover(side).is_some();
+        let copy_mark = !dual && !titled;
         let failed = host.nav.path_failed(&host.pane);
         let show_hidden = host.nav.folders.borrow().hidden;
         let first = host.pane.first_count();
-        let git_label = if covered { "" } else { &host.git.paint.label };
+        let git_label = if titled { "" } else { &host.git.paint.label };
         let cover = &self.chrome.cover.text;
         let before = &shown.inputs;
         let changed = before.git_label != git_label

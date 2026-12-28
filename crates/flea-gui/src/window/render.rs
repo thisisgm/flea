@@ -103,7 +103,9 @@ impl Render for Shell {
         let pane_width =
             |side: usize| viewport.map_or(geometry.panes[side].width, |size| f32::from(size.width));
         if self.view == View::Grid {
-            if let Some(host) = self.panes[0].as_mut() {
+            // A page over the Grid keeps its size, its scroll and its window as they were until it leaves.
+            let covered = self.cover(0).is_some();
+            if let Some(host) = self.panes[0].as_mut().filter(|_| !covered) {
                 host.settle_grid(
                     (pane_width(0), heights[0]),
                     self.launch.settings.render().grid,

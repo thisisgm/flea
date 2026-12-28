@@ -228,9 +228,8 @@ impl Shell {
         self.user_keys.goto.cancel_side(side);
         let opens = matches!(action, "openTrash" | "emptyTrash" | "restoreAll");
         if opens {
-            // One page covers a pane: Trash takes this one over, and a running flash moves to the status line.
+            // Trash has the keys from here on; the page it replaces stays drawn until the first Trash frame is ready.
             self.network_forget_focus();
-            self.close_page(side, window, cx);
         }
         let laid = self.view;
         let rect = self.pane_geometry(laid, window).panes[side];

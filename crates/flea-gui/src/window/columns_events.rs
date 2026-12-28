@@ -53,6 +53,10 @@ impl Shell {
                                 }
                                 columns.seen = None;
                             });
+                            // A page over Columns, or another view, has nothing of this reply to draw.
+                            if !host.columns.as_ref().is_some_and(|c| c.area.visible) {
+                                return true;
+                            }
                         }
                         Err(key) => host.record_error(
                             crate::backend::Failure {

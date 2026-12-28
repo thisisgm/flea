@@ -128,41 +128,54 @@ pub(super) fn paint(
     });
 }
 
-/// Every glyph's byte index and advance; a right-to-left run lists its glyphs from its right end.
-fn advances(line: &gpui::LineLayout) -> Vec<(usize, f32)> {
+/// The advance each byte of the text starts, all of a cluster's on its first byte, whichever way the run reads.
+fn advances(line: &gpui::LineLayout, text: &str) -> Vec<f32> {
     let glyphs = line.runs.iter().flat_map(|run| &run.glyphs);
     let mut edges: Vec<(f32, usize)> = glyphs
         .map(|glyph| (glyph.position.x.into(), glyph.index))
         .collect();
+    // A right-to-left run lists its glyphs from its right end.
     edges.sort_unstable_by(|left, right| left.0.total_cmp(&right.0));
     let ends = edges.iter().skip(1).map(|edge| edge.0);
     let ends = ends.chain([line.width.into()]);
-    let widths = edges.iter().zip(ends);
-    widths
-        .map(|((start, index), end)| (*index, end - start))
-        .collect()
+    let mut advances = vec![0.; text.len()];
+    for ((start, index), end) in edges.iter().zip(ends) {
+        #[cfg(test)]
+        elide_tests::count_step();
+        if let Some(advance) = advances.get_mut(*index) {
+            *advance += end - start;
+        }
+    }
+    advances
 }
 
-/// The advance of the characters `kept` names, whichever way their run reads.
-fn extent(advances: &[(usize, f32)], kept: impl Fn(usize) -> bool) -> f32 {
-    let kept = advances.iter().filter(|(index, _)| kept(*index));
-    kept.map(|(_, advance)| advance).sum()
+/// How many bytes of whole characters fit `room` beside the ellipsis, read from one end of the text to the other.
+fn fitting(
+    chars: impl Iterator<Item = (usize, char)>,
+    advances: &[f32],
+    room: f32,
+    ellipsis: f32,
+) -> usize {
+    let (mut width, mut bytes) = (0., 0);
+    for (at, ch) in chars {
+        #[cfg(test)]
+        elide_tests::count_step();
+        // A cluster's advance stands on its first byte, so its later characters add nothing.
+        width += advances[at..at + ch.len_utf8()].iter().sum::<f32>();
+        if width + ellipsis > room {
+            break;
+        }
+        bytes += ch.len_utf8();
+    }
+    bytes
 }
 
 fn right_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String {
     if room <= ellipsis {
         return ELLIPSIS.to_owned();
     }
-    let advances = advances(full.line());
-    let mut keep = 0;
-    for (at, ch) in text.char_indices() {
-        let next = at + ch.len_utf8();
-        if extent(&advances, |index| index < next) + ellipsis <= room {
-            keep = next;
-        } else {
-            break;
-        }
-    }
+    let advances = advances(full.line(), text);
+    let keep = fitting(text.char_indices(), &advances, room, ellipsis);
     format!("{}{ELLIPSIS}", text[..keep].trim_end())
 }
 
@@ -199,14 +212,28 @@ pub(super) fn shape(text: &str, size: Pixels, typeface: &Typeface, window: &Wind
     GlyphRun::new(window.text_system().layout_line(text, size, &[run], None))
 }
 
-pub(super) fn left_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String {
-    let advances = advances(full.line());
-    let cut = text
-        .char_indices()
-        .map(|(at, _)| at)
-        .find(|at| extent(&advances, |index| index >= *at) + ellipsis <= room)
-        .unwrap_or(text.len());
-    format!("{ELLIPSIS}{}", &text[cut..])
+fn left_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String {
+    let advances = advances(full.line(), text);
+    let keep = fitting(text.char_indices().rev(), &advances, room, ellipsis);
+    format!("{ELLIPSIS}{}", &text[text.len() - keep..])
+}
+
+/// A caption run cut at its head to `room` with the text it draws, or empty where it has no room at all.
+pub(super) fn fit_tail(
+    full: GlyphRun,
+    text: &str,
+    room: f32,
+    size: Pixels,
+    typeface: &Typeface,
+    window: &Window,
+) -> (GlyphRun, String) {
+    let text = if room > 0. {
+        let ellipsis = f32::from(shape(ELLIPSIS, size, typeface, window).line().width);
+        left_elide(&full, text, room, ellipsis)
+    } else {
+        String::new()
+    };
+    (shape(&text, size, typeface, window), text)
 }
 
 #[cfg(test)]

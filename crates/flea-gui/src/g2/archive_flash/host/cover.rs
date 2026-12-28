@@ -34,6 +34,16 @@ impl Shell {
         opened.then_some(Cover::Trash).or_else(|| self.cover(side))
     }
 
+    /// Trash owns this side but still waits for its first read, so the page it replaces stays drawn and takes no press.
+    pub(crate) fn page_shield(&self, side: usize, cx: &App) -> Option<gpui::Div> {
+        let trash = self.trash.as_ref()?;
+        // Trash's own view is not drawn yet, so its keys reach the window through the shield.
+        (self.held_cover(side, cx) != self.cover(side)).then(|| {
+            let focus = &trash.pane.read(cx).focus;
+            div().absolute().inset_0().track_focus(focus).occlude()
+        })
+    }
+
     /// The flash view stands over this side's pane, so the pane draws nothing under it.
     pub(crate) fn flash_covers(&self, side: usize) -> bool {
         self.cover(side) == Some(Cover::Flash)
@@ -105,27 +115,37 @@ impl Shell {
         true
     }
 
-    /// Shows the flash view over this side in place of any other page; one already writing on the other side refuses.
+    /// Shows the flash view over this side in place of any other page, and says whether it did.
+    /// A flash writing on the other side refuses, and so does a Trash that is asking a question.
     pub(crate) fn show_flash(
         &mut self,
         side: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
         open: impl FnOnce(&mut Flash) -> Vec<Effect>,
-    ) {
+    ) -> bool {
         let archive = &self.operations.archive;
         if (archive.flash.running() || archive.flash.pending()) && archive.flash_side != side {
             let text = flea::ui_logic_archive_flash::flash::already_running(&self.locale.catalog);
             self.archive_effects(side, vec![Effect::Say { text, error: true }], window, cx);
-            return;
+            return false;
         }
-        if !self.flash_covers(side) && !self.leave_cover(side, window, cx) {
-            return;
+        // Trash leaves first, also one still waiting to take this side over from a flash that stays open.
+        if !self.leave_trash(side, window, cx) {
+            return false;
+        }
+        if !self.flash_covers(side) {
+            self.close_page(side, window, cx);
+        }
+        // Flash covers the folder without listing it, so a network open asked for earlier sees the move here.
+        if let Some(under) = self.panes[side].as_mut() {
+            under.pane.moves += 1;
         }
         self.operations.archive.flash_side = side;
         let effects = open(&mut self.operations.archive.flash);
         self.archive_effects(side, effects, window, cx);
         cx.notify();
+        true
     }
 
     /// FlashHost.qml onFocusRailRequested: Tab from the flash pane hands the keys to the rail.

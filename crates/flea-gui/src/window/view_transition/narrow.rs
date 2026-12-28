@@ -187,6 +187,27 @@ fn a_narrow_search_strip_cuts_no_word_and_no_short_query() {
     }
 }
 
+/// A folder too deep for the narrow strip shows no path at all, and none of it is cut to size first.
+#[test]
+fn a_deep_folder_leaves_a_narrow_strip_without_a_stub() {
+    let mut cx = real_cx();
+    let mut rig = Rig::new(&mut cx, SIZES[0]);
+    rig.text(20);
+    rig.enter(Place::Search, 0);
+    rig.edit(|shell, _, _| {
+        shell.panes[0].as_mut().unwrap().path = format!("/{}", "deep/".repeat(410));
+    });
+    let (field, query, scope, _) = strip(&mut rig, "report-1", 12);
+    assert!(field + 0.5 >= query, "{query} px in {field}");
+    assert_eq!(scope, 0., "the path has no room");
+    rig.edit(|shell, _, _| {
+        let strip = shell.panes[0].as_ref().unwrap().search.strip.borrow();
+        let prepared = strip.prepared.as_ref().unwrap();
+        assert_eq!(prepared.scope_text, "", "a path nobody sees is not cut");
+    });
+    rig.done();
+}
+
 /// A query longer than its field scrolls to its end by whole characters, so its first drawn letter is never sliced.
 #[test]
 fn a_scrolled_query_starts_on_a_whole_letter() {

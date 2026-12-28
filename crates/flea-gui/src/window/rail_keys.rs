@@ -1,5 +1,6 @@
 //! The rail's keys while it holds focus: rename, the eject mark, window shortcuts and the row cursor.
 use super::*;
+use crate::g2::archive_flash::Cover;
 use gpui::KeyDownEvent;
 
 pub(crate) fn window_action(action: &str) -> bool {
@@ -154,7 +155,7 @@ impl Shell {
                 self.keyboard.context = flea::keys::Context::Listing;
                 // v0.3.12 FlashView.qml: Escape closes a flash covering this pane even after Tab gave the rail its keys.
                 let side = self.operations.archive.flash_side;
-                if self.focus_side == side && self.flash_covers(side) {
+                if self.focus_side == side && self.held_cover(side, cx) == Some(Cover::Flash) {
                     self.close_flash(side, window, cx);
                 }
             } else {

@@ -105,6 +105,10 @@ impl Area {
             self.hero_settled = Some(reply.path.clone());
         }
         self.landing.answered(&reply.path);
+        // Nothing is laid out while the view is hidden: the sync that reveals it draws what the store holds by then.
+        if !self.visible {
+            return landed;
+        }
         if self.defer_cursor {
             self.rebuild(pane);
             return landed;

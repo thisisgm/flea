@@ -157,6 +157,11 @@ impl Area {
         self.tracks.constructed
     }
 
+    #[cfg(test)]
+    pub(crate) fn tracks_rebuilt(&self) -> usize {
+        self.tracks.rebuilt
+    }
+
     pub fn tracks_dropped(&self) -> usize {
         self.tracks.dropped
     }
@@ -278,6 +283,12 @@ impl Area {
             || seen.count != self.seen.count
             || seen.order != self.seen.order
         {
+            if seen.visible && !self.seen.visible && child == self.seen.child {
+                // The cursor's folder may have answered while the view was hidden.
+                let answered = self.answered(&pane.lens, &child);
+                self.host
+                    .peek_landed(Self::cursor(pane, &child), answered, ports.swap);
+            }
             self.refresh(pane, ports);
         }
         if !first && seen.child != self.seen.child {

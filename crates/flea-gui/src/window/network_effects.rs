@@ -292,7 +292,7 @@ impl Shell {
             }
             dialog::Effect::Closed => {
                 // Only a browser on the focused pane keeps the keyboard; one on the other pane must not strand it.
-                if self.cover(self.focus_side) != Some(Cover::Shares) {
+                if self.held_cover(self.focus_side, cx) != Some(Cover::Shares) {
                     self.network_restore_focus(window, cx);
                 }
             }

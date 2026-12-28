@@ -162,7 +162,8 @@ impl Shell {
             pane.presentation_loading = loading;
             pane.reading_from = reading_from;
         });
-        self.slots.covers[host.side] = covered.then(|| pane.into());
+        let side = host.side;
+        self.slots.covers[side] = covered.then(|| pane.into());
         host.presentation.timer = wait.map(|wait| {
             cx.spawn_in(window, async move |shell, cx| {
                 cx.background_executor()
@@ -176,6 +177,10 @@ impl Shell {
                 });
             })
         });
+        if covered {
+            // One page covers a pane: Trash is drawn from this frame on, and a running flash moves to the status line.
+            self.close_page(side, window, cx);
+        }
         self.sync_trash_message(cx);
     }
 }

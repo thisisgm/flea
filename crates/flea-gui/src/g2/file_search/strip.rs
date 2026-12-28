@@ -137,7 +137,7 @@ impl StripElement {
     }
 }
 
-use tag_chip::{fit, left_elide, shape};
+use tag_chip::{fit, fit_tail, shape};
 
 fn prepare(words: &Words, width: f32, typeface: &Typeface, window: &Window) -> Prepared {
     let body = typeface.body;
@@ -187,9 +187,7 @@ fn prepare(words: &Words, width: f32, typeface: &Typeface, window: &Window) -> P
     let (scope, scope_text) = if boxes.scope_w + 0.5 >= natural {
         (full, words.scope.clone())
     } else {
-        let ellipsis = f32::from(shape(ELLIPSIS, caption, typeface, window).line().width);
-        let text = left_elide(&full, &words.scope, boxes.scope_w, ellipsis);
-        (shape(&text, caption, typeface, window), text)
+        fit_tail(full, &words.scope, boxes.scope_w, caption, typeface, window)
     };
     Prepared {
         key: (

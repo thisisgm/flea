@@ -326,9 +326,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_flash(side, window, cx, |flash| flash.open_with_drive(device));
         // FlashView.qml open(): the view takes the keys, so the rail the menu came from no longer holds them.
-        if self.operations.archive.flash.shown() {
+        // A refusal leaves them where they are: the flash still shown may be writing in the other pane.
+        if self.show_flash(side, window, cx, |flash| flash.open_with_drive(device)) {
             self.flash_take_keys(window, cx);
         }
         cx.notify();

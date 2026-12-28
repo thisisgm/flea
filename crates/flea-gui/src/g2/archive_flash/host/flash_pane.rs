@@ -132,6 +132,7 @@ impl Shell {
                 }),
             )
             .child(drawn)
+            .children(self.page_shield(self.operations.archive.flash_side, cx))
             .into_any_element()
     }
 }
