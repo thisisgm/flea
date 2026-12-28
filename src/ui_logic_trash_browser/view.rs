@@ -275,10 +275,12 @@ impl View {
         self.send("list", Self::browse().number("start", 0).number("count", count).flag("recover", true));
     }
 
-    /// Let the last listing go: until a list settles again the view holds no rows and no count.
+    /// Let the last listing go: until a list settles again the view holds no rows, no count, no scroll and no row still to choose.
     pub(super) fn unlist(&mut self) {
         self.selection.clear();
+        self.pending_selection = None;
         self.cursor = 0;
+        self.scroll_y = 0.0;
         self.total = 0;
         self.set_rows(0, Vec::new());
         self.error_text = None;

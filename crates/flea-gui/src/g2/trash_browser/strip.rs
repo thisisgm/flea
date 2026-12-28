@@ -175,7 +175,7 @@ impl TrashPane {
         .map(|key| self.catalog.tr(key))
     }
 
-    /// TrashView.qml's centred line while empty, reading, or showing an error.
+    /// TrashView.qml's centred line while empty, reading, or showing an error; no list has settled while landing, so it is not empty yet.
     pub fn empty_line(&self) -> Option<(String, bool)> {
         let view = &self.host.view;
         let paint = self.paint.borrow();
@@ -184,7 +184,7 @@ impl TrashPane {
         }
         Some(match &paint.error_text {
             Some(text) => (text.clone(), true),
-            None if view.busy() => (self.catalog.tr("trash.reading"), false),
+            None if view.busy() || view.landing => (self.catalog.tr("trash.reading"), false),
             None => (self.catalog.tr("trash.is_empty"), false),
         })
     }
