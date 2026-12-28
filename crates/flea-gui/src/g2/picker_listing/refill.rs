@@ -23,10 +23,23 @@ impl ListingView {
         let view = cx.entity().downgrade();
         window.defer(cx, move |_, cx| {
             let _ = view.update(cx, |view, cx| {
-                if view.generation() == generation
-                    && let Some(line) = view.visible_window_request()
-                {
+                if view.generation() != generation {
+                    view.surface.reveal_after_layout = None;
+                    return;
+                }
+                let mut moved = false;
+                if view.surface.reveal_after_layout.take() == Some(generation) {
+                    let before = view.scroll_y();
+                    view.reveal();
+                    moved = view.scroll_y() != before;
+                    if moved {
+                        cx.notify();
+                    }
+                }
+                if let Some(line) = view.visible_window_request() {
                     cx.emit(Scrolled(Some(line)));
+                } else if moved {
+                    cx.emit(Scrolled(None));
                 }
             });
         });

@@ -27,6 +27,7 @@ use std::{cell::RefCell, collections::HashSet, rc::Rc};
 pub struct Surface {
     pub mode: &'static str,
     pub(super) refill_after_layout: Option<u64>,
+    pub(super) reveal_after_layout: Option<u64>,
     pub(super) filter_cleared: Option<u64>,
     pub(super) viewport_size: Option<gpui::Size<gpui::Pixels>>,
     pub grid: GridView,
@@ -46,6 +47,7 @@ impl Default for Surface {
         Self {
             mode: "list",
             refill_after_layout: None,
+            reveal_after_layout: None,
             filter_cleared: None,
             viewport_size: None,
             grid: GridView::new(Metrics::board(), (720., 290.)),
@@ -170,11 +172,13 @@ impl ListingView {
 
     pub fn set_view(&mut self, mode: &str) {
         let mode = if mode == "grid" { "grid" } else { "list" };
-        if self.surface.mode != mode {
-            self.surface.refill_after_layout = Some(self.generation());
-        }
+        let switched = self.surface.mode != mode;
         self.surface.mode = mode;
         self.reveal();
+        if switched {
+            self.surface.refill_after_layout = Some(self.generation());
+            self.surface.reveal_after_layout = Some(self.generation());
+        }
     }
 
     pub fn view_mode(&self) -> &'static str {

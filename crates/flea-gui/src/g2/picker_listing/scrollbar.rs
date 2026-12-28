@@ -23,6 +23,7 @@ impl ListingView {
         let y = y.max(0.);
         if self.scroll_y != y {
             self.scroll_revision = self.scroll_revision.wrapping_add(1);
+            self.surface.reveal_after_layout = None;
         }
         self.scroll_y = y;
         self.surface.grid.scroll = y;
