@@ -254,6 +254,9 @@ impl Navigator {
             self.watch.landed(pane.now());
             self.refresh_owed = None;
             self.cancel_refresh_rename();
+            if self.creation_select.is_some() {
+                self.drop_select();
+            }
             self.select_locate = None;
             self.orders.requests.clear();
             self.order = self.drawn_order();

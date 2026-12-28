@@ -1,6 +1,7 @@
 //! A created neighbour item may take focus only while its request's pane state remains current.
 use crate::{
     g2::context_menus::join::{identity, Chosen},
+    navigation::CreationTarget,
     state::Shell,
     window::navigate::Step,
 };
@@ -254,11 +255,15 @@ impl Shell {
         {
             return false;
         }
-        let in_outline = origin.is_some_and(|origin| origin.outline.is_some());
-        if in_outline && kind == "made" {
-            return self.step(side, Step::RefreshCreated(path), window, cx) == Ok(true);
+        if let Some(outline) = origin.and_then(|origin| origin.outline) {
+            let target = CreationTarget {
+                path,
+                expected_parent: outline.folder,
+                rename: kind == "made",
+            };
+            return self.step(side, Step::RefreshCreated(target), window, cx) == Ok(true);
         }
-        if host.path == parent || in_outline {
+        if host.path == parent {
             let arrived = (kind == "made")
                 .then(|| self.operations.fileops.arrival[side].replace(path.clone()));
             let landed = self.step(side, Step::Refresh(Some(path)), window, cx) == Ok(true);

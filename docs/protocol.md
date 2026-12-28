@@ -1363,8 +1363,9 @@ A client hashes the PNG bytes it holds, or asks `clipImage` where it holds none.
 
 #### Destination identity: `destDev` and `destIno`
 
-`transfer`, `link` and `pasteimage` take optional `destDev` and `destIno`, the `dev` and `ino` a `listed`
-line's `open` gave for `dest`. No other command reads them. Both are whole unsigned numbers, sent together or not at
+`transfer`, `link`, `pasteimage`, `mkdir` and `newfile` take optional `destDev` and `destIno`, the `dev` and
+`ino` a `listed` line's `open` gave for the destination directory. That directory is `path` for `mkdir` and
+`newfile` and `dest` for the other commands. Both are whole unsigned numbers, sent together or not at
 all: a request with neither is checked by name alone, as before. One without the other, or a value that is negative,
 fractional, quoted, `null` or past 64 bits, answers an `error` line and writes nothing. So does a pair on a `transfer`
 that names a `shelf` or a `menuId`, whose sources carry their own checks. The fields are read from the whole JSON line,
@@ -1821,7 +1822,8 @@ relative or missing `path` is refused before any syscall, because a bare name wo
 the backend's own working directory, which no listing ever names. `name` is a bare name under the rule
 `rename` applies to `to`: `.`, `..`, anything containing `/` or an interior NUL is refused with an
 `error` line whose `where` is `mkdir`. A name of only spaces is a legal name and is created as sent,
-as it would be by `rename`; trimming is the field's job.
+as it would be by `rename`; trimming is the field's job. The optional `destDev` and `destIno` pair identifies
+the parent directory as described under [Destination identity](#destination-identity-destdev-and-destino).
 
 **A missing or empty `name` asks for the first free default name**, `New Folder`, then `New Folder 2`
 and up, the same way `duplicate` picks ` copy N` itself rather than leaving it to the client: a client

@@ -8,6 +8,7 @@ pub(crate) mod line;
 mod orders;
 mod paths;
 mod refresh;
+pub use refresh::CreationTarget;
 mod retry;
 mod selected;
 #[path = "size_settle.rs"]
@@ -124,7 +125,7 @@ pub struct Navigator {
     pub pending_sort: Option<sort::Request>,
     pub pending_select: Option<String>,
     refresh_owed: Option<refresh::OwedRefresh>,
-    rename_select: Option<(usize, String)>,
+    creation_select: Option<(usize, CreationTarget)>,
     rename_landed: Option<(usize, String)>,
     pub(crate) select_locate: Option<(usize, u64)>,
     /// The listing and row a navigation selected on landing, which Escape climbs through as no mark.

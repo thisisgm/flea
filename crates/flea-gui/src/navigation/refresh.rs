@@ -1,32 +1,69 @@
 //! A refresh may select a row and hand it to inline rename only on its own landing.
-use super::{anchor, history::select_match, Navigator, Refusal};
+use super::{
+    anchor,
+    history::{parent_of, select_match},
+    Navigator, Refusal,
+};
 use crate::pane::{swap::Options, Pane};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CreationTarget {
+    pub(crate) path: String,
+    pub(crate) expected_parent: (u64, u64),
+    pub(crate) rename: bool,
+}
+
+impl CreationTarget {
+    fn parent_matches(&self, pane: &Pane) -> bool {
+        let Some(name) = parent_of(&self.path)
+            .strip_prefix(pane.path().trim_end_matches('/'))
+            .and_then(|name| name.strip_prefix('/'))
+        else {
+            return false;
+        };
+        pane.open_folders
+            .iter()
+            .any(|open| open.name == name && open.identity == Some(self.expected_parent))
+    }
+}
+
+enum RefreshTarget {
+    Select(Option<String>),
+    Created(CreationTarget),
+}
+
+impl RefreshTarget {
+    fn path(&self) -> Option<&str> {
+        match self {
+            Self::Select(path) => path.as_deref(),
+            Self::Created(target) => Some(&target.path),
+        }
+    }
+}
 
 pub(super) struct OwedRefresh {
     path: String,
-    select: Option<String>,
-    rename: bool,
+    target: RefreshTarget,
 }
 
 impl Navigator {
     // An operation changed the listing: re-read in place, re-selecting the path it produced.
     pub fn refresh(&mut self, pane: &mut Pane, select: Option<String>) -> Result<bool, Refusal> {
-        self.refresh_selected(pane, select, false)
+        self.refresh_selected(pane, RefreshTarget::Select(select))
     }
 
     pub(crate) fn refresh_created(
         &mut self,
         pane: &mut Pane,
-        path: String,
+        target: CreationTarget,
     ) -> Result<bool, Refusal> {
-        self.refresh_selected(pane, Some(path), true)
+        self.refresh_selected(pane, RefreshTarget::Created(target))
     }
 
     fn refresh_selected(
         &mut self,
         pane: &mut Pane,
-        select: Option<String>,
-        rename: bool,
+        target: RefreshTarget,
     ) -> Result<bool, Refusal> {
         let path = pane.path().to_owned();
         if pane.busy() {
@@ -34,41 +71,46 @@ impl Navigator {
                 return Err(Refusal::Busy);
             }
             pane.swap.own();
-            // The older list did not ask for this target; let its pair finish before issuing the selected list.
-            self.rename_select = None;
-            self.refresh_owed = Some(OwedRefresh {
-                path,
-                select,
-                rename,
-            });
+            // Let the older listing finish before issuing the selected refresh.
+            self.cancel_refresh_rename();
+            self.refresh_owed = Some(OwedRefresh { path, target });
             return Ok(false);
         }
-        self.discard_anchor();
-        self.drop_select();
-        self.pending_select = select;
+        let creation = self.select_refresh_target(target);
         let options = Options {
             kept_query: pane.state.query.clone(),
             in_place: true,
             independent_viewport: self.viewport.is_some(),
-            restore_name: self
-                .pending_select
-                .as_deref()
-                .and_then(|target| std::path::Path::new(target).strip_prefix(&path).ok())
-                .map(|name| name.to_string_lossy().into_owned()),
+            restore_name: if creation.is_some() {
+                pane.held.row(pane.cursor).map(|row| row.name.to_owned())
+            } else {
+                self.pending_select
+                    .as_deref()
+                    .and_then(|target| std::path::Path::new(target).strip_prefix(&path).ok())
+                    .map(|name| name.to_string_lossy().into_owned())
+            },
             ..Options::default()
         };
         let opened = self.open_without_history(pane, &path, options, None, false)?;
-        if opened && rename {
-            self.arm_refresh_rename(pane);
+        if opened {
+            self.creation_select = creation.map(|target| (pane.list_requests, target));
         }
         Ok(opened)
     }
 
-    fn arm_refresh_rename(&mut self, pane: &Pane) {
-        self.rename_select = self
-            .pending_select
-            .clone()
-            .map(|path| (pane.list_requests, path));
+    fn select_refresh_target(&mut self, target: RefreshTarget) -> Option<CreationTarget> {
+        self.discard_anchor();
+        self.drop_select();
+        match target {
+            RefreshTarget::Select(path) => {
+                self.pending_select = path;
+                None
+            }
+            RefreshTarget::Created(target) => {
+                self.pending_select = Some(target.path.clone());
+                Some(target)
+            }
+        }
     }
 
     // Pays a refresh queued behind the older list before restoring that list's anchor.
@@ -80,19 +122,18 @@ impl Navigator {
         else {
             return false;
         };
-        let held = owed.select.as_deref().is_some_and(|target| {
+        let held = owed.target.path().is_some_and(|target| {
             let names = pane.held.rows.iter().map(|row| row.name.as_str());
             select_match(names, target, &owed.path).is_some()
         });
         if held && self.watch.stale {
-            self.pending_select = owed.select;
-            if owed.rename {
-                self.arm_refresh_rename(pane);
-            }
+            self.creation_select = self
+                .select_refresh_target(owed.target)
+                .map(|target| (pane.list_requests, target));
             self.watch.owe(pane.now());
             false
         } else {
-            let _ = self.refresh_selected(pane, owed.select, owed.rename);
+            let _ = self.refresh_selected(pane, owed.target);
             true
         }
     }
@@ -103,11 +144,30 @@ impl Navigator {
     }
 
     pub(crate) fn cancel_refresh_rename(&mut self) {
-        if let Some(owed) = &mut self.refresh_owed {
-            owed.rename = false;
+        if let Some(OwedRefresh {
+            target: RefreshTarget::Created(target),
+            ..
+        }) = &mut self.refresh_owed
+        {
+            target.rename = false;
         }
-        self.rename_select = None;
+        if let Some((_, target)) = &mut self.creation_select {
+            target.rename = false;
+        }
         self.rename_landed = None;
+    }
+
+    pub(super) fn check_creation_parent(&mut self, pane: &Pane) {
+        if self
+            .creation_select
+            .as_ref()
+            .is_some_and(|(request, target)| {
+                self.pending_select.as_ref() == Some(&target.path)
+                    && (*request != pane.list_requests || !target.parent_matches(pane))
+            })
+        {
+            self.drop_select();
+        }
     }
 
     pub(crate) fn landing_select(&mut self, pane: &mut Pane, selected: &mut Vec<usize>) {
@@ -115,21 +175,24 @@ impl Navigator {
         if pane.state.search {
             return;
         }
+        self.check_creation_parent(pane);
         let Some(target) = self.pending_select.clone() else {
             self.climb = None;
             return;
         };
         if anchor::apply_select(pane, &target, selected) {
-            if self
-                .rename_select
-                .as_ref()
-                .is_some_and(|(request, path)| *request == pane.list_requests && path == &target)
-            {
-                self.rename_landed = Some((pane.list_requests, target.clone()));
-            }
             self.landed = Some((pane.held.listing, pane.cursor));
             self.owe_line(pane, self.climb_line(&target));
+            let rename = self
+                .creation_select
+                .take()
+                .is_some_and(|(request, creation)| {
+                    request == pane.list_requests && creation.path == target && creation.rename
+                });
             self.drop_select();
+            if rename {
+                self.rename_landed = Some((pane.list_requests, target));
+            }
         } else if pane.held.total == 0 {
             self.drop_select();
         } else {

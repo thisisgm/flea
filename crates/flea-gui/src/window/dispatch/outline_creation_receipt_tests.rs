@@ -280,3 +280,6 @@ fn issue_1084_r2_a_new_refresh_supersedes_the_queued_inline_rename(cx: &mut Test
     no_editor(&shell, cx);
     stop(&shell, cx);
 }
+
+#[path = "outline_creation_landing_tests.rs"]
+mod landing_tests;
