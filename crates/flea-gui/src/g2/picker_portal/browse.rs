@@ -259,9 +259,14 @@ impl Picker {
         if self.browse.refresh.is_some() {
             self.move_refresh_cursor(index, end, cx);
         } else {
-            self.browse.refresh_target = RefreshTarget::Ready;
-            self.place_cursor(index, true, cx);
+            self.select_drawn_row(index, cx);
         }
+    }
+
+    pub(super) fn select_drawn_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.cancel_refresh_return();
+        self.browse.refresh_target = RefreshTarget::Ready;
+        self.place_cursor(index, true, cx);
     }
 
     pub(super) fn place_cursor(&mut self, index: usize, reveal: bool, cx: &mut Context<Self>) {
@@ -294,9 +299,6 @@ impl Picker {
 
     // Enter or a double click on a row: a folder opens; in a save its file names Filename; otherwise the file answers.
     pub fn activate_row(&mut self, index: usize, cx: &mut Context<Self>) {
-        if self.retry_stale_listing(cx) {
-            return;
-        }
         let view = self.browse.listing.read(cx);
         if !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(index)) {
             return;
@@ -314,7 +316,7 @@ impl Picker {
             return;
         }
         if !self.name_from_row(index, cx) {
-            self.move_cursor(index, cx);
+            self.select_drawn_row(index, cx);
             self.accept(cx);
         }
     }
@@ -347,7 +349,7 @@ impl Picker {
         } else {
             row.name
         };
-        self.move_cursor(index, cx);
+        self.select_drawn_row(index, cx);
         filename.update(cx, |field, cx| field.set(&name, cx));
         self.save_name_edited(name, cx);
         self.browse.focus_filename = true;

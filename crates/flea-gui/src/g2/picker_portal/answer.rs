@@ -83,9 +83,7 @@ impl Picker {
         if self.answered() || self.folder_busy() || self.composing(cx) {
             return;
         }
-        if (self.browse.refresh.is_none() && self.retry_stale_listing(cx))
-            || self.queue_refresh_open()
-        {
+        if self.queue_refresh_open() {
             return;
         }
         let state = self.accept_state();

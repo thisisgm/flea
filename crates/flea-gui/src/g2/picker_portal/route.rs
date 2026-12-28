@@ -144,15 +144,20 @@ impl Picker {
                 // The paste itself leaves them, so it keeps its hold on the keys until its row is found.
                 if pasted {
                     self.search_exit(cx);
-                    self.find_escape(cx);
-                    self.browse.route.select_only = true;
                 }
-                self.browse.route.pasted = pasted;
                 let route = &mut self.browse.route;
+                route.pasted = pasted;
                 route.leaf = leaf.clone();
                 route.leaf_parent = parent.clone();
                 route.leaf_index = -1;
-                if parent != self.listing.location || self.browse.refresh_after_route {
+                if pasted {
+                    self.find_escape(cx);
+                    self.browse.route.select_only = true;
+                }
+                if parent != self.listing.location
+                    || self.browse.refresh_after_route
+                    || self.browse.rows_stale()
+                {
                     self.host(cx).open_folder(parent);
                 } else if self.listing.failed {
                     self.browse.route.leaf.clear();
@@ -228,13 +233,13 @@ impl Picker {
                 self.browse.refresh_target = RefreshTarget::Ready;
                 self.drop_paste(cx);
                 self.search_exit(cx);
+                self.browse.route.asked = path.clone();
                 self.find_escape(cx);
                 let view = self.browse.path_view(cx);
                 self.chrome.restore = Some(view.read(cx).focus.clone());
                 self.chrome.restore_path = Some(view.read(cx).entry.text.clone());
                 self.chrome.reopen_path = false;
                 self.browse.route.select_only = false;
-                self.browse.route.asked = path.clone();
                 self.browse.route.leaf.clear();
                 if interrupted_refresh {
                     self.browse.in_flight = 0;

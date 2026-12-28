@@ -5,19 +5,21 @@ use gpui::{Context, Window};
 use std::ops::Range;
 
 impl ListingView {
-    // The other view may have stale bounds or may be laying out for the first time.
+    // Use the body bounds from this frame after a resize, view switch, or query strip change.
     pub(super) fn refill_after_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let size = window.viewport_size();
-        let grew = self
-            .surface
-            .viewport_size
-            .replace(size)
-            .is_some_and(|old| size.width > old.width || size.height > old.height);
-        let switch = self.surface.refill_after_layout.take();
-        if !grew && switch.is_none() {
+        let grid = self.view_mode() == "grid";
+        let resized = self.surface.viewport_size.replace(size).is_some_and(|old| {
+            size.height > old.height || size.width > old.width || (grid && size.width != old.width)
+        });
+        let pending = self.surface.refill_after_layout.take();
+        let generation = if resized {
+            self.generation()
+        } else if let Some(generation) = pending {
+            generation
+        } else {
             return;
-        }
-        let generation = switch.unwrap_or_else(|| self.generation());
+        };
         let view = cx.entity().downgrade();
         window.defer(cx, move |_, cx| {
             let _ = view.update(cx, |view, cx| {
@@ -63,7 +65,11 @@ impl ListingView {
     }
 
     // A late filtered reply can arrive after the plain viewport is already usable.
-    pub(crate) fn reconcile_cleared_window(&mut self, previous: std::rc::Rc<Held>) -> Option<bool> {
+    pub(crate) fn reconcile_cleared_window(
+        &mut self,
+        previous: std::rc::Rc<Held>,
+        leaf_row: Option<usize>,
+    ) -> Option<bool> {
         if self.surface.filter_cleared != Some(self.generation()) {
             return None;
         }
@@ -71,6 +77,10 @@ impl ListingView {
         let next = self.listing().held();
         if covers(&next, &visible) {
             return None;
+        }
+        // A pending path gets its row first, then the picker refills the visible rows.
+        if leaf_row.is_some_and(|row| next.row(row).is_some()) {
+            return Some(true);
         }
         let progress = visible
             .clone()

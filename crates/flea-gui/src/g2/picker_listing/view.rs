@@ -169,6 +169,9 @@ impl ListingView {
             self.surface.filter_cleared = None;
         }
         self.shown = shown;
+        if self.strip.is_some() != strip.is_some() {
+            self.surface.refill_after_layout = Some(self.generation());
+        }
         self.strip = strip;
     }
 

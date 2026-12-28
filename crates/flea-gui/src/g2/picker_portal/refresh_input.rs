@@ -75,9 +75,7 @@ impl Picker {
     }
 
     pub(in super::super) fn activate_cursor(&mut self, cx: &mut Context<Self>) {
-        if (self.browse.refresh.is_none() && self.retry_stale_listing(cx))
-            || self.refresh_target_missing()
-        {
+        if self.refresh_target_missing() {
             return;
         }
         if self.browse.refresh.is_none() {

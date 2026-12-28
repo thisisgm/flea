@@ -84,6 +84,12 @@ impl Picker {
             return;
         }
         let generation = self.browse.reply_gen;
+        let route = &self.browse.route;
+        let leaf_row = if route.leaf.is_empty() {
+            None
+        } else {
+            usize::try_from(route.leaf_index).ok()
+        };
         let (taken, progress) = self.browse.listing.update(cx, |view, _| {
             let previous = (kind == "rows").then(|| view.listing().held());
             let taken = view.receive(generation, text);
@@ -91,7 +97,7 @@ impl Picker {
                 if view.shown().is_some() {
                     return (true, view.retain_filtered_window(&previous));
                 }
-                if let Some(progress) = view.reconcile_cleared_window(previous) {
+                if let Some(progress) = view.reconcile_cleared_window(previous, leaf_row) {
                     return (progress, progress);
                 }
             }

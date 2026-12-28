@@ -65,10 +65,11 @@ impl Picker {
         let path = view.listing().row_path(&row.name);
         window.focus(&self.focus, cx);
         self.end_range();
-        self.move_cursor(target.index, cx);
         if refreshing {
+            self.move_cursor(target.index, cx);
             return;
         }
+        self.select_drawn_row(target.index, cx);
         if logic::saving(&self.req) {
             self.activate_row(target.index, cx);
         } else {
@@ -136,7 +137,7 @@ impl Picker {
             return;
         }
         self.end_range();
-        self.move_cursor(hit.index, cx);
+        self.select_drawn_row(hit.index, cx);
         if hit.checkbox {
             self.toggle_mark(hit.index, cx);
         } else if logic::saving(&self.req) && !hit.directory {
@@ -255,7 +256,7 @@ impl Picker {
             pixels: delivery.pixel as f32,
             angle: delivery.angle as f32,
         };
-        let before_zoom = zooming.then(|| (view.grid_view().thumb, view.visible_range()));
+        let before_zoom = zooming.then(|| view.visible_range());
         let next = self.browse.listing.update(cx, |view, cx| {
             let next = if zooming {
                 view.zoom_grid(input)
@@ -282,15 +283,13 @@ impl Picker {
         }
         if !zooming || next.is_some() {
             let view = self.browse.listing.read(cx);
-            let refill = !zooming
-                || view.shown().is_none()
-                || before_zoom.zip(next).is_some_and(|((size, before), next)| {
-                    if next.pixels() < size.pixels() {
-                        view.newly_visible_matches_missing(&before)
-                    } else {
-                        view.listing().held().indexed()
-                    }
-                });
+            let refill = before_zoom.is_none_or(|before| {
+                if view.shown().is_some() {
+                    view.newly_visible_matches_missing(&before)
+                } else {
+                    view.visible_window_request().is_some()
+                }
+            });
             if !self.retry_stale_listing(cx) && refill {
                 self.refill_grid(cx);
             }

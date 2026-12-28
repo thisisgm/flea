@@ -1,7 +1,7 @@
 //! The drawn listing and the backend can temporarily have different row numbers.
 use super::*;
 
-fn sent(f: &Fixture, after: usize, command: &str) -> Vec<String> {
+pub(super) fn sent(f: &Fixture, after: usize, command: &str) -> Vec<String> {
     f.listing.sent()[after..]
         .iter()
         .filter(|line| json::field_str(line, "c").as_deref() == Some(command))
@@ -13,19 +13,54 @@ fn open_shifted<'a>(
     cx: &'a mut TestAppContext,
     failure: Option<bool>,
 ) -> (Fixture<'a>, Vec<String>) {
+    open_shifted_for(cx, failure, r#"{"folder":"/d","multiple":true}"#)
+}
+
+pub(super) fn open_shifted_for<'a>(
+    cx: &'a mut TestAppContext,
+    failure: Option<bool>,
+    request: &str,
+) -> (Fixture<'a>, Vec<String>) {
     let mut names: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
-    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
+    let mut f = fixture(cx, request, None);
     f.cx.run_until_parked();
-    listed_window(&mut f, &names, 1);
+    shifted_listed_window(&mut f, &names, 1);
     focus_list(&mut f);
     draw(&mut f);
-    changed(&mut f);
-    drag_scrollbar(&mut f, true);
     names.insert(0, "a.txt".to_owned());
+    shift_at_bottom(&mut f, &names, 2, failure);
+    (f, names)
+}
+
+fn shifted_listed_window(f: &mut Fixture, names: &[String], stamp: usize) {
+    if !f.read(|p| flea::ui_logic_picker_portal::folder_mode(&p.req)) {
+        return listed_window(f, names, stamp);
+    }
+    let first = f.update(|p, cx| p.browse.listing.read(cx).window_size());
+    let rows: Vec<_> = names[..first].iter().map(|name| row(name, true)).collect();
+    f.listing.say(Line::Reply(format!(
+        r#"{{"t":"listed","n":{},"path":"/d","listing":{stamp}}}"#,
+        names.len()
+    )));
+    f.listing.say(Line::Reply(format!(
+        r#"{{"t":"rows","start":0,"rows":[{}],"listing":{stamp}}}"#,
+        rows.join(",")
+    )));
+    f.cx.run_until_parked();
+}
+
+pub(super) fn shift_at_bottom(
+    f: &mut Fixture,
+    names: &[String],
+    stamp: usize,
+    failure: Option<bool>,
+) {
+    changed(f);
+    drag_scrollbar(f, true);
     let before = f.listing.sent().len();
-    listed_window(&mut f, &names, 2);
-    located(&mut f, &names[1], 1);
-    let window = window_lines(&f, before).pop().expect("bottom window");
+    shifted_listed_window(f, names, stamp);
+    located(f, &names[1], 1);
+    let window = window_lines(f, before).pop().expect("bottom window");
     let generation = json::field_usize(&window, "pickerGen").expect("refresh generation");
     let start = json::field_usize(&window, "start").unwrap();
     assert!(start > 0);
@@ -37,7 +72,7 @@ fn open_shifted<'a>(
             )
         } else {
             format!(
-                r#"{{"t":"rows","start":{start},"listing":2,"rows":[],"pickerGen":{generation}}}"#
+                r#"{{"t":"rows","start":{start},"listing":{stamp},"rows":[],"pickerGen":{generation}}}"#
             )
         };
         f.listing.say(Line::Reply(reply));
@@ -53,11 +88,10 @@ fn open_shifted<'a>(
             "abort must not retry on its own"
         );
     } else {
-        drain_windows(&mut f, before, &names, 2);
-        assert_eq!(f.read(|p| p.find.stamp), Some(2));
+        drain_windows(f, before, names, stamp);
+        assert_eq!(f.read(|p| p.find.stamp), Some(stamp));
     }
     assert_eq!(f.read(|p| p.listing.state), "ready");
-    (f, names)
 }
 
 fn answer_paths(f: &mut Fixture, from: usize, names: &[String], stamp: usize) -> Vec<String> {

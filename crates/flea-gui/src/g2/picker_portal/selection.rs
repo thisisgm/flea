@@ -43,7 +43,7 @@ impl Picker {
     }
 
     fn selection_available(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.selection_permitted() || self.retry_stale_listing(cx) {
+        if !self.selection_permitted() {
             return false;
         }
         if self.mark_request > 0 {
