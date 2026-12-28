@@ -3,6 +3,7 @@ use super::{
     field::FieldElement,
     menu::MenuElement,
     paint::{CrumbElement, Place},
+    scale::RULE_GAP,
     strip_input::strip,
     suggestions::Popup,
     view::PathView,
@@ -55,19 +56,13 @@ impl Render for PathView {
                 cx.on_next_frame(window, |view, _, _| view.pointer.settling = false);
             }
             let rows = self.jump.entries.len();
-            let width = self
-                .paint
-                .borrow()
-                .area
-                .map_or(0., |area| f32::from(area.size.width));
+            let area = self.paint.borrow().area.unwrap_or_default();
             let scale = self.paint.borrow().scale();
-            let popup = Popup::measure(
-                scale,
-                f32::from(window.viewport_size().height),
-                0.,
-                width,
-                rows,
-            );
+            let y = scale.top().max(f32::from(area.size.height) + RULE_GAP);
+            // The field may stand below a title, and the host's own bands stand below the popup.
+            let below = self.clearance.max(scale.chrome) + scale.clear;
+            let room = f32::from(window.viewport_size().height - area.top()) - y - below;
+            let popup = Popup::measure(scale, y, room, 0., f32::from(area.size.width), rows);
             let menu = div()
                 .absolute()
                 .left(px(0.))

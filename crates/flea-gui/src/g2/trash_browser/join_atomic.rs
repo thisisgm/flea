@@ -75,6 +75,21 @@ impl Shell {
             .frame(frames.committed + 1, blank, paint.source_request);
     }
 
+    /// The page a waiting Trash stands behind leaves this side early, so Trash draws its loading page at once.
+    pub(crate) fn publish_waiting_trash(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let waiting = self.held_cover(side, cx) != self.cover(side);
+        let Some(host) = self.trash.as_mut().filter(|_| waiting) else {
+            return;
+        };
+        host.presentation.stage = Stage::Loading;
+        self.sync_trash_presentation(window, cx);
+    }
+
     pub(crate) fn sync_trash_presentation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(host) = &mut self.trash else {
             return;
@@ -162,7 +177,8 @@ impl Shell {
             pane.presentation_loading = loading;
             pane.reading_from = reading_from;
         });
-        self.slots.covers[host.side] = covered.then(|| pane.into());
+        let side = host.side;
+        self.slots.covers[side] = covered.then(|| pane.into());
         host.presentation.timer = wait.map(|wait| {
             cx.spawn_in(window, async move |shell, cx| {
                 cx.background_executor()
@@ -176,6 +192,10 @@ impl Shell {
                 });
             })
         });
+        if covered {
+            // One page covers a pane: Trash is drawn from this frame on, and a running flash moves to the status line.
+            self.close_page(side, window, cx);
+        }
         self.sync_trash_message(cx);
     }
 }

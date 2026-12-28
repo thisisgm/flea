@@ -45,15 +45,6 @@ pub struct Geometry {
 }
 
 impl Geometry {
-    pub fn cover_single(&mut self) {
-        self.chrome.height = 0.;
-        self.tabs.height = 0.;
-        self.rail.y = 0.;
-        self.rail.height = self.status.y;
-        self.panes[0].y = 0.;
-        self.panes[0].height = self.status.y;
-    }
-
     pub fn measure(width: f32, height: f32, settings: &Settings, view: View, tabs: bool) -> Self {
         let mut geometry = Self::with_bars_min(
             width,
@@ -169,7 +160,8 @@ pub struct Slots {
     pub strips: [Option<AnyView>; 2],
     pub states: [Option<AnyView>; 2],
     pub covers: [Option<AnyView>; 2],
-    pub strip_height: f32,
+    /// Each pane's own filter or jump strip height; read it through `strip_height_for`.
+    pub strip_heights: [f32; 2],
     pub status: Option<AnyView>,
     pub(super) motion: super::motion_frame::MotionFrames,
 }
@@ -177,7 +169,7 @@ pub struct Slots {
 impl Slots {
     pub(crate) fn strip_height_for(&self, side: usize) -> f32 {
         if self.strips[side].is_some() {
-            self.strip_height
+            self.strip_heights[side]
         } else {
             0.
         }
@@ -195,6 +187,8 @@ pub(crate) struct Content<'a> {
     pub glass: super::glass::Grounds,
     pub paths: [SharedString; 2],
     pub headers: [Option<(AnyElement, f32)>; 2],
+    /// The image flasher over its pane, drawn where Trash's cover draws.
+    pub flash: [Option<AnyElement>; 2],
     pub status: SharedString,
     pub labels: &'a Labels,
     pub typeface: crate::list::Typeface,
@@ -223,6 +217,7 @@ pub(crate) fn render(
         paths,
         glass,
         mut headers,
+        mut flash,
         status,
         labels,
         typeface,
@@ -286,8 +281,10 @@ pub(crate) fn render(
         if side == 1 && !dual {
             continue;
         }
-        if let Some(cover) = &slots.covers[side] {
-            root = root.child(geometry.panes[side].element().child(cover.clone()));
+        // A cover takes its pane's whole slot, under the overlay rail and every deferred layer.
+        let trash = slots.covers[side].clone().map(AnyView::into_any_element);
+        if let Some(cover) = trash.or_else(|| flash[side].take()) {
+            root = root.child(geometry.panes[side].element().child(cover));
             continue;
         }
         let Some(content) = content else { continue };
@@ -360,7 +357,7 @@ pub(crate) fn render(
             pane = pane.child(
                 div()
                     .when(glass.glassy, |div| div.child(glass.chrome()))
-                    .h(px(slots.strip_height))
+                    .h(px(slots.strip_heights[side]))
                     .flex_none()
                     .child(cache(view)),
             );

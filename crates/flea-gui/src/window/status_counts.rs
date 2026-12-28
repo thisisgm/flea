@@ -54,19 +54,16 @@ pub(super) fn trash(shell: &Shell, cx: &App) -> Option<Snapshot> {
     if !pane.view().opened {
         return None;
     }
-    let total = pane.paint.borrow().total;
-    let selected = if pane.presentation_loading {
-        0
-    } else {
-        pane.view().selected_count()
-    };
+    // Trash keeps the footer with no count until a list settles; the folder's own count must not show for it.
+    let total = pane.confirmed_total();
+    let selected = total.map_or(0, |_| pane.view().selected_count());
     Some(Snapshot {
         kind: Kind::Ready,
-        total,
+        total: total.unwrap_or(0),
         selected,
         text: status_host::left(
             &shell.locale.catalog,
-            Listing::Ready(total),
+            total.map_or(Listing::Loading, Listing::Ready),
             "",
             Some((selected, -1, String::new())),
             None,

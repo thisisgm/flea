@@ -23,6 +23,8 @@ use std::{process::Command, rc::Rc, time::Instant};
 
 mod chosen;
 mod cover;
+pub(crate) use cover::Cover;
+mod flash_pane;
 mod layer;
 mod reply;
 

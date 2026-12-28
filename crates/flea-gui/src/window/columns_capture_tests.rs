@@ -186,7 +186,7 @@ fn narrow_columns_give_the_name_and_rename_editor_the_size_cell() {
                 assert_eq!(row.size.is_some(), size_visible, "{width}px {mode}");
                 let cells = cells_in(
                     drawn.bounds.size.width.into(),
-                    drawn.lane,
+                    &drawn.metrics,
                     size_visible,
                     true,
                     drawn.size_w,

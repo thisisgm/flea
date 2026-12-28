@@ -30,6 +30,8 @@ pub struct Overlay {
     pub catalog: Arc<I18n>,
     // Seam: a card already drawn under this one, such as Settings, so the window dims once.
     pub cards_below: usize,
+    /// The status bar's expanded detail, which the Jobs card stands above.
+    pub(crate) footer_detail: f32,
     pub pointer: Pointer,
     pub(super) pressed_review: Option<u64>,
     // A capture pins every running spiral to one still phase; None lets them crawl.
@@ -52,6 +54,7 @@ impl Overlay {
             palette,
             catalog,
             cards_below: 0,
+            footer_detail: 0.,
             pointer: Pointer::default(),
             pressed_review: None,
             pinned: None,
@@ -344,7 +347,7 @@ impl Render for Overlay {
             view::jobs_snapshot(&self.progress.jobs, &self.model, &scene, window_size)
         {
             // Keep the board's clearance above the live footer at every text size.
-            let footer = crate::list::Metrics::for_typeface(&typeface).chrome;
+            let footer = crate::list::Metrics::for_typeface(&typeface).chrome + self.footer_detail;
             let bottom = footer + (card::JOBS_BOTTOM - crate::list::Metrics::BAR_HEIGHT);
             let room = (window_size.1 - bottom - card::JOBS_RIGHT).max(0.);
             let viewport = div()

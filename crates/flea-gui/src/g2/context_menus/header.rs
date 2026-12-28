@@ -32,6 +32,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         if self.pointer_input_blocked(event.position, cx)
+            || self.cover(side).is_some()
             || !matches!(self.shown_view(), View::List | View::Dual)
             || self.panes[side]
                 .as_ref()

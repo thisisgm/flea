@@ -27,13 +27,13 @@ pub(crate) fn heroes(shell: &Shell, cx: &App) -> [Option<Entity<EmptyHero>>; 12]
         let Some(host) = shell.shown_pane(side) else {
             continue;
         };
-        if shell.slots.covers[side].is_some() {
+        if shell.cover(side).is_some() {
             continue;
         }
         if let Some(hero) = shell.surfaces[side]
             .hero
             .as_ref()
-            .filter(|_| shell.pane_state_view(side, cx).is_some())
+            .filter(|_| shell.pane_state_view(side).is_some())
             && hero.read(cx).rotation().visible()
         {
             heroes[side * 6] = Some(hero.clone());

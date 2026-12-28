@@ -68,4 +68,11 @@ impl TrackElement {
         self.band = band;
         self
     }
+
+    pub(crate) fn covered(mut self, covered: bool) -> Self {
+        if covered {
+            self.names = Names::Covered;
+        }
+        self
+    }
 }

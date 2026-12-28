@@ -65,6 +65,9 @@ impl Element for HeaderElement {
         let palette = state.palette(window, theme);
         let width = f32::from(bounds.size.width);
         let (metrics, tokens, mut layout) = state.layout(width, window);
+        if self.name_only {
+            layout = layout.name_only(&tokens, (width - metrics.lane).max(0.));
+        }
         let drag = state.header.drag;
         if let Some(column) = drag.column {
             // The preview moves the header alone; the rows keep the stored layout until the one write on release.
@@ -78,6 +81,7 @@ impl Element for HeaderElement {
         let key = TitleKey {
             order: state.view.order,
             recent: state.view.recent,
+            plain: self.name_only,
             font: state.typeface.font.clone().bold(),
             caption: state.typeface.caption,
             scale: window.scale_factor(),
@@ -90,7 +94,11 @@ impl Element for HeaderElement {
         {
             let text = window.text_system();
             let shape = |column: Option<Column>| {
-                let title = words::painted(view, column);
+                let title = if key.plain {
+                    words::label(view, column).to_owned()
+                } else {
+                    words::painted(view, column)
+                };
                 Title {
                     run: GlyphRun::new(text.layout_line(
                         &title,

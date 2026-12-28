@@ -25,10 +25,11 @@ impl TrashPane {
         let view = &self.host.view;
         let mut paint = self.paint.borrow_mut();
         let face = self.pending_face.take();
-        let face_changed = face
-            .as_ref()
-            .is_some_and(|face| paint.font != face.font || paint.board != Board::at(face));
+        let face_changed = face.as_ref().is_some_and(|face| {
+            paint.font != face.font || paint.board != Board::of(face, self.half())
+        });
         paint.source_request = self.rows_request;
+        self.confirmed = (view.opened && !view.landing).then_some(view.total);
         paint.bytes = view.bytes;
         paint.error_text = view.error_text.clone();
         let lines: Vec<Line> = view
@@ -66,7 +67,7 @@ impl TrashPane {
             paint.committed += 1;
         }
         if let Some(face) = face {
-            let board = Board::at(&face);
+            let board = Board::of(&face, self.half());
             paint.set_face(face.font, board);
         }
         let live: HashSet<Resource> = lines.iter().filter_map(|line| line.thumb.clone()).collect();

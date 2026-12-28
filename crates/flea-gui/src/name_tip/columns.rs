@@ -36,7 +36,7 @@ pub(super) fn candidate(
     let chevron = prepared.dir && (cursor || lifted);
     let cells = cells_in(
         f32::from(drawn.bounds.size.width),
-        drawn.lane,
+        &drawn.metrics,
         drawn.shows_size,
         chevron,
         drawn.size_w,

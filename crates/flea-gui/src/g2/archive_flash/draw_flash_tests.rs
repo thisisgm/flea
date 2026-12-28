@@ -20,6 +20,7 @@ pub(crate) struct LiveFlash {
     pub(crate) flash: Flash,
     pub(crate) i18n: I18n,
     pub(crate) radius: f32,
+    dual: bool,
     sent: Vec<Effect>,
     steps_only: bool,
     step_taps: usize,
@@ -45,6 +46,7 @@ impl LiveFlash {
             flash,
             i18n,
             radius: 8.,
+            dual: false,
             sent: Vec::new(),
             steps_only,
             step_taps: 0,
@@ -293,6 +295,7 @@ impl Render for LiveFlash {
                 chrome: theme.chrome(),
                 typeface: &typeface,
                 radius: self.radius,
+                dual: self.dual,
                 taps: &taps,
                 press: self.flash.press_anim(now),
                 window,
@@ -305,7 +308,6 @@ impl Render for LiveFlash {
             cx.notify();
         }));
         let taps = FlashTaps {
-            back: None,
             image: Some(image),
             drives,
             step: Some(step),
@@ -322,6 +324,7 @@ impl Render for LiveFlash {
             chrome: theme.chrome(),
             typeface: &typeface,
             radius: self.radius,
+            dual: self.dual,
             taps: &taps,
             press: self.flash.press_anim(now),
             window,

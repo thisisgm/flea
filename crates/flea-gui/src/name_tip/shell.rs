@@ -38,11 +38,7 @@ impl Shell {
             - gpui::px(crate::list::Metrics::for_typeface(&self.active_typeface()).pad);
         for (side, host) in self.panes.iter().enumerate() {
             let Some(host) = host else { continue };
-            if (side == 1 && view != View::Dual)
-                || host.pane.busy()
-                || self.slots.covers[side].is_some()
-                || self.flash_covers(side)
-            {
+            if (side == 1 && view != View::Dual) || host.pane.busy() || self.cover(side).is_some() {
                 continue;
             }
             if host.drawn_list

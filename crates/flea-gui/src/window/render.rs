@@ -65,7 +65,7 @@ impl Render for Shell {
         if geometry.list_preview.is_none() {
             self.list_preview_cancel(cx);
         }
-        self.size_trash(&geometry, cx);
+        self.size_trash(window, cx);
         self.trash_frame(window, cx);
         self.sync_chrome(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
@@ -103,7 +103,9 @@ impl Render for Shell {
         let pane_width =
             |side: usize| viewport.map_or(geometry.panes[side].width, |size| f32::from(size.width));
         if self.view == View::Grid {
-            if let Some(host) = self.panes[0].as_mut() {
+            // A page over the Grid keeps its size, its scroll and its window as they were until it leaves.
+            let covered = self.cover(0).is_some();
+            if let Some(host) = self.panes[0].as_mut().filter(|_| !covered) {
                 host.settle_grid(
                     (pane_width(0), heights[0]),
                     self.launch.settings.render().grid,
@@ -123,7 +125,7 @@ impl Render for Shell {
         let drop_cues = [0, 1].map(|side| self.file_grid_cue(side, window, cx));
         let mut panes: [Option<AnyElement>; 2] = [None, None];
         let renaming = [0, 1].map(|side| self.renaming_row(side));
-        let flashed = [0, 1].map(|side| self.flash_covers(side));
+        let covered = [0, 1].map(|side| self.cover(side).is_some());
         // Contents blocks take the block height before the frames are built, so scroll, keys and hit-test agree.
         self.sync_contents_rows();
         let mut lists = self.prepare_lists(
@@ -135,14 +137,11 @@ impl Render for Shell {
         for side in 0..2 {
             let search_empty = self.search_empty(side, pane_width(side), window, cx);
             let contents = self.contents_blocks(side).map(Rc::new);
-            let state_view = self.pane_state_view(side, cx);
+            let state_view = self.pane_state_view(side);
             let Some(host) = self.panes[side].as_mut() else {
                 continue;
             };
-            if (side == 1 && self.view != View::Dual)
-                || self.slots.covers[side].is_some()
-                || flashed[side]
-            {
+            if (side == 1 && self.view != View::Dual) || covered[side] {
                 host.drawn_view = None;
                 host.drawn_list = false;
                 continue;
@@ -304,7 +303,8 @@ impl Render for Shell {
                     .into_any_element(),
             );
         }
-        self.network_browser(&mut panes, window, cx);
+        self.network_browser(&mut panes, cx);
+        let flash = self.flash_panes(&palette, window, cx);
         self.settle_list_sizes(window, cx);
         self.visual_frame(window, cx);
         self.sync_chrome_probe(cx);
@@ -353,6 +353,7 @@ impl Render for Shell {
                     rail_editor: self.rail_editor(&geometry, window, cx),
                     glass: super::glass::Grounds::for_window(window, self.focus_side, cx),
                     headers: lists.headers,
+                    flash,
                     status,
                     labels: &self.labels,
                     typeface: self.active_typeface(),

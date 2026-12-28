@@ -1,11 +1,7 @@
 //! Columns lends its painted active track to the shared gestures and resolves drops in every drawn track.
 use super::{press::Pressed, PaneHost};
 use crate::{
-    columns::{
-        geometry::{Slot, NAME_X},
-        preview_host::START_DRAG_DISTANCE,
-        TrackRows, TrackView,
-    },
+    columns::{geometry::Slot, preview_host::START_DRAG_DISTANCE, TrackRows, TrackView},
     navigation::history::join,
     state::Shell,
     window::navigate::Step,
@@ -240,7 +236,7 @@ pub(crate) fn on_name(host: &PaneHost, row: usize, x: Pixels) -> bool {
     let Some(prepared) = paint.prepared(row) else {
         return false;
     };
-    let left = drawn.bounds.left() + px(NAME_X);
+    let left = drawn.bounds.left() + px(drawn.metrics.label_x());
     let width = prepared
         .name(prepared.dir && host.pane.cursor == row)
         .line()
@@ -296,7 +292,7 @@ pub(crate) fn hover_at(host: &PaneHost, point: Point<Pixels>) -> Option<Hover> {
             || !Rc::ptr_eq(&drawn.tracks, tracks)
             || drawn.at != at
             || !drawn.bounds.contains(&point)
-            || point.x >= drawn.bounds.right() - px(drawn.lane)
+            || point.x >= drawn.bounds.right() - px(drawn.metrics.lane)
             || matches!(view.rows, TrackRows::Preview)
             || drawn
                 .held
@@ -361,7 +357,7 @@ fn destination(
             f32::from(point.y - drawn.bounds.top()) + drawn.scroll,
             drawn.row_height,
         );
-        let row = (point.x < drawn.bounds.right() - px(drawn.lane))
+        let row = (point.x < drawn.bounds.right() - px(drawn.metrics.lane))
             .then_some(drawn.row_at(position))
             .flatten();
         if view.slot == Slot::Active {

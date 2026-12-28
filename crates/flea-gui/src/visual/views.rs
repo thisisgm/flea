@@ -104,7 +104,7 @@ impl Shell {
                             let chevron = prepared.dir && (cursor || lifted);
                             let cells = geometry::cells_in(
                                 f32::from(drawn.bounds.size.width),
-                                drawn.lane,
+                                &drawn.metrics,
                                 drawn.shows_size,
                                 chevron,
                                 drawn.size_w,
@@ -123,16 +123,16 @@ impl Shell {
                                 &id,
                                 "glyph",
                                 Bounds::new(
-                                    point(drawn.bounds.origin.x + px(geometry::PAD_X), top),
-                                    size(px(geometry::MARK_SLOT), px(drawn.row_height)),
+                                    point(drawn.bounds.origin.x + px(drawn.metrics.pad), top),
+                                    size(px(drawn.metrics.slot), px(drawn.row_height)),
                                 ),
                                 "",
                                 window,
                             );
                             let (x, y, mark) = if paint.picture(index).is_some() {
-                                geometry::picture_box(drawn.band)
+                                geometry::picture_box(&drawn.metrics, drawn.band)
                             } else {
-                                geometry::mark_box(drawn.band)
+                                geometry::mark_box(&drawn.metrics, drawn.band)
                             };
                             probe.push(
                                 &format!("{id}-ink"),

@@ -59,6 +59,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
                     filter: true,
                     sort: true,
                     live: true,
+                    covered: false,
                     corner: shell.corner,
                 },
                 cx,

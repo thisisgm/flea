@@ -85,7 +85,10 @@ impl Shell {
                 names,
                 origin,
             } => {
-                if let Some(side) = self.network_open_side(*origin) {
+                let side = self.network_open_side(*origin);
+                if let Some(side) = side.filter(|side| self.leave_trash(*side, window, cx)) {
+                    self.page_moves(Cover::Shares, side, window, cx);
+                    self.close_flash(side, window, cx);
                     self.network_connected(side, cx);
                     self.network_remember_focus();
                     self.user_keys.goto.cancel_side(side);
@@ -255,7 +258,7 @@ impl Shell {
         let Some(network) = self.network() else {
             return;
         };
-        let (service, shares) = (network.service.clone(), network.shares.clone());
+        let service = network.service.clone();
         match effect {
             dialog::Effect::Discover(origin) => {
                 if let Some(side) = self.network_side(*origin) {
@@ -290,8 +293,7 @@ impl Shell {
             }
             dialog::Effect::Closed => {
                 // Only a browser on the focused pane keeps the keyboard; one on the other pane must not strand it.
-                let browser = &shares.read(cx).model;
-                if !browser.open || self.network_side(browser.origin) != Some(self.focus_side) {
+                if self.held_cover(self.focus_side, cx) != Some(Cover::Shares) {
                     self.network_restore_focus(window, cx);
                 }
             }

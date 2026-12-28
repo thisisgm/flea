@@ -8,14 +8,11 @@ use super::flash::{
 };
 use crate::g2::open_with_properties::shell::glyph;
 use crate::g2::status_feedback::caption::{caseless, heading_for, Tracked};
-use crate::g2::trash_browser::board::{Glyph as StripGlyph, CBTN_GLYPH, CBTN_W, HAIR, STRIP_H};
-use crate::g2::trash_browser::glyph::GlyphBox;
+use crate::g2::trash_browser::board::HAIR;
 use crate::list::Palette;
 use crate::palette::Selection;
 use gpui::{div, prelude::*, px, AnyElement, Div, Hsla};
 
-/// `.row` and `.rh`: the pane's 14 inset on both sides.
-pub(super) const INSET: f32 = 14.;
 /// `.rh`: a 30 tall title, 3 above its first row; the first title sits 9 under the strip.
 pub(super) const TITLE_H: f32 = 30.;
 pub(super) const TITLE_GAP: f32 = 3.;
@@ -129,11 +126,11 @@ impl StandIn {
         let t = draw.t;
         div()
             .relative()
-            .h(draw.px(ROW_HEIGHT))
+            .h(px(draw.metrics.row))
             .flex()
             .items_center()
-            .pl(draw.px(INSET))
-            .pr(draw.px(INSET))
+            .pl(px(draw.metrics.pad))
+            .pr(px(draw.metrics.pad))
             .text_color(t.fg)
             .when(cursor && focused, |d| d.bg(t.accent.opacity(ROW_WASH)))
             .when(cursor, |d| {
@@ -144,12 +141,20 @@ impl StandIn {
             })
     }
 
+    /// The mark column every listing keeps before its names, with the mark centred in it.
+    pub(super) fn mark_slot(&self, draw: &Draw) -> Div {
+        div()
+            .w(px(draw.metrics.slot))
+            .mr(px(draw.metrics.gap))
+            .flex_none()
+            .flex()
+            .justify_center()
+    }
+
     pub(super) fn name(&self, draw: &Draw, mark: Glyph, ink: Hsla, name: &str) -> [Div; 2] {
         [
-            div()
-                .mr(draw.px(ROW_GAP))
-                .flex_none()
-                .child(glyph(mark, MARK * draw.s, ink)),
+            self.mark_slot(draw)
+                .child(glyph(mark, draw.metrics.mark, ink)),
             crate::row::filename::caption(
                 div()
                     .flex_1()
@@ -165,7 +170,7 @@ impl StandIn {
     pub(super) fn detail(&self, draw: &Draw, ink: Hsla, text: &str) -> Div {
         draw.text(CAPTION)
             .w(draw.px(DETAIL_W))
-            .mr(draw.px(ROW_GAP))
+            .mr(px(draw.metrics.gap))
             .flex_none()
             .overflow_hidden()
             .text_ellipsis()
@@ -186,8 +191,8 @@ impl StandIn {
     /// The refusal under a row, at the name's column in the caption ink.
     pub(super) fn hint(&self, draw: &Draw, ink: Hsla, text: &str) -> Div {
         draw.text(CAPTION)
-            .pl(draw.px(MARK_INDENT))
-            .pr(draw.px(INSET))
+            .pl(px(draw.metrics.label_x()))
+            .pr(px(draw.metrics.pad))
             .pt(draw.px(HINT_ABOVE))
             .pb(draw.px(HINT_BELOW))
             .line_height(draw.px(HINT_LINE))
@@ -215,7 +220,7 @@ impl StandIn {
             .h(draw.px(TITLE_H))
             .mt(draw.px(if index == 0 { BODY_TOP } else { GROUP_GAP }))
             .mb(draw.px(TITLE_GAP))
-            .px(draw.px(INSET))
+            .px(px(draw.metrics.pad))
             .flex()
             .items_center()
             .text_color(ink)
@@ -318,63 +323,26 @@ impl StandIn {
             .into_any_element()
     }
 
-    /// The pane's own strip: Back, an unavailable Up and the title, as the Trash strip draws them.
-    pub(super) fn strip(
-        &self,
-        draw: &Draw,
-        ink: RowInk,
-        title: &str,
-        taps: &FlashTaps,
-    ) -> AnyElement {
+    /// The pane's own strip: its title, at the height of every folder's column header.
+    pub(super) fn strip(&self, draw: &Draw, ink: RowInk, title: &str) -> AnyElement {
+        use crate::window::glass::producers::{backdrop, Producer};
         let t = draw.t;
-        let button = |mark: StripGlyph, enabled: bool, id: &'static str| {
-            div()
-                .id(id)
-                .debug_selector(move || id.into())
-                .w(draw.px(CBTN_W))
-                .h(draw.px(STRIP_H))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(GlyphBox {
-                    glyph: mark,
-                    side: CBTN_GLYPH * draw.s,
-                    ink: if enabled {
-                        t.fg
-                    } else {
-                        t.controls.disabled_ink
-                    },
-                })
-        };
-        let mut back =
-            crate::controls::toolbar(button(StripGlyph::Back, true, "op2-flash-back"), t.controls);
-        if let Some(tap) = &taps.back {
-            let tap = tap.clone();
-            back = back.on_click(move |ev, window, cx| tap(ev, window, cx));
-        }
         div()
             .debug_selector(|| "op2-flash-strip".into())
-            .h(draw.px(STRIP_H))
+            .h(px(draw.metrics.header))
             .flex_none()
             .relative()
-            .child(crate::window::glass::producers::backdrop(
-                crate::window::glass::producers::Producer::Listing,
-                ink.chrome,
-            ))
+            .child(backdrop(Producer::Path, ink.chrome))
             .child(
                 draw.text(CAPTION)
                     .size_full()
                     .flex()
                     .items_center()
-                    .px(draw.px(INSET))
-                    .gap(draw.px(ROW_GAP))
+                    .px(px(draw.metrics.pad))
                     .border_b(px(1.))
                     .border_color(t.fg.opacity(HAIR))
                     .text_color(t.fg)
-                    .child(back)
-                    .child(button(StripGlyph::Up, false, "op2-flash-up"))
-                    .child(div().flex_none().child(title.to_owned())),
+                    .child(div().min_w_0().truncate().child(title.to_owned())),
             )
             .into_any_element()
     }

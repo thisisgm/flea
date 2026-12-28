@@ -64,7 +64,7 @@ impl Shell {
             let y = f32::from(event.position.y - drawn.bounds.origin.y) + drawn.scroll;
             let position = drawn.grow.position_at(y, drawn.row_height);
             // ColumnPane.qml's rows stop at Scroll.contentWidth, so the lane and the divider inside it are blank space too.
-            let in_lane = event.position.x >= drawn.bounds.right() - px(drawn.lane);
+            let in_lane = event.position.x >= drawn.bounds.right() - px(drawn.metrics.lane);
             let index = if in_lane {
                 usize::MAX
             } else {

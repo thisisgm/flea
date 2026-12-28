@@ -84,6 +84,7 @@ pub fn width_patch(column: Column, width: u32) -> String {
 struct TitleKey {
     order: Order,
     recent: bool,
+    plain: bool,
     font: Font,
     caption: Pixels,
     scale: f32,
@@ -350,11 +351,22 @@ pub(crate) fn element_height(face: &super::Typeface) -> f32 {
 pub struct HeaderElement {
     state: Rc<RefCell<ListState>>,
     owner: Option<crate::accessibility::PaneOwner>,
+    name_only: bool,
 }
 
 impl HeaderElement {
     pub fn new(state: Rc<RefCell<ListState>>) -> Self {
-        Self { state, owner: None }
+        Self {
+            state,
+            owner: None,
+            name_only: false,
+        }
+    }
+
+    /// A share browser over the rows lists names alone, so one plain title stands above it and sorts nothing.
+    pub(crate) fn name_only(mut self, on: bool) -> Self {
+        self.name_only = on;
+        self
     }
 
     pub(crate) fn with_accessibility(mut self, owner: crate::accessibility::PaneOwner) -> Self {

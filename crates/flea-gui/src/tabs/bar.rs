@@ -278,13 +278,13 @@ impl Bar {
         }
     }
 
-    // A secondary press on a tab or its mark asks the tab menu for that tab, its top MENU_GAP under the strip.
-    pub fn menu_at(&self, x: f32, count: usize) -> Option<MenuAsk> {
+    // A secondary press on a tab or its mark asks the tab menu for that tab, its top MENU_GAP under a strip `bar_height` tall.
+    pub fn menu_at(&self, x: f32, count: usize, bar_height: f32) -> Option<MenuAsk> {
         match self.hit(x, count) {
             Hit::Tab(index) | Hit::Close(index) => Some(MenuAsk {
                 index,
                 x,
-                y: HEIGHT + MENU_GAP,
+                y: bar_height + MENU_GAP,
             }),
             Hit::New | Hit::Nothing => None,
         }

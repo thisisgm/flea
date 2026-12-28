@@ -21,6 +21,17 @@ impl Shell {
     }
 
     pub(crate) fn geometry_for(&self, view: View, window: &Window) -> Geometry {
+        let mut geometry = self.pane_geometry(view, window);
+        // A cover hides the listing its preview belongs to, so it takes the pane's whole width; no bar moves for it.
+        if self.seam.viewport().is_none() && self.cover(0).is_none() {
+            let drag = self.list_preview.drag.filter(|_| view == self.view);
+            geometry.split_list(view, &self.launch.settings.data, drag);
+        }
+        geometry
+    }
+
+    /// The bars, the rail and the whole panes, before List or Grid gives its preview a share; a cover fills this pane.
+    pub(crate) fn pane_geometry(&self, view: View, window: &Window) -> Geometry {
         let viewport = self.seam.viewport().unwrap_or(window.viewport_size());
         let bar = self
             .font_key
@@ -43,12 +54,6 @@ impl Shell {
         geometry.rail.height = (geometry.rail.height - detail).max(0.);
         for pane in &mut geometry.panes {
             pane.height = (pane.height - detail).max(0.);
-        }
-        if view != View::Dual && (self.slots.covers[0].is_some() || self.flash_covers(0)) {
-            geometry.cover_single();
-        } else if self.seam.viewport().is_none() {
-            let drag = self.list_preview.drag.filter(|_| view == self.view);
-            geometry.split_list(view, &self.launch.settings.data, drag);
         }
         geometry
     }

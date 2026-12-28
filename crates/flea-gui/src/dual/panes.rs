@@ -63,7 +63,7 @@ impl Shell {
             return;
         };
         let folder = resting(here).to_owned();
-        let covered = self.slots.covers[other].is_some() || self.flash_covers(other);
+        let covered = self.cover(other).is_some();
         let shown = !covered && !over(there) && !failed(there) && same(resting(there), &folder);
         if !folder.is_empty() && !shown {
             let _ = self.user_step(other, Step::Open(folder), window, cx);

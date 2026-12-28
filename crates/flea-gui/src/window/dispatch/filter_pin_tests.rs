@@ -187,7 +187,7 @@ fn the_pin_button_pins_and_unpins_without_moving_the_list(cx: &mut TestAppContex
     for (view, side) in PANES {
         let step = format!("{view} pane {side}");
         let (shell, cx) = narrowed(cx, view, side);
-        let height = shell.read_with(cx, |shell, _| shell.slots.strip_height);
+        let height = shell.read_with(cx, |shell, _| shell.slots.strip_height_for(side));
         let resting = pin_box(cx);
         click_pin(cx);
         assert!(pinned(&shell, cx, side), "{step}: the first press pins");
@@ -195,7 +195,7 @@ fn the_pin_button_pins_and_unpins_without_moving_the_list(cx: &mut TestAppContex
         assert!(list_has_keys(&shell, cx), "{step}: the list takes the keys");
         assert_eq!(pin_box(cx), resting, "{step}: the pin stays put");
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.slots.strip_height),
+            shell.read_with(cx, |shell, _| shell.slots.strip_height_for(side)),
             height,
             "{step}: no height jump"
         );

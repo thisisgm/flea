@@ -68,6 +68,8 @@ pub(super) struct Tracks {
     row: f32,
     pub constructed: usize,
     pub dropped: usize,
+    #[cfg(test)]
+    pub rebuilt: usize,
     /// Each peek slot's scroll and the path and lifted row it was last contained for.
     scrolls: [(String, Option<usize>, f32); 5],
 }
@@ -80,6 +82,8 @@ impl Tracks {
             row: ROW_HEIGHT,
             constructed: 0,
             dropped: 0,
+            #[cfg(test)]
+            rebuilt: 0,
             scrolls: Default::default(),
         }
     }
@@ -136,6 +140,10 @@ impl Tracks {
         landing: &Landing,
         shown: Shown<'_>,
     ) {
+        #[cfg(test)]
+        {
+            self.rebuilt += 1;
+        }
         let here = lens.here;
         let mut views = Vec::with_capacity(layout.count);
         for track in layout.tracks() {

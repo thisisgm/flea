@@ -224,7 +224,7 @@ impl Shell {
             }
             _ => {}
         }
-        self.slots.strip_height = strip.height();
+        self.slots.strip_heights[side] = strip.height();
         drop(strip);
         let view = host
             .jump

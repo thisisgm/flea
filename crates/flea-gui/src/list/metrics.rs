@@ -1,5 +1,5 @@
 //! Fixed row geometry from the resolved OEM font tokens.
-use super::{Typeface, PAD_X};
+use super::Typeface;
 use gpui::{point, px, size, Bounds, GlyphRun, Pixels, Window};
 
 /// The pane's geometry at the face's body size, from v0.3.12 Theme.qml's formulas, which list.html and list-textsize.html draw.
@@ -97,15 +97,5 @@ pub(crate) fn line_bounds(
     Bounds::new(
         point(x, baseline - line.ascent),
         size(line.width, line.ascent + line.descent),
-    )
-}
-
-pub(crate) fn mark_bounds(left: Pixels, top: Pixels) -> Bounds<Pixels> {
-    Bounds::new(
-        point(
-            left + px(PAD_X + (23. - 17.) / 2.),
-            top + px((31. - 17.) / 2.),
-        ),
-        size(px(17.), px(17.)),
     )
 }

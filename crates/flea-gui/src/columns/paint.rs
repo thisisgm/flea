@@ -183,7 +183,7 @@ impl TrackPaint {
         let at = self.visible.iter().position(|(row, _, _)| *row == index)?;
         let top = f32::from(drawn.bounds.origin.y) + (self.first + at) as f32 * drawn.row_height
             - drawn.scroll.max(0.);
-        let (x, y, side) = super::geometry::picture_box(drawn.band);
+        let (x, y, side) = super::geometry::picture_box(&drawn.metrics, drawn.band);
         Some((f32::from(drawn.bounds.origin.x) + x, top + y, side))
     }
 
@@ -239,21 +239,21 @@ impl TrackPaint {
     pub fn size_cell(
         &mut self,
         width: f32,
-        lane: f32,
+        metrics: &crate::list::Metrics,
         advance: f32,
         mode: flea::ui_logic_settings_pages::FolderSize,
         words: &Rc<crate::row::format::Words>,
         window: &Window,
     ) -> (bool, f32) {
         let full = self.size_width(mode, words, window);
-        let fits = name_budget_in(width, lane, true, true, full, advance) >= NAME_MIN_CELLS;
+        let fits = name_budget_in(width, metrics, true, true, full, advance) >= NAME_MIN_CELLS;
         if fits || width.round() < SIZE_ALWAYS_AT {
             return (fits, full);
         }
         // A long count drops its word before the name gives way; the cell never holds less than a byte size.
         let face = &self.typeface;
         let caption = f32::from(digit_advance(&face.font, face.caption, window));
-        let bare = cells_in(width, lane, true, true, 0.);
+        let bare = cells_in(width, metrics, true, true, 0.);
         let room = bare.name_right - bare.name_x - NAME_MIN_CELLS as f32 * advance;
         let kept = (room / caption).floor().max(SIZE_CHARS) * caption;
         (true, kept.max(SIZE_W).min(full))
@@ -316,8 +316,8 @@ pub struct Drawn {
     pub row_height: f32,
     /// The band a row centres its marks and lines in: the row, or a contents block's result row.
     pub band: f32,
-    /// The scroll lane this frame kept clear at the track's right edge.
-    pub lane: f32,
+    /// The row columns and scroll lane this frame laid out with, the list's at the same text size.
+    pub metrics: crate::list::Metrics,
     /// The reserved size-cell width on this track (SIZE_W in byte mode, widened in item-count mode).
     pub size_w: f32,
     pub shows_size: bool,

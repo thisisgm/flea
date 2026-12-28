@@ -60,7 +60,7 @@ fn filter_follows_search_through_live_resize_and_escape(cx: &mut TestAppContext)
     edit(cx, handle, |shell, window, _| {
         assert!(shell.focus.is_focused(window));
         assert!(shell.slots.strips[0].is_none());
-        assert_eq!(shell.slots.strip_height, 0.);
+        assert_eq!(shell.slots.strip_heights, [0.; 2]);
     });
 }
 

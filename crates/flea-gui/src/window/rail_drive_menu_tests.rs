@@ -250,3 +250,6 @@ fn fx_eject2_a_transfer_on_the_phone_refuses_its_unmount(cx: &mut TestAppContext
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[path = "rail_flash_refusal_tests.rs"]
+mod refusal;

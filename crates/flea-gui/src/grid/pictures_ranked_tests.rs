@@ -125,7 +125,7 @@ fn fx477_filtered_grid_transition_fetches_the_destination_shown_rows_before_land
                             let size = window.viewport_size();
                             let height = shell
                                 .geometry_for(view, window)
-                                .content_height(View::List, shell.slots.strip_height);
+                                .content_height(View::List, shell.slots.strip_height_for(0));
                             let row = shell.panes[0].as_ref().unwrap().pane.row_height();
                             gpui::size(size.width, gpui::px(f32::from(size.height) - height + row))
                         })

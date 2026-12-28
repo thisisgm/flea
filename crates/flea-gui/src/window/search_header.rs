@@ -31,7 +31,7 @@ impl Shell {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<(gpui::AnyElement, f32)> {
-        if (side == 1 && self.view != View::Dual) || self.slots.covers[side].is_some() {
+        if (side == 1 && self.view != View::Dual) || self.cover(side).is_some() {
             return None;
         }
         let input = self.search_input(side, cx);

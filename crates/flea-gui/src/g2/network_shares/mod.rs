@@ -59,6 +59,8 @@ mod remember_tests;
 #[cfg(test)]
 mod remember_unsaved_tests;
 #[cfg(test)]
+mod row_columns_tests;
+#[cfg(test)]
 mod runtime_tests;
 #[cfg(test)]
 mod store_tests;

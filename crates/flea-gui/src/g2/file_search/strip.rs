@@ -2,14 +2,19 @@
 use crate::list::Typeface;
 use crate::window::glass::producers::{self, Producer};
 use gpui::{
-    fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, GlyphRun,
-    Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Style, TransformationMatrix, Window,
+    fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
+    GlyphRun, Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Style,
+    TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
+#[path = "strip_layout.rs"]
+mod geometry;
 #[path = "query_paint.rs"]
 mod query_paint;
 #[path = "tag_chip.rs"]
 mod tag_chip;
+use geometry::{count, room, Count};
+pub use geometry::{layout, Boxes};
 pub use query_paint::QueryPaint;
 
 // Search shares the column titles' band and its translucent Shell backdrop.
@@ -21,6 +26,8 @@ pub const CARET_W: f32 = 2.;
 pub const CARET_H: f32 = 13.;
 pub const CARET_GAP: f32 = 1.;
 pub const HAIRLINE: f32 = 1.;
+// The query keeps eight characters whole, 0.6 of the text size each, before the count gives way.
+pub const MIN_QUERY: f32 = 72.;
 // SearchStrip.qml's ruleOpacity: the hairline is the foreground at 12%.
 pub const RULE_OPACITY: f32 = 0.12;
 const ELLIPSIS: &str = "\u{2026}";
@@ -37,6 +44,8 @@ pub struct Words {
     pub tag_chip: Option<flea::ui_logic_rail_places::tagnames::SearchTagChip>,
     pub scope: String,
     pub note: String,
+    /// The note's number alone, for a strip with no room for its words.
+    pub count: String,
     pub way_out: String,
     pub typing: bool,
 }
@@ -50,38 +59,6 @@ pub struct Palette {
     pub accent: Hsla,
 }
 
-/// Where each part starts, left to right, with the scope's room after the count and the way out are placed.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Boxes {
-    pub mark_x: f32,
-    pub query_x: f32,
-    pub caret_x: f32,
-    pub scope_x: f32,
-    pub scope_w: f32,
-    pub note_x: f32,
-    pub way_x: f32,
-}
-
-/// SearchStrip.qml's anchors: the scope gives way before the count does, since the count is what keeps changing.
-pub fn layout(width: f32, query_w: f32, scope_w: f32, note_w: f32, way_w: f32) -> Boxes {
-    let mark_x = PAD_X;
-    let query_x = mark_x + MARK + GAP;
-    let caret_x = query_x + query_w + CARET_GAP;
-    let scope_x = caret_x + CARET_W + GAP;
-    let way_x = width - PAD_X - way_w;
-    let scope_w = scope_w.min((way_x - scope_x - note_w - 2. * GAP).max(0.));
-    let note_x = scope_x + scope_w + GAP;
-    Boxes {
-        mark_x,
-        query_x,
-        caret_x,
-        scope_x,
-        scope_w,
-        note_x,
-        way_x,
-    }
-}
-
 /// One shaping of the strip, kept until its words, width or face change.
 pub struct Prepared {
     key: (Words, u32, u32, Typeface),
@@ -91,6 +68,8 @@ pub struct Prepared {
     pub note: GlyphRun,
     pub way_out: GlyphRun,
     pub boxes: Boxes,
+    // The count as drawn: its words, its number alone, or nothing.
+    pub note_text: String,
     // The scope's drawn text, its head cut to an ellipsis when the strip is narrow.
     pub scope_text: String,
 }
@@ -158,42 +137,57 @@ impl StripElement {
     }
 }
 
-use tag_chip::{left_elide, shape};
+use tag_chip::{fit, fit_tail, shape};
 
 fn prepare(words: &Words, width: f32, typeface: &Typeface, window: &Window) -> Prepared {
     let body = typeface.body;
     let caption = typeface.caption;
     let query = shape(&words.query, body, typeface, window);
-    let note = shape(&words.note, caption, typeface, window);
     let way_out = shape(&words.way_out, caption, typeface, window);
     let full = shape(&words.scope, caption, typeface, window);
     let natural = f32::from(full.line().width);
     let scale = crate::list::Metrics::for_typeface(typeface).header / HEIGHT;
+    let width_of = |run: &GlyphRun| f32::from(run.line().width) / scale;
+    let way_w = width_of(&way_out);
+    // The count is chosen whole before the strip is laid out, so no word of it is ever cut.
+    let chipped = words.tag_chip.is_some() && !words.typing;
+    let wanted = if chipped { MIN_QUERY } else { width_of(&query) };
+    let mut note = shape(&words.note, caption, typeface, window);
+    let mut note_text = words.note.as_str();
+    if !note_text.is_empty() {
+        let number = shape(&words.count, caption, typeface, window);
+        let room = room(width / scale, way_w);
+        match count(room, wanted, width_of(&note), width_of(&number)) {
+            Count::Words => {}
+            Count::Number => (note, note_text) = (number, &words.count),
+            Count::Absent => (note, note_text) = (shape("", caption, typeface, window), ""),
+        }
+    }
     let dims = (width, note.line().width, way_out.line().width);
     let chip = tag_chip::prepare(words, scale, dims, typeface, window);
     let query_w = chip
         .as_ref()
-        .map_or(f32::from(query.line().width), |c| c.total_w);
-    let mut boxes = layout(
+        .map_or(width_of(&query), |chip| chip.total_w / scale);
+    let boxes = layout(
         width / scale,
-        query_w / scale,
+        query_w,
         natural / scale,
-        f32::from(note.line().width) / scale,
-        f32::from(way_out.line().width) / scale,
+        width_of(&note),
+        way_w,
+    )
+    .scaled(scale);
+    let way_out = fit(
+        way_out,
+        &words.way_out,
+        boxes.way_w,
+        caption,
+        typeface,
+        window,
     );
-    boxes.mark_x *= scale;
-    boxes.query_x *= scale;
-    boxes.caret_x *= scale;
-    boxes.scope_x *= scale;
-    boxes.scope_w *= scale;
-    boxes.note_x *= scale;
-    boxes.way_x *= scale;
     let (scope, scope_text) = if boxes.scope_w + 0.5 >= natural {
         (full, words.scope.clone())
     } else {
-        let ellipsis = f32::from(shape(ELLIPSIS, caption, typeface, window).line().width);
-        let text = left_elide(&full, &words.scope, boxes.scope_w, ellipsis);
-        (shape(&text, caption, typeface, window), text)
+        fit_tail(full, &words.scope, boxes.scope_w, caption, typeface, window)
     };
     Prepared {
         key: (
@@ -206,6 +200,7 @@ fn prepare(words: &Words, width: f32, typeface: &Typeface, window: &Window) -> P
         chip,
         scope,
         note,
+        note_text: note_text.to_owned(),
         way_out,
         boxes,
         scope_text,
@@ -349,14 +344,19 @@ impl<R: crate::strips::query_input::Route> Element for StripElement<R> {
             if self.paint_query(foreground, &colors, window, cx) {
                 return;
             }
-            paint_line(
-                &prepared.query,
-                left + px(boxes.query_x),
-                top,
-                foreground,
-                height,
-                window,
-            );
+            let whole = query_paint::whole_before(&prepared.query, px(boxes.query_w.ceil()));
+            let start = point(left + px(boxes.query_x), top);
+            let clip = Bounds::new(start, size(whole, px(height)));
+            window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+                paint_line(
+                    &prepared.query,
+                    clip.left(),
+                    top,
+                    foreground,
+                    height,
+                    window,
+                );
+            });
             if self.words.typing {
                 let caret = Bounds::new(
                     point(

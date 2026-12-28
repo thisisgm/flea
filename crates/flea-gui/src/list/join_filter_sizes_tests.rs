@@ -31,7 +31,7 @@ fn geometry(cx: &mut TestAppContext, handle: WindowHandle<crate::state::Shell>) 
                 pane.y,
                 pane.width,
                 pane.height,
-                shell.slots.strip_height,
+                shell.slots.strip_height_for(0),
                 shell.panes[0].as_ref().unwrap().pane.scroll_y,
             ]
         })

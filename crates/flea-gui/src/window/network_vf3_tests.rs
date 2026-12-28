@@ -41,13 +41,11 @@ fn vf3_typed_host_service_paints_browser_and_activates_the_picked_share(cx: &mut
             cx.new(|_| crate::g2::status_feedback::state::StateMessage::new())
                 .into(),
         );
-        assert!(shell.pane_state_view(0, cx).is_some());
+        assert!(shell.pane_state_view(0).is_some());
     });
     reply(&recorder, "list", "smb://nas/", 0, "Docs\nMedia\n", cx);
     frame(cx);
-    shell.update(cx, |shell, cx| {
-        assert!(shell.pane_state_view(0, cx).is_none())
-    });
+    shell.update(cx, |shell, _| assert!(shell.pane_state_view(0).is_none()));
     assert!(
         cx.debug_bounds("share-motion").is_some(),
         "typed host's production overlay must paint"

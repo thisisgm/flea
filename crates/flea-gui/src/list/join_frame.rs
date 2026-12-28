@@ -1,6 +1,9 @@
 //! The one pass that prepares every list's header, body area, viewport and row states for a frame.
 use super::{Metrics, RowStates};
-use crate::{state::Shell, window::startup::View};
+use crate::{
+    columns::geometry::active_content, g2::archive_flash::Cover, state::Shell,
+    window::startup::View,
+};
 use gpui::{AnyElement, Context, IntoElement, Window};
 
 /// What one frame mounts for the lists, prepared in one pass so the shared render loop only places it.
@@ -46,10 +49,11 @@ impl Shell {
         let grows = self.grows;
         #[cfg(test)]
         let mut prepared = [None; 2];
+        let covered = [0, 1].map(|side| self.cover(side).is_some());
         // Clamp the viewport before scene reveals and before the settle captures its scroll.
         for (side, host) in self.panes.iter_mut().enumerate() {
             let Some(host) = host else { continue };
-            if (side == 1 && self.view != View::Dual) || self.slots.covers[side].is_some() {
+            if (side == 1 && self.view != View::Dual) || covered[side] {
                 host.input.cancel(&mut host.selected, &mut host.pane.cursor);
                 continue;
             }
@@ -74,6 +78,13 @@ impl Shell {
                 let metrics = host.list.borrow().file_metrics();
                 let total = host.filter.shown_total(host.pane.held.total);
                 let extent = grows[side].content(total, metrics.row) + metrics.header;
+                host.pane.scroll_extent = Some(extent);
+            } else if view == View::Columns && host.pane.scroll_extent.is_some() {
+                // The List's extent ends a header lower, which left a gap under the last row on the first Columns frame.
+                let total = host.filter.shown_total(host.pane.held.total);
+                let row = host.columns_row_height();
+                let face = &host.list.borrow().typeface;
+                let extent = active_content(grows[side], total, row, face);
                 host.pane.scroll_extent = Some(extent);
             }
             host.pane.set_height(height);
@@ -178,5 +189,11 @@ impl Shell {
         for side in 0..2 {
             self.sync_list_sizes(side, window, cx);
         }
+    }
+
+    pub(crate) fn list_header_visible(&self, side: usize) -> bool {
+        matches!(self.cover(side), None | Some(Cover::Shares))
+            && matches!(self.shown_view(), View::List | View::Dual)
+            && (side == 0 || self.view == View::Dual)
     }
 }

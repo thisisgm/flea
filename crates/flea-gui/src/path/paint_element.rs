@@ -93,6 +93,8 @@ impl Element for CrumbElement {
         let inputs = &self.view.read(cx).inputs;
         // Reserve Copy even at rest so hovering never moves the line or its hit targets.
         let copy = self.place == Place::Chrome && inputs.copy_mark;
+        // A page's title takes the toolbar's fit too, without the copy mark.
+        let toolbar = copy || (self.place == Place::Chrome && !inputs.cover.is_empty());
         let copy_room = if copy {
             let sizes = super::super::chrome::Sizes::toolbar(
                 &paint.typeface,
@@ -125,7 +127,7 @@ impl Element for CrumbElement {
         let available = (room - git_width).max(0.);
         let advance = paint.advance(Size::Caption, window);
         let focused = self.view.update(cx, |view, _| {
-            let focused = if copy {
+            let focused = if toolbar {
                 view.strips[slot].fit_toolbar(&view.inputs, available, &mut paint, window);
                 view.inputs.side == 0
             } else {

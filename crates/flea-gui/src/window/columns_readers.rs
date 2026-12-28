@@ -139,7 +139,7 @@ impl Reader<'_> {
         Some((
             f32::from(bounds.origin.x),
             f32::from(bounds.origin.y) + drawn.grow.top(position, row) - drawn.scroll.max(0.),
-            (f32::from(bounds.size.width) - drawn.lane).max(0.),
+            (f32::from(bounds.size.width) - drawn.metrics.lane).max(0.),
             drawn.grow.height(position, row),
         ))
     }
@@ -158,7 +158,7 @@ impl Reader<'_> {
             let line = prepared.name_for(chevron, cursor).line();
             let cells = cells_in(
                 f32::from(drawn.bounds.size.width),
-                drawn.lane,
+                &drawn.metrics,
                 drawn.shows_size,
                 chevron,
                 drawn.size_w,

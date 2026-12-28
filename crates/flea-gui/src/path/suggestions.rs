@@ -250,13 +250,13 @@ pub struct Popup {
 }
 
 impl Popup {
-    pub fn measure(scale: Scale, window_height: f32, x: f32, width: f32, rows: usize) -> Self {
+    /// The popup under its field at `y`, no taller than the `room` its host leaves below that.
+    pub fn measure(scale: Scale, y: f32, room: f32, x: f32, width: f32, rows: usize) -> Self {
         let content = rows as f32 * scale.row + 2. * scale.pad;
-        let room = (window_height - scale.top() - scale.chrome - scale.clear).max(0.);
-        let height = (content + 2. * FRAME).min(room);
+        let height = (content + 2. * FRAME).min(room.max(0.));
         Self {
             x,
-            y: scale.top(),
+            y,
             width,
             height,
             content,

@@ -1,10 +1,7 @@
 //! The Trash strip, the column header and the empty-state line, laid out by the boards' numbers.
-use super::board::Glyph;
 use super::controls::track;
-use super::glyph::GlyphBox;
 use super::pane::TrashPane;
 use crate::window::glass::producers::{backdrop, text_ink, Producer};
-use flea::ui_logic_trash_browser::words;
 use gpui::{
     div, prelude::*, px, AnyElement, App, Context, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
@@ -21,55 +18,6 @@ impl TrashPane {
         self.on_empty() && !self.keys_away
     }
 
-    fn chrome_button(
-        &self,
-        glyph: Glyph,
-        enabled: bool,
-        id: &'static str,
-        label: String,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let ink = self.paint.borrow().ink;
-        let board = self.board();
-        let mark = GlyphBox {
-            glyph,
-            side: board.cbtn_glyph,
-            ink: text_ink(
-                if enabled {
-                    ink.foreground
-                } else {
-                    ink.controls.disabled_ink
-                },
-                window,
-                cx,
-            ),
-        };
-        #[cfg(test)]
-        super::paint_tests::record_ink(id, mark.ink);
-        let button = crate::accessibility::button(
-            div().id(id).debug_selector(|| id.into()),
-            label,
-            None,
-            enabled,
-        )
-        .w(px(board.cbtn_w))
-        .h(px(board.strip_h))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(mark)
-        .child(track(&self.controls, id));
-        if enabled {
-            crate::controls::toolbar(button, ink.controls)
-                .on_click(cx.listener(|pane, _, _, cx| pane.back_pressed(cx)))
-                .into_any_element()
-        } else {
-            button.into_any_element()
-        }
-    }
-
     fn strip(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let ink = self.paint.borrow().ink;
         let catalog = &self.catalog;
@@ -78,8 +26,6 @@ impl TrashPane {
         #[cfg(test)]
         super::paint_tests::record_ink("toolbar", foreground);
         let board = self.board();
-        let paint = self.paint.borrow();
-        let count: SharedString = words::strip_count(catalog, paint.total, paint.bytes).into();
         let label: SharedString = catalog.tr("trash.empty_action").into();
         let mut button = self
             .strip_button(
@@ -118,7 +64,7 @@ impl TrashPane {
             .h(px(board.strip_h))
             .flex_none()
             .relative()
-            .child(backdrop(Producer::Listing, ink.surface))
+            .child(backdrop(Producer::Path, ink.surface))
             .child(
                 div()
                     .size_full()
@@ -130,28 +76,19 @@ impl TrashPane {
                     .border_color(ink.hair())
                     .text_size(board.caption)
                     .text_color(foreground)
-                    .child(self.chrome_button(
-                        Glyph::Back,
-                        true,
-                        "trash-back",
-                        catalog.tr("keys.action.historyBack"),
-                        window,
-                        cx,
-                    ))
-                    .child(self.chrome_button(
-                        Glyph::Up,
-                        false,
-                        "trash-up",
-                        catalog.tr("keys.action.parent"),
-                        window,
-                        cx,
-                    ))
                     .child(
                         div()
                             .flex_none()
                             .child(SharedString::from(catalog.tr("trash.title"))),
                     )
-                    .child(div().flex_1().min_w(px(0.)).truncate().child(count))
+                    .child(
+                        div()
+                            .debug_selector(|| "trash-count".into())
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .children(self.strip_count(window)),
+                    )
                     .when(self.restore.visible, |bar| {
                         bar.child(self.restore_button(window, cx))
                     })
@@ -178,7 +115,7 @@ impl TrashPane {
             .h(px(board.header_h))
             .flex_none()
             .relative()
-            .child(backdrop(Producer::Listing, ink.background))
+            .child(backdrop(Producer::Header, ink.background))
             .child(
                 div()
                     .absolute()
@@ -192,13 +129,14 @@ impl TrashPane {
                     .flex()
                     .items_center()
                     .gap(px(board.gap))
-                    .px(px(board.pad_x))
+                    .pl(px(board.title_x))
+                    .pr(px(board.pad_x))
                     .text_size(board.caption)
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(label)
                     .border_b_1()
                     .border_color(ink.hair())
-                    // Name stands above the marks, as every folder's header sets it.
+                    // Name stands above the marks, or over the names in Dual, as every folder's header sets it.
                     .child(
                         div()
                             .debug_selector(|| "trash-header-name".into())
@@ -237,7 +175,7 @@ impl TrashPane {
         .map(|key| self.catalog.tr(key))
     }
 
-    /// TrashView.qml's centred line while empty, reading, or showing an error.
+    /// TrashView.qml's centred line while empty, reading, or showing an error; no list has settled while landing, so it is not empty yet.
     pub fn empty_line(&self) -> Option<(String, bool)> {
         let view = &self.host.view;
         let paint = self.paint.borrow();
@@ -246,7 +184,7 @@ impl TrashPane {
         }
         Some(match &paint.error_text {
             Some(text) => (text.clone(), true),
-            None if view.busy() => (self.catalog.tr("trash.reading"), false),
+            None if view.busy() || view.landing => (self.catalog.tr("trash.reading"), false),
             None => (self.catalog.tr("trash.is_empty"), false),
         })
     }

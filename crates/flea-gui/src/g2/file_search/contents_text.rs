@@ -1,7 +1,7 @@
 //! Shape one contents result using the listing's shared file marks.
 use super::{Block, ContentsState, Prepared};
 use crate::g2::file_search::run::{run_in, text_runs, wash_span};
-use crate::list::{mark_bounds, Typeface, END_W, LABEL_X, PAD_X};
+use crate::list::{Metrics, Typeface, END_W};
 use crate::{columns::cache::size_text, row};
 use gpui::{point, px, size, Bounds, Font, FontFeatures, GlyphRun, Hsla, Pixels, TextRun, Window};
 use std::borrow::Cow;
@@ -15,7 +15,7 @@ pub(crate) struct BlockLayout {
     pub(super) label: Pixels,
     pub(super) end: Pixels,
     pub(super) gap: Pixels,
-    scale: f32,
+    metrics: Metrics,
 }
 
 impl BlockLayout {
@@ -24,27 +24,62 @@ impl BlockLayout {
         let scale = f32::from(face.base) / 14.;
         let band = (super::ROW_H * scale).round();
         let line = (super::LINE_H * scale).round();
+        let metrics = Metrics::for_typeface(face);
         Self {
             pitch: band + line + (super::BLOCK_PAD * scale).round(),
             band,
             line,
-            label: px((LABEL_X * scale).round()),
+            label: px(metrics.label_x()),
             end: px((END_W * scale).round()),
-            gap: px(crate::list::Metrics::for_typeface(face).gap),
-            scale,
+            gap: px(metrics.gap),
+            metrics,
         }
     }
 
+    /// The Dual pane's narrower mark column, so a result's name stands where that pane's folder names do.
+    pub(crate) fn for_dual(mut self, dual: bool, body: Pixels) -> Self {
+        self.metrics = self.metrics.for_dual(dual, body);
+        self.label = px(self.metrics.label_x());
+        self
+    }
+
     pub(super) fn mark(&self, left: Pixels, top: Pixels) -> Bounds<Pixels> {
-        let mark = mark_bounds(px(0.), px(0.));
-        let side = mark.size.width * self.scale;
+        let Metrics {
+            pad, slot, mark, ..
+        } = self.metrics;
+        let side = px(mark.min(self.band));
         Bounds::new(
             point(
-                left + mark.left() * self.scale,
+                left + px(pad) + (px(slot) - side) / 2.,
                 top + (px(self.band) - side) / 2.,
             ),
             size(side, side),
         )
+    }
+}
+
+impl ContentsState {
+    pub fn apply_settings(&mut self, data: &flea::jsondoc::Json) {
+        self.languages =
+            data.get("langMarks").and_then(flea::jsondoc::Json::as_bool) != Some(false);
+    }
+
+    pub(crate) fn layout(&self) -> BlockLayout {
+        BlockLayout::new(&self.typeface).for_dual(self.dual, self.typeface.body)
+    }
+
+    pub fn new(typeface: Typeface, words: row::format::Words) -> Self {
+        Self {
+            languages: true,
+            typeface,
+            dual: false,
+            query: String::new(),
+            entries: Default::default(),
+            shaped_for: String::new(),
+            visible: Vec::new(),
+            misses: 0,
+            words,
+        }
     }
 }
 
@@ -120,7 +155,7 @@ pub(super) fn prepare(
     let number = plain(&block.line_no.to_string(), face.caption);
     let line_x = layout
         .label
-        .max(px(PAD_X * layout.scale) + number.line().width + layout.gap);
+        .max(px(layout.metrics.pad) + number.line().width + layout.gap);
     let room = width - layout.end - line_x;
     let hit = run_in(&block.line, &state.query)
         .map(|range| row::elide_around(&block.line, block.line.len(), range).1);
@@ -273,4 +308,23 @@ fn contents_large_face_reserves_size_and_six_digit_gutter_before_fitting_a_late_
             assert!(narrow.line_x + narrow.line.line().width <= width - layout.end);
         })
         .unwrap();
+}
+
+#[test]
+fn a_blocks_name_stands_on_the_listings_label_column() {
+    for text in 9..=20 {
+        let face = Typeface::omarchy_default().at_base(text);
+        let layout = BlockLayout::new(&face);
+        let metrics = Metrics::for_typeface(&face);
+        assert_eq!(layout.label, px(metrics.label_x()), "text {text}");
+        let half = BlockLayout::new(&face).for_dual(true, face.body);
+        let folder = metrics.for_dual(true, face.body);
+        assert_eq!(half.label, px(folder.label_x()), "text {text} in Dual");
+        let mark = layout.mark(px(0.), px(0.));
+        assert!(mark.left() >= px(metrics.pad) && mark.right() <= layout.label);
+        assert!(
+            mark.top() >= px(0.) && mark.bottom() <= px(layout.band),
+            "text {text}"
+        );
+    }
 }

@@ -13,6 +13,8 @@ impl Shell {
         use crate::list::columns::{Column, Switched};
         let query = host.highlight_query();
         let mut list = host.list.borrow_mut();
+        // The search strip replaces the header that keeps this for a folder.
+        list.view.dual = dual;
         list.view.set_query(query);
         list.view.set_searching(host.pane.state.search);
         list.view.set_lang_marks(crate::list::lang_marks(data));
@@ -128,10 +130,14 @@ impl Shell {
         let list = host.list.borrow();
         let words = Rc::clone(&list.view.words);
         if host.search.contents.as_ref().is_none_or(|(made, state)| {
-            !Rc::ptr_eq(made, &words) || state.borrow().typeface != list.typeface
+            let state = state.borrow();
+            !Rc::ptr_eq(made, &words)
+                || state.typeface != list.typeface
+                || state.dual != list.view.dual
         }) {
-            let state =
+            let mut state =
                 file_search::contents::ContentsState::new(list.typeface.clone(), (*words).clone());
+            state.dual = list.view.dual;
             host.search.contents = Some((words, Rc::new(RefCell::new(state))));
         }
         drop(list);

@@ -3,7 +3,7 @@ use super::host;
 use crate::{
     columns::{
         cache::{Row, Shaping, TrackCache},
-        geometry::{lane, name_budget_in, Layout, Slot},
+        geometry::{name_budget_in, Layout, Slot},
         paint::TrackPaint,
     },
     list::Typeface,
@@ -68,7 +68,7 @@ fn a_shown_size_cell_never_hides_at_a_larger_window_width() {
                 let settings = settings(stored);
                 host::change(&mut cx, handle, |_, window, _| {
                     let face = typeface().at_base(base);
-                    let lane = lane(&face);
+                    let metrics = crate::list::Metrics::for_typeface(&face);
                     let mut paint = TrackPaint::new(face);
                     let advance = f32::from(paint.body_advance(window));
                     let mut shown_from = None;
@@ -77,10 +77,10 @@ fn a_shown_size_cell_never_hides_at_a_larger_window_width() {
                         let width = f32::from(width);
                         let track = active_track(width, &settings);
                         let (shows, size_w) =
-                            paint.size_cell(track, lane, advance, mode, &words, window);
+                            paint.size_cell(track, &metrics, advance, mode, &words, window);
                         if shows {
                             shown_from.get_or_insert(width);
-                            let name = name_budget_in(track, lane, true, true, size_w, advance);
+                            let name = name_budget_in(track, &metrics, true, true, size_w, advance);
                             assert!(name >= READABLE, "{case}: the name keeps {name} cells");
                         } else {
                             assert_eq!(shown_from, None, "{case}: a shown cell went away");
@@ -174,13 +174,19 @@ fn a_drawn_count_keeps_every_digit_in_every_shipped_language() {
         for base in [14, 16, 18, 20] {
             host::change(&mut cx, handle, |_, window, _| {
                 let face = typeface().at_base(base);
-                let lane = lane(&face);
+                let metrics = crate::list::Metrics::for_typeface(&face);
                 let mut paint = TrackPaint::new(face.clone());
                 let advance = f32::from(paint.body_advance(window));
                 for &track in &tracks {
-                    let (shows, size_w) =
-                        paint.size_cell(track, lane, advance, FolderSize::Items, &words, window);
-                    let name = name_budget_in(track, lane, true, true, size_w, advance);
+                    let (shows, size_w) = paint.size_cell(
+                        track,
+                        &metrics,
+                        advance,
+                        FolderSize::Items,
+                        &words,
+                        window,
+                    );
+                    let name = name_budget_in(track, &metrics, true, true, size_w, advance);
                     assert!(
                         shows && name >= READABLE,
                         "{language} text {base} at {track}"

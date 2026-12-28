@@ -225,7 +225,8 @@ impl Host {
         }
         self.sweep_stop();
         self.view.request_id = self.view.request_id.max(self.sweep_id);
-        self.view.selection.clear();
+        // Trash can open while this delete runs, and an earlier opening's rows and count are not what it deletes.
+        self.view.unlist();
         self.view.prepare_review(true);
     }
 

@@ -36,6 +36,23 @@ fn deliver(
 }
 
 impl Shell {
+    /// Takes one event and says what it asks of the window; an ended backend always asks for a frame.
+    pub(super) fn receive_drawn(
+        &mut self,
+        side: usize,
+        event: BackendEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Effect {
+        let terminal = matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained);
+        let effect = self.receive_one(side, event, window, cx);
+        if terminal {
+            Effect::Frame
+        } else {
+            effect
+        }
+    }
+
     pub(super) fn backend_drained(
         &mut self,
         side: usize,
@@ -91,26 +108,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let mut delivered = false;
-        let mut received = false;
+        let mut effect = Effect::Silent;
         let ended = deliver(first, replies, |event| {
             let current = self.panes[side]
                 .as_ref()
                 .and_then(|host| host.backend_reader_token.as_ref())
                 .is_some_and(|current| Rc::ptr_eq(current, token));
             if current {
-                delivered = true;
-                let terminal = matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained);
-                received |= self.receive_one(side, event, window, cx) || terminal;
+                effect = effect.max(self.receive_drawn(side, event, window, cx));
             }
             current
         });
-        if delivered {
-            self.refresh_sheet_after_reply(side, window, cx);
-        }
-        if received {
-            cx.notify();
-        }
+        self.settle_effect(side, effect, window, cx);
         matches!(ended, BatchEnd::Drained | BatchEnd::Stale)
     }
 }

@@ -174,7 +174,7 @@ fn ask_list_sizes_retries_when_its_last_waiting_row_is_cancelled(cx: &mut TestAp
                 host,
                 geometry.panes[0],
                 false,
-                shell.slots.strip_height,
+                shell.slots.strip_height_for(0),
                 &shell.launch.settings.data,
             );
             host.sizes.key = Some(key.clone());

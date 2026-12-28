@@ -1,6 +1,7 @@
 //! The Columns view: one track per drawn column over the pane's listing and its peeked neighbours, the third hosting the cursor row.
 pub mod cache;
 pub mod carry;
+mod cells;
 pub mod edge;
 pub mod element;
 mod focus_paint;
@@ -156,6 +157,11 @@ impl Area {
         self.tracks.constructed
     }
 
+    #[cfg(test)]
+    pub(crate) fn tracks_rebuilt(&self) -> usize {
+        self.tracks.rebuilt
+    }
+
     pub fn tracks_dropped(&self) -> usize {
         self.tracks.dropped
     }
@@ -277,6 +283,12 @@ impl Area {
             || seen.count != self.seen.count
             || seen.order != self.seen.order
         {
+            if seen.visible && !self.seen.visible && child == self.seen.child {
+                // The cursor's folder may have answered while the view was hidden.
+                let answered = self.answered(&pane.lens, &child);
+                self.host
+                    .peek_landed(Self::cursor(pane, &child), answered, ports.swap);
+            }
             self.refresh(pane, ports);
         }
         if !first && seen.child != self.seen.child {
@@ -313,12 +325,24 @@ impl Area {
     ) {
         self.visible = visible;
         if !visible {
-            self.host.edge.hovered = false;
-            if self.host.edge.dragging {
-                self.edge_release();
-            }
+            self.leave_edge();
         }
         self.sync(pane, ports, now);
+    }
+
+    /// A page over the view: nothing is asked or built until the sync that reveals it, which reads each folder again.
+    pub fn park(&mut self) {
+        self.visible = false;
+        self.seen.visible = false;
+        self.drawn.clear();
+        self.leave_edge();
+    }
+
+    fn leave_edge(&mut self) {
+        self.host.edge.hovered = false;
+        if self.host.edge.dragging {
+            self.edge_release();
+        }
     }
 
     fn rebuild(&mut self, pane: &PaneView<'_>) {

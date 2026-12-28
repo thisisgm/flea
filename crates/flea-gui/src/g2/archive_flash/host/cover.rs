@@ -1,48 +1,167 @@
-//! The flash view covers its pane's slot as Trash does; a navigation on that pane leaves it, as Pane.qml's open does.
+//! One page at a time covers a pane's folder; a navigation on that pane leaves it, as Pane.qml's open does.
 use super::*;
 use crate::{navigation::Refusal, window::navigate::Step, window::startup::View};
 use gpui::App;
 
+/// The page standing over a pane's folder. Drawing, keys, the toolbar, tabs and hidden work all read this one owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Cover {
+    Trash,
+    Flash,
+    Shares,
+}
+
 impl Shell {
+    pub(crate) fn cover(&self, side: usize) -> Option<Cover> {
+        let archive = &self.operations.archive;
+        if self.slots.covers[side].is_some() {
+            Some(Cover::Trash)
+        } else if side == 1 && self.view != View::Dual {
+            None
+        } else if archive.flash.shown() && archive.flash_side == side {
+            Some(Cover::Flash)
+        } else {
+            (self.shares_side() == Some(side)).then_some(Cover::Shares)
+        }
+    }
+
+    /// The cover, counting a Trash that owns the pane while its first read still leaves the folder drawn.
+    pub(crate) fn held_cover(&self, side: usize, cx: &App) -> Option<Cover> {
+        let opened = self
+            .trash
+            .as_ref()
+            .is_some_and(|host| host.side == side && host.pane.read(cx).view().opened);
+        opened.then_some(Cover::Trash).or_else(|| self.cover(side))
+    }
+
+    /// Trash owns this side but still waits for its first read, so the page it replaces stays drawn and takes no press.
+    pub(crate) fn page_shield(&self, side: usize, cx: &App) -> Option<gpui::Div> {
+        let trash = self.trash.as_ref()?;
+        // Trash's own view is not drawn yet, so its keys reach the window through the shield.
+        (self.held_cover(side, cx) != self.cover(side)).then(|| {
+            let focus = &trash.pane.read(cx).focus;
+            div().absolute().inset_0().track_focus(focus).occlude()
+        })
+    }
+
     /// The flash view stands over this side's pane, so the pane draws nothing under it.
     pub(crate) fn flash_covers(&self, side: usize) -> bool {
-        let archive = &self.operations.archive;
-        archive.flash.shown()
-            && archive.flash_side == side
-            && (side == 0 || self.view == View::Dual)
+        self.cover(side) == Some(Cover::Flash)
     }
 
-    fn network_cover(
-        &self,
-        side: usize,
-        cx: &App,
-    ) -> Option<gpui::Entity<crate::g2::network_shares::browser::ShareView>> {
-        self.rail
-            .as_ref()
-            .and_then(|join| join.network.as_ref())
-            .map(|network| network.shares.clone())
-            .filter(|shares| {
-                let browser = &shares.read(cx).model;
-                browser.open && self.network_origin_side(browser.origin) == Some(side)
-            })
-    }
-
-    pub(crate) fn listing_covered(&self, side: usize, cx: &App) -> bool {
-        self.slots.covers[side].is_some()
-            || self.flash_covers(side)
-            || self
-                .trash
-                .as_ref()
-                .is_some_and(|host| host.side == side && host.pane.read(cx).view().opened)
-            || self.network_cover(side, cx).is_some()
+    // The pane whose folder the open share browser stands over, drawn or not.
+    fn shares_side(&self) -> Option<usize> {
+        let network = self.rail.as_ref()?.network.as_ref()?;
+        self.network_origin_side(network.shares_over.get()?)
     }
 
     /// The flash pane holds the keys while its own pane is drawn and has them, never while the rail or the other pane does.
     pub(crate) fn flash_has_keys(&self, window: &Window, cx: &App) -> bool {
         let side = self.operations.archive.flash_side;
-        self.flash_covers(side)
+        self.held_cover(side, cx) == Some(Cover::Flash)
             && matches!(self.focus_view(window, cx), "list" | "")
             && (self.view != View::Dual || self.focus_side == side)
+    }
+
+    /// The one flash or share page is about to stand over `to`. A Trash waiting behind it on the other side
+    /// draws its own page first, so the folder there never shows.
+    pub(crate) fn page_moves(
+        &mut self,
+        page: Cover,
+        to: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from = 1 - to;
+        if self.cover(from) == Some(page) {
+            self.publish_waiting_trash(from, window, cx);
+        }
+    }
+
+    /// Closes the flash or share page over this side; a write still running moves to the status line.
+    pub(crate) fn close_page(&mut self, side: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shares_side() == Some(side)
+            && let Some(network) = self.network()
+        {
+            let shares = network.shares.clone();
+            shares.update(cx, |shares, cx| shares.close(cx));
+        }
+        self.close_flash(side, window, cx);
+    }
+
+    pub(crate) fn close_flash(&mut self, side: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let archive = &mut self.operations.archive;
+        if archive.flash.shown() && archive.flash_side == side {
+            let effects = archive.flash.close();
+            self.archive_effects(side, effects, window, cx);
+        }
+    }
+
+    /// Leaves whatever covers this side; false when Trash is asking a question and stays.
+    pub(crate) fn leave_cover(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let left = self.leave_trash(side, window, cx);
+        if left {
+            self.close_page(side, window, cx);
+        }
+        left
+    }
+
+    /// Closes Trash over this side unless it is asking a question.
+    pub(crate) fn leave_trash(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if let Some(host) = &self.trash
+            && host.side == side
+        {
+            let view = host.pane.read(cx).view();
+            if view.opened && view.confirming {
+                return false;
+            }
+        }
+        self.drop_trash(side, window, cx);
+        true
+    }
+
+    /// Shows the flash view over this side in place of any other page, and says whether it did.
+    /// A flash writing on the other side refuses, and so does a Trash that is asking a question.
+    pub(crate) fn show_flash(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        open: impl FnOnce(&mut Flash) -> Vec<Effect>,
+    ) -> bool {
+        let archive = &self.operations.archive;
+        if (archive.flash.running() || archive.flash.pending()) && archive.flash_side != side {
+            let text = flea::ui_logic_archive_flash::flash::already_running(&self.locale.catalog);
+            self.archive_effects(side, vec![Effect::Say { text, error: true }], window, cx);
+            return false;
+        }
+        // Trash leaves first, also one still waiting to take this side over from a flash that stays open.
+        if !self.leave_trash(side, window, cx) {
+            return false;
+        }
+        if !self.flash_covers(side) {
+            self.page_moves(Cover::Flash, side, window, cx);
+            self.close_page(side, window, cx);
+        }
+        // Flash covers the folder without listing it, so a network open asked for earlier sees the move here.
+        if let Some(under) = self.panes[side].as_mut() {
+            under.pane.moves += 1;
+        }
+        self.operations.archive.flash_side = side;
+        let effects = open(&mut self.operations.archive.flash);
+        self.archive_effects(side, effects, window, cx);
+        cx.notify();
+        true
     }
 
     /// FlashHost.qml onFocusRailRequested: Tab from the flash pane hands the keys to the rail.
@@ -81,54 +200,22 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Result<bool, Refusal>> {
-        if matches!(
-            step,
-            Step::Open(_)
-                | Step::OpenPlace(_)
-                | Step::Back
-                | Step::MouseBack
-                | Step::Up
-                | Step::Forward
-        ) && let Some(shares) = self.network_cover(side, cx)
-        {
-            shares.update(cx, |shares, cx| shares.close(cx));
-        }
-        if let Some(host) = self
-            .trash
-            .as_ref()
-            .filter(|host| host.side == side && host.pane.read(cx).view().opened)
-        {
+        if self.held_cover(side, cx).is_some() {
             let stops = match step {
                 Step::Back | Step::MouseBack | Step::Up => true,
                 Step::Forward => return Some(Ok(false)),
                 Step::Open(_) | Step::OpenCursor | Step::OpenPlace(_) => false,
                 _ => return self.recent_step(side, step, window, cx),
             };
-            if host.pane.read(cx).view().confirming {
+            if !self.leave_cover(side, window, cx) {
                 return Some(Ok(false));
             }
-            self.drop_trash(side, window, cx);
-            if stops {
-                return Some(Ok(true));
-            }
-        }
-        if let Some(done) = self.plugin_step(side, step, window, cx) {
-            return Some(done);
-        }
-        if self.flash_covers(side) {
-            let stops = match step {
-                Step::Back | Step::MouseBack | Step::Up => true,
-                Step::Forward => return Some(Ok(false)),
-                Step::Open(_) | Step::OpenCursor | Step::OpenPlace(_) => false,
-                _ => return self.recent_step(side, step, window, cx),
-            };
-            let effects = self.operations.archive.flash.close();
-            self.archive_effects(side, effects, window, cx);
             if stops {
                 cx.notify();
                 return Some(Ok(true));
             }
         }
-        self.recent_step(side, step, window, cx)
+        self.plugin_step(side, step, window, cx)
+            .or_else(|| self.recent_step(side, step, window, cx))
     }
 }

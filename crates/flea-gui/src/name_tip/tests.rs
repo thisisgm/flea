@@ -240,7 +240,7 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
                     let paint = tracks.painters.get(Slot::Active).unwrap().borrow();
                     let drawn = paint.drawn.as_ref().unwrap();
                     let width = f32::from(drawn.bounds.size.width);
-                    let cells = cells_in(width, drawn.lane, true, false, drawn.size_w);
+                    let cells = cells_in(width, &drawn.metrics, true, false, drawn.size_w);
                     let left = drawn.bounds.left() + px(cells.name_x);
                     let top = drawn.grow.top(index, drawn.row_height) - drawn.scroll;
                     let y = top + drawn.band / 2.;
@@ -276,7 +276,7 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
 #[test]
 fn columns_tip_follows_the_name_into_the_room_of_a_hidden_size() {
     use crate::{
-        columns::geometry::{Slot, NAME_X, PAD_X},
+        columns::geometry::Slot,
         window::{columns_tests::host, dispatch::test_shell, startup::View},
     };
 
@@ -305,8 +305,8 @@ fn columns_tip_follows_the_name_into_the_room_of_a_hidden_size() {
                 let paint = tracks.painters.get(Slot::Active).unwrap().borrow();
                 let drawn = paint.drawn.as_ref().unwrap();
                 assert!(!drawn.shows_size, "{width}px {mode}");
-                let left = drawn.bounds.left() + px(NAME_X);
-                let right = drawn.bounds.right() - px(drawn.lane + PAD_X);
+                let left = drawn.bounds.left() + px(drawn.metrics.label_x());
+                let right = drawn.bounds.right() - px(drawn.metrics.lane + drawn.metrics.pad);
                 let tip = |index: usize, x: Pixels| {
                     let top = drawn.grow.top(index, drawn.row_height) - drawn.scroll;
                     let y = drawn.bounds.top() + px(top + drawn.band / 2.);

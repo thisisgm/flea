@@ -31,7 +31,10 @@ pub(super) fn decode_target(
                 metrics.slot
             }
         }
-        Surface::Columns => crate::columns::geometry::picture_box(host.columns_rows().1).2,
+        Surface::Columns => {
+            let metrics = crate::list::Metrics::for_typeface(&host.list.borrow().typeface);
+            crate::columns::geometry::picture_box(&metrics, host.columns_rows().1).2
+        }
     };
     Some(device_edge(side, scale))
 }

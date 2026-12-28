@@ -25,6 +25,7 @@ mod strip_input;
 pub mod suggestions;
 pub(crate) mod tap;
 pub(crate) mod text_menu;
+mod toolbar_actions;
 pub mod view;
 mod wire;
 

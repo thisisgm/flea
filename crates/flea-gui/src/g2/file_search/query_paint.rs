@@ -2,8 +2,21 @@
 use super::*;
 use crate::path::field::Line;
 use crate::strips::query_input::place;
-use gpui::{ContentMask, ElementInputHandler};
+use gpui::ElementInputHandler;
 use std::cell::Cell;
+
+/// The end of the last glyph that ends by `limit`, so a clip there never slices a character.
+pub(super) fn whole_before(run: &GlyphRun, limit: Pixels) -> Pixels {
+    let line = run.line();
+    if line.width <= limit {
+        return limit;
+    }
+    let starts = line.runs.iter().flat_map(|run| &run.glyphs);
+    starts
+        .map(|glyph| glyph.position.x)
+        .filter(|x| *x <= limit)
+        .fold(px(0.), Pixels::max)
+}
 
 #[derive(Default)]
 pub struct QueryPaint {
@@ -69,18 +82,22 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
         };
         let boxes = prepared.boxes;
         let run = prepared.query.clone();
+        // A query wider than its room scrolls inside it instead of running under the count.
+        let cut = f32::from(run.line().width) > boxes.query_w + 0.5;
         let height = crate::list::Metrics::for_typeface(&state.typeface).header;
         let scale = height / HEIGHT;
         let draw = &mut state.edit;
         let mut line = draw.line.borrow_mut();
         line.run = Some(run);
         line.right_to_left = crate::path::entry::right_to_left(&entry.text);
+        let end = if cut {
+            boxes.caret_x + CARET_W * scale
+        } else {
+            boxes.way_x - GAP * scale
+        };
         let text = Bounds::new(
             point(bounds.left() + px(boxes.query_x), bounds.top()),
-            size(
-                px((boxes.way_x - GAP * scale - boxes.query_x).max(0.)),
-                px(height),
-            ),
+            size(px((end - boxes.query_x).max(0.)), px(height)),
         );
         let band = Bounds::new(
             point(
@@ -89,13 +106,28 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
             ),
             size(text.size.width, px(CARET_H * scale)),
         );
-        let placed = place(
+        let mut placed = place(
             &mut line,
             &entry,
             band,
             px(CARET_W * scale),
             px(CARET_GAP * scale),
         );
+        // A scrolled query starts on a whole character, its caret moving with it.
+        let start = line
+            .edges()
+            .filter(|x| *x >= line.scroll)
+            .reduce(Pixels::min)
+            .unwrap_or(line.scroll);
+        if line.scroll > px(0.) && start > line.scroll {
+            for part in [&mut placed.caret, &mut placed.marked, &mut placed.selection]
+                .into_iter()
+                .flatten()
+            {
+                part.origin.x -= start - line.scroll;
+            }
+            line.scroll = start;
+        }
         draw.bounds.set(Some(text));
         draw.input_bounds.set(Some(band));
         draw.caret = placed.caret;
@@ -144,8 +176,10 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
         };
         let height = crate::list::Metrics::for_typeface(&state.typeface).header;
         let line = draw.line.borrow();
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            if let Some(run) = &line.run {
+        if let Some(run) = &line.run {
+            let whole = whole_before(run, line.scroll + bounds.size.width) - line.scroll;
+            let mask = Bounds::new(bounds.origin, size(whole, bounds.size.height));
+            window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
                 let paint = |ink, window: &mut Window| {
                     paint_line(
                         run,
@@ -160,7 +194,9 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
                 if active && let Some(selection) = draw.selection {
                     crate::path::field::paint_selection(selection, colors, window, paint);
                 }
-            }
+            });
+        }
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if active {
                 if let Some(marked) = draw.marked {
                     window.paint_quad(fill(marked, foreground));

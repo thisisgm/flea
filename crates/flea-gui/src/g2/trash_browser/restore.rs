@@ -2,7 +2,7 @@
 use super::board::{HOVER, PRESS};
 use super::pane::TrashPane;
 use crate::window::glass::producers::text_ink;
-use flea::ui_logic_trash_browser::selection::Selection;
+use flea::ui_logic_trash_browser::{selection::Selection, words};
 use gpui::{
     div, prelude::*, px, App, Context, Div, Hsla, MouseButton, SharedString, Stateful, TextRun,
     Window,
@@ -58,37 +58,64 @@ impl TrashPane {
 
     /// Keep both labels whole. Narrow panes retain the selection menu (m).
     pub(super) fn fit_restore(&mut self, window: &Window) {
-        let paint = self.paint.borrow();
-        let b = paint.board;
-        let width = |key| {
-            let text = self.catalog.tr(key);
-            let run = TextRun {
-                len: text.len(),
-                font: paint.font.clone(),
-                color: paint.ink.foreground,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            f32::from(
-                window
-                    .text_system()
-                    .layout_line(&text, b.caption, &[run], None)
-                    .width,
-            )
-            .ceil()
-        };
-        let fixed = 2. * (b.pad_x + b.cbtn_w) + 5. * b.gap + 4. * (b.button_pad + 1.);
-        self.restore.visible = fixed
-            + width("trash.title")
-            + width("trash.menu.restore")
-            + width("trash.empty_action")
-            <= self.width;
-        drop(paint);
+        let restore = self.action_width("trash.menu.restore", window);
+        self.restore.visible = restore <= self.strip_room(window);
         if !self.restore.visible {
             self.restore.pressed = None;
             self.restore.hover = false;
         }
+    }
+
+    /// The strip's width left between its title and Empty Trash.
+    fn strip_room(&self, window: &Window) -> f32 {
+        let b = self.board();
+        let title = self.caption_width(&self.catalog.tr("trash.title"), window);
+        let empty = self.action_width("trash.empty_action", window);
+        self.width - 2. * b.pad_x - 2. * b.gap - title - empty
+    }
+
+    /// One strip action as it draws: its label, padding and frame, with the gap before it.
+    fn action_width(&self, key: &str, window: &Window) -> f32 {
+        let b = self.board();
+        let label = self.caption_width(&self.catalog.tr(key), window);
+        let plate = label + 2. * (b.button_pad + 1.);
+        b.gap + plate.max(crate::controls::HIT_MIN)
+    }
+
+    fn caption_width(&self, text: &str, window: &Window) -> f32 {
+        let paint = self.paint.borrow();
+        let run = TextRun {
+            len: text.len(),
+            font: paint.font.clone(),
+            color: paint.ink.foreground,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = window
+            .text_system()
+            .layout_line(text, paint.board.caption, &[run], None);
+        f32::from(line.width).ceil()
+    }
+
+    /// How many items the drawn Trash holds: none while it loads, or when its first read failed, since no reply confirmed a count.
+    pub(crate) fn confirmed_total(&self) -> Option<usize> {
+        self.confirmed.filter(|_| !self.presentation_loading)
+    }
+
+    /// The count with its size, the bare count, or nothing: whichever stands whole beside the actions.
+    pub(crate) fn strip_count(&self, window: &Window) -> Option<SharedString> {
+        let total = self.confirmed_total()?;
+        let bytes = self.paint.borrow().bytes;
+        let mut room = self.strip_room(window);
+        if self.restore.visible {
+            room -= self.action_width("trash.menu.restore", window);
+        }
+        [bytes, None]
+            .into_iter()
+            .map(|bytes| words::strip_count(&self.catalog, total, bytes))
+            .find(|text| self.caption_width(text, window) <= room)
+            .map(SharedString::from)
     }
 
     pub(super) fn restore_available(&self) -> bool {
@@ -214,8 +241,13 @@ impl TrashPane {
             ..Default::default()
         };
         let hit = px(crate::controls::HIT_MIN);
+        // The smallest text sizes keep the strip as low as the folder's header: the target reaches into the passive header under it.
+        let tall = board.button_h.max(crate::controls::HIT_MIN);
+        let inside = board.strip_h - 1.;
+        let top = ((inside - tall) / 2.).max(0.);
         let plate = div()
             .id("trash-action-plate")
+            .mt(px((inside - board.button_h) / 2. - top))
             .h(px(board.button_h))
             .min_w(hit)
             .px(px(board.button_pad) + px(1.))
@@ -229,9 +261,11 @@ impl TrashPane {
         let button = div()
             .id(id)
             .debug_selector(move || id.into())
-            .h(px(board.button_h).max(hit))
+            .self_start()
+            .mt(px(top))
+            .h(px(tall))
             .flex()
-            .items_center()
+            .items_start()
             .flex_none()
             .child(plate);
         crate::accessibility::button(button, label, None, !state.disabled)

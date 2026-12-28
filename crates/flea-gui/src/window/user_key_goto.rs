@@ -283,7 +283,7 @@ impl Shell {
     fn goto_covered(&self, side: usize, window: &Window, cx: &Context<Self>) -> bool {
         self.modal_card_holds_keyboard(cx)
             || self.quick_look_open(cx)
-            || self.listing_covered(side, cx)
+            || self.held_cover(side, cx).is_some()
             || self.panes[side]
                 .as_ref()
                 .is_some_and(|host| host.filter.owner.typing() || host.jump.owner.typing())

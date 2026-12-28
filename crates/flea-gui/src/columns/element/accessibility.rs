@@ -61,7 +61,7 @@ impl TrackElement {
                         + px(drawn.grow.top(position, drawn.row_height) - drawn.scroll.max(0.)),
                 ),
                 size(
-                    bounds.size.width - px(drawn.lane),
+                    bounds.size.width - px(drawn.metrics.lane),
                     px(drawn.grow.height(position, drawn.row_height)),
                 ),
             );

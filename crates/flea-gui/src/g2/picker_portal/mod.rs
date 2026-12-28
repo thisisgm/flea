@@ -167,3 +167,5 @@ mod recent_parity_tests;
 mod save_layout_tests;
 #[cfg(test)]
 mod settings_parity_tests;
+#[cfg(test)]
+mod view_transition_atomicity_tests;

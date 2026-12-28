@@ -1,4 +1,6 @@
 //! ui/js/Columns.js arithmetic: how many tracks a width draws, where each sits and which cells a row keeps.
+pub use super::cells::{cells_in, name_budget_in, Cells};
+use crate::list::Metrics;
 
 pub const COUNT_4_AT: f32 = 1700.;
 pub const COUNT_5_AT: f32 = 2300.;
@@ -8,24 +10,15 @@ pub const COUNT_MAX: usize = 5;
 // The shipped View limit: a default install holds 3 columns from 900 px up.
 pub const COUNT_DEFAULT: usize = 3;
 
-// Board columns.html at body 14: row padding, the 23 mark slot, the 9 gap, the 70 size cell, the 12 chevron.
-pub const PAD_X: f32 = 14.;
-pub const MARK_SLOT: f32 = 23.;
-// Theme.qml bodySmall at body 14, Omarchy's 0.917 step rounded.
-const BODY_SMALL: f64 = 13.;
-// v0.3.12 ColumnRow.qml: Glyph caps the slot at Theme.markSize, bodySmall x 1.45, the list row's mark.
-pub const MARK: f32 = (BODY_SMALL * crate::list::MARK_RATIO) as f32;
+// Board columns.html: the 9 beside a fixed 12 px mark, the 70 size cell, the 12 chevron. Padding, mark and name follow list::Metrics.
 pub const GAP: f32 = 9.;
 pub const SIZE_W: f32 = 70.;
 pub const CHEVRON: f32 = 12.;
-pub const NAME_X: f32 = PAD_X + MARK_SLOT + GAP;
 pub const NAME_MIN_CELLS: usize = 12;
-// Scroll.lane: every column keeps a lane as wide as its row padding clear at its right edge; LANE is body 14's.
-pub const LANE: f32 = PAD_X;
 
 /// ColumnPane.qml's Scroll.contentWidth lane, Theme.spacing.rowPaddingX at the face's size.
 pub fn lane(face: &crate::list::Typeface) -> f32 {
-    crate::list::Metrics::for_typeface(face).lane
+    Metrics::for_typeface(face).lane
 }
 pub const DIVIDER: f32 = 1.;
 
@@ -39,20 +32,24 @@ pub fn active_content(
     row: f32,
     face: &crate::list::Typeface,
 ) -> f32 {
-    let metrics = crate::list::Metrics::for_typeface(face);
+    let metrics = Metrics::for_typeface(face);
     let footer = (metrics.nominal_row - metrics.slot) / 2.;
     grow.content(total, row) + footer
 }
 
-/// The row mark's square from the row's left and top: centred in its slot and on a row `band` high, as Glyph centres it.
-pub fn mark_box(band: f32) -> (f32, f32, f32) {
-    (PAD_X + (MARK_SLOT - MARK) / 2., (band - MARK) / 2., MARK)
+/// The row mark's square from the row's left and top: the list row's mark, centred in its slot and never taller than the row.
+pub fn mark_box(metrics: &Metrics, band: f32) -> (f32, f32, f32) {
+    centred(metrics, metrics.mark.min(band), band)
 }
 
 /// A row thumbnail's square from the row's left and top: the mark slot, centred on the row and never taller than it.
-pub fn picture_box(band: f32) -> (f32, f32, f32) {
-    let side = MARK_SLOT.min(band);
-    (PAD_X + (MARK_SLOT - side) / 2., (band - side) / 2., side)
+pub fn picture_box(metrics: &Metrics, band: f32) -> (f32, f32, f32) {
+    centred(metrics, metrics.slot.min(band), band)
+}
+
+fn centred(metrics: &Metrics, side: f32, band: f32) -> (f32, f32, f32) {
+    let x = metrics.pad + (metrics.slot - side) / 2.;
+    (x, (band - side) / 2., side)
 }
 
 /// cappedLimit: a stored number clamps to 2..5, and anything that is not a number reads as the shipped default.
@@ -346,65 +343,6 @@ impl Layout {
     pub fn track(&self, slot: Slot) -> Option<Track> {
         self.tracks().find(|track| track.slot == slot)
     }
-}
-
-/// One row's cells inside a track, ColumnRow.qml's anchors over the board's numbers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Cells {
-    pub mark_x: f32,
-    pub name_x: f32,
-    pub name_right: f32,
-    pub size_right: Option<f32>,
-    pub chevron_x: Option<f32>,
-}
-
-pub fn cells(track_width: f32, shows_size: bool, chevron: bool) -> Cells {
-    cells_in(track_width, LANE, shows_size, chevron, SIZE_W)
-}
-
-pub fn cells_in(width: f32, lane: f32, shows_size: bool, chevron: bool, size_w: f32) -> Cells {
-    let content = (width - lane).max(0.);
-    let chevron_w = if chevron { CHEVRON } else { 0. };
-    let size_right = content - PAD_X - chevron_w - if shows_size { GAP } else { 0. };
-    Cells {
-        mark_x: PAD_X,
-        name_x: NAME_X,
-        name_right: size_right - if shows_size { size_w + GAP } else { 0. },
-        size_right: shows_size.then_some(size_right),
-        chevron_x: chevron.then_some(content - PAD_X - CHEVRON),
-    }
-}
-
-impl Cells {
-    /// The clipboard slot's left edge, clear of the name and the metadata.
-    pub fn clip_x(&self) -> f32 {
-        self.name_right
-            - super::paint::CLIP
-            - if self.chevron_x.is_none() {
-                CHEVRON
-            } else {
-                0.
-            }
-    }
-}
-
-pub fn name_budget(track_width: f32, shows_size: bool, chevron: bool, advance: f32) -> usize {
-    name_budget_in(track_width, LANE, shows_size, chevron, SIZE_W, advance)
-}
-
-pub fn name_budget_in(
-    width: f32,
-    lane: f32,
-    shows_size: bool,
-    chevron: bool,
-    size_w: f32,
-    advance: f32,
-) -> usize {
-    if advance <= 0. {
-        return 0;
-    }
-    let c = cells_in(width, lane, shows_size, chevron, size_w);
-    ((c.name_right - c.name_x) / advance).floor().max(0.) as usize
 }
 
 /// ScrollOff.cursorY at context 0: the row shown whole with the least travel, clamped to the content.
