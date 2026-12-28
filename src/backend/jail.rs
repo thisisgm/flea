@@ -164,6 +164,8 @@ pub(crate) fn spawn_watched(
     if full.is_empty() {
         return Err(std::io::Error::other("empty jail argv"));
     }
+    // An archive job's jail binds its folders by name, so each must still be the one the job was proven on.
+    crate::backend::opsreq::destdir::proved::steady().map_err(std::io::Error::other)?;
     let launcher = launcher_path(&full[0])?;
     // Our prlimit wrappers attach limit values to their flags; the first non-option is the launcher.
     let nested = if std::path::Path::new(&full[0]).file_name()

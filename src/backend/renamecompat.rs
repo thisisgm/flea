@@ -370,7 +370,7 @@ fn rename_mountinfo() -> String {
 // Sample input: "/run/user/1000/gvfs/dav:host=slot,ssl=true/notes.txt" with EIO.
 fn needs_gvfs_webdav_fallback(from: &Path, error: &io::Error) -> bool {
     error.raw_os_error() == Some(EIO)
-        && super::gvfsroot::gvfs_split(&from.exact_text())
+        && super::gvfsroot::gvfs_split(&super::opsreq::destdir::spelled(from).exact_text())
             .is_some_and(|(_, relative)| relative.starts_with("dav:"))
 }
 

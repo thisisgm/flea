@@ -5,7 +5,7 @@ use crate::backend::archive::Formats;
 use crate::backend::archiveops::{self, compress_leaving, convert_leaving, split_paths};
 use crate::backend::archivepass;
 use crate::backend::menu_actions::{validate_sources, Selected};
-use crate::backend::opsreq::{op_err, OpMsg};
+use crate::backend::opsreq::{destdir::proved, op_err, OpMsg};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
@@ -62,7 +62,7 @@ pub(crate) fn archive_line(
     } else {
         vec![archive.clone()]
     };
-    let result = if let Err(error) = validate_sources(selection, &sources) {
+    let result = if let Err(error) = validate_sources(selection, &sources).and_then(|()| proved::steady()) {
         Err(op_err("archive", "", &error))
     } else if compressing {
         // A compress writes the archive, so nothing verifies it and an empty password is no password.

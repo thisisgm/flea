@@ -1,6 +1,7 @@
 // How a list of copied files is written, read back and told of a move, one framed record a file.
 use super::{guard, hold, lists_in, make_folder, meet, step_of, ListHold, FOLDERS};
 use crate::backend::manifestdir::current_uid;
+use crate::backend::opsreq::destdir::spelled;
 use crate::backend::trashmanifest::{Manifest, Reader};
 use crate::backend::undo::{copied_as, nonce_high_once, ItemIdentity, Step};
 use crate::backend::undorebase::RebaseMap;
@@ -75,6 +76,8 @@ pub(super) struct Open {
 
 impl Open {
     pub(super) fn create(history: &Path, base: &Path) -> Result<Open, String> {
+        // The list outlives a source folder held by descriptor, so it keeps the name that folder was shown under.
+        let base = &*spelled(base);
         let folder = make_folder(history).map_err(|e| e.to_string())?;
         let held = hold(&folder).ok_or("its folder could not be locked")?;
         meet(&folder);
@@ -116,7 +119,7 @@ impl Open {
             ..
         } = step
         {
-            let name = to.file_name().unwrap_or_default();
+            let (name, from) = (to.file_name().unwrap_or_default(), spelled(from));
             put_identity(&mut out, source);
             put_identity(&mut out, created);
             out.extend_from_slice(&(name.len() as u32).to_le_bytes());

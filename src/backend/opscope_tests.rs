@@ -42,6 +42,7 @@ pub(super) fn push_job(ops: &mut Ops, id: usize, kind: &str, state: State, work:
         failed: Vec::new(),
         work,
         work_dir: Default::default(),
+        proof: Proof::fixture(),
         cancel: Arc::new(AtomicBool::new(false)),
         drive: None,
         prepared: true,

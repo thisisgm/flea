@@ -214,6 +214,7 @@ pub(crate) fn trash_announcing_with_late(
 }
 
 fn validate_sources(selection: Option<&[super::menu_actions::Selected]>, paths: &[PathBuf]) -> Result<(), String> {
+    super::opsreq::destdir::proved::steady()?;
     if selection.is_none() { return Ok(()); }
     let table = super::iomount::mount_table().unwrap_or_else(|_| super::mountinfo::MountTable::empty());
     let mut reads = super::opsreq::SourceReads::new(table);

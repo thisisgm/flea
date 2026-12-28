@@ -133,6 +133,7 @@ fn creation_slow_mkdir_retains_pending_claim_until_correlated_publication() {
         root.path().to_str().unwrap(),
         77,
         Duration::from_millis(1),
+        None,
         move || {
             wait.recv_timeout(Duration::from_secs(5)).unwrap();
             crate::backend::ops::mkdir(&path, "later")

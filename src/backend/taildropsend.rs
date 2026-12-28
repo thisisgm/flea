@@ -82,7 +82,9 @@ pub(crate) fn check(
         }
         *items = Some(read);
     }
-    unless_cancelled(cancel, unchanged(items.as_deref(), &sources, cancel))
+    unless_cancelled(cancel, unchanged(items.as_deref(), &sources, cancel))?;
+    // The sender opens these names itself, so each folder must still be the one the job was proven on.
+    unless_cancelled(cancel, super::super::opsreq::destdir::proved::steady())
 }
 
 pub(crate) fn first_folder<'p>(paths: &'p [String], cancel: &AtomicBool) -> Result<Option<&'p String>, String> {
