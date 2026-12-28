@@ -1,6 +1,6 @@
 //! Round 24 controls: a refused view switch lands where the new view has the fewest loading rows.
 use super::r23::{
-    r23_assert_held, r23_filtered_close, r23_frame, r23_list_calls, r23_missing_held,
+    r23_assert_held, r23_drawn, r23_filtered_close, r23_frame, r23_list_calls, r23_missing_held,
     r23_refused_window, r23_requested_window, r23_rows,
 };
 use super::*;
@@ -60,29 +60,61 @@ pub(super) fn r24_held(f: &mut Fixture) -> std::ops::Range<usize> {
     })
 }
 
-// The offset the view last drew at.
-pub(super) fn r24_offset(picker: &Picker, cx: &gpui::App) -> f32 {
+// One drawn frame, copied before anything that answers it runs.
+pub(super) struct Seen {
+    pub(super) rows: Vec<usize>,
+    pub(super) offset: f32,
+    // The top and bottom of each drawn row or tile, from the top of the view.
+    cells: Vec<(f32, f32)>,
+    height: f32,
+}
+
+pub(super) fn r24_seen(picker: &Picker, cx: &gpui::App) -> Seen {
+    let rows = r23_drawn(picker, cx);
     let view = picker.browse.listing.read(cx);
     if view.view_mode() == "grid" {
-        view.grid_state().borrow().scroll
-    } else {
-        view.drawn().drawn.scroll_y
+        let state = view.grid_state();
+        let state = state.borrow();
+        let layout = state.layout.expect("drawn Grid");
+        let cell = |view| layout.cell(state.scroll, view);
+        return Seen {
+            rows,
+            offset: state.scroll,
+            cells: (state.drawn().iter().map(|tile| cell(tile.view)))
+                .map(|cell| (cell.y, cell.y + cell.height))
+                .collect(),
+            height: layout.height,
+        };
+    }
+    let state = view.drawn();
+    let (row, offset) = (state.file_metrics().row, state.drawn.scroll_y);
+    Seen {
+        rows,
+        offset,
+        cells: (state.visible().iter().map(|shown| shown.view as f32))
+            .map(|at| (at * row - offset, (at + 1.) * row - offset))
+            .collect(),
+        height: f32::from(state.drawn.bounds.size.height),
     }
 }
 
-// The file's whole tile is inside the drawn Grid.
-pub(super) fn r24_assert_whole(f: &mut Fixture, file: usize, when: &str) {
-    let (top, bottom, height) = f.update(|picker, cx| {
-        let state = picker.browse.listing.read(cx).grid_state();
-        let state = state.borrow();
-        let layout = state.layout.expect("drawn Grid");
-        let tile = state.drawn().iter().find(|tile| tile.listing == file);
-        let cell = layout.cell(state.scroll, tile.expect("drawn tile").view);
-        (cell.y, cell.y + cell.height, layout.height)
-    });
+pub(super) fn r24_frame(f: &mut Fixture) -> Seen {
+    let picker = f.picker.clone();
+    f.cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        r24_seen(picker.read(cx), cx)
+    })
+}
+
+// The file's whole row or tile was inside the view of that frame.
+pub(super) fn r24_assert_whole(frame: &Seen, file: usize, when: &str) {
+    let at = frame.rows.iter().position(|&row| row == file);
+    let (top, bottom) = frame.cells[at.expect("drawn file")];
     assert!(
-        top >= -0.01 && bottom <= height + 0.01,
-        "{when}: {file} spans {top}..{bottom} of {height}"
+        top >= -0.01 && bottom <= frame.height + 0.01,
+        "{when}: {file} spans {top}..{bottom} of {}",
+        frame.height
     );
 }
 
@@ -98,7 +130,7 @@ pub(super) fn r24_refusal(f: &Fixture, after: usize) -> String {
 }
 
 // Switches the view and refuses the refresh window sent since `after`, then answers with the first and settled frames.
-pub(super) fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) -> [Vec<usize>; 2] {
+pub(super) fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) -> [Seen; 2] {
     let reply = r24_refusal(f, after);
     let calls = r23_list_calls(f);
     f.update(|picker, cx| picker.user_set_view(to, cx));
@@ -107,13 +139,14 @@ pub(super) fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) ->
     }
     f.update(|picker, cx| picker.listing_line(&reply, cx));
     assert!(f.read(|picker| picker.browse.rows_stale()));
-    let first = r23_frame(f);
-    let offset = f.update(|picker, cx| r24_offset(picker, cx));
+    let first = r24_frame(f);
     f.cx.run_until_parked();
-    let settled = r23_frame(f);
-    assert!(!first.is_empty(), "the switched frame draws rows");
-    let after = f.update(|picker, cx| r24_offset(picker, cx));
-    assert_eq!(after, offset, "the settled frame never moves");
+    let settled = r24_frame(f);
+    assert!(!first.rows.is_empty(), "the switched frame draws rows");
+    assert_eq!(
+        settled.offset, first.offset,
+        "the settled frame never moves"
+    );
     assert_eq!(r23_list_calls(f), calls, "a refusal never retries alone");
     [first, settled]
 }
@@ -160,9 +193,8 @@ fn r24_trailing(cx: &mut TestAppContext, thumb: &str, row: Option<usize>, held: 
                 layout.expect("drawn Grid").columns
             });
             assert_ne!(held.1 % columns, 0, "{thumb} ends on a partial tile row");
-            assert!(frame.contains(&cursor), "{when} {thumb}: {frame:?}");
-            r24_assert_whole(&mut f, cursor, when);
-            let missing = r23_missing_held(&mut f, frame);
+            r24_assert_whole(frame, cursor, when);
+            let missing = r23_missing_held(&mut f, &frame.rows);
             let unavoidable: Vec<_> = (held.1..held.1.next_multiple_of(columns)).collect();
             assert_eq!(missing, unavoidable, "{when} {thumb} late={late}");
         }
@@ -221,7 +253,7 @@ fn r24_ranked(cx: &mut TestAppContext, from: &str, thumb: &str, close: &[usize])
             .iter()
             .zip(["first", "settled"])
         {
-            r23_assert_held(&mut f, frame, &format!("{when} {to} late={late}"));
+            r23_assert_held(&mut f, &frame.rows, &format!("{when} {to} late={late}"));
         }
         assert_eq!(f.read(|picker| picker.listing.cursor), 0);
         r24_wheel_retries(&mut f);
@@ -294,8 +326,10 @@ fn r24_sparse_clear(cx: &mut TestAppContext, from: &str, thumb: &str, cursor: us
             .iter()
             .zip(["first", "settled"])
         {
-            r23_assert_held(&mut f, frame, &format!("{when} {to} cursor={cursor}"));
-            assert!(cursor == 0 || frame.contains(&cursor), "{when}: {frame:?}");
+            r23_assert_held(&mut f, &frame.rows, &format!("{when} {to} cursor={cursor}"));
+            if cursor != 0 {
+                r24_assert_whole(frame, cursor, when);
+            }
         }
         r24_wheel_retries(&mut f);
     }

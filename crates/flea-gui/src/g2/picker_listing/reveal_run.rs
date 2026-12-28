@@ -1,7 +1,7 @@
 //! Choose the held rows a view switch lands on when its refresh window is refused.
 use super::refresh_viewport::ViewportLayout;
 use crate::{
-    grid::layout::Layout,
+    grid::{geometry::loading_order, layout::Layout},
     list::{
         pane::{Grow, Held},
         Reveal,
@@ -9,128 +9,136 @@ use crate::{
 };
 use std::{cmp::Reverse, ops::Range};
 
-/// The first and last rank of one unbroken stretch of held rows.
-type Run = (usize, usize);
-
-/// The ranks a view draws, over the rows the listing holds.
-struct Ranks<'a> {
-    shown: Option<&'a [usize]>,
-    held: &'a Held,
+/// One unbroken stretch of held rows: its first and last rank, and how many held ranks come before it.
+#[derive(Clone, Copy)]
+struct Run {
+    first: usize,
+    last: usize,
+    before: usize,
 }
 
-impl Ranks<'_> {
-    fn total(&self) -> usize {
-        self.shown.map_or(self.held.total, <[usize]>::len)
+impl Run {
+    fn len(self) -> usize {
+        self.last - self.first + 1
     }
+}
 
-    fn holds(&self, rank: usize) -> bool {
-        let index = match self.shown {
-            Some(rows) => rows.get(rank).copied(),
-            None => Some(rank),
+/// Every run of held ranks in order, at most one per held row, so counting the held ranks of a span is two searches.
+struct Runs(Vec<Run>);
+
+impl Runs {
+    fn new(held: &Held, shown: Option<&[usize]>) -> Self {
+        let mut runs: Vec<Run> = Vec::new();
+        let mut count = 0;
+        let mut push = |rank| {
+            match runs.last_mut() {
+                Some(run) if run.last + 1 == rank => run.last = rank,
+                _ => runs.push(Run {
+                    first: rank,
+                    last: rank,
+                    before: count,
+                }),
+            }
+            count += 1;
         };
-        index.is_some_and(|index| self.held.row(index).is_some())
+        match shown {
+            Some(rows) => rows
+                .iter()
+                .enumerate()
+                .filter(|&(_, &index)| held.row(index).is_some())
+                .for_each(|(rank, _)| push(rank)),
+            // Without a filter the held rows name their own ranks, in order.
+            None => (0..held.rows.len())
+                .map(|at| held.index_at(at))
+                .filter(|&rank| rank < held.total)
+                .for_each(push),
+        }
+        Self(runs)
     }
 
-    fn next_held(&self, mut ranks: Range<usize>) -> Option<usize> {
-        if self.shown.is_some() {
-            return ranks.find(|&rank| self.holds(rank));
-        }
-        // Without a filter the held rows name their own ranks, so a gap costs one search instead of a walk.
-        let rows = &self.held.rows;
-        let at = rows.partition_point(|row| row.listing_index < Some(ranks.start));
-        (at < rows.len())
-            .then(|| self.held.index_at(at))
-            .filter(|&rank| rank < ranks.end)
+    /// The run that holds a rank.
+    fn at(&self, rank: usize) -> Option<Run> {
+        let after = self.0.partition_point(|run| run.first <= rank);
+        let run = *self.0[..after].last()?;
+        (rank <= run.last).then_some(run)
     }
 
-    fn run_at(&self, rank: usize) -> Option<Run> {
-        if !self.holds(rank) {
-            return None;
-        }
-        let (mut first, mut last) = (rank, rank);
-        while first > 0 && self.holds(first - 1) {
-            first -= 1;
-        }
-        while self.holds(last + 1) {
-            last += 1;
-        }
-        Some((first, last))
+    fn held_below(&self, rank: usize) -> usize {
+        let after = self.0.partition_point(|run| run.first < rank);
+        self.0[..after]
+            .last()
+            .map_or(0, |run| run.before + rank.min(run.last + 1) - run.first)
     }
 
-    /// The runs that hold a rank of the span, each whole and in order.
-    fn runs(&self, span: Range<usize>) -> impl Iterator<Item = Run> + '_ {
-        let mut from = span.start;
-        std::iter::from_fn(move || {
-            let run = self.run_at(self.next_held(from..span.end)?)?;
-            from = run.1 + 1;
-            Some(run)
-        })
+    fn held(&self, span: Range<usize>) -> usize {
+        self.held_below(span.end) - self.held_below(span.start)
     }
 
-    /// The offset that leaves the fewest loading rows in this view, on the cursor whenever its own run serves.
-    fn settle(&self, view: ViewportLayout, scroll: f32, rank: usize, prior: (usize, usize)) -> f32 {
-        let held = self.held;
-        let contain = || view.scroll_for(scroll, Some(Reveal::Contain(rank)));
-        if held.rows.is_empty() {
-            return contain();
-        }
-        let within =
-            |at, (first, last)| view.scroll_for(scroll, Some(Reveal::Within { at, first, last }));
-        if self.shown.is_none() && !held.indexed() {
-            let run = (held.start, held.start + held.rows.len() - 1);
-            return within(self.holds(rank).then_some(rank), run);
-        }
-        let total = self.total();
+    fn loading(&self, span: Range<usize>) -> usize {
+        span.len() - self.held(span)
+    }
+
+    /// The offset with the least share of loading rows in this view, on the cursor whenever its own run serves.
+    fn settle(&self, view: ViewportLayout, scroll: f32, rank: usize, prior: Range<usize>) -> f32 {
         // A run too short for the Grid tries every tile row within one view of the cursor, or of the run without one.
-        let place = |at: Option<usize>, run: Run| match view {
-            ViewportLayout::Grid(grid) => {
-                let (from, to) = at.map_or(run, |at| (at, at));
+        let place = |at: Option<usize>, run: Run| {
+            let short = if let ViewportLayout::Grid(grid) = view {
+                let (from, to) = at.map_or((run.first, run.last), |at| (at, at));
                 let top = (from / grid.columns).saturating_sub(grid.visible_rows());
-                grid.place_short(at, run, top..to / grid.columns + 1, |drawn| {
-                    drawn.filter(|&rank| self.holds(rank)).count()
-                })
-                .unwrap_or_else(|| within(at, run))
-            }
-            ViewportLayout::List { .. } => within(at, run),
+                let nearby = top..to / grid.columns + 1;
+                grid.place_short(at, (run.first, run.last), nearby, |drawn| self.held(drawn))
+            } else {
+                None
+            };
+            short.unwrap_or_else(|| view.within(scroll, at, (run.first, run.last)))
         };
-        let blanks = |scroll| view.drawn_at(scroll).filter(|&rank| !self.holds(rank));
-        let prior = prior.0.min(total)..prior.1.min(total);
-        let committed = self
-            .runs(prior.clone())
-            .max_by_key(|&(first, last)| (last - first, Reverse(first)));
-        let mut pick = None;
-        if let Some((first, last)) = self.run_at(rank) {
-            let offset = place(Some(rank), (first, last));
+        let meets = |run: &Run| run.first < prior.end && run.last >= prior.start;
+        let committed = (self.0.iter().copied())
+            .filter(|run| !prior.is_empty() && meets(run))
+            .max_by_key(|run| (run.len(), Reverse(run.first)));
+        let mut focus = None;
+        if let Some(run) = self.at(rank) {
+            let offset = place(Some(rank), run);
             let (line, page) = view.line_and_page();
-            let (mut missing, mut on_its_row) = (0, true);
-            for blank in blanks(offset) {
-                missing += 1;
-                on_its_row &= blank / line == rank / line;
-            }
+            let drawn = view.drawn_at(offset);
+            let missing = self.loading(drawn.clone());
+            let start = rank / line * line;
+            let own = start.max(drawn.start)..(start + line).min(drawn.end);
+            let on_its_row = missing == self.loading(own);
             // Focus the user can see never leaves the screen while its run covers all the old view drew.
             let covers_prior =
-                prior.contains(&rank) && first <= prior.start && last + 1 >= prior.end;
-            let overlaps = !prior.is_empty() && first < prior.end && last >= prior.start;
-            let serves = committed.is_none() || overlaps || last - first + 1 >= page;
+                prior.contains(&rank) && run.first <= prior.start && run.last + 1 >= prior.end;
+            let overlaps = !prior.is_empty() && meets(&run);
+            let serves = committed.is_none() || overlaps || run.len() >= page;
             // Any other focus stays when only the unheld neighbors on its own tile row are blank.
             if covers_prior || missing == 0 || (on_its_row && serves) {
                 return offset;
             }
-            pick = Some(((missing, Reverse(usize::MAX)), offset));
+            focus = Some(((missing, drawn.len()), offset));
         }
+        let mut pick: Option<((usize, usize), usize, f32)> = None;
         // The committed run answers in the rows on screen; only a run too short for this view walks the rest.
-        for run in committed.into_iter().chain(self.runs(0..total)) {
+        for run in committed.into_iter().chain(self.0.iter().copied()) {
             let offset = place(None, run);
-            let missing = blanks(offset).count();
-            if missing == 0 {
+            let drawn = view.drawn_at(offset);
+            let share = (self.loading(drawn.clone()), drawn.len());
+            if share.0 == 0 {
                 return offset;
             }
-            let score = (missing, Reverse(run.1 - run.0));
-            if pick.is_none_or(|(best, _)| score < best) {
-                pick = Some((score, offset));
+            if pick.is_none_or(|(best, len, _)| {
+                loading_order(share, best).then(len.cmp(&run.len())).is_lt()
+            }) {
+                pick = Some((share, run.len(), offset));
             }
         }
-        pick.map_or_else(contain, |(_, offset)| offset)
+        let Some((share, _, offset)) = pick else {
+            return view.scroll_for(scroll, Some(Reveal::Contain(rank)));
+        };
+        // Focus gives way only to a view with fewer loading rows and a smaller share of them.
+        match focus {
+            Some((own, kept)) if share.0 >= own.0 || loading_order(share, own).is_ge() => kept,
+            _ => offset,
+        }
     }
 }
 
@@ -144,11 +152,34 @@ impl ViewportLayout {
         shown: Option<&[usize]>,
     ) -> f32 {
         match reveal {
-            Some(Reveal::Refused { rank, prior }) => {
-                Ranks { shown, held }.settle(self, scroll, rank, prior)
-            }
+            Some(Reveal::Refused { rank, prior }) => self.refused(scroll, rank, prior, held, shown),
             _ => self.scroll_for(scroll, reveal),
         }
+    }
+
+    fn refused(
+        self,
+        scroll: f32,
+        rank: usize,
+        prior: (usize, usize),
+        held: &Held,
+        shown: Option<&[usize]>,
+    ) -> f32 {
+        if held.rows.is_empty() {
+            return self.scroll_for(scroll, Some(Reveal::Contain(rank)));
+        }
+        if shown.is_none() && !held.indexed() {
+            let run = (held.start, held.start + held.rows.len() - 1);
+            let at = held.row(rank).map(|_| rank);
+            return self.within(scroll, at, run);
+        }
+        let total = shown.map_or(held.total, <[usize]>::len);
+        let prior = prior.0.min(total)..prior.1.min(total);
+        Runs::new(held, shown).settle(self, scroll, rank, prior)
+    }
+
+    fn within(self, scroll: f32, at: Option<usize>, (first, last): (usize, usize)) -> f32 {
+        self.scroll_for(scroll, Some(Reveal::Within { at, first, last }))
     }
 
     fn scroll_for(self, scroll: f32, reveal: Option<Reveal>) -> f32 {
@@ -188,5 +219,60 @@ impl Layout {
         shown: Option<&[usize]>,
     ) -> f32 {
         ViewportLayout::Grid(self).settle(scroll, reveal, held, shown)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Held, Range, Runs};
+    use flea::protocol::RowFacts;
+
+    #[test]
+    fn run_counts_match_a_walk_over_every_rank() {
+        let mut seed = 28u64;
+        let mut next = |below: usize| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) as usize % below
+        };
+        for _ in 0..400 {
+            let total = 1 + next(300);
+            let density = 1 + next(9);
+            let rows = (0..total).filter(|_| next(10) < density);
+            let held = Held {
+                listing: 1,
+                total,
+                start: 0,
+                rows: rows
+                    .map(|index| RowFacts {
+                        listing_index: Some(index),
+                        ..Default::default()
+                    })
+                    .collect(),
+            };
+            let mut ranked: Vec<_> = (0..total).collect();
+            for at in 1..total {
+                ranked.swap(at, next(at + 1));
+            }
+            for shown in [None, Some(&ranked[..]), Some(&ranked[..total / 2])] {
+                let ranks = shown.map_or(total, <[usize]>::len);
+                let holds = |rank: &usize| {
+                    let index = shown.map_or(*rank, |rows| rows[*rank]);
+                    held.row(index).is_some()
+                };
+                let runs = Runs::new(&held, shown);
+                assert!(runs.0.len() <= held.rows.len());
+                for _ in 0..20 {
+                    let (a, b) = (next(ranks + 1), next(ranks + 1));
+                    let span: Range<usize> = a.min(b)..a.max(b);
+                    let walked = span.clone().filter(holds).count();
+                    assert_eq!(runs.held(span.clone()), walked, "{span:?} of {ranks}");
+                }
+                for rank in 0..ranks {
+                    let run = runs.at(rank).map(|run| run.first..run.last + 1);
+                    assert_eq!(run.is_some(), holds(&rank), "{rank}");
+                    assert!(run.is_none_or(|mut run| run.contains(&rank) && run.all(|r| holds(&r))));
+                }
+            }
+        }
     }
 }

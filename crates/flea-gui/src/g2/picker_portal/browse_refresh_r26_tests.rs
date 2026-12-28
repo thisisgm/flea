@@ -23,9 +23,8 @@ fn r26_stretch_above(cx: &mut TestAppContext, late: bool) {
         held: 937..1000,
     };
     r25_refused_once(cx, &case, late, |f, frame, when| {
-        assert!(frame.contains(&952), "{when}: {frame:?}");
-        assert_eq!(r23_missing_held(f, frame), [280], "{when}");
-        r24_assert_whole(f, 952, when);
+        assert_eq!(r23_missing_held(f, &frame.rows), [280], "{when}");
+        r24_assert_whole(frame, 952, when);
     });
 }
 
@@ -58,9 +57,8 @@ fn r26_stretch_below(cx: &mut TestAppContext, cursor: usize, scroll: Scroll, lat
         held: 937..1000,
     };
     r25_refused_once(cx, &case, late, |f, frame, when| {
-        assert_eq!(r23_missing_held(f, frame), [286, 287], "{when}");
-        assert!(frame.contains(&952), "{when}: {frame:?}");
-        r24_assert_whole(f, 952, when);
+        assert_eq!(r23_missing_held(f, &frame.rows), [286, 287], "{when}");
+        r24_assert_whole(frame, 952, when);
     });
 }
 

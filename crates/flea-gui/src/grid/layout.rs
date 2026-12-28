@@ -1,12 +1,12 @@
 //! The grid's placement in one pass: tile rows, the scroll extent, tile boxes, and the Contain reveal with its last-row gap.
 use super::geometry::{
-    cell_height_for, cell_width_for, centred_x, columns_for, grid_pad_y, Density, Metrics, Rect,
-    ThumbSize, GLYPH_CAP,
+    cell_height_for, cell_width_for, centred_x, columns_for, grid_pad_y, loading_order, Density,
+    Metrics, Rect, ThumbSize, GLYPH_CAP,
 };
 use super::{GridView, Shown};
 use crate::list::Reveal;
 use flea::ui_logic_rail_places::tags::tile_mark_reserve;
-use std::{cmp::Reverse, ops::Range};
+use std::ops::Range;
 
 #[test]
 fn large_text_keeps_the_fourth_home_caption_above_the_footer() {
@@ -177,7 +177,7 @@ impl Layout {
         (first_full <= last_full).then_some((first_full, last_full))
     }
 
-    /// Full rows that leave the view short let the run's partial end rows compete: fewest loading tiles, then most held.
+    /// Full rows that leave the view short let the run's partial end rows compete: least share of loading tiles, then most held.
     /// `held` counts the held ranks of a drawn span, so other runs in view count too, and `nearby` adds top rows to try for them.
     /// A tie keeps the run's own edges, then the earliest row. None when the full rows fill the view.
     pub fn place_short(
@@ -195,6 +195,12 @@ impl Layout {
                 return None;
             }
         }
+        // The cursor's row is whole in every try, so its own loading tiles count against none.
+        let own_row = at.map_or(0, |at| {
+            let start = at / self.columns * self.columns;
+            let row = start..(start + self.columns).min(self.total);
+            row.len() - held(row)
+        });
         [
             (full.unwrap_or(leading), false),
             (leading, false),
@@ -210,12 +216,15 @@ impl Layout {
             });
             self.clamp(at.map_or(scroll, |at| self.containing(scroll, at / self.columns)))
         })
-        .min_by_key(|&scroll| {
+        .filter_map(|scroll| {
             let drawn = self.drawn(scroll);
             let total = drawn.len();
-            let held = held(drawn);
-            (total - held, Reverse(held))
+            // The top margin can draw a row less, so a view past the run could win on size alone.
+            (drawn.start <= last && drawn.end > first)
+                .then(|| (scroll, (total.saturating_sub(held(drawn) + own_row), total)))
         })
+        .min_by(|(_, a), (_, b)| loading_order(*a, *b).then(b.1.cmp(&a.1)))
+        .map(|(scroll, _)| scroll)
     }
 
     /// The least move that brings a whole tile row into view, on the aligned offsets so no extra row is drawn.

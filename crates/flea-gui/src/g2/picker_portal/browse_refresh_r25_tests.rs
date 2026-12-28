@@ -2,6 +2,7 @@
 use super::r23::{r23_assert_held, r23_filtered_close, r23_frame, r23_missing_held, r23_rows};
 use super::r24::{
     r24_assert_whole, r24_held, r24_names, r24_open, r24_refuse, r24_supply, r24_wheel_retries,
+    Seen,
 };
 use super::*;
 use crate::grid::{
@@ -52,7 +53,7 @@ pub(super) fn r25_relist(f: &mut Fixture, case: &Case, stamp: usize) -> usize {
     after
 }
 
-type Check = fn(&mut Fixture, &[usize], &str);
+type Check = fn(&mut Fixture, &Seen, &str);
 
 fn r25_refused(cx: &mut TestAppContext, case: Case, check: Check) {
     for late in [false, true] {
@@ -117,9 +118,8 @@ fn r25_visible_focus_stays_when_its_run_covered_the_list(cx: &mut TestAppContext
         scroll: Scroll::Top,
         held: 0..128,
     };
-    r25_refused(cx, case, |f, frame, when| {
-        assert!(frame.contains(&0), "{when}: {frame:?}");
-        r24_assert_whole(f, 0, when);
+    r25_refused(cx, case, |_, frame, when| {
+        r24_assert_whole(frame, 0, when);
     });
 }
 
@@ -134,7 +134,7 @@ fn r25_visible_focus_stays_when_its_run_covered_the_grid(cx: &mut TestAppContext
         held: 0..128,
     };
     r25_refused(cx, case, |_, frame, when| {
-        assert!(frame.contains(&0), "{when}: {frame:?}");
+        r24_assert_whole(frame, 0, when);
     });
 }
 
@@ -149,9 +149,8 @@ fn r25_short_run_starts_on_its_leading_partial_row(cx: &mut TestAppContext) {
         held: 937..1000,
     };
     r25_refused(cx, case, |f, frame, when| {
-        assert!(frame.contains(&952), "{when}: {frame:?}");
-        assert_eq!(r23_missing_held(f, frame), [280], "{when}");
-        r24_assert_whole(f, 952, when);
+        assert_eq!(r23_missing_held(f, &frame.rows), [280], "{when}");
+        r24_assert_whole(frame, 952, when);
     });
 }
 
@@ -166,8 +165,8 @@ fn r25_blanks_off_the_cursor_row_yield_to_a_full_run(cx: &mut TestAppContext) {
         held: 920..1000,
     };
     r25_refused(cx, case, |f, frame, when| {
-        assert_eq!(frame.len(), 35, "{when}");
-        r23_assert_held(f, frame, when);
+        assert_eq!(frame.rows.len(), 35, "{when}");
+        r23_assert_held(f, &frame.rows, when);
     });
 }
 

@@ -1,6 +1,6 @@
 //! Round 27 controls: a refused switch to the Grid tries every row near the focus or the run, in the bounds of the frame it draws.
-use super::r23::{r23_drawn, r23_frame, r23_list_calls, r23_missing_held};
-use super::r24::{r24_assert_whole, r24_offset, r24_refusal, r24_wheel_retries};
+use super::r23::{r23_frame, r23_list_calls, r23_missing_held};
+use super::r24::{r24_assert_whole, r24_frame, r24_refusal, r24_seen, r24_wheel_retries};
 use super::r25::{r25_changed, r25_refused_once, r25_relist, Case, Scroll};
 use gpui::{px, size, TestAppContext};
 use std::{cell::RefCell, rc::Rc};
@@ -30,16 +30,22 @@ fn r27_case(focused: bool) -> Case<'static> {
     }
 }
 
-// The window narrows in the frame the refusal lands in; `late` draws the wide Grid once before that frame.
-fn r27_resized(cx: &mut TestAppContext, focused: bool, late: bool, width: f32, missing: &[usize]) {
-    let case = r27_case(focused);
-    let when = format!("{width} late={late}");
-    let mut f = r25_changed(cx, &case);
-    let after = r25_relist(&mut f, &case, 2);
+// The window changes size in the frame the refusal lands in; `late` draws the new view once before that frame.
+pub(super) fn r27_resized(
+    cx: &mut TestAppContext,
+    case: &Case,
+    late: bool,
+    (width, height): (f32, f32),
+    missing: &[usize],
+) {
+    let to = if case.from == "grid" { "list" } else { "grid" };
+    let when = format!("{to} {width}x{height} late={late}");
+    let mut f = r25_changed(cx, case);
+    let after = r25_relist(&mut f, case, 2);
     let reply = r24_refusal(&f, after);
     let calls = r23_list_calls(&f);
     if late {
-        f.update(|picker, cx| picker.user_set_view("grid", cx));
+        f.update(|picker, cx| picker.user_set_view(to, cx));
         let _ = r23_frame(&mut f);
     }
     let first = Rc::new(RefCell::new(None));
@@ -51,7 +57,7 @@ fn r27_resized(cx: &mut TestAppContext, focused: bool, late: bool, width: f32, m
                     return;
                 }
                 if !late {
-                    picker.user_set_view("grid", cx);
+                    picker.user_set_view(to, cx);
                 }
                 picker.listing_line(&reply, cx);
                 let (seen, picker) = (seen.clone(), cx.entity());
@@ -59,32 +65,31 @@ fn r27_resized(cx: &mut TestAppContext, focused: bool, late: bool, width: f32, m
                 window.defer(cx, move |window, cx| {
                     window.refresh();
                     window.draw(cx).clear(cx);
-                    let picker = picker.read(cx);
-                    *seen.borrow_mut() = Some((r23_drawn(picker, cx), r24_offset(picker, cx)));
+                    *seen.borrow_mut() = Some(r24_seen(picker.read(cx), cx));
                 });
             })
             .detach();
         });
     });
-    f.cx.simulate_resize(size(px(width), px(800.)));
-    let (frame, offset) = first.take().expect("the resized frame");
-    assert!(!frame.is_empty(), "{when}: the resized frame draws tiles");
-    assert_eq!(r23_missing_held(&mut f, &frame), missing, "first {when}");
+    f.cx.simulate_resize(size(px(width), px(height)));
+    let frame = first.take().expect("the resized frame");
+    assert!(!frame.rows.is_empty(), "{when}: the resized frame draws");
+    assert_eq!(r23_missing_held(&mut f, &frame.rows), missing, "{when}");
     f.cx.run_until_parked();
-    let settled = r23_frame(&mut f);
-    assert_eq!(settled, frame, "settled {when}");
-    let after = f.update(|picker, cx| r24_offset(picker, cx));
-    assert_eq!(after, offset, "{when}: the settled frame never moves");
-    if focused {
-        r24_assert_whole(&mut f, case.cursor, &when);
+    let settled = r24_frame(&mut f);
+    assert_eq!(settled.rows, frame.rows, "settled {when}");
+    assert_eq!(settled.offset, frame.offset, "{when}: the view never moves");
+    if matches!(case.scroll, Scroll::Top | Scroll::Cursor) {
+        r24_assert_whole(&frame, case.cursor, &format!("first {when}"));
+        r24_assert_whole(&settled, case.cursor, &format!("settled {when}"));
     }
-    // The resize lists the folder again once. A second refusal keeps the tiles and waits for input.
+    // The resize lists the folder again once. A second refusal keeps the rows and waits for input.
     assert_eq!(r23_list_calls(&f), calls + 1, "{when}: one list per resize");
-    let after = r25_relist(&mut f, &case, 3);
+    let after = r25_relist(&mut f, case, 3);
     let reply = r24_refusal(&f, after);
     f.update(|picker, cx| picker.listing_line(&reply, cx));
     f.cx.run_until_parked();
-    assert_eq!(r23_frame(&mut f), frame, "refused again {when}");
+    assert_eq!(r23_frame(&mut f), frame.rows, "refused again {when}");
     assert_eq!(f.read(|picker| picker.listing.cursor), case.cursor);
     assert_eq!(r23_list_calls(&f), calls + 1, "a refusal never retries");
     r24_wheel_retries(&mut f);
@@ -92,27 +97,27 @@ fn r27_resized(cx: &mut TestAppContext, focused: bool, late: bool, width: f32, m
 
 #[gpui::test]
 fn r27_resize_with_the_refusal_keeps_loaded_tiles(cx: &mut TestAppContext) {
-    r27_resized(cx, false, false, 1180., &[]);
+    r27_resized(cx, &r27_case(false), false, (1180., 800.), &[]);
 }
 
 #[gpui::test]
 fn r27_resize_with_the_refusal_keeps_loaded_tiles_after_a_draw(cx: &mut TestAppContext) {
-    r27_resized(cx, false, true, 1180., &[]);
+    r27_resized(cx, &r27_case(false), true, (1180., 800.), &[]);
 }
 
 #[gpui::test]
 fn r27_narrow_resize_with_the_refusal_keeps_loaded_tiles(cx: &mut TestAppContext) {
-    r27_resized(cx, false, false, 900., &[]);
+    r27_resized(cx, &r27_case(false), false, (900., 800.), &[]);
 }
 
 #[gpui::test]
 fn r27_resize_with_the_refusal_keeps_the_focus_run(cx: &mut TestAppContext) {
-    r27_resized(cx, true, false, 1180., &[286]);
+    r27_resized(cx, &r27_case(true), false, (1180., 800.), &[286]);
 }
 
 #[gpui::test]
 fn r27_resize_with_the_refusal_keeps_the_focus_run_after_a_draw(cx: &mut TestAppContext) {
-    r27_resized(cx, true, true, 1180., &[286]);
+    r27_resized(cx, &r27_case(true), true, (1180., 800.), &[286]);
 }
 
 // The focus run is ranks 294 to 314, with loaded ranks 287 to 292 above it and 316 to 321 below it.
@@ -134,8 +139,8 @@ fn r27_two_sided(cx: &mut TestAppContext, late: bool) {
         ..r27_case(true)
     };
     r25_refused_once(cx, &case, late, |f, frame, when| {
-        assert_eq!(r23_missing_held(f, frame), [286, 287], "{when}");
-        r24_assert_whole(f, 952, when);
+        assert_eq!(r23_missing_held(f, &frame.rows), [286, 287], "{when}");
+        r24_assert_whole(frame, 952, when);
     });
 }
 
@@ -166,7 +171,7 @@ fn r27_fallback(cx: &mut TestAppContext, late: bool) {
         ..r27_case(false)
     };
     r25_refused_once(cx, &case, late, |f, frame, when| {
-        assert_eq!(r23_missing_held(f, frame), [283, 284, 285], "{when}");
+        assert_eq!(r23_missing_held(f, &frame.rows), [283, 284, 285], "{when}");
     });
 }
 

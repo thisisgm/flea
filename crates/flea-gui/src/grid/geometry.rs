@@ -257,6 +257,11 @@ pub fn fit_picture(slot: Rect, width: u32, height: u32) -> Rect {
     }
 }
 
+/// Order two views by the share of their tiles that is loading, each as its loading and its drawn count.
+pub(crate) fn loading_order(a: (usize, usize), b: (usize, usize)) -> std::cmp::Ordering {
+    (a.0 * b.1).cmp(&(b.0 * a.1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
