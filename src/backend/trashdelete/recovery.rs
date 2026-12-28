@@ -19,6 +19,9 @@ pub(in crate::backend::trashdelete) use records::TEST_RECORD_WRITE_ERR;
 pub(super) use records::RecordInput;
 #[path = "batch.rs"]
 pub(super) mod batch;
+#[path = "mount_view.rs"]
+pub(super) mod mount_view;
+use mount_view::MountView;
 
 pub(super) const FINISHED: &[u8] = b"flea recovery complete 1";
 const PART: &str = ".review.part";
@@ -125,7 +128,9 @@ impl Recovery {
             return Err(Refusal::changed("Recovery record does not name its own quarantine."));
         }
         let parent = open_dir(source.parent().changed("Missing recovery source parent.")?)?;
-        if !same_node(&Identity::of(&parent.metadata().changed("Recovery source folder unreadable")?), &expected("parent")?) {
+        let (saved_parent, live_parent) = (expected("parent")?, Identity::of(&parent.metadata().changed("Recovery source folder unreadable")?));
+        let view = MountView::of(&source, &saved_parent, &live_parent);
+        if !same_node(&view.home(live_parent), &saved_parent) {
             return Err(Refusal::changed("Recovery source folder changed; no item was moved."));
         }
         let quarantine = match open_dir(&quarantine_path) {
@@ -139,7 +144,7 @@ impl Recovery {
             }
         };
         *opened = Some(quarantine_path.clone());
-        if !same_node(&Identity::of(&quarantine.metadata().changed("Recovery quarantine unreadable")?), &expected("quarantineIdentity")?) {
+        if !same_node(&view.home(Identity::of(&quarantine.metadata().changed("Recovery quarantine unreadable")?)), &expected("quarantineIdentity")?) {
             return Err(Refusal::changed(format!("Recovery quarantine changed; data preserved at {}.", quarantine_path.display())));
         }
         let payload = expected("payload")?;
@@ -154,14 +159,14 @@ impl Recovery {
         }
         let claimed_payload = fd_path(&quarantine, OsStr::new("payload"));
         if let Some(current) = optional_identity(&claimed_payload)? {
-            if !payload.matches_survivor(&current) { return Err(Refusal::changed("Recovery payload identity changed.")); }
-        } else if let Some(current) = optional_identity(&fd_path(&parent, name))?
+            if !payload.matches_survivor(&view.moved(&payload, current)) { return Err(Refusal::changed("Recovery payload identity changed.")); }
+        } else if let Some(current) = optional_identity(&fd_path(&parent, name))?.map(|live| view.home(live))
             && same_node(&current, &payload) && !payload.matches_survivor(&current) {
                 return Err(Refusal::changed("Returned recovery payload changed; metadata was preserved."));
             }
         let metadata_path = fd_path(&quarantine, OsStr::new("metadata"));
         if let Some(current) = optional_identity(&metadata_path)?
-            && current != expected("metadata")? { return Err(Refusal::changed("Recovery Trash metadata changed.")); }
+            && view.moved(&expected("metadata")?, current.clone()) != expected("metadata")? { return Err(Refusal::changed("Recovery Trash metadata changed.")); }
         let interrupted_node = |name: &OsStr| -> Result<Option<(u64, Node)>, Refusal> {
             if name == "payload" || name == "metadata" { return Ok(None); }
             // Sample claim name: "entry-72", the byte offset of its framed node in the saved tree.
@@ -176,7 +181,7 @@ impl Recovery {
         for entry in std::fs::read_dir(fd_path(&quarantine, OsStr::new("."))).changed("Recovery quarantine unreadable")? {
             let claimed_name = entry.changed("Recovery quarantine unreadable")?.file_name();
             if let Some((_, node)) = interrupted_node(&claimed_name)?
-                && !node.identity.matches_survivor(&identity(&fd_path(&quarantine, &claimed_name)).changed("Claimed recovery child unreadable")?) {
+                && !node.identity.matches_survivor(&view.moved(&node.identity, identity(&fd_path(&quarantine, &claimed_name)).changed("Claimed recovery child unreadable")?)) {
                     return Err(Refusal::changed("Claimed recovery child changed; no item was moved."));
                 }
         }
@@ -184,14 +189,14 @@ impl Recovery {
             let entry = entry.changed("Recovery quarantine unreadable")?;
             let claimed_name = entry.file_name();
             let Some((at, node)) = interrupted_node(&claimed_name)? else { continue; };
-            if !node.identity.matches_survivor(&identity(&fd_path(&quarantine, &claimed_name)).changed("Claimed recovery child unreadable")?) {
+            if !node.identity.matches_survivor(&view.moved(&node.identity, identity(&fd_path(&quarantine, &claimed_name)).changed("Claimed recovery child unreadable")?)) {
                 return Err(Refusal::changed("Claimed recovery child changed; no item was moved."));
             }
             let (child_parent, child_name, reviewed) = if node.relative.as_os_str().is_empty() || identity(&fd_path(&quarantine, OsStr::new("payload"))).is_ok() {
-                reviewed_parent(&records, tree_start, &quarantine, OsStr::new("payload"), &node.relative, &payload)?
+                reviewed_parent(&records, tree_start, &quarantine, OsStr::new("payload"), &node.relative, &payload, (&view, true))?
             } else {
-                if !payload.matches_survivor(&identity(&fd_path(&parent, name)).changed("Recovery payload unreadable")?) { return Err(Refusal::changed("Recovery payload is unavailable.")); }
-                reviewed_parent(&records, tree_start, &parent, name, &node.relative, &payload)?
+                if !payload.matches_survivor(&view.home(identity(&fd_path(&parent, name)).changed("Recovery payload unreadable")?)) { return Err(Refusal::changed("Recovery payload is unavailable.")); }
+                reviewed_parent(&records, tree_start, &parent, name, &node.relative, &payload, (&view, false))?
             };
             #[cfg(test)]
             super::directory_tests::parent_reviewed();
@@ -205,7 +210,7 @@ impl Recovery {
         }
         let had_payload = match claimed_payload.symlink_metadata() {
             Ok(metadata) => {
-                if !payload.matches_survivor(&Identity::of(&metadata)) { return Err(Refusal::changed("Recovery payload identity changed.")); }
+                if !payload.matches_survivor(&view.moved(&payload, Identity::of(&metadata))) { return Err(Refusal::changed("Recovery payload identity changed.")); }
                 Locked::item(&quarantine, OsStr::new("payload"), &payload, 0, &quarantine)
                     .rename(&quarantine, OsStr::new("payload"), &parent, name)
                     .map_err(|e| Refusal::changed(format!("Could not return interrupted item without overwriting: {}", e)))?;
@@ -225,22 +230,22 @@ impl Recovery {
             }
         };
         if let Some(metadata) = metadata {
-            if Identity::of(&metadata) != expected("metadata")? {
+            if view.moved(&expected("metadata")?, Identity::of(&metadata)) != expected("metadata")? {
                 return Err(Refusal::changed("Recovery Trash metadata changed."));
             }
             if had_payload
                 || identity(&fd_path(&parent, name))
-                    .map(|current| payload.matches_survivor(&current))
+                    .map(|current| payload.matches_survivor(&view.home(current)))
                     .unwrap_or(false)
             {
                 let info = path("info")?;
                 let infos = open_dir(info.parent().changed("Missing Trash metadata parent.")?)?;
                 if !same_node(
-                    &Identity::of(
+                    &view.home(Identity::of(
                         &infos
                             .metadata()
                             .changed("Trash metadata folder unreadable")?,
-                    ),
+                    )),
                     &expected("infoParent")?,
                 ) {
                     return Err(Refusal::changed(
@@ -262,7 +267,7 @@ impl Recovery {
             } else {
                 if !destination.is_empty()
                     && !identity(&flea::bytename::view(&destination))
-                        .map(|current| same_node(&current, &payload))
+                        .map(|current| view.is_moved(&payload, current))
                         .unwrap_or(false)
                 {
                     return Err(Refusal::changed(
@@ -306,12 +311,12 @@ pub(super) fn optional_identity(path: &Path) -> Result<Option<Identity>, Refusal
 // The folder a claimed child goes back to, its name there, and that folder's own review record and offset; the item itself has none.
 type ReviewedParent = (File, OsString, Option<(Identity, u64)>);
 pub(super) fn reviewed_parent(records: &Records, tree_start: u64, base: &File, root: &OsStr,
-    relative: &Path, payload: &Identity) -> Result<ReviewedParent, Refusal> {
+    relative: &Path, payload: &Identity, (view, moved): (&MountView, bool)) -> Result<ReviewedParent, Refusal> {
     if relative.as_os_str().is_empty() {
         return Ok((base.try_clone().changed("Could not duplicate a recovery handle")?, root.to_os_string(), None));
     }
     let mut directory = open_dir(&fd_path(base, root))?;
-    if !payload.matches_survivor(&Identity::of(&directory.metadata().changed("Recovery payload unreadable")?)) {
+    if !payload.matches_survivor(&view.read(moved, payload, Identity::of(&directory.metadata().changed("Recovery payload unreadable")?))) {
         return Err(Refusal::changed("Recovery payload changed before returning its child."));
     }
     let mut cursor = tree_start;
@@ -328,7 +333,7 @@ pub(super) fn reviewed_parent(records: &Records, tree_start: u64, base: &File, r
             if node.relative == prefix { break (node.identity, at); }
         };
         let next = open_dir(&fd_path(&directory, name))?;
-        if !matched.0.matches_survivor(&Identity::of(&next.metadata().changed("Recovery child folder unreadable")?)) {
+        if !matched.0.matches_survivor(&view.read(moved, &matched.0, Identity::of(&next.metadata().changed("Recovery child folder unreadable")?))) {
             return Err(Refusal::changed("Recovery child folder changed; no child was moved."));
         }
         directory = next;

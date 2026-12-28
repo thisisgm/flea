@@ -387,3 +387,6 @@ fn recovery_preserves_an_unmarked_record_when_the_quarantine_is_missing() {
 
 #[path = "recovery_report_tests.rs"]
 mod report;
+
+#[path = "remount_tests.rs"]
+mod remount;
