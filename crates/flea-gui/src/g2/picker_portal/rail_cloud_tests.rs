@@ -245,3 +245,59 @@ fn live_dropbox_toggle_hides_and_restores_through_a_late_read(cx: &mut TestAppCo
         "no helper is asked to mount it"
     );
 }
+
+#[gpui::test]
+fn duplicate_path_favourites_keep_cursor_on_second_entry_across_rebuild(cx: &mut TestAppContext) {
+    let first = concat!(
+        r#"{"places":{"favourites":["#,
+        r#"{"label":"First","path":"/shared"},"#,
+        r#"{"label":"Second","path":"/shared"}]}}"#,
+    );
+    let state = flea::jsondoc::parse(first).unwrap();
+    let (mut f, _service) = open(cx, &state);
+    f.update(|picker, cx| picker.rail_favourites(&state, cx));
+    f.cx.run_until_parked();
+    let focus = f.read(|picker| picker.rail.focus.clone());
+    f.cx.update(|window, cx| window.focus(&focus, cx));
+    f.cx.run_until_parked();
+    let shown = labels(&mut f);
+    let second = shown
+        .iter()
+        .position(|label| label.as_str() == "Second")
+        .expect("Second row");
+    f.update(|picker, cx| {
+        picker.rail.cursor = second;
+        picker.rebuild_rail(cx);
+    });
+    f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.rail.cursor), second);
+    assert_eq!(
+        labels(&mut f).get(second).map(String::as_str),
+        Some("Second")
+    );
+
+    let same = concat!(
+        r#"{"places":{"favourites":["#,
+        r#"{"label":"Same","path":"/shared"},"#,
+        r#"{"label":"Same","path":"/shared"}]}}"#,
+    );
+    let state = flea::jsondoc::parse(same).unwrap();
+    f.update(|picker, cx| picker.rail_favourites(&state, cx));
+    f.cx.run_until_parked();
+    let shown = labels(&mut f);
+    let rows: Vec<_> = shown
+        .iter()
+        .enumerate()
+        .filter(|(_, label)| label.as_str() == "Same")
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(rows.len(), 2, "{shown:?}");
+    let second = rows[1];
+    f.update(|picker, cx| {
+        picker.rail.cursor = second;
+        picker.rebuild_rail(cx);
+    });
+    f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.rail.cursor), second);
+    assert_eq!(labels(&mut f).get(second).map(String::as_str), Some("Same"));
+}

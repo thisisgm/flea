@@ -33,6 +33,33 @@ pub(super) fn rail_row(index: usize) -> String {
     format!("picker-rail-row-{index}")
 }
 
+pub(super) fn preserved_cursor(
+    previous: &[flea::ui_logic_rail_places::rail::RailEntry],
+    cursor: usize,
+    focused: bool,
+    next: &[flea::ui_logic_rail_places::rail::RailEntry],
+) -> usize {
+    let was = (focused || cursor > 0)
+        .then(|| previous.get(cursor))
+        .flatten()
+        .map(|entry| {
+            let id = entry.identity();
+            let nth = previous[..cursor]
+                .iter()
+                .filter(|other| other.identity() == id)
+                .count();
+            (id, nth)
+        });
+    was.and_then(|(id, nth)| {
+        next.iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.identity() == id)
+            .nth(nth)
+            .map(|(at, _)| at)
+    })
+    .unwrap_or_else(|| cursor.min(next.len().saturating_sub(1)))
+}
+
 /// The rail's own view beside the listing; it reads the picker and draws, and every press goes back to it.
 pub struct RailView {
     pub picker: WeakEntity<Picker>,

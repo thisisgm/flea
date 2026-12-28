@@ -118,19 +118,21 @@ impl Picker {
                 .unwrap_or_default(),
         );
         let rail = &mut self.rail;
-        let previous = rail.entries.get(rail.cursor).cloned();
-        rail.entries = entries(
+        let next = entries(
             !logic::saving(&self.req),
             &rail.favourites,
             &self.browse.home,
             &rail.dirs,
             &sections,
         );
+        let cursor = super::rail_view::preserved_cursor(
+            &rail.entries,
+            rail.cursor,
+            self.chrome.focused == Some("picker-rail"),
+            &next,
+        );
+        rail.entries = next;
         rail.labels = labels(&self.locale.catalog, &rail.entries);
-        let cursor = previous
-            .as_ref()
-            .and_then(|was| rail.entries.iter().position(|entry| same_entry(entry, was)))
-            .unwrap_or_else(|| rail.cursor.min(rail.entries.len().saturating_sub(1)));
         // Only a cursor the refresh moved is followed, so a wheeled rail stays where the pointer left it.
         if cursor != rail.cursor {
             rail.cursor = cursor;
@@ -368,20 +370,6 @@ impl Picker {
         cx.notify();
         true
     }
-}
-
-fn same_entry(a: &RailEntry, b: &RailEntry) -> bool {
-    a.group == b.group
-        && a.kind == b.kind
-        && if !a.device.is_empty() || !b.device.is_empty() {
-            a.device == b.device
-        } else if !a.path.is_empty() || !b.path.is_empty() {
-            a.path == b.path
-        } else if !a.uri.is_empty() || !b.uri.is_empty() {
-            a.uri == b.uri
-        } else {
-            a.label == b.label && a.label_key == b.label_key && a.stored_path == b.stored_path
-        }
 }
 
 fn labels(catalog: &I18n, entries: &[RailEntry]) -> Vec<SharedString> {
