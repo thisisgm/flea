@@ -199,7 +199,7 @@ fn fix_picker_2a_ey506_the_rail_lists_no_gvfs_root() {
         "36 25 0:45 / /home/u/.r/gvfs rw,nosuid,nodev,relatime shared:1 - fuse.gvfsd-fuse gvfsd-fuse rw,user_id=1000\n",
         "37 25 0:46 / /mnt/nas rw,relatime shared:2 - cifs //nas/data rw\n",
     );
-    let rows: Vec<_> = super::network::share_rows(gio, "", mountinfo, "")
+    let rows: Vec<_> = super::network::share_rows(gio, "", mountinfo, "", "/home/u", "")
         .into_iter()
         .flat_map(|section| section.rows)
         .collect();
@@ -218,4 +218,35 @@ fn fix_picker_2a_ey506_the_rail_lists_no_gvfs_root() {
         "the gvfs root does not"
     );
     assert_eq!(rows.len(), 2);
+}
+
+#[test]
+fn share_rows_lists_home_cloud_fuse_mounts_and_dropbox_like_main_window() {
+    use flea::ui_logic_rail_places::rail::Kind;
+    let gio = "Mount(0): data on nas -> smb://nas/data/\n";
+    let mountinfo = concat!(
+        "36 25 0:45 / /home/u/.r/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n",
+        "37 25 0:46 / /home/u/pCloud++ rw - fuse.pcloudpp pcloudpp rw\n",
+        "38 25 0:47 / /home/u/iCloud rw - fuse.rclone rclone rw\n",
+        "39 25 0:48 / /mnt/other rw - fuse.pcloudpp pcloudpp rw\n",
+        "40 25 0:49 / /home/user/Outside rw - fuse.pcloudpp pcloudpp rw\n",
+    );
+    let rows: Vec<_> =
+        super::network::share_rows(gio, "", mountinfo, "", "/home/u", "/home/u/Dropbox")
+            .into_iter()
+            .flat_map(|section| section.rows)
+            .collect();
+    let summary: Vec<_> = rows
+        .iter()
+        .map(|row| (row.kind, row.label.as_str(), row.path.as_str()))
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            (Kind::Share, "data", ""),
+            (Kind::Dropbox, "", "/home/u/Dropbox"),
+            (Kind::Cloud, "pCloud++", "/home/u/pCloud++"),
+            (Kind::Share, "iCloud", "/home/u/iCloud"),
+        ]
+    );
 }
