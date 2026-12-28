@@ -11,6 +11,7 @@ use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::cell::RefCell;
 use std::ffi::OsStr;
+use std::fs::Metadata;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -116,9 +117,10 @@ pub(crate) fn duplicate(
     path: &Path, proof: &Proof, run: impl FnOnce(&Path) -> (Result<PathBuf, FleaError>, Vec<Step>),
 ) -> (Result<PathBuf, FleaError>, Vec<Step>) {
     let view = proof.view(&AtomicBool::new(false));
-    let (mut outcome, mut steps) = match held_source(proof, &view, path) {
+    let source = proof.stands().and_then(|()| held_source(proof, &view, path).map_err(|()| MOVED.to_string()));
+    let (mut outcome, mut steps) = match source {
         Ok(at) => run(at.as_deref().unwrap_or(path)),
-        Err(()) => (Err(op_err("duplicate", &path.exact_text(), MOVED)), Vec::new()),
+        Err(why) => (Err(op_err("duplicate", &path.exact_text(), &why)), Vec::new()),
     };
     for folder in view.values() {
         folder.respell(&mut steps);
@@ -160,6 +162,16 @@ pub(crate) fn steady() -> Result<(), String> {
 // The same for a step that uses one item alone, so what the job did to its other items does not count.
 pub(crate) fn steady_item(item: &Path) -> Result<(), String> {
     ask(Some(item))
+}
+
+// Whether this is the item this thread's write was admitted for, under at most this many names.
+pub(crate) fn admitted(item: &Path, meta: &Metadata, names: u64) -> bool {
+    RUNNING.with_borrow(Clone::clone).is_none_or(|(proof, _)| proof.admitted(item, meta, names))
+}
+
+// The admitted folder new names go into; None is a write with no job beside it.
+pub(crate) fn folder(at: &Path) -> Result<Option<Arc<DestDir>>, String> {
+    RUNNING.with_borrow(Clone::clone).map_or(Ok(None), |(proof, _)| proof.folder(at))
 }
 
 fn ask(only: Option<&Path>) -> Result<(), String> {

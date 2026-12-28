@@ -1153,13 +1153,30 @@ gets its own id and start line, including a request that waits behind another wr
 Waiting jobs run in arrival order and name their predecessor and its target in the jobs `reason`.
 Writes to different drives run together. The destination queue accepts valid jobs while other jobs run.
 An extraction writes to the filesystem holding its destination, just as compression does.
-Ordinary `trash`, `duplicate`, `link` and menu deletion share one non-job operation slot.
+Ordinary `trash`, `duplicate`, `link` and menu deletion share one non-job operation slot, and so does a
+`permissionsBatch` on a server while a job is unfinished.
 Reviewed Trash deletion also claims that slot and refuses while its previous Trash journal is settling;
 destination-queued transfers do not hold it. Single-item `rename`, `mkdir` and menu `newFile` refuse
 only when the item, its parent, or a folder above or below it overlaps an active operation or
-unfinished job, or when the conflict cannot be ruled out; they do not claim the slot themselves. Other non-job mutations, including `permissionsBatch`,
-`undo`, `redo`, `trash`, `duplicate`, `link`, and menu deletion, refuse while the slot or an unfinished
-job is active, and `convert` remains independent.
+unfinished job, or when the conflict cannot be ruled out; they do not claim the slot themselves.
+`trash`, `duplicate`, `link`, `permissionsBatch` and menu deletion refuse while the slot is taken. Beside
+an unfinished job they run only when nothing they use meets that job, and refuse when a conflict cannot
+be ruled out. They use every selected item with everything inside it, what a selected link leads to, the
+copy or link names they make, and the Trash folders they fill. A selection in more than 1,000 folders,
+a local file with a second hard link, and an item whose path ends in `/` or `/.` always wait for the job.
+Before the work starts, its worker checks that every selected local item and local folder is still the one
+that was compared, and that every server folder, mount point and selected name on a server is still on the
+mount it was compared on. If one is not, they answer with an error and change nothing. `permissionsBatch`
+and hard links compare each item once more when they use it. An item in a server folder is first read by
+the worker, so one replaced there before that is not noticed. `trash`, `duplicate` and menu deletion use
+names, so a swap between the last check and the call itself is not noticed either. A mount inside a
+selected folder is compared with the jobs only when the request is accepted. A second hard link on a
+server shows only once the work runs: there `permissionsBatch` and `link` answer with an error, while
+`trash`, `duplicate` and menu deletion act on the one name they were given. sshfs reports one name for
+every file, so a second one there is not seen. A server `permissionsBatch` that runs beside a job is
+journaled when it ends, not when it was asked for, and keeps the slot until then. Other non-job
+mutations, including `undo` and `redo`, refuse
+while the slot or an unfinished job is active, and `convert` remains independent.
 
 Cancel releases a transfer waiting on its first check of a remote source item. A copy from a responsive
 source can then use the same destination. A cancelled move with already landed items finishes those

@@ -151,6 +151,10 @@ impl DestDir {
         self.dir.metadata().is_ok_and(|meta| shown.is(&meta))
     }
 
+    pub(crate) fn has_id(&self, id: (u64, u64)) -> bool {
+        self.identity().is_ok_and(|held| (held.parts().0, held.parts().1) == id)
+    }
+
     // Which folder the descriptor holds, whatever any name leads to.
     pub(crate) fn identity(&self) -> std::io::Result<ItemIdentity> {
         Ok(ItemIdentity::record(&self.dir.metadata()?))
@@ -159,6 +163,11 @@ impl DestDir {
     // Every write goes below this path, which names the held directory whatever its own name means by then.
     pub(crate) fn at(&self) -> &Path {
         &self.at
+    }
+
+    // For an open that must not leave this directory's mount; `at` names it to everything else.
+    pub(crate) fn fd(&self) -> i32 {
+        self.dir.as_raw_fd()
     }
 
     // The shown name still means this directory, so an item not started yet may still land in it.

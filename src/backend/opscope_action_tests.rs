@@ -113,7 +113,7 @@ fn custom_action_allows_unrelated_folder_and_refuses_action_folder() {
     do_undo(&mut buf, &mut ops);
     assert!(String::from_utf8_lossy(&buf).contains("already running"));
     buf.clear();
-    start_trash(&mut buf, &mut ops, vec![s(&other.join("b.txt"))], 0, 2);
+    start_trash(&mut buf, &mut ops, vec![s(&work)], 0, 2);
     assert!(String::from_utf8_lossy(&buf).contains("already running"));
 
     ops.jobs.rows[0].state = State::Done;

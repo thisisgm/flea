@@ -1,11 +1,13 @@
 // The server folders a job runs on: a worker opens each one without following a link, and the job uses or checks that descriptor.
 use super::parent::RemoteParent;
-use super::walk::{walk_path, FileId, Walk};
+use super::walk::{look, walk_path, FileId, Walk};
+use super::Stand;
 use crate::backend::iomount::{self, mount_table};
 use crate::backend::jobwork::Work;
 use crate::backend::mountinfo::{has_trailing_follow, MountRef, MountTable};
 use crate::backend::opsreq::{destdir::{self, DestDir}, SourceReads};
 use std::collections::{HashMap, HashSet};
+use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +21,8 @@ const MAX_HELD: usize = 256;
 const MAX_LOOKED: usize = 1024;
 const CANCEL_POLL: Duration = Duration::from_millis(25);
 pub(crate) const MOVED: &str = "a folder on the server changed, so nothing more was done there";
+const SWAPPED: &str = "an item or folder of this action changed while another job runs, so nothing was done";
+const UNPROVEN: &str = "a folder on the server could not be checked while another job runs, so nothing was done";
 
 // Each held folder under the name the job gave it.
 pub(crate) type View = HashMap<PathBuf, Arc<DestDir>>;
@@ -43,6 +47,8 @@ struct State {
     table: Option<Arc<MountTable>>,
     pins: HashMap<PathBuf, Pin>,
     plain: HashMap<PathBuf, Plain>,
+    // Where a write beside a job was compared with it.
+    stand: Option<Arc<Stand>>,
     looking: bool,
     // The job took its folders, or it ended: a pin added now would be one no job uses.
     sealed: bool,
@@ -198,6 +204,56 @@ impl Proof {
         Some(Plain { id: (meta.dev(), meta.ino()), server })
     }
 
+    pub(crate) fn standing(self, stand: Option<Stand>) -> Self {
+        self.state().stand = stand.map(Arc::new);
+        self
+    }
+
+    // Whether a write beside a job still uses what was compared with that job. Its worker opens the mount points here.
+    pub(crate) fn stands(&self) -> Result<(), String> {
+        let state = self.state();
+        let Some(stand) = state.stand.clone() else { return Ok(()) };
+        let held = stand.servers.iter().all(|(shown, path)| state.pins.get(shown).is_some_and(|pin| pin.path == *path));
+        let table = state.table.clone();
+        drop(state);
+        if !stand.same_mounts(table.as_deref()) || stand.roots.keys().any(|root| self.folder(root).is_err()) {
+            return Err(SWAPPED.to_string());
+        }
+        if !held {
+            return Err(UNPROVEN.to_string());
+        }
+        let same = |(folder, id): &(PathBuf, FileId)| folder.metadata().is_ok_and(|meta| (meta.dev(), meta.ino()) == *id);
+        // An item that is gone meets no job, and the write says so itself.
+        let kept = |(item, was): (&PathBuf, &Option<FileId>)| {
+            look(item, true).is_ok_and(|now| now.is_none_or(|meta| Some((meta.dev(), meta.ino())) == *was))
+        };
+        if stand.folders.iter().all(same) && stand.items.iter().all(kept) { Ok(()) } else { Err(SWAPPED.to_string()) }
+    }
+
+    // Whether an item opened for a change, or a hard link just made of one, is the one that was compared with the job.
+    pub(crate) fn admitted(&self, item: &Path, meta: &Metadata, names: u64) -> bool {
+        let stand = self.state().stand.clone();
+        stand.is_none_or(|stand| stand.has(item, meta, names, |at| self.folder(at).ok().flatten()))
+    }
+
+    // A folder beside a job, held open as the one that was compared; None without a job.
+    pub(crate) fn folder(&self, at: &Path) -> Result<Option<Arc<DestDir>>, String> {
+        let state = self.state();
+        let Some(stand) = state.stand.clone() else { return Ok(None) };
+        let held = state.pins.get(at).and_then(|pin| pin.folder.clone());
+        drop(state);
+        if held.is_some() {
+            return Ok(held);
+        }
+        let opened = match stand.roots.get(at) {
+            // Opened on the mount that was compared, never on one that took its place.
+            Some(found) => stand.table.as_ref().and_then(|table| RemoteParent::checked(found, table).ok()?.hold(at).ok()),
+            None => stand.folders.iter().find(|(shown, _)| shown == at)
+                .and_then(|(_, id)| DestDir::recorded(at).ok().filter(|folder| folder.has_id(*id))),
+        };
+        opened.map(|folder| Some(Arc::new(folder.proved()))).ok_or_else(|| SWAPPED.to_string())
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.shared.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -235,6 +291,9 @@ impl Proof {
     // Whether each name still leads to the folder held for it, asked right before a job that works by name uses one.
     // A step that uses one item asks about that item and its folder alone: the job itself may have changed the others.
     pub(crate) fn steady(&self, only: Option<&Path>, cancel: &AtomicBool) -> Result<(), String> {
+        if only.is_none() {
+            self.stands()?;
+        }
         let state = self.state();
         let Some(table) = state.table.clone() else { return Ok(()) };
         let folder = |(shown, pin): (&PathBuf, &Pin)| Some((shown.clone(), pin.server.clone(), pin.folder.clone()?));

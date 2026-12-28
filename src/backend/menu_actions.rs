@@ -71,7 +71,7 @@ impl MenuActions {
     }
     pub(crate) fn request_listed(&self, line: String, paths: Vec<String>, cursor: Option<String>, listed: Listed) -> bool {
         let op = field_str(&line, "op").unwrap_or_default();
-        if op == "delete" { return self.start_delete(line); }
+        if op == "delete" { return self.start_delete(line, Default::default()); }
         let mut cancellation = self.cancellation.lock().unwrap();
         if op == "snapshot" || op == "close" {
             let id = field_usize(&line, "id").unwrap_or(0);
