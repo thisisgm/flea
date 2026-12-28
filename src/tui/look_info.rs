@@ -1,6 +1,6 @@
 //! Quick Look metadata fits in the two rows below the card title.
 use crate::tui::{
-    cells::text_width,
+    cells::{characters, text_width},
     input::Key,
     model::{Model, Row},
     pane,
@@ -111,12 +111,19 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
 fn detail_span(fact: &quick_info::Fact, room: usize) -> Option<usize> {
     let label = text_width(&fact.label);
     let value = text_width(&fact.value);
-    let natural = label.checked_add(2)?.checked_add(value)?;
-    if fact.number {
-        return (value > 0 && natural <= room).then_some(natural);
+    if value == 0 {
+        return None;
     }
-    let span = natural.min(room);
-    (span >= label + 4).then_some(span)
+    let natural = label.checked_add(2)?.checked_add(value)?;
+    if natural <= room {
+        return Some(natural);
+    }
+    if fact.number {
+        return None;
+    }
+    let first = characters(&fact.value).map(|(_, cells)| cells).next()?;
+    let needed = label.checked_add(2)?.checked_add(first)?.checked_add(1)?;
+    (room >= needed).then_some(room)
 }
 
 fn paint_detail(fact: &quick_info::Fact, width: usize, catalog: &crate::i18n::I18n, theme: &Theme) -> String {

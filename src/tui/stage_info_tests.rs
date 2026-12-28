@@ -179,7 +179,6 @@ fn round3_text_model(height: usize, lines: usize) -> Model {
 
 fn shown_line_numbers(m: &Model, theme: &Theme, height: usize) -> Vec<usize> {
     use crate::tui::render::frame_tests::grid;
-
     let card = look::card(m, theme, m.columns);
     grid(&card, m.columns, height)
         .iter()
@@ -247,7 +246,6 @@ fn narrow_info_facts(language: &str, catalog_text: &str, rtl: bool) {
         layout::BODY_ROW,
         render::{cards::corners, frame_tests::grid},
     };
-
     let (mut wire, reader) = wire::echo_wire();
     let theme = Theme::from_text("");
     let (_fixture, catalog) = info_catalog(language, catalog_text);
@@ -267,17 +265,13 @@ fn narrow_info_facts(language: &str, catalog_text: &str, rtl: bool) {
         &modified, text_width(&modified).min(area_width - 2 - text_width(&date)),
     ));
     m.preview_state.i18n = catalog;
-
     press(&mut m, &mut wire, Input::character('i', ""));
     let card = look::card(&m, &theme, m.columns);
     let rows = grid(&card, 52, 31);
     let (size_row, date_row) = (&rows[BODY_ROW + 1], &rows[BODY_ROW + 2]);
     let expected_date = if rtl { format!("{date}  {label}") } else { format!("{label}  {date}") };
     assert!(size_row.contains(&size), "{language}: the full size must fit: {size_row}");
-    assert!(
-        date_row.contains(&expected_date),
-        "{language}: the full modification date must fit: {date_row}, expected {expected_date}"
-    );
+    assert!(date_row.contains(&expected_date), "{language}: {date_row} vs {expected_date}");
     if rtl {
         for value in [&size, &date] {
             assert!(card.contains(&format!("\u{2066}{value}\u{2069}")), "{language}: {value}");
@@ -332,21 +326,18 @@ fn info_catalog(language: &str, catalog_text: &str) -> (crate::backend::testdir:
 
 fn round6_model(catalog: flea::i18n::I18n, columns: usize) -> Model {
     let mut m = round3_text_model(31, 100);
-    m.columns = columns;
-    m.quicklook_info = true;
-    m.preview_state.i18n = catalog;
+    let kind = catalog.tr("mime.plain");
+    (m.columns, m.quicklook_info, m.preview_state.i18n) = (columns, true, catalog);
     let row = m.rows.get_mut(&m.cursor).unwrap();
-    (row.size, row.kind) = (462, "Plain text document".into());
+    (row.size, row.kind) = (462, kind);
     m
 }
 
 fn round6_rows(m: &Model, columns: usize) -> Vec<String> {
     use crate::tui::{layout::BODY_ROW, render::frame_tests::grid};
     let lines = grid(&look::card(m, &Theme::from_text(""), columns), columns, 31);
-    lines[BODY_ROW + 1..BODY_ROW + 3]
-        .iter()
-        .map(|line| line.trim_matches(|c| matches!(c, ' ' | '│')).to_string())
-        .collect()
+    let trim = |line: &String| line.trim_matches(|c| matches!(c, ' ' | '│')).to_string();
+    lines[BODY_ROW + 1..BODY_ROW + 3].iter().map(trim).collect()
 }
 
 #[test]
@@ -392,4 +383,18 @@ fn round6_narrow_info_omits_details_that_cannot_fit_cleanly() {
     let pixels = round6_rows(&m, 52);
     assert!(pixels[0].contains("Size") && pixels[0].contains(&expected), "pixels 52 size: {}", pixels[0]);
     assert!(!pixels[0].contains("Pixels") && !pixels[0].contains('…'), "pixels 52 omitted: {}", pixels[0]);
+}
+
+#[test]
+fn round7_wide_kind_omits_when_first_char_and_ellipsis_do_not_fit() {
+    for (lang, text, first, narrow, fits) in [
+        ("zh-CN", include_str!("../../i18n/zh-CN/flea.json"), "纯", 46, 47),
+        ("ja", include_str!("../../i18n/ja/flea.json"), "プ", 48, 49),
+    ] {
+        let (_fixture, catalog) = info_catalog(lang, text);
+        let omitted = round6_rows(&round6_model(catalog.clone(), narrow), narrow).remove(0);
+        assert!(!omitted.contains(['│', '…']), "{lang} {narrow}: {omitted}");
+        let got = round6_rows(&round6_model(catalog, fits), fits).remove(0);
+        assert!(got.contains(first) && got.contains('…') && !got.contains("  …"), "{fits}: {got}");
+    }
 }
