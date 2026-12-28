@@ -53,6 +53,8 @@ impl RailElement {
         }
         let (dx, dy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         for header in &mut laid.headers {
+            header.hit.x += dx;
+            header.hit.y += dy;
             header.rect.x += dx;
             header.rect.y += dy;
             if let Some(add) = &mut header.add {
@@ -84,7 +86,7 @@ impl RailElement {
                 cache.get(
                     &h.text,
                     self.typeface.caption,
-                    laid.width - 2. * metrics.pad,
+                    h.available,
                     h.tracking,
                     &self.typeface,
                     window,

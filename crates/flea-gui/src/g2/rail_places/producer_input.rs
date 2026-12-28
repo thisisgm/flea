@@ -26,6 +26,7 @@ impl Producer {
             return;
         }
         self.retry_availability(&entry, cx);
+        self.model.borrow_mut().heading_cursor = None;
         self.model.borrow_mut().cursor = Some(index);
         if !entry.cannot_unlock {
             self.choose(entry.kind == Kind::Recent, cx);
@@ -62,6 +63,7 @@ impl Producer {
         };
         let mut model = self.model.borrow_mut();
         model.cursor = Some(index);
+        model.heading_cursor = None;
         model.reveal_cursor = true;
         model.renaming = Some(index);
         model.editor.begin(&initial);
@@ -307,6 +309,10 @@ impl Producer {
         self.model.borrow_mut().pointer_focus = false;
         // A cursor key leaves the mark for the rows, even where the cursor cannot move.
         if action.starts_with("cursor") {
+            if self.model.borrow().heading_cursor.is_some() && self.count() == 0 {
+                return;
+            }
+            self.model.borrow_mut().heading_cursor = None;
             self.model.borrow_mut().mark_focused = false;
         }
         match action {
@@ -334,6 +340,7 @@ impl Producer {
 
     /// The unlock host lands the cursor on the unlocked row, as Sidebar.cursorIndex.
     pub fn set_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.model.borrow_mut().heading_cursor = None;
         self.model.borrow_mut().cursor = Some(index);
         cx.notify();
     }

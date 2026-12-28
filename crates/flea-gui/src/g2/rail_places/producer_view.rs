@@ -30,7 +30,10 @@ impl Render for Producer {
                     return;
                 }
                 let mut model = producer.model.borrow_mut();
-                let changed = model.hovered.is_some() || model.mark_hovered.is_some();
+                let changed = model.hovered.is_some()
+                    || model.mark_hovered.is_some()
+                    || model.heading_hovered.is_some();
+                model.heading_hovered = None;
                 model.hovered = None;
                 model.mark_hovered = None;
                 drop(model);
@@ -46,8 +49,13 @@ impl Render for Producer {
                     let held = cx.has_active_drag();
                     let row = producer.row_at(event.position).filter(|_| !held);
                     let mark = producer.mark_at(event.position).filter(|_| !held);
+                    let heading = producer.heading_at(event.position).filter(|_| !held);
                     let mut model = producer.model.borrow_mut();
-                    if model.hovered != row || model.mark_hovered != mark {
+                    if model.hovered != row
+                        || model.mark_hovered != mark
+                        || model.heading_hovered != heading
+                    {
+                        model.heading_hovered = heading;
                         model.hovered = row;
                         model.mark_hovered = mark;
                         drop(model);

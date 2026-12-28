@@ -19,12 +19,14 @@ pub struct Control {
 
 #[cfg_attr(test, derive(Clone))]
 pub enum Target {
+    Heading(usize, String),
     Row { index: usize, identity: Identity },
     AddShare,
 }
 
 #[derive(Hash)]
 enum Key<'a> {
+    Heading(usize, &'a str),
     Favourite(usize, String),
     Place(usize, Group, Kind, &'a str),
     AddShare,
@@ -32,6 +34,9 @@ enum Key<'a> {
 
 impl Target {
     fn key(&self) -> Key<'_> {
+        if let Self::Heading(index, text) = self {
+            return Key::Heading(*index, text);
+        }
         let Self::Row { index, identity } = self else {
             return Key::AddShare;
         };
@@ -44,6 +49,17 @@ impl Target {
     }
 
     fn press(&self, producer: &mut Producer, cx: &mut Context<Producer>) {
+        if let Self::Heading(index, text) = self {
+            let visible = producer.laid.borrow().headers.iter().any(|h| {
+                h.section == *index
+                    && h.text == *text
+                    && !producer.model.borrow().cover.hides(box_of(h.hit))
+            });
+            if visible {
+                producer.toggle_heading(*index, cx);
+            }
+            return;
+        }
         let Self::Row { index, identity } = self else {
             let mut model = producer.model.borrow_mut();
             if model.sections.iter().any(|section| section.has_add)
@@ -143,6 +159,28 @@ fn controls(laid: &Laid, model: &RowsModel, producer: &Producer) -> Vec<Control>
             })
         })
         .collect();
+    for header in &laid.headers {
+        let bounds = box_of(header.hit);
+        if !producer.expandable(header.section) || model.cover.hides(bounds) {
+            continue;
+        }
+        let mut node = Node::new(Role::Button);
+        node.set_label(header.text.as_str());
+        node.set_expanded(!model.sections[header.section].rows.is_empty());
+        node.add_action(Action::Click);
+        let at = controls.partition_point(|control| control.bounds.top() < bounds.top());
+        controls.insert(
+            at,
+            Control {
+                bounds,
+                node,
+                target: Target::Heading(header.section, header.text.clone()),
+                focused: model.focused
+                    && !model.pointer_focus
+                    && model.heading_cursor == Some(header.section),
+            },
+        );
+    }
     if let Some(bounds) = add_control(laid, model) {
         let mut node = Node::new(Role::Button);
         node.set_label(producer.catalog.tr("network.title"));

@@ -194,18 +194,36 @@ impl Producer {
             .update(cx, |places, cx| places.reread_history(path, cx));
     }
 
-    pub fn replace_sections(&mut self, sections: Vec<RailSection>, cx: &mut Context<Self>) {
+    pub fn replace_sections(&mut self, mut sections: Vec<RailSection>, cx: &mut Context<Self>) {
+        // Always take the newest contents, including refreshes while folded.
+        for hidden in &mut self.collapsed {
+            hidden.rows = sections
+                .iter_mut()
+                .find(|s| s.heading == hidden.heading)
+                .map(|s| std::mem::take(&mut s.rows))
+                .unwrap_or_default();
+        }
+        self.publish_sections(sections, cx);
+    }
+
+    pub(super) fn publish_sections(&mut self, sections: Vec<RailSection>, cx: &mut Context<Self>) {
         if sections == self.sections {
             return;
         }
         self.cancel_rename(cx);
         let after = flat(&sections);
-        let cursor = flea::ui_logic_rail_places::placeview::rail_cursor_after(
-            &self.entries(),
-            &after,
-            self.cursor(),
-        )
-        .filter(|index| *index < after.len());
+        let before = self.entries();
+        let remap = |index| {
+            flea::ui_logic_rail_places::placeview::rail_cursor_after(&before, &after, index)
+                .filter(|index| *index < after.len())
+        };
+        let cursor = remap(self.cursor());
+        let heading = self
+            .model
+            .borrow()
+            .heading_cursor
+            .and_then(|i| self.sections.get(i))
+            .and_then(|old| sections.iter().position(|s| s.heading == old.heading));
         self.sections = sections;
         self.provider.update(
             &self.catalog,
@@ -214,6 +232,11 @@ impl Producer {
         );
         let mut model = self.model.borrow_mut();
         model.sections = Rc::new(self.provider.drawn.clone());
+        model.heading_cursor = heading;
+        model.lit = remap(model.lit);
+        model.hovered = None;
+        model.mark_hovered = None;
+        model.mark_focused &= cursor.is_some();
         model.reveal_cursor |= cursor.is_some() && model.cursor != cursor;
         model.cursor = cursor;
         *self.laid.borrow_mut() = Laid::default();

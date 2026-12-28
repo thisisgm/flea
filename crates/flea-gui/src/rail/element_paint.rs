@@ -46,6 +46,55 @@ impl RailElement {
         );
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (header, text) in laid.headers.iter().zip(&ready.headers) {
+                let producer = self.producer.read(cx);
+                if producer.expandable(header.section) {
+                    let hit = box_of(header.hit);
+                    if keyboard && model.heading_cursor == Some(header.section) {
+                        crate::controls::paint_cursor(
+                            hit,
+                            grounds.background,
+                            grounds.controls.fg.opacity(crate::controls::CURSOR),
+                            grounds.controls,
+                            true,
+                            model.corner,
+                            window,
+                        );
+                    } else if hover_wash
+                        && !model.focus_blocked
+                        && !model.menu_open
+                        && model.heading_hovered == Some(header.section)
+                        && hit.contains(&window.mouse_position())
+                        && !cx.has_active_drag()
+                    {
+                        window
+                            .paint_quad(fill(hit, grounds.controls.fg.opacity(crate::list::HOVER)));
+                    }
+                    let name = if model.sections[header.section].rows.is_empty() {
+                        crate::locale_geometry::trailing_chevron(window.layout_mirrored())
+                    } else {
+                        "chevron-down"
+                    };
+                    let slot = box_of(Rect::new(
+                        header.rect.x + header.rect.width + metrics.gap,
+                        header.rect.y
+                            + header.top_padding
+                            + (header.text_height - metrics.slot) / 2.,
+                        metrics.slot,
+                        metrics.slot,
+                    ));
+                    if !model.cover.hides(slot)
+                        && let Some((key, data)) = crate::g2::settings_pages::glyphs::svg(name)
+                    {
+                        let _ = window.paint_svg(
+                            slot,
+                            key,
+                            Some(data),
+                            TransformationMatrix::unit(),
+                            heading_ink(&palette),
+                            cx,
+                        );
+                    }
+                }
                 text.paint(
                     header.rect.x,
                     header.rect.y + header.top_padding,

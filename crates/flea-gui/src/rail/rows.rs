@@ -113,6 +113,9 @@ pub(crate) fn i18n_fit_widths(face: &Typeface) -> (f32, f32) {
 /// One heading as painted: the caption's capitals, its box, its lead and its type size.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LaidHeader {
+    pub section: usize,
+    pub hit: Rect,
+    pub available: f32,
     pub text: String,
     pub rect: Rect,
     pub top_padding: f32,
@@ -193,6 +196,8 @@ impl Laid {
 /// The producer's rail cursor, the place it lights and the one row whose label is a field.
 #[derive(Default)]
 pub struct RowsModel {
+    pub heading_cursor: Option<usize>,
+    pub heading_hovered: Option<usize>,
     pub sections: Rc<Vec<DrawnSection>>,
     pub cursor: Option<usize>,
     pub lit: Option<usize>,

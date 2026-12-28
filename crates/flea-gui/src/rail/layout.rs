@@ -95,10 +95,17 @@ pub(super) fn layout(
             } else {
                 HEADING_TRACKING
             };
+            let trailing = if section.has_add {
+                metrics.slot + metrics.gap
+            } else {
+                0.
+            };
+            let available =
+                (width - 2. * metrics.pad - trailing - metrics.slot - metrics.gap).max(0.);
             let run = cache.get(
                 &section.heading,
                 typeface.caption,
-                width - 2. * metrics.pad,
+                available,
                 tracking,
                 typeface,
                 window,
@@ -114,7 +121,7 @@ pub(super) fn layout(
                 let lead = (f32::from(typeface.caption) * HEADING_LEAD).ceil() + group_gap;
                 (lead, lead + text_height + metrics.gap)
             };
-            let text_width = run.width;
+            let text_width = run.width.min(available);
             let rect = Rect::new(metrics.pad, y - model.scroll, text_width, height);
             let add = section.has_add.then(|| {
                 Rect::new(
@@ -124,7 +131,17 @@ pub(super) fn layout(
                     metrics.slot,
                 )
             });
+            let bottom = rect.y + height;
+            let top = (rect.y + top_padding + (text_height - metrics.row) / 2.).max(rect.y);
+            let hit = Rect::new(0., top, add.map_or(width, |a| add_hit(a).x), bottom - top);
+            if model.heading_cursor == Some(slide) {
+                laid.cursor_y = Some(top);
+                laid.cursor_height = hit.height;
+            }
             laid.headers.push(LaidHeader {
+                section: slide,
+                hit,
+                available,
                 text: section.heading.to_string(),
                 rect,
                 top_padding,
