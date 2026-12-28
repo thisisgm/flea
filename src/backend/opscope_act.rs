@@ -27,6 +27,8 @@ pub(super) struct Act<'a> {
     pub(super) links: Vec<PathBuf>,
     // What each item was here, by its name; None where nothing had it.
     pub(super) items: Vec<(OsString, Option<FileId>)>,
+    // The items that are mount points of a server, by name, and where each one was found.
+    pub(super) roots: Vec<(OsString, PathBuf)>,
     pub(super) mounts: Vec<RemoteKey>,
     ids: HashSet<FileId>,
     names: HashSet<String>,
@@ -67,6 +69,7 @@ impl<'a> Act<'a> {
             }
             if is_item && table.is_remote_raw(&cand) {
                 act.mounts.push(RemoteKey::of(&cand, table));
+                act.roots.push((name.to_os_string(), cand));
                 continue;
             }
             if table.is_remote_raw(&cand)

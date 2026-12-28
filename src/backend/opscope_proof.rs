@@ -226,22 +226,13 @@ impl Proof {
         if stand.folders.iter().all(same) && stand.items.iter().all(kept) { Ok(()) } else { Err(SWAPPED.to_string()) }
     }
 
-    // Whether an item opened for a change is still the one compared with the job, or the one in its held server folder.
-    pub(crate) fn admitted(&self, item: &Path, meta: &Metadata) -> bool {
-        let state = self.state();
-        let Some(stand) = state.stand.clone() else { return true };
-        let held = item.parent().and_then(|parent| state.pins.get(parent)?.folder.clone());
-        drop(state);
-        let id = Some((meta.dev(), meta.ino()));
-        match (stand.items.get(item), held, item.file_name()) {
-            (Some(was), ..) => *was == id && (meta.is_dir() || meta.nlink() == 1),
-            (None, Some(folder), Some(leaf)) => look(&folder.at().join(leaf), false).is_ok_and(|now| now.map(|now| (now.dev(), now.ino())) == id),
-            // Nothing can swap a mount root.
-            _ => true,
-        }
+    // Whether an item opened for a change, or a hard link just made of one, is the one that was compared with the job.
+    pub(crate) fn admitted(&self, item: &Path, meta: &Metadata, names: u64) -> bool {
+        let stand = self.state().stand.clone();
+        stand.is_none_or(|stand| stand.has(item, meta, names, |at| self.folder(at).ok().flatten()))
     }
 
-    // The folder new names go into beside a job, held open as the one that was compared; None without a job.
+    // A folder beside a job, held open as the one that was compared; None without a job.
     pub(crate) fn folder(&self, at: &Path) -> Result<Option<Arc<DestDir>>, String> {
         let state = self.state();
         let Some(stand) = state.stand.clone() else { return Ok(None) };
@@ -252,7 +243,10 @@ impl Proof {
         }
         let opened = match stand.folders.iter().find(|(shown, _)| shown == at) {
             Some((_, id)) => DestDir::recorded(at).ok().filter(|folder| folder.has_id(*id)),
-            None => table.and_then(|table| RemoteParent::checked(at, &table).ok()?.hold(at).ok()),
+            None => {
+                let found = stand.roots.get(at).map_or(at, PathBuf::as_path);
+                table.and_then(|table| RemoteParent::checked(found, &table).ok()?.hold(at).ok())
+            }
         };
         opened.map(|folder| Some(Arc::new(folder.proved()))).ok_or_else(|| SWAPPED.to_string())
     }

@@ -179,7 +179,7 @@ pub fn apply_many(items: &[(PathBuf, String)]) -> Result<Vec<crate::backend::und
             let (dev, ino, before_bits) = (before.dev(), before.ino(), before.mode() & 0o777);
             let (born, generation) = (born_of(&before), super::filegen::of_path(path));
             let target = requested.resolve(before_bits);
-            let admitted = |meta: &Metadata| proved::admitted(path, meta);
+            let admitted = |meta: &Metadata| proved::admitted(path, meta, 1);
             chmod_if(path, (dev, ino), (born, generation), before_bits, target, admitted)
                 .map_err(|e| format!("Could not change mode: {}.", e))?;
             Ok(crate::backend::undo::Step::Mode { path: path.clone(), before: before_bits, after: target, dev, ino, born, generation })
@@ -244,7 +244,7 @@ fn chmod_if(path: &Path, id: (u64, u64), birth: super::filegen::Birth, expected:
     let meta = file.metadata().map_err(|e| crate::error::io_message(&e))?;
     same_identity(&meta, super::filegen::of_fd(&file), id, birth, expected)?;
     if !ours(&meta) {
-        return Err("the item was replaced, so its mode was left in place.".into());
+        return Err("the item was replaced or has a second name, so its mode was left in place.".into());
     }
     fchmod_fd(&file, target)?;
     // tests/fs-matrix.sh c_perms on vfat pins this readback with "refused mode stays put" after a successful no-op chmod.

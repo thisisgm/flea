@@ -3,12 +3,17 @@ use super::act::{Act, Want};
 use super::walk::{look, norm_name, walk_path, FileId, RemoteKey, Walk};
 use super::{active, pass, roots, Proof};
 use crate::backend::collide::Ask;
-use crate::backend::iomount::mount_table;
+use crate::backend::iomount::{mount_body, mount_table};
 use crate::backend::mountinfo::{has_trailing_follow, MountTable};
 use crate::backend::opsdispatch::Ops;
+use crate::backend::opsreq::destdir::DestDir;
+use crate::backend::undo::ItemIdentity;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
+use std::fs::Metadata;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 // Each folder is resolved on the request loop, and each link followed there.
 const MAX_FOLDERS: usize = 1_000;
@@ -22,6 +27,8 @@ pub(crate) struct Stand {
     pub(super) folders: Vec<(PathBuf, FileId)>,
     pub(super) servers: Vec<(PathBuf, PathBuf)>,
     pub(super) items: HashMap<PathBuf, Option<FileId>>,
+    // Selected mount points of a server, each with the path it was found at.
+    pub(super) roots: HashMap<PathBuf, PathBuf>,
 }
 
 // What the write does in each folder it names.
@@ -59,6 +66,7 @@ impl<'p> Plan<'p> {
         for (shown, want) in self.0 {
             let mut act = Act::resolve(want, table)?;
             stand.items.extend(act.items.drain(..).map(|(name, id)| (shown.join(name), id)));
+            stand.roots.extend(act.roots.drain(..).map(|(name, at)| (shown.join(name), at)));
             if let Some(local) = &act.local {
                 stand.folders.push((shown.to_path_buf(), local.id));
                 stand.folders.push((local.canon.clone(), local.id));
@@ -222,5 +230,25 @@ impl Stand {
             }
             None => Proof::default(),
         }
+    }
+
+    // Whether `meta` is the item that was compared with the job: the same local item, the checked mount itself, or what
+    // the folder checked on a server has there. An item with more than `names` names may be one the job uses.
+    pub(super) fn has(&self, item: &Path, meta: &Metadata, names: u64, folder: impl Fn(&Path) -> Option<Arc<DestDir>>) -> bool {
+        let id = (meta.dev(), meta.ino());
+        let ours = if let Some(was) = self.items.get(item) {
+            *was == Some(id)
+        } else if self.roots.contains_key(item) {
+            folder(item).is_some_and(|root| root.has_id(id))
+        } else {
+            let held = item.parent().and_then(folder).zip(item.file_name());
+            let there = held.and_then(|(held, leaf)| look(&held.at().join(leaf), false).ok()?);
+            there.is_some_and(|there| {
+                let (there, made) = (ItemIdentity::record(&there), ItemIdentity::record(meta));
+                // sshfs numbers a new hard link anew.
+                there.same_item(&made) || (names > 1 && there.renumbered(&made, &mount_body()))
+            })
+        };
+        ours && (meta.is_dir() || meta.nlink() <= names)
     }
 }

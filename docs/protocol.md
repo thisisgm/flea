@@ -1164,7 +1164,9 @@ an unfinished job they run only when nothing they use meets that job, and refuse
 be ruled out. They use every selected item with everything inside it, what a selected link leads to, the
 copy or link names they make, and the Trash folders they fill. A selection in more than 1,000 folders,
 a file with a second hard link, and an item whose path ends in `/` or `/.` always wait for the job. If one
-of their items or folders is replaced after the request was accepted, they answer with an error. A server
+of their items or folders is replaced after the request was accepted, they answer with an error. A second
+hard link on a server shows only once the work runs: there `permissionsBatch` and `link` answer with an
+error, while `trash`, `duplicate` and menu deletion act on the one name they were given. A server
 `permissionsBatch` that runs beside a job is journaled when it ends, not when it was asked for, and keeps
 the slot until then. Other non-job mutations, including `undo` and `redo`, refuse while the slot or an
 unfinished job is active, and `convert` remains independent.

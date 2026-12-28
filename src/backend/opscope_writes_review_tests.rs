@@ -5,11 +5,14 @@ use super::tests::s;
 use super::writes_mounts_tests::{mode, tree};
 use super::writes_tests::{file, Beside, TrashRoot, SOON, WRITES};
 use super::*;
+use crate::backend::collide::Ask;
+use crate::backend::link::{place, LinkKind};
 use crate::backend::menu_actions::MenuActions;
-use crate::backend::opsdispatch::test_hold_link;
+use crate::backend::opsdispatch::{start_link, test_hold_link};
+use crate::backend::opsreq::destdir::proved;
 use crate::backend::permissions::{apply_many, work::apply_batch_with};
 use crate::backend::testdir::TestDir;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, MetadataExt};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::channel;
 
@@ -208,4 +211,127 @@ fn a_delete_without_its_token_lets_the_server_folders_go() {
     assert!(menu.start_delete(r#"{"c":"menuaction","op":"delete","id":6,"token":1}"#.into(), proof.clone()));
     assert!(rx.recv_timeout(SOON).is_ok());
     assert_eq!(proof.wait_until_held(), 0, "a refused delete keeps no folder open");
+}
+
+// Paste as hard links without a held list, whose worker waits before its first source.
+fn hard_link(beside: &mut Beside, source: &Path, into: &Path, before: impl FnOnce()) -> String {
+    let (mut out, (release, started)) = (Vec::new(), test_hold_link(into));
+    start_link(&mut out, &mut beside.ops, "hard", vec![s(source)], &s(into), Ask::default());
+    assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+    started.recv_timeout(SOON).expect("the link's worker looked at its sources");
+    before();
+    release.send(()).unwrap();
+    beside.finish(None)
+}
+
+fn names(file: &Path) -> u64 {
+    file.symlink_metadata().unwrap().nlink()
+}
+
+#[test]
+fn a_mode_changes_only_on_the_mount_that_was_compared() {
+    for (spelled, swap) in [("via/disk", true), ("via/disk", false), ("disk", false)] {
+        let server = Server::nfs();
+        let (job, via) = (server.d.dir("local/a/disk"), server.d.join("via"));
+        symlink(server.d.path(), &via).unwrap();
+        let (before, share) = (mode(&job), mode(&server.share));
+        let mut beside = Beside::copy(&job, &server.d.join("dst"));
+        let to = server.d.join("local/a");
+        let retarget = move || {
+            if swap {
+                std::fs::remove_file(&via).unwrap();
+                symlink(to, via).unwrap();
+            }
+        };
+        let said = permissions(&mut beside, &server.d.join(spelled), retarget) + &beside.finish(None);
+        assert_eq!(mode(&job), before, "{spelled}: {said}");
+        assert_eq!(mode(&server.share), if swap { share } else { 0o600 }, "{spelled}: {said}");
+        assert_eq!(said.contains("the item was replaced"), swap, "{spelled}: {said}");
+        assert_eq!(beside.ops.journal.is_empty(), swap, "{spelled}: {said}");
+        if !swap {
+            beside.ops.jobs.rows.clear();
+            beside.undo();
+            assert_eq!(mode(&server.share), share, "{spelled} is undone");
+        }
+    }
+}
+
+#[test]
+fn a_hard_link_is_made_only_of_the_source_that_was_compared() {
+    for swap in [true, false] {
+        let d = TestDir::new("opscope-writes-hard");
+        let (free, job, via, links) = (file(&d, "free/x"), file(&d, "work/x"), d.join("via"), d.dir("links"));
+        symlink(d.join("free"), &via).unwrap();
+        let mut beside = Beside::copy(&job, &d.dir("dst"));
+        let said = hard_link(&mut beside, &via.join("x"), &links, || {
+            if swap {
+                std::fs::remove_file(&via).unwrap();
+                symlink(d.join("work"), &via).unwrap();
+            }
+        });
+        assert_eq!(said.contains(r#""t":"error""#), swap, "{said}");
+        assert_eq!((names(&job), names(&free)), (1, if swap { 1 } else { 2 }), "{said}");
+        assert_eq!((links.join("x").exists(), beside.ops.journal.is_empty()), (!swap, swap), "{said}");
+    }
+    // The folder of a source on a server becomes a link to the job's folder.
+    for swap in [true, false] {
+        let server = Server::nfs();
+        let (deep, local) = (server.share.join("deep"), server.d.join("local/a"));
+        let into = if swap { server.d.join("local/b") } else { server.d.dir("disk/links") };
+        let mut beside = Beside::copy(&local, &server.d.join("dst"));
+        let said = hard_link(&mut beside, &deep.join("item"), &into, || if swap { replace(&deep, &local) });
+        assert_eq!(names(&local.join("item")), 1, "{said}");
+        assert_eq!((into.join("item").exists(), beside.ops.journal.is_empty()), (!swap, swap), "{said}");
+    }
+}
+
+#[test]
+fn a_staged_hard_link_is_compared_before_it_gets_its_name() {
+    let d = TestDir::new("opscope-writes-staged");
+    let (free, job, via, links) = (file(&d, "free/x"), file(&d, "work/x"), d.join("via"), d.dir("links"));
+    let (source, meta) = (via.join("x"), free.metadata().unwrap());
+    let land = || {
+        let stand = Stand { items: [(source.clone(), Some((meta.dev(), meta.ino())))].into(), ..Stand::default() };
+        let proof = Stand::over(Some(stand), std::slice::from_ref(&source));
+        proved::by_name(proof, Default::default(), |_| place(&LinkKind::Hard, &source, &links.join("x"), None)).is_ok()
+    };
+    symlink(d.join("work"), &via).unwrap();
+    assert!(!land(), "a link of the job's file");
+    std::fs::remove_file(&via).unwrap();
+    symlink(d.join("free"), &via).unwrap();
+    let second = d.join("free/second");
+    std::fs::hard_link(&free, &second).unwrap();
+    assert!(!land(), "a source with a second name");
+    assert!(tree(&links).is_empty());
+    std::fs::remove_file(second).unwrap();
+    assert!(land(), "the source that was compared");
+    assert_eq!((names(&job), names(&free)), (1, 2));
+}
+
+#[test]
+fn a_server_file_with_a_second_name_is_left_alone() {
+    for folder in ["disk/deep", "disk"] {
+        let server = Server::nfs();
+        server.d.file("disk/item", "server");
+        let at = server.d.join(folder);
+        let (item, other, links) = (at.join("item"), at.join("other"), server.d.dir("disk/links"));
+        std::fs::hard_link(&item, &other).unwrap();
+        let before = mode(&item);
+        let mut beside = Beside::copy(&server.d.join("from/folder"), &server.d.join("dst"));
+        // The request loop asks the server nothing.
+        let ask = |beside: &mut Beside| {
+            walk::set_forbid_probe(Some(server.share.clone()));
+            let said = permissions(beside, &item, || {});
+            walk::set_forbid_probe(None);
+            said + &beside.finish(None)
+        };
+        let said = ask(&mut beside);
+        assert_eq!((mode(&item), mode(&other)), (before, before), "{folder}: {said}");
+        assert!(said.contains("has a second name") && beside.ops.journal.is_empty(), "{folder}: {said}");
+        let said = hard_link(&mut beside, &item, &links, || {});
+        assert!(said.contains("has a second name") && names(&item) == 2, "{folder}: {said}");
+        std::fs::remove_file(&other).unwrap();
+        let said = ask(&mut beside);
+        assert_eq!(mode(&item), 0o600, "{folder}: {said}");
+    }
 }

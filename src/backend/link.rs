@@ -1,4 +1,5 @@
 // Paste as links: one exclusive link per source, journaled for undo.
+use super::opsreq::destdir::proved;
 use super::undo::leafclaim::{self, Refused};
 use super::undo::privatedir::{Kept, PrivateDir};
 use super::undo::ItemIdentity;
@@ -181,8 +182,12 @@ impl Staging<'_> {
             None => std::fs::hard_link(self.source, &staged),
         }
         .map_err(|e| (Stop::Drive(e), None))?;
+        let read = staged.symlink_metadata();
+        // Beside a job the staged link is the second name of the one item that was compared with it.
+        let admitted = |meta| proved::admitted(self.source, meta, 2);
+        let ours = self.text.is_some() || read.as_ref().is_ok_and(admitted);
         let made = private
-            .identify(staged.symlink_metadata())
+            .identify(read)
             .map_err(|(e, kept)| (Stop::Drive(e), Some(kept)))?;
         // Taken back under the same rule as a landed one, so the last name of the user's file is never the one that goes.
         let back = |stop| {
@@ -190,7 +195,7 @@ impl Staging<'_> {
             (stop, private.discard_if(ours).err())
         };
         // The source is looked up again by the link itself, so only the link made tells which item that was.
-        if self.text.is_none() && self.input.is_some_and(|input| !input.is(&made)) {
+        if !ours || (self.text.is_none() && self.input.is_some_and(|input| !input.is(&made))) {
             return Err(back(Stop::Replaced));
         }
         // A key of its own, so the steps at the link's name keep their count.

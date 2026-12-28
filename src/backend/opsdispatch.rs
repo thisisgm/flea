@@ -567,9 +567,14 @@ pub(crate) fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy:
         // The held list is searched once for each source, and the record found is what every later look compares with.
         let asked = super::linkheld::recorded(held, src);
         let same = || asked.map_or(held.is_none(), |item| super::linkheld::is_at(item, src));
-        if !same() || src.symlink_metadata().is_err() {
+        // Beside a job it must also be the item that was compared, before anything makes room for its link.
+        let why = match src.symlink_metadata() {
+            Ok(meta) if same() => (!proved::admitted(src, &meta, 1)).then_some("changed or has a second name while another job runs"),
+            _ => Some("changed or no longer exists"),
+        };
+        if let Some(why) = why {
             failed += 1;
-            if first_err.is_empty() { first_err = format!("the link source {shown} changed or no longer exists"); }
+            if first_err.is_empty() { first_err = format!("the link source {shown} {why}"); }
             continue;
         }
         let Some(dst) = super::link::dest_path(into, src) else {

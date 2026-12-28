@@ -164,9 +164,9 @@ pub(crate) fn steady_item(item: &Path) -> Result<(), String> {
     ask(Some(item))
 }
 
-// Whether an opened item is the one this thread's write was admitted for.
-pub(crate) fn admitted(item: &Path, meta: &Metadata) -> bool {
-    RUNNING.with_borrow(Clone::clone).is_none_or(|(proof, _)| proof.admitted(item, meta))
+// Whether this is the item this thread's write was admitted for, under at most this many names.
+pub(crate) fn admitted(item: &Path, meta: &Metadata, names: u64) -> bool {
+    RUNNING.with_borrow(Clone::clone).is_none_or(|(proof, _)| proof.admitted(item, meta, names))
 }
 
 // The admitted folder new names go into; None is a write with no job beside it.
