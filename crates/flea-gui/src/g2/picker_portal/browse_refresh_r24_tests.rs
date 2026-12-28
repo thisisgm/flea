@@ -8,7 +8,11 @@ use crate::g2::picker_portal::pointer_tests::notch;
 use crate::grid::geometry::ThumbSize;
 use gpui::{px, size, TestAppContext};
 
-fn r24_open<'a>(cx: &'a mut TestAppContext, thumb: &str, names: &[String]) -> Fixture<'a> {
+pub(super) fn r24_open<'a>(
+    cx: &'a mut TestAppContext,
+    thumb: &str,
+    names: &[String],
+) -> Fixture<'a> {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
     f.listing.say(Line::Reply(
@@ -25,11 +29,11 @@ fn r24_open<'a>(cx: &'a mut TestAppContext, thumb: &str, names: &[String]) -> Fi
     f
 }
 
-fn r24_names() -> Vec<String> {
+pub(super) fn r24_names() -> Vec<String> {
     (0..1000).map(|i| format!("file-{i:03}.txt")).collect()
 }
 
-fn r24_supply(f: &mut Fixture, mark: usize, names: &[String]) {
+pub(super) fn r24_supply(f: &mut Fixture, mark: usize, names: &[String]) {
     f.cx.run_until_parked();
     if let Some((start, count)) = r23_requested_window(f, mark) {
         let end = (start + count).min(names.len());
@@ -49,7 +53,7 @@ fn r24_scroll_list(f: &mut Fixture, names: &[String], row: usize) {
     r24_supply(f, mark, names);
 }
 
-fn r24_held(f: &mut Fixture) -> std::ops::Range<usize> {
+pub(super) fn r24_held(f: &mut Fixture) -> std::ops::Range<usize> {
     f.update(|picker, cx| {
         let held = picker.browse.listing.read(cx).listing().held();
         held.start..held.start + held.rows.len()
@@ -57,7 +61,7 @@ fn r24_held(f: &mut Fixture) -> std::ops::Range<usize> {
 }
 
 // Switches the view and refuses the refresh window sent since `after`, then answers with the first and settled frames.
-fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) -> [Vec<usize>; 2] {
+pub(super) fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) -> [Vec<usize>; 2] {
     let generation = f.listing.sent()[after..]
         .iter()
         .rev()
@@ -80,7 +84,7 @@ fn r24_refuse(f: &mut Fixture, to: &str, late: bool, after: usize) -> [Vec<usize
     [first, settled]
 }
 
-fn r24_wheel_retries(f: &mut Fixture) {
+pub(super) fn r24_wheel_retries(f: &mut Fixture) {
     let calls = r23_list_calls(f);
     notch(f, -3., false);
     assert_eq!(r23_list_calls(f), calls + 1, "fresh wheel input retries");

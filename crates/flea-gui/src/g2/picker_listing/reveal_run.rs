@@ -112,11 +112,11 @@ impl ListingView {
         }
         let total = ranks.total();
         let layout = self.switched_layout(total, awaiting_layout);
+        let ranks = &ranks;
         let blanks = |reveal| {
             layout
                 .drawn_by(self.scroll_y(), reveal)
                 .filter(|&rank| !ranks.holds(rank))
-                .count()
         };
         let prior = prior.0.min(total)..prior.1.min(total);
         let committed = ranks
@@ -125,12 +125,19 @@ impl ListingView {
         let mut pick = None;
         if let Some((first, last)) = ranks.run_at(rank) {
             let reveal = within(Some(rank), (first, last));
-            let missing = blanks(reveal);
             let (line, page) = layout.line_and_page();
+            let (mut missing, mut on_its_row) = (0, true);
+            for blank in blanks(reveal) {
+                missing += 1;
+                on_its_row &= blank / line == rank / line;
+            }
+            // Focus the user can see never leaves the screen while its run covers all the old view drew.
+            let covers_prior =
+                prior.contains(&rank) && first <= prior.start && last + 1 >= prior.end;
             let overlaps = !prior.is_empty() && first < prior.end && last >= prior.start;
             let serves = committed.is_none() || overlaps || last - first + 1 >= page;
-            // A Grid cursor on a partly held tile row always shows that row's unheld neighbors.
-            if missing == 0 || (missing < line && serves) {
+            // Any other focus stays when only the unheld neighbors on its own tile row are blank.
+            if covers_prior || missing == 0 || (on_its_row && serves) {
                 return reveal;
             }
             pick = Some(((missing, Reverse(usize::MAX)), reveal));
@@ -138,7 +145,7 @@ impl ListingView {
         // The committed run answers in the rows on screen; only a run too short for this view walks the rest.
         for run in committed.into_iter().chain(ranks.runs(0..total)) {
             let reveal = within(None, run);
-            let missing = blanks(reveal);
+            let missing = blanks(reveal).count();
             if missing == 0 {
                 return reveal;
             }

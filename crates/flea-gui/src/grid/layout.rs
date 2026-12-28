@@ -5,7 +5,7 @@ use super::geometry::{
 };
 use super::{GridView, Shown};
 use flea::ui_logic_rail_places::tags::tile_mark_reserve;
-use std::ops::Range;
+use std::{cmp::Reverse, ops::Range};
 
 #[test]
 fn large_text_keeps_the_fourth_home_caption_above_the_footer() {
@@ -147,16 +147,14 @@ impl Layout {
         } else {
             ((last + 1) / self.columns).checked_sub(1)
         };
-        let at_row = at.map(|at| at / self.columns);
-        let Some(last_full) = last_full.filter(|&row| first_full <= row) else {
-            let first_row = first / self.columns;
-            let min_scroll = self.top_aligned(first_row);
-            return match at_row {
-                Some(row) if row > first_row => self.bottom_aligned(row, min_scroll),
-                _ => min_scroll,
-            };
-        };
+        let last_full = last_full.filter(|&row| first_full <= row);
         let min_scroll = self.top_aligned(first_full);
+        let drawn = self.drawn(self.clamp(min_scroll));
+        let at_row = at.map(|at| at / self.columns);
+        let Some(last_full) = last_full.filter(|_| first <= drawn.start && drawn.end <= last + 1)
+        else {
+            return self.within_short(last_full.map(|_| min_scroll), at_row, (first, last));
+        };
         match at.zip(at_row) {
             Some((_, row)) if row < first_full => self.top_aligned(row),
             Some((_, row)) if row > last_full => self.bottom_aligned(row, min_scroll),
@@ -164,6 +162,43 @@ impl Layout {
                 .reveal(scroll, at)
                 .clamp(min_scroll, self.bottom_aligned(last_full, min_scroll)),
             None => min_scroll,
+        }
+    }
+
+    /// Full rows alone leave the view short, so its partial end rows compete too: fewest loading tiles, then most held.
+    fn within_short(
+        &self,
+        full: Option<f32>,
+        at_row: Option<usize>,
+        (first, last): (usize, usize),
+    ) -> f32 {
+        let leading = self.top_aligned(first / self.columns);
+        let trailing = self.bottom_aligned(last / self.columns, 0.);
+        full.into_iter()
+            .chain([leading, trailing])
+            .map(|scroll| {
+                let scroll = self.clamp(scroll);
+                at_row.map_or(scroll, |row| self.containing(scroll, row))
+            })
+            .min_by_key(|&scroll| {
+                let drawn = self.drawn(scroll);
+                let held = drawn
+                    .end
+                    .min(last + 1)
+                    .saturating_sub(drawn.start.max(first));
+                (drawn.len() - held, Reverse(held))
+            })
+            .unwrap_or(leading)
+    }
+
+    /// The least move that brings a whole tile row into view, on the aligned offsets so no extra row is drawn.
+    fn containing(&self, scroll: f32, row: usize) -> f32 {
+        if self.row_top(row) < scroll {
+            self.top_aligned(row)
+        } else if self.row_bottom(row) > scroll + self.height {
+            self.bottom_aligned(row, 0.)
+        } else {
+            scroll
         }
     }
 
@@ -182,13 +217,9 @@ impl Layout {
 
     /// The offset with a tile row at the view bottom, never above `min_scroll`, one float step back when rounding would draw the row below it.
     fn bottom_aligned(&self, row: usize, min_scroll: f32) -> f32 {
-        let top = self.row_top(row);
-        let bottom = if row == self.tile_rows() - 1 {
-            self.extent()
-        } else {
-            top + self.cell_height
-        };
-        let target = (bottom - self.height).min(top).max(min_scroll);
+        let target = (self.row_bottom(row) - self.height)
+            .min(self.row_top(row))
+            .max(min_scroll);
         if target > min_scroll && self.drawn(target).end > (row + 1) * self.columns {
             target.next_down().max(min_scroll)
         } else {
@@ -198,6 +229,15 @@ impl Layout {
 
     pub fn row_top(&self, row: usize) -> f32 {
         self.metrics.gap + row as f32 * self.cell_height
+    }
+
+    /// The last row keeps its bottom margin.
+    fn row_bottom(&self, row: usize) -> f32 {
+        if row == self.tile_rows() - 1 {
+            self.extent()
+        } else {
+            self.row_top(row) + self.cell_height
+        }
     }
 
     /// GridView.Contain then keepLastRowClear in the same pass, so a cursor landing on the last row is lifted before any frame draws it flush.

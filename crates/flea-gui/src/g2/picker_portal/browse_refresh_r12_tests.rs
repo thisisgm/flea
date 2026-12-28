@@ -289,3 +289,6 @@ mod r23;
 
 #[path = "browse_refresh_r24_tests.rs"]
 mod r24;
+
+#[path = "browse_refresh_r25_tests.rs"]
+mod r25;
