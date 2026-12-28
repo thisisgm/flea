@@ -18,6 +18,13 @@ pub use super::loading::loading_bar;
 // The list surface's fixed row height: the scroll model and every reader share it from here.
 pub const ROW_HEIGHT: f32 = 31.;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reveal {
+    Contain(usize),
+    Top { first: usize, last: usize },
+    Clamp,
+}
+
 pub struct ListElement {
     held: Rc<Held>,
     scroll_y: f32,
@@ -31,7 +38,7 @@ pub struct ListElement {
     accessible_path: Option<String>,
     icon_path: Option<Rc<str>>,
     covered: bool,
-    reveal: Option<usize>,
+    reveal: Option<Reveal>,
 }
 
 impl ListElement {
@@ -105,7 +112,7 @@ impl ListElement {
         self
     }
 
-    pub(crate) fn with_reveal(mut self, reveal: Option<usize>) -> Self {
+    pub(crate) fn with_reveal(mut self, reveal: Option<Reveal>) -> Self {
         self.reveal = reveal;
         self
     }

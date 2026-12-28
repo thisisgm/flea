@@ -75,21 +75,29 @@ impl ListingView {
             self.surface.reveal_after_layout.map(SwitchReveal::quiet);
     }
 
-    pub(super) fn prepaint_reveal_rank(&self, held: &Held) -> Option<usize> {
-        let state = self.surface.reveal_after_layout.filter(|s| s.reveals())?;
+    pub(super) fn prepaint_reveal(&self, held: &Held) -> Option<crate::list::Reveal> {
+        let state = self.surface.reveal_after_layout?;
+        if !state.reveals() {
+            return Some(crate::list::Reveal::Clamp);
+        }
         let rank = self.drawn_cursor_rank().unwrap_or(0);
         if !state.quiet_refusal() || held.row(self.listing().cursor()).is_some() {
-            return Some(rank);
+            return Some(crate::list::Reveal::Contain(rank));
         }
         if let Some(shown) = self.shown() {
-            shown
-                .iter()
-                .position(|&index| held.row(index).is_some())
-                .or(Some(rank))
+            let first = shown.iter().position(|&index| held.row(index).is_some());
+            let last = shown.iter().rposition(|&index| held.row(index).is_some());
+            if let (Some(first), Some(last)) = (first, last) {
+                return Some(crate::list::Reveal::Top { first, last });
+            }
+            Some(crate::list::Reveal::Contain(rank))
         } else if !held.rows.is_empty() {
-            Some(held.start)
+            Some(crate::list::Reveal::Top {
+                first: held.start,
+                last: held.start + held.rows.len() - 1,
+            })
         } else {
-            Some(rank)
+            Some(crate::list::Reveal::Contain(rank))
         }
     }
 
@@ -120,13 +128,13 @@ impl ListingView {
                     resized || pending.is_some() || prior.is_some_and(SwitchReveal::allows_refill);
                 let mut moved = false;
                 if let Some(state) = prior {
-                    if state.reveals() {
-                        let before = view.scroll_y();
-                        let measured = if view.view_mode() == "grid" {
-                            view.surface.state.borrow().scroll
-                        } else {
-                            view.state.borrow().drawn.scroll_y
-                        };
+                    let before = view.scroll_y();
+                    let measured = if view.view_mode() == "grid" {
+                        view.surface.state.borrow().scroll
+                    } else {
+                        view.state.borrow().drawn.scroll_y
+                    };
+                    if state.reveals() || measured != view.scroll_y() {
                         view.set_scroll(measured);
                         moved = view.scroll_y() != before;
                     }

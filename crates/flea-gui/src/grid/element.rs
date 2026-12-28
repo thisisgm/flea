@@ -334,7 +334,7 @@ pub struct GridElement {
     focus: Rc<dyn FocusFacts>,
     decor: Rc<dyn Decor>,
     overlay: Overlay,
-    reveal: Option<usize>,
+    reveal: Option<crate::list::Reveal>,
     state: Rc<RefCell<GridState>>,
 }
 
@@ -344,7 +344,7 @@ impl GridElement {
         self
     }
 
-    pub(crate) fn with_reveal(mut self, reveal: Option<usize>) -> Self {
+    pub(crate) fn with_reveal(mut self, reveal: Option<crate::list::Reveal>) -> Self {
         self.reveal = reveal;
         self
     }

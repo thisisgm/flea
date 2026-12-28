@@ -129,8 +129,20 @@ impl Layout {
     pub fn clamp(&self, scroll: f32) -> f32 {
         scroll.clamp(0., self.max_scroll())
     }
-    pub fn scroll_for(&self, scroll: f32, reveal: Option<usize>) -> f32 {
-        reveal.map_or_else(|| self.clamp(scroll), |view| self.reveal(scroll, view))
+    pub fn scroll_for(&self, scroll: f32, reveal: Option<crate::list::Reveal>) -> f32 {
+        match reveal {
+            None | Some(crate::list::Reveal::Clamp) => self.clamp(scroll),
+            Some(crate::list::Reveal::Contain(view)) => self.reveal(scroll, view),
+            Some(crate::list::Reveal::Top { first, last }) => {
+                let next_row = first.div_ceil(self.columns);
+                let row = if next_row * self.columns <= last {
+                    next_row
+                } else {
+                    first / self.columns
+                };
+                self.clamp(self.row_top(row))
+            }
+        }
     }
     pub fn row_top(&self, row: usize) -> f32 {
         self.metrics.gap + row as f32 * self.cell_height

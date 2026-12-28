@@ -29,12 +29,20 @@ impl ListElement {
             .shown
             .as_ref()
             .map_or(self.held.total, |rows| rows.len());
-        if let Some(at) = self.reveal {
-            let top = at as f32 * metrics.row;
-            if top < self.scroll_y {
-                self.scroll_y = top;
-            } else if height > 0. && top + metrics.row > self.scroll_y + height {
-                self.scroll_y = top + metrics.row - height;
+        if let Some(reveal) = self.reveal {
+            match reveal {
+                Reveal::Contain(at) => {
+                    let top = at as f32 * metrics.row;
+                    if top < self.scroll_y {
+                        self.scroll_y = top;
+                    } else if height > 0. && top + metrics.row > self.scroll_y + height {
+                        self.scroll_y = top + metrics.row - height;
+                    }
+                }
+                Reveal::Top { first, .. } => {
+                    self.scroll_y = first as f32 * metrics.row;
+                }
+                Reveal::Clamp => {}
             }
             if height > 0. {
                 self.scroll_y = self

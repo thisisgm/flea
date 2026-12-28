@@ -112,7 +112,19 @@ impl Owner for ListingView {
     // A knob drag or lane press moves the body and asks for the rows it now shows, as the wheel does.
     fn position(&mut self, position: (f64, f64), cx: &mut Context<Self>) {
         let line = if self.surface.mode == "list" {
-            self.set_scroll_y(position.1 as f32);
+            let (height, row) = {
+                let state = self.state.borrow();
+                (
+                    f32::from(state.drawn.bounds.size.height),
+                    state.file_metrics().row,
+                )
+            };
+            let mut y = position.1 as f32;
+            if height > 0. {
+                let max = (self.drawn_total() as f32 * row - height).max(0.);
+                y = y.clamp(0., max);
+            }
+            self.set_scroll_y(y);
             self.list_window_request()
         } else {
             let layout = self.grid_view().layout(Shown::All(self.drawn_total()));
