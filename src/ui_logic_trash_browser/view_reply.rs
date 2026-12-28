@@ -104,7 +104,8 @@ impl View {
                 "emptyTrash" => self.prepare(true),
                 "restoreAll" => self.restore(true),
                 _ => {
-                    if self.landing && self.total > 0 {
+                    // An item a delete could not remove stays marked, also when that delete ran before the first list.
+                    if self.landing && self.total > 0 && self.selection.is_empty() {
                         self.choose(0, Extend::No);
                     }
                     self.send("summary", Self::browse());

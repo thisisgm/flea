@@ -6,6 +6,9 @@ use gpui::{
     TestAppContext, VisualTestContext,
 };
 
+#[path = "trash_rail_count_tests.rs"]
+mod count;
+
 #[gpui::test]
 fn a_stationary_right_click_paints_the_trash_sidebar_menu(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
