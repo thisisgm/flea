@@ -1,7 +1,7 @@
 // An action has one process group per invocation and a bounded merged stdout and stderr tail.
 use flea::bytename::ExactText as _;
 use super::actions::Action;
-use super::opsreq::{OpMsg, PROGRESS_EVERY};
+use super::opsreq::{destdir::proved, OpMsg, PROGRESS_EVERY};
 use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
@@ -129,7 +129,7 @@ pub(crate) fn background(
             vec![flea::bytename::exact(path)]
         };
         let result = super::menu_actions::validate_sources(Some(&selected), &checked_paths)
-            .and_then(|()| super::opsreq::destdir::proved::steady())
+            .and_then(|()| if action.script { proved::steady() } else { proved::steady_item(&flea::bytename::view(path)) })
             .and_then(|()| {
                 invoke(
                     &argv,

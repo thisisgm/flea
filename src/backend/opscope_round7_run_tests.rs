@@ -10,7 +10,7 @@ use std::time::Duration;
 
 const SOON: Duration = Duration::from_secs(10);
 
-fn last(answers: &Receiver<OpMsg>) -> OpMsg {
+pub(super) fn last(answers: &Receiver<OpMsg>) -> OpMsg {
     loop {
         match answers.recv_timeout(SOON).expect("the job never finished") {
             done @ (OpMsg::TransferDone { .. } | OpMsg::MergeDone { .. } | OpMsg::JobDone { .. }

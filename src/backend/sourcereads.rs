@@ -8,6 +8,7 @@ use std::fs::Metadata;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::time::Duration;
 
 // The device beside the path, so a share mounted again over one that hangs never waits for the old one.
 type Mount = (PathBuf, String);
@@ -164,7 +165,8 @@ impl SourceReads {
             return read(path, shown);
         }
         let (owned, shown) = (path.to_path_buf(), shown.cloned());
-        let result = self.queued(path, mount, where_, stop, move || read(&owned, shown.as_ref()));
+        let limit = if stop.is_some() { Duration::MAX } else { iomount::CALL_DEADLINE };
+        let result = self.queued(path, mount, where_, (stop, limit), move || read(&owned, shown.as_ref()));
         if stop.is_some_and(|stop| stop()) {
             return Err(crate::backend::collide::CANCELLED.into());
         }
@@ -173,7 +175,7 @@ impl SourceReads {
 
     // One read behind its server's readers. A caller that stops takes its request back, and a read already running ends alone.
     pub(crate) fn queued<T: Send + 'static>(
-        &mut self, path: &Path, mount: PathBuf, where_: &str, stop: Option<&dyn Fn() -> bool>, read: impl FnOnce() -> T + Send + 'static,
+        &mut self, path: &Path, mount: PathBuf, where_: &str, until: (Option<&dyn Fn() -> bool>, Duration), read: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, FleaError> {
         let known = self.used.iter().find(|used| used.0 == mount).cloned();
         let server = known.unwrap_or_else(|| self.named(mount));
@@ -183,7 +185,7 @@ impl SourceReads {
             ticket = Some(ReadTicket { mount: &server, call });
             Ok(())
         };
-        let result = iomount::read_remote_until(path, &server.0, where_, stop, Some(&mut launch), read);
+        let result = iomount::read_remote_until(path, &server.0, where_, until, Some(&mut launch), read);
         drop(ticket);
         result
     }

@@ -33,7 +33,7 @@ fn after_silence(from: &Path, to: &Path, before: ItemIdentity) -> Option<Step> {
 // The kernel may still hold the old item's details under the new name, so the server is asked past them.
 fn read_again(to: &Path, mount: &Path) -> Option<ItemIdentity> {
     let owned = to.to_path_buf();
-    let meta = iomount::read_remote_until(to, mount, "journal", None, None, move || {
+    let meta = iomount::read_remote_until(to, mount, "journal", (None, iomount::CALL_DEADLINE), None, move || {
         crate::backend::statx::refresh(&owned).then(|| owned.symlink_metadata().ok()).flatten()
     }).ok()??;
     Some(ItemIdentity::record(&meta))

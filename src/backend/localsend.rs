@@ -140,7 +140,7 @@ fn drive(
         if cancel.load(Ordering::Relaxed) {
             return Err(CANCELLED.into());
         }
-        super::opsreq::destdir::proved::steady()?;
+        super::opsreq::destdir::proved::steady().map_err(|why| if cancel.load(Ordering::Relaxed) { CANCELLED.into() } else { why })?;
         let port = next_port(default_port, retry_port.take())?;
         let mut child = cli(program, default_port, port, &args)?;
         let mut watch = Watch::default();

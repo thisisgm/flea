@@ -391,3 +391,7 @@ mod round7_tests;
 #[cfg(test)]
 #[path = "opscope_round7_run_tests.rs"]
 mod round7_run_tests;
+
+#[cfg(test)]
+#[path = "opscope_round8_tests.rs"]
+mod round8_tests;

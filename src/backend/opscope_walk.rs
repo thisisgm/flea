@@ -103,6 +103,7 @@ pub(super) fn set_forbid_probe(prefix: Option<PathBuf>) {
 
 #[cfg(test)]
 fn check_probe(path: &Path) {
+    super::round8_tests::probed(path);
     PROBES.with(|n| n.set(n.get() + 1));
     FORBID_PROBE.with(|slot| {
         if let Some(prefix) = slot.borrow().as_ref() {

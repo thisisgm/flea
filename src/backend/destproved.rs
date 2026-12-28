@@ -27,8 +27,12 @@ fn folder_ending(path: &Path) -> &OsStr {
     OsStr::from_bytes(&bytes[end..])
 }
 
-// A source below its held folder; None is one no held folder covers, and an error is one that is no longer what was held.
-fn held_source(view: &View, path: &Path) -> Result<Option<PathBuf>, ()> {
+// A source below its held folder. None is one no held folder covers; an error is one that is no longer what was held,
+// or one spelled as a folder on a server that nobody opened, whose closing "/" would follow a link there.
+fn held_source(proof: &Proof, view: &View, path: &Path) -> Result<Option<PathBuf>, ()> {
+    if proof.unopened(view, path) {
+        return Err(());
+    }
     let (Some(parent), Some(leaf)) = (path.parent(), path.file_name()) else { return Ok(None) };
     let ending = folder_ending(path);
     let around = view.get(parent);
@@ -58,12 +62,9 @@ pub(crate) fn run_transfer(
     cancel: Arc<AtomicBool>, tx: Sender<OpMsg>, mut checks: TransferChecks<Policy>, proof: Proof,
 ) {
     let view = proof.view(&cancel);
-    if view.is_empty() {
-        return run_transfer_listed(id, moving, paths, dest, cancel, tx, checks, session());
-    }
     let mut changed = false;
     let mut held = |path: &Path| {
-        held_source(&view, path).unwrap_or_else(|()| {
+        held_source(&proof, &view, path).unwrap_or_else(|()| {
             changed = true;
             None
         })
@@ -81,6 +82,9 @@ pub(crate) fn run_transfer(
     if changed {
         // A list that names nothing refuses every source as changed.
         checks.selection = Some(Vec::new());
+    }
+    if view.is_empty() {
+        return run_transfer_listed(id, moving, paths, dest, cancel, tx, checks, session());
     }
     if let Some(folder) = view.get(&dest) {
         match &mut checks.destination {
@@ -112,7 +116,7 @@ pub(crate) fn duplicate(
     path: &Path, proof: &Proof, run: impl FnOnce(&Path) -> (Result<PathBuf, FleaError>, Vec<Step>),
 ) -> (Result<PathBuf, FleaError>, Vec<Step>) {
     let view = proof.view(&AtomicBool::new(false));
-    let (mut outcome, mut steps) = match held_source(&view, path) {
+    let (mut outcome, mut steps) = match held_source(proof, &view, path) {
         Ok(at) => run(at.as_deref().unwrap_or(path)),
         Err(()) => (Err(op_err("duplicate", &path.exact_text(), MOVED)), Vec::new()),
     };
@@ -126,8 +130,8 @@ pub(crate) fn duplicate(
 }
 
 thread_local! {
-    // The proof of the job this thread runs by name.
-    static RUNNING: RefCell<Option<Proof>> = const { RefCell::new(None) };
+    // The proof of the job this thread runs by name, and that job's cancel.
+    static RUNNING: RefCell<Option<(Proof, Arc<AtomicBool>)>> = const { RefCell::new(None) };
 }
 
 // Ends the job's hold on its folders however the job ends.
@@ -143,20 +147,29 @@ impl Drop for Running {
 // Runs a job that hands names to programs or walks. Its folders stay held, so `steady` can compare each name with them.
 pub(crate) fn by_name<T>(proof: Proof, cancel: Arc<AtomicBool>, run: impl FnOnce(Arc<AtomicBool>) -> T) -> T {
     drop(proof.view(&cancel));
-    RUNNING.with_borrow_mut(|running| *running = Some(proof));
+    RUNNING.with_borrow_mut(|running| *running = Some((proof, Arc::clone(&cancel))));
     let _running = Running;
     run(cancel)
 }
 
 // Asked right before each use of a name: every folder and item the job was proven on is still the one its name leads to.
 pub(crate) fn steady() -> Result<(), String> {
-    let proof = RUNNING.with_borrow(Clone::clone);
-    proof.map_or(Ok(()), |proof| proof.steady())
+    ask(None)
+}
+
+// The same for a step that uses one item alone, so what the job did to its other items does not count.
+pub(crate) fn steady_item(item: &Path) -> Result<(), String> {
+    ask(Some(item))
+}
+
+fn ask(only: Option<&Path>) -> Result<(), String> {
+    let running = RUNNING.with_borrow(Clone::clone);
+    running.map_or(Ok(()), |(proof, cancel)| proof.steady(only, &cancel))
 }
 
 // Closes the job's folders once its last use of them is over, so a drive can be ejected as soon as it answers.
 pub(crate) fn release() {
-    RUNNING.with_borrow(|running| running.iter().for_each(Proof::close));
+    RUNNING.with_borrow(|running| running.iter().for_each(|(proof, _)| proof.close()));
 }
 
 #[cfg(test)]

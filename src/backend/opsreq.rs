@@ -337,7 +337,8 @@ fn run_transfer_into(
     let dest_real = real.unwrap_or_else(|| dest.clone());
     // The mount table is read once for the batch: the sources' servers, the collisions and the journal all go by it.
     let mut reads = SourceReads::new(Arc::clone(&table.snapshot().table));
-    if let Some(pass) = reads.size_pass(&paths) {
+    // A list that names nothing refuses every source, so no source is read for its size either.
+    if let Some(pass) = reads.size_pass(&paths).filter(|_| selection.as_ref().is_none_or(|items| !items.is_empty())) {
         spawn_total(pass, &paths, &dest, policy.skipping(), &cancel, &settled, &sweep.flag);
     }
     let mut durability = crate::backend::durable::Durability::begin(&dest);
@@ -597,7 +598,7 @@ pub(crate) fn run_duplicate_checked(path: String, tx: Sender<OpMsg>, selection: 
 pub(crate) fn run_duplicate_requested(path: String, tx: Sender<OpMsg>, selection: Option<Vec<super::menu_actions::Selected>>, request: usize, proof: super::opsdispatch::opscope::Proof) {
     let (outcome, steps) = match super::menu_actions::validate_sources(selection.as_deref(), &[flea::bytename::exact(&path)]) {
         Ok(()) => destdir::proved::duplicate(&flea::bytename::view(&path), &proof, ops::duplicate),
-        Err(error) => (Err(op_err("duplicate", &path, &error)), Vec::new()),
+        Err(error) => { proof.close(); (Err(op_err("duplicate", &path, &error)), Vec::new()) }
     };
     // Carried on a failure too: the steps then name the partial copy the failure left behind.
     let entry = Entry { op: "duplicate".to_string(), steps };

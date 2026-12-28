@@ -475,6 +475,8 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
     thread::spawn(move || {
         let failed = paths.len();
         let checked = later.map_or(Ok(()), |later| later.check().map(drop).map_err(|e| e.msg));
+        // A refused link uses no folder, so none stays open on its drive.
+        if checked.is_err() { proof.close(); }
         let done = checked.and_then(|()| proved::by_name(proof, Default::default(), |_| {
             proved::steady().map(|()| run_link_held(&owned_op, paths, dest_path, policy, held.as_deref(), shown))
         }));

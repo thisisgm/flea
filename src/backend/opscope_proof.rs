@@ -160,14 +160,18 @@ impl Proof {
             let until = Instant::now() + iomount::CALL_DEADLINE;
             let stop = || cancel.load(Ordering::Relaxed) || proof.state().sealed || Instant::now() >= until;
             let mut reads = SourceReads::new(Arc::clone(&table));
-            let below_root = |folder: &PathBuf| on_server(folder, &table).filter(|(_, at_root)| !at_root);
-            let folders = named.folders.into_iter().filter_map(|shown| below_root(&shown).map(|(path, _)| (shown, path)));
-            for (shown, path) in folders.take(MAX_PINS) {
+            let mut tried = 0;
+            for shown in named.folders {
                 if stop() {
                     return;
                 }
+                let Some((path, false)) = on_server(&shown, &table) else { continue };
                 if let Some(pin) = open_pin(&shown, path, &table, &mut reads, &stop) {
                     proof.publish(shown, pin);
+                }
+                tried += 1;
+                if tried == MAX_PINS {
+                    break;
                 }
             }
             for item in named.items {
@@ -190,7 +194,7 @@ impl Proof {
         let at = if at_root { path.join(leaf) } else { held.as_ref()?.at().join(leaf) };
         let (server, _) = RemoteParent::checked(&path, table).ok()?.mount();
         let read = move || at.symlink_metadata().ok().filter(|meta| !meta.is_symlink());
-        let meta = reads.queued(&path, server.clone(), "action", Some(stop), read).ok()??;
+        let meta = reads.queued(&path, server.clone(), "action", (Some(stop), Duration::MAX), read).ok()??;
         Some(Plain { id: (meta.dev(), meta.ino()), server })
     }
 
@@ -228,17 +232,28 @@ impl Proof {
         drop(folders);
     }
 
-    // Whether every name still leads to the folder held for it, asked right before a job that works by name uses one.
-    pub(crate) fn steady(&self) -> Result<(), String> {
+    // Whether each name still leads to the folder held for it, asked right before a job that works by name uses one.
+    // A step that uses one item asks about that item and its folder alone: the job itself may have changed the others.
+    pub(crate) fn steady(&self, only: Option<&Path>, cancel: &AtomicBool) -> Result<(), String> {
         let state = self.state();
         let Some(table) = state.table.clone() else { return Ok(()) };
-        let folders: Vec<_> = state.pins.iter()
-            .filter_map(|(shown, pin)| Some((shown.clone(), pin.server.clone(), pin.folder.clone()?))).collect();
-        let items = state.plain.clone();
+        let folder = |(shown, pin): (&PathBuf, &Pin)| Some((shown.clone(), pin.server.clone(), pin.folder.clone()?));
+        let item = |(item, plain): (&PathBuf, &Plain)| (item.clone(), plain.clone());
+        let (folders, items): (Vec<_>, Vec<_>) = match only {
+            Some(one) => (
+                one.parent().into_iter().chain([one]).filter_map(|at| state.pins.get_key_value(at)).filter_map(folder).collect(),
+                state.plain.get_key_value(one).into_iter().map(item).collect(),
+            ),
+            None => (state.pins.iter().filter_map(folder).collect(), state.plain.iter().map(item).collect()),
+        };
         drop(state);
         let mut reads = SourceReads::new(table);
+        let stop = || cancel.load(Ordering::Relaxed);
         let mut ask = |path: &Path, server: PathBuf, look: Box<dyn FnOnce() -> bool + Send>| {
-            let same = reads.queued(path, server, "transfer", None, look).map_err(|error| error.msg)?;
+            #[cfg(test)]
+            super::round8_tests::recheck();
+            let until: (Option<&dyn Fn() -> bool>, _) = (Some(&stop), iomount::CALL_DEADLINE);
+            let same = reads.queued(path, server, "transfer", until, look).map_err(|error| error.msg)?;
             if same { Ok(()) } else { Err(MOVED.to_string()) }
         };
         for (shown, server, folder) in folders {
@@ -251,6 +266,16 @@ impl Proof {
             }))?;
         }
         Ok(())
+    }
+
+    // Whether a source spelled as a folder lies on a server with no folder held for it, so a link there would be followed.
+    pub(crate) fn unopened(&self, view: &View, source: &Path) -> bool {
+        if !has_trailing_follow(source) || view.contains_key(source) {
+            return false;
+        }
+        let Some(table) = self.state().table.clone() else { return false };
+        // Nothing can swap a mount root; a walk that cannot tell where the name leads proves nothing.
+        !matches!(walk_path(source, &table), Ok(Walk::Local { .. })) && !on_server(source, &table).is_some_and(|(_, at_root)| at_root)
     }
 
     // Whether an action's item on a server was seen to be no link.
@@ -307,6 +332,6 @@ fn open_pin(shown: &Path, path: PathBuf, table: &MountTable, reads: &mut SourceR
         return None;
     }
     let name = shown.to_path_buf();
-    let folder = reads.queued(&path, server.clone(), "transfer", Some(stop), move || parent.hold(&name)).ok()?.ok()?;
+    let folder = reads.queued(&path, server.clone(), "transfer", (Some(stop), Duration::MAX), move || parent.hold(&name)).ok()?.ok()?;
     Some(Pin { path, mount, server, folder: Some(Arc::new(folder.proved())) })
 }
