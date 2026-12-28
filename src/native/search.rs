@@ -13,24 +13,38 @@ use std::time::Instant;
 const MAX_INDEXED: usize = 250_000;
 const BATCH: usize = 256;
 
-/// Relative `/`-separated paths, the same text ASCII-folded at the same offsets, and one record per entry.
+/// 64-bit character signature over already-folded bytes so queries reject non-matching paths in 1 cycle
+/// without touching the string arena.
+#[inline]
+fn char_bits(bytes: &[u8]) -> u64 {
+    let mut mask = 0u64;
+    for &b in bytes {
+        mask |= 1u64 << (b & 63);
+    }
+    mask
+}
+
+/// Relative `/`-separated paths, the same text ASCII-folded at the same offsets, a 64-bit char mask,
+/// and compact 8-byte spans (`start`, `base_off`, `len`).
 #[derive(Default)]
 struct Index {
     rows: Listing,
     folded: String,
-    spans: Vec<(u32, u32, u32)>,
+    spans: Vec<(u32, u16, u16)>,
+    bits: Vec<u64>,
 }
 
 impl Index {
     fn push(&mut self, rel: &str, base: usize, dir: bool, size: u64, mtime: i64) {
+        let (Ok(base_off), Ok(len)) = (u16::try_from(base), u16::try_from(rel.len())) else {
+            return;
+        };
         let start = self.folded.len();
         self.folded.push_str(rel);
         self.folded[start..].make_ascii_lowercase();
-        self.spans.push((
-            start as u32,
-            (start + base) as u32,
-            self.folded.len() as u32,
-        ));
+        let bits = char_bits(self.folded[start..].as_bytes());
+        self.spans.push((start as u32, base_off, len));
+        self.bits.push(bits);
         self.rows.push(rel, dir, size, mtime);
     }
 
@@ -41,15 +55,13 @@ impl Index {
         let shift = self.folded.len() as u32;
         self.folded.push_str(&batch.folded);
         self.spans.reserve(batch.spans.len());
-        self.spans.extend(
-            batch
-                .spans
-                .iter()
-                .map(|s| (s.0 + shift, s.1 + shift, s.2 + shift)),
-        );
+        self.spans
+            .extend(batch.spans.iter().map(|&(s, b, l)| (s + shift, b, l)));
+        self.bits.extend_from_slice(&batch.bits);
         self.rows.append(&mut batch.rows);
         batch.folded.clear();
         batch.spans.clear();
+        batch.bits.clear();
     }
 }
 
@@ -210,6 +222,9 @@ impl Session {
         let walking = !self.walked.done.load(Ordering::Acquire);
         let folded = query.trim().to_ascii_lowercase();
         let tokens: Vec<&str> = folded.split_whitespace().collect();
+        let query_bits = tokens
+            .iter()
+            .fold(0u64, |acc, token| acc | char_bits(token.as_bytes()));
         let finders: Vec<Finder<'_>> = tokens.iter().map(Finder::new).collect();
         let index = self
             .walked
@@ -219,10 +234,15 @@ impl Session {
         let total = index.spans.len();
         let mut hits: Vec<(u8, u32, u32)> = Vec::new();
         let mut consider = |at: u32| {
-            let (start, base, end) = index.spans[at as usize];
-            let rel = &index.folded.as_bytes()[start as usize..end as usize];
-            if let Some(score) = score(rel, (base - start) as usize, &folded, &tokens, &finders) {
-                hits.push((score, end - start, at));
+            let idx = at as usize;
+            if (index.bits[idx] & query_bits) != query_bits {
+                return;
+            }
+            let (start, base_off, len) = index.spans[idx];
+            let start = start as usize;
+            let rel = &index.folded.as_bytes()[start..start + len as usize];
+            if let Some(score) = score(rel, base_off as usize, &folded, &tokens, &finders) {
+                hits.push((score, u32::from(len), at));
             }
         };
         match &self.last {
@@ -241,7 +261,8 @@ impl Session {
                 .cmp(&(b.0, b.1))
                 .then_with(|| name(a.2).cmp(name(b.2)))
         });
-        let mut rows = Listing::default();
+        let name_bytes: usize = hits.iter().map(|&(_, len, _)| len as usize).sum();
+        let mut rows = Listing::with_capacity(hits.len(), name_bytes);
         for &(_, _, at) in &hits {
             rows.push_from(&index.rows, at as usize, name(at));
         }
@@ -269,6 +290,18 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.cancel();
+        let large = self.walked.scanned.load(Ordering::Relaxed) > 2000;
+        if large && Arc::strong_count(&self.walked) == 1 {
+            // Reclaim search index arenas once the session closes so idle RAM stays flat.
+            let mut index = self
+                .walked
+                .index
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            *index = Index::default();
+            drop(index);
+            crate::heap::give_back();
+        }
     }
 }
 

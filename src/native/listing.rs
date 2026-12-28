@@ -112,6 +112,14 @@ impl Listing {
         self.names.push_str(name);
     }
 
+    pub fn with_capacity(rows: usize, name_bytes: usize) -> Self {
+        Self {
+            names: String::with_capacity(name_bytes),
+            rows: Vec::with_capacity(rows),
+            sorted: None,
+        }
+    }
+
     pub fn clear(&mut self) {
         self.names.clear();
         self.rows.clear();
@@ -201,71 +209,97 @@ impl Listing {
             return;
         }
 
-        let shared = self.shared_start();
-        if order.by == SortBy::Name {
-            // 16-byte keys (4 per cache line) resolve nearly every name comparison without reading the arena.
-            let mut keys: Vec<(u64, u32)> = Vec::with_capacity(self.rows.len());
-            let mut groups = [0..0, 0..0];
-            for (group, dirs) in [(0, true), (1, false)] {
-                let start = keys.len();
-                for (at, row) in self.rows.iter().enumerate() {
-                    if !order.dirs_first && group == 1 {
-                        break;
-                    }
-                    if !order.dirs_first || (row.flags & DIR != 0) == dirs {
-                        let name = &self.name_of(row).as_bytes()[shared..];
-                        keys.push((prefix(name), at as u32));
-                    }
-                }
-                groups[group] = start..keys.len();
-            }
-            for group in groups {
-                let slice = &mut keys[group];
-                slice.sort_unstable_by(|a, b| {
-                    a.0.cmp(&b.0).then_with(|| {
-                        let (ra, rb) = (&self.rows[a.1 as usize], &self.rows[b.1 as usize]);
-                        by_name(self.name_of(ra), self.name_of(rb), shared)
-                    })
-                });
-                if order.desc {
-                    slice.reverse();
-                }
-            }
-            self.rows = keys.iter().map(|&(_, at)| self.rows[at as usize]).collect();
+        // Every sort order uses compact 16-byte `(u64, u32)` keys (4 per cache line) and pure integer sorting,
+        // refining only actual tie-runs so a single outlier filename never degrades a 20k-file folder.
+        let shared = if order.by == SortBy::Name {
+            self.shared_start()
         } else {
-            let mut keys: Vec<((u64, u64), u32)> = Vec::with_capacity(self.rows.len());
-            let mut groups = [0..0, 0..0];
-            for (group, dirs) in [(0, true), (1, false)] {
-                let start = keys.len();
-                for (at, row) in self.rows.iter().enumerate() {
-                    if !order.dirs_first && group == 1 {
-                        break;
-                    }
-                    if !order.dirs_first || (row.flags & DIR != 0) == dirs {
-                        keys.push((self.key(row, order.by, shared), at as u32));
-                    }
+            0
+        };
+        let mut keys: Vec<(u64, u32)> = Vec::with_capacity(self.rows.len());
+        let mut groups = [0..0, 0..0];
+        for (group, dirs) in [(0, true), (1, false)] {
+            let start = keys.len();
+            for (at, row) in self.rows.iter().enumerate() {
+                if !order.dirs_first && group == 1 {
+                    break;
                 }
-                groups[group] = start..keys.len();
-            }
-            for group in groups {
-                let slice = &mut keys[group];
-                slice.sort_unstable_by(|a, b| {
-                    a.0.cmp(&b.0).then_with(|| {
-                        let (ra, rb) = (&self.rows[a.1 as usize], &self.rows[b.1 as usize]);
-                        by_name(self.name_of(ra), self.name_of(rb), shared)
-                    })
-                });
-                if order.desc {
-                    slice.reverse();
+                if !order.dirs_first || (row.flags & DIR != 0) == dirs {
+                    keys.push((self.primary_key(row, order.by, shared), at as u32));
                 }
             }
-            self.rows = keys.iter().map(|&(_, at)| self.rows[at as usize]).collect();
+            groups[group] = start..keys.len();
         }
+        let tie_offset = if order.by == SortBy::Name {
+            shared + 8
+        } else {
+            0
+        };
+        for group in groups {
+            let slice = &mut keys[group];
+            slice.sort_unstable_by_key(|&(key, _)| key);
+            let mut i = 0;
+            while i < slice.len() {
+                let key = slice[i].0;
+                let mut j = i + 1;
+                while j < slice.len() && slice[j].0 == key {
+                    j += 1;
+                }
+                if j - i > 1 {
+                    self.refine_ties(&mut slice[i..j], tie_offset);
+                }
+                i = j;
+            }
+            if order.desc {
+                slice.reverse();
+            }
+        }
+        self.rows = keys.iter().map(|&(_, at)| self.rows[at as usize]).collect();
         self.sorted = Some(order);
     }
 
-    /// How many bytes every name starts with alike, case aside. `IMG_0001`, `IMG_0002` and on would fill a key
-    /// with what they share, so keys begin after it. Stops on the first mismatch when nothing is shared.
+    /// Recursively resolves equal-key runs using 8-byte pure-integer chunks before touching `by_name`.
+    fn refine_ties(&self, slice: &mut [(u64, u32)], offset: usize) {
+        if slice.len() <= 8 {
+            slice.sort_unstable_by(|a, b| {
+                let (ra, rb) = (&self.rows[a.1 as usize], &self.rows[b.1 as usize]);
+                by_name(self.name_of(ra), self.name_of(rb), offset)
+            });
+            return;
+        }
+        let mut any_left = false;
+        for entry in slice.iter_mut() {
+            let tail = self
+                .name_of(&self.rows[entry.1 as usize])
+                .as_bytes()
+                .get(offset..)
+                .unwrap_or_default();
+            any_left |= !tail.is_empty();
+            entry.0 = prefix(tail);
+        }
+        if !any_left {
+            slice.sort_unstable_by(|a, b| {
+                let (ra, rb) = (&self.rows[a.1 as usize], &self.rows[b.1 as usize]);
+                self.name_of(ra).cmp(self.name_of(rb))
+            });
+            return;
+        }
+        slice.sort_unstable_by_key(|&(key, _)| key);
+        let mut i = 0;
+        while i < slice.len() {
+            let key = slice[i].0;
+            let mut j = i + 1;
+            while j < slice.len() && slice[j].0 == key {
+                j += 1;
+            }
+            if j - i > 1 {
+                self.refine_ties(&mut slice[i..j], offset + 8);
+            }
+            i = j;
+        }
+    }
+
+    /// How many bytes every name starts with alike, case aside. Stops on the first mismatch.
     fn shared_start(&self) -> usize {
         let Some(first) = self.name(0).map(str::as_bytes) else {
             return 0;
@@ -284,14 +318,13 @@ impl Listing {
         shared
     }
 
-    /// What `by` compares, then the name for the many rows that tie on it.
-    fn key(&self, row: &Row, by: SortBy, shared: usize) -> (u64, u64) {
-        let name = &self.name_of(row).as_bytes()[shared..];
+    #[inline]
+    fn primary_key(&self, row: &Row, by: SortBy, shared: usize) -> u64 {
         match by {
-            SortBy::Name => (prefix(name), prefix(name.get(8..).unwrap_or_default())),
-            SortBy::Size => (row.size, prefix(name)),
-            SortBy::Mtime => ((row.mtime as u64) ^ (1 << 63), prefix(name)),
-            SortBy::Kind => (self.kind(row).rank(), prefix(name)),
+            SortBy::Name => prefix(&self.name_of(row).as_bytes()[shared..]),
+            SortBy::Size => row.size,
+            SortBy::Mtime => (row.mtime as u64) ^ (1 << 63),
+            SortBy::Kind => self.kind(row).rank(),
         }
     }
 
@@ -346,11 +379,15 @@ fn prefix(name: &[u8]) -> u64 {
 
 /// Past the `shared` bytes both start with alike. ASCII case folds; two spellings of one word keep a fixed order of their own.
 fn by_name(a: &str, b: &str, shared: usize) -> Ordering {
-    a.as_bytes()[shared..]
+    a.as_bytes()
+        .get(shared..)
+        .unwrap_or_default()
         .iter()
         .map(|b| b.to_ascii_lowercase())
         .cmp(
-            b.as_bytes()[shared..]
+            b.as_bytes()
+                .get(shared..)
+                .unwrap_or_default()
                 .iter()
                 .map(|b| b.to_ascii_lowercase()),
         )

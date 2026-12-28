@@ -123,6 +123,45 @@ fn append_and_flip_preserve_order() {
 }
 
 #[test]
+fn outlier_file_does_not_break_tie_run_sorting() {
+    let mut rows = Listing::default();
+    rows.push("README.md", false, 10, 1);
+    for name in [
+        "IMG_20261228_000010.jpg",
+        "img_20261228_000002.jpg",
+        "IMG_20261228_000001.jpg",
+        "IMG_20261228_000001.JPG",
+        "IMG_20261228_000003.jpg",
+        "IMG_20261228_000004.jpg",
+        "IMG_20261228_000005.jpg",
+        "IMG_20261228_000006.jpg",
+        "IMG_20261228_000007.jpg",
+        "IMG_20261228_000008.jpg",
+        "IMG_20261228_000009.jpg",
+    ] {
+        rows.push(name, false, 4096, 100);
+    }
+    rows.sort(Order::default());
+    let by_name: Vec<&str> = rows.names().collect();
+    assert_eq!(by_name[0], "IMG_20261228_000001.JPG");
+    assert_eq!(by_name[1], "IMG_20261228_000001.jpg");
+    assert_eq!(by_name[2], "img_20261228_000002.jpg");
+    assert_eq!(by_name[10], "IMG_20261228_000010.jpg");
+    assert_eq!(by_name[11], "README.md");
+
+    rows.sort(Order {
+        by: SortBy::Size,
+        desc: false,
+        dirs_first: true,
+    });
+    let by_size: Vec<&str> = rows.names().collect();
+    assert_eq!(by_size[0], "README.md");
+    assert_eq!(by_size[1], "IMG_20261228_000001.JPG");
+    assert_eq!(by_size[2], "IMG_20261228_000001.jpg");
+    assert_eq!(by_size[11], "IMG_20261228_000010.jpg");
+}
+
+#[test]
 #[ignore = "a timing, run by hand"]
 fn time_sorts() {
     let mut rows = Listing::default();
