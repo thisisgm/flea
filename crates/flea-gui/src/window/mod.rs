@@ -100,6 +100,8 @@ mod user_keys_replace_tests;
 pub(crate) mod user_keys_tests;
 #[cfg(test)]
 mod vf6_tests;
+#[cfg(test)]
+mod view_transition_atomicity_tests;
 
 #[cfg(test)]
 pub(crate) mod fixchrome_tests;
