@@ -3,6 +3,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 
 const RTLD_NOW: c_int = 2;
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn dlopen(file: *const c_char, flags: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
@@ -12,6 +13,7 @@ unsafe extern "C" {
 /// An open library, never closed: the helper is one process per subject and its exit unloads it.
 pub struct Library(*mut c_void);
 
+#[cfg(unix)]
 fn last_error(what: &str) -> String {
     // SAFETY: dlerror returns null or a NUL-terminated string owned by libdl.
     let message = unsafe { dlerror() };
@@ -26,13 +28,20 @@ fn last_error(what: &str) -> String {
 
 impl Library {
     pub fn open(name: &str) -> Result<Self, String> {
-        let name = CString::new(name).map_err(|error| error.to_string())?;
-        // SAFETY: a NUL-terminated name; the handle is checked before use.
-        let handle = unsafe { dlopen(name.as_ptr(), RTLD_NOW) };
-        if handle.is_null() {
-            return Err(last_error("dlopen"));
+        #[cfg(unix)]
+        {
+            let name = CString::new(name).map_err(|error| error.to_string())?;
+            // SAFETY: a NUL-terminated name; the handle is checked before use.
+            let handle = unsafe { dlopen(name.as_ptr(), RTLD_NOW) };
+            if handle.is_null() {
+                return Err(last_error("dlopen"));
+            }
+            Ok(Self(handle))
         }
-        Ok(Self(handle))
+        #[cfg(not(unix))]
+        {
+            Err(format!("dlopen({name}) is unavailable on Windows"))
+        }
     }
 
     /// A function pointer of type `T` named `symbol`, which must end in a NUL.
@@ -40,15 +49,23 @@ impl Library {
     /// # Safety
     /// `T` must be the exact `extern "C"` signature the library exports under that name.
     pub unsafe fn get<T: Copy>(&self, symbol: &[u8]) -> Result<T, String> {
-        assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*mut c_void>());
-        let name = CStr::from_bytes_with_nul(symbol).map_err(|error| error.to_string())?;
-        // SAFETY: a live handle and a NUL-terminated name.
-        let found = unsafe { dlsym(self.0, name.as_ptr()) };
-        if found.is_null() {
-            return Err(last_error(&name.to_string_lossy()));
+        #[cfg(unix)]
+        {
+            assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*mut c_void>());
+            let name = CStr::from_bytes_with_nul(symbol).map_err(|error| error.to_string())?;
+            // SAFETY: a live handle and a NUL-terminated name.
+            let found = unsafe { dlsym(self.0, name.as_ptr()) };
+            if found.is_null() {
+                return Err(last_error(&name.to_string_lossy()));
+            }
+            // SAFETY: the caller names the exported signature; sizes match by the assert.
+            Ok(unsafe { std::mem::transmute_copy(&found) })
         }
-        // SAFETY: the caller names the exported signature; sizes match by the assert.
-        Ok(unsafe { std::mem::transmute_copy(&found) })
+        #[cfg(not(unix))]
+        {
+            let _ = symbol;
+            Err("dlsym is unavailable on Windows".into())
+        }
     }
 }
 

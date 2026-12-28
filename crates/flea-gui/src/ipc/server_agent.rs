@@ -7,7 +7,10 @@ use flea::ipc::{
 use flea::jsondoc::Json;
 use std::ffi::c_int;
 use std::io::{self, BufReader};
+#[cfg(unix)]
 use std::os::{fd::AsRawFd, unix::net::UnixStream};
+#[cfg(not(unix))]
+use std::net::TcpStream as UnixStream;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     mpsc::{self, RecvTimeoutError},
@@ -215,6 +218,7 @@ fn forward_to_ui(
     Some(outcome)
 }
 
+#[cfg(unix)]
 fn peer_hung_up(stream: &UnixStream) -> bool {
     // Hangup and error are returned with events == 0. A write-half close can still receive replies.
     let mut fd = PollFd {
@@ -225,4 +229,9 @@ fn peer_hung_up(stream: &UnixStream) -> bool {
     // SAFETY: fd is a valid writable PollFd, the count is one, and timeout zero never blocks.
     let ready = unsafe { poll(&mut fd, 1, 0) };
     ready > 0 && fd.revents & (POLLHUP | POLLERR | POLLNVAL) != 0
+}
+
+#[cfg(not(unix))]
+fn peer_hung_up(_stream: &UnixStream) -> bool {
+    false
 }

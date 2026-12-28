@@ -155,7 +155,11 @@ pub const NOTCH_PX: f64 = super::NOTCH_PX as f64;
 pub const MULTIPLIER: f64 = super::WHEEL_MULTIPLIER as f64;
 /// Touchpad pixels gain 2.5; a wheel notch is unchanged.
 pub const TOUCH_GAIN: f64 = super::TOUCH_GAIN as f64;
-/// GPUI triples each continuous axis value (gpui-omarchy crates/gpui-pre-linux/src/linux/wayland/scroll.rs CONTINUOUS_SCALE); Qt's pixelDelta is raw.
+/// GPUI triples each continuous axis value on Wayland (gpui-omarchy crates/gpui-pre-linux/src/linux/wayland/scroll.rs CONTINUOUS_SCALE);
+/// Windows DirectManipulation already delivers 1:1 logical pixels.
+#[cfg(windows)]
+pub const GPUI_TOUCHPAD_SCALE: f64 = 1.;
+#[cfg(not(windows))]
 pub const GPUI_TOUCHPAD_SCALE: f64 = 3.;
 /// The fork's lines per wheel notch, which Scroll.js reads as 120 angle units.
 pub const FORK_NOTCH_LINES: f64 = 3.;

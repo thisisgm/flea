@@ -1,8 +1,9 @@
 //! One detached `flea --icons sync` per launch, started by the window's first presented frame.
 use gpui::{App, Window};
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 use std::{
     ffi::OsStr,
-    os::unix::process::CommandExt,
     path::Path,
     process::{Command, Stdio},
 };
@@ -51,8 +52,9 @@ fn command(binary: &Path) -> Command {
         .args(["--icons", "sync"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0);
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    command.process_group(0);
     command
 }
 

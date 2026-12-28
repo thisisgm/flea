@@ -1,4 +1,5 @@
 use super::{catalog, I18n};
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -13,13 +14,32 @@ pub(super) struct Stamp {
 
 pub(super) fn stamp(path: &Path) -> Option<Stamp> {
     let m = std::fs::metadata(path).ok()?;
-    Some(Stamp {
-        device: m.dev(),
-        inode: m.ino(),
-        length: m.len(),
-        modified: (m.mtime(), m.mtime_nsec()),
-        changed: (m.ctime(), m.ctime_nsec()),
-    })
+    #[cfg(unix)]
+    {
+        Some(Stamp {
+            device: m.dev(),
+            inode: m.ino(),
+            length: m.len(),
+            modified: (m.mtime(), m.mtime_nsec()),
+            changed: (m.ctime(), m.ctime_nsec()),
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        let mod_dur = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .unwrap_or_default();
+        let mt = (mod_dur.as_secs() as i64, mod_dur.subsec_nanos() as i64);
+        Some(Stamp {
+            device: 0,
+            inode: 0,
+            length: m.len(),
+            modified: mt,
+            changed: mt,
+        })
+    }
 }
 
 impl I18n {

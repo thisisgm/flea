@@ -3,6 +3,7 @@ use crate::pane::requests::RowAction;
 use async_channel::Receiver;
 use flea::protocol::{FolderFacts, Reply};
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::process::Command;
 use std::sync::{
@@ -20,6 +21,10 @@ pub use transport::list_line;
 
 pub mod status;
 pub(crate) mod transfers;
+#[cfg(unix)]
+mod worker;
+#[cfg(not(unix))]
+#[path = "platform/windows/backend_worker.rs"]
 mod worker;
 mod writes;
 
@@ -149,7 +154,10 @@ pub struct Backend {
     formats_requests: AtomicUsize,
     requests: Sender<Control>,
     closing: Arc<Mutex<Closing>>,
+    #[cfg(unix)]
     wake: UnixStream,
+    #[cfg(not(unix))]
+    wake: (),
     pub replies: Receiver<Event>,
     drained: Receiver<()>,
     #[cfg(test)]
@@ -349,6 +357,7 @@ impl Backend {
     }
 
     fn notify(&self) {
+        #[cfg(unix)]
         let _ = (&self.wake).write(&[1]);
     }
 }

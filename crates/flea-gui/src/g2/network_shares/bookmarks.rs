@@ -3,12 +3,13 @@ use flea::{backend::regfile, ui_logic_rail_places::places};
 use std::{
     fs::{self, OpenOptions},
     io::{Read, Write},
-    os::unix::{
-        fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-        io::AsRawFd,
-    },
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
+};
+#[cfg(unix)]
+use std::os::unix::{
+    fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+    io::AsRawFd,
 };
 
 #[derive(Clone, Debug)]
@@ -75,21 +76,21 @@ fn write(path: &Path, edit: &Edit) -> Result<bool, Failure> {
     };
     let parent = target.parent().ok_or(Failure::Write)?;
     // A first save creates the GTK config folder, as GTK's own file chooser does.
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(parent)
-        .map_err(|_| Failure::Write)?;
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
+    let mut db = fs::DirBuilder::new();
+    db.recursive(true);
+    #[cfg(unix)]
+    db.mode(0o700);
+    db.create(parent).map_err(|_| Failure::Write)?;
+    let mut lopts = OpenOptions::new();
+    lopts.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    lopts.mode(0o600);
+    let _lock = lopts
         .open(parent.join(".flea-network.lock"))
         .map_err(|_| Failure::Write)?;
     // SAFETY: flock holds only the opened per-directory lock for the lifetime of this File.
-    if unsafe { flock(lock.as_raw_fd(), 2) } != 0 {
+    #[cfg(unix)]
+    if unsafe { flock(_lock.as_raw_fd(), 2) } != 0 {
         return Err(Failure::Write);
     }
     let (body, mode) = match regfile::open_if_regular_with_meta(&target, 0) {
@@ -101,9 +102,16 @@ fn write(path: &Path, edit: &Edit) -> Result<bool, Failure> {
             if bytes.len() > 1_048_576 {
                 return Err(read_failure(edit));
             }
+            #[cfg(unix)]
+            let m = meta.permissions().mode() & 0o777;
+            #[cfg(not(unix))]
+            let m = {
+                let _ = meta;
+                0o600u32
+            };
             (
                 String::from_utf8(bytes).map_err(|_| read_failure(edit))?,
-                meta.permissions().mode() & 0o777,
+                m,
             )
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (String::new(), 0o600),
@@ -119,12 +127,13 @@ fn write(path: &Path, edit: &Edit) -> Result<bool, Failure> {
         std::process::id(),
         SERIAL.fetch_add(1, Ordering::Relaxed)
     ));
-    let mut output = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(&scratch)
-        .map_err(|_| Failure::Write)?;
+    let mut oopts = OpenOptions::new();
+    oopts.write(true).create_new(true);
+    #[cfg(unix)]
+    oopts.mode(mode);
+    #[cfg(not(unix))]
+    let _ = mode;
+    let mut output = oopts.open(&scratch).map_err(|_| Failure::Write)?;
     let result = (|| {
         output.write_all(next.as_bytes())?;
         output.sync_all()?;
@@ -136,6 +145,7 @@ fn write(path: &Path, edit: &Edit) -> Result<bool, Failure> {
     }
     Ok(true)
 }
+#[cfg(unix)]
 unsafe extern "C" {
     fn flock(fd: i32, operation: i32) -> i32;
 }

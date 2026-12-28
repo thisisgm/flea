@@ -7,8 +7,21 @@ use crate::json::escape;
 // client reads 0 as unknown and copies: copying where Finder would move is an annoyance, and moving
 // where Finder would copy loses the original.
 pub fn dev_of(path: &Path) -> u64 {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::metadata(path).map(|m| m.dev()).unwrap_or(0)
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(path).map(|m| m.dev()).unwrap_or(0)
+    }
+    #[cfg(windows)]
+    {
+        use crate::native::platform::{Os, Platform};
+        Os::volume_id(path)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        0
+    }
 }
 use std::ffi::{c_char, CString};
 use std::path::Path;

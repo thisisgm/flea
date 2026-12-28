@@ -201,6 +201,10 @@ fn probe_timeout(program: &str, ms: u64) -> String {
 
 // Sample lsblk stdout on exit 0: {"blockdevices":[{"name":"sdb1","mountpoints":["/run/media/gm/USB"]}]}.
 fn probe_failure(program: &str, outcome: &Outcome) -> Option<String> {
+    #[cfg(windows)]
+    if program == "gio mount -li" && outcome.code == crate::g2::device_rail::process::MISSING {
+        return None;
+    }
     let reason = if outcome.code != 0 {
         format!("exit {}", outcome.code)
     } else if program == "lsblk"

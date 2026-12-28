@@ -1,13 +1,17 @@
 //! One child process per job, run off the UI thread; its start and its outcome come back over a channel.
 use super::secret::Secret;
+#[cfg(unix)]
 #[path = "process_input.rs"]
 mod input;
+#[cfg(unix)]
 #[path = "process_io.rs"]
 mod output;
 #[path = "process_slot.rs"]
 mod slot;
 use async_channel::{Receiver, Sender};
+#[cfg(unix)]
 use input::Input;
+#[cfg(unix)]
 use output::Pipe;
 pub(crate) use slot::Cancel;
 #[cfg(test)]
@@ -15,6 +19,7 @@ pub use slot::KillProbe;
 pub use slot::Slot;
 use std::ffi::OsString;
 use std::io;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -98,6 +103,7 @@ pub enum Event {
 pub(super) struct Control {
     pub(super) kill: AtomicBool,
     withhold: AtomicBool,
+    #[cfg(unix)]
     bell: output::Bell,
     /// The unreaped child's pid; its group is signalled only under this lock, so the id cannot be reused.
     child: Mutex<Option<u32>>,
@@ -120,6 +126,7 @@ impl Control {
             kill_group(pid);
         }
         drop(guard);
+        #[cfg(unix)]
         self.bell.ring();
     }
 }
@@ -169,6 +176,7 @@ impl Handle {
     /// Closes stdin with nothing written, if the child has not been handed its input yet.
     pub fn withhold_input(&self) {
         self.control.withhold.store(true, Ordering::SeqCst);
+        #[cfg(unix)]
         self.control.bell.ring();
     }
 
@@ -210,6 +218,51 @@ impl Runner for ThreadRunner {
     }
 }
 
+#[cfg(not(unix))]
+fn run(job: Job, control: &Control, send: &Sender<Event>) {
+    let Some((program, args)) = job.argv.split_first() else {
+        let _ = send.send_blocking(Event::Exited(Outcome::code(-1)));
+        return;
+    };
+    if control.kill.load(Ordering::SeqCst) {
+        let _ = send.send_blocking(Event::Exited(Outcome::code(-1)));
+        return;
+    }
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+        .args(args)
+        .args(&job.native_args)
+        .envs(job.env.iter().map(|(k, v)| (k, v)))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    match command.output() {
+        Ok(out) => {
+            let _ = send.send_blocking(Event::Started);
+            let _ = send.send_blocking(Event::Exited(Outcome {
+                code: out.status.code().unwrap_or(-1),
+                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            }));
+        }
+        Err(error) => {
+            let missing = error.kind() == io::ErrorKind::NotFound;
+            let _ = send.send_blocking(Event::Exited(Outcome {
+                code: if missing { MISSING } else { -1 },
+                stdout: String::new(),
+                stderr: error.to_string(),
+            }));
+        }
+    }
+}
+
+#[cfg(unix)]
 fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     let Some((program, args)) = job.argv.split_first() else {
         let _ = send.send_blocking(Event::Exited(Outcome::code(-1)));
@@ -330,14 +383,17 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     let _ = send.send_blocking(Event::Exited(outcome));
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;
     fn waitid(kind: i32, id: u32, info: *mut std::ffi::c_void, options: i32) -> i32;
 }
 
+#[cfg(unix)]
 const SIGKILL: i32 = 9;
 
 /// Observe a Linux child without reaping it, keeping its process group id reserved.
+#[cfg(unix)]
 fn leader_exited(pid: u32) -> io::Result<bool> {
     const P_PID: i32 = 1;
     const WNOHANG: i32 = 1;
@@ -369,11 +425,18 @@ fn leader_exited(pid: u32) -> io::Result<bool> {
 
 /// SIGKILL to the child's group; a pid that is not a real leader above 1 is never signalled.
 fn kill_group(pid: u32) {
-    let Ok(leader) = i32::try_from(pid) else {
-        return;
-    };
-    if leader > 1 {
-        // SAFETY: kill(2) takes plain integers, and a negative leader above 1 names only that group.
-        unsafe { kill(-leader, SIGKILL) };
+    #[cfg(unix)]
+    {
+        let Ok(leader) = i32::try_from(pid) else {
+            return;
+        };
+        if leader > 1 {
+            // SAFETY: kill(2) takes plain integers, and a negative leader above 1 names only that group.
+            unsafe { kill(-leader, SIGKILL) };
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
     }
 }

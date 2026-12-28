@@ -2,6 +2,7 @@
 use super::super::{dispatch_ran, lua_tag, socket, TAG};
 use super::{warn_once, Tagger, HYPRCTL_MAX_BYTES};
 use std::io;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -20,13 +21,14 @@ impl Tagger {
     }
 
     fn run_hyprctl(&self, args: &[&str]) -> io::Result<Output> {
-        let child = Command::new(&self.hyprctl)
-            .args(args)
+        let mut cmd = Command::new(&self.hyprctl);
+        cmd.args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .process_group(0)
-            .spawn()?;
+            .stderr(Stdio::null());
+        #[cfg(unix)]
+        cmd.process_group(0);
+        let child = cmd.spawn()?;
         flea::child_output::capture_output(
             child,
             Instant::now() + self.timeout,

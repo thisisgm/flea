@@ -36,6 +36,7 @@ impl Tm {
     }
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn mktime(tm: *mut Tm) -> i64;
     fn localtime_r(time: *const i64, out: *mut Tm) -> *mut Tm;
@@ -102,13 +103,20 @@ pub fn parse_ms(text: &str) -> Option<i64> {
     };
     let seconds = match zone {
         "" => {
-            let mut tm = Tm::civil(year, month, day, hour, minute, second)?;
-            // SAFETY: tm is a whole struct tm owned by this frame.
-            let at = unsafe { mktime(&mut tm) };
-            if at == -1 && !(tm.year == 69 && tm.mon == 11 && tm.mday == 31) {
-                return None;
+            #[cfg(unix)]
+            {
+                let mut tm = Tm::civil(year, month, day, hour, minute, second)?;
+                // SAFETY: tm is a whole struct tm owned by this frame.
+                let at = unsafe { mktime(&mut tm) };
+                if at == -1 && !(tm.year == 69 && tm.mon == 11 && tm.mday == 31) {
+                    return None;
+                }
+                at
             }
-            at
+            #[cfg(not(unix))]
+            {
+                days_from_civil(year, month, day) * 86_400 + (hour * 3600 + minute * 60 + second) as i64
+            }
         }
         _ => {
             let offset = match zone {
@@ -145,17 +153,24 @@ pub fn expired(text: Option<&str>, now_ms: i64, days: i64) -> bool {
 /// Whole days since the epoch at local midnight, which the sweep records so it runs once a day.
 pub fn day_number(now_ms: i64) -> i64 {
     let seconds = now_ms.div_euclid(1000);
-    let mut tm = Tm::civil(1970, 1, 1, 0, 0, 0).expect("the epoch is a civil date");
-    // SAFETY: both pointers are valid for the call, and a non-null return means tm was written whole.
-    let midnight = unsafe {
-        if localtime_r(&seconds, &mut tm).is_null() {
-            return seconds.div_euclid(86_400);
-        }
-        tm.sec = 0;
-        tm.min = 0;
-        tm.hour = 0;
-        tm.isdst = -1;
-        mktime(&mut tm)
-    };
-    (midnight * 1000).div_euclid(DAY_MS)
+    #[cfg(unix)]
+    {
+        let mut tm = Tm::civil(1970, 1, 1, 0, 0, 0).expect("the epoch is a civil date");
+        // SAFETY: both pointers are valid for the call, and a non-null return means tm was written whole.
+        let midnight = unsafe {
+            if localtime_r(&seconds, &mut tm).is_null() {
+                return seconds.div_euclid(86_400);
+            }
+            tm.sec = 0;
+            tm.min = 0;
+            tm.hour = 0;
+            tm.isdst = -1;
+            mktime(&mut tm)
+        };
+        (midnight * 1000).div_euclid(DAY_MS)
+    }
+    #[cfg(not(unix))]
+    {
+        seconds.div_euclid(86_400)
+    }
 }

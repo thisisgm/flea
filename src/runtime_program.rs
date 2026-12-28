@@ -1,8 +1,10 @@
 use std::ffi::{CString, OsStr};
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
 const X_OK: std::ffi::c_int = 1;
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn access(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> std::ffi::c_int;
 }
@@ -31,11 +33,19 @@ pub(crate) fn executable(path: &Path) -> bool {
 }
 
 pub fn can_execute(path: &Path) -> bool {
-    let Ok(path) = CString::new(path.as_os_str().as_encoded_bytes()) else {
-        return false;
-    };
-    // SAFETY: path holds a valid NUL-terminated string for the duration of access.
-    unsafe { access(path.as_ptr(), X_OK) == 0 }
+    #[cfg(unix)]
+    {
+        let Ok(path) = CString::new(path.as_os_str().as_encoded_bytes()) else {
+            return false;
+        };
+        // SAFETY: path holds a valid NUL-terminated string for the duration of access.
+        unsafe { access(path.as_ptr(), X_OK) == 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = CString::new("");
+        path.is_file()
+    }
 }
 
 #[cfg(test)]

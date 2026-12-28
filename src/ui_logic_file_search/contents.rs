@@ -99,9 +99,8 @@ impl ContentsMatches {
                 return Err("contents path must stay relative to its scope".into());
             }
             let path = text(value, "path")?;
-            let exact = crate::bytename::path_text(std::path::Path::new(
-                <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&path_bytes),
-            ));
+            let path_os = crate::bytename::os_from_bytes(&path_bytes);
+            let exact = crate::bytename::path_text(std::path::Path::new(&path_os));
             if exact != path {
                 return Err("contents display does not match its identity".into());
             }

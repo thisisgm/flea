@@ -5,6 +5,7 @@ use crate::uischema;
 use crate::uistate;
 use crate::userfile;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -324,11 +325,11 @@ fn keep_backup_with(source: &Path, link: &Path, backup: &Path, link_file: impl F
 pub fn lock_held_elsewhere(state_file: &Path) -> bool {
     let lock = state_file.with_file_name(LOCK);
     // O_NONBLOCK, because a read-only open of a fifo left at the lock's path waits for a writer.
-    match fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(O_NOFOLLOW | O_NONBLOCK)
-        .open(&lock)
-    {
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    opts.custom_flags(O_NOFOLLOW | O_NONBLOCK);
+    match opts.open(&lock) {
         Ok(file) => matches!(wait_for_lock(&file), Ok(false)),
         Err(_) => false,
     }
@@ -348,10 +349,11 @@ fn state_dir(from_env: Option<PathBuf>, home: &Path) -> PathBuf {
 }
 
 pub(crate) fn make_dir(dir: &Path) -> Result<(), String> {
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(OWNER_ONLY_DIR)
-        .create(dir)
+    let mut db = fs::DirBuilder::new();
+    db.recursive(true);
+    #[cfg(unix)]
+    db.mode(OWNER_ONLY_DIR);
+    db.create(dir)
         .map_err(|e| format!("{} could not be created ({:?})", dir.display(), e.kind()))
 }
 
@@ -361,13 +363,11 @@ pub(crate) fn take_lock(path: &Path) -> Result<fs::File, String> {
 }
 
 fn take_lock_with_status(path: &Path) -> Result<fs::File, LockError> {
-    let file = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(OWNER_ONLY_FILE)
-        .custom_flags(O_NOFOLLOW)
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    opts.mode(OWNER_ONLY_FILE).custom_flags(O_NOFOLLOW);
+    let file = opts
         .open(path)
         .map_err(|e| {
             LockError::Other(format!(

@@ -1,11 +1,19 @@
 //! Shared, dependency-free protocol primitives for Flea frontends.
 extern crate self as flea;
 
+#[cfg(unix)]
+pub mod app_scope;
+#[cfg(not(unix))]
+#[path = "platform/windows/app_scope.rs"]
 pub mod app_scope;
 pub mod argbudget;
 pub mod backend_lines;
 pub mod build_info;
 pub mod bytename;
+#[cfg(unix)]
+pub mod child_output;
+#[cfg(not(unix))]
+#[path = "platform/windows/child_output.rs"]
 pub mod child_output;
 pub mod chooser_startup;
 pub mod colours;
@@ -18,6 +26,10 @@ pub mod desktop_theme;
 pub mod drive_usage;
 pub mod dxf;
 pub mod error;
+#[cfg(unix)]
+pub mod executable_file;
+#[cfg(not(unix))]
+#[path = "platform/windows/executable_file.rs"]
 pub mod executable_file;
 pub mod favourites;
 #[path = "backend/fsinfo.rs"]
@@ -37,6 +49,10 @@ pub mod jsondoc;
 mod jsonstring;
 pub mod keys;
 pub mod launch_child;
+#[cfg(unix)]
+pub mod mcp;
+#[cfg(not(unix))]
+#[path = "platform/windows/mcp.rs"]
 pub mod mcp;
 #[path = "backend/aliases.rs"]
 pub mod mime_aliases;
@@ -57,19 +73,48 @@ pub mod update_local;
 #[allow(dead_code)]
 mod persistdoc;
 pub mod plugin_runtime;
+#[cfg(target_os = "linux")]
 pub mod prefetch;
+#[cfg(not(target_os = "linux"))]
+#[path = "platform/portable/prefetch.rs"]
+pub mod prefetch;
+/// The backend for desktops other than Linux, and in the tests so Linux checks it too.
+#[cfg(any(windows, target_os = "macos", test))]
+pub mod native;
+#[cfg(windows)]
+#[path = "platform/windows/native/mod.rs"]
+mod platform_os;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+#[path = "platform/portable/mod.rs"]
+mod platform_os;
 pub mod preview_model;
 pub mod preview_resize;
 #[cfg(test)]
 mod proptest_support;
 // forkjail ends a job child here, the one place Flea signals by pid.
+#[cfg(unix)]
+pub mod procsignal;
+#[cfg(not(unix))]
+#[path = "platform/windows/procsignal.rs"]
 pub mod procsignal;
 // The thumbnail worker and the GUI's preview worker fork their confined children with forkjail, answering over fdpass.
+#[cfg(unix)]
 pub mod fdpass;
+#[cfg(not(unix))]
+#[path = "platform/windows/fdpass.rs"]
+pub mod fdpass;
+#[cfg(unix)]
+pub mod forkjail;
+#[cfg(not(unix))]
+#[path = "platform/windows/forkjail.rs"]
 pub mod forkjail;
 pub mod protocol;
 pub mod qscrash;
 pub mod rawname;
+#[cfg(unix)]
+pub mod rawthumb;
+#[cfg(not(unix))]
+#[path = "platform/windows/rawthumb.rs"]
 pub mod rawthumb;
 pub mod relistpace;
 pub mod runharden;
@@ -82,7 +127,15 @@ pub mod terminal_launch;
 pub mod textdecode;
 pub mod theme;
 pub mod tiffbudget;
+#[cfg(unix)]
 pub mod trash_monitor;
+#[cfg(not(unix))]
+#[path = "platform/windows/trash_monitor.rs"]
+pub mod trash_monitor;
+#[cfg(unix)]
+pub mod udiskierule;
+#[cfg(not(unix))]
+#[path = "platform/windows/udiskierule.rs"]
 pub mod udiskierule;
 pub mod ui_logic_archive_flash;
 pub mod ui_logic_context_menus;

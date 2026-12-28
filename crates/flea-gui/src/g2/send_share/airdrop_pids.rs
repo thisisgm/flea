@@ -29,6 +29,7 @@ struct PollFd {
     revents: i16,
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn syscall(number: i64, ...) -> i64;
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
@@ -100,6 +101,14 @@ impl Pids {
 
 // The spawning thread records its child here before it can reap it; a run stopped before it started is terminated at once.
 pub(super) fn started(run: &Held, pid: u32) {
+    #[cfg(not(unix))]
+    {
+        let mut run = run.lock().unwrap_or_else(PoisonError::into_inner);
+        run.pid = Some(pid);
+        return;
+    }
+    #[cfg(unix)]
+    {
     let mut run = run.lock().unwrap_or_else(PoisonError::into_inner);
     // SAFETY: pidfd_open takes a pid and no flags and returns a new descriptor or -1.
     let fd = unsafe { syscall(SYS_PIDFD_OPEN, i64::from(pid), 0i64) };
@@ -121,6 +130,7 @@ pub(super) fn started(run: &Held, pid: u32) {
     arm();
     if run.stopped || !tracked {
         terminate(fd);
+    }
     }
 }
 
@@ -154,6 +164,7 @@ fn forget(fd: i32) {
     for slot in &LIVE {
         let _ = slot.compare_exchange(fd, -1, Ordering::SeqCst, Ordering::SeqCst);
     }
+    #[cfg(unix)]
     // SAFETY: the descriptor is this run's own pidfd, closed once.
     unsafe { close(fd) };
 }
@@ -164,6 +175,7 @@ fn terminate(pidfd: i32) {
 }
 
 fn send(pidfd: i32, signum: i32) {
+    #[cfg(unix)]
     // SAFETY: pidfd_send_signal takes the descriptor, the signal, a null info and no flags.
     unsafe {
         syscall(
@@ -174,6 +186,8 @@ fn send(pidfd: i32, signum: i32) {
             0i64,
         )
     };
+    #[cfg(not(unix))]
+    let _ = (pidfd, signum);
 }
 
 fn terminate_pid(pid: u32) {
@@ -181,17 +195,29 @@ fn terminate_pid(pid: u32) {
 }
 
 fn send_pid(pid: u32, signum: i32) {
-    let Ok(pid) = i32::try_from(pid) else {
-        return;
-    };
-    if pid > 1 {
-        // SAFETY: kill takes a pid above 1 and a signal; the pid is this run's own child, not yet reaped.
-        unsafe { kill(pid, signum) };
+    #[cfg(unix)]
+    {
+        let Ok(pid) = i32::try_from(pid) else {
+            return;
+        };
+        if pid > 1 {
+            // SAFETY: kill takes a pid above 1 and a signal; the pid is this run's own child, not yet reaped.
+            unsafe { kill(pid, signum) };
+        }
     }
+    #[cfg(not(unix))]
+    let _ = (pid, signum);
 }
 
 // Polls the pidfds until each has exited or the time is up; syscalls only, so the signal handler can wait too.
 fn wait_all(fds: &[i32; SLOTS], within: Duration) {
+    #[cfg(not(unix))]
+    {
+        let _ = (fds, within);
+        return;
+    }
+    #[cfg(unix)]
+    {
     let deadline = Instant::now() + within;
     let mut set = [const {
         PollFd {
@@ -222,6 +248,7 @@ fn wait_all(fds: &[i32; SLOTS], within: Duration) {
             }
         }
     }
+    }
 }
 
 // Every live run in the process gets SIGTERM, then a bounded wait for AirDrop teardown.
@@ -237,6 +264,7 @@ pub fn teardown(within: Duration) {
 }
 
 // Flea stopped by a signal writes the stops still pending and tears its AirDrop runs down first, then dies by that same signal.
+#[cfg(unix)]
 extern "C" fn on_signal(signum: i32) {
     // A thread writing a stop would wait here for itself, so any other thread hands the signal to the main one.
     // SAFETY: getpid, gettid and tgkill are plain system calls without pointers, so they are async-signal-safe.
@@ -257,10 +285,12 @@ extern "C" fn on_signal(signum: i32) {
 
 // The handler goes in once an AirDrop run starts, a stop is asked or Receiving is set to On, whichever comes first.
 pub(super) fn arm() {
+    #[cfg(unix)]
     HANDLER.call_once(install);
 }
 
 // Only a signal still at its default is taken, so a handler or an ignore set elsewhere stays in place.
+#[cfg(unix)]
 fn install() {
     for signum in [SIGTERM, SIGINT, SIGHUP] {
         // SAFETY: on_signal is an extern "C" fn(i32) doing only async-signal-safe work.
@@ -275,16 +305,23 @@ fn install() {
 // Whether a run holds nothing any more. A run whose thread died before spawning it has no other holder.
 fn gone(held: &Held) -> bool {
     let run = held.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(fd) = run.pidfd else {
-        return run.exited || Arc::strong_count(held) == 1;
-    };
-    let mut exit = PollFd {
-        fd,
-        events: POLLIN,
-        revents: 0,
-    };
-    // SAFETY: one live entry and no wait; the run's lock keeps its descriptor open.
-    unsafe { poll(&mut exit, 1, 0) > 0 }
+    #[cfg(unix)]
+    {
+        let Some(fd) = run.pidfd else {
+            return run.exited || Arc::strong_count(held) == 1;
+        };
+        let mut exit = PollFd {
+            fd,
+            events: POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one live entry and no wait; the run's lock keeps its descriptor open.
+        unsafe { poll(&mut exit, 1, 0) > 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        run.exited || Arc::strong_count(held) == 1
+    }
 }
 
 // Escalates to SIGKILL through the run's pidfd (or pid fallback) if SIGTERM did not exit it within its close grace.

@@ -87,7 +87,7 @@ impl Frame {
             file => file.to_owned(),
         };
         if file.starts_with('/') {
-            self.source = Some(std::path::PathBuf::from(file).into());
+            self.source = Some(flea::bytename::view(&file).into_owned().into());
         }
         true
     }

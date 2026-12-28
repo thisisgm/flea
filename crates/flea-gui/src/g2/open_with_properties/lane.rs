@@ -3,6 +3,7 @@ use flea::ui_logic_open_with_properties::bulkrename::{self as bulk, is_scratch_d
 use gpui::{App, Task};
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::Write as _;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -116,10 +117,11 @@ pub fn edit_names_with(
 ) -> Result<String, &'static str> {
     let dir = scratch_dir(base).ok_or("dialogs.file.bulk.err_dir")?;
     let file = format!("{dir}/names");
-    let written = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    opts.mode(0o600);
+    let written = opts
         .open(&file)
         .and_then(|mut out| out.write_all(bulk::edit_text(names).as_bytes()));
     let outcome = match written {
@@ -146,7 +148,10 @@ fn scratch_dir(base: &str) -> Option<String> {
             bulk::SCRATCH_STEM,
             std::process::id()
         );
-        (is_scratch_dir(base, &dir) && DirBuilder::new().mode(0o700).create(&dir).is_ok())
+        let mut db = DirBuilder::new();
+        #[cfg(unix)]
+        db.mode(0o700);
+        (is_scratch_dir(base, &dir) && db.create(&dir).is_ok())
             .then_some(dir)
     })
 }

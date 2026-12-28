@@ -17,6 +17,10 @@ pub(crate) mod frame_gate;
 #[cfg(test)]
 mod frame_gate_tests;
 pub mod frames;
+#[cfg(unix)]
+mod portal;
+#[cfg(not(unix))]
+#[path = "../platform/windows/portal.rs"]
 mod portal;
 #[cfg(test)]
 mod regression_tests;

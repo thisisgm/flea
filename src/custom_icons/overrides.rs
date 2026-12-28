@@ -3,10 +3,11 @@ use std::{
     collections::HashMap,
     fs::{self, File, OpenOptions},
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
     time::{Duration, Instant},
 };
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use toml_edit::{DocumentMut, Item, Table, Value};
 
 const FILE: &str = "custom-icons.toml";
@@ -96,13 +97,12 @@ impl Drop for Lock {
 }
 
 fn lock(config: &Path) -> Result<Lock, String> {
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .mode(0o600)
-        .custom_flags(crate::oflags::O_NOFOLLOW | crate::oflags::O_NONBLOCK)
+    let mut opts = OpenOptions::new();
+    opts.create(true).truncate(false).read(true).write(true);
+    #[cfg(unix)]
+    opts.mode(0o600)
+        .custom_flags(crate::oflags::O_NOFOLLOW | crate::oflags::O_NONBLOCK);
+    let file = opts
         .open(config.join("custom-icons.lock"))
         .map_err(|error| error.to_string())?;
     if !file.metadata().is_ok_and(|meta| meta.is_file()) {
@@ -167,11 +167,11 @@ pub fn save(
 }
 
 fn create(path: &Path, text: &str) -> io::Result<()> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    opts.mode(0o600);
+    let mut file = opts.open(path)?;
     let result = file
         .write_all(text.as_bytes())
         .and_then(|()| file.sync_all());

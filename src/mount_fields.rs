@@ -1,7 +1,8 @@
+#[cfg(unix)]
+use std::os::unix::ffi::OsStringExt;
 use std::{
     borrow::Cow,
     ffi::OsString,
-    os::unix::ffi::OsStringExt,
     path::{Path, PathBuf},
 };
 
@@ -71,7 +72,16 @@ pub(crate) fn unescape_path(field: &str) -> Cow<'_, Path> {
     if !field.as_bytes().contains(&b'\\') {
         return Cow::Borrowed(Path::new(field));
     }
-    Cow::Owned(PathBuf::from(OsString::from_vec(unescape(field))))
+    #[cfg(unix)]
+    {
+        Cow::Owned(PathBuf::from(OsString::from_vec(unescape(field))))
+    }
+    #[cfg(not(unix))]
+    {
+        Cow::Owned(PathBuf::from(OsString::from(
+            String::from_utf8_lossy(&unescape(field)).into_owned(),
+        )))
+    }
 }
 
 // Sample: "24 1 8:1 / /mnt/data rw - ext4 /dev/sda1 rw" yields /mnt/data, ext4, 8:1 and /dev/sda1.

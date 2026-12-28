@@ -5,9 +5,13 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[path = "../../packaging/windows/rc_embed.rs"]
+mod rc_embed;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("crate directory"))
-        .join("../../ci/visual/scenes");
+    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("crate directory"));
+    let repo_root = manifest_dir.join("../..");
+    let root = repo_root.join("ci/visual/scenes");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut paths: Vec<_> = fs::read_dir(root)
         .expect("scene manifest directory")
@@ -31,6 +35,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("build output directory"));
     fs::write(output.join("visual-scenes.rs"), format!("&[{entries}]"))
         .expect("compiled scene registry");
+    rc_embed::emit_build_metadata(&repo_root);
+    rc_embed::embed_windows_resources(&repo_root, &output, "flea-gui", "Flea File Manager")?;
     startup_order(&output)?;
     Ok(())
 }

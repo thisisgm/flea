@@ -7,9 +7,14 @@ use flea::ipc::{
 };
 use flea::jsondoc::Json;
 use std::io::{self, BufReader};
+#[cfg(unix)]
 use std::net::Shutdown;
+#[cfg(unix)]
 use std::os::fd::OwnedFd;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+#[cfg(not(unix))]
+use std::net::TcpStream as UnixStream;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -76,6 +81,7 @@ pub struct Server {
     endpoint: Endpoint,
     stopping: Arc<AtomicBool>,
     // The listening socket again, made at bind so that shutdown needs no free descriptor.
+    #[cfg(unix)]
     wake: UnixStream,
     worker: Option<JoinHandle<()>>,
     pub events: Receiver<Event>,
@@ -97,6 +103,7 @@ impl Server {
 
     fn serve(endpoint: Endpoint, connections: (Clients, Receiver<()>)) -> io::Result<Self> {
         let listener = endpoint.listener.try_clone()?;
+        #[cfg(unix)]
         let wake = UnixStream::from(OwnedFd::from(endpoint.listener.try_clone()?));
         // Defer catalog loading until the first IPC client connects so startup does not parse catalogs twice.
         let i18n: Arc<OnceLock<Arc<I18n>>> = Arc::new(OnceLock::new());
@@ -138,6 +145,7 @@ impl Server {
         Ok(Self {
             endpoint,
             stopping,
+            #[cfg(unix)]
             wake,
             worker: Some(worker),
             events,
@@ -262,7 +270,12 @@ impl Drop for Server {
     fn drop(&mut self) {
         self.stopping.store(true, Ordering::Release);
         // Through the descriptor, because somebody can remove or rename the path while the window is open. It ends the wait in accept.
+        #[cfg(unix)]
         let _ = self.wake.shutdown(Shutdown::Both);
+        #[cfg(not(unix))]
+        if let Ok(addr) = self.endpoint.listener.local_addr() {
+            let _ = UnixStream::connect(addr);
+        }
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }

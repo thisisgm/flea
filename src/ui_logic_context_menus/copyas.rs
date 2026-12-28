@@ -54,9 +54,7 @@ pub fn dirpath(path: &str) -> &str {
 // encodeURI's reserved and unreserved sets, then # and ? escaped so a name never reads as a fragment or query.
 pub fn file_uri(path: &str) -> String {
     let mut out = String::from("file://");
-    for &byte in
-        std::os::unix::ffi::OsStrExt::as_bytes(crate::bytename::text_path(path).as_os_str())
-    {
+    for &byte in crate::bytename::os_bytes(crate::bytename::text_path(path).as_os_str()).as_ref() {
         let keep = byte.is_ascii_alphanumeric() || b";,/:@&=+$-_.!~*'()".contains(&byte);
         if keep {
             out.push(byte as char);
@@ -105,9 +103,7 @@ pub fn one(path: &str, format: Format, base: &str) -> String {
 // Sample input: the text of /d/col<0xff> answers $'/d/col\xff'; every byte outside printable ASCII is escaped.
 fn quoted_bytes(path: &str) -> String {
     let mut out = String::from("$'");
-    for &byte in
-        std::os::unix::ffi::OsStrExt::as_bytes(crate::bytename::text_path(path).as_os_str())
-    {
+    for &byte in crate::bytename::os_bytes(crate::bytename::text_path(path).as_os_str()).as_ref() {
         match byte {
             b'\'' | b'\\' => {
                 out.push('\\');

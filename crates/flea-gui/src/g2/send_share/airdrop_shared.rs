@@ -1,7 +1,9 @@
 //! The machine's one AirDrop radio: the window that turned it on owns it under a lock in XDG_RUNTIME_DIR, and every other window reads it there.
 use super::airdrop::Radio;
 use std::fs::{DirBuilder, OpenOptions};
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -105,15 +107,17 @@ fn runtime_dir() -> Option<PathBuf> {
 }
 
 fn open_lock(dir: &Path) -> Option<Lock> {
-    let made = DirBuilder::new().recursive(true).mode(0o700).create(dir);
+    let mut db = DirBuilder::new();
+    db.recursive(true);
+    #[cfg(unix)]
+    db.mode(0o700);
+    let made = db.create(dir);
     let opened = made.and_then(|()| {
-        OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(dir.join(LOCK))
+        let mut opts = OpenOptions::new();
+        opts.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        opts.open(dir.join(LOCK))
     });
     opened
         .inspect_err(|error| eprintln!("flea: AirDrop keeps to this window: {error}"))
@@ -122,8 +126,16 @@ fn open_lock(dir: &Path) -> Option<Lock> {
 }
 
 fn try_flock(file: &Lock, operation: i32) -> bool {
-    // SAFETY: flock takes the open file's descriptor and an operation; the lock lives as long as the File.
-    unsafe { flock(file.as_raw_fd(), operation | LOCK_NB) == 0 }
+    #[cfg(unix)]
+    {
+        // SAFETY: flock takes the open file's descriptor and an operation; the lock lives as long as the File.
+        unsafe { flock(file.as_raw_fd(), operation | LOCK_NB) == 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (file, operation);
+        true
+    }
 }
 
 // Sample input: "4242-1731100000000000000", the token of the owner another window asked to stop.

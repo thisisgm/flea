@@ -1,8 +1,9 @@
 use super::{command, transport, worker, Backend, Closing, Event, Failure, Writable};
 use flea::protocol::Request;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
 use std::{
     io,
-    os::unix::net::UnixStream,
     process::Command,
     sync::{atomic::AtomicUsize, mpsc, Arc, Mutex, PoisonError},
     thread,
@@ -44,9 +45,15 @@ impl Backend {
     // The first line is written before any control, so the child always lists first.
     pub fn start_with(command: Command, first_line: String) -> io::Result<Self> {
         let (requests, receiver) = mpsc::channel();
-        let (wake, listener) = UnixStream::pair()?;
-        wake.set_nonblocking(true)?;
-        listener.set_nonblocking(true)?;
+        #[cfg(unix)]
+        let (wake, listener) = {
+            let (wake, listener) = UnixStream::pair()?;
+            wake.set_nonblocking(true)?;
+            listener.set_nonblocking(true)?;
+            (wake, listener)
+        };
+        #[cfg(not(unix))]
+        let (wake, listener) = ((), ());
         let closing = Arc::new(Mutex::new(Closing::Open));
         let state = closing.clone();
         let closing_on_fail = closing.clone();

@@ -2,7 +2,7 @@
 use super::*;
 use std::{
     io::{Read, Write},
-    os::unix::net::UnixListener,
+    os::unix::{ffi::OsStrExt, net::UnixListener},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc, Mutex,

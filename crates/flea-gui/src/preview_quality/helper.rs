@@ -2,7 +2,6 @@
 use super::Request;
 use std::{
     io::Read,
-    os::unix::process::CommandExt,
     path::Path,
     process::{Command, Stdio},
     sync::{
@@ -11,6 +10,8 @@ use std::{
     },
     time::{Duration, Instant},
 };
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 
 use flea::backend::rastertemp::{discard_in, preview_dir, MAX_OUTPUT_BYTES};
 
@@ -20,6 +21,7 @@ const POLL: Duration = Duration::from_millis(10);
 // A killed group closes the pipe at once; output later than this is dropped with its reader.
 const READER_GRACE: Duration = Duration::from_secs(1);
 const SIGKILL: i32 = 9;
+#[cfg(unix)]
 unsafe extern "C" {
     fn kill(pid: i32, signal: i32) -> i32;
 }
@@ -40,13 +42,13 @@ fn collect(
     deadline: Duration,
     temps: &Path,
 ) -> Result<Vec<u8>, ()> {
-    let mut child = command
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .map_err(|_| ())?;
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = command.spawn().map_err(|_| ())?;
     let mut output = child.stdout.take().ok_or(())?;
     let (send, receive) = mpsc::sync_channel(1);
     let reader = std::thread::spawn(move || {
@@ -61,9 +63,12 @@ fn collect(
     let result = loop {
         if !current.load(Ordering::Acquire) || start.elapsed() > deadline {
             // SAFETY: this still-owned child's group was created above; kill it before reaping the leader.
+            #[cfg(unix)]
             unsafe {
                 kill(-(child.id() as i32), SIGKILL);
             }
+            #[cfg(not(unix))]
+            let _ = child.kill();
             let _ = child.wait();
             break Err(());
         }

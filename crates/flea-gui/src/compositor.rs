@@ -5,12 +5,15 @@ use std::{
     ffi::OsStr,
     io::{self, BufRead, BufReader, Read, Write},
     net::Shutdown,
-    os::unix::{ffi::OsStrExt, net::UnixStream},
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
 };
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
+#[cfg(not(unix))]
+use std::net::TcpStream as UnixStream;
 
 pub(crate) const CORNER_DEFAULT: f32 = 0.;
 // The first wait before a lost or missing socket2 subscription is retried.
@@ -162,8 +165,8 @@ fn read(command: &Path) -> Reading {
 }
 
 pub(crate) fn valid_signature(signature: &OsStr) -> bool {
-    let bytes = signature.as_bytes();
-    !matches!(bytes, b"" | b"." | b"..") && !bytes.contains(&b'/') && !bytes.contains(&0)
+    let bytes = flea::bytename::os_bytes(signature);
+    !matches!(bytes.as_ref(), b"" | b"." | b"..") && !bytes.contains(&b'/') && !bytes.contains(&0)
 }
 
 // Hyprland's event socket for this session, absent outside one.

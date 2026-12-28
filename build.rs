@@ -5,8 +5,19 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[path = "packaging/windows/rc_embed.rs"]
+mod rc_embed;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("crate directory"));
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("build output directory"));
+    rc_embed::emit_build_metadata(&manifest_dir);
+    rc_embed::embed_windows_resources(
+        &manifest_dir,
+        &output,
+        "flea",
+        "Flea File Manager Launcher & Backend",
+    )?;
     startup_order(&output)?;
     packed_relocations(&output)?;
     Ok(())

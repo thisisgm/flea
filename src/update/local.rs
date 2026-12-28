@@ -1,12 +1,17 @@
 //! The managed installation layout shared by the CLI and the About probe.
 #[path = "version.rs"]
 pub mod version;
+#[cfg(unix)]
 #[path = "workdir.rs"]
+pub mod workdir;
+#[cfg(not(unix))]
+#[path = "../platform/windows/update_workdir.rs"]
 pub mod workdir;
 
 use crate::oflags::{O_NOFOLLOW, O_NONBLOCK};
 use std::fs::{self, File, OpenOptions};
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use version::Version;
@@ -85,10 +90,11 @@ pub fn owned_install_dir(path: &Path) -> io::Result<()> {
 }
 
 pub fn open_regular(path: &Path) -> io::Result<File> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(O_NONBLOCK | O_NOFOLLOW)
-        .open(path)?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    opts.custom_flags(O_NONBLOCK | O_NOFOLLOW);
+    let file = opts.open(path)?;
     if !file.metadata()?.is_file() {
         return Err(io::Error::other("expected a regular update file"));
     }
@@ -101,7 +107,11 @@ pub fn executable(path: &Path) -> io::Result<()> {
         Ok(meta) if meta.len() == 0 => {
             Err(io::Error::other(format!("{} is empty", path.display())))
         }
+        #[cfg(unix)]
         Ok(meta) if meta.permissions().mode() & OWNER_EXECUTE != 0 => Ok(()),
+        #[cfg(not(unix))]
+        Ok(_) => Ok(()),
+        #[cfg(unix)]
         Ok(_) => Err(io::Error::other(format!(
             "{} is not executable",
             path.display()

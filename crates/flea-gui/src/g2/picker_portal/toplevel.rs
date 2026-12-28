@@ -3,8 +3,11 @@ use flea::ui_logic_picker_portal::Request;
 use gpui::{
     px, size, App, SharedString, TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions,
 };
+#[cfg(unix)]
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+#[cfg(unix)]
 use std::ffi::c_void;
+#[cfg(unix)]
 use wayland_client::{
     backend::{Backend, ObjectId},
     delegate_noop,
@@ -12,6 +15,7 @@ use wayland_client::{
     protocol::{wl_registry::WlRegistry, wl_surface::WlSurface},
     Connection, Dispatch, EventQueue, Proxy, QueueHandle,
 };
+#[cfg(unix)]
 use wayland_protocols::xdg::foreign::zv2::client::{
     zxdg_imported_v2::ZxdgImportedV2, zxdg_importer_v2::ZxdgImporterV2,
 };
@@ -48,8 +52,10 @@ fn kind(req: &Request) -> WindowKind {
 }
 
 // Nothing here acts on an event: a caller that closes its window sends `destroyed`, and the picker stays open unparented.
+#[cfg(unix)]
 struct Events;
 
+#[cfg(unix)]
 impl Dispatch<WlRegistry, GlobalListContents> for Events {
     fn event(
         _: &mut Self,
@@ -61,15 +67,19 @@ impl Dispatch<WlRegistry, GlobalListContents> for Events {
     ) {
     }
 }
+#[cfg(unix)]
 delegate_noop!(Events: ZxdgImporterV2);
+#[cfg(unix)]
 delegate_noop!(Events: ignore ZxdgImportedV2);
 
 // The compositor keeps the relation only while the import lives, so the picker holds this until it closes.
+#[cfg(unix)]
 pub(super) struct ForeignParent {
     imported: ZxdgImportedV2,
     queue: EventQueue<Events>,
 }
 
+#[cfg(unix)]
 impl ForeignParent {
     // None on X11, in tests without a display, and on a compositor without xdg-foreign: the picker opens unparented.
     pub(super) fn attach(req: &Request, window: &Window) -> Option<Self> {
@@ -103,12 +113,23 @@ impl ForeignParent {
     }
 }
 
+#[cfg(unix)]
 impl Drop for ForeignParent {
     // The picker's surface is already destroyed, so this round trip returns once the compositor has unmapped it.
     // The portal answers when the process exits, so the caller has its focus back before it hears the reply.
     fn drop(&mut self) {
         self.imported.destroy();
         let _ = self.queue.roundtrip(&mut Events);
+    }
+}
+
+#[cfg(not(unix))]
+pub(super) struct ForeignParent;
+
+#[cfg(not(unix))]
+impl ForeignParent {
+    pub(super) fn attach(_req: &Request, _window: &Window) -> Option<Self> {
+        None
     }
 }
 

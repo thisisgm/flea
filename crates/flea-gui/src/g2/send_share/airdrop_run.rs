@@ -5,6 +5,7 @@ use super::join::now_ms;
 use crate::state::Shell;
 use flea::ui_logic_send_share::{airdrop as cli, airdrop_ask};
 use gpui::{Context, Window};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -23,13 +24,14 @@ pub(super) fn capture(argv: &[String]) -> std::io::Result<(i32, String)> {
 
 fn capture_within(argv: &[String], within: Duration) -> std::io::Result<(i32, String)> {
     let deadline = std::time::Instant::now() + within;
-    let child = Command::new(flea::bytename::text_name(&argv[0]))
-        .args(flea::bytename::args(&argv[1..]))
+    let mut cmd = Command::new(flea::bytename::text_name(&argv[0]));
+    cmd.args(flea::bytename::args(&argv[1..]))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()?;
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let child = cmd.spawn()?;
     let output = flea::child_output::capture_output(child, deadline, [OUTPUT_LIMIT, 0])?;
     let mut answer = String::new();
     cli::lines(output.stdout.as_slice(), cli::EVENT_LIMIT, |line| {

@@ -53,9 +53,30 @@ impl Arguments {
 
     pub fn absolutize(&mut self, cwd: &Path) {
         for value in [&mut self.path, &mut self.select].into_iter().flatten() {
+            #[cfg(windows)]
+            {
+                let slash = value.replace('\\', "/");
+                if slash.len() >= 2 && slash.as_bytes()[1] == b':' {
+                    *value = format!("/{slash}");
+                    continue;
+                }
+            }
             if !value.is_empty() && !value.starts_with('/') && !value.contains("://") {
-                *value = flea::bytename::path_text(&cwd.join(flea::bytename::view(&*value)))
+                let joined = flea::bytename::path_text(&cwd.join(flea::bytename::view(&*value)))
                     .into_owned();
+                #[cfg(windows)]
+                {
+                    let slash = joined.replace('\\', "/");
+                    *value = if slash.len() >= 2 && slash.as_bytes()[1] == b':' {
+                        format!("/{slash}")
+                    } else {
+                        slash
+                    };
+                }
+                #[cfg(not(windows))]
+                {
+                    *value = joined;
+                }
             }
         }
         if self.path.is_none() {
@@ -249,14 +270,15 @@ pub fn binary() -> PathBuf {
 }
 
 fn binary_for(exe: Option<&Path>, manual: Option<&OsStr>) -> PathBuf {
+    let exe_name = if cfg!(windows) { "flea.exe" } else { "flea" };
     manual
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
-            let sibling = exe?.with_file_name("flea");
+            let sibling = exe?.with_file_name(exe_name);
             sibling.is_file().then_some(sibling)
         })
-        .unwrap_or_else(|| "flea".into())
+        .unwrap_or_else(|| exe_name.into())
 }
 
 // Read through the existing schema owner; no alternate persistence or schema is introduced here.
@@ -264,6 +286,16 @@ pub fn load_settings() -> Result<Settings, String> {
     let store = flea::uistore::Store::user()?;
     let (data, initial) = super::settings::initial::Initial::read(&store);
     let home = std::env::var_os("HOME")
+        .or_else(|| {
+            #[cfg(windows)]
+            {
+                std::env::var_os("USERPROFILE")
+            }
+            #[cfg(not(windows))]
+            {
+                None
+            }
+        })
         .map(PathBuf::from)
         .unwrap_or_default();
     let mut settings = Settings::from_json(data);

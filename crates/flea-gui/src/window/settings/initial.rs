@@ -1,7 +1,9 @@
 //! The settings read used to draw frame one, with a stamp to cover watcher installation.
 use super::store::{Landed, Worker};
 use flea::{jsondoc::Json, uistore::Store};
-use std::{os::unix::fs::MetadataExt, path::Path};
+use std::path::Path;
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Stamp {
@@ -16,15 +18,35 @@ pub(super) struct Stamp {
 
 fn stamp(path: &Path) -> Option<Stamp> {
     let meta = std::fs::symlink_metadata(path).ok()?;
-    Some(Stamp {
-        dev: meta.dev(),
-        ino: meta.ino(),
-        len: meta.len(),
-        mtime: meta.mtime(),
-        nanos: meta.mtime_nsec(),
-        ctime: meta.ctime(),
-        ctime_nanos: meta.ctime_nsec(),
-    })
+    #[cfg(unix)]
+    {
+        Some(Stamp {
+            dev: meta.dev(),
+            ino: meta.ino(),
+            len: meta.len(),
+            mtime: meta.mtime(),
+            nanos: meta.mtime_nsec(),
+            ctime: meta.ctime(),
+            ctime_nanos: meta.ctime_nsec(),
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        let d = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .unwrap_or_default();
+        Some(Stamp {
+            dev: 0,
+            ino: 0,
+            len: meta.len(),
+            mtime: d.as_secs() as i64,
+            nanos: d.subsec_nanos() as i64,
+            ctime: 0,
+            ctime_nanos: 0,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]

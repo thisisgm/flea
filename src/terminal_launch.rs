@@ -2,7 +2,7 @@ use crate::{child_output, runtime_program};
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::io;
-use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -239,7 +239,7 @@ fn ghostty_at(argv: &[OsString], directory: &Path) -> Vec<OsString> {
         if arg == "-e" {
             break;
         }
-        if arg.as_bytes().starts_with(GHOSTTY_DIRECTORY.as_bytes()) {
+        if crate::bytename::os_bytes(arg.as_os_str()).starts_with(GHOSTTY_DIRECTORY.as_bytes()) {
             *arg = flag_with_path(GHOSTTY_DIRECTORY, directory);
             has_directory = true;
         }
@@ -360,14 +360,15 @@ fn probe_until(program: &OsStr, directory_arg: &OsStr, deadline: Instant) -> io:
     if Instant::now() >= deadline {
         return Err(io::ErrorKind::TimedOut.into());
     }
-    let child = Command::new(program)
-        .arg("--print-cmd=\\0")
+    let mut cmd = Command::new(program);
+    cmd.arg("--print-cmd=\\0")
         .arg(directory_arg)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()?;
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let child = cmd.spawn()?;
     let (bytes, status) = child_output::capture(child, deadline, MAX_PROBE_OUTPUT, &mut [0; 4096])?;
     if status.success() {
         Ok(bytes)
@@ -383,7 +384,7 @@ fn printed_argv(bytes: &[u8]) -> Option<Vec<OsString>> {
     Some(
         std::iter::once(first)
             .chain(words)
-            .map(|word| OsStr::from_bytes(word).to_owned())
+            .map(crate::bytename::os_from_bytes)
             .collect(),
     )
 }

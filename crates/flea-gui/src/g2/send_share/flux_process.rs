@@ -5,10 +5,11 @@ use flea::{child_output, ui_logic_send_share::flux};
 use gpui::{Context, Window};
 use std::{
     io,
-    os::unix::process::CommandExt,
     process::{Command, Output, Stdio},
     time::{Duration, Instant},
 };
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 
 pub(super) const STATUS_BYTES: usize = 4 * 1024 * 1024;
 pub(super) const SHORT_BYTES: usize = 256 * 1024;
@@ -28,8 +29,9 @@ fn command(argv: &[String]) -> io::Result<Command> {
         .args(flea::bytename::args(args))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0);
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    command.process_group(0);
     Ok(command)
 }
 

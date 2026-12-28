@@ -19,6 +19,7 @@ const SI_STEP: f64 = 1000.0;
 const SIZE_ROUNDING_FACTOR: f64 = 10.0;
 const MAX_DECIMALS: usize = 20;
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn newlocale(mask: c_int, name: *const c_char, base: *mut c_void) -> *mut c_void;
     fn freelocale(locale: *mut c_void);
@@ -26,8 +27,10 @@ unsafe extern "C" {
     fn strftime_l(out: *mut c_char, size: usize, format: *const c_char, tm: *const WallClock, locale: *mut c_void) -> usize;
 }
 
+#[cfg(unix)]
 struct Handle(*mut c_void);
 
+#[cfg(unix)]
 impl Handle {
     fn new(name: &str, mask: c_int) -> Option<Self> {
         let name = CString::new(name).ok()?;
@@ -36,6 +39,7 @@ impl Handle {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Handle {
     fn drop(&mut self) {
         unsafe { freelocale(self.0) };
@@ -44,9 +48,17 @@ impl Drop for Handle {
 
 // The decimal mark glibc gives this locale, when the locale is generated on this machine.
 pub(super) fn decimal_mark(glibc_locale: &str) -> Option<String> {
-    let handle = Handle::new(glibc_locale, LC_NUMERIC_MASK)?;
-    let mark = unsafe { CStr::from_ptr(nl_langinfo_l(NL_RADIXCHAR, handle.0)) };
-    Some(mark.to_string_lossy().into_owned()).filter(|mark| !mark.is_empty())
+    #[cfg(unix)]
+    {
+        let handle = Handle::new(glibc_locale, LC_NUMERIC_MASK)?;
+        let mark = unsafe { CStr::from_ptr(nl_langinfo_l(NL_RADIXCHAR, handle.0)) };
+        Some(mark.to_string_lossy().into_owned()).filter(|mark| !mark.is_empty())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = glibc_locale;
+        None
+    }
 }
 
 pub(super) fn set_grouping(locale: &mut Locale) {
@@ -56,6 +68,7 @@ pub(super) fn set_grouping(locale: &mut Locale) {
 
 // A session can name a numeric locale independently of its message locale.
 pub(super) fn set_grouping_from(locale: &mut Locale, numeric: &str) {
+    #[cfg(unix)]
     if let Some(handle) = Handle::new(numeric, LC_NUMERIC_MASK) {
         unsafe {
             locale.separator = CStr::from_ptr(nl_langinfo_l(NL_THOUSANDS_SEP, handle.0)).to_string_lossy().into_owned();
@@ -63,6 +76,8 @@ pub(super) fn set_grouping_from(locale: &mut Locale, numeric: &str) {
         }
         return;
     }
+    #[cfg(not(unix))]
+    let _ = numeric;
     set_grouping_fallback(locale);
 }
 
@@ -129,14 +144,22 @@ impl Locale {
 
     // The date layout is fixed across locales. Only the digits are localized.
     pub fn format_date(&self, timestamp: i64) -> Option<String> {
-        let tm = local_time(timestamp)?;
-        let locale = Handle::new("C", LC_TIME_MASK)?;
-        let mut out = [0u8; DATE_BUFFER_SIZE];
-        let length = unsafe {
-            strftime_l(out.as_mut_ptr().cast(), out.len(), c"%Y-%m-%d %H:%M".as_ptr(), &tm, locale.0)
-        };
-        if length == 0 { return None; }
-        Some(self.digits(std::str::from_utf8(&out[..length]).ok()?))
+        #[cfg(unix)]
+        {
+            let tm = local_time(timestamp)?;
+            let locale = Handle::new("C", LC_TIME_MASK)?;
+            let mut out = [0u8; DATE_BUFFER_SIZE];
+            let length = unsafe {
+                strftime_l(out.as_mut_ptr().cast(), out.len(), c"%Y-%m-%d %H:%M".as_ptr(), &tm, locale.0)
+            };
+            if length == 0 { return None; }
+            Some(self.digits(std::str::from_utf8(&out[..length]).ok()?))
+        }
+        #[cfg(not(unix))]
+        {
+            let formatted = crate::backend::trashdate::modified_local(timestamp).ok()?;
+            Some(self.digits(&formatted))
+        }
     }
 
     fn digits(&self, text: &str) -> String {

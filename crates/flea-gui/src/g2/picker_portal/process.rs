@@ -10,9 +10,11 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn kill(pid: i32, signal: i32) -> i32;
 }
+#[cfg(unix)]
 const SIGKILL: i32 = 9;
 const REAP_POLL: Duration = Duration::from_millis(5);
 pub(super) const CHECKS: &[&str] = &["picker", "formats", "mkdir"];
@@ -136,15 +138,21 @@ impl PickerProcess {
     }
 
     fn kill(&self) {
-        let reaper = self
+        #[allow(unused_mut)]
+        let mut reaper = self
             .reaper
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        #[cfg(unix)]
         // Reaping happens only under this lock, so the pid cannot have been recycled.
         if let (false, Some(child)) = (reaper.reaped, &reaper.child)
             && let Ok(pid) = i32::try_from(child.id())
         {
             unsafe { kill(pid, SIGKILL) };
+        }
+        #[cfg(not(unix))]
+        if let (false, Some(child)) = (reaper.reaped, &mut reaper.child) {
+            let _ = child.kill();
         }
     }
 }

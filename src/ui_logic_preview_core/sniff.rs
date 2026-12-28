@@ -1,9 +1,10 @@
 //! Bounded local-file head sniffing for preview hosts; callers run the I/O on a worker.
 use std::{
     io::Read,
-    os::unix::io::AsRawFd,
     path::{Component, Path, PathBuf},
 };
+#[cfg(unix)]
+use std::os::unix::io::AsRawFd;
 
 /// open(2)'s O_NOCTTY, the same value on x86_64 and aarch64 (asm-generic).
 const O_NOCTTY: i32 = 0o400;
@@ -148,9 +149,12 @@ pub fn read_head(path: &str) -> Option<Head> {
         return Some(Head::Binary);
     }
     // A directory swapped in above the file could have led the open onto a slow mount; the descriptor says which.
-    let mountinfo = crate::mount_table::read().ok()?;
-    if slow(&descriptor_kind(file.as_raw_fd(), &mountinfo)?) {
-        return Some(Head::Binary);
+    #[cfg(unix)]
+    {
+        let mountinfo = crate::mount_table::read().ok()?;
+        if slow(&descriptor_kind(file.as_raw_fd(), &mountinfo)?) {
+            return Some(Head::Binary);
+        }
     }
     let mut head = [0u8; HEAD_BYTES];
     let read = file.read(&mut head).ok().filter(|read| *read > 0)?;

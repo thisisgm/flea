@@ -1,5 +1,7 @@
 use super::*;
 use crate::backend::testdir::TestDir;
+#[cfg(unix)]
+use std::os::unix::ffi::OsStrExt;
 
 #[test]
 fn xdg_keeps_precedence_and_both_execution_delimiters() {

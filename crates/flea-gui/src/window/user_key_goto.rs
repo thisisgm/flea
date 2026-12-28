@@ -9,7 +9,6 @@ use gpui::{Context, Task, Window};
 use std::{
     ffi::OsStr,
     io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -17,6 +16,8 @@ use std::{
     },
     time::Duration,
 };
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 
 type Job = Box<dyn FnOnce() + Send>;
 type Identity = (u64, u64);
@@ -329,7 +330,17 @@ fn expand(raw: &str, home: Option<&OsStr>) -> Option<PathBuf> {
 fn directory_identity(path: &Path) -> io::Result<Identity> {
     // Resolving "." checks search permission as well as the read permission checked by read_dir.
     let stat = std::fs::metadata(path.join("."))?;
-    Ok((stat.dev(), stat.ino()))
+    #[cfg(unix)]
+    {
+        Ok((stat.dev(), stat.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).hash(&mut h);
+        Ok((stat.len(), h.finish()))
+    }
 }
 
 fn check_destination(target: &Path) -> io::Result<Identity> {

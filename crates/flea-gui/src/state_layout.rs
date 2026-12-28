@@ -102,10 +102,20 @@ impl Shell {
             }
             cx.notify();
         }
-        let closed = self.lifecycle.phase() == Phase::Closed;
-        if closed {
+        #[cfg(windows)]
+        {
+            // On Windows, close the window immediately once backends are signalled to quit (never hang waiting on stdout drain).
+            self.stop_for_app_quit();
             window.remove_window();
+            return true;
         }
-        closed
+        #[cfg(not(windows))]
+        {
+            let closed = self.lifecycle.phase() == Phase::Closed;
+            if closed {
+                window.remove_window();
+            }
+            closed
+        }
     }
 }

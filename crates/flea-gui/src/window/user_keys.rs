@@ -7,10 +7,9 @@ use flea::{
     ui_logic_settings_pages::pages::{user_binding_refusals, UserKeyFacts},
 };
 use gpui::{Context, KeyDownEvent, Modifiers, Task, Window};
-use std::{
-    os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 
 #[path = "user_keys_layout.rs"]
 pub(crate) mod layout;
@@ -90,12 +89,27 @@ pub(super) fn read(path: &Path, last: Option<Stamp>) -> KeyRead {
             ))
         }
     };
+    #[cfg(unix)]
     let stamp = Some(Stamp::File {
         inode: metadata.ino(),
         size: metadata.size(),
         changed: (metadata.ctime(), metadata.ctime_nsec()),
         mode: metadata.mode(),
     });
+    #[cfg(not(unix))]
+    let stamp = {
+        let d = metadata
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .unwrap_or_default();
+        Some(Stamp::File {
+            inode: 0,
+            size: metadata.len(),
+            changed: (d.as_secs() as i64, d.subsec_nanos() as i64),
+            mode: 0o644,
+        })
+    };
     if stamp == last {
         return None;
     }

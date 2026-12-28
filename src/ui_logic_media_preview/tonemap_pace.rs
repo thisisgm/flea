@@ -105,17 +105,25 @@ pub(super) const CLOCK_PROCESS_CPUTIME_ID: i32 = 2;
 /// The 64-bit Linux timespec, seconds then nanoseconds, spelt as the lib's other clock_gettime (raster/perf_tests.rs) spells it, since a second shape clashes.
 pub(super) type Timespec = [i64; 2];
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
 }
 
 /// CPU time this process has used, every thread, in ms; none if the clock is refused.
 pub fn process_cpu_ms() -> Option<u64> {
-    let mut now: Timespec = [0; 2];
-    // SAFETY: a valid clock id and a timespec that outlives the call.
-    if unsafe { clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &mut now) } != 0 {
-        return None;
+    #[cfg(unix)]
+    {
+        let mut now: Timespec = [0; 2];
+        // SAFETY: a valid clock id and a timespec that outlives the call.
+        if unsafe { clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &mut now) } != 0 {
+            return None;
+        }
+        let [seconds, nanoseconds] = now;
+        Some(seconds.max(0) as u64 * 1000 + nanoseconds.max(0) as u64 / 1_000_000)
     }
-    let [seconds, nanoseconds] = now;
-    Some(seconds.max(0) as u64 * 1000 + nanoseconds.max(0) as u64 / 1_000_000)
+    #[cfg(not(unix))]
+    {
+        None
+    }
 }

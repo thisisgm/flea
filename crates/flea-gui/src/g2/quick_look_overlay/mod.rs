@@ -20,6 +20,10 @@ mod geometry;
 pub mod glyph;
 mod hold;
 mod info;
+#[cfg(unix)]
+pub mod jail;
+#[cfg(not(unix))]
+#[path = "../../platform/windows/ql_jail.rs"]
 pub mod jail;
 mod lifetime;
 pub mod look;

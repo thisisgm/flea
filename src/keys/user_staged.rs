@@ -1,6 +1,7 @@
 //! A staged copy of a file beside its target, under a name no other write uses, removed only while this write still owns it.
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,7 +11,20 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub(super) type FileId = (u64, u64);
 
 pub(super) fn file_id(meta: &fs::Metadata) -> FileId {
-    (meta.dev(), meta.ino())
+    #[cfg(unix)]
+    {
+        (meta.dev(), meta.ino())
+    }
+    #[cfg(not(unix))]
+    {
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        (meta.len(), mtime)
+    }
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -39,7 +53,12 @@ impl Temp {
             let serial = NEXT.fetch_add(1, Ordering::Relaxed);
             let path = PathBuf::from(format!("{target}.{pid}.{serial}.{nanos}.tmp"));
             let mut options = fs::OpenOptions::new();
-            let mut file = match options.write(true).create_new(true).mode(mode).open(&path) {
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            options.mode(mode);
+            #[cfg(not(unix))]
+            let _ = mode;
+            let mut file = match options.open(&path) {
                 Ok(file) => file,
                 // A name already taken is somebody else's file: it is never unlinked and never reused.
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,

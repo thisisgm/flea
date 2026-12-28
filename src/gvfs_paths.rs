@@ -75,32 +75,39 @@ fn watch_failed(snapshot: &RootSnapshot, error: io::Error) {
 }
 
 fn watch_roots() -> io::Result<()> {
-    let mut watch = MountWatch::default();
-    loop {
-        let (fd, _) = watch.descriptor();
-        if fd < 0 {
-            return Err(io::Error::other("could not open /proc/self/mountinfo"));
-        }
-        let table = crate::mount_table::read()?;
-        let roots = roots_from_mountinfo(&table);
-        *ROOTS.roots.write().unwrap_or_else(|error| error.into_inner()) = Some(roots);
-        let mut poll = libc::pollfd {
-            fd,
-            events: MountWatch::EVENTS,
-            revents: 0,
-        };
+    #[cfg(not(unix))]
+    {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        let mut watch = MountWatch::default();
         loop {
-            // SAFETY: &mut poll points to one writable pollfd. MountWatch owns fd for the call.
-            let ready = unsafe { libc::poll(&mut poll, 1, -1) };
-            if ready < 0 {
-                let error = io::Error::last_os_error();
-                if error.kind() == io::ErrorKind::Interrupted {
-                    continue;
-                }
-                return Err(error);
+            let (fd, _) = watch.descriptor();
+            if fd < 0 {
+                return Err(io::Error::other("could not open /proc/self/mountinfo"));
             }
-            if watch.changed(poll.revents) {
-                break;
+            let table = crate::mount_table::read()?;
+            let roots = roots_from_mountinfo(&table);
+            *ROOTS.roots.write().unwrap_or_else(|error| error.into_inner()) = Some(roots);
+            let mut poll = libc::pollfd {
+                fd,
+                events: MountWatch::EVENTS,
+                revents: 0,
+            };
+            loop {
+                // SAFETY: &mut poll points to one writable pollfd. MountWatch owns fd for the call.
+                let ready = unsafe { libc::poll(&mut poll, 1, -1) };
+                if ready < 0 {
+                    let error = io::Error::last_os_error();
+                    if error.kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    return Err(error);
+                }
+                if watch.changed(poll.revents) {
+                    break;
+                }
             }
         }
     }

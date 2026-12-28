@@ -1,8 +1,11 @@
 //! The disk facts a drop needs, read off the UI thread: the device of the folder the sources live in, the destination's device, whether that source folder can be written, and the refusal only resolved paths show.
 use flea::bytename::view;
 use flea::ui_logic_drag_drop::Refusal;
+#[cfg(unix)]
 use std::ffi::{c_char, c_int, CString};
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -17,20 +20,37 @@ pub struct Facts {
 }
 
 fn dev(path: &Path) -> u64 {
-    std::fs::metadata(path).map_or(0, |meta| meta.dev())
+    #[cfg(unix)]
+    {
+        std::fs::metadata(path).map_or(0, |meta| meta.dev())
+    }
+    #[cfg(not(unix))]
+    {
+        path.to_string_lossy()
+            .as_bytes()
+            .first()
+            .map_or(0, |b| b.to_ascii_uppercase() as u64)
+    }
 }
 
 // access(2) W_OK, as the backend's own dir_writable asks it.
 fn writable(path: &Path) -> bool {
-    const W_OK: c_int = 2;
-    unsafe extern "C" {
-        fn access(path: *const c_char, mode: c_int) -> c_int;
+    #[cfg(unix)]
+    {
+        const W_OK: c_int = 2;
+        unsafe extern "C" {
+            fn access(path: *const c_char, mode: c_int) -> c_int;
+        }
+        let Ok(c) = CString::new(path.as_os_str().as_bytes()) else {
+            return false;
+        };
+        // SAFETY: c is a NUL-terminated path that outlives the call.
+        unsafe { access(c.as_ptr(), W_OK) == 0 }
     }
-    let Ok(c) = CString::new(path.as_os_str().as_bytes()) else {
-        return false;
-    };
-    // SAFETY: c is a NUL-terminated path that outlives the call.
-    unsafe { access(c.as_ptr(), W_OK) == 0 }
+    #[cfg(not(unix))]
+    {
+        std::fs::metadata(path).is_ok_and(|m| m.is_dir() && !m.permissions().readonly())
+    }
 }
 
 // The texts' two refusals asked again of the resolved folders, in the texts' order. A source keeps its own name, so a dragged link is never followed.

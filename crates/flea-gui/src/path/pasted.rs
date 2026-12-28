@@ -6,8 +6,6 @@ use flea::{
 use gpui::{ClipboardEntry, ClipboardItem, ImageFormat};
 use std::{
     collections::HashSet,
-    ffi::OsStr,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -138,7 +136,8 @@ fn unquote(line: &str) -> Option<String> {
         .and_then(|rest| rest.strip_suffix('\''))
     {
         let raw = unescaped(body).filter(|raw| !controls(raw))?;
-        return Some(bytename::path_text(Path::new(OsStr::from_bytes(&raw))).into_owned());
+        let os = bytename::os_from_bytes(&raw);
+        return Some(bytename::path_text(Path::new(&os)).into_owned());
     }
     for quote in ['"', '\''] {
         if let Some(body) = line
@@ -233,7 +232,8 @@ pub(crate) fn target(text: &str, current: &str, home: &str) -> Option<String> {
             .filter(|_| name.eq_ignore_ascii_case("file"))?;
         let raw = decoded(super::local_part(rest)?);
         return (!controls(&raw)).then(|| {
-            let path = Path::new(OsStr::from_bytes(&raw));
+            let os = bytename::os_from_bytes(&raw);
+            let path = Path::new(&os);
             super::normalize(&bytename::path_text(path))
         });
     }

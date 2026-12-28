@@ -71,6 +71,9 @@ pub fn rows(
 ) -> Vec<Row> {
     let mut out = vec![
         Row {
+            #[cfg(windows)]
+            value: Text::data("A file manager for Windows"),
+            #[cfg(not(windows))]
             value: Text::Key("settings.about.tagline"),
             ..Row::new(Kind::Hero, Text::data("Flea"))
         },

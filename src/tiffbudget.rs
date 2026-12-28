@@ -1,6 +1,9 @@
 //! First-image TIFF decode limits shared by thumbnails and previews.
 use crate::backend::regfile::open_regular;
+#[cfg(unix)]
 use std::{fs::File, os::unix::fs::FileExt, path::Path};
+#[cfg(windows)]
+use std::{fs::File, os::windows::fs::FileExt, path::Path};
 
 // A quarter of the helper's address space leaves room for conversion copies.
 pub const MAX_DECODED: u64 = 512 * 1024 * 1024;
@@ -52,7 +55,24 @@ pub fn admit(path: &Path) -> bool {
 
 /// Checks an already opened source without moving its file offset.
 pub fn refused_file(file: &File) -> bool {
-    refused(probe(&|offset, buf| file.read_exact_at(buf, offset).ok()))
+    #[cfg(unix)]
+    {
+        refused(probe(&|offset, buf| file.read_exact_at(buf, offset).ok()))
+    }
+    #[cfg(windows)]
+    {
+        refused(probe(&|offset, buf| {
+            let mut done = 0usize;
+            while done < buf.len() {
+                let n = file.seek_read(&mut buf[done..], offset + done as u64).ok()?;
+                if n == 0 {
+                    return None;
+                }
+                done += n;
+            }
+            Some(())
+        }))
+    }
 }
 
 /// Checks the same TIFF budget for input held in memory.

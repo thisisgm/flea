@@ -6,10 +6,11 @@ use flea::ui_logic_open_with_properties::openwith::icons::Icons;
 use gpui::{RenderImage, SvgRenderer};
 use std::{
     fs::File,
-    os::fd::AsRawFd,
     path::{Path, PathBuf},
     sync::Arc,
 };
+#[cfg(unix)]
+use std::os::fd::AsRawFd;
 
 pub(super) fn render(
     key: &str,
@@ -87,7 +88,10 @@ fn decode(file: File, asset: &Path, side: u32, renderer: &SvgRenderer) -> Option
         let bytes = raster::read_open(file, name).ok()?;
         return raster::default_raster(renderer.clone())(&bytes, (side, side)).ok();
     }
+    #[cfg(unix)]
     let descriptor = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+    #[cfg(not(unix))]
+    let descriptor = asset.to_path_buf();
     let image = jail::decode(&descriptor, (side, side), jail::Mode::First, &|| true).ok();
     drop(file);
     image

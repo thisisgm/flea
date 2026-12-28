@@ -1,9 +1,10 @@
 //! A native Bottom-layer destination identifies desktop tab drops without guessing from cancellation.
 use super::transfer;
 use crate::state::Shell;
+#[cfg(unix)]
+use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui::{
     div,
-    layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions},
     prelude::*,
     px, size, AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Pixels, Point, Render,
     Task, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
@@ -63,20 +64,28 @@ impl Catchers {
 
     pub fn open(&self, payload: &str, cx: &mut App) {
         self.close(cx);
-        let mut pending = Vec::new();
-        for display in cx.displays() {
-            let windows = self.windows.clone();
-            let origin = display.bounds().origin;
-            // The catcher registers while its window is built, so no later turn can miss it.
-            pending.push(cx.open_window(options(display.id()), move |window, cx| {
-                windows.borrow_mut().push((window.window_handle(), origin));
-                cx.new(|_| Catcher)
-            }));
+        #[cfg(not(unix))]
+        {
+            let _ = payload;
+            return;
         }
-        if !pending.is_empty() {
-            *self.payload.borrow_mut() = Some(payload.into());
+        #[cfg(unix)]
+        {
+            let mut pending = Vec::new();
+            for display in cx.displays() {
+                let windows = self.windows.clone();
+                let origin = display.bounds().origin;
+                // The catcher registers while its window is built, so no later turn can miss it.
+                pending.push(cx.open_window(options(display.id()), move |window, cx| {
+                    windows.borrow_mut().push((window.window_handle(), origin));
+                    cx.new(|_| Catcher)
+                }));
+            }
+            if !pending.is_empty() {
+                *self.payload.borrow_mut() = Some(payload.into());
+            }
+            *self.pending.borrow_mut() = pending;
         }
-        *self.pending.borrow_mut() = pending;
     }
 
     pub fn close(&self, cx: &mut App) {
@@ -89,6 +98,7 @@ impl Catchers {
     }
 }
 
+#[cfg(unix)]
 pub(crate) fn options(display: DisplayId) -> WindowOptions {
     WindowOptions {
         app_id: Some(crate::window::APP_ID.into()),

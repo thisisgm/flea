@@ -186,45 +186,56 @@ impl Kinetic {
     }
 
     // Past the bound travel resists; banked travel from a swapped listing is dropped.
+    // On Windows, DirectManipulation already drives native touchpad inertia and keeps emitting
+    // Moved events until inertia ends, so hard-clamp to [min, max] (zero stuck overscroll!).
     fn touch(&mut self, axis: &mut Axis, delta: f64) {
-        if self.over != 0. && !axis.outside() {
+        #[cfg(windows)]
+        {
             self.over = 0.;
+            self.write(axis, axis.at - delta);
+            return;
         }
-        let length = axis.size.max(1.);
-        if self.over == 0. {
-            let want = axis.at - delta;
-            if want >= axis.limits.min && want <= axis.limits.max {
-                self.write(axis, want);
-            } else {
-                let at = self.bank_over(axis, want, length);
-                self.write_raw(axis, at);
+        #[cfg(not(windows))]
+        {
+            if self.over != 0. && !axis.outside() {
+                self.over = 0.;
             }
-            return;
-        }
-        let below = self.over < 0.;
-        let banked = if below {
-            self.over.abs() + delta
-        } else {
-            self.over.abs() - delta
-        };
-        if banked <= 0. {
-            let inside = if below {
-                axis.limits.min - banked
+            let length = axis.size.max(1.);
+            if self.over == 0. {
+                let want = axis.at - delta;
+                if want >= axis.limits.min && want <= axis.limits.max {
+                    self.write(axis, want);
+                } else {
+                    let at = self.bank_over(axis, want, length);
+                    self.write_raw(axis, at);
+                }
+                return;
+            }
+            let below = self.over < 0.;
+            let banked = if below {
+                self.over.abs() + delta
             } else {
-                axis.limits.max + banked
+                self.over.abs() - delta
             };
-            self.over = 0.;
-            self.write(axis, inside);
-            return;
+            if banked <= 0. {
+                let inside = if below {
+                    axis.limits.min - banked
+                } else {
+                    axis.limits.max + banked
+                };
+                self.over = 0.;
+                self.write(axis, inside);
+                return;
+            }
+            let shown = over_resist(banked, length);
+            self.over = if below { -banked } else { banked };
+            let at = if below {
+                axis.limits.min - shown
+            } else {
+                axis.limits.max + shown
+            };
+            self.write_raw(axis, at);
         }
-        let shown = over_resist(banked, length);
-        self.over = if below { -banked } else { banked };
-        let at = if below {
-            axis.limits.min - shown
-        } else {
-            axis.limits.max + shown
-        };
-        self.write_raw(axis, at);
     }
 
     /// A past-bound lift returns on the OutCubic open duration, at once under reduced motion.
@@ -248,13 +259,24 @@ impl Kinetic {
     }
 
     fn start_tail(&mut self, now: f64) {
-        if self.over != 0. || (self.samples.is_empty() && self.active) {
+        #[cfg(windows)]
+        {
+            let _ = now;
+            self.samples.clear();
+            self.velocity = 0.;
+            self.active = false;
             return;
         }
-        let (_, velocity) = lift_velocity(&self.samples, now);
-        self.samples.clear();
-        self.velocity = velocity;
-        self.active = velocity != 0.;
+        #[cfg(not(windows))]
+        {
+            if self.over != 0. || (self.samples.is_empty() && self.active) {
+                return;
+            }
+            let (_, velocity) = lift_velocity(&self.samples, now);
+            self.samples.clear();
+            self.velocity = velocity;
+            self.active = velocity != 0.;
+        }
     }
 
     /// Routes one event; true when it was consumed, so an edge event keeps propagating.

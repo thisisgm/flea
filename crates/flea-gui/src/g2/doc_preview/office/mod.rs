@@ -10,7 +10,11 @@ use gpui::{
     canvas, div, fill, point, prelude::*, px, size, App, Bounds, Context, Corners, Entity, Pixels,
     Render, RenderImage, Task, Window,
 };
-use std::{os::unix::fs::FileExt, sync::Arc};
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+use std::os::windows::fs::FileExt;
+use std::sync::Arc;
 
 /// The host's backend: sends `office::request_line` under an id it returns; replies come back through `reply`.
 pub trait OfficeHost {
@@ -358,7 +362,10 @@ fn sniff_file(path: &str) -> (bool, usize) {
     let size = file.metadata().map_or(0, |m| m.len());
     office_sniff::sniff(path, size, &mut |at, len| {
         let mut buf = vec![0; len];
+        #[cfg(unix)]
         let read = file.as_file().read_at(&mut buf, at).ok()?;
+        #[cfg(windows)]
+        let read = file.as_file().seek_read(&mut buf, at).ok()?;
         buf.truncate(read);
         Some(buf)
     })

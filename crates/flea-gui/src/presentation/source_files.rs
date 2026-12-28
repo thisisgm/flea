@@ -8,9 +8,10 @@ use std::{
     ffi::OsStr,
     fs::{self, Metadata},
     io::{self, Read},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 
 pub(super) const FONTCONFIG_DROPIN_CAP: usize = 256;
 
@@ -137,16 +138,28 @@ fn scan_group<'a>(
 }
 
 fn stamp(meta: &Metadata) -> FileStamp {
-    (
-        meta.dev(),
-        meta.ino(),
-        meta.size(),
-        meta.mtime(),
-        meta.mtime_nsec(),
-        meta.ctime(),
-        meta.ctime_nsec(),
-        meta.mode(),
-    )
+    #[cfg(unix)]
+    {
+        (
+            meta.dev(),
+            meta.ino(),
+            meta.size(),
+            meta.mtime(),
+            meta.mtime_nsec(),
+            meta.ctime(),
+            meta.ctime_nsec(),
+            meta.mode(),
+        )
+    }
+    #[cfg(not(unix))]
+    {
+        let d = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .unwrap_or_default();
+        (0, 0, meta.len(), d.as_secs() as i64, d.subsec_nanos() as i64, 0, 0, 0o644)
+    }
 }
 
 impl Sources {

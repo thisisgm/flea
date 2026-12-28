@@ -1,12 +1,17 @@
 //! Grows the kernel's file descriptor table while the process still has one thread.
+#[cfg(unix)]
 use std::fs::File;
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
 // fcntl(2) F_DUPFD_CLOEXEC on every Linux target: F_LINUX_SPECIFIC_BASE (1024) plus 6.
+#[cfg(unix)]
 const F_DUPFD_CLOEXEC: i32 = 1030;
 // The table starts at 64 slots; the kernel sizes the grown one to hold this descriptor.
+#[cfg(unix)]
 const LAST_FD: i32 = 255;
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
 }
@@ -14,15 +19,22 @@ unsafe extern "C" {
 /// A table grown by a process with threads waits out synchronize_rcu(), about 10 ms, and the swapchain used to pay it.
 /// Returns the slot it reached, or None when the descriptor limit is lower and the table grows on demand as before.
 pub(crate) fn pregrow() -> Option<i32> {
-    let held = File::open("/dev/null").ok()?;
-    // SAFETY: `held` is open for the whole call, and F_DUPFD_CLOEXEC takes one int argument.
-    let reached = unsafe { fcntl(held.as_raw_fd(), F_DUPFD_CLOEXEC, LAST_FD) };
-    if reached < 0 {
+    #[cfg(not(unix))]
+    {
         return None;
     }
-    // SAFETY: fcntl just returned this descriptor and nothing else owns it, so dropping it closes it once.
-    drop(unsafe { OwnedFd::from_raw_fd(reached) });
-    Some(reached)
+    #[cfg(unix)]
+    {
+        let held = File::open("/dev/null").ok()?;
+        // SAFETY: `held` is open for the whole call, and F_DUPFD_CLOEXEC takes one int argument.
+        let reached = unsafe { fcntl(held.as_raw_fd(), F_DUPFD_CLOEXEC, LAST_FD) };
+        if reached < 0 {
+            return None;
+        }
+        // SAFETY: fcntl just returned this descriptor and nothing else owns it, so dropping it closes it once.
+        drop(unsafe { OwnedFd::from_raw_fd(reached) });
+        Some(reached)
+    }
 }
 
 #[cfg(test)]

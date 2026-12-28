@@ -3,6 +3,7 @@ use super::{Refusal, Seen, MAX_BYTES};
 use crate::executable_file::{exchange, rename_new};
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
@@ -76,7 +77,10 @@ fn replace(path: &Path, before: &str, after: &str) -> Result<(), Refusal> {
     if !unchanged() {
         return Err(Refusal::Changed);
     }
+    #[cfg(unix)]
     let mode = meta.permissions().mode() & 0o7777;
+    #[cfg(not(unix))]
+    let mode = 0o644u32;
     let temp = Temp::new(&real, mode, after).map_err(Refusal::Failed)?;
     hook::reach(hook::Step::Staged);
     let names = |at: &Path| fs::symlink_metadata(at).is_ok_and(|now| file_id(&now) == compared);

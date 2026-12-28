@@ -17,6 +17,7 @@ struct Tm {
     zone: *const u8,
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn localtime_r(timep: *const i64, result: *mut Tm) -> *mut Tm;
     fn mktime(tm: *mut Tm) -> i64;
@@ -24,29 +25,36 @@ unsafe extern "C" {
 
 // Local midnight of the day `days` after the one now_ms falls in, built from components so a DST night still lands on midnight.
 fn midnight(now_ms: i64, days: i32) -> i64 {
-    let seconds = now_ms.div_euclid(1000);
-    let mut tm = Tm {
-        sec: 0,
-        min: 0,
-        hour: 0,
-        mday: 0,
-        mon: 0,
-        year: 0,
-        wday: 0,
-        yday: 0,
-        isdst: 0,
-        gmtoff: 0,
-        zone: std::ptr::null(),
-    };
-    if unsafe { localtime_r(&seconds, &mut tm) }.is_null() {
-        return now_ms - now_ms.rem_euclid(86_400_000) + i64::from(days) * 86_400_000;
+    #[cfg(unix)]
+    {
+        let seconds = now_ms.div_euclid(1000);
+        let mut tm = Tm {
+            sec: 0,
+            min: 0,
+            hour: 0,
+            mday: 0,
+            mon: 0,
+            year: 0,
+            wday: 0,
+            yday: 0,
+            isdst: 0,
+            gmtoff: 0,
+            zone: std::ptr::null(),
+        };
+        if unsafe { localtime_r(&seconds, &mut tm) }.is_null() {
+            return now_ms - now_ms.rem_euclid(86_400_000) + i64::from(days) * 86_400_000;
+        }
+        tm.sec = 0;
+        tm.min = 0;
+        tm.hour = 0;
+        tm.mday += days;
+        tm.isdst = -1;
+        (unsafe { mktime(&mut tm) }) * 1000
     }
-    tm.sec = 0;
-    tm.min = 0;
-    tm.hour = 0;
-    tm.mday += days;
-    tm.isdst = -1;
-    (unsafe { mktime(&mut tm) }) * 1000
+    #[cfg(not(unix))]
+    {
+        now_ms - now_ms.rem_euclid(86_400_000) + i64::from(days) * 86_400_000
+    }
 }
 
 // Sample input: any ms of 2026-09-23 local answers 2026-09-23 00:00 local.

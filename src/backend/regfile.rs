@@ -1,10 +1,13 @@
 // The one way this backend opens a row's own path, because a meta request names whatever the listing
 // named and two of those kinds cannot be read at all: an open of a fifo with no writer never returns,
 // and a directory opens fine and then reads EISDIR.
+#[cfg(unix)]
 use crate::oflags::O_NONBLOCK;
 use std::fs::{File, FileTimes, Metadata};
 use std::io::{self, Read, Seek, SeekFrom};
+#[cfg(unix)]
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
@@ -53,12 +56,14 @@ impl Seek for RegularFile {
     }
 }
 
+#[cfg(unix)]
 impl AsFd for RegularFile {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.0.as_fd()
     }
 }
 
+#[cfg(unix)]
 impl AsRawFd for RegularFile {
     fn as_raw_fd(&self) -> RawFd {
         self.0.as_raw_fd()
@@ -99,10 +104,13 @@ pub fn open_if_regular_with_meta(
     path: &Path,
     extra_flags: i32,
 ) -> io::Result<(RegularFile, Metadata)> {
-    let f = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(O_NONBLOCK | extra_flags)
-        .open(path)?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    opts.custom_flags(O_NONBLOCK | extra_flags);
+    #[cfg(not(unix))]
+    let _ = extra_flags;
+    let f = opts.open(path)?;
     // corner: this second check is what closes that window, and no test can schedule the swap that opens it.
     let meta = f.metadata().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file"))?;
     if !meta.is_file() {

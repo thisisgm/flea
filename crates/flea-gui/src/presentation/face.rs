@@ -1,11 +1,13 @@
 use std::{
     io::{self, Read},
-    os::{fd::AsRawFd, unix::process::CommandExt},
     process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
+#[cfg(unix)]
+use std::os::{fd::AsRawFd, unix::process::CommandExt};
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
     fn kill(pid: i32, signal: i32) -> i32;
@@ -24,6 +26,7 @@ struct Owned {
 impl Drop for Owned {
     fn drop(&mut self) {
         if !self.finished {
+            #[cfg(unix)]
             unsafe {
                 kill(-(self.child.id() as i32), SIGKILL);
             }
@@ -33,6 +36,7 @@ impl Drop for Owned {
     }
 }
 
+#[cfg(unix)]
 fn spawn(command: &mut Command) -> io::Result<Child> {
     command
         .stdin(Stdio::null())
@@ -42,6 +46,7 @@ fn spawn(command: &mut Command) -> io::Result<Child> {
         .spawn()
 }
 
+#[cfg(unix)]
 fn capture(child: Child, deadline: Duration, cap: usize) -> io::Result<String> {
     let mut owned = Owned {
         child,
@@ -111,7 +116,28 @@ pub(super) const PATIENT: Duration = Duration::from_secs(10);
 
 /// Runs the probe under `deadline` and a 4 KiB output cap; a child that outlives either is killed and reaped.
 pub(super) fn probe_within(mut command: Command, deadline: Duration) -> io::Result<String> {
-    capture(spawn(&mut command)?, deadline, 4096)
+    #[cfg(unix)]
+    {
+        capture(spawn(&mut command)?, deadline, 4096)
+    }
+    #[cfg(windows)]
+    {
+        let _ = (&mut command, deadline);
+        let has_cascadia = std::env::var_os("SystemRoot").is_some_and(|root| {
+            let fonts = std::path::PathBuf::from(root).join("Fonts");
+            fonts.join("CascadiaMono.ttf").is_file() || fonts.join("CascadiaCode.ttf").is_file()
+        });
+        Ok(if has_cascadia {
+            "Cascadia Mono".to_string()
+        } else {
+            "Consolas".to_string()
+        })
+    }
+    #[cfg(all(not(unix), not(windows)))]
+    {
+        let _ = (&mut command, deadline);
+        Ok("JetBrains Mono".to_string())
+    }
 }
 
 /// Launch-only probe: answers stock system `fc-match monospace` via the prewarmed in-process

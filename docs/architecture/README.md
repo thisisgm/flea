@@ -37,6 +37,7 @@ each document.
 - [Updates](updates.md#updates)
 - [Make Flea the default, in Settings > About](make-flea-the-default-in-settings--about.md#make-flea-the-default-in-settings--about)
 - [Module map](module-map.md#module-map)
+- [Platform adapters](platform-adapters.md#platform-adapters)
 - [Where the backend binary comes from](where-the-backend-binary-comes-from.md#where-the-backend-binary-comes-from)
 - [Every component needs a qmldir line](every-component-needs-a-qmldir-line.md#every-component-needs-a-qmldir-line)
 - [Where the UI patterns come from](where-the-ui-patterns-come-from.md#where-the-ui-patterns-come-from)

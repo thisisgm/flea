@@ -55,6 +55,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "accesskit_windows"
+version = "0.34.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "106c2b961215864d1c2e703ee63269c25c4e80a577ffb2c1017b9c17dcdf83a1"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "hashbrown 0.16.1",
+ "static_assertions",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+]
+
+[[package]]
 name = "addr2line"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1019,6 +1033,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
+
+[[package]]
 name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1095,7 +1115,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1201,6 +1221,7 @@ dependencies = [
  "image",
  "libc",
  "memchr",
+ "png",
  "proptest",
  "regex",
  "regex-syntax",
@@ -1209,6 +1230,7 @@ dependencies = [
  "toml_edit",
  "unicode-bidi",
  "unicode-normalization",
+ "windows-sys 0.59.0",
  "x11rb",
 ]
 
@@ -1262,7 +1284,20 @@ dependencies = [
  "unicode-segmentation",
  "wayland-client",
  "wayland-protocols",
+ "windows-sys 0.59.0",
  "zbus",
+]
+
+[[package]]
+name = "flea-native-tests"
+version = "0.0.0"
+dependencies = [
+ "flea",
+ "libc",
+ "memchr",
+ "png",
+ "sha2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1593,7 +1628,7 @@ dependencies = [
 [[package]]
 name = "gpui"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1662,7 +1697,7 @@ dependencies = [
 [[package]]
 name = "gpui-macros"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -1673,7 +1708,7 @@ dependencies = [
 [[package]]
 name = "gpui_bench_metrics"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "anyhow",
  "criterion",
@@ -1684,7 +1719,7 @@ dependencies = [
 [[package]]
 name = "gpui_derive_refineable"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1694,7 +1729,7 @@ dependencies = [
 [[package]]
 name = "gpui_http_client"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1712,19 +1747,20 @@ dependencies = [
 [[package]]
 name = "gpui_platform"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
  "gpui",
  "gpui_platform_linux",
+ "gpui_platform_windows",
  "gpui_renderer_wgpu",
 ]
 
 [[package]]
 name = "gpui_platform_linux"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -1763,17 +1799,61 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpui_platform_windows"
+version = "0.3.0"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
+dependencies = [
+ "accesskit",
+ "accesskit_windows",
+ "anyhow",
+ "dunce",
+ "futures",
+ "gpui",
+ "gpui_renderer_d3d11",
+ "gpui_scheduler",
+ "gpui_util",
+ "image",
+ "itertools 0.14.0",
+ "log",
+ "parking_lot",
+ "rand 0.9.5",
+ "raw-window-handle",
+ "smallvec",
+ "uuid",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "windows-numerics 0.3.1",
+ "windows-registry",
+]
+
+[[package]]
 name = "gpui_refineable"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "gpui_derive_refineable",
 ]
 
 [[package]]
+name = "gpui_renderer_d3d11"
+version = "0.3.0"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
+dependencies = [
+ "anyhow",
+ "etagere",
+ "find-msvc-tools",
+ "gpui",
+ "gpui_util",
+ "itertools 0.14.0",
+ "log",
+ "parking_lot",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1803,7 +1883,7 @@ dependencies = [
 [[package]]
 name = "gpui_scheduler"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "async-task",
  "backtrace",
@@ -1817,7 +1897,7 @@ dependencies = [
 [[package]]
 name = "gpui_shared_string"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "schemars",
  "serde",
@@ -1827,7 +1907,7 @@ dependencies = [
 [[package]]
 name = "gpui_sum_tree"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "heapless",
  "rayon",
@@ -1836,7 +1916,7 @@ dependencies = [
 [[package]]
 name = "gpui_util"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=1f6cb747ecbb12137d1b2b4ed061105572431e88#1f6cb747ecbb12137d1b2b4ed061105572431e88"
+source = "git+https://github.com/obuntu-os/gpui-omarchy?rev=524ab66f408fc34a165ad9d5d92885f1478ec124#524ab66f408fc34a165ad9d5d92885f1478ec124"
 dependencies = [
  "anyhow",
  "log",
@@ -3470,7 +3550,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3995,7 +4075,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4873,7 +4953,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5085,6 +5165,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "windows-registry"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
+dependencies = [
+ "windows-link 0.2.1",
+ "windows-result 0.4.1",
+ "windows-strings 0.5.1",
+]
+
+[[package]]
 name = "windows-result"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5134,6 +5225,15 @@ name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+dependencies = [
+ "windows-targets",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets",
 ]

@@ -2,7 +2,10 @@
 use super::OfficeView;
 use flea::ui_logic_doc_preview::office_sniff;
 use gpui::Context;
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+use std::os::windows::fs::FileExt;
 
 impl OfficeView {
     /// A new subject: the last one's request is left, and a container kind's bytes are checked before it is asked.
@@ -61,7 +64,10 @@ fn container_file(path: &str) -> bool {
     let size = file.metadata().map_or(0, |m| m.len());
     office_sniff::is_real_container(path, size, &mut |at, len| {
         let mut buf = vec![0; len];
+        #[cfg(unix)]
         let read = file.as_file().read_at(&mut buf, at).ok()?;
+        #[cfg(windows)]
+        let read = file.as_file().seek_read(&mut buf, at).ok()?;
         buf.truncate(read);
         Some(buf)
     })

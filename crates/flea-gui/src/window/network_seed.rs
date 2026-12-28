@@ -11,15 +11,16 @@ pub(crate) struct Seed {
 }
 
 fn read_bookmarks(bookmarks: &Path) -> Option<String> {
+    #[cfg(unix)]
     use std::os::unix::fs::OpenOptionsExt as _;
     if !std::fs::metadata(bookmarks).ok()?.is_file() {
         return None;
     }
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(flea::oflags::O_NONBLOCK)
-        .open(bookmarks)
-        .ok()?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    opts.custom_flags(flea::oflags::O_NONBLOCK);
+    let file = opts.open(bookmarks).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.len() > MAX_BOOKMARKS_BYTES {
         return None;

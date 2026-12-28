@@ -1,100 +1,188 @@
+// Linux has its own backend, below; every other desktop runs the shared one over its adapter.
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    flea::native::main();
+}
+
+#[cfg(target_os = "linux")]
 mod backend;
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 #[path = "../tests/lib/cargo_artifacts.rs"]
 mod cargo_artifacts;
+#[cfg(target_os = "linux")]
 mod cellwidth;
+#[cfg(target_os = "linux")]
 mod chooser;
+#[cfg(target_os = "linux")]
 mod claims;
+#[cfg(target_os = "linux")]
 mod clip;
+#[cfg(target_os = "linux")]
 mod defaults;
+#[cfg(target_os = "linux")]
 mod desktopid;
+#[cfg(target_os = "linux")]
 mod mount_fields;
+#[cfg(target_os = "linux")]
 use flea::{error, heap};
+#[cfg(target_os = "linux")]
 mod gui;
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 mod heap_tests;
+#[cfg(target_os = "linux")]
 mod hyprkeys;
 // Tests swap in a catalog module that also carries the fixture catalogs.
+#[cfg(target_os = "linux")]
 #[cfg(not(test))]
 use flea::i18n;
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 mod i18n {
     pub use flea::i18n::{I18n, Locale, Paths};
     #[path = "test_catalogs.rs"]
     pub(crate) mod test_catalogs;
 }
+#[cfg(target_os = "linux")]
 mod cachewrite;
+#[cfg(target_os = "linux")]
 mod captures;
+#[cfg(target_os = "linux")]
 mod favourites;
+#[cfg(target_os = "linux")]
 mod figurebuild;
+#[cfg(target_os = "linux")]
 mod figurecache;
+#[cfg(target_os = "linux")]
 mod figurehelper;
+#[cfg(target_os = "linux")]
 mod figurestore;
+#[cfg(target_os = "linux")]
 mod gvfsprefetch;
+#[cfg(target_os = "linux")]
 mod icdexclude;
+#[cfg(target_os = "linux")]
 mod imageopen;
+#[cfg(target_os = "linux")]
 mod json;
+#[cfg(target_os = "linux")]
 mod jsondoc;
+#[cfg(target_os = "linux")]
 mod jsonmembers;
+#[cfg(target_os = "linux")]
 mod jsonstring;
+#[cfg(target_os = "linux")]
 mod launchargs;
+#[cfg(target_os = "linux")]
 mod launcher;
+#[cfg(target_os = "linux")]
 mod oflags;
+#[cfg(target_os = "linux")]
 mod open;
+#[cfg(target_os = "linux")]
 mod paths;
+#[cfg(target_os = "linux")]
 mod persistdoc;
+#[cfg(target_os = "linux")]
 mod plugincli;
+#[cfg(target_os = "linux")]
 use flea::prefetch;
+#[cfg(target_os = "linux")]
 mod procsignal;
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 mod proptest_support;
+// Descriptor passing for the thumbnail worker, the backend link and the clipboard helper.
+#[cfg(target_os = "linux")]
 mod fdpass;
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 mod qsregistry;
+#[cfg(target_os = "linux")]
 mod runfile;
+#[cfg(target_os = "linux")]
 mod runid;
+#[cfg(target_os = "linux")]
 mod shelf;
+#[cfg(target_os = "linux")]
 mod shelfcli;
+#[cfg(target_os = "linux")]
 mod shelfdownloads;
+#[cfg(target_os = "linux")]
 mod shelfdrag;
+#[cfg(target_os = "linux")]
 mod shelfidentity;
+#[cfg(target_os = "linux")]
 mod shelflocal;
+#[cfg(target_os = "linux")]
 mod shelfops;
+#[cfg(target_os = "linux")]
 mod shelfplaces;
+#[cfg(target_os = "linux")]
 mod shelfplugin;
+#[cfg(target_os = "linux")]
 mod shelfthumb;
+#[cfg(target_os = "linux")]
 mod shelftrash;
+#[cfg(target_os = "linux")]
 mod shelfundo;
+#[cfg(target_os = "linux")]
 mod shelfzip;
+#[cfg(target_os = "linux")]
 mod summon;
+#[cfg(target_os = "linux")]
 mod tearoff;
+#[cfg(target_os = "linux")]
 mod terminal;
+#[cfg(target_os = "linux")]
 mod thp;
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 #[path = "../tests/lib/tiff_preview_fixtures.rs"]
 mod tiff_preview_fixtures;
+#[cfg(target_os = "linux")]
 mod tui;
+#[cfg(target_os = "linux")]
 mod uimigrate;
+#[cfg(target_os = "linux")]
 mod uiplugins;
+#[cfg(target_os = "linux")]
 mod uischema;
+#[cfg(target_os = "linux")]
 mod uistate;
+#[cfg(target_os = "linux")]
 mod uistatecli;
+#[cfg(target_os = "linux")]
 mod uistore;
+#[cfg(target_os = "linux")]
 mod unlock;
+#[cfg(target_os = "linux")]
 mod update;
+#[cfg(target_os = "linux")]
 mod usage;
+#[cfg(target_os = "linux")]
 mod userfile;
+#[cfg(target_os = "linux")]
 mod vulkan;
 
+#[cfg(target_os = "linux")]
 use crate::backend::proto::error_line;
+#[cfg(target_os = "linux")]
 use claims::{claim_picker, default_command, icons, release_both};
+#[cfg(target_os = "linux")]
 use std::io::{IsTerminal, Write as _};
+#[cfg(target_os = "linux")]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(target_os = "linux")]
 use std::path::PathBuf;
+#[cfg(target_os = "linux")]
 use std::process::exit;
+#[cfg(target_os = "linux")]
 pub(crate) use usage::usage;
 
 // A reveal names a file; the window opens on its parent with that entry selected.
+#[cfg(target_os = "linux")]
 fn select_target(raw: &str) -> Option<(PathBuf, PathBuf)> {
     let path = if let Some(rest) = raw.strip_prefix("file://") {
         paths::uri_path(rest)
@@ -106,26 +194,31 @@ fn select_target(raw: &str) -> Option<(PathBuf, PathBuf)> {
 }
 
 // Only a flash picker invocation takes the verb: a bare flash is a path like any other, so a folder named flash still opens.
+#[cfg(target_os = "linux")]
 pub(crate) fn flash_picker(args: &[String]) -> bool {
     args.get(1).map(String::as_str) == Some("flash")
         && args.get(2).map(String::as_str) == Some("choose")
 }
 
 // Sample input: ["flea", "--gui", "--version"] is stray; ["flea", "--tui", "--", "--version"] and ["flea", "--open", "--version"] name a path.
+#[cfg(target_os = "linux")]
 fn stray_version(args: &[String]) -> bool {
     !matches!(args.get(1).map(String::as_str), Some("--open" | "--terminal"))
         && args.iter().take_while(|a| *a != "--").any(|a| a == "--version")
 }
 // One window's backend over stdin and stdout.
+#[cfg(target_os = "linux")]
 pub(crate) fn serve_backend() -> ! {
     let code = backend::run::run();
     backend::pluginruntime::shutdown();
     backend::run::let_go_of_client();
     exit(code)
 }
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 mod copysrc_tests;
 
+#[cfg(target_os = "linux")]
 fn main() {
     // args() panics on a non-UTF-8 argument and a Linux filename is any bytes, so each argument is carried as its exact text.
     let args: Vec<String> = std::env::args_os()
@@ -385,10 +478,12 @@ fn main() {
 }
 
 // TERM=dumb names a terminal that cannot move its cursor, so a drawn interface would only print escape codes.
+#[cfg(target_os = "linux")]
 fn dumb_terminal(term: Option<&std::ffi::OsStr>) -> bool {
     term.is_some_and(|term| term == "dumb")
 }
 
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 #[path = "main_tests.rs"]
 mod tests;

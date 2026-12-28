@@ -2,7 +2,9 @@ use crate::{
     g2::settings_pages::claim::{Claim, Udiskie},
     state::Shell,
 };
-use flea::ui_logic_settings_pages::{about::handler_name, rows::Role, Text};
+#[cfg(not(windows))]
+use flea::ui_logic_settings_pages::about::handler_name;
+use flea::ui_logic_settings_pages::{rows::Role, Text};
 use gpui::{Context, Window};
 use std::{
     path::{Path, PathBuf},
@@ -23,10 +25,62 @@ mod udiskie_tests;
 // DefaultClaim.qml readBusy/readAgain: a claim's fresh read waits for the outstanding About read.
 static READ: Mutex<()> = Mutex::new(());
 
+#[cfg(windows)]
+fn windows_default_handler() -> String {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+
+    let subkey: Vec<u16> = OsStr::new(r"Software\Classes\Directory\shell")
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+    let mut buf = [0u16; 128];
+    let mut bytes = (buf.len() * 2) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            std::ptr::null(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr() as *mut _,
+            &mut bytes,
+        )
+    };
+    if status == 0 {
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let val = String::from_utf16_lossy(&buf[..len]);
+        if val.trim().eq_ignore_ascii_case("flea") {
+            return crate::g2::settings_pages::claim::DESKTOP.to_owned();
+        }
+    }
+    "Windows Explorer".to_owned()
+}
+
+fn display_handler_name(id: &str) -> String {
+    #[cfg(windows)]
+    {
+        if id == crate::g2::settings_pages::claim::DESKTOP {
+            return "Flea".to_owned();
+        }
+        return id.to_owned();
+    }
+    #[cfg(not(windows))]
+    {
+        handler_name(id)
+    }
+}
+
 fn handler() -> String {
     let _one = READ
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    #[cfg(windows)]
+    {
+        return windows_default_handler();
+    }
+    #[cfg(not(windows))]
     Command::new("xdg-mime")
         .args(["query", "default", "inode/directory"])
         .output()
@@ -36,20 +90,27 @@ fn handler() -> String {
         .unwrap_or_default()
 }
 fn packaged() -> bool {
-    let home = std::env::var_os("XDG_DATA_HOME")
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")));
-    let dirs = std::env::var_os("XDG_DATA_DIRS")
-        .filter(|p| !p.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    home.into_iter()
-        .chain(std::env::split_paths(&dirs))
-        .any(|dir| {
-            dir.join("applications")
-                .join(crate::g2::settings_pages::claim::DESKTOP)
-                .is_file()
-        })
+    #[cfg(windows)]
+    {
+        return true;
+    }
+    #[cfg(not(windows))]
+    {
+        let home = std::env::var_os("XDG_DATA_HOME")
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")));
+        let dirs = std::env::var_os("XDG_DATA_DIRS")
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+        home.into_iter()
+            .chain(std::env::split_paths(&dirs))
+            .any(|dir| {
+                dir.join("applications")
+                    .join(crate::g2::settings_pages::claim::DESKTOP)
+                    .is_file()
+            })
+    }
 }
 fn unstarted(binary: &Path) -> (Text, Role) {
     let name = binary
@@ -73,6 +134,12 @@ fn failed(stderr: &str, status: i32, exited: &'static str) -> (Text, Role) {
 }
 pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
     let mut command = Command::new(&binary);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     command.arg("--default");
     if !claim.claiming {
         command.arg("off");
@@ -85,12 +152,16 @@ pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
             let status = output.status.code().unwrap_or(1);
             let stderr = String::from_utf8_lossy(&output.stderr);
             let read = std::thread::spawn(handler);
+            #[cfg(windows)]
+            let restarted = true;
+            #[cfg(not(windows))]
             let restart = output
                 .status
                 .success()
                 .then(|| std::thread::spawn(flea::chooser_startup::restart));
             claim.handler = read.join().unwrap_or_default();
-            claim.name = handler_name(&claim.handler);
+            claim.name = display_handler_name(&claim.handler);
+            #[cfg(not(windows))]
             let restarted = restart.is_none_or(|job| job.join().unwrap_or(false));
             claim.note = if status == 3 {
                 claim.packaged = false;
@@ -212,7 +283,7 @@ impl Shell {
                 .background_executor()
                 .spawn(async {
                     let handler = handler();
-                    let name = handler_name(&handler);
+                    let name = display_handler_name(&handler);
                     (handler, name, super::provenance::probe())
                 })
                 .await;

@@ -12,6 +12,10 @@ pub(crate) mod compositor;
 #[cfg(test)]
 mod compositor_surface_tests;
 mod controls;
+#[cfg(unix)]
+pub(crate) mod dirwake;
+#[cfg(not(unix))]
+#[path = "platform/windows/dirwake.rs"]
 pub(crate) mod dirwake;
 pub mod driver_notice;
 pub mod dual;

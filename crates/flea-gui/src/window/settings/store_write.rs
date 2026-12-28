@@ -8,12 +8,17 @@ use std::{
 
 // Runs `flea --favourites -` with the JSON operation on stdin so large lists never hit Linux's 128 KiB argv cap.
 pub(crate) fn run_favourites_cli(binary: &Path, wire: &str) -> std::io::Result<Output> {
-    let mut child = Command::new(binary)
-        .args(["--favourites", "-"])
+    let mut cmd = Command::new(binary);
+    cmd.args(["--favourites", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn()?;
     let stdin = child.stdin.take();
     std::thread::scope(|scope| {
         if let Some(mut stdin) = stdin {
@@ -123,9 +128,16 @@ fn write_via_binary(
 ) -> Update {
     let output = match operation {
         Some(op) => run_favourites_cli(binary, flea::jsondoc::render(op).trim_end()),
-        None => Command::new(binary)
-            .args(["--ui-state", flea::jsondoc::render(patch).trim_end()])
-            .output(),
+        None => {
+            let mut cmd = Command::new(binary);
+            cmd.args(["--ui-state", flea::jsondoc::render(patch).trim_end()]);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000);
+            }
+            cmd.output()
+        }
     };
     let output = match output {
         Ok(output) => output,

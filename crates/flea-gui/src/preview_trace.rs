@@ -15,19 +15,28 @@ use std::{
 pub(crate) const CLOCK_MONOTONIC: i32 = 1;
 // Draws and submitted frames a trace remembers; anything older can no longer be presented.
 const KEPT: usize = 512;
+#[cfg(unix)]
 unsafe extern "C" {
     fn clock_gettime(clock: i32, time: *mut [i64; 2]) -> i32;
 }
 pub(crate) fn now() -> Option<Duration> {
-    let mut time = [0i64; 2];
-    // SAFETY: Linux CLOCK_MONOTONIC and a writable timespec with the platform ABI.
-    if unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) } != 0
-        || time[0] < 0
-        || !(0..1_000_000_000).contains(&time[1])
+    #[cfg(unix)]
     {
-        return None;
+        let mut time = [0i64; 2];
+        // SAFETY: Linux CLOCK_MONOTONIC and a writable timespec with the platform ABI.
+        if unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) } != 0
+            || time[0] < 0
+            || !(0..1_000_000_000).contains(&time[1])
+        {
+            return None;
+        }
+        Some(Duration::new(time[0] as u64, time[1] as u32))
     }
-    Some(Duration::new(time[0] as u64, time[1] as u32))
+    #[cfg(not(unix))]
+    {
+        static START: LazyLock<std::time::Instant> = LazyLock::new(std::time::Instant::now);
+        Some(START.elapsed())
+    }
 }
 #[derive(Clone)]
 pub(crate) struct Trace(Rc<RefCell<State>>);

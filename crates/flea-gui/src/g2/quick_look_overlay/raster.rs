@@ -7,13 +7,14 @@ use flea::ui_logic_preview_core::pixels::{
 use gpui::{size, DevicePixels, RenderImage, SvgRenderer, SvgSize};
 use std::{
     io::Read,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
     },
 };
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 
 pub(super) fn decode_for_card(job: &Job, interim: bool) -> (RasterOutcome, bool) {
     let host = job
@@ -147,11 +148,11 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, RasterRefusal> {
     if !std::fs::metadata(path).is_ok_and(|m| m.file_type().is_file()) {
         return Err(RasterRefusal::Unreadable);
     }
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(flea::oflags::O_NONBLOCK)
-        .open(path)
-        .map_err(|_| RasterRefusal::Unreadable)?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    opts.custom_flags(flea::oflags::O_NONBLOCK);
+    let file = opts.open(path).map_err(|_| RasterRefusal::Unreadable)?;
     let name = path
         .file_name()
         .and_then(|n| n.to_str())

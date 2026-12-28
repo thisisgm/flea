@@ -2,6 +2,10 @@
 mod cache;
 pub mod markdown;
 mod paging;
+#[cfg(unix)]
+pub mod pdf_jail;
+#[cfg(not(unix))]
+#[path = "../../platform/windows/pdf_jail.rs"]
 pub mod pdf_jail;
 mod pdf_selection;
 pub mod poppler;

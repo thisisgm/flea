@@ -4,10 +4,11 @@ use gpui::Context;
 use std::{
     fs::{File, OpenOptions},
     io::Read,
-    os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
     path::{Component, Path},
     sync::Arc,
 };
+#[cfg(unix)]
+use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
 
 const MARK_BYTES: u64 = 64 * 1024;
 
@@ -44,31 +45,48 @@ impl PluginsPane {
 }
 
 pub(crate) fn read_mark(path: &str) -> Option<Arc<[u8]>> {
-    let mut names = Path::new(path).strip_prefix("/").ok()?.components();
-    let Component::Normal(name) = names.next_back()? else {
-        return None;
-    };
-    let mut dir = File::open("/").ok()?;
-    for part in names {
-        let Component::Normal(part) = part else {
+    #[cfg(not(unix))]
+    {
+        let p = Path::new(path);
+        if !std::fs::symlink_metadata(p).ok()?.is_file() {
+            return None;
+        }
+        let mut data = Vec::new();
+        flea::backend::regfile::open_if_regular(p, 0)
+            .ok()?
+            .take(MARK_BYTES + 1)
+            .read_to_end(&mut data)
+            .ok()?;
+        return (data.len() as u64 <= MARK_BYTES).then(|| Arc::from(data));
+    }
+    #[cfg(unix)]
+    {
+        let mut names = Path::new(path).strip_prefix("/").ok()?.components();
+        let Component::Normal(name) = names.next_back()? else {
             return None;
         };
-        // Hold each directory open so a symlink swapped in after the check cannot redirect the read.
-        dir = OpenOptions::new()
-            .read(true)
-            .custom_flags(O_DIRECTORY | O_NOFOLLOW)
-            .open(Path::new(&format!("/proc/self/fd/{}", dir.as_raw_fd())).join(part))
+        let mut dir = File::open("/").ok()?;
+        for part in names {
+            let Component::Normal(part) = part else {
+                return None;
+            };
+            // Hold each directory open so a symlink swapped in after the check cannot redirect the read.
+            dir = OpenOptions::new()
+                .read(true)
+                .custom_flags(O_DIRECTORY | O_NOFOLLOW)
+                .open(Path::new(&format!("/proc/self/fd/{}", dir.as_raw_fd())).join(part))
+                .ok()?;
+        }
+        let path = Path::new(&format!("/proc/self/fd/{}", dir.as_raw_fd())).join(name);
+        if !std::fs::symlink_metadata(&path).ok()?.is_file() {
+            return None;
+        }
+        let mut data = Vec::new();
+        flea::backend::regfile::open_if_regular(&path, O_NOFOLLOW)
+            .ok()?
+            .take(MARK_BYTES + 1)
+            .read_to_end(&mut data)
             .ok()?;
+        (data.len() as u64 <= MARK_BYTES).then(|| Arc::from(data))
     }
-    let path = Path::new(&format!("/proc/self/fd/{}", dir.as_raw_fd())).join(name);
-    if !std::fs::symlink_metadata(&path).ok()?.is_file() {
-        return None;
-    }
-    let mut data = Vec::new();
-    flea::backend::regfile::open_if_regular(&path, O_NOFOLLOW)
-        .ok()?
-        .take(MARK_BYTES + 1)
-        .read_to_end(&mut data)
-        .ok()?;
-    (data.len() as u64 <= MARK_BYTES).then(|| Arc::from(data))
 }

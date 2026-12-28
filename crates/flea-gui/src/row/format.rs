@@ -208,6 +208,7 @@ struct Tm {
     _zone: *const c_char,
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn localtime_r(time: *const i64, out: *mut Tm) -> *mut Tm;
     fn mktime(tm: *mut Tm) -> i64;
@@ -215,22 +216,29 @@ unsafe extern "C" {
 
 // Local midnight of the day holding this stamp, days ahead, built from components so a daylight-saving night still lands on midnight.
 fn local_midnight(now: i64, days_ahead: i32) -> Option<i64> {
-    let mut tm = std::mem::MaybeUninit::<Tm>::uninit();
-    // SAFETY: both pointers are valid for the call, and a non-null return means tm was written whole.
-    let mut tm = unsafe {
-        if localtime_r(&now, tm.as_mut_ptr()).is_null() {
-            return None;
-        }
-        tm.assume_init()
-    };
-    tm._sec = 0;
-    tm._min = 0;
-    tm._hour = 0;
-    tm.mday += days_ahead;
-    tm._isdst = -1;
-    // SAFETY: tm is a whole struct tm, which mktime normalizes in place.
-    let midnight = unsafe { mktime(&mut tm) };
-    (midnight != -1).then_some(midnight)
+    #[cfg(unix)]
+    {
+        let mut tm = std::mem::MaybeUninit::<Tm>::uninit();
+        // SAFETY: both pointers are valid for the call, and a non-null return means tm was written whole.
+        let mut tm = unsafe {
+            if localtime_r(&now, tm.as_mut_ptr()).is_null() {
+                return None;
+            }
+            tm.assume_init()
+        };
+        tm._sec = 0;
+        tm._min = 0;
+        tm._hour = 0;
+        tm.mday += days_ahead;
+        tm._isdst = -1;
+        // SAFETY: tm is a whole struct tm, which mktime normalizes in place.
+        let midnight = unsafe { mktime(&mut tm) };
+        (midnight != -1).then_some(midnight)
+    }
+    #[cfg(not(unix))]
+    {
+        Some(now - now.rem_euclid(SECONDS_PER_DAY) + i64::from(days_ahead) * SECONDS_PER_DAY)
+    }
 }
 
 /// Format.dayStart(): today's local midnight, in seconds.

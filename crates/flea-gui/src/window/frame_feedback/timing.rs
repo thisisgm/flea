@@ -7,6 +7,7 @@ const MONOTONIC: u32 = 1;
 
 pub(crate) type Clock = Rc<dyn Fn() -> Duration>;
 
+#[cfg(unix)]
 unsafe extern "C" {
     // The same declaration as pv4's frame tests, so the two never clash.
     fn clock_gettime(clock: i32, now: *mut [i64; 2]) -> i32;
@@ -14,10 +15,19 @@ unsafe extern "C" {
 
 /// CLOCK_MONOTONIC now, the clock Wayland presentation feedback announces on Hyprland.
 fn monotonic() -> Duration {
-    let mut now = [0i64; 2];
-    // SAFETY: clock_gettime fills the two-word timespec it is given.
-    unsafe { clock_gettime(MONOTONIC as i32, &mut now) };
-    Duration::new(now[0].max(0) as u64, now[1].clamp(0, 999_999_999) as u32)
+    #[cfg(unix)]
+    {
+        let mut now = [0i64; 2];
+        // SAFETY: clock_gettime fills the two-word timespec it is given.
+        unsafe { clock_gettime(MONOTONIC as i32, &mut now) };
+        Duration::new(now[0].max(0) as u64, now[1].clamp(0, 999_999_999) as u32)
+    }
+    #[cfg(not(unix))]
+    {
+        static START: std::sync::LazyLock<std::time::Instant> =
+            std::sync::LazyLock::new(std::time::Instant::now);
+        START.elapsed()
+    }
 }
 
 #[derive(Default)]

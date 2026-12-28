@@ -15,8 +15,18 @@ const LATE_WAIT: Duration = Duration::from_secs(1);
 const HOSTNAME_LIMIT: u64 = 1024;
 
 pub(crate) fn read_hostname() -> String {
-    flea::userfile::read_text(std::path::Path::new("/etc/hostname"), HOSTNAME_LIMIT)
-        .unwrap_or_default()
+    #[cfg(windows)]
+    {
+        std::env::var("COMPUTERNAME")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Windows".into())
+    }
+    #[cfg(not(windows))]
+    {
+        flea::userfile::read_text(std::path::Path::new("/etc/hostname"), HOSTNAME_LIMIT)
+            .unwrap_or_default()
+    }
 }
 
 pub struct Seed {

@@ -1,3 +1,4 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use flea_gui::{
     driver_notice::DriverNotice,
     ipc::server::Server,
@@ -65,6 +66,31 @@ fn prepare_window(
     let home = std::env::var("HOME")
         .ok()
         .filter(|home| !home.is_empty())
+        .or_else(|| {
+            #[cfg(windows)]
+            {
+                std::env::var("USERPROFILE").ok().filter(|h| !h.is_empty())
+            }
+            #[cfg(not(windows))]
+            {
+                None
+            }
+        })
+        .map(|h| {
+            #[cfg(windows)]
+            {
+                let s = h.replace('\\', "/");
+                if s.len() >= 2 && s.as_bytes()[1] == b':' {
+                    format!("/{s}")
+                } else {
+                    s
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                h
+            }
+        })
         .unwrap_or_else(|| "/".into());
     let server = flea::ipc::endpoint::runtime()
         .and_then(|runtime| Server::bind(&runtime))
@@ -269,6 +295,7 @@ fn main() {
                     shell.follow_locale(&service, cx);
                     shell.follow_presentation(&presentation_service, window, cx);
                     window::icon_sync::after_first_frame(window, cx);
+                    window::win_icon::apply_to_current_thread_windows();
                 },
                 cx,
             );

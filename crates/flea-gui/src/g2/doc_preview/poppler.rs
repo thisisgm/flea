@@ -1,11 +1,13 @@
 //! Poppler's GLib binding and cairo, loaded at run time with no PDF crate linked; only the preview worker's confined child calls it.
 use std::ffi::{c_char, c_double, c_int, c_void, CStr};
 use std::fs::File;
+#[cfg(unix)]
 use std::os::unix::io::IntoRawFd;
 use std::path::Path;
 use std::sync::LazyLock;
 
 // std already links the system libc, so the loader's two symbols are declared here rather than taking a crate.
+#[cfg(unix)]
 unsafe extern "C" {
     fn dlopen(file: *const c_char, flags: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
@@ -74,6 +76,7 @@ unsafe impl Sync for Api {}
 // SAFETY: load only resolves symbols; their signatures are the libraries' documented C API.
 static API: LazyLock<Result<Api, String>> = LazyLock::new(|| unsafe { load() });
 
+#[cfg(unix)]
 unsafe fn library(name: &CStr) -> Result<*mut c_void, String> {
     // SAFETY: name is a valid NUL-terminated shared-library soname for dlopen.
     unsafe {
@@ -85,6 +88,7 @@ unsafe fn library(name: &CStr) -> Result<*mut c_void, String> {
     }
 }
 
+#[cfg(unix)]
 unsafe fn symbol<T: Copy>(handle: *mut c_void, name: &CStr) -> Result<T, String> {
     // SAFETY: handle is a live dlopen handle, name is NUL-terminated, and the caller guarantees T matches the C symbol signature.
     unsafe {
@@ -96,6 +100,17 @@ unsafe fn symbol<T: Copy>(handle: *mut c_void, name: &CStr) -> Result<T, String>
     }
 }
 
+#[cfg(not(unix))]
+unsafe fn symbol<T: Copy>(_handle: *mut c_void, _name: &CStr) -> Result<T, String> {
+    Err("poppler is unavailable on Windows".into())
+}
+
+#[cfg(not(unix))]
+unsafe fn load() -> Result<Api, String> {
+    Err("poppler is unavailable on Windows".into())
+}
+
+#[cfg(unix)]
 unsafe fn load() -> Result<Api, String> {
     // SAFETY: Each library soname and resolved function pointer signature matches the documented Poppler/GLib/Cairo C ABI.
     unsafe {
@@ -189,19 +204,27 @@ impl Document {
 
     /// Opens the document an already checked file holds.
     pub fn open_file(file: File) -> Result<Self, Failure> {
-        let api = api()?;
-        let fd = file.into_raw_fd();
-        let mut error: *mut GError = std::ptr::null_mut();
-        // SAFETY: Poppler takes ownership of the descriptor, and error is either left null or set to an owned GError.
-        let raw = unsafe { (api.new_from_fd)(fd, std::ptr::null(), &mut error) };
-        if !error.is_null() {
-            // SAFETY: an error Poppler set is ours to free.
-            unsafe { (api.error_free)(error) };
-        }
-        if raw.is_null() {
+        #[cfg(not(unix))]
+        {
+            let _ = file;
             return Err(Failure::Unreadable);
         }
-        Ok(Document { raw, api })
+        #[cfg(unix)]
+        {
+            let api = api()?;
+            let fd = file.into_raw_fd();
+            let mut error: *mut GError = std::ptr::null_mut();
+            // SAFETY: Poppler takes ownership of the descriptor, and error is either left null or set to an owned GError.
+            let raw = unsafe { (api.new_from_fd)(fd, std::ptr::null(), &mut error) };
+            if !error.is_null() {
+                // SAFETY: an error Poppler set is ours to free.
+                unsafe { (api.error_free)(error) };
+            }
+            if raw.is_null() {
+                return Err(Failure::Unreadable);
+            }
+            Ok(Document { raw, api })
+        }
     }
 
     pub(crate) fn page_text(&self, index: usize) -> ExtractedText {

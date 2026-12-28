@@ -1,4 +1,5 @@
 use flea_gui::driver_notice::DriverNotice;
+#[cfg(unix)]
 use std::os::unix::net::UnixDatagram;
 
 pub const UNAVAILABLE: i32 = 1;
@@ -16,14 +17,17 @@ pub fn unavailable(error: &str, refusals: &[String], notice: &DriverNotice) {
 
 fn report(message: &str) {
     eprintln!("{message}");
-    let Ok(socket) = UnixDatagram::unbound() else {
-        return;
-    };
-    let _ = socket.set_nonblocking(true);
-    let syslog = format!("<11>flea[{}]: {message}", std::process::id());
-    if socket.send_to(syslog.as_bytes(), "/dev/log").is_err() {
-        let native = native_payload(message);
-        let _ = socket.send_to(&native, "/run/systemd/journal/socket");
+    #[cfg(unix)]
+    {
+        let Ok(socket) = UnixDatagram::unbound() else {
+            return;
+        };
+        let _ = socket.set_nonblocking(true);
+        let syslog = format!("<11>flea[{}]: {message}", std::process::id());
+        if socket.send_to(syslog.as_bytes(), "/dev/log").is_err() {
+            let native = native_payload(message);
+            let _ = socket.send_to(&native, "/run/systemd/journal/socket");
+        }
     }
 }
 

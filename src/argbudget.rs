@@ -1,14 +1,20 @@
 //! OS argv byte-budget calculation, fit checks, and ordered batch splitting.
+#[cfg(all(unix, test))]
 use std::os::unix::ffi::OsStrExt;
 
 // Linux _SC_ARG_MAX is 0; 128 KiB is Linux's floor when sysconf fails.
+#[cfg(unix)]
 const SC_ARG_MAX: i32 = 0;
+#[cfg(unix)]
 const MIN_ARG_MAX_BYTES: usize = 128 * 1024;
+#[cfg(not(unix))]
+const WIN_ARG_MAX_BYTES: usize = 32 * 1024;
 // Margin for wrapper args (systemd-run, gio desktop Exec, extra env vars).
 const RESERVE_BYTES: usize = 64 * 1024;
 // Linux MAX_ARG_STRLEN is 32 * PAGE_SIZE (128 KiB) for any single argv string including NUL.
 pub const MAX_SINGLE_ARG_BYTES: usize = 128 * 1024;
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn sysconf(name: i32) -> std::os::raw::c_long;
 }
@@ -32,10 +38,17 @@ pub fn uri_encoded_len(bytes: &[u8]) -> usize {
 }
 
 pub fn available_bytes(fixed_bytes: usize) -> usize {
-    // SAFETY: sysconf(_SC_ARG_MAX) reads a POSIX constant with no side effects.
-    let maximum = usize::try_from(unsafe { sysconf(SC_ARG_MAX) }).unwrap_or(MIN_ARG_MAX_BYTES);
+    #[cfg(unix)]
+    let maximum = {
+        // SAFETY: sysconf(_SC_ARG_MAX) reads a POSIX constant with no side effects.
+        usize::try_from(unsafe { sysconf(SC_ARG_MAX) }).unwrap_or(MIN_ARG_MAX_BYTES)
+    };
+    #[cfg(not(unix))]
+    let maximum = WIN_ARG_MAX_BYTES;
     let env: usize = std::env::vars_os()
-        .map(|(k, v)| k.as_bytes().len() + v.as_bytes().len() + 2 + std::mem::size_of::<usize>())
+        .map(|(k, v)| {
+            k.as_encoded_bytes().len() + v.as_encoded_bytes().len() + 2 + std::mem::size_of::<usize>()
+        })
         .sum();
     maximum.saturating_sub(
         env.saturating_add(RESERVE_BYTES)

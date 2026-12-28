@@ -17,8 +17,7 @@ fn encode_uri(path: &str) -> String {
         None => (String::from("file://"), path),
     };
     // The exact bytes are encoded, so a name that is not UTF-8 names itself and not its lossy twin.
-    for byte in std::os::unix::ffi::OsStrExt::as_bytes(crate::bytename::text_path(path).as_os_str())
-    {
+    for byte in crate::bytename::os_bytes(crate::bytename::text_path(path).as_os_str()).as_ref() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'/') {
             out.push(*byte as char);
         } else {
@@ -58,10 +57,8 @@ fn decode_uri(uri: &[u8]) -> Option<String> {
     if raw.contains(&0) {
         return None;
     }
-    let path = crate::bytename::path_text(std::path::Path::new(
-        <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&raw),
-    ))
-    .into_owned();
+    let raw_os = crate::bytename::os_from_bytes(&raw);
+    let path = crate::bytename::path_text(std::path::Path::new(&raw_os)).into_owned();
     if !path.starts_with('/') || path.split('/').any(|part| part == "." || part == "..") {
         return None;
     }

@@ -1,5 +1,6 @@
 //! Flea data and helpers installed next to the versioned bin directory.
 use std::ffi::OsStr;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -43,8 +44,15 @@ fn helper_program_with(
 }
 
 fn executable(path: &Path) -> bool {
-    path.metadata()
-        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    #[cfg(unix)]
+    {
+        path.metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        path.metadata().is_ok_and(|meta| meta.is_file())
+    }
 }
 
 pub fn data_dir_for(

@@ -198,10 +198,14 @@ impl Shell {
             let pinned = cx
                 .background_executor()
                 .spawn(async move {
-                    std::process::Command::new(binary)
-                        .args(["shelf", "pin", &path])
-                        .status()
-                        .is_ok_and(|status| status.success())
+                    let mut cmd = std::process::Command::new(binary);
+                    cmd.args(["shelf", "pin", &path]);
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        cmd.creation_flags(0x0800_0000);
+                    }
+                    cmd.status().is_ok_and(|status| status.success())
                 })
                 .await;
             let _ = this.update(cx, |shell, cx| {

@@ -3,6 +3,10 @@ pub mod card;
 pub mod devices;
 pub mod eject;
 pub mod field;
+#[cfg(unix)]
+mod gio_dbus;
+#[cfg(not(unix))]
+#[path = "../../platform/windows/device_rail_native.rs"]
 mod gio_dbus;
 pub mod host;
 pub mod ink;
@@ -19,6 +23,10 @@ pub mod secret;
 pub mod source;
 pub mod unlock;
 pub mod view;
+#[cfg(unix)]
+pub(crate) mod watch;
+#[cfg(not(unix))]
+#[path = "../../platform/windows/device_rail_watch.rs"]
 pub(crate) mod watch;
 pub mod words;
 

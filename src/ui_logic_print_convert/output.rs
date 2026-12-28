@@ -65,16 +65,16 @@ pub fn magick_input(path: &Path) -> String {
 
 // -font still interprets properties, so escape percent bytes before encoding exact-name transport.
 pub fn magick_font(path: &Path) -> String {
-    use std::os::unix::ffi::{OsStrExt, OsStringExt};
     let literal = literal_path(path);
-    let mut doubled = Vec::with_capacity(literal.as_os_str().len());
-    for &byte in literal.as_os_str().as_bytes() {
+    let raw = crate::bytename::os_bytes(literal.as_os_str());
+    let mut doubled = Vec::with_capacity(raw.len());
+    for &byte in raw.as_ref() {
         doubled.push(byte);
         if byte == b'%' {
             doubled.push(b'%');
         }
     }
-    let doubled = std::path::PathBuf::from(std::ffi::OsString::from_vec(doubled));
+    let doubled = std::path::PathBuf::from(crate::bytename::os_from_bytes(&doubled));
     crate::bytename::path_text(&doubled).into_owned()
 }
 

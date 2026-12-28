@@ -1,6 +1,7 @@
 //! The portal reply's atomic write: a sibling created exclusively, synced, then renamed over the reply path.
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,11 +32,11 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
             std::process::id()
         ));
         // Created exclusively and owner-only, so a planted name or link is never written through.
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&temporary);
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        let file = opts.open(&temporary);
         let mut file = match file {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {

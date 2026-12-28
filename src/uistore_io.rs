@@ -4,6 +4,7 @@ use crate::oflags::O_NOFOLLOW;
 use crate::userfile;
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
@@ -132,10 +133,11 @@ fn sync_parent(path: &Path) {
 }
 
 fn write_new(tmp: &Path, text: &str) -> Result<(), String> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(OWNER_ONLY_FILE)
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    opts.mode(OWNER_ONLY_FILE);
+    let mut file = opts
         .open(tmp)
         .map_err(|e| format!("{} could not be created ({:?})", tmp.display(), e.kind()))?;
     file.write_all(text.as_bytes())

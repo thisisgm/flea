@@ -1,7 +1,10 @@
 use super::CLIENT_TIMEOUT;
 use flea::i18n::I18n;
 use std::io::{self, BufRead, BufReader, Read, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+#[cfg(not(unix))]
+use std::net::TcpStream as UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 

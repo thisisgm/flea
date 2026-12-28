@@ -2,6 +2,7 @@ use super::stop::{Stop, WakeBell};
 use crate::jsondoc::Json;
 use crate::ui_logic_plugin_settings::manifest::{self, Manifest};
 use std::fs::File;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{
@@ -39,7 +40,11 @@ impl Config {
             .canonicalize()
             .map_err(|e| e.to_string())?;
         let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        if !path.starts_with(&base) || !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        #[cfg(unix)]
+        let exec_ok = meta.permissions().mode() & 0o111 != 0;
+        #[cfg(not(unix))]
+        let exec_ok = true;
+        if !path.starts_with(&base) || !meta.is_file() || !exec_ok {
             return Err("plugin entry must be an executable inside its folder".into());
         }
         Ok(path)

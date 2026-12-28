@@ -1,42 +1,47 @@
-// mallopt(3) M_MMAP_THRESHOLD, the value at /usr/include/malloc.h line 136 on this box.
-const M_MMAP_THRESHOLD: i32 = -3;
-// A 100,000-name arena and its span vector both cross 128 KiB, so both are served by mmap and both go back to the OS on free.
-const THRESHOLD_BYTES: i32 = 131072;
+//! Cross-platform heap tuning and OS page return, dispatched cleanly per OS (`src/heap/{linux,windows,macos}.rs`).
 
-// mallopt(3) M_ARENA_MAX, the value at /usr/include/malloc.h line 141 on this box.
-const M_ARENA_MAX: i32 = -8;
+#[cfg(target_os = "linux")]
+#[path = "heap/linux.rs"]
+mod os;
 
-// std already links the system libc, so its two symbols are declared here rather than taking a crate.
-unsafe extern "C" {
-    fn mallopt(param: i32, value: i32) -> i32;
-    fn malloc_trim(pad: usize) -> i32;
+#[cfg(windows)]
+#[path = "heap/windows.rs"]
+mod os;
+
+#[cfg(target_os = "macos")]
+#[path = "heap/macos.rs"]
+mod os;
+
+#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
+mod os {
+    pub(super) fn pin_mmap_threshold() {}
+    pub(super) fn cap_arenas(_max: i32) {}
+    pub(super) fn give_back() {}
 }
 
-// Setting M_MMAP_THRESHOLD, M_TRIM_THRESHOLD or M_MMAP_MAX sets glibc's one no_dyn_threshold flag, so this stops the mmap ratchet that doubles the backend on a second large listing and freezes trim_threshold with it, the favourable direction; see AGENTS.md "The listing arena returns to the OS".
+/// Pins the allocator's large-allocation threshold so large listings return their pages to the OS on free.
 pub fn pin_mmap_threshold() {
-    // corner: glibc 2.44 answers 1 for every parameter number here, including undefined ones, so there is no failure to report; see AGENTS.md.
-    let _ = unsafe { mallopt(M_MMAP_THRESHOLD, THRESHOLD_BYTES) };
+    os::pin_mmap_threshold();
 }
 
-// Each glibc arena a helper thread opens keeps its pages after the thread ends; one arena serves a process with few threads.
+/// Limits arenas for a process with few threads.
 pub fn one_arena() {
     cap_arenas(1);
 }
 
-/// Limit glibc arenas before starting threads that would create them.
+/// Limit allocator arenas before starting threads that would create them.
 pub fn cap_arenas(max: i32) {
-    // corner: as above, glibc answers 1 whatever the parameter, so there is no failure to report.
-    let _ = unsafe { mallopt(M_ARENA_MAX, max.max(1)) };
+    os::cap_arenas(max);
 }
 
-// With one arena, the blocks a picture's encoding freed stay inside [heap] below live ones; malloc_trim(3) returns their pages.
+/// Returns freed heap pages back to the operating system.
 pub fn give_back() {
     let _ = GIVE_BACK_PROBE.try_with(|slot| {
         if let Some(probe) = slot.borrow().as_ref() {
             probe();
         }
     });
-    let _ = unsafe { malloc_trim(0) };
+    os::give_back();
 }
 
 type GiveBackProbe = Option<Box<dyn Fn()>>;

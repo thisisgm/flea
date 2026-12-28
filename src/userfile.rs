@@ -1,6 +1,7 @@
 // The per-user preference files flea --default touches: where they are, and the one way they are rewritten.
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -25,7 +26,18 @@ pub fn home() -> Result<PathBuf, String> {
 }
 
 fn home_from(get: Get) -> Result<PathBuf, String> {
-    env_dir_from(get, "HOME").ok_or_else(|| "HOME is not set, so no per-user preference file can be found".to_string())
+    env_dir_from(get, "HOME")
+        .or_else(|| {
+            #[cfg(windows)]
+            {
+                env_dir_from(get, "USERPROFILE")
+            }
+            #[cfg(not(windows))]
+            {
+                None
+            }
+        })
+        .ok_or_else(|| "HOME is not set, so no per-user preference file can be found".to_string())
 }
 
 pub fn config_home() -> Result<PathBuf, String> {
@@ -75,16 +87,27 @@ const NO_CACHE: &str = "/dev/null/flea-cache";
 
 // The shared folder is anyone's to write, so only a real folder that is this user's and closed to everyone else is used.
 fn private_temp(shared: &Path) -> PathBuf {
-    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-    // SAFETY: geteuid takes no arguments, cannot fail and touches no memory.
-    let user = unsafe { geteuid() };
-    let dir = shared.join(format!("flea-cache-{user}"));
-    let _ = fs::DirBuilder::new().mode(0o700).create(&dir);
-    let ours = fs::symlink_metadata(&dir)
-        .is_ok_and(|meta| meta.is_dir() && meta.uid() == user && meta.mode() & 0o077 == 0);
-    if ours { dir } else { PathBuf::from(NO_CACHE) }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+        // SAFETY: geteuid takes no arguments, cannot fail and touches no memory.
+        let user = unsafe { geteuid() };
+        let dir = shared.join(format!("flea-cache-{user}"));
+        let _ = fs::DirBuilder::new().mode(0o700).create(&dir);
+        let ours = fs::symlink_metadata(&dir)
+            .is_ok_and(|meta| meta.is_dir() && meta.uid() == user && meta.mode() & 0o077 == 0);
+        if ours { dir } else { PathBuf::from(NO_CACHE) }
+    }
+    #[cfg(not(unix))]
+    {
+        let dir = std::env::temp_dir().join("flea-cache");
+        let _ = fs::create_dir_all(&dir);
+        let _ = shared;
+        dir
+    }
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn geteuid() -> u32;
 }
@@ -122,11 +145,14 @@ pub fn read_text(path: &Path, limit: u64) -> std::io::Result<String> {
 pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
     // Through the symlink a dotfiles manager may have put here, so the link survives and its target is what changes.
     let real = fs::canonicalize(path).map_err(|e| format!("{} could not be resolved ({:?})", path.display(), e.kind()))?;
+    #[cfg(unix)]
     let mode = fs::metadata(&real)
         .map_err(|e| format!("{} could not be read ({:?})", real.display(), e.kind()))?
         .permissions()
         .mode()
         & 0o7777;
+    #[cfg(not(unix))]
+    let mode = 0o644u32;
     let tmp = PathBuf::from(format!("{}.{}.tmp", real.display(), std::process::id()));
     let _ = fs::remove_file(&tmp);
     let written = write_new(&tmp, mode, text).and_then(|()| {
@@ -172,10 +198,13 @@ pub fn create_file(path: &Path, text: &str) -> Result<(), String> {
 }
 
 fn write_new(tmp: &Path, mode: u32, text: &str) -> Result<(), String> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    opts.mode(mode);
+    #[cfg(not(unix))]
+    let _ = mode;
+    let mut file = opts
         .open(tmp)
         .map_err(|e| format!("{} could not be created ({:?})", tmp.display(), e.kind()))?;
     file.write_all(text.as_bytes())

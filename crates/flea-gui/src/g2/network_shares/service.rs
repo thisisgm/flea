@@ -272,6 +272,7 @@ impl Service {
                     let _ = std::thread::Builder::new()
                         .name("flea-gvfs-daemon".into())
                         .spawn(move || {
+                            #[cfg(unix)]
                             use std::os::unix::process::CommandExt;
                             use std::process::{Command, Stdio};
                             let argv = bridge::fuse_argv(&binary, &dir);
@@ -280,8 +281,9 @@ impl Service {
                                 .args(&argv[1..])
                                 .stdin(Stdio::null())
                                 .stdout(Stdio::null())
-                                .stderr(Stdio::null())
-                                .process_group(0);
+                                .stderr(Stdio::null());
+                            #[cfg(unix)]
+                            command.process_group(0);
                             if let Ok(mut child) = command.spawn() {
                                 let _ = child.wait();
                             }
