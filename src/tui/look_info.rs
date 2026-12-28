@@ -49,6 +49,7 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
     let catalog = &m.preview_state.i18n;
     let detail = (m.current_path().as_ref() == Some(&m.preview_path))
         .then(|| detail(m, row)).flatten();
+    let has_optional = detail.is_some() || !row.kind.is_empty();
     let info = quick_info::Info { size: row.size as u64, modified: row.modified, kind: row.kind.clone() };
     let mut facts = info.facts(catalog, detail);
     if row.folder() {
@@ -62,10 +63,19 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
     let paint = |fact: &quick_info::Fact, width: usize, label_width: usize| {
         let max_label = width.saturating_sub(3);
         // Keep the value ahead of the label's full text and any alignment padding.
-        let value_span = text_width(&fact.value).min(width.saturating_sub(2 + max_label.min(1)));
-        let label_width = label_width.min(max_label.min(width.saturating_sub(value_span + 2)));
-        let label_span = text_width(&fact.label).min(label_width);
-        let gap = 2.min(width - label_width);
+        let reserved = text_width(&fact.value).min(width.saturating_sub(2 + max_label.min(1)));
+        let limit = label_width.min(max_label.min(width.saturating_sub(reserved + 2)));
+        let full_label = text_width(&fact.label);
+        let clipped_fits = characters(&fact.label).map(|(_, cells)| cells).next()
+            .is_some_and(|first| limit > first);
+        let label_width = if full_label <= limit || clipped_fits { limit } else { 0 };
+        let label_span = full_label.min(label_width);
+        let value_span = if label_width == 0 {
+            text_width(&fact.value).min(width)
+        } else {
+            reserved
+        };
+        let gap = if label_width == 0 { 0 } else { 2.min(width - label_width) };
         let value_width = width - label_width - gap;
         let label = pane::direction(&fact.label, label_span, catalog, false);
         let value = pane::direction(&fact.value, value_span, catalog, fact.number);
@@ -80,8 +90,10 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
     };
     // The fixed header leaves all preview rows available for paging and native graphics.
     let mut lines = Vec::with_capacity(2);
-    let detail = (facts.len() == 3).then(|| facts.pop()).flatten();
-    let detail_line = detail.as_ref().and_then(|detail| {
+    let detail = has_optional.then(|| facts.pop()).flatten();
+    let paired = facts.len() == 2;
+    let detail_line = paired.then(|| {
+        let detail = detail.as_ref()?;
         let left = facts.first()?;
         let room = width.checked_sub(fact_width(left).checked_add(3)?)?;
         let detail_width = detail_span(detail, room)?;
@@ -94,7 +106,7 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
         } else {
             format!("{left}{separator}{right}")
         })
-    });
+    }).flatten();
     let has_detail = detail_line.is_some();
     if let Some(line) = detail_line {
         lines.push(line);
@@ -104,6 +116,17 @@ pub(super) fn header(m: &Model, width: usize, theme: &Theme) -> Option<Vec<Strin
             continue;
         }
         lines.push(paint(fact, width, label_width));
+    }
+    if !paired && let Some((detail, detail_width)) = detail.as_ref().and_then(|detail| {
+        detail_span(detail, width).map(|detail_width| (detail, detail_width))
+    }) {
+        let painted = paint_detail(detail, detail_width, catalog, theme);
+        let pad = " ".repeat(width - detail_width);
+        lines.push(if catalog.locale().right_to_left {
+            format!("{pad}{painted}")
+        } else {
+            format!("{painted}{pad}")
+        });
     }
     Some(lines)
 }

@@ -308,7 +308,6 @@ fn round5_polish_info_preserves_size_and_date_at_52x31() {
 fn round5_arabic_info_preserves_size_and_date_at_52x31() {
     narrow_info_facts("ar", include_str!("../../i18n/ar/flea.json"), true);
 }
-
 fn info_catalog(language: &str, catalog_text: &str) -> (crate::backend::testdir::TestDir, flea::i18n::I18n) {
     let fixture = crate::backend::testdir::TestDir::new("quicklook-info-catalog");
     std::fs::create_dir_all(fixture.join("omarchy/default/i18n")).unwrap();
@@ -323,7 +322,6 @@ fn info_catalog(language: &str, catalog_text: &str) -> (crate::backend::testdir:
     });
     (fixture, catalog)
 }
-
 fn round6_model(catalog: flea::i18n::I18n, columns: usize) -> Model {
     let mut m = round3_text_model(31, 100);
     let kind = catalog.tr("mime.plain");
@@ -398,3 +396,5 @@ fn round7_wide_kind_omits_when_first_char_and_ellipsis_do_not_fit() {
         assert!(got.contains(first) && got.contains('…') && !got.contains("  …"), "{fits}: {got}");
     }
 }
+#[path = "stage_info_r8_tests.rs"]
+mod r8;
