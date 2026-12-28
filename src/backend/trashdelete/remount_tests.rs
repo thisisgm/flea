@@ -32,28 +32,6 @@ impl Drop for Fuse {
         super::mount_view::SIMULATED_FUSE.set(false);
     }
 }
-// The record as an earlier mount would have written it: every saved device number is another one.
-fn remount(d: &TestDir, journal: &Path) {
-    guard(d, journal);
-    let dev = d.path().metadata().unwrap().dev().to_string();
-    let other: String = dev
-        .chars()
-        .map(|digit| if digit == '1' { '2' } else { '1' })
-        .collect();
-    let mut bytes = std::fs::read(journal).unwrap();
-    let saved = format!(":\"{dev},");
-    let replaced = format!(":\"{other},");
-    let mut found = 0;
-    for at in 0..bytes.len().saturating_sub(saved.len()) {
-        if bytes[at..].starts_with(saved.as_bytes()) {
-            bytes[at..at + saved.len()].copy_from_slice(replaced.as_bytes());
-            found += 1;
-        }
-    }
-    assert!(found > 0, "no saved device number in the record");
-    std::fs::write(journal, bytes).unwrap();
-}
-
 #[test]
 fn recovery_survives_a_new_device_number_after_a_remount() {
     let d = TestDir::new("recovery-remounted");
@@ -61,7 +39,7 @@ fn recovery_survives_a_new_device_number_after_a_remount() {
     let path = journal.path.clone();
     drop(journal);
     claim(&d, &reviewed, &quarantine, true);
-    remount(&d, &path);
+    super::mount_view::remount_record(d.path(), &path);
     clean(&d, &quarantine, &path);
     assert!(reviewed.path.exists() && reviewed.info.exists());
 }

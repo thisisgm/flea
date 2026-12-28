@@ -155,7 +155,7 @@ impl Recovery {
         }
         // A restore lends nothing, so a marker beside its record is no lend of Flea's and is refused below.
         if destination.is_empty() {
-            take_back_all(&records, tree_start, &quarantine, (&parent, name))?;
+            take_back_all(&records, tree_start, &quarantine, (&parent, name), &view)?;
         }
         let claimed_payload = fd_path(&quarantine, OsStr::new("payload"));
         if let Some(current) = optional_identity(&claimed_payload)? {
@@ -201,17 +201,17 @@ impl Recovery {
             #[cfg(test)]
             super::directory_tests::parent_reviewed();
             let folder = match reviewed {
-                Some((identity, at)) => Folder::reviewed(child_parent.try_clone().changed("Could not hold a recovery folder")?, &identity, at, &quarantine),
+                Some((identity, at)) => Folder::reviewed(child_parent.try_clone().changed("Could not hold a recovery folder")?, &view.live(&identity), at, &quarantine),
                 None => None,
             };
-            Locked::item(&quarantine, &claimed_name, &node.identity, at, &quarantine).within(folder.map(Holder::Reviewed))
+            Locked::item(&quarantine, &claimed_name, &view.live(&node.identity), at, &quarantine).within(folder.map(Holder::Reviewed))
                 .rename(&quarantine, &claimed_name, &child_parent, &child_name)
                 .map_err(|e| Refusal::changed(format!("Could not return interrupted child without overwriting: {}", e)))?;
         }
         let had_payload = match claimed_payload.symlink_metadata() {
             Ok(metadata) => {
                 if !payload.matches_survivor(&view.moved(&payload, Identity::of(&metadata))) { return Err(Refusal::changed("Recovery payload identity changed.")); }
-                Locked::item(&quarantine, OsStr::new("payload"), &payload, 0, &quarantine)
+                Locked::item(&quarantine, OsStr::new("payload"), &view.live(&payload), 0, &quarantine)
                     .rename(&quarantine, OsStr::new("payload"), &parent, name)
                     .map_err(|e| Refusal::changed(format!("Could not return interrupted item without overwriting: {}", e)))?;
                 true

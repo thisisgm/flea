@@ -234,6 +234,21 @@ fn a_mode_changed_while_recovery_returns_a_child_is_not_lent_to() {
     assert!(root.join("sub/leaf").is_file());
 }
 
+#[test]
+fn a_lend_is_taken_back_after_the_device_number_changes() {
+    let d = TestDir::new("lend-remounted");
+    let root = locked_item(&d);
+    let (reviewed, recovery) = (prepare(&d).unwrap(), d.join("recovery"));
+    directory_tests::interrupt_at("leaf");
+    assert!(catch_unwind(AssertUnwindSafe(|| reviewed.delete(&recovery))).is_err());
+    assert_eq!(mode(&quarantine(&d).join("payload/sub")), WRITABLE);
+    let journal = std::fs::read_dir(&recovery).unwrap().next().unwrap().unwrap().path();
+    super::super::recovery::mount_view::remount_record(d.path(), &journal);
+    assert_recovered(&d);
+    assert_eq!(mode(&root), READ_ONLY);
+    assert_eq!(mode(&root.join("sub")), READ_ONLY);
+}
+
 fn lent_marker(claimed: &Path) -> PathBuf {
     std::fs::read_dir(claimed)
         .unwrap()

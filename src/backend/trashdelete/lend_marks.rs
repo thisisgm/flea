@@ -1,5 +1,6 @@
 // The marker of a folder lent its write bit. It is durable in the quarantine before the bit is set and goes once the bit is off on the disk, so recovery takes back only what Flea lent.
 use super::*;
+use super::super::recovery::mount_view::MountView;
 
 // Sample marker: "lent-72-1788861600000000000", the offset of the folder's record in the reviewed tree, then the folder's birth time in nanoseconds.
 const PREFIX: &str = "lent-";
@@ -33,7 +34,12 @@ pub(super) fn leave(quarantine: &File, marker: &OsStr) -> std::io::Result<()> {
 }
 
 // Takes the bit off the folder a marker names, when the lent bit is the only difference from its review.
-fn take_back(dir: &File, reviewed: &Identity, marked: &str) -> Result<(), Refusal> {
+fn take_back(
+    dir: &File,
+    reviewed: &Identity,
+    marked: &str,
+    (view, moved): (&MountView, bool),
+) -> Result<(), Refusal> {
     let lent = Identity {
         mode: reviewed.mode | OWNER_WRITE,
         ..reviewed.clone()
@@ -42,7 +48,7 @@ fn take_back(dir: &File, reviewed: &Identity, marked: &str) -> Result<(), Refusa
     if born(&now).as_deref() != Some(marked) {
         return Ok(());
     }
-    if lent.matches_survivor(&Identity::of(&now)) {
+    if lent.matches_survivor(&view.read(moved, &lent, Identity::of(&now))) {
         chmod(dir, reviewed.mode).changed("Could not put a Trash folder's mode back")?;
     }
     // An earlier try may have put the mode back without reaching the disk, so the sync does not depend on the chmod.
@@ -55,6 +61,7 @@ pub(in crate::backend::trashdelete) fn take_back_all(
     tree_start: u64,
     quarantine: &File,
     source: (&File, &OsStr),
+    view: &MountView,
 ) -> Result<(), Refusal> {
     let mut markers = Vec::new();
     for entry in std::fs::read_dir(fd_path(quarantine, OsStr::new(".")))
@@ -83,9 +90,9 @@ pub(in crate::backend::trashdelete) fn take_back_all(
             (quarantine, OsStr::new("payload"), &node.relative),
             (source.0, source.1, &node.relative),
         ];
-        for (base, root, relative) in places {
+        for (place, (base, root, relative)) in places.into_iter().enumerate() {
             if let Some(folder) = optional_dir_at(base, root, relative)? {
-                take_back(&folder, &node.identity, &born)?;
+                take_back(&folder, &node.identity, &born, (view, place < 2))?;
             }
         }
         remove_at(quarantine, &marker, false).changed("Could not clear a recovery marker")?;
