@@ -10,6 +10,12 @@ fn running(dir: &TestDir, name: &str) -> String {
         .to_owned()
 }
 
+fn pid(dir: &TestDir, name: &str) -> u32 {
+    let text = running(dir, name);
+    text.parse()
+        .unwrap_or_else(|error| panic!("{name} must hold one pid, found {text:?}: {error}"))
+}
+
 #[test]
 fn plugin_runtime_backend_enable_run_disable_uses_one_child() {
     let dir = TestDir::new("plugin-runtime-lifecycle");
@@ -30,7 +36,7 @@ fn plugin_runtime_backend_enable_run_disable_uses_one_child() {
     );
     assert_eq!(code(outcome), "");
     assert!(get(&listing, "example.lifecycle").failure.is_none());
-    let pid = running(&dir, "pid");
+    let child = pid(&dir, "pid");
     let selected = dir.file("selected.txt", "selected\n");
     let request = format!(
         r#"{{"c":"plugins","op":"runtime","id":2,"plugin":"example.lifecycle","request":{{"op":"run","action":"go","paths":["{}"]}}}}"#,
@@ -40,7 +46,7 @@ fn plugin_runtime_backend_enable_run_disable_uses_one_child() {
     let reply = jsondoc::parse(&lines[0]).unwrap();
     assert_eq!(reply.get("t").and_then(Json::as_str), Some("pluginruntime"));
     assert_eq!(reply.get("ok").and_then(Json::as_bool), Some(true));
-    assert_eq!(running(&dir, "pid"), pid);
+    assert_eq!(pid(&dir, "pid"), child);
     let received = jsondoc::parse(&running(&dir, "requests")).unwrap();
     assert_eq!(
         received.get("paths").and_then(Json::as_array).unwrap(),
@@ -50,7 +56,7 @@ fn plugin_runtime_backend_enable_run_disable_uses_one_child() {
         &env,
         r#"{"c":"plugins","op":"disable","id":3,"plugin":"example.lifecycle"}"#,
     );
-    assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
+    assert!(!std::path::Path::new(&format!("/proc/{child}")).exists());
     let lines = super::plugins::handle(&request, &env);
     assert_eq!(
         jsondoc::parse(&lines[0])
@@ -238,7 +244,7 @@ done
     let folder = plugin(&dir, &relative, id, &script("A"));
     let enable = wire::request_line(1, "enable", id, Vec::new());
     assert_eq!(code(ask(&env, &enable).0), "");
-    let pid = format!("/proc/{}", running(&dir, "A.pid"));
+    let pid = format!("/proc/{}", pid(&dir, "A.pid"));
     let request = format!(
         r#"{{"c":"plugins","op":"runtime","id":2,"plugin":"{id}","request":{{"op":"run","action":"go","paths":[]}}}}"#
     );
