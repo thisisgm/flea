@@ -27,8 +27,10 @@ pub(crate) struct Stand {
     pub(super) folders: Vec<(PathBuf, FileId)>,
     pub(super) servers: Vec<(PathBuf, PathBuf)>,
     pub(super) items: HashMap<PathBuf, Option<FileId>>,
-    // Selected mount points of a server, each with the path it was found at.
+    // Mount points of a server that are selected or hold what is, each with the path it was found at.
     pub(super) roots: HashMap<PathBuf, PathBuf>,
+    // The mounts as they were compared. A server that takes one of these places later is another one.
+    pub(super) table: Option<Arc<MountTable>>,
 }
 
 // What the write does in each folder it names.
@@ -74,7 +76,9 @@ impl<'p> Plan<'p> {
             if let Some(remote) = &act.remote {
                 // A local mount below a server is no folder of that server, so nothing can hold it there.
                 let mount = table.scope_enclosing(&remote.path).filter(|mount| mount.can_wedge()).ok_or(())?;
-                if !mount.scope_at_root(&remote.path) {
+                if mount.scope_at_root(&remote.path) {
+                    stand.roots.insert(shown.to_path_buf(), remote.path.clone());
+                } else {
                     stand.servers.push((shown.to_path_buf(), remote.path.clone()));
                 }
             }
@@ -159,6 +163,7 @@ fn admit<'p>(
     pass(ops, acts, &table)?;
     #[cfg(test)]
     super::round2_tests::handoff();
+    stand.table = Some(table);
     Ok(Some(stand))
 }
 
@@ -230,6 +235,15 @@ impl Stand {
             }
             None => Proof::default(),
         }
+    }
+
+    // Whether each server folder is on the mount it was compared on, in the table its proof was built with.
+    pub(super) fn same_mounts(&self, now: Option<&MountTable>) -> bool {
+        let same = |at: &PathBuf| {
+            let was = self.table.as_ref().and_then(|table| table.scope_enclosing(at));
+            was.zip(now.and_then(|now| now.scope_enclosing(at))).is_some_and(|(was, now)| was.is_still(now))
+        };
+        self.servers.iter().map(|(_, at)| at).chain(self.roots.values()).all(same)
     }
 
     // Whether `meta` is the item that was compared with the job: the same local item, the checked mount itself, or what

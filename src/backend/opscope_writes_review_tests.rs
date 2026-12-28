@@ -1,5 +1,6 @@
 // What may change between the gate's answer and the write itself, and in which order a write and a job reach the journal.
 use super::round2_tests::at_handoff;
+use super::round5_tests::{real_mount_id, server_body};
 use super::round7_tests::Server;
 use super::tests::s;
 use super::writes_mounts_tests::{mode, tree};
@@ -11,7 +12,7 @@ use crate::backend::menu_actions::MenuActions;
 use crate::backend::opsdispatch::{start_link, test_hold_link};
 use crate::backend::opsreq::destdir::proved;
 use crate::backend::permissions::{apply_many, work::apply_batch_with};
-use crate::backend::testdir::TestDir;
+use crate::backend::{iomount, testdir::TestDir};
 use std::os::unix::fs::{symlink, MetadataExt};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::channel;
@@ -60,8 +61,10 @@ fn an_item_spelled_as_a_folder_waits_for_the_job() {
 #[test]
 fn a_worker_needs_the_folder_an_item_is_spelled_as() {
     let server = Server::nfs();
+    let beside = Beside::copy(&server.d.join("from/folder"), &server.d.join("dst"));
     for (spelled, stands) in [("link/", false), ("link/.", false), ("deep/", true)] {
-        let proof = Stand::over(Some(Stand::default()), &[server.share.join(spelled)]);
+        let stand = admit_items(&beside.ops, &[server.share.join("item")]).unwrap();
+        let proof = Stand::over(stand, &[server.share.join(spelled)]);
         drop(proof.view(&AtomicBool::new(false)));
         assert_eq!(proof.stands().is_ok(), stands, "{spelled}");
         proof.close();
@@ -335,3 +338,58 @@ fn a_server_file_with_a_second_name_is_left_alone() {
         assert_eq!(mode(&item), 0o600, "{folder}: {said}");
     }
 }
+
+// The share's mount as the gate and then the proof read it: what its number is above the real one, and its server.
+type Seen = [(u32, &'static str); 2];
+const REPLACED: Seen = [(1, "nfs4 nas:/old"), (0, "nfs4 nas:/new")];
+const REMOUNTED: Seen = [(1, "nfs4 nas:/old"), (0, "nfs4 nas:/old")];
+const SAME_NUMBER: Seen = [(0, "nfs4 nas:/old"), (0, "nfs4 nas:/new")];
+const AFTER_THE_PROOF: Seen = [(1, "nfs4 nas:/old"); 2];
+const KEPT: Seen = [(0, "nfs4 nas:/old"); 2];
+
+// Starts each write on the share, its own item and a deeper one, and checks that it stops, or lands where the mount stays.
+fn on_mount(writes: &[&str], seen: Seen) {
+    for (write, item) in writes.iter().flat_map(|write| ["disk", "disk/item", "disk/deep/item"].map(|item| (*write, item))) {
+        let server = Server::nfs();
+        server.d.file("disk/item", "server");
+        let (at, id) = (server.d.join(item), real_mount_id(&server.share));
+        let [was, now] = seen.map(|(more, kind)| server_body(&server.share, id + more, kind));
+        // The server's own guard clears the table.
+        std::mem::forget(iomount::test_hold_body(was));
+        at_handoff(move || std::mem::forget(iomount::test_hold_body(now)));
+        let before = tree(server.d.path());
+        let mut beside = Beside::copy(&server.d.join("from/folder"), &server.d.join("dst"));
+        // The request loop asks the server nothing.
+        walk::set_forbid_probe(Some(server.share.clone()));
+        let said = beside.start(write, &[&at], &server.d.join("local/b"));
+        walk::set_forbid_probe(None);
+        let said = said + &beside.finish(None);
+        assert!(!said.contains("already running"), "{write} {item}: {said}");
+        let stops = seen != KEPT;
+        assert_eq!(said.contains("while another job runs"), stops, "{write} {item}: {said}");
+        assert_eq!(beside.ops.journal.is_empty(), stops, "{write} {item}: {said}");
+        if stops {
+            assert_eq!(tree(server.d.path()), before, "{write} {item}: {said}");
+        } else if write == "permissions" {
+            assert_eq!(mode(&at), 0o600, "{item}: {said}");
+        }
+    }
+}
+
+#[test]
+fn a_mode_stays_when_another_mount_took_the_checked_place() { on_mount(&["permissions"], REPLACED); }
+
+#[test]
+fn no_write_uses_a_mount_that_took_the_checked_place() { on_mount(&["trash", "duplicate", "link"], REPLACED); }
+
+#[test]
+fn the_same_server_mounted_anew_is_another_mount() { on_mount(&["permissions", "trash", "duplicate", "link"], REMOUNTED); }
+
+#[test]
+fn a_mount_with_the_number_of_the_checked_one_is_another() { on_mount(&["permissions", "trash", "duplicate", "link"], SAME_NUMBER); }
+
+#[test]
+fn a_mount_replaced_after_the_proof_stops_the_write() { on_mount(&["permissions", "trash", "duplicate", "link"], AFTER_THE_PROOF); }
+
+#[test]
+fn a_write_lands_while_the_checked_mount_stays() { on_mount(&["permissions", "duplicate", "link"], KEPT); }

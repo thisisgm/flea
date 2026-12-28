@@ -209,12 +209,16 @@ impl Proof {
         self
     }
 
-    // Whether a write beside a job still uses what was compared with that job. Reads local names alone.
+    // Whether a write beside a job still uses what was compared with that job. Its worker opens the mount points here.
     pub(crate) fn stands(&self) -> Result<(), String> {
         let state = self.state();
         let Some(stand) = state.stand.clone() else { return Ok(()) };
         let held = stand.servers.iter().all(|(shown, path)| state.pins.get(shown).is_some_and(|pin| pin.path == *path));
+        let table = state.table.clone();
         drop(state);
+        if !stand.same_mounts(table.as_deref()) || stand.roots.keys().any(|root| self.folder(root).is_err()) {
+            return Err(SWAPPED.to_string());
+        }
         if !held {
             return Err(UNPROVEN.to_string());
         }
@@ -236,17 +240,16 @@ impl Proof {
     pub(crate) fn folder(&self, at: &Path) -> Result<Option<Arc<DestDir>>, String> {
         let state = self.state();
         let Some(stand) = state.stand.clone() else { return Ok(None) };
-        let (table, held) = (state.table.clone(), state.pins.get(at).and_then(|pin| pin.folder.clone()));
+        let held = state.pins.get(at).and_then(|pin| pin.folder.clone());
         drop(state);
         if held.is_some() {
             return Ok(held);
         }
-        let opened = match stand.folders.iter().find(|(shown, _)| shown == at) {
-            Some((_, id)) => DestDir::recorded(at).ok().filter(|folder| folder.has_id(*id)),
-            None => {
-                let found = stand.roots.get(at).map_or(at, PathBuf::as_path);
-                table.and_then(|table| RemoteParent::checked(found, &table).ok()?.hold(at).ok())
-            }
+        let opened = match stand.roots.get(at) {
+            // Opened on the mount that was compared, never on one that took its place.
+            Some(found) => stand.table.as_ref().and_then(|table| RemoteParent::checked(found, table).ok()?.hold(at).ok()),
+            None => stand.folders.iter().find(|(shown, _)| shown == at)
+                .and_then(|(_, id)| DestDir::recorded(at).ok().filter(|folder| folder.has_id(*id))),
         };
         opened.map(|folder| Some(Arc::new(folder.proved()))).ok_or_else(|| SWAPPED.to_string())
     }

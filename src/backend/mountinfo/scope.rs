@@ -19,6 +19,14 @@ impl<'a> MountRef<'a> {
         std::ptr::eq(self.entry, other.entry)
     }
 
+    // The same mount in two readings of the table. The kernel gives a freed number out again, so the row counts as well.
+    pub(crate) fn is_still(self, now: MountRef<'_>) -> bool {
+        let row = |mount: MountRef<'_>| (mount.scope_id(), mount.scope_device());
+        row(self) == row(now)
+            && (self.mount(), self.root()) == (now.mount(), now.root())
+            && (self.fstype(), self.source()) == (now.fstype(), now.source())
+    }
+
     pub(crate) fn scope_id(self) -> u32 {
         self.entry.id
     }
