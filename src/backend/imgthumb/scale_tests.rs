@@ -140,8 +140,14 @@ fn rgb_area_span_widths_match_scalar_on_avx2() {
         return;
     }
 
-    // Span widths are 2/3, 5/6, and 6/7 pixels, respectively.
-    for (sw, sh) in [(500, 375), (1250, 703), (1366, 768)] {
+    // Cover short spans, mixed five- and six-pixel spans, and spans at least six pixels wide.
+    for (sw, sh) in [
+        (500, 375),
+        (1050, 700),
+        (1080, 1080),
+        (1250, 703),
+        (1366, 768),
+    ] {
         let (tw, th) = fit_box(sw, sh, 256);
         let src: Vec<_> = (0..sw * sh * 3)
             .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)

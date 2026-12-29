@@ -45,7 +45,9 @@ impl Kernel {
     pub(super) fn rgb_sampler(self, _spans: &[Span]) -> RgbSampler {
         match self {
             #[cfg(target_arch = "x86_64")]
-            Self::Avx2 if _spans.iter().any(|span| span.end - span.start >= 6) => {
+            Self::Avx2
+                if !_spans.is_empty() && _spans.iter().all(|span| span.end - span.start >= 6) =>
+            {
                 // SAFETY: AVX2 was detected, and the span slices are checked by the row sampler.
                 |row, spans, dst| unsafe { x86::rgb_avx2(row, spans, dst) }
             }
