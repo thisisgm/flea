@@ -33,6 +33,20 @@ fn theme_contrast_easing_repairs_rounding_and_preserves_passing_inks() {
 }
 
 #[test]
+fn theme_contrast_preserves_argb_guard_results() {
+    let ground = c("#2b2d3b");
+    let repaired = ensure_ratio(c("#686d87"), ground, 3.5);
+    assert_eq!(repaired, c("#7d8198"));
+    assert!(ratio(repaired, ground) >= 3.5);
+
+    // At 21:1 the endpoints meet the target. Above it the repair guard stops at saturation.
+    for need in [21.0, 21.1] {
+        assert_eq!(ensure_ratio(Color::BLACK, Color::BLACK, need), Color::WHITE);
+        assert_eq!(ensure_ratio(Color::WHITE, Color::WHITE, need), Color::BLACK);
+    }
+}
+
+#[test]
 fn theme_starship_tags_keep_swatch_outside_old_green_hue_window() {
     let t = palette("starship");
     let green = t.palette["green"];
