@@ -6,6 +6,7 @@ pub(in crate::backend::trashdelete) struct MountView {
     saved_dev: u64,
     live_dev: u64,
     renumbers: bool,
+    may_empty_in_place: bool,
 }
 impl MountView {
     // For records whose own replay compares the saved numbers directly.
@@ -14,21 +15,26 @@ impl MountView {
             saved_dev: 0,
             live_dev: 0,
             renumbers: false,
+            may_empty_in_place: false,
         }
     }
     // The caller still requires the parent's and the quarantine's file numbers to match.
     pub(super) fn of(source: &Path, saved_parent: &Identity, live_parent: &Identity) -> Self {
         if super::super::gvfs_claim::is_gvfs(source) {
-            return Self::as_saved();
+            return Self {
+                may_empty_in_place: true,
+                ..Self::as_saved()
+            };
         }
-        let fuse = source.parent().and_then(crate::backend::fsinfo::magic_of)
-            == Some(crate::backend::copyread::FUSE_MAGIC);
+        let magic = source.parent().and_then(crate::backend::fsinfo::magic_of);
+        let fuse = magic == Some(crate::backend::copyread::FUSE_MAGIC);
         #[cfg(test)]
         let fuse = fuse || SIMULATED_FUSE.with(std::cell::Cell::get);
         Self {
             saved_dev: saved_parent.dev,
             live_dev: live_parent.dev,
             renumbers: fuse,
+            may_empty_in_place: fuse || magic.is_none(),
         }
     }
     // After a remount another mount can hold the old number, and this one can hold another mount's.
@@ -65,6 +71,39 @@ impl MountView {
         }
         live
     }
+    // A partially emptied folder can report a different inode without having moved.
+    pub(in crate::backend::trashdelete) fn matches_survivor(
+        &self,
+        moved: bool,
+        saved: &Identity,
+        live: Identity,
+    ) -> bool {
+        saved.matches_survivor(&self.read(moved || saved.directory(), saved, live))
+    }
+
+    pub(super) fn returned(
+        &self,
+        path: &Path,
+        saved: &Identity,
+        deleting: bool,
+        in_place: bool,
+    ) -> Result<bool, Refusal> {
+        let Some(live) = super::optional_identity(path)? else {
+            return Ok(false);
+        };
+        let live = self.home(saved, live);
+        if saved.matches_survivor(&live) {
+            return Ok(true);
+        }
+        // A delete that staged its payload already removed it, so another item here arrived later.
+        if deleting && (in_place || self.may_empty_in_place) {
+            return Err(Refusal::changed(
+                "Trash still contains an unverified item; recovery metadata was preserved.",
+            ));
+        }
+        Ok(false)
+    }
+
     // A restore's destination. A file number that cannot be trusted leaves size and time to prove it.
     pub(super) fn is_moved(&self, saved: &Identity, live: Identity) -> bool {
         let live = self.moved(saved, live);

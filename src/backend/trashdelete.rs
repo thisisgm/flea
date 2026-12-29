@@ -3,6 +3,7 @@ mod cancel;
 mod claims;
 pub use claims::{restore_many, RESTORE_BATCH_ITEMS};
 mod file_claim;
+use file_claim::{reviewed_directory, InodeMarks};
 mod gvfs_claim;
 mod held;
 use held::{identity_at, remove_at};
@@ -13,7 +14,9 @@ mod path;
 mod recovery;
 mod rename;
 use rename::{claim_rename_raw, rename, rename_claim};
-use cancel::remove_tree_cancellable;
+use cancel::{match_tree, matches, remove_tree};
+#[cfg(test)]
+use cancel::{match_walks, remove_tree_cancellable};
 use flea::bytename::ExactText as _;
 use parents::{optional_dir_at, parent_at};
 pub use path::{delete_paths_many, PathReview};
@@ -27,6 +30,7 @@ use crate::backend::trashmanifest::{
 };
 use crate::json::{escape, field_str, field_usize};
 use crate::oflags::O_NOFOLLOW;
+use std::collections::BTreeMap;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::{BufRead, BufReader, ErrorKind, Read};
@@ -43,14 +47,6 @@ const O_DIRECTORY: i32 = 0o40000;
 const FILE_TYPE: u32 = 0o170000;
 const DIRECTORY_TYPE: u32 = 0o040000;
 static NEXT: AtomicUsize = AtomicUsize::new(1);
-#[cfg(test)]
-thread_local! {
-    static MATCH_WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-#[cfg(test)]
-fn match_walks() -> usize {
-    MATCH_WALKS.with(|walks| walks.get())
-}
 #[cfg(test)]
 pub(crate) fn take_record_barriers() -> usize {
     recovery::ITEM_BARRIERS.with(|count| count.replace(0))
@@ -94,7 +90,7 @@ impl Identity {
         })
     }
     fn of(meta: &Metadata) -> Self {
-        Self {
+        let value = Self {
             dev: meta.dev(),
             ino: meta.ino(),
             size: meta.len(),
@@ -102,7 +98,10 @@ impl Identity {
             nanos: meta.mtime_nsec(),
             mode: meta.mode(),
         }
-        .read()
+        .read();
+        #[cfg(test)]
+        let value = fuse_trash_tests::directory_stat(value);
+        value
     }
     fn matches_survivor(&self, current: &Self) -> bool {
         if self.mode & 0o170000 == 0o040000 {
@@ -129,45 +128,6 @@ pub struct Reviewed {
     bytes: u64,
 }
 
-fn matches(
-    tree: &Records,
-    base: &File,
-    root: &OsStr,
-    cancel: &Cancellation,
-) -> Result<bool, Refusal> {
-    #[cfg(test)]
-    MATCH_WALKS.with(|walks| walks.set(walks.get() + 1));
-    let (mut reader, mut offset) = (tree.reader(), tree.start());
-    while let Some(bytes) = reader
-        .next(&mut offset)
-        .changed("Trash review unreadable")?
-    {
-        cancel.check().map_err(Refusal::cancelled)?;
-        let node = Node::decode(&bytes)?;
-        let Ok((parent, name)) = parent_at(base, root, &node.relative) else {
-            return Ok(false);
-        };
-        if identity_at(&parent, &name).ok().as_ref() != Some(&node.identity) { return Ok(false); }
-        cancel.note_progress();
-        if node.directory() {
-            let directory = open_dir(&fd_path(&parent, &name))?; cancel.note_progress();
-            let mut children = 0;
-            for entry in std::fs::read_dir(fd_path(&directory, OsStr::new(".")))
-                .changed("Could not read a Trash folder")?
-            {
-                cancel.check().map_err(Refusal::cancelled)?;
-                entry.changed("Could not read a Trash folder entry")?; cancel.note_progress();
-                children += 1;
-            }
-            if children != node.children
-                || identity_at(&parent, &name).ok().as_ref() != Some(&node.identity)
-            { return Ok(false); }
-            cancel.note_progress();
-        }
-    }
-    Ok(true)
-}
-
 fn open_dir(path: &Path) -> Result<File, Refusal> {
     OpenOptions::new()
         .read(true)
@@ -192,27 +152,6 @@ fn identity(path: &Path) -> std::io::Result<Identity> {
     let result = directory_tests::renumber_staged(path, result);
     result
 }
-// A review that cannot be stored refuses the deletion before it starts, whatever the disk said.
-fn stored<T>(result: Result<T, String>, what: &str) -> Result<T, Refusal> {
-    result
-        .refuse(Outcome::Prepare(Op::Delete), what)
-        .map_err(|refusal| refusal.because("the review could not be saved"))
-}
-
-fn check_directory_identity(directory: &File, expected: &Identity) -> Result<(), Refusal> {
-    if Identity::of(
-        &directory
-            .metadata()
-            .changed("Trash folder unreadable while reviewing")?,
-    ) != *expected
-    {
-        return Err(Refusal::changed(
-            "Trash directory changed while reviewing it.",
-        ));
-    }
-    Ok(())
-}
-
 fn snapshot_tree(
     path: &Path,
     payload: &Identity,
@@ -220,88 +159,7 @@ fn snapshot_tree(
     scratch: &Path,
     cancel: &Cancellation,
 ) -> Result<(Records, u64, usize), Refusal> {
-    let files = open_dir(path.parent().changed("Missing Trash parent.")?)?;
-    let name = path.file_name().changed("Missing Trash filename.")?;
-    let mut queue = stored(Manifest::new(scratch), "Could not start the Trash review")?;
-    stored(
-        queue.append(
-            &Node {
-                relative: PathBuf::new(),
-                identity: payload.clone(),
-                children: 0,
-            }
-            .encode(),
-        ),
-        "Could not write the Trash review",
-    )?;
-    let start = manifest.len();
-    let (mut reviewed, mut queued) = (Batch::default(), Batch::default());
-    let (mut waiting, mut cursor) = (queue.records().reader(), 0);
-    let mut bytes = 0u64;
-    let mut nodes = 0usize;
-    while let Some(record) = stored(waiting.next(&mut cursor), "Could not read the Trash review")? {
-        cancel.check().map_err(Refusal::said)?;
-        let mut node = Node::decode(&record)?;
-        let (parent, entry_name) = parent_at(&files, name, &node.relative)?;
-        if identity_at(&parent, &entry_name).changed("Trash item unreadable while reviewing")? != node.identity {
-            return Err(Refusal::changed("Trash changed while reviewing its contents."));
-        }
-        cancel.note_progress();
-        if node.directory() {
-            let directory = open_dir(&fd_path(&parent, &entry_name))?;
-            check_directory_identity(&directory, &node.identity)?; cancel.note_progress();
-            for entry in std::fs::read_dir(fd_path(&directory, OsStr::new(".")))
-                .changed("Could not read a Trash folder")?
-            {
-                cancel.check().map_err(Refusal::said)?;
-                let child_name = entry.changed("Could not read a Trash folder entry")?.file_name();
-                let child = Node {
-                    relative: node.relative.join(&child_name),
-                    identity: identity_at(&directory, &child_name)
-                        .changed("Trash item unreadable while reviewing")?,
-                    children: 0,
-                };
-                cancel.note_progress();
-                stored(queued.push(&mut queue, child.encode()), "Could not write the Trash review")?;
-                node.children += 1;
-            }
-            // The walk may reach these next, so the queue holds every child before the folder is done.
-            stored(queued.flush(&mut queue), "Could not write the Trash review")?;
-            waiting.grow(&queue);
-            check_directory_identity(&directory, &node.identity)?;
-        } else {
-            bytes = bytes
-                .checked_add(node.identity.size)
-                .changed("Trash byte total exceeds the supported range.")?;
-        }
-        stored(
-            reviewed.push(manifest, node.encode()),
-            "Could not write the Trash review",
-        )?;
-        nodes = nodes
-            .checked_add(1)
-            .changed("Trash file total exceeds the supported range.")?;
-    }
-    stored(reviewed.flush(manifest), "Could not write the Trash review")?;
-    let tree = stored(
-        manifest.range(start, manifest.len()),
-        "Could not read the Trash review",
-    )?;
-    if identity(path).ok().as_ref() != Some(payload) || !matches(&tree, &files, name, cancel)? {
-        return Err(Refusal::changed(
-            "Trash changed while reviewing its contents.",
-        ));
-    }
-    Ok((tree, bytes, nodes))
-}
-fn remove_tree(tree: &Records, quarantine: &File, refused: Refusal) -> Result<(), Refusal> {
-    remove_tree_cancellable(
-        tree,
-        quarantine,
-        refused,
-        &Cancellation::default(),
-        &mut || {},
-    )
+    Reviewed::snapshot_tree(path, payload, manifest, scratch, cancel)
 }
 
 // Sample .trashinfo: "[Trash Info]\nPath=/original/photo%20one.jpg\nDeletionDate=2026-09-08T10:00:00\n".
@@ -454,72 +312,6 @@ impl Reviewed {
             bytes: 0,
         })
     }
-    pub fn snapshot(
-        &mut self,
-        manifest: &mut Manifest,
-        scratch: &Path,
-        cancel: &Cancellation,
-    ) -> Result<u64, Refusal> {
-        self.tree = None;
-        let (tree, bytes, nodes) =
-            snapshot_tree(&self.path, &self.payload, manifest, scratch, cancel)
-                .map_err(Refusal::logged)?;
-        if !self.unchanged() {
-            return Err(Refusal::changed("Trash changed while reviewing its contents.").logged());
-        }
-        self.tree = Some(tree);
-        self.nodes = nodes;
-        self.bytes = bytes;
-        Ok(bytes)
-    }
-    pub fn saved(&self) -> Result<String, Refusal> {
-        let tree = self
-            .tree
-            .as_ref()
-            .changed("Trash contents have not been reviewed.")
-            .map_err(Refusal::logged)?;
-        let (path, info) = (self.path.exact_text(), self.info.exact_text());
-        Ok(format!(
-            r#"{{"path":"{}","info":"{}","payload":"{}","metadata":"{}","start":{},"end":{},"nodes":{},"bytes":{}}}"#,
-            escape(&path),
-            escape(&info),
-            self.payload.saved(),
-            self.metadata.saved(),
-            tree.start(),
-            tree.end(),
-            self.nodes,
-            self.bytes
-        ))
-    }
-    pub fn from_saved(text: &str, manifest: &Manifest) -> Result<Self, Refusal> {
-        Self::read_saved(text, manifest).map_err(Refusal::logged)
-    }
-    fn read_saved(text: &str, manifest: &Manifest) -> Result<Self, Refusal> {
-        Ok(Self {
-            path: flea::bytename::exact(
-                field_str(text, "path").changed("Missing Trash review path.")?,
-            ),
-            info: flea::bytename::exact(
-                field_str(text, "info").changed("Missing Trash review metadata path.")?,
-            ),
-            payload: Identity::from_saved(
-                &field_str(text, "payload").changed("Missing Trash review identity.")?,
-            )?,
-            metadata: Identity::from_saved(
-                &field_str(text, "metadata").changed("Missing Trash metadata identity.")?,
-            )?,
-            nodes: field_usize(text, "nodes").changed("Missing Trash review file total.")?,
-            bytes: field_usize(text, "bytes").changed("Missing Trash review byte total.")? as u64,
-            tree: Some(
-                manifest
-                    .range(
-                        field_usize(text, "start").changed("Missing Trash review start.")? as u64,
-                        field_usize(text, "end").changed("Missing Trash review end.")? as u64,
-                    )
-                    .changed("Invalid Trash review range")?,
-            ),
-        })
-    }
     pub fn bytes(&self, deadline: std::time::Instant) -> crate::backend::dirsize::DirSize {
         if !self.unchanged() {
             return crate::backend::dirsize::DirSize {
@@ -540,28 +332,6 @@ impl Reviewed {
         };
         result.partial |= !self.unchanged();
         result
-    }
-    pub fn unchanged(&self) -> bool {
-        identity(&self.path).ok().as_ref() == Some(&self.payload)
-            && identity(&self.info).ok().as_ref() == Some(&self.metadata)
-    }
-    pub fn contents_unchanged(&self, cancel: &Cancellation) -> Result<bool, Refusal> {
-        if !self.unchanged() {
-            return Ok(false);
-        }
-        let Some(tree) = &self.tree else {
-            return Ok(true);
-        };
-        (|| {
-            let files = open_dir(self.path.parent().changed("Missing Trash parent.")?)?;
-            matches(
-                tree,
-                &files,
-                self.path.file_name().changed("Missing Trash filename.")?,
-                cancel,
-            )
-        })()
-        .map_err(Refusal::logged)
     }
     pub fn selection_identity(&self) -> String {
         // This ephemeral value is compared within one backend session, never parsed or persisted.
@@ -620,3 +390,6 @@ mod claim_tests;
 
 #[cfg(test)]
 mod directory_tests;
+
+#[cfg(test)]
+mod fuse_trash_tests;

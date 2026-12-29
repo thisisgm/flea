@@ -104,6 +104,7 @@ fn make_crash_journal(
             quarantine: &qdir,
             tree: Some(review.tree()),
             destination: None,
+            in_place: payload.directory(),
         },
     )
     .unwrap();

@@ -10,6 +10,8 @@ pub(in crate::backend::trashdelete) struct RecordInput<'a> {
     pub(in crate::backend::trashdelete) quarantine: &'a File,
     pub(in crate::backend::trashdelete) tree: Option<&'a Records>,
     pub(in crate::backend::trashdelete) destination: Option<&'a Path>,
+    // Set when a folder is emptied in Trash itself, so replay never takes its missing payload for a finished delete.
+    pub(in crate::backend::trashdelete) in_place: bool,
 }
 
 fn sync_record(record: &Manifest) -> Result<(), String> {
@@ -40,6 +42,7 @@ impl Recovery {
             quarantine,
             tree,
             destination,
+            in_place,
         } = input;
         let metadata_identity = paired.map(|(_, identity, _)| identity.clone());
         if !root.is_absolute() {
@@ -82,7 +85,7 @@ impl Recovery {
                 None => Default::default(),
             };
             let text = format!(
-                r#"{{"version":1,"source":"{}","parent":"{}","payload":"{}","info":"{}","metadata":"{}","infoParent":"{}","quarantine":"{}","quarantineIdentity":"{}","destination":"{}"}}"#,
+                r#"{{"version":1,"source":"{}","parent":"{}","payload":"{}","info":"{}","metadata":"{}","infoParent":"{}","quarantine":"{}","quarantineIdentity":"{}","destination":"{}"{}}}"#,
                 escape(&source.exact_text()),
                 Identity::of(
                     &parent
@@ -106,7 +109,8 @@ impl Recovery {
                         .map(|path| path.exact_text().into_owned())
                         .unwrap_or_default()
                         .as_str()
-                )
+                ),
+                if in_place { r#","inPlace":true"# } else { "" }
             );
             #[cfg(test)]
             let injected_write = TEST_RECORD_WRITE_ERR.with(|slot| {

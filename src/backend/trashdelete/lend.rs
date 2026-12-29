@@ -48,6 +48,7 @@ pub(super) struct Folder {
     at: u64,
     quarantine: File,
     marker: Option<OsString>,
+    marked: bool,
 }
 impl Folder {
     pub(super) fn reviewed(
@@ -56,17 +57,38 @@ impl Folder {
         at: u64,
         quarantine: &File,
     ) -> Option<Self> {
+        Self::open_reviewed(dir, reviewed, at, quarantine, false)
+    }
+
+    // The caller has matched the kernel inode and this descriptor pins it.
+    pub(super) fn marked(
+        dir: File,
+        reviewed: &Identity,
+        at: u64,
+        quarantine: &File,
+    ) -> Option<Self> {
+        Self::open_reviewed(dir, reviewed, at, quarantine, true)
+    }
+
+    fn open_reviewed(
+        dir: File,
+        reviewed: &Identity,
+        at: u64,
+        quarantine: &File,
+        marked: bool,
+    ) -> Option<Self> {
         if !reviewed.locked() {
             return None;
         }
         let current = Identity::of(&dir.metadata().ok()?);
-        reviewed.matches_survivor(&current).then_some(())?;
+        same_folder(reviewed, &current, marked).then_some(())?;
         Some(Self {
             dir,
             mode: reviewed.mode,
             at,
             quarantine: quarantine.try_clone().ok()?,
             marker: None,
+            marked,
         })
     }
     // A mode changed since the review is somebody else's, so it is neither lent to nor put back.
@@ -93,7 +115,11 @@ impl Folder {
         // The sync takes as long as the disk does, so the held folder is checked again right before its fchmod.
         let unchanged = self
             .lendable()
-            .is_some_and(|held| Identity::of(&now).matches_survivor(&Identity::of(&held)));
+            .is_some_and(|held| {
+                now.uid() == held.uid()
+                    && now.gid() == held.gid()
+                    && same_folder(&Identity::of(&now), &Identity::of(&held), self.marked)
+            });
         let lent = unchanged && chmod(&self.dir, self.mode | OWNER_WRITE).is_ok();
         if lent {
             self.marker = Some(marker);
@@ -131,6 +157,12 @@ impl Folder {
         }
     }
 }
+fn same_folder(reviewed: &Identity, current: &Identity, marked: bool) -> bool {
+    reviewed.dev == current.dev
+        && reviewed.mode == current.mode
+        && (marked || reviewed.ino == current.ino)
+}
+
 impl Drop for Folder {
     fn drop(&mut self) {
         self.give_back();
@@ -158,6 +190,19 @@ impl<'a> Locked<'a> {
             .then(|| open_dir(&fd_path(parent, name)).ok())
             .flatten()
             .and_then(|dir| Folder::reviewed(dir, reviewed, at, quarantine));
+        Self { holder: None, item }
+    }
+    pub(super) fn held_item(
+        held: &super::file_claim::FileClaim,
+        at: u64,
+        quarantine: &File,
+    ) -> Self {
+        let reviewed = held.expected();
+        let item = reviewed
+            .locked()
+            .then(|| held.held_directory().ok())
+            .flatten()
+            .and_then(|dir| Folder::marked(dir, reviewed, at, quarantine));
         Self { holder: None, item }
     }
     pub(super) fn within(self, holder: Option<Holder<'a>>) -> Self {

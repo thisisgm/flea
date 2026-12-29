@@ -3,7 +3,7 @@ use flea::bytename::ExactText as _;
 use super::lend::{take_back_all, Folder, Holder, Locked};
 use super::{fd_path, identity, open_dir, rename, Identity, Node};
 use crate::backend::trashmanifest::{Manifest, Op, Outcome, Records, Refusal, Refuse};
-use crate::json::{escape, field_str, field_usize};
+use crate::json::{escape, field_bool, field_str, field_usize};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::os::unix::fs::DirBuilderExt;
@@ -222,25 +222,13 @@ impl Recovery {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
             Err(error) => return Err(Refusal::changed(error.to_string())),
         };
-        let metadata = match metadata_path.symlink_metadata() {
-            Ok(metadata) => Some(metadata),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => {
-                return Err(Refusal::changed(format!(
-                    "Could not inspect interrupted Trash metadata: {}",
-                    error
-                )))
-            }
-        };
-        if let Some(metadata) = metadata {
-            if view.moved(&expected("metadata")?, Identity::of(&metadata)) != expected("metadata")? {
+        if let Some(metadata) = optional_identity(&metadata_path)? {
+            if view.moved(&expected("metadata")?, metadata) != expected("metadata")? {
                 return Err(Refusal::changed("Recovery Trash metadata changed."));
             }
-            if had_payload
-                || identity(&fd_path(&parent, name))
-                    .map(|current| payload.matches_survivor(&view.home(&payload, current)))
-                    .unwrap_or(false)
-            {
+            let returned = had_payload
+                || view.returned(&fd_path(&parent, name), &payload, destination.is_empty(), field_bool(&header, "inPlace"))?;
+            if returned {
                 let info = path("info")?;
                 let infos = open_dir(info.parent().changed("Missing Trash metadata parent.")?)?;
                 let saved_infos = expected("infoParent")?;

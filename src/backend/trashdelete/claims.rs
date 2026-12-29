@@ -1,11 +1,12 @@
 // Shared claims preserve the same checks for single operations and bounded restore batches.
+use super::file_claim::FileClaim;
 use super::lend::Locked;
 use super::*;
-use crate::backend::opsreq::destdir::{is_held, spelled};
-use crate::backend::undo::privatedir::hold_folder;
 
 #[path = "restore_many.rs"]
 mod many;
+#[path = "restore.rs"]
+mod restore;
 pub use many::{restore_many, RESTORE_BATCH_ITEMS};
 
 struct Prepared {
@@ -14,162 +15,102 @@ struct Prepared {
     quarantine: File,
     recovery: PathBuf,
     journal: Recovery,
+    in_place: bool,
+    payload_hold: Option<FileClaim>,
+    metadata_hold: Option<FileClaim>,
+}
+
+pub(super) struct Claimed<'a> {
+    pub(super) quarantine: &'a File,
+    pub(super) files: &'a File,
+    pub(super) in_place: bool,
+    pub(super) payload_hold: Option<&'a FileClaim>,
+    metadata_hold: Option<&'a FileClaim>,
+}
+
+impl Claimed<'_> {
+    fn matches_payload(
+        &self,
+        expected: &Identity,
+    ) -> Result<bool, Refusal> {
+        Self::matches(self.quarantine, "payload", self.payload_hold, expected)
+    }
+
+    fn matches_metadata(
+        &self,
+        expected: &Identity,
+    ) -> Result<bool, Refusal> {
+        Self::matches(self.quarantine, "metadata", self.metadata_hold, expected)
+    }
+
+    fn matches(
+        dir: &File,
+        name: &str,
+        hold: Option<&FileClaim>,
+        expected: &Identity,
+    ) -> Result<bool, Refusal> {
+        let name = OsStr::new(name);
+        match hold {
+            Some(held) => held.matches_claim(dir, name),
+            None => Ok(identity(&fd_path(dir, name)).ok().as_ref() == Some(expected)),
+        }
+    }
+
+    fn matches_reader(
+        &self,
+        reader: &File,
+        expected: &Identity,
+    ) -> Result<bool, Refusal> {
+        if let Some(held) = self.metadata_hold {
+            return held.matches_reader(reader);
+        }
+        let metadata = reader
+            .metadata()
+            .changed("Claimed Trash metadata unreadable")?;
+        Ok(Identity::of(&metadata) == *expected)
+    }
+}
+
+fn confirm_again(detail: &str) -> Refusal {
+    Refusal::new(Outcome::ConfirmAgain, detail)
+}
+
+fn claim_error(error: Refusal, op: Op, detail: &str) -> Refusal {
+    if error.outcome() == &Outcome::ItemChanged {
+        confirm_again(detail)
+    } else {
+        error.wrap(Outcome::Prepare(op))
+    }
+}
+
+fn verify_claim(check: Result<bool, Refusal>, op: Op, detail: &str) -> Result<(), Refusal> {
+    match check {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(confirm_again(detail)),
+        Err(error) => Err(claim_error(error, op, detail)),
+    }
 }
 
 impl Reviewed {
-    pub fn restore(&self, original: &Path, recovery_root: &Path) -> Result<(), Refusal> {
-        self.restore_after(original, recovery_root, || {})
-    }
-    pub(super) fn restore_after(
-        &self,
-        original: &Path,
-        recovery_root: &Path,
-        before_claim: impl FnOnce(),
-    ) -> Result<(), Refusal> {
-        self.prepare_claim(Op::Restore, recovery_root, Some(&spelled(original)), None)
-            .and_then(|prepared| self.restore_prepared(original, prepared, before_claim))
-            .map_err(Refusal::logged)
-    }
-    fn restore_prepared(
-        &self,
-        original: &Path,
-        prepared: Prepared,
-        before_claim: impl FnOnce(),
-    ) -> Result<(), Refusal> {
-        let ticket = prepared.journal.batch_ticket();
-        self.claimed_prepared(Op::Restore, prepared, before_claim, |quarantine| {
-            let metadata = crate::backend::regfile::open_if_regular(
-                &fd_path(quarantine, OsStr::new("metadata")),
-                O_NOFOLLOW,
-            )
-            .map_err(|e| {
-                Refusal::changed(format!("Could not read claimed Trash metadata: {}", e))
-            })?;
-            if Identity::of(
-                &metadata
-                    .metadata()
-                    .changed("Claimed Trash metadata unreadable")?,
-            ) != self.metadata
-            {
-                return Err(Refusal::changed(
-                    "Trash metadata changed after being claimed.",
-                ));
-            }
-            let destination = original_path(
-                metadata.as_file(),
-                self.path
-                    .parent()
-                    .and_then(Path::parent)
-                    .changed("Missing Trash root.")?,
-            )?;
-            if destination != spelled(original)
-                || Identity::of(
-                    &metadata
-                        .metadata()
-                        .changed("Claimed Trash metadata unreadable")?,
-                ) != self.metadata
-            {
-                return Err(Refusal::new(
-                    Outcome::OriginalChanged,
-                    "The Trash item's original location changed; refresh the selection.",
-                ));
-            }
-            let parent = destination
-                .parent()
-                .changed("Original parent is missing.")?;
-            // A gone original folder is recreated first, as undo and gio restore do.
-            let unopened = |e: std::io::Error| {
-                Refusal::os(
-                    Outcome::Blocked,
-                    &format!("Could not open original location {}", destination.display()),
-                    &e,
-                )
-            };
-            // A held folder is reached through its own descriptor, never again by its name.
-            let destination_directory = if is_held(original) {
-                hold_folder(original.parent().changed("Original parent is missing.")?)
-                    .map_err(unopened)?
-            } else {
-                // Every folder made here is recorded before the move, so a refused item still leaves it for the batch to sync.
-                let created = match &ticket {
-                    Some(t) if t.tracks_dirs() && !parent.exists() => {
-                        many::missing_ancestors(parent)
-                    }
-                    _ => Vec::new(),
-                };
-                let touch = |dir: &PathBuf| -> Result<(), Refusal> {
-                    let path = dir.canonicalize().map_err(unopened)?;
-                    let dir = open_dir(&path).map_err(|refusal| refusal.wrap(Outcome::Blocked))?;
-                    if let Some(ticket) = &ticket {
-                        ticket.touch_dir_owned(dir);
-                    }
-                    Ok(())
-                };
-                // The folder that was already there opens first: one that cannot be synced gets nothing new.
-                created.last().map_or(Ok(()), touch)?;
-                let made = std::fs::create_dir_all(parent).and_then(|()| parent.canonicalize());
-                let touched: Vec<_> = created
-                    .iter()
-                    .filter(|dir| dir.exists())
-                    .map(touch)
-                    .collect();
-                let destination_parent = made.map_err(unopened)?;
-                touched.into_iter().collect::<Result<(), _>>()?;
-                open_dir(&destination_parent).map_err(|refusal| refusal.wrap(Outcome::Blocked))?
-            };
-            rename(
-                quarantine,
-                OsStr::new("payload"),
-                &destination_directory,
-                destination
-                    .file_name()
-                    .changed("Original filename is missing.")?,
-            )
-            .map_err(|reason| {
-                Refusal::new(
-                    Outcome::Blocked,
-                    format!(
-                        "Could not restore {} without overwriting: {}",
-                        destination.display(),
-                        reason
-                    ),
-                )
-                .because(reason)
-            })?;
-            if let Some(ticket) = &ticket {
-                ticket.touch_dir_owned(destination_directory);
-            }
-            Ok(())
-        })
-    }
-    pub(super) fn with_claimed(
+    pub(super) fn claimed(
         &self,
         op: Op,
         recovery_root: &Path,
         destination: Option<&Path>,
         before_claim: impl FnOnce(),
-        perform: impl FnOnce(&File) -> Result<(), Refusal>,
+        perform: impl FnOnce(&Claimed<'_>) -> Result<(), Refusal>,
     ) -> Result<(), Refusal> {
-        self.claimed(op, recovery_root, destination, before_claim, perform)
+        self.prepare_claim(op, recovery_root, destination, None, file_claim::retains)
+            .and_then(|prepared| self.claimed_prepared(op, prepared, before_claim, perform))
             .map_err(Refusal::logged)
     }
-    fn claimed(
-        &self,
-        op: Op,
-        recovery_root: &Path,
-        destination: Option<&Path>,
-        before_claim: impl FnOnce(),
-        perform: impl FnOnce(&File) -> Result<(), Refusal>,
-    ) -> Result<(), Refusal> {
-        let prepared = self.prepare_claim(op, recovery_root, destination, None)?;
-        self.claimed_prepared(op, prepared, before_claim, perform)
-    }
-    fn prepare_claim(
-        &self,
+    fn prepare_claim<'a>(
+        &'a self,
         op: Op,
         recovery_root: &Path,
         destination: Option<&Path>,
         batch: Option<recovery::batch::Ticket>,
+        retains: impl FnOnce(&'a Path) -> bool,
     ) -> Result<Prepared, Refusal> {
         let parent = self.path.parent().changed("Missing Trash parent.")?;
         let files = open_dir(parent)?;
@@ -183,15 +124,27 @@ impl Reviewed {
             .info
             .file_name()
             .changed("Invalid Trash metadata name.")?;
-        if identity(&fd_path(&files, name)).changed("Trash item unreadable")? != self.payload
-            || identity(&fd_path(&infos, info_name)).changed("Trash metadata unreadable")?
-                != self.metadata
-        {
-            return Err(Refusal::new(
-                Outcome::ConfirmAgain,
-                "Trash item changed; confirm again.",
-            ));
-        }
+        let detail = "Trash item changed; confirm again.";
+        let (payload_hold, metadata_hold) = if retains(parent) {
+            let payload = if self.payload.directory() {
+                FileClaim::open_trash_directory(&files, name, &self.payload)
+            } else {
+                FileClaim::open_at(&files, name, &self.payload)
+            }
+            .map_err(|error| claim_error(error, op, detail))?;
+            let metadata = FileClaim::open_at(&infos, info_name, &self.metadata)
+                .map_err(|error| claim_error(error, op, detail))?;
+            (Some(payload), Some(metadata))
+        } else {
+            if identity(&fd_path(&files, name)).changed("Trash item unreadable")? != self.payload
+                || identity(&fd_path(&infos, info_name)).changed("Trash metadata unreadable")?
+                    != self.metadata
+            {
+                return Err(confirm_again(detail));
+            }
+            (None, None)
+        };
+        let in_place = op == Op::Delete && self.payload.directory() && payload_hold.is_some();
         let quarantine_name = format!(
             ".flea-delete-{}-{}",
             std::process::id(),
@@ -226,6 +179,7 @@ impl Reviewed {
                     self.tree.as_ref()
                 },
                 destination,
+                in_place,
             },
             batch,
         ) {
@@ -241,6 +195,9 @@ impl Reviewed {
             quarantine,
             recovery,
             journal,
+            in_place,
+            payload_hold,
+            metadata_hold,
         })
     }
     fn claimed_prepared(
@@ -248,7 +205,7 @@ impl Reviewed {
         op: Op,
         prepared: Prepared,
         before_claim: impl FnOnce(),
-        perform: impl FnOnce(&File) -> Result<(), Refusal>,
+        perform: impl FnOnce(&Claimed<'_>) -> Result<(), Refusal>,
     ) -> Result<(), Refusal> {
         let Prepared {
             files,
@@ -256,6 +213,9 @@ impl Reviewed {
             quarantine,
             recovery,
             mut journal,
+            in_place,
+            payload_hold,
+            metadata_hold,
         } = prepared;
         let name = self.path.file_name().changed("Invalid Trash filename.")?;
         let info_name = self
@@ -266,19 +226,46 @@ impl Reviewed {
             &files,
             recovery.file_name().changed("Invalid quarantine name.")?,
         );
-        before_claim();
-        // The item is the first record of its reviewed tree.
-        let mut locked = match op {
-            Op::Delete => Locked::item(&files, name, &self.payload, 0, &quarantine),
-            Op::Restore => Locked::default(),
+        let claimed = Claimed {
+            quarantine: &quarantine,
+            files: &files,
+            in_place,
+            payload_hold: payload_hold.as_ref(),
+            metadata_hold: metadata_hold.as_ref(),
         };
-        if let Err(error) = locked.claim_rename(&files, name, &quarantine, OsStr::new("payload")) {
+        let cleanup = |mut journal: Recovery| {
             match journal.remove_empty(&quarantine_path, &quarantine, &files) {
                 Ok(()) => settle(journal, op),
                 Err(left) => {
                     left.logged();
                 }
             }
+        };
+        before_claim();
+        let detail = "Trash changed; no operation attempted. Confirm again.";
+        let source = |hold: &Option<FileClaim>, parent, name| {
+            verify_claim(
+                hold.as_ref()
+                    .map_or(Ok(true), |hold| hold.trash_source_matches(parent, name)),
+                op,
+                detail,
+            )
+        };
+        if let Err(error) = source(&payload_hold, &files, name)
+            .and_then(|()| source(&metadata_hold, &infos, info_name))
+        {
+            cleanup(journal);
+            return Err(error);
+        }
+        // The item is the first record of its reviewed tree.
+        let mut locked = match op {
+            Op::Delete if !in_place => Locked::item(&files, name, &self.payload, 0, &quarantine),
+            _ => Locked::default(),
+        };
+        if !in_place
+            && let Err(error) = locked.claim_rename(&files, name, &quarantine, OsStr::new("payload"))
+        {
+            cleanup(journal);
             return Err(Refusal::new(
                 Outcome::Prepare(op),
                 format!("Could not claim Trash item: {}", error),
@@ -286,55 +273,52 @@ impl Reviewed {
             .because(error));
         }
         let info_claim = claim_rename_raw(&infos, info_name, &quarantine, OsStr::new("metadata"));
-        let checked = identity(&fd_path(&quarantine, OsStr::new("payload")))
-            .ok()
-            .as_ref()
-            == Some(&self.payload)
-            && info_claim.is_ok()
-            && identity(&fd_path(&quarantine, OsStr::new("metadata")))
-                .ok()
-                .as_ref()
-                == Some(&self.metadata);
-        if !checked {
-            let refused = match &info_claim {
-                Err((ErrorKind::NotFound, _)) | Ok(()) => Refusal::new(
-                    Outcome::ConfirmAgain,
-                    "Trash changed; no operation attempted. Confirm again.",
-                ),
-                Err((_, reason)) => Refusal::new(
-                    Outcome::Prepare(op),
-                    format!("Could not claim Trash metadata: {reason}"),
-                )
-                .because(reason.clone()),
+        let checked = match &info_claim {
+            Ok(()) => (|| {
+                if !in_place {
+                    verify_claim(claimed.matches_payload(&self.payload), op, detail)?;
+                }
+                verify_claim(claimed.matches_metadata(&self.metadata), op, detail)
+            })(),
+            Err((ErrorKind::NotFound, _)) => Err(confirm_again(detail)),
+            Err((_, reason)) => Err(Refusal::new(
+                Outcome::Prepare(op),
+                format!("Could not claim Trash metadata: {reason}"),
+            )
+            .because(reason.clone())),
+        };
+        let attempted = checked.is_ok();
+        let removal = checked.and_then(|()| perform(&claimed));
+        if let Err(error) = removal {
+            let payload_back = match &payload_hold {
+                // A folder emptied in place never moved, but its name may now hold another folder.
+                Some(held) if in_place => {
+                    info_claim.is_err()
+                        || matches!(held.trash_source_matches(&files, name), Ok(true))
+                }
+                _ => locked
+                    .rename(&quarantine, OsStr::new("payload"), &files, name)
+                    .is_ok(),
             };
-            let payload_back = locked.rename(&quarantine, OsStr::new("payload"), &files, name);
-            let info_back = if info_claim.is_ok() {
-                rename(&quarantine, OsStr::new("metadata"), &infos, info_name)
-            } else {
-                Ok(())
-            };
-            if payload_back.is_err() || info_back.is_err() {
-                return Err(refused.wrap(Outcome::Kept(recovery.clone())));
+            // The metadata goes back only beside the item it describes.
+            let returned = payload_back
+                && (info_claim.is_err()
+                    || rename(&quarantine, OsStr::new("metadata"), &infos, info_name).is_ok());
+            if !returned {
+                let outcome = if attempted {
+                    Outcome::Stuck(op, recovery)
+                } else {
+                    Outcome::Kept(recovery)
+                };
+                return Err(error.wrap(outcome));
             }
             if info_claim.is_ok() {
                 journal.touch_dir_owned(infos);
             }
-            match journal.remove_empty(&quarantine_path, &quarantine, &files) {
-                Ok(()) => settle(journal, op),
-                Err(left) => {
-                    left.logged();
-                }
+            if !attempted {
+                cleanup(journal);
+                return Err(error);
             }
-            return Err(refused);
-        }
-        let removal = perform(&quarantine);
-        if let Err(error) = removal {
-            let payload_back = locked.rename(&quarantine, OsStr::new("payload"), &files, name);
-            let info_back = rename(&quarantine, OsStr::new("metadata"), &infos, info_name);
-            if payload_back.is_err() || info_back.is_err() {
-                return Err(error.wrap(Outcome::Stuck(op, recovery)));
-            }
-            journal.touch_dir_owned(infos);
             if journal
                 .remove_empty(&quarantine_path, &quarantine, &files)
                 .is_err()
@@ -348,7 +332,7 @@ impl Reviewed {
             settle(journal, op);
             // A refusal that is a whole sentence already says what was done: nothing was deleted, or nothing was restored.
             let whole = match (op, error.outcome()) {
-                (_, Outcome::NothingDeleted) => true,
+                (_, Outcome::NothingDeleted | Outcome::ItemChanged | Outcome::Stuck(..)) => true,
                 (Op::Restore, Outcome::Blocked) => false,
                 (Op::Restore, _) => true,
                 _ => false,
@@ -360,6 +344,23 @@ impl Reviewed {
             });
         }
         journal.touch_dir_owned(infos);
+        if let Some(held) = metadata_hold {
+            let info_left = |error: Refusal| error.wrap(Outcome::InfoLeft(op, recovery.clone()));
+            if !held
+                .matches_claim(&quarantine, OsStr::new("metadata"))
+                .map_err(info_left)?
+            {
+                return Err(info_left(Refusal::changed(
+                    "Claimed Trash metadata changed after completion.",
+                )));
+            }
+            if journal
+                .defer_claimed_metadata(&quarantine, &files, held)
+                .map_err(info_left)?
+            {
+                return finish(journal, op, true);
+            }
+        }
         journal.remove_metadata(&quarantine).map_err(|e| {
             Refusal::os(
                 Outcome::InfoLeft(op, recovery.clone()),
@@ -381,3 +382,7 @@ mod tests;
 #[cfg(test)]
 #[path = "restore_small_batch_tests.rs"]
 mod small_batch_tests;
+
+#[cfg(test)]
+#[path = "fuse_trash_r3_batch_tests.rs"]
+mod fuse_batch_tests;

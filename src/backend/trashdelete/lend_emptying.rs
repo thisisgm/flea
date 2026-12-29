@@ -96,11 +96,13 @@ impl Emptying {
             return None;
         }
         // A record that cannot be read lends nothing, so the kernel's refusal stands.
-        let (mut reviewed, at) = self.review_of(of).map_err(Refusal::logged).ok()?;
+        let (reviewed, at) = self.review_of(of).map_err(Refusal::logged).ok()?;
+        let dir = parent.try_clone().ok()?;
         if marked {
-            reviewed.ino = current.ino;
+            Folder::marked(dir, &reviewed, at, quarantine)
+        } else {
+            Folder::reviewed(dir, &reviewed, at, quarantine)
         }
-        Folder::reviewed(parent.try_clone().ok()?, &reviewed, at, quarantine)
     }
     fn review_of(&mut self, folder: &Path) -> Result<(Identity, u64), Refusal> {
         loop {

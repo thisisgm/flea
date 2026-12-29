@@ -125,7 +125,7 @@ pub(super) fn renumber_staged(
     path: &Path,
     result: std::io::Result<Identity>,
 ) -> std::io::Result<Identity> {
-    result.map(|mut value| {
+    super::fuse_trash_tests::staged(path, result).map(|mut value| {
         let name = path.file_name().and_then(OsStr::to_str).unwrap_or_default();
         if RENUMBER.with(Cell::get) && (name == "payload" || name.starts_with("entry-")) {
             value.ino ^= 1 << 63;

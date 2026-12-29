@@ -42,6 +42,15 @@ pub(super) struct FileClaim {
     _review_hold: Option<ReviewHold>,
 }
 
+#[derive(PartialEq, Eq)]
+enum StagedDentry {
+    Live,
+    Invalidated,
+    // Its staged path is too long for the kernel to report.
+    Unnamed,
+    Other,
+}
+
 pub(super) fn changed() -> Refusal {
     Refusal::new(
         Outcome::ItemChanged,
@@ -157,6 +166,73 @@ impl FileClaim {
         })
     }
 
+    pub(super) fn open_trash_directory(
+        parent: &File,
+        name: &OsStr,
+        expected: &Identity,
+    ) -> Result<Self, Refusal> {
+        let path = fd_path(parent, name);
+        let marks = InodeMarks::new()?;
+        let watch = marks.path(&path)?;
+        let held = open_handle(parent, name)?;
+        if !reviewed_directory(&held, &path, expected, Some((&marks, watch)))? {
+            return Err(changed());
+        }
+        Ok(Self {
+            held,
+            expected: expected.clone(),
+            original: Some(location(parent)?.join(name)),
+            _review_hold: None,
+        })
+    }
+
+    pub(super) fn trash_source_matches(&self, parent: &File, name: &OsStr) -> Result<bool, Refusal> {
+        self.source_matches_with(parent, name, true)
+    }
+
+    pub(super) fn matches_claim(&self, dir: &File, name: &OsStr) -> Result<bool, Refusal> {
+        let path = fd_path(dir, name);
+        let landed = staged_identity(&path).map_err(hold_failed)?;
+        self.matches_staged(dir, name, &path, &landed, true)
+    }
+
+    fn matches_staged(
+        &self,
+        dir: &File,
+        name: &OsStr,
+        path: &Path,
+        landed: &Identity,
+        stable_read: bool,
+    ) -> Result<bool, Refusal> {
+        let held = Identity::of(&self.held.metadata().map_err(hold_failed)?);
+        if !self.metadata_matches(landed) || !self.metadata_matches(&held) {
+            return Ok(false);
+        }
+        let moved = self.moved_into(dir, name)?;
+        if moved == StagedDentry::Other {
+            return Ok(false);
+        }
+        // Exact identities bypass the kernel inode check for a live dentry, or for one the
+        // kernel cannot name where no other file can take the held file's inode number.
+        if !self.expected.directory()
+            && stable_read
+            && *landed == self.expected
+            && held == self.expected
+            && (moved == StagedDentry::Live
+                || (moved == StagedDentry::Unnamed && !retains(&fd_path(dir, OsStr::new(".")))))
+        {
+            return Ok(true);
+        }
+        self.same_kernel_inode(path)
+    }
+
+    pub(super) fn matches_reader(&self, reader: &File) -> Result<bool, Refusal> {
+        let current = Identity::of(&reader.metadata().map_err(hold_failed)?);
+        let marks = InodeMarks::new()?;
+        Ok(self.metadata_matches(&current)
+            && self.kernel_mark(&marks)? == marks.descriptor(reader.as_raw_fd())?)
+    }
+
     pub(super) fn expected(&self) -> &Identity {
         &self.expected
     }
@@ -174,16 +250,30 @@ impl FileClaim {
     }
 
     pub(super) fn source_matches(&self, parent: &File, name: &OsStr) -> Result<bool, Refusal> {
+        self.source_matches_with(parent, name, false)
+    }
+
+    fn source_matches_with(
+        &self,
+        parent: &File,
+        name: &OsStr,
+        renumbers: bool,
+    ) -> Result<bool, Refusal> {
         if !self.unchanged() {
             return Ok(false);
         }
         let path = fd_path(parent, name);
-        let current = identity(&path).map_err(|_| changed())?;
-        if self.expected.directory() {
-            Ok(self.metadata_matches(&current) && self.same_kernel_inode(&path)?)
-        } else {
-            Ok(current == self.expected)
+        let current = identity(&path).map_err(hold_failed)?;
+        if current == self.expected && !self.expected.directory() {
+            return Ok(true);
         }
+        Ok((self.expected.directory() || renumbers)
+            && self.metadata_matches(&current)
+            && self.same_kernel_inode(&path)?)
+    }
+
+    pub(super) fn held_directory(&self) -> Result<File, Refusal> {
+        open_dir(&fd_path(&self.held, OsStr::new(".")))
     }
 
     pub(super) fn unchanged(&self) -> bool {
@@ -202,24 +292,8 @@ impl FileClaim {
         if !self.metadata_matches(&landed) {
             return Err(changed());
         }
-        if (self.original.is_some() || landed != self.expected)
-            && !self.moved_into(quarantine, name)?
-        {
-            return Err(changed());
-        }
-        // Mounts that renumber on rename keep the kernel inode, so a changed number always needs that proof.
-        let renumbered = landed != self.expected;
-        if renumbered && !self.expected.directory() {
-            let held_metadata = Identity::of(&self.held.metadata().map_err(|_| changed())?);
-            if !self.metadata_matches(&held_metadata) {
-                return Err(changed());
-            }
-        }
-        let needs_inode_proof = self.expected.directory() || renumbered;
         let current = staged_identity(&path).map_err(|_| changed())?;
-        if (needs_inode_proof || current != landed)
-            && (!self.metadata_matches(&current) || !self.same_kernel_inode(&path)?)
-        {
+        if !self.matches_staged(quarantine, name, &path, &current, current == landed)? {
             return Err(changed());
         }
         // Only this operation populates its private quarantine; no second staging rename is needed.
@@ -232,17 +306,25 @@ impl FileClaim {
         }
     }
 
-    fn moved_into(&self, quarantine: &File, name: &OsStr) -> Result<bool, Refusal> {
-        let held = location(&self.held)?;
-        let folder = location(quarantine)?;
-        let expected = folder.join(name);
+    fn moved_into(&self, quarantine: &File, name: &OsStr) -> Result<StagedDentry, Refusal> {
+        let held = match proc_link(&self.held) {
+            Err(error) if error.kind() == ErrorKind::InvalidFilename => {
+                return Ok(StagedDentry::Unnamed);
+            }
+            link => link.map_err(|_| changed())?,
+        };
+        let expected = location(quarantine)?.join(name);
         if held == expected {
-            return Ok(true);
+            return Ok(StagedDentry::Live);
         }
-        // FUSE invalidates the renamed dentry; proc still identifies its last location.
+        // The invalidated path records the dentry's last location.
         let mut invalidated = expected.into_os_string();
         invalidated.push(" (deleted)");
-        Ok(held.as_os_str() == invalidated)
+        Ok(if held.as_os_str() == invalidated {
+            StagedDentry::Invalidated
+        } else {
+            StagedDentry::Other
+        })
     }
 
     // Watch descriptors compare kernel inode objects, even if FUSE changes their reported numbers.
@@ -250,6 +332,26 @@ impl FileClaim {
         let marks = InodeMarks::new()?;
         Ok(self.kernel_mark(&marks)? == marks.path(path)?)
     }
+}
+
+// At least one read must still identify the reviewed directory. A watch ties alternate
+// numbers to that inode and also detects a path swap after the directory was opened.
+pub(super) fn reviewed_directory(
+    directory: &File,
+    path: &Path,
+    expected: &Identity,
+    proof: Option<(&InodeMarks, i32)>,
+) -> Result<bool, Refusal> {
+    let held = Identity::of(&directory.metadata().changed("Trash folder unreadable")?);
+    let Some((marks, watch)) = proof else {
+        return Ok(held == *expected);
+    };
+    let named = identity(path).changed("Trash folder unreadable")?;
+    Ok((held == *expected || named == *expected)
+        && same_metadata(expected, &held)
+        && same_metadata(expected, &named)
+        && marks.descriptor(directory.as_raw_fd())? == watch
+        && marks.path(path)? == watch)
 }
 
 fn open_handle(parent: &File, name: &OsStr) -> Result<File, Refusal> {
@@ -289,5 +391,9 @@ fn staged_identity(path: &Path) -> std::io::Result<Identity> {
 }
 
 fn location(file: &File) -> Result<PathBuf, Refusal> {
-    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).map_err(|_| changed())
+    proc_link(file).map_err(|_| changed())
+}
+
+fn proc_link(file: &File) -> std::io::Result<PathBuf> {
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }

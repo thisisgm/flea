@@ -1,4 +1,5 @@
 // A restore batch confirms intents before claims and completed moves before durable completion markers.
+use super::super::file_claim::FileClaim;
 use super::*;
 #[path = "batch_fsync.rs"]
 mod fsync;
@@ -39,11 +40,16 @@ impl Ticket {
     }
 }
 
+enum ClaimedMetadata {
+    Exact(Identity),
+    Held(FileClaim),
+}
+
 pub(in crate::backend::trashdelete) struct Cleanup {
     path: PathBuf,
     quarantine: File,
     parent: File,
-    metadata: Option<Identity>,
+    metadata: Option<ClaimedMetadata>,
 }
 
 impl Cleanup {
@@ -63,7 +69,7 @@ impl Cleanup {
             parent: parent
                 .try_clone()
                 .refuse(Outcome::RecordLeft(None), "Could not retain Trash folder")?,
-            metadata,
+            metadata: metadata.map(ClaimedMetadata::Exact),
         })
     }
 
@@ -84,16 +90,22 @@ impl Cleanup {
                 ));
             }
         }
-        if let Some(expected) = &self.metadata
-            && identity(&fd_path(&self.quarantine, OsStr::new("metadata")))
-                .refuse(Outcome::RecordLeft(None), "Claimed metadata unreadable")?
-                != *expected
-            {
-                return Err(left(
-                    "Claimed Trash metadata changed; it was preserved.",
-                    "the Trash record changed",
-                ));
+        let name = OsStr::new("metadata");
+        let valid = match &self.metadata {
+            Some(ClaimedMetadata::Held(held)) => held.matches_claim(&self.quarantine, name)?,
+            Some(ClaimedMetadata::Exact(expected)) => {
+                identity(&fd_path(&self.quarantine, name))
+                    .refuse(Outcome::RecordLeft(None), "Claimed metadata unreadable")?
+                    == *expected
             }
+            None => true,
+        };
+        if !valid {
+            return Err(left(
+                "Claimed Trash metadata changed; it was preserved.",
+                "the Trash record changed",
+            ));
+        }
         Ok(())
     }
 
@@ -121,6 +133,24 @@ impl Cleanup {
             )?;
         }
         Ok(())
+    }
+}
+
+impl Recovery {
+    pub(in crate::backend::trashdelete) fn defer_claimed_metadata(
+        &mut self,
+        quarantine: &File,
+        parent: &File,
+        held: FileClaim,
+    ) -> Result<bool, Refusal> {
+        if self.batch.is_none() {
+            return Ok(false);
+        }
+        let mut cleanup = Cleanup::new(quarantine, parent, None)?;
+        cleanup.metadata = Some(ClaimedMetadata::Held(held));
+        cleanup.validate()?;
+        self.cleanup = Some(cleanup);
+        Ok(true)
     }
 }
 
