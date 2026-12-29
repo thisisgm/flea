@@ -1960,6 +1960,32 @@ hold at most 256 local resources and 64 KiB; an unreadable or incomplete record 
 The companion cache uses the preview-cache bounds
 of 4096 files and 512 MiB, with a 60-second reader grace and one scan per 32 publications.
 
+### fontlook
+
+`{"c":"fontlook","id":<uint>,"path":"<absolute path>","fg":"#rrggbb","bg":"#rrggbb","sizes":[<uint>,<uint>,<uint>],"text":"<string>","slot":"look|column","specimen":"sheet|code","inks":["#rrggbb",...]}`
+
+Example: `{"c":"fontlook","id":4,"path":"/fonts/Mono.ttf","fg":"#c0caf5","bg":"#1a1b26","sizes":[22,15,12],"text":"The quick brown fox jumps over the lazy dog","slot":"look","specimen":"sheet"}`
+
+Preview one TrueType, OpenType or collection file (first face). `sizes` contains three physical
+pixel sizes, each from 6 to 400. `text` is a nonempty sample of up to 200 UTF-8 bytes, without
+control characters, backslashes or a leading `@`. `slot` defaults to `look`; `column` selects
+the compact layout. Omitting `specimen` requests the original three sample images.
+
+Request `sheet` first. A sandboxed worker shapes and draws fonts up to 64 MiB. Outline faces
+with full printable ASCII coverage yield seven transparent PNGs. Other faces get three samples chosen from
+their own script or symbols. Larger files and requests without `specimen` use the original
+three-image ImageMagick path. Supply `inks` on `sheet` to include Markdown as an eighth image
+on rich sheets. Request `code` with the same parameters and a new ID for the remaining seven
+languages. `inks` is required on `code` and contains exactly six `#rrggbb` colours in red,
+green, yellow, blue, magenta, cyan order.
+On inked sheets and `code` requests, optional `codeSize` sets the syntax examples'
+physical pixel size (integer, 6–400) independently of the three specimen sizes.
+
+Each slot keeps the newest sheet and code request independently. Match `fontlooked` by `id`
+across both slots and discard stale replies. Rendering uses the preview sandbox; the font is
+never installed. Complete batches are cached under `$XDG_CACHE_HOME/flea/fonts` by file
+identity, layout, text, sizes and colours.
+
 ### compare
 
 `{"c":"compare","token":<uint>,"a":"<string>","b":"<string>"}`
@@ -3014,6 +3040,24 @@ frame. Width is the render width, not a CSS zoom. Title is the helper's observed
 title on a new render and empty on a cache hit. The client matches token and slot, and drops
 replies after closing or switching to Source.
 
+### fontlooked
+
+`{"t":"fontlooked","id":<uint>,"revision":"<string>","family":"<string>","style":"<string>","glyphs":<uint>,"files":["<PNG path>",...]}`
+
+`sheet` and `code` replies include an opaque file `revision`. Use the code only if it
+matches the sheet's revision, since the file can change between requests.
+`family`, `style` and `glyphs` are present when available. A rich sheet returns the display
+sample, uppercase, lowercase, digits and punctuation, then three sentence lines. Quick Look
+shows the sentence at three sizes; the column splits it across the lines. A fallback or
+legacy sheet returns three images in requested size order. A code batch returns Ruby, Rust,
+TypeScript, Go, PHP, C++ and Java in that order. Each language PNG (including Markdown)
+contains thirteen equal-height rows: a single line, a three-line snippet and a nine-row
+snippet. Preserve blank rows, including the two trailing rows after shorter examples,
+and crop each snippet as a unit to preserve indentation.
+
+On failure or cancellation the reply is `{"t":"fontlooked","id":<uint>,"err":"<diagnostic>"}`.
+A failed code batch leaves the sheet usable.
+
 ### compare
 
 `{"t":"compare","token":<uint>,"state":"<string>","patch":"<string>"}`
@@ -3548,7 +3592,7 @@ file.
 
 `peek`, `paths`, `archive`, `convert`, `formats`, and several newer commands (`outline`, `nearby`,
 `networkaddress`, `permissions`, `picker`, `localsend`, `trashthumb`, `trashthumbcancel`, `newfile`,
-`redo`, `fontlook`, `model3d`) are on the wire without dedicated `###` request sections here yet
+`redo`, `model3d`) are on the wire without dedicated `###` request sections here yet
 (see `src/backend/protoparse.rs` for the complete request dispatch table). `tools/flea-acceptance`
 derives its checklist from this file, so each one is a gap in that battery until its section is
 written.

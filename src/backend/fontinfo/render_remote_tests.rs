@@ -28,7 +28,7 @@ fn remote_font_is_staged_once_and_cached_latin_hit_never_copies() {
         &root,
         "magick",
         turn(),
-        &mut |args, input, work| {
+        &mut |args, input, work, _| {
             staged_seen = Some((
                 input.to_path_buf(),
                 input.starts_with(&work.dir),
@@ -55,8 +55,8 @@ fn remote_font_is_staged_once_and_cached_latin_hit_never_copies() {
     assert!(in_argv, "magick argv must point at the staged copy");
     assert_eq!(
         iomount::test_calls(),
-        2,
-        "miss makes only resolve + single staged copy on the remote mount"
+        3,
+        "miss resolves, stages once, and rechecks the selection before publishing"
     );
     assert_eq!(files_of(&first).len(), SAMPLES, "{first}");
     assert!(
@@ -81,7 +81,7 @@ fn remote_font_is_staged_once_and_cached_latin_hit_never_copies() {
         &root,
         "magick",
         turn(),
-        &mut |_, input, _| {
+        &mut |_, input, _, _| {
             Err(op_err(
                 "font",
                 "magick",
@@ -112,7 +112,7 @@ fn remote_font_is_staged_once_and_cached_latin_hit_never_copies() {
         &root,
         "magick",
         turn(),
-        &mut |_, input, work| {
+        &mut |_, input, work, _| {
             huge_input = Some(input.to_path_buf());
             had_staged = work.dir.join("staged.ttf").exists();
             for i in 0..SAMPLES {
@@ -165,7 +165,11 @@ fn a_cached_look_of_a_remote_font_with_no_latin_letters_never_copies_it_again() 
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(again, first);
     assert_eq!(rig.jobs.get(), 1, "a hit runs no job");
-    assert_eq!(iomount::test_calls(), 2, "a hit resolves and reads facts");
+    assert_eq!(
+        iomount::test_calls(),
+        3,
+        "a hit resolves, reads verified facts, and rechecks the selection"
+    );
 }
 
 #[test]
@@ -187,7 +191,7 @@ fn a_superseded_request_copies_nothing_and_runs_no_job() {
             &root,
             "magick",
             turn,
-            &mut |_, _, work| {
+            &mut |_, _, work, _| {
                 rig.jobs.set(rig.jobs.get() + 1);
                 for i in 0..SAMPLES {
                     std::fs::write(work.dir.join(format!("{}.png", i)), PNG).unwrap();
@@ -202,4 +206,40 @@ fn a_superseded_request_copies_nothing_and_runs_no_job() {
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0, "no leftovers");
     let kept = run(new);
     assert_eq!(files_of(&kept).len(), SAMPLES, "the newest draws: {kept}");
+}
+
+#[test]
+fn a_remote_alias_retargeted_after_staging_does_not_publish_the_old_selection() {
+    let d = TestDir::new("font-remote-retargeted");
+    let remote = d.dir("remote");
+    let root = d.join("cache");
+    let path = remote.join("Inter.ttf");
+    let first = remote.join("first.ttf");
+    let second = remote.join("second.ttf");
+    let original = font_with(&[(0x20, 0x7e)]);
+    fs::write(&first, &original).unwrap();
+    fs::write(&second, font_with(&[(0x20, 0x40)])).unwrap();
+    std::os::unix::fs::symlink(&first, &path).unwrap();
+    let _mount = fake_remote_mount(&remote);
+    let rig = Rig::new();
+
+    let rejected = answer(
+        &ask(&path),
+        &rig.mime,
+        &rig.aliases,
+        &root,
+        "magick",
+        turn(),
+        &mut |_, staged, work, _| {
+            assert_eq!(fs::read(staged).unwrap(), original);
+            fs::remove_file(&path).unwrap();
+            std::os::unix::fs::symlink(&second, &path).unwrap();
+            for i in 0..SAMPLES {
+                fs::write(work.dir.join(format!("{i}.png")), PNG).unwrap();
+            }
+            Ok(())
+        },
+    );
+    assert_eq!(field_str(&rejected, "err").as_deref(), Some(CHANGED_FONT));
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
 }

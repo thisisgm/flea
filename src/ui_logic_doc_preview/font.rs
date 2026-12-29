@@ -7,6 +7,28 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub const SAMPLE_TEXT: &str = "The quick brown fox jumps over the lazy dog";
 /// The board's three sizes in logical pixels before the text-size ratio.
 pub const SAMPLE_SIZES: [u32; 3] = [22, 15, 12];
+/// Four character lines and three text lines.
+pub const SPECIMEN_LINES: usize = 7;
+/// The last image in an inked sheet contains the first language.
+pub const FIRST_SHEET_FILES: usize = SPECIMEN_LINES + 1;
+/// The first example travels with the sheet; the rest arrive in this order.
+pub const EXAMPLES: [&str; 8] = [
+    "preview.md",
+    "preview.rb",
+    "preview.rs",
+    "preview.ts",
+    "preview.go",
+    "preview.php",
+    "preview.cpp",
+    "preview.java",
+];
+pub const MORE_EXAMPLES: usize = EXAMPLES.len() - 1;
+/// Each language packs three complete snippets into equal-height rows in one PNG.
+pub const CODE_ROWS: [usize; 3] = [1, 3, 9];
+pub const CODE_CELLS: usize = CODE_ROWS[0] + CODE_ROWS[1] + CODE_ROWS[2];
+/// Limits shared by the renderer, its cache and the GUI decoder.
+pub const MAX_PNG_BYTES: u64 = 8 * 1024 * 1024;
+pub const MAX_BATCH_PIXELS: usize = 8 * 1024 * 1024;
 /// The page's sides, the least gap over and under it, and the gap between samples, before the ratio.
 pub const SIDE: f64 = 40.;
 pub const MIN_TOP: f64 = 24.;

@@ -1,15 +1,89 @@
 // The private copy of a font on a server: one bounded read, so the tables and magick never go back to the server.
+use super::{file_metadata, open_font, verify_identity, CHANGED_FONT};
 use crate::backend::iomount;
 use crate::backend::mountinfo::MountTable;
+use crate::backend::regfile::RegularFile;
+use crate::error::io_message;
+use std::fs::{self, File, Metadata};
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 // Above 64 MiB one full remote read stops beating direct seeks; large CJK collections fit under it.
-pub(super) const COPY_LIMIT: u64 = 64 * 1024 * 1024;
+pub(super) const COPY_LIMIT: u64 = super::fontinfo::FONT_LIMIT;
 const TOO_SLOW: &str = "that font takes too long to read";
+const READERS_BUSY: &str = "Other font reads are still waiting. Try again.";
+// All four viewer lanes may read one mount without taking the slots for other mounts.
+const MAX_READERS_PER_MOUNT: usize = 4;
+const MAX_REMOTE_READERS: usize = 8;
+type Readers = Mutex<[Option<PathBuf>; MAX_REMOTE_READERS]>;
+static REMOTE_READERS: Readers = Mutex::new([const { None }; MAX_REMOTE_READERS]);
+
+#[cfg(test)]
+thread_local! {
+    static TEST_READERS: std::cell::Cell<Option<&'static Readers>> = const {
+        std::cell::Cell::new(None)
+    };
+}
+
+struct ReaderSlot {
+    readers: &'static Readers,
+    index: usize,
+}
+
+impl ReaderSlot {
+    fn claim(readers: &'static Readers, mount: PathBuf) -> Result<Self, &'static str> {
+        let mut slots = readers.lock().unwrap_or_else(|err| err.into_inner());
+        let index = slots.iter().position(Option::is_none).ok_or(READERS_BUSY)?;
+        if slots
+            .iter()
+            .flatten()
+            .filter(|key| key.as_path() == mount)
+            .count()
+            >= MAX_READERS_PER_MOUNT
+        {
+            return Err(READERS_BUSY);
+        }
+        slots[index] = Some(mount);
+        Ok(Self { readers, index })
+    }
+}
+
+impl Drop for ReaderSlot {
+    fn drop(&mut self) {
+        let mut slots = self.readers.lock().unwrap_or_else(|err| err.into_inner());
+        slots[self.index] = None;
+    }
+}
+
+pub(super) fn read_paced<T: Send + 'static>(
+    path: &Path,
+    table: &MountTable,
+    silence: Duration,
+    stop: impl Fn() -> bool + Copy + Send + 'static,
+    read: impl FnOnce(&iomount::Pace) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let readers = &REMOTE_READERS;
+    #[cfg(test)]
+    let readers = TEST_READERS.with(|slot| slot.get()).unwrap_or(readers);
+    iomount::call_paced_until_with_mount(path, table, "font", silence, &stop, move |mount| {
+        let mount = mount.map(Path::to_path_buf);
+        move |pace| {
+            if pace.stopped() || stop() {
+                return Err("cancelled".to_owned());
+            }
+            // The worker holds the slot even if the caller leaves.
+            let _slot = mount
+                .map(|mount| ReaderSlot::claim(readers, mount))
+                .transpose()?;
+            read(pace)
+        }
+    })
+    .map_err(|e| e.msg)?
+}
 
 // One request's place in line; a later request for the same viewer supersedes it.
 #[derive(Clone, Copy)]
@@ -24,12 +98,20 @@ impl Turn {
         Turn { newest, order }
     }
 
-    fn superseded(self) -> bool {
+    pub(super) fn superseded(self) -> bool {
         self.newest.load(Ordering::Acquire) != self.order
+    }
+
+    pub(super) fn check(self) -> Result<(), String> {
+        if self.superseded() {
+            Err("cancelled".to_string())
+        } else {
+            Ok(())
+        }
     }
 }
 
-// Silence marks the mount stuck. The other three only end this copy, since the server still answers.
+// Silence can mark the mount stuck. The total deadline, byte cap and cancellation only end this copy.
 struct Limits {
     silence: Duration,
     total: Duration,
@@ -39,6 +121,7 @@ struct Limits {
 
 pub(super) fn copy(
     font: &Path,
+    expected: &Metadata,
     table: &MountTable,
     dir: &Path,
     turn: Turn,
@@ -49,10 +132,28 @@ pub(super) fn copy(
         bytes: COPY_LIMIT,
         turn,
     };
-    copy_from(font, table, dir, limits, |src| {
-        crate::backend::regfile::open_if_regular(src, libc::O_NOFOLLOW)
-            .map_err(|e| crate::error::io_message(&e))
-    })
+    let expected = expected.clone();
+    let before = expected.clone();
+    copy_from(
+        font,
+        table,
+        dir,
+        limits,
+        move |src| {
+            let (reader, current) = open_font(src)?;
+            verify_identity(&before, &current)?;
+            Ok(reader)
+        },
+        move |reader, writer| verify_copy(reader, writer, &expected),
+    )
+}
+
+fn verify_copy(reader: &RegularFile, writer: &File, expected: &Metadata) -> Result<(), String> {
+    verify_identity(expected, &file_metadata(reader)?)?;
+    if writer.metadata().map_err(|e| io_message(&e))?.len() != expected.len() {
+        return Err(CHANGED_FONT.to_owned());
+    }
+    Ok(())
 }
 
 fn copy_from<R: Read>(
@@ -61,20 +162,29 @@ fn copy_from<R: Read>(
     dir: &Path,
     limits: Limits,
     open_src: impl FnOnce(&Path) -> Result<R, String> + Send + 'static,
+    check_copy: impl FnOnce(&R, &File) -> Result<(), String> + Send + 'static,
 ) -> Result<PathBuf, String> {
     let dst = dir.join(staged_name(font));
     let (src, out) = (font.to_path_buf(), dst.clone());
     let expires = Instant::now() + limits.total;
-    iomount::call_paced_in(font, table, "font", limits.silence, move |pace| {
-        let late = || Instant::now() >= expires;
-        let stopped = || pace.stopped() || limits.turn.superseded() || late();
+    let stop = move || limits.turn.superseded() || Instant::now() >= expires;
+    let result = read_paced(font, table, limits.silence, stop, move |pace| {
+        let stopped = || pace.stopped() || stop();
+        let check_active = || {
+            if stopped() {
+                Err("cancelled".to_owned())
+            } else {
+                Ok(())
+            }
+        };
         let mut reader = open_src(&src)?;
-        let mut writer = std::fs::OpenOptions::new()
+        check_active()?;
+        let mut writer = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
             .open(&out)
-            .map_err(|e| crate::error::io_message(&e))?;
+            .map_err(|e| io_message(&e))?;
         crate::backend::pdfcopy::copy_reader(
             &mut reader,
             &mut writer,
@@ -82,10 +192,20 @@ fn copy_from<R: Read>(
             limits.bytes,
             &stopped,
             &|| pace.beat(),
-        )
-        .map_err(|msg| if late() { TOO_SLOW.to_string() } else { msg })
-    })
-    .map_err(|e| e.msg)??;
+        )?;
+        let checked = check_active()
+            .and_then(|()| check_copy(&reader, &writer))
+            .and_then(|()| check_active());
+        if checked.is_err() {
+            let _ = fs::remove_file(&out);
+        }
+        checked
+    });
+    limits.turn.check()?;
+    if Instant::now() >= expires {
+        return Err(TOO_SLOW.to_owned());
+    }
+    result?;
     Ok(dst)
 }
 

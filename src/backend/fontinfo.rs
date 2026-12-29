@@ -1,10 +1,16 @@
 // A font's facts from its own tables, with no decoder: family and style from `name`, glyphs from `maxp`; the sample job and wire lines are fontinfo/render.rs.
 use std::io::{Read, Seek};
-use std::path::Path;
 
 mod cache;
 pub mod render;
 pub mod sample;
+pub(crate) mod specimen;
+
+// The backend stages remote inputs up to the worker's single-face read limit.
+const FONT_LIMIT: u64 = 64 * 1024 * 1024;
+const TEXT_LIMIT: usize = 200;
+const MIN_PX: u16 = 6;
+const MAX_PX: u16 = 400;
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 pub struct Facts {
@@ -13,8 +19,9 @@ pub struct Facts {
     pub glyphs: Option<u32>,
 }
 
-// The facts of the font at path; a file that cannot be opened, or that holds no sfnt, has none.
-pub fn read(path: &Path) -> Facts {
+// Test fixtures open a path directly. Production parses the descriptor verified by render.
+#[cfg(test)]
+fn read(path: &std::path::Path) -> Facts {
     let Some(mut file) = crate::backend::regfile::open_regular(path) else { return Facts::default() };
     let Ok(len) = file.metadata().map(|m| m.len()) else { return Facts::default() };
     parse(&mut file, len)
@@ -50,7 +57,11 @@ fn bytes_at<R: Read + Seek>(r: &mut R, len: u64, off: u64, n: u64) -> Option<Vec
 // Sample input: bytes 00 01 00 00 | 00 02 ... (sfnt version, table count), then 16 bytes per table, then the tables; every offset is checked against len.
 pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Facts {
     let Some(dir) = directory(r, len) else { return Facts::default() };
-    let table = |tag: &[u8; 4]| table_in(&dir, tag);
+    facts_in(r, len, &dir)
+}
+
+fn facts_in<R: Read + Seek>(r: &mut R, len: u64, dir: &[u8]) -> Facts {
+    let table = |tag: &[u8; 4]| table_in(dir, tag);
     let glyphs = table(b"maxp")
         .and_then(|(off, size)| if size >= 6 { bytes_at(r, len, off, 6) } else { None })
         .and_then(|b| be16(&b, 4))
@@ -59,6 +70,16 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Facts {
     let names = table(b"name").filter(|(_, size)| *size <= NAME_CAP).and_then(|(off, size)| bytes_at(r, len, off, size));
     let pick = |ids: [u16; 2]| names.as_deref().and_then(|t| ids.iter().find_map(|id| name_for(t, *id)));
     Facts { family: pick([16, 1]), style: pick([17, 2]), glyphs }
+}
+
+// The rich sheet uses outlines. A bitmap-only face can still cover every ASCII
+// character, so decide from the first face's tables before requesting code.
+fn bitmap_only(dir: &[u8]) -> bool {
+    let has = |tag| table_in(dir, tag).is_some_and(|(_, len)| len > 0);
+    ![b"glyf", b"CFF ", b"CFF2"].into_iter().any(has)
+        && (has(b"sbix")
+            || (has(b"CBDT") && has(b"CBLC"))
+            || (has(b"EBDT") && has(b"EBLC")))
 }
 
 // The table directory of the file's first face, a collection's included; None when the file holds no sfnt.

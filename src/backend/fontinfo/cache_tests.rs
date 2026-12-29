@@ -1,6 +1,52 @@
+use super::images::check_native_png;
 use super::*;
 use crate::backend::archivework::WORK_PREFIX;
 use crate::backend::testdir::TestDir;
+use flea::ui_logic_doc_preview::font::SPECIMEN_LINES as NATIVE_SAMPLES;
+
+#[path = "cache/locking_tests.rs"]
+mod locking;
+
+const TEST_KEY: &str = "0123456789abcdef0123456789abcdef";
+
+#[test]
+fn taller_examples_do_not_reuse_previous_specimen_keys() {
+    let d = TestDir::new("font-cache-language-order");
+    let font = d.file("font.ttf", "font");
+    let meta = font.metadata().unwrap();
+    let inks = r##""inks":["#112233","#112233","#112233","#112233","#112233","#112233"]"##;
+    for kind in ["sheet", "code"] {
+        let ask = Ask::parse(&format!(r#"{{"specimen":"{kind}",{inks}}}"#));
+        assert!(ask.options.is_ok());
+        let old = md5::hex(format!("font-specimens-v5\n{}", stamp(&font, &meta, &ask)).as_bytes());
+        assert_ne!(key(&font, &meta, &ask), old);
+    }
+}
+
+fn native_png() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 2, 2);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().unwrap();
+    writer
+        .write_image_data(&[0, 0, 0, 0, 20, 20, 20, 240, 0, 0, 0, 0, 20, 20, 20, 30])
+        .unwrap();
+    writer.finish().unwrap();
+    bytes
+}
+
+// Offset of the first body chunk: signature (8), chunk framing (12), IHDR payload (13).
+const IDAT: usize = 33;
+
+fn append_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    let typed = out.len();
+    out.extend_from_slice(kind);
+    out.extend_from_slice(data);
+    let crc = flea::inflate::crc32(&out[typed..]);
+    out.extend_from_slice(&crc.to_be_bytes());
+}
 
 #[test]
 fn the_oldest_entries_go_first_and_only_ours_are_touched() {
@@ -11,15 +57,29 @@ fn the_oldest_entries_go_first_and_only_ours_are_touched() {
     for n in 0..CACHE_MAX_FILES + 5 {
         let f = std::fs::File::create(root.join(name(n))).expect("create");
         std::fs::write(root.join(name(n)), PNG_SIGNATURE).unwrap();
-        f.set_modified(now - Duration::from_secs((CACHE_MAX_FILES + 5 - n) as u64)).expect("age");
+        f.set_modified(now - Duration::from_secs((CACHE_MAX_FILES + 5 - n) as u64))
+            .expect("age");
     }
     d.file("cache/notes.txt", "mine");
-    d.file("cache/0123456789abcdef0123456789abcdef-7.png", "not ours: the index is 0 to 2 only");
+    d.file(
+        "cache/0123456789abcdef0123456789abcdef-7.png",
+        "not ours: the index is 0 to 2 only",
+    );
     prune(&root);
-    let left: Vec<String> = std::fs::read_dir(&root).expect("root").flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
-    let ours = left.iter().filter(|n| n.as_str() != "notes.txt" && !n.starts_with("0123456789abcdef")).count();
+    let left: Vec<String> = std::fs::read_dir(&root)
+        .expect("root")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    let ours = left
+        .iter()
+        .filter(|n| n.as_str() != "notes.txt" && !n.starts_with("0123456789abcdef"))
+        .count();
     assert_eq!(ours, CACHE_KEEP_FILES, "the cache trims to its keep mark");
-    assert!(root.join(name(CACHE_MAX_FILES + 4)).exists(), "the newest stays");
+    assert!(
+        root.join(name(CACHE_MAX_FILES + 4)).exists(),
+        "the newest stays"
+    );
     assert!(!root.join(name(0)).exists(), "the oldest goes");
     assert!(root.join("notes.txt").exists());
     assert!(root.join("0123456789abcdef0123456789abcdef-7.png").exists());
@@ -36,8 +96,14 @@ fn a_stale_work_folder_of_a_killed_run_goes_and_a_fresh_one_stays() {
         std::fs::create_dir(dir).expect("dir");
     }
     let old = SystemTime::now() - STALE_WORK - Duration::from_secs(60);
-    std::fs::File::open(&stale).expect("open").set_modified(old).expect("age");
-    std::fs::File::open(&other).expect("open").set_modified(old).expect("age");
+    std::fs::File::open(&stale)
+        .expect("open")
+        .set_modified(old)
+        .expect("age");
+    std::fs::File::open(&other)
+        .expect("open")
+        .set_modified(old)
+        .expect("age");
     prune(&root);
     assert!(!stale.exists());
     assert!(fresh.exists());
@@ -49,7 +115,11 @@ fn a_name_with_a_multibyte_char_across_the_hex_digits_is_left_alone_without_a_pa
     let d = TestDir::new("fontutf8");
     let root = d.dir("cache");
     let odd = format!("{}\u{e9}x.png", "a".repeat(31));
-    assert_eq!(odd.len(), KEY_HEX_LEN + 2 + LOOK_SUFFIX.len(), "the name is exactly a look's length");
+    assert_eq!(
+        odd.len(),
+        KEY_HEX_LEN + 2 + LOOK_SUFFIX.len(),
+        "the name is exactly a look's length"
+    );
     d.file(&format!("cache/{}", odd), "mine");
     prune(&root);
     assert!(root.join(&odd).exists());
@@ -59,7 +129,257 @@ fn a_name_with_a_multibyte_char_across_the_hex_digits_is_left_alone_without_a_pa
 fn the_name_matcher_accepts_exactly_what_entry_writes_for_each_sample() {
     let key = "0123456789abcdef0123456789abcdef";
     for i in 0..SAMPLES {
-        assert!(is_look_name(entry(Path::new("/c"), key, i).file_name().expect("name").as_bytes()), "sample {}", i);
+        assert!(
+            is_look_name(
+                entry(Path::new("/c"), key, i)
+                    .file_name()
+                    .expect("name")
+                    .as_bytes()
+            ),
+            "sample {}",
+            i
+        );
     }
-    assert!(!is_look_name(entry(Path::new("/c"), key, SAMPLES).file_name().expect("name").as_bytes()), "one past the samples is not ours");
+    assert!(
+        !is_look_name(
+            entry(Path::new("/c"), key, SAMPLES)
+                .file_name()
+                .expect("name")
+                .as_bytes()
+        ),
+        "one past the samples is not ours"
+    );
+}
+
+#[test]
+fn native_pruning_enforces_the_byte_cap_and_removes_entire_sets() {
+    let d = TestDir::new("native-font-prune");
+    let root = d.dir("cache");
+    let now = SystemTime::now();
+    let mut sets = Vec::new();
+    for (i, count) in [6, 7, FIRST_SHEET_FILES].into_iter().enumerate() {
+        let dir = specimen_dir(&root, &format!("{i:032x}"), count);
+        fs::create_dir(&dir).unwrap();
+        for path in samples(&dir, count) {
+            fs::write(&path, PNG_SIGNATURE).unwrap();
+            File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_len(MAX_PNG_BYTES)
+                .unwrap();
+        }
+        File::open(&dir)
+            .unwrap()
+            .set_modified(now - Duration::from_secs(3 - i as u64))
+            .unwrap();
+        sets.push(dir);
+    }
+    let foreign = root.join(format!("{:032x}-6.specimen", 4));
+    fs::create_dir(&foreign).unwrap();
+    fs::write(foreign.join("0.png"), "a foreign file").unwrap();
+    File::open(&foreign)
+        .unwrap()
+        .set_modified(now - Duration::from_secs(4))
+        .unwrap();
+    prune(&root);
+    assert!(!sets[0].exists());
+    assert!(!sets[1].exists());
+    assert_eq!(fs::read_dir(&sets[2]).unwrap().count(), FIRST_SHEET_FILES);
+    assert!(foreign.join("0.png").exists());
+}
+
+#[test]
+fn packed_images_must_have_equal_height_rows_before_publication() {
+    let d = TestDir::new("font-cache-packed");
+    let root = d.dir("cache");
+    for batch in [Batch::InkedSheet, Batch::Code] {
+        let count = batch.count();
+        let work = d.dir(&format!("work-{count}"));
+        for path in samples(&work, count) {
+            fs::write(path, native_png()).unwrap();
+        }
+        assert!(publish_specimen(&root, TEST_KEY, &work, batch, &|| false).is_err());
+        assert!(cached_specimen(&root, TEST_KEY, batch).is_none());
+    }
+}
+
+#[test]
+fn a_foreign_document_inside_a_specimen_directory_survives_repair() {
+    let d = TestDir::new("native-font-cache-foreign");
+    let root = d.dir("cache");
+    let key = "0123456789abcdef0123456789abcdef";
+    let dir = specimen_dir(&root, key, SAMPLES);
+    fs::create_dir(&dir).unwrap();
+    let foreign = dir.join("0.png");
+    fs::write(&foreign, "a foreign file").unwrap();
+    let work = d.dir("work");
+    for path in samples(&work, SAMPLES) {
+        fs::write(path, native_png()).unwrap();
+    }
+    assert!(publish_specimen(&root, key, &work, Batch::Sample, &|| false).is_err());
+    assert_eq!(fs::read_to_string(foreign).unwrap(), "a foreign file");
+    assert!(cached_specimen(&root, key, Batch::Sample).is_none());
+}
+
+#[test]
+fn native_validation_checks_crc_and_chunk_framing_without_inflating() {
+    let valid = native_png();
+    assert!(check_native_png(&valid).is_some());
+    assert_eq!(&valid[IDAT + 4..IDAT + 8], b"IDAT");
+    let idat_len = u32::from_be_bytes(valid[IDAT..IDAT + 4].try_into().unwrap()) as usize;
+    let data = &valid[IDAT + 8..IDAT + 8 + idat_len];
+    let end = &valid[IDAT + 12 + idat_len..];
+    assert_eq!(&end[4..8], b"IEND");
+
+    let mut split = valid[..IDAT].to_vec();
+    append_chunk(&mut split, b"IDAT", &data[..2]);
+    append_chunk(&mut split, b"IDAT", &data[2..]);
+    split.extend_from_slice(end);
+    assert!(check_native_png(&split).is_some());
+
+    for (offset, name) in [
+        (29, "IHDR CRC"),
+        (IDAT + 8, "IDAT body"),
+        (valid.len() - 1, "IEND CRC"),
+    ] {
+        let mut bad = valid.clone();
+        bad[offset] ^= 1;
+        assert!(check_native_png(&bad).is_none(), "{name}");
+    }
+    let mut oversized = valid.clone();
+    oversized[IDAT..IDAT + 4].copy_from_slice(&u32::MAX.to_be_bytes());
+    let mut no_body = valid[..IDAT].to_vec();
+    no_body.extend_from_slice(end);
+    let mut empty_body = valid[..IDAT].to_vec();
+    append_chunk(&mut empty_body, b"IDAT", &[]);
+    empty_body.extend_from_slice(end);
+    let mut short_body = valid[..IDAT].to_vec();
+    append_chunk(&mut short_body, b"IDAT", &[0x78]);
+    short_body.extend_from_slice(end);
+    let mut trailing = valid.clone();
+    trailing.push(0);
+    for bad in [
+        oversized.as_slice(),
+        no_body.as_slice(),
+        empty_body.as_slice(),
+        short_body.as_slice(),
+        &valid[..valid.len() - 12],
+        &valid[..valid.len() - 1],
+        trailing.as_slice(),
+    ] {
+        assert!(check_native_png(bad).is_none());
+    }
+    let mut large_image = PNG_SIGNATURE.to_vec();
+    let mut header = valid[16..29].to_vec();
+    header[..4].copy_from_slice(&8192u32.to_be_bytes());
+    header[4..8].copy_from_slice(&1400u32.to_be_bytes());
+    append_chunk(&mut large_image, b"IHDR", &header);
+    large_image.extend_from_slice(&valid[IDAT..]);
+    assert!(
+        check_native_png(&large_image).is_none(),
+        "pixel cap still applies with correct CRC"
+    );
+}
+
+#[test]
+fn a_damaged_native_idat_is_neither_a_hit_nor_publishable_and_can_be_repaired() {
+    for batch in [Batch::Sample, Batch::Sheet] {
+        check_repair(batch);
+    }
+}
+
+fn check_repair(batch: Batch) {
+    let count = batch.count();
+    let d = TestDir::new("font-cache-crc");
+    let root = d.dir("cache");
+    let valid = native_png();
+    let first = d.dir("first");
+    for path in samples(&first, count) {
+        fs::write(path, &valid).unwrap();
+    }
+    let cached = publish_specimen(&root, TEST_KEY, &first, batch, &|| false).unwrap();
+    let original = SystemTime::now() - READER_GRACE * 10;
+    let dir = cached[0].parent().unwrap();
+    File::open(dir).unwrap().set_modified(original).unwrap();
+    assert_eq!(
+        cached_specimen(&root, TEST_KEY, batch),
+        Some(cached.clone())
+    );
+    assert!(dir.metadata().unwrap().modified().unwrap() > original);
+
+    let mut broken = valid.clone();
+    broken[IDAT + 8] ^= 1;
+    let middle = count / 2;
+    fs::write(&cached[middle], &broken).unwrap();
+    assert!(cached_specimen(&root, TEST_KEY, batch).is_none());
+    assert!(
+        is_png(&cached[middle]),
+        "legacy validation still checks only signature and size"
+    );
+
+    let staged = d.dir("second");
+    let staged_paths = samples(&staged, count);
+    for path in &staged_paths {
+        fs::write(path, &valid).unwrap();
+    }
+    fs::write(&staged_paths[middle], &broken).unwrap();
+    assert!(publish_specimen(&root, TEST_KEY, &staged, batch, &|| false).is_err());
+    assert!(cached_specimen(&root, TEST_KEY, batch).is_none());
+
+    fs::write(&staged_paths[middle], &valid).unwrap();
+    assert_eq!(
+        publish_specimen(&root, TEST_KEY, &staged, batch, &|| false).unwrap(),
+        cached
+    );
+    assert_eq!(cached_specimen(&root, TEST_KEY, batch), Some(cached));
+}
+
+#[test]
+fn pruning_gives_recent_readers_grace_only_below_the_hard_cap() {
+    let d = TestDir::new("font-cache-reader-grace");
+    let root = d.dir("cache");
+    // Sparse placeholders keep this byte-quota test small. Pruning counts sizes,
+    // and recognizes files by name and signature even if a render was interrupted.
+    let set = |key, size| {
+        let dir = specimen_dir(&root, &format!("{key:032x}"), NATIVE_SAMPLES);
+        fs::create_dir(&dir).unwrap();
+        for path in samples(&dir, NATIVE_SAMPLES) {
+            fs::write(&path, PNG_SIGNATURE).unwrap();
+            File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_len(size)
+                .unwrap();
+        }
+        dir
+    };
+    let old = set(0, MAX_PNG_BYTES);
+    let recent = [set(1, MAX_PNG_BYTES), set(2, MAX_PNG_BYTES)];
+    let now = SystemTime::now();
+    File::open(&old)
+        .unwrap()
+        .set_modified(now - READER_GRACE * 10)
+        .unwrap();
+    for dir in &recent {
+        File::open(dir).unwrap().set_modified(now).unwrap();
+    }
+    prune_with_clock(&root, || now, None);
+    assert!(!old.exists());
+    assert!(
+        recent.iter().all(|path| path.is_dir()),
+        "the cache is below the hard cap"
+    );
+
+    let third = set(3, MAX_PNG_BYTES);
+    File::open(&third).unwrap().set_modified(now).unwrap();
+    prune_with_clock(&root, || now, None);
+    let surviving = recent
+        .iter()
+        .chain([&third])
+        .filter(|path| path.is_dir())
+        .count();
+    assert!(surviving as u64 * NATIVE_SAMPLES as u64 * MAX_PNG_BYTES <= CACHE_MAX_BYTES);
+    assert!(surviving > 0);
 }
