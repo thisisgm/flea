@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 #[path = "copymanifest_verify.rs"]
 mod verify;
-pub(crate) use verify::{check_owned, own_times, times_hold, Tree, Verdict};
+pub(crate) use verify::{check_owned, drive_type, own_times, times_hold, Tree, Verdict, UNKNOWN_DRIVE};
 
 #[path = "copymanifest_store.rs"]
 mod store;

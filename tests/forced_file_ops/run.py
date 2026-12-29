@@ -12,6 +12,7 @@ import redone
 import renames
 import reversal
 import safeguards
+import silent
 import storage
 import transfers
 import trashes
@@ -111,6 +112,7 @@ CASES = {
         *ownership.CASES,
         *records.CASES,
         *redone.CASES,
+        *silent.CASES,
     )
 }
 

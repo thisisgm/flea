@@ -1,9 +1,12 @@
 // Undo only the names and identities recorded by the copy.
+use super::verify::{drive_type, own_times};
 use super::{Decoded, Handle, Kept, Outcome, Report, decode};
+use crate::backend::fsinfo::magic_of;
 use crate::backend::statx::fresh::{Share, left_by};
 use crate::backend::undo::ItemIdentity;
 use crate::backend::undo::leafclaim::{CopyClaims, Refused};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 // A manifest path is always under its root; anything else is kept, never followed.
 pub(super) fn contained(root: &Path, rel: &Path) -> Option<PathBuf> {
@@ -25,14 +28,19 @@ pub fn remove_owned(handle: &Handle) -> Outcome {
 }
 
 pub(crate) fn remove_owned_in(handle: &Handle, mounts: &str, copies: &mut CopyClaims) -> Outcome {
-    remove_owned_at(handle, &handle.root, mounts, (false, true), copies)
+    let root = handle.root.clone();
+    let Ok(drive) = drive_type(&handle.root, &AtomicBool::new(false), move || magic_of(&root)) else {
+        return Outcome::Fallback;
+    };
+    // A folder that is gone has no drive to ask, and what is left of the copy is judged by its change times too.
+    remove_owned_at(handle, &handle.root, mounts, (false, true, !drive.is_some_and(own_times)), copies)
 }
 
 pub(crate) fn remove_owned_at(
     handle: &Handle,
     root: &Path,
     mounts: &str,
-    (claimed, isolate_leaves): (bool, bool),
+    (claimed, isolate_leaves, times): (bool, bool, bool),
     copies: &mut CopyClaims,
 ) -> Outcome {
     let mut report = Report {
@@ -42,7 +50,6 @@ pub(crate) fn remove_owned_at(
         unsaved: false,
     };
     let Ok(Some(records)) = handle.records() else { return Outcome::Fallback };
-    let times = super::verify::times_hold(root);
     let mut offset = records.end();
     let mut processed = 0usize;
     loop {

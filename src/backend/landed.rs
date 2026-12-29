@@ -145,6 +145,20 @@ pub(super) fn land_failed(p: &mut super::Progress, dst: super::At, written: Writ
     super::left_partial(p, dst.named, error.error("copy", dst.named))
 }
 
+// A link or node this copy just made, read once by its name. Another item there by now belongs to somebody else, so it is
+// neither recorded nor journaled, and the error names it.
+pub(super) fn made(p: &mut super::Progress, dst: super::At, ours: impl FnOnce(&Metadata) -> bool) -> Result<(), FleaError> {
+    let Some(meta) = dst.at.symlink_metadata().ok().filter(ours) else {
+        p.note_unverified_remnant();
+        return Err(super::regular::torn_error(p, dst));
+    };
+    super::remember_landed(p, &meta);
+    if let Some(writer) = p.manifest.as_mut() {
+        writer.record(dst.named, &meta);
+    }
+    Ok(())
+}
+
 // A regular file of `len` bytes at `at`, looked up by name each time; a FUSE upload still running is waited for.
 pub(crate) fn await_landed(at: &Path, len: u64, cancel: &AtomicBool) -> Result<Metadata, Unlanded> {
     let deadline = landing_deadline(len);

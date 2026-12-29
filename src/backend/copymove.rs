@@ -1,7 +1,7 @@
 use super::stamps::{self, Stamps};
 use super::{copy_any, deep, landed, sync, touch, Progress};
 use crate::backend::{
-    copymanifest::Verdict,
+    copymanifest::{times_hold, Verdict, UNKNOWN_DRIVE},
     durable,
     renamecompat::{RenameFail, try_rename_noreplace},
     undo::{ItemIdentity, leafclaim},
@@ -9,6 +9,7 @@ use crate::backend::{
 use crate::error::{from_io, FleaError};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
 // Test builds only: move_any's rename answers EXDEV, so a folder takes the cross-device half on one filesystem.
 #[cfg(test)]
@@ -111,14 +112,15 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
     if p.tree.is_none() || published.as_ref().is_some_and(|item| !item.is_dir()) {
         return Ok(());
     }
-    let checked = match p.manifest.as_mut().map_or(Verdict::Fallback, |writer| writer.verify(dst)) {
+    let cancel = p.cancel;
+    let checked = match p.manifest.as_mut().map_or(Verdict::Fallback, |writer| writer.verify(dst, cancel)) {
         Verdict::Verified(refreshed) => {
             if refreshed.is_some() {
                 *published = refreshed;
             }
             Ok(())
         }
-        Verdict::Fallback => unrecorded_tree(dst, published.as_ref(), p.copied_entries),
+        Verdict::Fallback => unrecorded_tree(dst, published.as_ref(), p.copied_entries, cancel),
         Verdict::Rejected(error) => Err(error),
     };
     checked.map_err(|error| {
@@ -131,9 +133,9 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
 // Without usable records the root has to be the one published, as new as all it holds, and hold as many items as the copy
 // made. A folder that cannot be walked proves nothing, so its error keeps the source. Nor does a FUSE, SMB or unknown
 // drive, whose change times say nothing.
-fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>, entries: usize) -> std::io::Result<()> {
-    if !crate::backend::copymanifest::times_hold(dst) {
-        return Err(std::io::Error::other("could not verify copied items on this drive"));
+fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>, entries: usize, cancel: &AtomicBool) -> std::io::Result<()> {
+    if times_hold(dst, dst, cancel) != Some(true) {
+        return Err(std::io::Error::other(UNKNOWN_DRIVE));
     }
     let now = ItemIdentity::record(&dst.symlink_metadata()?);
     if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now, entries)? {

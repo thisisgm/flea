@@ -39,7 +39,8 @@ class Fixture:
     @contextmanager
     def backend(self, call=None, path=None, mode=None, *, browse=False, nofile=None, before=None):
         env = self.env.copy()
-        if env.keys() & {"FLEA_FAULT_STORE", "FLEA_FAULT_NOXATTR", "FLEA_FAULT_FUSE", "FLEA_FAULT_SMB", "FLEA_FAULT_MOUNTS"}:
+        if env.keys() & {"FLEA_FAULT_STORE", "FLEA_FAULT_NOXATTR", "FLEA_FAULT_FUSE", "FLEA_FAULT_SMB", "FLEA_FAULT_MOUNTS",
+                         "FLEA_FAULT_PUT_AFTER", "FLEA_FAULT_CLEANUP"}:
             env.update(LD_PRELOAD=str(self.shim))
         if call:
             env.update(LD_PRELOAD=str(self.shim), FLEA_FAULT_CALL=call,

@@ -77,40 +77,35 @@ def redo_move_undo_clears_own_copy(fixture, other):
             del fixture.env[drive]
 
 
+def put_after(fixture, target, theirs, to):
+    """The file `theirs` is moved to `to` by another program as soon as the folder `target` has its name."""
+    fixture.env.update(FLEA_FAULT_PUT_AFTER=str(target), FLEA_FAULT_PUT_FROM=str(theirs), FLEA_FAULT_PUT_TO=str(to))
+
+
 def redo_move_undo_keeps_same_tick_replacement(fixture, other):
     """Another program puts its file in a subfolder as soon as the redone folder has its name, mostly in the same clock tick.
     No change time tells the file apart then, only the copy's records."""
-    seen = []
-    for index in range(5):
+    same_tick, wanted = 0, 3
+    for index in range(40):
         source, dest = folder(other, f"tick-{index}"), landing(fixture.root, f"tick-{index}")
-        for item in range(300):
-            (source / f"nested/file-{item:03d}").write_bytes(DATA)
-        theirs, target = dest / "theirs", dest / source.name
-        theirs.write_bytes(OLD)
+        before, theirs, target = tree(source), dest / "theirs", dest / source.name
         with fixture.backend() as wire:
             taken_back(wire, "move", source, dest)
+        theirs.write_bytes(OLD)
+        put_after(fixture, target, theirs, target / "nested/two")
+        with fixture.backend() as wire:
             wire.send(c="redo")
-            deadline = time.monotonic() + 10
-            while True:
-                try:
-                    theirs.rename(target / "nested/two")
-                    break
-                except FileNotFoundError:
-                    assert time.monotonic() < deadline, "the redone folder never got its name"
-            try:
-                tick = target.stat().st_ctime_ns == (target / "nested/two").stat().st_ctime_ns
-            except FileNotFoundError:
-                tick = None
             redone, _ = wire.until("redone", "error")
+            tick = target.stat().st_ctime_ns == (target / "nested/two").stat().st_ctime_ns
             reply = wire.undo()
-        seen.append((tick, redone["t"]))
-        # A redo that was through before the file came takes that file along when it is undone.
-        there = [path for path in (target / "nested/two", source / "nested/two") if path.is_file() and path.read_bytes() == OLD]
-        assert there, (index, tick, redone, reply)
-        if redone["t"] == "error":
-            assert "the destination changed" in redone["msg"], redone
-            assert (source / "nested/two").read_bytes() == DATA[::-1], redone
-    print(f"same_tick_refused={seen.count((True, 'error'))} of {len(seen)}", flush=True)
+        assert redone["t"] == "error" and "the destination changed" in redone["msg"], (index, tick, redone)
+        assert tree(source) == before and tree(target) == {**before, "nested/two": OLD}, (index, tick, redone, reply)
+        assert reply["t"] == "error", (index, tick, reply)
+        same_tick += tick
+        if same_tick == wanted:
+            break
+    print(f"same_tick_refused={same_tick} of {index + 1}", flush=True)
+    assert same_tick == wanted, "too few files came in the folder's own clock tick"
 
 
 def redo_copy_undo_keeps_replacement(fixture, other):
@@ -143,7 +138,98 @@ def redo_copy_undo_keeps_replacement(fixture, other):
         assert (redone["t"], reply["t"]) == ("redone", "error") and tree(source) == before, (name, redone, reply)
 
 
+def redo_undo_clears_half_removed_copy(fixture, other):
+    """A redo fails on a file it cannot read, and the drive fails partway through the removal of its hidden folder. Undo takes
+    back what is left there."""
+    for op in ("copy", "move"):
+        for gone in (0, 1):
+            name = f"{op}-{gone}"
+            source, dest = folder(other, name), landing(fixture.root, f"half-{name}")
+            # The folder is read in its own order, so every subfolder has a readable file before the closed one.
+            for item in range(4):
+                (source / f"nested/file-{item}").write_bytes(DATA)
+            with fixture.backend() as wire:
+                taken_back(wire, op, source, dest)
+            before = tree(source)
+            closed = source / "nested" / os.listdir(source / "nested")[-1]
+            closed.chmod(0)
+            fixture.env["FLEA_FAULT_CLEANUP"] = str(gone)
+            with fixture.backend() as wire:
+                wire.send(c="redo")
+                redone, _ = wire.until("redone", "error")
+            del fixture.env["FLEA_FAULT_CLEANUP"]
+            hidden = os.listdir(dest)
+            assert redone["t"] == "error" and len(hidden) == 1 and hidden[0].startswith(".flea-part-"), (redone, hidden)
+            assert "undo cannot remove" not in redone["msg"], (name, redone)
+            with fixture.backend() as wire:
+                reply = wire.undo()
+            closed.chmod(0o600)
+            assert reply["t"] == "undone" and tree(dest) == {}, (name, redone, reply, os.listdir(dest))
+            assert tree(source) == before, name
+
+
+def linked(fixture, other, redo):
+    """Another program's file takes the name of a copied link before the copy looks at it. Undo leaves that file alone."""
+    for nested in (False, True):
+        source, dest = other / f"link-{nested}", landing(fixture.root, f"links-{nested}")
+        at, name = dest / source.name, source.name
+        if nested:
+            source = folder(other, name)
+            (source / "nested/link").symlink_to("two")
+            at, name = f"{dest}/", f"{source.name}/nested/link"
+        else:
+            source.symlink_to("nowhere")
+        if redo:
+            with fixture.backend() as wire:
+                wire.transfer("copy", source, dest)
+                wire.transfer_result(source.name)
+                assert wire.undo()["t"] == "undone" and not os.listdir(dest)
+        fixture.env["FLEA_FAULT_ONCE"] = "1"
+        with fixture.backend("linked", at, "resume") as wire:
+            if redo:
+                wire.send(c="redo")
+            else:
+                wire.transfer("copy", source, dest)
+            wire.wait_stopped()
+            # A link in a folder is still under the folder's hidden name.
+            place = next(dest.rglob("link")) if nested else at
+            place.unlink()
+            place.write_bytes(OLD)
+            wire.resume()
+            done, seen = wire.until("redone", "error") if redo else wire.until("transferdone")
+            reply = wire.undo()
+        assert done["t"] == "error" if redo else done["ok"] == 0, (nested, seen)
+        assert (dest / name).read_bytes() == OLD, (nested, seen, reply)
+
+
+def copy_undo_keeps_replaced_link(fixture, other):
+    linked(fixture, other, False)
+
+
+def redo_copy_undo_keeps_replaced_link(fixture, other):
+    linked(fixture, other, True)
+
+
+def move_undo_keeps_replaced_folder(fixture, other):
+    """Another folder takes the moved folder's name just after the source is gone. It is not the moved one, so Undo leaves it
+    there."""
+    source, dest = folder(other, "item"), landing(fixture.root, "moved")
+    before, target = tree(source), dest / source.name
+    with fixture.backend("removed", source, "resume") as wire:
+        wire.transfer("move", source, dest)
+        wire.wait_stopped()
+        target.rename(dest / "aside")
+        target.mkdir()
+        (target / "theirs").write_bytes(OLD)
+        wire.resume()
+        done, _ = wire.until("transferdone")
+        reply = wire.undo()
+    assert tree(target) == {"theirs": OLD} and tree(dest / "aside") == before, (done, reply)
+    assert reply["t"] == "error" and not source.exists(), (done, reply)
+
+
 CASES = (
     redo_move_undo_keeps_replacement, redo_move_undo_clears_own_copy, redo_move_undo_keeps_same_tick_replacement,
-    redo_copy_undo_keeps_replacement,
+    redo_copy_undo_keeps_replacement, redo_undo_clears_half_removed_copy, copy_undo_keeps_replaced_link,
+    redo_copy_undo_keeps_replaced_link, move_undo_keeps_replaced_folder,
 )

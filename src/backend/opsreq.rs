@@ -473,7 +473,7 @@ fn run_transfer_into(
             }
         };
         if merging { kept_top = super::merge::kept_name(&dst, &name); }
-        let mut land = |steps: &mut Vec<Step>| transferitem::one_item(TransferItem { id, index, name: &name, src: &src, dst: &dst, source: source.clone() }, moving, &cancel, &tx, (&settled, &pace, &table), steps, &mut durability);
+        let mut land = |steps: &mut Vec<Step>| transferitem::one_item(TransferItem { id, index, name: &name, src: &src, dst: &dst, source: source.clone() }, moving, &cancel, &tx, (&settled, &pace), steps, &mut durability);
         // A replace trashes through the batch's deferred session, so its copy still follows its own trash.
         if replace {
             let slot = deferred.get_or_insert_with(super::mergeapply::Deferred::begin);
@@ -489,7 +489,7 @@ fn run_transfer_into(
                 }
             } else {
                 if !batch.is_empty() { let closed = close_open(&mut batch, id, &tx, &mut steps, &mut durability, [&mut ok, &mut failed, &mut skipped], &mut retry); close_merged(&closed, merging, &mut merged_total, &mut kept_total); }
-                Landed::Now(transferitem::one_item(TransferItem { id, index, name: &name, src: &src, dst: &dst, source: source.clone() }, moving, &cancel, &tx, (&settled, &pace, &table), &mut steps, &mut durability))
+                Landed::Now(transferitem::one_item(TransferItem { id, index, name: &name, src: &src, dst: &dst, source: source.clone() }, moving, &cancel, &tx, (&settled, &pace), &mut steps, &mut durability))
             }
         } else {
             Landed::Now(land(&mut steps))

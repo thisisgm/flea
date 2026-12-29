@@ -1,9 +1,10 @@
 // The copy primitives every transfer is built from: streaming, symlink-preserving, and refusing to overwrite.
+use super::copymanifest::Tree;
 use super::copystage::Folder;
 use super::unheld::Kind;
 use crate::error::{from_io, FleaError};
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -149,7 +150,6 @@ fn mode_for_source(magic: Option<i64>, mode: u32, is_dir: bool) -> u32 {
 
 // One mtime set for the mtime a copy carries, best effort, so a refusing filesystem keeps today's time rather than failing; false when it answered EACCES.
 fn keep_mtime(w: &std::fs::File, src_meta: &std::fs::Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt;
     use std::time::{Duration, UNIX_EPOCH};
     let time = if src_meta.mtime() >= 0 {
         UNIX_EPOCH.checked_add(Duration::new(
@@ -243,10 +243,7 @@ fn copy_symlink_at(src: At, dst: At, p: &mut Progress) -> Result<(), FleaError> 
             super::unheld::refused(Kind::Link, &e, dst, p.tree.is_some().then_some(src.at))
         })?;
     super::tags::copy_tags(src.at, dst.at);
-    remember_named(p, dst.at);
-    if let Some(writer) = p.manifest.as_mut() {
-        writer.record_stat(dst.at, dst.named);
-    }
+    landed::made(p, dst, |meta| meta.is_symlink() && std::fs::read_link(dst.at).is_ok_and(|to| to == target))?;
     if let Some(parent) = dst.named.parent() {
         touch(p, parent);
     }
@@ -351,10 +348,7 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
     // A fifo, a socket and a device node are the rest, and none of them has contents copy_file could
     // stream: the fifo's open waits, the socket's fails, and the device's would never end.
     crate::backend::copynode::copy_node(&meta, src.at, dst, p.tree.is_some().then_some(src.at))?;
-    remember_named(p, dst.at);
-    if let Some(writer) = p.manifest.as_mut() {
-        writer.record_stat(dst.at, dst.named);
-    }
+    landed::made(p, dst, |made| made.file_type() == meta.file_type() && made.rdev() == meta.rdev())?;
     if let Some(parent) = dst.named.parent() {
         touch(p, parent);
     }
@@ -374,7 +368,7 @@ pub(super) fn remember_landed(p: &mut Progress, meta: &std::fs::Metadata) {
 // tree. Without whole records, or once cancelled, nothing vouches for the tree and the root keeps its time.
 fn mark_newest(p: &mut Progress, at: &Path, into: &std::fs::File) {
     let cancel = p.cancel;
-    if p.manifest.as_mut().is_some_and(|writer| writer.holds_only(at, cancel))
+    if p.manifest.as_mut().is_some_and(|writer| matches!(writer.holds_only(at, cancel), Tree::Untouched))
         && let Ok(meta) = into.metadata()
     {
         let _ = std::fs::set_permissions(held_path(into), meta.permissions());
@@ -398,14 +392,6 @@ fn changed_below(root: &Path, mark: &super::undo::ItemIdentity, entries: usize) 
 fn remember_root(p: &mut Progress, into: &std::fs::File) {
     if let Some(durability) = p.durability.as_mut() {
         durability.landed = into.metadata().ok().as_ref().map(crate::backend::undo::ItemIdentity::record);
-    }
-}
-
-fn remember_named(p: &mut Progress, at: &Path) {
-    if (p.for_move || p.tree.is_none()) && p.durability.is_some()
-        && let Ok(meta) = at.symlink_metadata()
-    {
-        remember_landed(p, &meta);
     }
 }
 
@@ -447,7 +433,7 @@ mod regular;
 #[path = "copyroot.rs"]
 mod root;
 #[cfg(test)]
-pub(crate) use root::test_after_publish;
+pub(crate) use root::{test_after_publish, test_fail_settled};
 #[path = "copyspace.rs"]
 mod space;
 #[path = "copystream.rs"]

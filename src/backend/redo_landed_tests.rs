@@ -1,7 +1,8 @@
 // What a redo journals when the item at its destination is not, or not only, what the redo put there.
 use super::*;
-use crate::backend::copyfile::{test_before_folder_open, test_cancel_after_write, test_force_exdev};
+use crate::backend::copyfile::{copy_any, test_before_folder_open, test_cancel_after_write, test_fail_settled, test_force_exdev, Progress};
 use crate::backend::copystage::test_in_place;
+use crate::backend::durable::Durability;
 use crate::backend::testdir::TestDir;
 use crate::backend::undo::Journal;
 use std::fs;
@@ -28,26 +29,41 @@ impl Drop for Drives {
 
 // A transferred item that Undo took back, so the next redo puts it at the destination again.
 fn undone(moving: bool, source: &Path, landed: &Path) -> Journal {
-    let input = ItemIdentity::inspect(source).unwrap();
-    if moving { fs::rename(source, landed).unwrap() } else { copy(source, landed) }
-    let step = if moving { undo::moved(source, landed, input) } else { undo::copied(source, landed, input) };
     let mut journal = Journal::new();
-    journal.push(Entry { op: if moving { "move" } else { "copy" }.into(), steps: vec![step.unwrap()] });
+    journal.push(if moving { rename(source, landed) } else { copy(source, landed) });
     journal.undo().unwrap();
     assert!(source.exists() && !landed.exists());
     journal
 }
 
-fn copy(source: &Path, landed: &Path) {
-    if !source.is_dir() {
-        fs::copy(source, landed).unwrap();
-        return;
-    }
-    fs::create_dir(landed).unwrap();
-    for entry in fs::read_dir(source).unwrap() {
-        let entry = entry.unwrap();
-        fs::copy(entry.path(), landed.join(entry.file_name())).unwrap();
-    }
+fn rename(source: &Path, landed: &Path) -> Entry {
+    let input = ItemIdentity::inspect(source).unwrap();
+    fs::rename(source, landed).unwrap();
+    Entry { op: "move".into(), steps: vec![undo::moved(source, landed, input).unwrap()] }
+}
+
+// The copy the app makes, journaled by the identity it published. A folder is older than its files in a copy made by hand.
+fn copy(source: &Path, landed: &Path) -> Entry {
+    let (input, cancel) = (ItemIdentity::inspect(source).unwrap(), AtomicBool::new(false));
+    let mut durability = Durability::begin(landed.parent().unwrap());
+    let mut p = Progress { cancel: &cancel, on_bytes: &mut |_, _| {}, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false, copied_entries: 0 };
+    copy_any(source, landed, &mut p).unwrap();
+    let created = durability.landed.take().unwrap();
+    Entry { op: "copy".into(), steps: vec![undo::copied_as(source, landed, input, created)] }
+}
+
+fn redo(journal: &mut Journal) -> Result<String, FleaError> {
+    journal.redo(1, &AtomicBool::new(false), &channel().0)
+}
+
+// Another program takes the item's name in the moment after the redo's rename.
+fn replaced_after_rename(landed: &Path, aside: PathBuf, folder: bool) -> preflight::HookGuard {
+    let at = landed.to_path_buf();
+    preflight::on_after_rename(move |_| {
+        fs::rename(&at, &aside).unwrap();
+        if folder { fs::create_dir(&at).unwrap(); }
+        fs::write(if folder { at.join("theirs") } else { at.clone() }, "theirs").unwrap();
+    })
 }
 
 // Another program takes the item's name as soon as the redo has landed it.
@@ -77,6 +93,64 @@ fn undo_keeps_what_replaced_a_redone_item() {
         assert_eq!(fs::read_to_string(&theirs).ok().as_deref(), Some("theirs"), "moving {moving}, folder {folder}");
         assert!(refused.is_err(), "moving {moving}, folder {folder}");
     }
+}
+
+// The last look at the redone folder fails, so nothing tells it from the file or folder that took its name.
+#[test]
+fn undo_keeps_what_replaced_a_redone_folder_that_was_not_read() {
+    for folder in [false, true] {
+        let d = TestDir::new("redounread");
+        let (source, landed) = (d.dir("item"), d.dir("dest").join("item"));
+        fs::write(source.join("a"), "ours").unwrap();
+        let mut journal = undone(false, &source, &landed);
+        test_fail_settled();
+        let hook = replaced_after_rename(&landed, d.join("aside"), folder);
+        let redone = redo(&mut journal);
+        drop(hook);
+        let refused = journal.undo();
+        let theirs = if folder { landed.join("theirs") } else { landed };
+        assert_eq!(fs::read_to_string(theirs).ok().as_deref(), Some("theirs"), "folder {folder}");
+        assert!(redone.unwrap_err().msg.contains("undo cannot take this copy back") && refused.is_err());
+    }
+}
+
+// A move on one drive is a plain rename, in its own folder or to another one.
+#[test]
+fn undo_keeps_what_replaced_a_redone_rename() {
+    for (name, folder) in [("renamed", false), ("renamed", true), ("dest/item", false), ("dest/item", true)] {
+        let d = TestDir::new("redorenamed");
+        d.dir("dest");
+        let (source, landed, aside) = (d.join("item"), d.join(name), d.join("aside"));
+        if folder { fs::create_dir(&source).unwrap() } else { fs::write(&source, "ours").unwrap() }
+        let mut journal = undone(true, &source, &landed);
+        let hook = replaced_after_rename(&landed, aside.clone(), folder);
+        redo(&mut journal).unwrap();
+        drop(hook);
+        let refused = journal.undo();
+        assert!(!source.exists() && landed.exists() && aside.exists(), "{name}, folder {folder}");
+        assert!(refused.unwrap_err().msg.contains("replaced"), "{name}, folder {folder}");
+    }
+}
+
+// The older copy step must not take the other program's file for the copy it made, or the second Undo deletes that file.
+#[test]
+fn undo_of_the_copy_below_a_redone_rename_keeps_what_replaced_it() {
+    let d = TestDir::new("redochain");
+    let (source, copied, landed) = (d.file("item", "ours"), d.join("copied"), d.dir("dest").join("copied"));
+    let (mut first, moved) = (copy(&source, &copied), rename(&copied, &landed));
+    // The move gave the copy a new change time, and the history follows it.
+    let Step::Moved { before, after, .. } = &moved.steps[0] else { panic!("a move") };
+    first.rebase(before, after);
+    let mut journal = Journal::new();
+    journal.push(first);
+    journal.push(moved);
+    journal.undo().unwrap();
+    let hook = replaced_after_rename(&landed, d.join("aside"), false);
+    redo(&mut journal).unwrap();
+    drop(hook);
+    let replies = [journal.undo().is_err(), journal.undo().is_err()];
+    assert_eq!(fs::read_to_string(&landed).ok().as_deref(), Some("theirs"), "{replies:?}");
+    assert!(source.exists() && !copied.exists() && replies[0]);
 }
 
 // The copy goes in place and is cancelled, and the folder around it does not give it up. Its first items are gone by then.

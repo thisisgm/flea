@@ -1,5 +1,5 @@
 use super::*;
-use crate::backend::{collide::Table, durable::Durability, movebatch, testdir::TestDir};
+use crate::backend::{durable::Durability, movebatch, testdir::TestDir};
 use std::sync::mpsc::channel;
 
 #[test]
@@ -31,7 +31,6 @@ fn transfer_item_keeps_request_index_and_path_direction() {
     let flag = AtomicBool::new(false);
     let settled = AtomicU64::new(0);
     let pace = Pace::new();
-    let table = Table::read(root.path());
     let mut steps = Vec::new();
     let mut durability = Durability::begin(root.path());
     let (tx, rx) = channel();
@@ -47,7 +46,7 @@ fn transfer_item_keeps_request_index_and_path_direction() {
         false,
         &flag,
         &tx,
-        (&settled, &pace, &table),
+        (&settled, &pace),
         &mut steps,
         &mut durability,
     )

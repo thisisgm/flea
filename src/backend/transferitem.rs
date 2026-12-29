@@ -1,6 +1,5 @@
 // One top-level item of a transfer, copied or moved, with its journal step.
 use super::{OpMsg, Pace};
-use crate::backend::collide::{identity_in, Table};
 use crate::backend::copyfile::{copy_seen, move_any, Progress};
 use crate::backend::undo::{self, ItemIdentity, Step};
 use crate::error::FleaError;
@@ -15,7 +14,7 @@ pub(super) fn one_item(
     moving: bool,
     cancel: &AtomicBool,
     tx: &Sender<OpMsg>,
-    (settled, pace, table): (&AtomicU64, &Pace, &Table),
+    (settled, pace): (&AtomicU64, &Pace),
     steps: &mut Vec<Step>,
     durability: &mut crate::backend::durable::Durability,
 ) -> Result<(), FleaError> {
@@ -34,10 +33,15 @@ pub(super) fn one_item(
     let mut outcome = if moving { move_any(src, dst, &mut p) } else { copy_seen(src, dst, &mut p, file) };
     pace.ended(index, name);
     match &mut outcome {
-        Ok(()) if moving => steps.push(undo::moved(src, dst, source)?),
+        // A move between drives is journaled as the copy it made, since another item can have its name by now. A plain rename
+        // made none.
+        Ok(()) if moving => steps.push(match p.durability.as_mut().and_then(|d| d.landed.take()) {
+            Some(after) => undo::moved_with_identity(src, dst, source, after),
+            None => undo::moved(src, dst, source)?,
+        }),
         Ok(()) => {
             let landed = p.durability.as_mut().and_then(|d| d.landed.take());
-            let created = landed.map_or_else(|| identity_in(dst, table), Ok)?;
+            let created = landed.ok_or_else(|| unproven(dst))?;
             let mut step = undo::copied_as(src, dst, source, created);
             if let Step::Copied { manifest, .. } = &mut step {
                 *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take());
@@ -50,6 +54,11 @@ pub(super) fn one_item(
         }
     }
     outcome
+}
+
+// What has the name now may be another program's, so a copy that could not be read as it landed gets no step.
+pub(crate) fn unproven(dst: &Path) -> FleaError {
+    super::op_err("copy", &dst.to_string_lossy(), "copied, but undo cannot take this copy back")
 }
 
 // The step for a copy that a failed transfer or redo left behind, with its records. A copy that is not the one published

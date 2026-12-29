@@ -187,7 +187,7 @@ pub(super) fn copy_dir_at(
         return Err(e);
     }
     settle(&from, &into, keep);
-    let settled = into.metadata().ok();
+    let settled = super::root::settled(&into);
     if let Err(e) = folder.publish(dst.at) {
         let refused = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
         return Err(drop_folder(p, dst, &folder, &into, refused));

@@ -2,10 +2,10 @@
 use super::{Freed, ItemIdentity, Refused, Share};
 use crate::backend::copyfile::{deep, stamps};
 use crate::backend::copymanifest::{self, Handle, Outcome, Tree};
-use crate::backend::iomount;
 use crate::error::{FleaError, from_io};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 // A whole tree is isolated from its public name before checking or walking its children.
 pub(super) fn remove_copied(
@@ -30,11 +30,8 @@ pub(super) fn remove_copied(
     }
     // Only its records tell a folder's own items from another program's where change times prove nothing.
     // A drive that stops answering here refuses like one that cannot tell.
-    let times = !created.is_dir() || {
-        let named = to.to_path_buf();
-        iomount::call_nofollow(to, mounts, "undo", move || copymanifest::times_hold(&named))
-            .map_err(|_| unread_records(to))?
-    };
+    let times = !created.is_dir()
+        || copymanifest::times_hold(to, to, &AtomicBool::new(false)).ok_or_else(|| unread_records(to))?;
     if manifest.is_none() && !times {
         return Err(unread_records(to));
     }
@@ -60,7 +57,7 @@ pub(super) fn remove_copied(
                 if detail.is_some() {
                     return Ok(false);
                 }
-                match manifest.map(|handle| copymanifest::check_owned(handle, at, share, found)) {
+                match manifest.map(|handle| copymanifest::check_owned(handle, at, share, (found, times))) {
                     None | Some(Tree::Untouched) => {}
                     Some(Tree::Changed(rel)) => {
                         detail = Some(changed_inside(&below(to, &rel)));
@@ -74,7 +71,7 @@ pub(super) fn remove_copied(
             }
 
             if let Some(handle) = manifest {
-                match copymanifest::remove_owned_at(handle, at, mounts, (claimed, false), &mut children) {
+                match copymanifest::remove_owned_at(handle, at, mounts, (claimed, false, times), &mut children) {
                     Outcome::Done(report) if report.kept.is_empty() => {
                         return match at.symlink_metadata() {
                             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),

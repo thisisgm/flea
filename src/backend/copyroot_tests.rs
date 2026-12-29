@@ -1,4 +1,4 @@
-use super::test_after_publish;
+use super::{test_after_publish, test_fail_settled};
 use crate::backend::collide::{tests::owned, Policy};
 use crate::backend::copyfile::{move_cross_device, test_force_exdev, Progress};
 use crate::backend::copystage::test_in_place;
@@ -63,6 +63,32 @@ fn a_cancel_during_the_look_at_a_landed_folder_leaves_it_finished() {
         journal.push(entry);
         journal.undo().unwrap();
         assert_eq!((source.join("a").exists(), landed.exists()), (true, false), "moving {moving}");
+    }
+}
+
+// The last look at the landed folder fails and another program's file or folder takes its name, so nothing tells them apart.
+#[test]
+fn undo_keeps_what_replaced_a_copied_folder_that_was_not_read() {
+    for folder in [false, true] {
+        let d = TestDir::new("rootunread");
+        let (source, landed, aside) = (d.dir("source/item"), d.join("dest/item"), d.join("aside"));
+        let theirs = if folder { landed.join("theirs") } else { landed.clone() };
+        fs::write(source.join("a"), "a").unwrap();
+        test_fail_settled();
+        let file = theirs.clone();
+        test_after_publish(move || {
+            fs::rename(&landed, &aside).unwrap();
+            if folder { fs::create_dir(&landed).unwrap(); }
+            fs::write(&file, "theirs").unwrap();
+        });
+        let (ok, entry) = transfer(&d, false, &source, &Arc::new(AtomicBool::new(false)));
+        let mut journal = Journal::new();
+        if !entry.steps.is_empty() {
+            journal.push(entry);
+        }
+        let refused = journal.undo();
+        assert_eq!(fs::read_to_string(&theirs).ok().as_deref(), Some("theirs"), "folder {folder}");
+        assert!(ok == 0 && refused.is_err(), "folder {folder}, ok {ok}");
     }
 }
 

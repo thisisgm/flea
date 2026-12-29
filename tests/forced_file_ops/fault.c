@@ -205,6 +205,12 @@ int statfs(const char *path, struct statfs *out) {
         return -1;
     if (matches("statfs", path))
         stall("statfs");
+    // FLEA_FAULT_SILENT names one folder whose drive never tells its type, by whatever path it is asked.
+    const char *silent = getenv("FLEA_FAULT_SILENT");
+    char *asked = silent ? realpath(path, NULL) : NULL;
+    if (asked && !strcmp(asked, silent))
+        hold();
+    free(asked);
     int result = next(path, out);
     const char *smb = getenv("FLEA_FAULT_SMB");
     const char *folder = smb ? smb : getenv("FLEA_FAULT_FUSE");
@@ -292,6 +298,31 @@ int mkdir(const char *path, mode_t mode) {
     return next(path, mode);
 }
 
+// As soon as FLEA_FAULT_PUT_AFTER has its name, the file FLEA_FAULT_PUT_FROM is moved to FLEA_FAULT_PUT_TO, the way another
+// program would. No signal comes between the two, so both mostly fall in one clock tick.
+static void put(const char *published) {
+    static atomic_int done;
+    const char *after = getenv("FLEA_FAULT_PUT_AFTER");
+    if (!after || strcmp(published, after) || atomic_exchange(&done, 1))
+        return;
+    if (rename(getenv("FLEA_FAULT_PUT_FROM"), getenv("FLEA_FAULT_PUT_TO")))
+        _exit(125);
+}
+
+// A link that was just made can lose its name to another program before anyone looks at it.
+int symlink(const char *target, const char *path) {
+    int (*next)(const char *, const char *) = dlsym(RTLD_NEXT, "symlink");
+    int result = next(target, path);
+    return !result && at_matches("linked", AT_FDCWD, path) ? fault("linked", 0) : result;
+}
+
+// "removed" stops once a folder is gone.
+int rmdir(const char *path) {
+    int (*next)(const char *) = dlsym(RTLD_NEXT, "rmdir");
+    int found = at_matches("removed", AT_FDCWD, path), result = next(path);
+    return found && !result ? fault("removed", 0) : result;
+}
+
 int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned flags) {
     int (*next)(int, const char *, int, const char *, unsigned) = dlsym(RTLD_NEXT, "renameat2");
     if (at_matches("rename", newfd, new))
@@ -310,6 +341,8 @@ int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned f
         }
     }
     int result = next(oldfd, old, newfd, new, flags);
+    if (!result)
+        put(new);
     char child[PATH_MAX];
     if (!result && snprintf(child, sizeof child, "%s/one", old) < (int)sizeof child
             && at_matches("undo-tree", oldfd, child))
@@ -331,7 +364,23 @@ static int trash_payload(int fd, const char *path) {
     return !strcmp(path, "entry-0") && fd_path(fd, parent) && matches("trash-unlink", parent);
 }
 
+// FLEA_FAULT_CLEANUP is how many files of a hidden copy can still be removed before the drive fails.
+static int cleanup_fails(const char *path) {
+    static atomic_int gone;
+    const char *left = getenv("FLEA_FAULT_CLEANUP");
+    char *folder = left ? strndup(path, (size_t)(strrchr(path, '/') - path)) : NULL;
+    char *real = folder ? realpath(folder, NULL) : NULL;
+    int fails = real && strstr(real, "/.flea-part-") && atomic_fetch_add(&gone, 1) >= atoi(left);
+    free(folder);
+    free(real);
+    if (fails)
+        errno = EIO;
+    return fails;
+}
+
 int unlink(const char *path) {
+    if (path[0] == '/' && cleanup_fails(path))
+        return -1;
     if (at_matches("undo-tree", AT_FDCWD, path))
         fault("undo-tree", 0);
     if (at_matches("undo-unlink", AT_FDCWD, path))

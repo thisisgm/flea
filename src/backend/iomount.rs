@@ -4,7 +4,7 @@ use crate::error::FleaError;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 // One deadline for a single path call, well past a cold listing and under every rail bound.
@@ -169,6 +169,12 @@ pub(crate) fn call_nofollow_in<T: Send + 'static>(
 ) -> Result<T, FleaError> {
     let (mount, remote) = table.classify_io_nofollow(path);
     run_bounded(path, mount, remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
+}
+// call_nofollow_in that a cancel ends too. A local call answers at once, so nothing stops it.
+pub(crate) fn call_nofollow_until<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, cancel: &AtomicBool, f: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
+    let (mount, remote) = table.classify_io_nofollow(path);
+    let stop = || cancel.load(Ordering::Relaxed);
+    run_paced(path, mount, remote, false, where_, CALL_DEADLINE, Some(STUCK_TTL), None, remote.then_some(&stop as &dyn Fn() -> bool), |_: T| {}, move |_| f(), None)
 }
 pub(crate) fn call_classified<T: Send + 'static>(path: &Path, mount: Cow<'_, Path>, remote: bool, where_: &str, f: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
     run_bounded(path, mount, remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)

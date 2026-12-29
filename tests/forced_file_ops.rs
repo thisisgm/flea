@@ -135,4 +135,12 @@ cases! {
     redo_move_undo_clears_own_copy
     redo_move_undo_keeps_same_tick_replacement
     redo_copy_undo_keeps_replacement
+    redo_undo_clears_half_removed_copy
+    copy_undo_keeps_replaced_link
+    redo_copy_undo_keeps_replaced_link
+    move_undo_keeps_replaced_folder
+    redo_move_silent_drive_type
+    redo_move_silent_drive_type_cancelled
+    move_silent_drive_type
+    full_store_move_silent_drive_type
 }

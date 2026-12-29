@@ -1,13 +1,13 @@
 // The root of a copied folder as this copy left it: seen while the folder is still hidden, checked once its name is public.
 use super::{changed_below, held_path, Progress};
-use crate::backend::copymanifest::{own_times, Writer};
+use crate::backend::copymanifest::{drive_type, own_times, Writer};
 use crate::backend::fsinfo::magic_of;
-use crate::backend::iomount;
 use crate::backend::undo::ItemIdentity;
 use std::fs::{File, Metadata};
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
 // The rename to the public name moves the root's change time, so the root is read again after it. Another writer can reach
 // the folder before that second look, and a root read then would vouch for what they put there. The first look stands
@@ -45,14 +45,16 @@ fn only_renamed(p: &mut Progress, (into, to): (&File, &Path), (before, mode): (&
     }
     // The dot makes the walk start in the held folder rather than at the link that names it.
     let root = held_path(into).join(".");
-    match drive_type(into, to) {
-        // A drive that did not answer may answer later, and the root would then vouch for items nobody looked at.
-        None => return false,
+    let Ok(held) = into.try_clone() else { return false };
+    // The folder is finished and public, so a cancel no longer ends either look. This one has a descriptor of its own, which
+    // stays open for as long as the drive takes.
+    match drive_type(to, &AtomicBool::new(false), move || magic_of(&held_path(&held).join("."))) {
         // Change times say nothing here, so without its records neither a move nor Undo goes by the root.
-        Some(magic) if own_times(magic) => return true,
-        Some(_) => {}
+        Ok(Some(magic)) if own_times(magic) => return true,
+        Ok(Some(_)) => {}
+        // A drive that did not answer may answer later, and the root would then vouch for items nobody looked at.
+        _ => return false,
     }
-    // The folder is finished and public, so a cancel no longer ends this look.
     match changed_below(&root, before, p.copied_entries) {
         Ok(changed) => !changed,
         // A folder its own mode closes is left to the records. Undo cannot look inside it without them, and refuses. Any
@@ -65,15 +67,18 @@ fn only_renamed(p: &mut Progress, (into, to): (&File, &Path), (before, mode): (&
     }
 }
 
-// The type of the held folder's drive, given up on in time where the drive its name is on can stop answering. The look has
-// a descriptor of its own, which stays open for as long as the drive takes.
-fn drive_type(into: &File, to: &Path) -> Option<i64> {
-    let (held, mounts) = (into.try_clone().ok()?, iomount::mount_table().ok()?);
-    iomount::call_nofollow_in(to, &mounts, "copy", move || magic_of(&held_path(&held).join("."))).ok()?
+// The root's last look before it is published, which Undo goes by.
+pub(super) fn settled(into: &File) -> Option<Metadata> {
+    #[cfg(test)]
+    if FAIL_SETTLED.with(|v| v.replace(false)) {
+        return None;
+    }
+    into.metadata().ok()
 }
 
 #[cfg(test)]
 thread_local! {
+    static FAIL_SETTLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static AFTER_PUBLISH: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
 }
 
@@ -81,6 +86,12 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn test_after_publish(hook: impl FnOnce() + 'static) {
     AFTER_PUBLISH.with(|slot| slot.set(Some(Box::new(hook))));
+}
+
+// The next folder's last look before publication fails on this thread.
+#[cfg(test)]
+pub(crate) fn test_fail_settled() {
+    FAIL_SETTLED.with(|v| v.set(true));
 }
 
 #[cfg(test)]

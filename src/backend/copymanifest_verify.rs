@@ -2,18 +2,37 @@
 use super::{Handle, Writer, decode, remove::held_entry};
 use crate::backend::copyfile::{deep::{changed_since, walk}, held_path};
 use crate::backend::copyread::FUSE_MAGIC;
+use crate::backend::fsinfo::magic_of;
+use crate::backend::iomount;
 use crate::backend::statx::fresh::Share;
 use crate::backend::trashmanifest::Records;
 use crate::backend::undo::ItemIdentity;
+use crate::error::{from_io, FleaError};
 use std::fs::{File, OpenOptions, Permissions};
 use std::io;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-// A FUSE or SMB mount can report a change time of its own making after the close, so it proves no edit there.
-pub(crate) fn times_hold(root: &Path) -> bool {
-    crate::backend::fsinfo::magic_of(root).is_some_and(|magic| !own_times(magic))
+// What a move and Undo say about a drive whose type is not known.
+pub(crate) const UNKNOWN_DRIVE: &str = "could not verify copied items on this drive";
+
+// Every look at the type of the drive that holds a copy. `to` is the copy's own name, which tells whether that drive can
+// stop answering. The look there is given up on after five seconds or at a cancel, and then the answer is an error.
+pub(crate) fn drive_type(
+    to: &Path,
+    cancel: &AtomicBool,
+    look: impl FnOnce() -> Option<i64> + Send + 'static,
+) -> Result<Option<i64>, FleaError> {
+    let mounts = iomount::mount_table().map_err(|e| from_io("copy", &to.to_string_lossy(), &e))?;
+    iomount::call_nofollow_until(to, &mounts, "copy", cancel, look)
+}
+
+// Whether change times prove an edit under `root`. A FUSE or SMB mount can report one of its own making after the close.
+// None is a drive that did not tell its type, so nothing below it is verified.
+pub(crate) fn times_hold(root: &Path, to: &Path, cancel: &AtomicBool) -> Option<bool> {
+    let named = root.to_path_buf();
+    drive_type(to, cancel, move || magic_of(&named)).ok()?.map(|magic| !own_times(magic))
 }
 
 pub(crate) fn own_times(magic: i64) -> bool {
@@ -28,20 +47,20 @@ pub(crate) enum Tree {
     Unreadable,
 }
 
-// Every record is read and compared before the caller removes the first item. `found` is how many items the tree holds.
-pub(crate) fn check_owned(handle: &Handle, root: &Path, share: Share, found: usize) -> Tree {
+// Every record is read and compared before the caller removes the first item. `found` is how many items the tree holds,
+// and `times` is what times_hold said of its drive.
+pub(crate) fn check_owned(handle: &Handle, root: &Path, share: Share, (found, times): (usize, bool)) -> Tree {
     let Ok(Some(records)) = handle.records() else { return Tree::Unreadable };
     if share == Share::Other && found > handle.count {
         return Tree::Changed(PathBuf::new());
     }
     // An sshfs look leaves a second name for a moment, so each file there is asked for only as it goes.
     let share = if share == Share::Sshfs { Share::Other } else { share };
-    first_changed(&records, root, share, &AtomicBool::new(false))
+    first_changed(&records, root, (share, times), &AtomicBool::new(false))
 }
 
 // A cancelled look proves nothing, so it answers Unreadable.
-fn first_changed(records: &Records, root: &Path, share: Share, cancel: &AtomicBool) -> Tree {
-    let times = times_hold(root);
+fn first_changed(records: &Records, root: &Path, (share, times): (Share, bool), cancel: &AtomicBool) -> Tree {
     let mut offset = records.start();
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -82,13 +101,16 @@ impl Writer {
     }
 
     // Whether the tree holds every recorded item as it was left and nothing else. The look ends at the first item more
-    // than was recorded and at a cancel, so it never outgrows the record caps. Without usable records it is false.
-    pub(crate) fn holds_only(&mut self, root: &Path, cancel: &AtomicBool) -> bool {
+    // than was recorded and at a cancel, so it never outgrows the record caps. Without usable records, or on a drive that
+    // does not tell its type, the tree is Unreadable.
+    pub(crate) fn holds_only(&mut self, root: &Path, cancel: &AtomicBool) -> Tree {
         if !self.usable() {
-            return false;
+            return Tree::Unreadable;
         }
         let held = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end);
-        let Ok(records) = held else { return false };
+        let Ok(records) = held else { return Tree::Unreadable };
+        // Asked first, because the walk has no limit of its own on a drive that stopped answering.
+        let Some(times) = times_hold(root, &self.root, cancel) else { return Tree::Unreadable };
         let mut found = 0;
         let walked = walk(root, &mut |_, _, _| {
             found += 1;
@@ -97,10 +119,16 @@ impl Writer {
             }
             Ok(())
         });
-        walked.is_ok() && found == self.count && matches!(first_changed(&records, root, Share::Other, cancel), Tree::Untouched)
+        if cancel.load(Ordering::Relaxed) || walked.is_err() && found <= self.count {
+            return Tree::Unreadable;
+        }
+        if found != self.count {
+            return Tree::Changed(PathBuf::new());
+        }
+        first_changed(&records, root, (Share::Other, times), cancel)
     }
 
-    pub(crate) fn verify(&mut self, root: &Path) -> Verdict {
+    pub(crate) fn verify(&mut self, root: &Path, cancel: &AtomicBool) -> Verdict {
         let usable = self.usable();
         if let Some(error) = &self.failed {
             eprintln!("flea: {error}");
@@ -108,11 +136,11 @@ impl Writer {
         if !usable {
             return Verdict::Fallback;
         }
-        self.compare(root).map_or_else(Verdict::Rejected, Verdict::Verified)
+        self.compare(root, cancel).map_or_else(Verdict::Rejected, Verdict::Verified)
     }
 
-    fn compare(&self, root: &Path) -> io::Result<Option<ItemIdentity>> {
-        let times = times_hold(root);
+    fn compare(&self, root: &Path, cancel: &AtomicBool) -> io::Result<Option<ItemIdentity>> {
+        let times = times_hold(root, &self.root, cancel).ok_or_else(|| io::Error::other(UNKNOWN_DRIVE))?;
         let records = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             inner
