@@ -1,10 +1,12 @@
 //! The * and ? pattern test, the shortest stretch from the front of a name that satisfies it.
 
+use super::super::steps;
+
 // A pattern matched against the front of hay, the shortest stretch that satisfies it; * takes any run and ? one char.
 pub(super) fn glob_prefix(hay: &[char], pattern: &[char]) -> Option<usize> {
     let (mut h, mut p, mut star) = (0, 0, None::<(usize, usize)>);
     loop {
-        super::super::steps(1);
+        steps(1);
         if p == pattern.len() {
             return Some(h);
         }
@@ -26,6 +28,7 @@ pub(super) fn glob_prefix(hay: &[char], pattern: &[char]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::glob_ascii::AsciiGlob;
     use super::glob_prefix;
 
     #[test]
@@ -42,6 +45,7 @@ mod tests {
             ("?*", "?*", Some(1)),
             ("**", "a*b", Some(0)),
             ("**b", "*bcb", Some(2)),
+            ("**.rs*", "lib.rs.old", Some(6)),
             ("*?", "", None),
         ] {
             let hay: Vec<char> = name.chars().collect();
@@ -90,13 +94,28 @@ mod tests {
 
     #[test]
     fn glob_prefix_agrees_with_table_for_all_short_words() {
-        let names = short_words(5);
+        let names: Vec<_> = short_words(5)
+            .into_iter()
+            .map(|name| {
+                let bytes: Vec<_> = name
+                    .iter()
+                    .map(|&c| (c as u8).to_ascii_uppercase())
+                    .collect();
+                (name, bytes)
+            })
+            .collect();
         let patterns = short_words(4);
         let (mut disagreements, mut first) = (0, None);
         for pattern in &patterns {
-            for name in &names {
+            let mut ascii = AsciiGlob::new(&pattern.iter().collect::<String>()).unwrap();
+            for (name, bytes) in &names {
                 let expected = shortest_prefix_by_table(name, pattern);
                 let actual = glob_prefix(name, pattern);
+                let exact = (0..=name.len()).find_map(|start| {
+                    glob_prefix(&name[start..], pattern).map(|len| super::super::Run { start, len })
+                });
+                assert_eq!(ascii.exact(bytes), exact, "{pattern:?} against {name:?}");
+                assert_eq!(ascii.holds(bytes), exact.is_some());
                 if actual != expected {
                     disagreements += 1;
                     first.get_or_insert((pattern, name, actual, expected));
@@ -108,4 +127,24 @@ mod tests {
             "first disagreement (pattern, name, actual, expected): {first:?}"
         );
     }
+    #[test]
+    fn wildcard_runs_preserve_case_folding_and_original_char_positions() {
+        use super::super::{Matcher, Run};
+
+        for (query, name, len) in [
+            ("*.RS", "LIB.RS.old", 6),
+            ("*.RS", "CAF\u{e9}.RS.old", 7),
+            ("???", "x\u{130}", 2),
+            ("*k", "\u{212a}", 1),
+            ("*\u{3c2}", "A\u{3a3}", 2),
+        ] {
+            let mut matcher = Matcher::new(query).unwrap();
+            assert!(matcher.holds(name), "{query:?} against {name:?}");
+            assert_eq!(matcher.exact(name), Some(Run { start: 0, len }));
+        }
+    }
 }
+
+#[cfg(test)]
+#[path = "glob_tests.rs"]
+mod wide_tests;

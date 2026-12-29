@@ -7,7 +7,8 @@ use crate::backend::{
     mime::Db,
     ordering::{request_known_prepared, Request, StatKind},
 };
-use std::collections::BTreeMap;
+use foldhash::quality::RandomState;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 enum PreparedGroups {
@@ -84,7 +85,7 @@ pub fn ordered(
         None => (PreparedGroups::None, 0.0),
     };
     let mut sort = 0.;
-    let mut seeds = BTreeMap::<String, SortSizes>::new();
+    let mut seeds = HashMap::<String, SortSizes, RandomState>::default();
     for (idx, (parent, group)) in groups.iter_mut().enumerate() {
         let prepared = match &batch {
             PreparedGroups::None => PreStat::None,
@@ -101,7 +102,7 @@ pub fn ordered(
     fn flatten(
         parent: &str,
         groups: &BTreeMap<String, Listing>,
-        seeds: &BTreeMap<String, SortSizes>,
+        seeds: &HashMap<String, SortSizes, RandomState>,
         any_seed: bool,
         out: &mut Listing,
         sized: &mut SortSizes,

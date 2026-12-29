@@ -1,7 +1,8 @@
 //! Folder walks by row, with provisional display answers carried across an in-place re-read.
 use crate::list::pane::row_at as facts;
 use flea::{protocol::RowFacts, ui_logic_settings_pages::FolderSize};
-use std::collections::{HashMap, VecDeque};
+use foldhash::{HashMap, HashMapExt};
+use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Measure {

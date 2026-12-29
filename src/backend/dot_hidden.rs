@@ -1,18 +1,20 @@
 use crate::backend::regfile::open_if_regular_with_meta;
 use crate::oflags::O_NOFOLLOW;
+use foldhash::quality::RandomState;
 use std::collections::HashSet;
 use std::io::Read as _;
 use std::os::fd::RawFd;
 use std::path::Path;
 
 pub(crate) const NAME: &str = ".hidden";
+pub(crate) type Names = HashSet<Vec<u8>, RandomState>;
 const LIMIT: u64 = 64 * 1024;
 
-pub(crate) fn read_at(fd: RawFd) -> Option<HashSet<Vec<u8>>> {
+pub(crate) fn read_at(fd: RawFd) -> Option<Names> {
     read(Path::new(&format!("/proc/self/fd/{fd}")))
 }
 
-pub(crate) fn read(dir: &Path) -> Option<HashSet<Vec<u8>>> {
+pub(crate) fn read(dir: &Path) -> Option<Names> {
     let path = dir.join(NAME);
     if !path.symlink_metadata().ok()?.is_file() {
         return None;
@@ -27,7 +29,7 @@ pub(crate) fn read(dir: &Path) -> Option<HashSet<Vec<u8>>> {
 }
 
 // Sample input: b"desktop.ini\r\nsub/file\nThumbs.db" hides desktop.ini and Thumbs.db.
-fn parse(data: &[u8]) -> HashSet<Vec<u8>> {
+fn parse(data: &[u8]) -> Names {
     data.split_inclusive(|&byte| byte == b'\n')
         .map(|line| {
             line.strip_suffix(b"\r\n")

@@ -132,15 +132,15 @@ fn name_bitmaps_reject_names_missing_more_letters_than_the_typo_budget() {
     index.finish();
 
     let query = Matcher::new("abcdefgh");
-    assert_eq!(index.names.filter(query.bits, 1).word(0) & 0b1111, 0b0011);
-    assert_eq!(index.names.filter(query.bits, 2).word(0) & 0b1111, 0b0111);
+    assert_eq!(index.names.filter(query.bits, 1).word_group(0)[0] & 0b1111, 0b0011);
+    assert_eq!(index.names.filter(query.bits, 2).word_group(0)[0] & 0b1111, 0b0111);
 }
 
 #[test]
 fn name_bitmaps_fill_typos_on_four_aligned_chunks() {
     let mut index = Index::new();
-    let count = PARALLEL_SCORE_AT.next_multiple_of(4 * GROUP_NAMES) + 1;
-    let chunk = count.div_ceil(4).next_multiple_of(GROUP_NAMES);
+    let chunk = PARALLEL_SCORE_AT.div_ceil(4).next_multiple_of(GROUP_NAMES) + GROUP_NAMES;
+    let count = 4 * chunk - 1;
     let witnesses = [
         (GROUP_NAMES - 1, "xycdefgh"),
         (GROUP_NAMES, "xzcdefgh"),

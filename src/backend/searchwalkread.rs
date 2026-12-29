@@ -4,7 +4,9 @@ use super::{
     searchwalk::WalkProbes,
 };
 use flea::bytename::ExactText as _;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use foldhash::{HashSet, HashSetExt};
+use memchr::memmem::Finder;
+use std::collections::{BTreeMap, HashMap, HashSet as StdHashSet};
 use std::fs::File;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -21,13 +23,14 @@ type DirectoryIds = HashSet<(u64, u64)>;
 
 pub(super) struct Reader<'a> {
     body: &'a str,
+    gvfs: Finder<'static>,
     mounts: Vec<(PathBuf, String)>,
     // Every mount point, sorted by component, so a walk finds a boundary without scanning the table.
     points: Vec<PathBuf>,
     autofs_maps: HashSet<PathBuf>,
     real_mounts: Vec<PathBuf>,
     gvfs_roots: Vec<String>,
-    remote: Mutex<HashSet<PathBuf>>,
+    remote: Mutex<StdHashSet<PathBuf>>,
     gvfs_refused: Mutex<HashMap<PathBuf, Arc<AtomicBool>>>,
     virtual_mounts: HashSet<PathBuf>,
     visited: Arc<Mutex<DirectoryIds>>,
@@ -60,13 +63,14 @@ impl<'a> Reader<'a> {
         let gvfs_roots = flea::gvfs_paths::roots_from_mountinfo(body);
         Self {
             body,
+            gvfs: Finder::new(b"gvfs"),
             mounts,
             points,
             autofs_maps,
             real_mounts,
             gvfs_roots,
             virtual_mounts,
-            remote: Mutex::new(HashSet::new()),
+            remote: Mutex::new(StdHashSet::new()),
             gvfs_refused: Mutex::new(HashMap::new()),
             visited: Arc::default(),
             #[cfg(test)]
@@ -117,12 +121,7 @@ impl<'a> Reader<'a> {
 
     // Only a mount point can change the deepest enclosing mount of a one-name child, and only a text holding "gvfs" can name a share.
     fn boundary(&self, dir: &Path) -> bool {
-        self.is_mount_point(dir)
-            || dir
-                .as_os_str()
-                .as_bytes()
-                .windows(4)
-                .any(|part| part == b"gvfs")
+        self.is_mount_point(dir) || self.gvfs.find(dir.as_os_str().as_bytes()).is_some()
     }
 
     fn is_mount_point(&self, dir: &Path) -> bool {

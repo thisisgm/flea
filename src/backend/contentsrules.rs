@@ -1,5 +1,6 @@
 use crate::backend::{iomount, mountinfo::MountTable, scan::dot_hidden};
-use std::collections::{HashMap, HashSet, VecDeque};
+use foldhash::quality::RandomState;
+use std::collections::{HashMap, VecDeque};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -11,14 +12,14 @@ const CACHE_BYTES_LIMIT: usize = 8 * 1024 * 1024;
 const ENTRY_OVERHEAD: usize = 64;
 
 struct RuleEntry {
-    names: Option<HashSet<Vec<u8>>>,
+    names: Option<dot_hidden::Names>,
     bytes: usize,
 }
 
 pub(super) struct Directories<'a> {
     root: &'a Path,
     mounts: Arc<MountTable>,
-    rules: HashMap<Rc<Path>, RuleEntry>,
+    rules: HashMap<Rc<Path>, RuleEntry, RandomState>,
     order: VecDeque<Rc<Path>>,
     cached_bytes: usize,
     limit: usize,
@@ -29,7 +30,7 @@ impl<'a> Directories<'a> {
         Self {
             root,
             mounts,
-            rules: HashMap::new(),
+            rules: HashMap::default(),
             order: VecDeque::new(),
             cached_bytes: 0,
             limit: CACHE_BYTES_LIMIT,
@@ -41,7 +42,7 @@ impl<'a> Directories<'a> {
         Self {
             root,
             mounts: iomount::mount_table().unwrap_or_else(|_| MountTable::empty()),
-            rules: HashMap::new(),
+            rules: HashMap::default(),
             order: VecDeque::new(),
             cached_bytes: 0,
             limit,
@@ -54,7 +55,7 @@ impl<'a> Directories<'a> {
             return false;
         };
         let name = name.as_bytes();
-        let contains = |names: &Option<HashSet<Vec<u8>>>| {
+        let contains = |names: &Option<dot_hidden::Names>| {
             names.as_ref().is_some_and(|names| names.contains(name))
         };
         if let Some(entry) = self.rules.get(parent) {
@@ -73,7 +74,7 @@ impl<'a> Directories<'a> {
         hidden
     }
 
-    fn cache(&mut self, parent: &Path, names: Option<HashSet<Vec<u8>>>) {
+    fn cache(&mut self, parent: &Path, names: Option<dot_hidden::Names>) {
         let names_bytes: usize = names
             .iter()
             .flatten()

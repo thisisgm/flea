@@ -1,7 +1,7 @@
 // The loop's settled sizes by folder path, so a re-list of an unchanged folder answers without a walk.
 use super::{identity, Pins};
 use crate::backend::dirsize::{CachedSize, Known};
-use std::collections::HashMap;
+use foldhash::HashMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]

@@ -191,7 +191,7 @@ pub fn with_sizes(
 // True when any displayed directory with a cached folder size is an ancestor of a touched path.
 pub(crate) fn affects_displayed(
     listing: &super::listing::Listing,
-    dirsizes: &HashMap<usize, super::dirsize::CachedSize>,
+    dirsizes: &HashMap<usize, super::dirsize::CachedSize, impl std::hash::BuildHasher>,
     touched: &std::collections::BTreeSet<PathBuf>,
     touched_all: bool,
 ) -> bool {

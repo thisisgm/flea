@@ -1,5 +1,6 @@
 // Mount-aware tag reads: short-circuits uniform no-xattr remote mounts, bounds remote readers by silence, and marks transport errors unread.
 use crate::backend::{extclass, iomount, mountinfo, tags};
+use foldhash::quality::RandomState;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -88,13 +89,13 @@ pub(crate) struct Bound {
     // Index 0 is the scope's enclosing mount; indices 1.. are unique mounts strictly below `scope`.
     mounts: Vec<MountSpec>,
     // Relative path bytes below `scope` -> index into `mounts` for O(depth) folder classification.
-    by_rel: HashMap<Vec<u8>, usize>,
+    by_rel: HashMap<Vec<u8>, usize, RandomState>,
     // Parent folder bytes of each key in `by_rel`, so folders with no direct child mounts skip per-row lookups.
-    mount_parents: HashSet<Vec<u8>>,
+    mount_parents: HashSet<Vec<u8>, RandomState>,
     has_remote: bool,
     any_unsupported: AtomicBool,
-    unsupported: Mutex<HashSet<PathBuf>>,
-    probed: Mutex<HashSet<PathBuf>>,
+    unsupported: Mutex<HashSet<PathBuf, RandomState>>,
+    probed: Mutex<HashSet<PathBuf, RandomState>>,
     #[cfg(test)]
     test_reader: Option<ReadFn>,
 }
@@ -105,8 +106,8 @@ impl Bound {
         let scope_mount = if body.is_empty() { scope.to_path_buf() } else { iomount::mount_key(scope, body) };
         let scope_uniform = scope_remote && mount_is_uniform_enotsup(scope, body);
         let mut mounts = vec![MountSpec { path: scope_mount, remote: scope_remote, uniform_enotsup: scope_uniform }];
-        let mut by_rel = HashMap::new();
-        let mut mount_parents = HashSet::new();
+        let mut by_rel = HashMap::default();
+        let mut mount_parents = HashSet::default();
         let mut has_remote = scope_remote;
         for (mount, _) in mountinfo::mounts_in(body) {
             if mount == scope { continue; }
@@ -124,8 +125,8 @@ impl Bound {
         Bound {
             scope: scope.to_path_buf(), mounts, by_rel, mount_parents, has_remote,
             any_unsupported: AtomicBool::new(false),
-            unsupported: Mutex::new(HashSet::new()),
-            probed: Mutex::new(HashSet::new()),
+            unsupported: Mutex::new(HashSet::default()),
+            probed: Mutex::new(HashSet::default()),
             #[cfg(test)] test_reader: None,
         }
     }

@@ -118,3 +118,28 @@ fn token_live_chunk_scores_only_its_rows_without_index_tables() {
         expected
     );
 }
+
+#[test]
+fn ascii_token_ranks_match_folded_paths() {
+    let mut folded = Vec::new();
+    for query in ["editor render", "alpha beta", "ab cd", "/tmp report", "a-a b+b"] {
+        let matcher = Matcher::new(query);
+        let needle = matcher.ascii_needle().unwrap();
+        for path in [
+            "EditorRender", "myEDITOR-render.rs", "t/editor/render/README.txt",
+            "ALPHA Beta.txt", "xAlpha/Beta.xml", "beta/alpha-BETA-v2",
+            "/tmp/REPORT", "/tmpReport", "cdAB", "a-a/b+b.bb", "aB/_cd",
+            "one/two/", "a+b/a-A/", "", "foo//bar",
+        ] {
+            fold(path.as_bytes(), &mut folded);
+            let base = folded.iter().rposition(|c| c.lower == '/').map_or(0, |at| at + 1);
+            for dir in [true, false] {
+                assert_eq!(
+                    matcher.tokens.rank_ascii(&matcher, path.as_bytes(), needle, dir),
+                    matcher.tokens.rank(&matcher, &folded, base, dir),
+                    "{query:?} against {path:?}, dir {dir}",
+                );
+            }
+        }
+    }
+}

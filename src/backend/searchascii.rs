@@ -46,6 +46,14 @@ impl Text for Ascii<'_> {
     }
 }
 
+// The query is lowercased ASCII. Narrow the scan to starts where the whole query can fit.
+pub(crate) fn matched_starts<'a>(hay: &'a [u8], needle: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
+    let first = needle[0];
+    let starts = hay.len().checked_sub(needle.len()).map_or(0, |last| last + 1);
+    memchr::memchr2_iter(first, first.to_ascii_uppercase(), &hay[..starts])
+        .filter(move |&at| hay[at..at + needle.len()].eq_ignore_ascii_case(needle))
+}
+
 pub(super) fn name(
     matcher: &Matcher,
     query: &[u8],

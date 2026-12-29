@@ -1,7 +1,8 @@
 //! Completed pictures remain reusable across query generations in the same folder, and across a visit to another.
 use super::{Map, Slot};
 use crate::list::pane::Held;
-use std::collections::{hash_map::Entry, HashMap, VecDeque};
+use foldhash::HashMap;
+use std::collections::{hash_map::Entry, VecDeque};
 
 /// The folders a pane just left whose visible pictures stay ready: Back and Forward, or down and up again.
 const LEFT_FOLDERS: usize = 2;

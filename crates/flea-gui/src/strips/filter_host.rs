@@ -1,7 +1,7 @@
 //! The filter strip as the window hosts it: slot height, caret rule and select-all guard (sr2 owns the match).
 use crate::list::Metrics;
+use foldhash::HashSet;
 use gpui::Pixels;
-use std::collections::HashSet;
 
 /// The strip's height for Slots::strip_heights: Theme.chromeHeight, the list header metric at the live body size.
 pub fn height(body: Pixels) -> f32 {
@@ -48,4 +48,19 @@ pub fn select_exact(exact: &[usize], close: &impl CloseRows) -> Vec<usize> {
         .copied()
         .filter(|row| !close.has(*row))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{select_exact, CloseSet};
+
+    #[test]
+    fn select_exact_preserves_row_order_and_excludes_close_rows() {
+        let close = CloseSet::new(&[8, 8, 3, usize::MAX]);
+        assert_eq!(
+            select_exact(&[usize::MAX, 2, 3, 8, 9, 2], &close),
+            [2, 9, 2]
+        );
+        assert!(select_exact(&[], &close).is_empty());
+    }
 }

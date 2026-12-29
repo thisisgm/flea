@@ -168,7 +168,7 @@ fn compare_rule_hidden_with(
     name: &[u8],
     mounts: &str,
     deadline: std::time::Duration,
-    read: impl FnOnce(&Path) -> Option<HashSet<Vec<u8>>> + Send + 'static,
+    read: impl FnOnce(&Path) -> Option<crate::backend::scan::dot_hidden::Names> + Send + 'static,
 ) -> &'static str {
     let owned = parent.to_path_buf();
     let hidden = crate::backend::iomount::call_with(

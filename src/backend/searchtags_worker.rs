@@ -1,5 +1,7 @@
+use foldhash::quality::RandomState;
 use super::{Event, Index, Mutex, Ordering, Pass, Sender, CHUNK};
-use std::collections::HashSet;
+
+type HashSet<T> = std::collections::HashSet<T, RandomState>;
 
 // The worker: each indexed row's tags once, in chunks, then the landing event the loop answers the standing query on.
 pub(super) fn read_all(pass: &Pass, index: &Mutex<Index>, len: usize, events: &Sender<Event>) {

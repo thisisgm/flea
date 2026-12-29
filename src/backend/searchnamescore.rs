@@ -3,7 +3,7 @@ use crate::backend::searchmatch::ascii::{Bits, Own};
 use crate::backend::searchmatch::{Letter, Matcher, State, WORD};
 #[cfg(test)]
 use crate::backend::searchmatch::{HIT_SPAN, NAME};
-use crate::backend::searchnames::GROUP_NAMES;
+use crate::backend::searchnames::{GroupMask, GROUP_NAMES};
 use crate::backend::searchtypo;
 
 pub(super) struct Worker {
@@ -86,7 +86,7 @@ impl Worker {
         first: usize,
         slots: &mut [NameSlot],
         generation: u32,
-        matched_groups: &mut [u64],
+        matched_groups: &mut [GroupMask],
     ) -> (usize, usize) {
         self.state.resize(matcher.needle.len());
         let filter = index
@@ -97,7 +97,7 @@ impl Worker {
         for (offset, slots) in slots.chunks_mut(GROUP_NAMES).enumerate() {
             let group = first_group + offset;
             let first = (group * GROUP_NAMES) as u32;
-            let mut matched = 0;
+            let mut matched = GroupMask::default();
             for at in filter.names(group, slots.len()) {
                 let id = first + at as u32;
                 if !length_eligible(matcher, index, id) {
@@ -111,7 +111,7 @@ impl Worker {
                 };
                 scored += 1;
                 real += usize::from(score >= WORD);
-                matched |= u64::from(score != NO_SCORE) << at;
+                matched[at / 64] |= u64::from(score != NO_SCORE) << (at % 64);
             }
             if let Some(word) = matched_groups.get_mut(offset) {
                 *word = matched;
@@ -128,7 +128,7 @@ impl Worker {
         first: usize,
         slots: &mut [NameSlot],
         generation: u32,
-        matched_groups: &mut [u64],
+        matched_groups: &mut [GroupMask],
     ) {
         let filter = index
             .names
@@ -137,7 +137,7 @@ impl Worker {
         for (offset, slots) in slots.chunks_mut(GROUP_NAMES).enumerate() {
             let group = first_group + offset;
             let first = (group * GROUP_NAMES) as u32;
-            let mut matched = 0;
+            let mut matched = GroupMask::default();
             for at in filter.names(group, slots.len()) {
                 let id = first + at as u32;
                 let slot = &mut slots[at];
@@ -149,12 +149,14 @@ impl Worker {
                             score,
                             own: Own::NONE,
                         };
-                        matched |= 1 << at;
+                        matched[at / 64] |= 1 << (at % 64);
                     }
                 }
             }
-            if let Some(word) = matched_groups.get_mut(offset) {
-                *word |= matched;
+            if let Some(words) = matched_groups.get_mut(offset) {
+                for (word, added) in words.iter_mut().zip(matched) {
+                    *word |= added;
+                }
             }
         }
     }

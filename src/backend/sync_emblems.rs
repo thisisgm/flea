@@ -3,7 +3,7 @@ use crate::backend::listing::Listing;
 use crate::backend::meta::{reach, Meta};
 use crate::backend::tags;
 use flea::ui_logic_plugin_settings::emblems::{parse_xattr, EmblemPair};
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};

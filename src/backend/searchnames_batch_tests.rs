@@ -78,8 +78,8 @@ fn search_batch_interns_across_a_bitmap_group_boundary() {
     let boundary = GROUP_NAMES as u32;
     assert_eq!(ids, [boundary - 1, boundary, boundary + 1]);
     let filter = names.filter(mask(b"z"), 0);
-    assert_eq!(filter.word(0), 1 << (GROUP_NAMES - 1));
-    assert_eq!(filter.word(1), 0b11);
+    assert_eq!(filter.word_group(0), [0, 0, 0, 1 << 63]);
+    assert_eq!(filter.word_group(1), [0b11, 0, 0, 0]);
 }
 
 #[test]

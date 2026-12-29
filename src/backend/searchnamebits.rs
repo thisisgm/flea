@@ -1,8 +1,18 @@
 use super::super::searchbits::{set_bits, Unknown, CLASS_COUNT, LITERALS, UNKNOWN};
-use super::{Refusal, GROUP_NAMES};
+use super::{GroupMask, Refusal, GROUP_NAMES};
 
-// One transposed word per class, packed together for each 64-name group.
-type Group = [u64; CLASS_COUNT + 1];
+#[path = "searchnamebits_kernel.rs"]
+mod kernel;
+
+type Kernel = unsafe fn(&Group, &[usize], &[usize], usize) -> GroupMask;
+
+// One vector per class, packed together for each 256-name group.
+#[repr(align(32))]
+struct Group([GroupMask; CLASS_COUNT + 1]);
+
+fn population(mask: &GroupMask) -> u32 {
+    mask.iter().map(|word| word.count_ones()).sum()
+}
 
 pub(super) struct NameBits {
     groups: Vec<Group>,
@@ -25,22 +35,22 @@ impl NameBits {
         let (group, at) = (id / GROUP_NAMES, id % GROUP_NAMES);
         if at == 0 {
             if let Some(prev) = self.groups.last() {
-                for (count, &word) in self.counts.iter_mut().zip(&prev[..CLASS_COUNT]) {
-                    *count += word.count_ones();
+                for (count, word) in self.counts.iter_mut().zip(&prev.0[..CLASS_COUNT]) {
+                    *count += population(word);
                 }
             }
-            self.groups.push([0; CLASS_COUNT + 1]);
+            self.groups.push(Group([[0; 4]; CLASS_COUNT + 1]));
         }
-        let columns = &mut self.groups[group];
-        let lane = 1 << at;
+        let columns = &mut self.groups[group].0;
+        let (word, lane) = (at / 64, 1 << (at % 64));
         if bits & UNKNOWN != 0 {
-            columns[CLASS_COUNT] |= lane;
+            columns[CLASS_COUNT][word] |= lane;
         }
         let mut known = bits & ((1u64 << CLASS_COUNT) - 1);
         while known != 0 {
             let class = known.trailing_zeros() as usize;
             known &= known - 1;
-            columns[class] |= lane;
+            columns[class][word] |= lane;
         }
     }
 
@@ -76,7 +86,7 @@ impl NameBits {
             let mandatory = required.count_ones() as usize;
             let tail = self.groups.last();
             let count_of = |class: usize| {
-                self.counts[class] + tail.map_or(0, |group| group[class].count_ones())
+                self.counts[class] + tail.map_or(0, |group| population(&group.0[class]))
             };
             // Start with the rarest classes to reject entire words early.
             classes[..mandatory].sort_unstable_by_key(|&class| count_of(class));
@@ -90,6 +100,7 @@ impl NameBits {
             mandatory,
             budget,
             reject_known,
+            kernel: kernel::detect(),
         }
     }
 }
@@ -101,49 +112,29 @@ pub(crate) struct Filter<'a> {
     mandatory: usize,
     budget: usize,
     reject_known: bool,
+    kernel: Kernel,
 }
 
 impl Filter<'_> {
-    pub(crate) fn word(&self, group: usize) -> u64 {
-        if self.reject_known {
-            return self.groups[group][CLASS_COUNT];
-        }
+    pub(crate) fn word_group(&self, group: usize) -> GroupMask {
         let columns = &self.groups[group];
-        let unknown = columns[CLASS_COUNT];
+        if self.reject_known {
+            return columns.0[CLASS_COUNT];
+        }
         let (required, editable) = self.classes[..self.count].split_at(self.mandatory);
-        let mut present = u64::MAX;
-        for &class in required {
-            present &= columns[class];
-            if present == 0 {
-                return unknown;
-            }
-        }
-        if editable.len() <= self.budget {
-            return present | unknown;
-        }
-
-        // Each plane marks names missing at least one, two, or three distinct query letters.
-        let (mut one, mut two, mut three) = (0, 0, 0);
-        if self.budget == 1 {
-            for &class in editable {
-                let missing = !columns[class];
-                two |= one & missing;
-                one |= missing;
-            }
-            present &= !two;
-        } else {
-            for &class in editable {
-                let missing = !columns[class];
-                three |= two & missing;
-                two |= one & missing;
-                one |= missing;
-            }
-            present &= !three;
-        }
-        present | unknown
+        // SAFETY: The kernel was selected for this CPU. All class indexes are in range.
+        unsafe { (self.kernel)(columns, required, editable, self.budget) }
     }
 
     pub(crate) fn names(&self, group: usize, len: usize) -> impl Iterator<Item = usize> + use<> {
-        set_bits(self.word(group)).take_while(move |&at| at < len)
+        self.word_group(group)
+            .into_iter()
+            .enumerate()
+            .flat_map(|(word, bits)| set_bits(bits).map(move |at| word * 64 + at))
+            .take_while(move |&at| at < len)
     }
 }
+
+#[cfg(test)]
+#[path = "searchnamebits_kernel_tests.rs"]
+mod tests;
