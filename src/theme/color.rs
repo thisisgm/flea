@@ -116,16 +116,15 @@ impl Color {
         }
     }
 
+    fn argb_bytes(self) -> [u8; 4] {
+        let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        [q(self.a), q(self.r), q(self.g), q(self.b)]
+    }
+
     // Golden colors always have eight bits per channel and an explicit leading alpha byte.
     pub fn argb(self) -> String {
-        let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-        format!(
-            "#{:02x}{:02x}{:02x}{:02x}",
-            q(self.a),
-            q(self.r),
-            q(self.g),
-            q(self.b)
-        )
+        let [a, r, g, b] = self.argb_bytes();
+        format!("#{a:02x}{r:02x}{g:02x}{b:02x}")
     }
 
     pub fn hex(self) -> String {
@@ -179,7 +178,7 @@ pub fn ensure_ratio(ink: Color, ground: Color, need: f64) -> Color {
             (best.g + step).clamp(0.0, 1.0),
             (best.b + step).clamp(0.0, 1.0),
         );
-        if next.argb() == best.argb() {
+        if next.argb_bytes() == best.argb_bytes() {
             break;
         }
         best = next;

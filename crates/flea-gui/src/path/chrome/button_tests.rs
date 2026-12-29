@@ -82,6 +82,21 @@ fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(cx: &m
             assert_eq!(node.is_selected(), selected);
             assert!(node.supports_action(Action::Click));
         }
+        for (_, active) in MODES {
+            view.inputs.view = active;
+            for (index, mode) in MODES {
+                let ink = gpui::Hsla::default();
+                let control = view.button(sizes, index, true, ink, ink, cx);
+                let mut node = Node::new(control.a11y_role().unwrap());
+                control.write_a11y_info(&mut node);
+                assert_eq!(
+                    node.is_selected(),
+                    Some(mode == active),
+                    "{active:?} / {mode:?}"
+                );
+            }
+        }
+        view.inputs.view = View::Grid;
         view.activate_button(5, cx);
         view.inputs.up = false;
         view.activate_button(1, cx);
@@ -186,7 +201,7 @@ fn painted(
     cx.add_window_view(|_, cx| ChromeView::new(path, inputs, cx))
 }
 
-/// The solid fills drawn exactly inside each control's slot, by control.
+/// The interaction fills by control. At rest a view slot contains only its glyph.
 fn plates(
     chrome: &gpui::Entity<ChromeView>,
     cx: &mut gpui::VisualTestContext,
@@ -200,39 +215,88 @@ fn plates(
         let frame = frame.borrow();
         let quads = window.painted_quads();
         let sized = |side: f32| (side / scale - ring).abs() < 0.6;
-        (0..frame.controls.len())
-            .filter_map(|index| {
-                let slot = frame.controls[index].bounds?;
-                let fill = quads.iter().find_map(|quad| {
-                    let centre = quad.bounds.center();
-                    let centre = gpui::point(px(centre.x.0 / scale), px(centre.y.0 / scale));
-                    let own = sized(quad.bounds.size.width.0)
-                        && sized(quad.bounds.size.height.0)
-                        && slot.contains(&centre);
-                    quad.background.as_solid().filter(|_| own)
-                })?;
-                Some((index, fill))
-            })
-            .collect()
+        let mut fills = Vec::new();
+        for (index, control) in frame.controls.iter().enumerate() {
+            let Some(slot) = control.bounds else { continue };
+            for quad in &quads {
+                let centre = quad.bounds.center();
+                let centre = gpui::point(px(centre.x.0 / scale), px(centre.y.0 / scale));
+                if !slot.contains(&centre) {
+                    continue;
+                }
+                if MODES.iter().any(|(mode_index, _)| *mode_index == index) {
+                    // A quad contained by the slot is control paint, even if it is a tiny dot.
+                    if !(control.hovered || control.pressed || control.focused) {
+                        let bounds = quad.bounds;
+                        assert!(
+                            bounds.left().0 < f32::from(slot.left()) * scale
+                                || bounds.right().0 > f32::from(slot.right()) * scale
+                                || bounds.top().0 < f32::from(slot.top()) * scale
+                                || bounds.bottom().0 > f32::from(slot.bottom()) * scale,
+                            "view button {index} painted a quad at rest: {bounds:?}"
+                        );
+                    }
+                    assert!(
+                        quad.border_color.a == 0. || quad.border_widths == gpui::Edges::default(),
+                        "view button {index} painted a border"
+                    );
+                }
+                if sized(quad.bounds.size.width.0)
+                    && sized(quad.bounds.size.height.0)
+                    && let Some(fill) = quad.background.as_solid()
+                {
+                    fills.push((index, fill));
+                }
+            }
+        }
+        fills
     })
 }
 
 #[gpui::test]
-fn only_the_view_in_effect_rests_on_a_plate_and_hover_steps_above_it(cx: &mut TestAppContext) {
+fn view_buttons_only_draw_borderless_interaction_plates(cx: &mut TestAppContext) {
     let theme = crate::palette::Theme::default();
     let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
-    let [rest, hover, ..] = colors.secondary;
-    assert_ne!(rest, hover);
+    let [_, hover, press, _] = colors.secondary;
+    let [focus, ..] = colors.secondary_focus;
+    let modifiers = gpui::Modifiers::none();
+    let outside = gpui::point(px(600.), px(80.));
     for (index, view) in MODES {
         let (chrome, cx) = painted(cx, view);
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
         cx.simulate_resize(gpui::size(px(1200.), px(40.)));
-        assert_eq!(plates(&chrome, cx), [(index, rest)], "{view:?} at rest");
-        let slot = chrome.read_with(cx, |chrome, _| chrome.frame.borrow().controls[index].bounds);
-        cx.simulate_mouse_move(slot.unwrap().center(), None, gpui::Modifiers::none());
-        assert_eq!(plates(&chrome, cx), [(index, hover)], "{view:?} hovered");
+        assert_eq!(plates(&chrome, cx), [], "{view:?} at rest");
+        let inactive = MODES.iter().find(|(_, mode)| *mode != view).unwrap().0;
+        for target in [index, inactive] {
+            let centre = chrome.read_with(cx, |chrome, _| {
+                chrome.frame.borrow().controls[target]
+                    .bounds
+                    .unwrap()
+                    .center()
+            });
+            cx.simulate_mouse_move(centre, None, modifiers);
+            assert_eq!(plates(&chrome, cx), [(target, hover)], "{view:?} hovered");
+            cx.simulate_mouse_down(centre, MouseButton::Left, modifiers);
+            assert_eq!(plates(&chrome, cx), [(target, press)], "{view:?} pressed");
+            cx.simulate_mouse_move(outside, MouseButton::Left, modifiers);
+            cx.simulate_mouse_up(outside, MouseButton::Left, modifiers);
+            assert_eq!(plates(&chrome, cx), [], "{view:?} after pointer exit");
+
+            cx.update(|window, cx| {
+                let handle = chrome.read(cx).focus[target].clone();
+                window.focus(&handle, cx);
+            });
+            assert_eq!(plates(&chrome, cx), [(target, focus)], "{view:?} focused");
+            cx.update(|window, cx| window.blur(cx));
+            assert_eq!(plates(&chrome, cx), [], "{view:?} after blur");
+        }
         cx.update(|window, _| window.remove_window());
     }
 }
+
+#[path = "view_ink_tests.rs"]
+mod view_ink_tests;
 
 #[gpui::test]
 fn search_stays_in_the_toolbar_of_every_view(cx: &mut TestAppContext) {
