@@ -1,4 +1,4 @@
-use super::mime::{last_component, with_lower, Db, HashMap};
+use super::mime::{ascii_suffix, last_component, Db, HashMap};
 
 // One pass over many names: each spelling of an extension is resolved once.
 pub struct Lookups<'a> {
@@ -19,41 +19,45 @@ impl<'a> Lookups<'a> {
         let db = self.db;
         let base = last_component(name);
         let shown = flea::bytename::display(base);
-        let bytes = shown.as_bytes();
-        let inner_dot = (bytes.len() > 1)
-            .then(|| memchr::memchr(b'.', &bytes[1..]).map(|at| at + 1))
-            .flatten();
         // Lowercasing can depend on the letters before it outside ASCII, so only an ASCII extension is shared.
-        let Some(suffix) = inner_dot
-            .map(|dot| &shown[dot..])
-            .filter(|suffix| suffix.is_ascii())
-        else {
+        let Some(suffix) = ascii_suffix(&shown) else {
             return db.lookup(base);
         };
-        if !db.may_be_dotted_whole_name(shown.as_ref()) {
-            if let Some(found) = self.seen.get(suffix) {
-                return *found;
-            }
-            let found = db.by_extension_suffix(shown.as_ref(), suffix);
-            self.seen.insert(suffix.to_owned(), found);
-            return found;
+        if let Some(found) = db.by_dotted_whole_name(&shown) {
+            return Some(found);
         }
-        with_lower(shown.as_ref(), |lower| {
-            db.by_whole_name(shown.as_ref(), lower).or_else(|| {
-                if let Some(found) = self.seen.get(suffix) {
-                    return *found;
-                }
-                let found = db.by_extension_suffix(shown.as_ref(), suffix);
-                self.seen.insert(suffix.to_owned(), found);
-                found
-            })
-        })
+        if let Some(found) = self.seen.get(suffix) {
+            return *found;
+        }
+        let found = db.by_extension_suffix(&shown, suffix);
+        self.seen.insert(suffix.to_owned(), found);
+        found
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dotted_whole_names_beat_the_cached_suffix() {
+        let globs = concat!(
+            "50:text/plain:*.txt\n",
+            "50:text/x-cmake:CMakeLists.txt\n",
+            "50:text/x-literal:k.txt\n",
+        );
+        let db = Db::from_str(globs);
+        let mut pass = Lookups::new(&db);
+        assert_eq!(pass.lookup("other.txt"), Some("text/plain"));
+        for (name, expected) in [
+            ("CMakeLists.txt", "text/x-cmake"),
+            ("CMa\u{212a}eLists.txt", "text/x-cmake"),
+            ("\u{212a}.txt", "text/x-literal"),
+        ] {
+            assert_eq!(pass.lookup(name), Some(expected), "{name}");
+        }
+        assert_eq!(pass.lookup("another.txt"), Some("text/plain"));
+    }
 
     #[test]
     fn one_pass_answers_every_name_as_a_single_lookup_does() {

@@ -1,9 +1,11 @@
 //! Immutable arena-backed string maps: one UTF-8 buffer with deduplicated values and open-addressed u32 slots.
-use foldhash::fast::RandomState;
+use foldhash::quality::RandomState;
+use std::alloc::Layout;
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
 const EMPTY: u32 = u32::MAX;
+type OwnedPair = (Box<str>, Box<str>);
 
 #[derive(Clone, Copy)]
 struct Entry {
@@ -16,7 +18,7 @@ struct Entry {
 #[derive(Default)]
 pub struct ArenaBuilder {
     buf: String,
-    interned: HashMap<String, (u32, u16), RandomState>,
+    interned: HashMap<String, u32, RandomState>,
 }
 
 impl ArenaBuilder {
@@ -27,53 +29,53 @@ impl ArenaBuilder {
         }
     }
 
-    fn intern(&mut self, text: &str) -> (u32, u16) {
-        if let Some(&span) = self.interned.get(text) {
-            return span;
+    fn intern(&mut self, text: &str, len: u16) -> Option<u32> {
+        if let Some(&off) = self.interned.get(text) {
+            return Some(off);
         }
-        let off = self.buf.len() as u32;
-        let len = text.len() as u16;
+        let off = span_offset(self.buf.len(), len)?;
         self.buf.push_str(text);
-        self.interned.insert(text.to_owned(), (off, len));
-        (off, len)
+        self.interned.insert(text.to_owned(), off);
+        Some(off)
     }
 
-    pub fn table<'a>(
-        &mut self,
-        pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
-    ) -> SubMap {
+    fn entry(&mut self, key: &str, value: &str) -> Option<Entry> {
+        let key_len = u16::try_from(key.len()).ok()?;
+        let val_len = u16::try_from(value.len()).ok()?;
+        let key_off = self.intern(key, key_len)?;
+        let val_off = self.intern(value, val_len)?;
+        Some(Entry {
+            key_off,
+            key_len,
+            val_off,
+            val_len,
+        })
+    }
+
+    /// Builds a table in this arena. The last value for each key wins.
+    pub fn table<'a>(&mut self, pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> SubMap {
+        let mut unique = HashMap::with_hasher(RandomState::default());
+        unique.extend(pairs);
+
         let mut entries = Vec::new();
-        for (k, v) in pairs {
-            if k.len() > usize::from(u16::MAX) || v.len() > usize::from(u16::MAX) {
-                continue;
+        let mut overflow = Vec::new();
+        let mut cap = 0;
+        for (key, value) in unique {
+            if let Some(next_cap) = entries.len().checked_add(1).and_then(slot_capacity)
+                && let Some(entry) = self.entry(key, value)
+            {
+                entries.push(entry);
+                cap = next_cap;
+            } else {
+                overflow.push((Box::<str>::from(key), Box::<str>::from(value)));
             }
-            let (key_off, key_len) = self.intern(k);
-            let (val_off, val_len) = self.intern(v);
-            entries.push(Entry {
-                key_off,
-                key_len,
-                val_off,
-                val_len,
-            });
         }
-        if entries.is_empty() {
-            return SubMap::empty();
-        }
+        overflow.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         let hash = RandomState::default();
-        let cap = (entries.len() * 4 / 3 + 2).max(8).next_power_of_two();
-        let mask = cap - 1;
-        let mut slots = vec![EMPTY; cap];
-        for (idx, entry) in entries.iter().enumerate() {
-            let key = &self.buf[entry.key_off as usize..entry.key_off as usize + entry.key_len as usize];
-            let mut at = hash.hash_one(key) as usize & mask;
-            while slots[at] != EMPTY {
-                at = (at + 1) & mask;
-            }
-            slots[at] = idx as u32;
-        }
         SubMap {
+            slots: build_slots(&self.buf, &entries, cap, &hash),
             entries: entries.into_boxed_slice(),
-            slots: slots.into_boxed_slice(),
+            overflow: overflow.into_boxed_slice(),
             hash,
         }
     }
@@ -83,23 +85,62 @@ impl ArenaBuilder {
     }
 }
 
+fn span_offset(offset: usize, len: u16) -> Option<u32> {
+    let offset = u32::try_from(offset).ok()?;
+    let end = offset.checked_add(u32::from(len))?;
+    // String and Vec allocations must also fit in isize on 32-bit targets.
+    isize::try_from(end).ok()?;
+    Some(offset)
+}
+
+fn slot_capacity(count: usize) -> Option<usize> {
+    let entries = u32::try_from(count).ok()?;
+    // This also bounds every entry index below the EMPTY sentinel.
+    let min_slots = (entries.checked_mul(4)? / 3).checked_add(2)?;
+    let cap = usize::try_from(min_slots.max(8).checked_next_power_of_two()?).ok()?;
+    Layout::array::<Entry>(count).ok()?;
+    Layout::array::<u32>(cap).ok()?;
+    Some(cap)
+}
+
+fn build_slots(arena: &str, entries: &[Entry], cap: usize, hash: &RandomState) -> Box<[u32]> {
+    let mut slots = vec![EMPTY; cap].into_boxed_slice();
+    debug_assert!(entries.len() < EMPTY as usize);
+    for (idx, entry) in (0..EMPTY).zip(entries) {
+        let mask = cap - 1;
+        let start = entry.key_off as usize;
+        let key = &arena[start..start + usize::from(entry.key_len)];
+        let mut at = hash.hash_one(key) as usize & mask;
+        while slots[at] != EMPTY {
+            at = (at + 1) & mask;
+        }
+        slots[at] = idx;
+    }
+    slots
+}
+
 pub struct SubMap {
     entries: Box<[Entry]>,
     slots: Box<[u32]>,
+    // Sorted by key for lookup when a pair exceeds the packed representation.
+    overflow: Box<[OwnedPair]>,
     hash: RandomState,
 }
 
 impl SubMap {
-    fn empty() -> Self {
-        Self {
-            entries: Box::new([]),
-            slots: Box::new([]),
-            hash: RandomState::default(),
-        }
+    #[inline]
+    pub fn get<'a>(&'a self, arena: &'a str, key: &str) -> Option<&'a str> {
+        self.get_packed(arena, key).or_else(|| {
+            let idx = self
+                .overflow
+                .binary_search_by(|(k, _)| k.as_ref().cmp(key))
+                .ok()?;
+            Some(self.overflow[idx].1.as_ref())
+        })
     }
 
     #[inline]
-    pub fn get<'a>(&self, arena: &'a str, key: &str) -> Option<&'a str> {
+    fn get_packed<'a>(&self, arena: &'a str, key: &str) -> Option<&'a str> {
         if self.slots.is_empty() {
             return None;
         }
@@ -144,3 +185,7 @@ impl PackedMap {
         self.map.get(&self.arena, key)
     }
 }
+
+#[cfg(test)]
+#[path = "packedmap_tests.rs"]
+mod tests;

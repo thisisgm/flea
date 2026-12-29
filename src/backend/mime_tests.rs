@@ -161,3 +161,81 @@ fn partial_user_table_keeps_system_types_and_respects_weight_and_precedence() {
     assert_eq!(db.lookup("same.tie"), Some("text/x-user-tie"));
     assert_eq!(db.lookup("win.heavy"), Some("text/x-sys-heavy"));
 }
+
+#[test]
+fn kelvin_sign_in_whole_name_beats_the_suffix() {
+    assert_whole_name_beats_suffix("CMakeLists.txt", "CMa\u{212a}eLists.txt");
+    assert_whole_name_beats_suffix("k.txt", "\u{212a}.txt");
+    let literal = format!("{}k.txt", "a".repeat(57));
+    let name = format!("{}\u{212a}.txt", "a".repeat(57));
+    assert_eq!((name.len(), literal.len()), (64, 62));
+    assert_whole_name_beats_suffix(&literal, &name);
+}
+
+#[test]
+fn dotted_whole_name_mask_keeps_ascii_matches_and_rejects_misses() {
+    assert_whole_name_beats_suffix("CMakeLists.txt", "CMakeLists.txt");
+    let db = Db::from_str("50:text/x-cmake:CMakeLists.txt\n");
+    assert!(db.may_be_dotted_whole_name("CMakeLists.txt"));
+    assert!(!db.may_be_dotted_whole_name("XMakeLists.txt"));
+    assert!(!db.may_be_dotted_whole_name("CMakeList.txt"));
+    assert!(!db.may_be_dotted_whole_name(""));
+    let suffix_only = Db::from_str("50:text/plain:*.txt\n50:text/x-makefile:Makefile\n");
+    assert!(!suffix_only.may_be_dotted_whole_name("\u{212a}.txt"));
+}
+
+#[test]
+fn dotted_whole_name_mask_handles_long_and_unicode_globs() {
+    for len in [63, 64, 65] {
+        let literal = format!("{}.txt", "A".repeat(len - 4));
+        assert_whole_name_beats_suffix(&literal, &literal.to_ascii_lowercase());
+        let db = Db::from_str(&format!("50:text/x-literal:{literal}\n"));
+        assert_eq!(db.may_be_dotted_whole_name("z.txt"), len >= 64);
+    }
+    assert_whole_name_beats_suffix("\u{130}.txt", "i\u{307}.txt");
+    let unicode = Db::from_str("50:text/x-literal:\u{e9}.txt\n");
+    assert!(unicode.may_be_dotted_whole_name("z.txt"));
+}
+
+#[test]
+fn cs_suffix_mask_handles_long_and_unicode_globs() {
+    for len in [63, 64, 65] {
+        let suffix = format!(".{}", "A".repeat(len - 1));
+        let db = Db::from_str(&format!(
+            "50:text/x-exact:*{suffix}:cs\n50:text/plain:*{suffix}\n"
+        ));
+        assert!(db.may_be_cs_suffix(&suffix));
+        assert_eq!(db.may_be_cs_suffix(".txt"), len >= 64);
+        for (name, expected) in [
+            (format!("file{suffix}"), "text/x-exact"),
+            (format!("file{}", suffix.to_ascii_lowercase()), "text/plain"),
+        ] {
+            assert_eq!(db.lookup(&name), Some(expected));
+        }
+    }
+    let unicode = Db::from_str("50:text/x-exact:*.\u{c9}:cs\n50:text/plain:*.\u{e9}\n");
+    assert!(unicode.may_be_cs_suffix(".txt"));
+    assert_eq!(unicode.lookup("x.\u{c9}"), Some("text/x-exact"));
+    assert_eq!(unicode.lookup("x.\u{e9}"), Some("text/plain"));
+}
+
+#[test]
+fn with_lower_handles_the_stack_buffer_boundary() {
+    for len in [255, 256, 257] {
+        let lower_ascii = "a".repeat(len);
+        with_lower(&lower_ascii, |lower| {
+            assert!(std::ptr::eq(lower, lower_ascii.as_str()));
+        });
+        for name in [
+            format!("{}A", "a".repeat(len - 1)),
+            format!("{}\u{130}", "a".repeat(len - 2)),
+        ] {
+            with_lower(&name, |lower| assert_eq!(lower, name.to_lowercase()));
+        }
+    }
+}
+
+fn assert_whole_name_beats_suffix(glob: &str, name: &str) {
+    let db = Db::from_str(&format!("50:text/plain:*.txt\n50:text/x-cmake:{glob}\n"));
+    assert_eq!(db.lookup(name), Some("text/x-cmake"), "{name}");
+}

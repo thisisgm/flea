@@ -140,16 +140,20 @@ impl Db {
 
     // False guarantees no literal whole-name glob can match a dotted filename `name`.
     #[inline]
-    pub(super) fn may_be_dotted_whole_name(&self, name: &str) -> bool {
+    fn may_be_dotted_whole_name(&self, name: &str) -> bool {
         if self.flags & 1 != 0 {
             return true;
+        }
+        if !name.is_ascii() {
+            // Unicode lowercasing can change the first byte and length (e.g. U+212A to k).
+            return self.dot_len_mask != 0;
         }
         let len = name.len();
         if len == 0 || len >= 64 || (self.dot_len_mask & (1u64 << len)) == 0 {
             return false;
         }
         let first = name.as_bytes()[0];
-        first < 128 && (self.dot_first_mask & (1u128 << first.to_ascii_lowercase())) != 0
+        self.dot_first_mask & (1u128 << first.to_ascii_lowercase()) != 0
     }
 
     #[inline]
@@ -169,15 +173,10 @@ impl Db {
     pub fn lookup(&self, name: &str) -> Option<&str> {
         // A name that is not UTF-8 is typed by its shown spelling, where its extension is.
         let shown = flea::bytename::display(last_component(name));
-        let bytes = shown.as_bytes();
-        let inner_dot = (bytes.len() > 1)
-            .then(|| bytes[1..].iter().position(|&b| b == b'.').map(|at| at + 1))
-            .flatten();
-        if let Some(dot) = inner_dot
-            && shown[dot..].is_ascii()
-            && !self.may_be_dotted_whole_name(&shown)
-        {
-            return self.by_extension_suffix(&shown, &shown[dot..]);
+        if let Some(suffix) = ascii_suffix(&shown) {
+            return self
+                .by_dotted_whole_name(&shown)
+                .or_else(|| self.by_extension_suffix(&shown, suffix));
         }
         with_lower(&shown, |lower| {
             self.by_whole_name(&shown, lower)
@@ -185,7 +184,23 @@ impl Db {
         })
     }
 
-    pub(super) fn by_whole_name(&self, name: &str, lower: &str) -> Option<&str> {
+    #[inline]
+    pub(super) fn by_dotted_whole_name(&self, name: &str) -> Option<&str> {
+        if !self.may_be_dotted_whole_name(name) {
+            return None;
+        }
+        // With only short ASCII literals, examine the lowercased first character before
+        // lowercasing the full name. No Unicode casing context changes a letter into ASCII.
+        if self.flags & 1 == 0 {
+            let first = name.chars().next()?.to_lowercase().next()?;
+            if !first.is_ascii() || self.dot_first_mask & (1u128 << u32::from(first)) == 0 {
+                return None;
+            }
+        }
+        with_lower(name, |lower| self.by_whole_name(name, lower))
+    }
+
+    fn by_whole_name(&self, name: &str, lower: &str) -> Option<&str> {
         let found = self
             .by_name_cs
             .get(&self.arena, name)
@@ -193,7 +208,7 @@ impl Db {
         found.map(|mime| camera_type(mime, name))
     }
 
-    pub(super) fn by_extension(&self, name: &str, lower: &str) -> Option<&str> {
+    fn by_extension(&self, name: &str, lower: &str) -> Option<&str> {
         // Lowercasing never adds or removes a dot, so the two strings' dots pair up and each offset indexes its own string.
         let dots = name.match_indices('.').zip(lower.match_indices('.'));
         // The earliest dot is the longest suffix, so .tar.gz beats .gz rather than racing it on weight.
@@ -234,6 +249,13 @@ impl Db {
 // Issue 89, nixfred: a search or listpaths row is a path relative to the base, and the by-name globs are keyed on bare names.
 pub(super) fn last_component(name: &str) -> &str {
     name.rfind('/').map_or(name, |cut| &name[cut + 1..])
+}
+
+#[inline]
+pub(super) fn ascii_suffix(name: &str) -> Option<&str> {
+    let after_hidden_dot = name.strip_prefix('.').unwrap_or(name);
+    let suffix = &after_hidden_dot[after_hidden_dot.find('.')?..];
+    suffix.is_ascii().then_some(suffix)
 }
 
 pub(super) fn with_lower<T>(name: &str, read: impl FnOnce(&str) -> T) -> T {
