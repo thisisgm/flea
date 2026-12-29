@@ -275,6 +275,14 @@ pub(super) struct Image {
 }
 
 impl Image {
+    pub(super) fn transparent() -> Self {
+        Self {
+            width: 1,
+            height: 1,
+            rgba: vec![[0; 4]],
+        }
+    }
+
     pub(super) fn area(&self) -> usize {
         self.rgba.len()
     }

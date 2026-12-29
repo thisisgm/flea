@@ -1,11 +1,12 @@
 //! One-shot rasterizer for the font specimen jail.
 use super::{FONT_LIMIT, MAX_PX, MIN_PX, TEXT_LIMIT};
 use flea::ui_logic_doc_preview::font::{
-    CODE_CELLS, FIRST_SHEET_FILES, MAX_BATCH_PIXELS, MORE_EXAMPLES, SPECIMEN_LINES as ROWS,
+    INKED_SHEET_FILES, MAX_BATCH_PIXELS, SPECIMEN_LINES as ROWS,
 };
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::PathBuf;
 
 #[path = "specimen/lines.rs"]
 mod lines;
@@ -22,7 +23,6 @@ const INKS: usize = 6;
 enum Kind {
     Sheet(Option<[Colour; INKS]>),
     Sample,
-    Code([Colour; INKS]),
 }
 
 #[derive(Clone, Copy)]
@@ -61,7 +61,6 @@ impl<'a> Request<'a> {
             "sheet" if inks.is_empty() => Kind::Sheet(None),
             "sheet" => Kind::Sheet(Some(csv(inks, colour)?)),
             "sample" if inks.is_empty() => Kind::Sample,
-            "code" => Kind::Code(csv(inks, colour)?),
             _ => return None,
         };
         let slot = match slot.as_str() {
@@ -72,9 +71,7 @@ impl<'a> Request<'a> {
         let sizes = csv(sizes, physical_size)?;
         let code_size = match rest {
             [] => None,
-            [px] if matches!(kind, Kind::Code(_) | Kind::Sheet(Some(_))) => {
-                Some(physical_size(px)?)
-            }
+            [px] if matches!(kind, Kind::Sheet(Some(_))) => Some(physical_size(px)?),
             _ => return None,
         };
         Some(Self {
@@ -89,25 +86,29 @@ impl<'a> Request<'a> {
         })
     }
 
-    fn draw(&self) -> Option<()> {
-        if !self.output.is_dir() {
-            return None;
-        }
-        let bytes = read_font(&self.input)?;
-        let mut painter = raster::Painter::new(&bytes)?;
+    fn count(&self) -> usize {
         match self.kind {
-            Kind::Sheet(inks) => self.draw_sheet(&mut painter, inks),
+            Kind::Sheet(Some(_)) => INKED_SHEET_FILES,
+            Kind::Sheet(None) => ROWS,
+            Kind::Sample => self.sizes.len(),
+        }
+    }
+
+    fn draw(&self, outputs: Vec<File>, confine: bool) -> Option<()> {
+        let (file, metadata) =
+            crate::backend::regfile::open_if_regular_with_meta(&self.input, 0).ok()?;
+        if confine {
+            flea::forkjail::confine_preopened()?;
+        }
+        let bytes = read_font(file, metadata.len())?;
+        let mut painter = raster::Painter::new(&bytes)?;
+        let mut files = outputs.into_iter();
+        match self.kind {
+            Kind::Sheet(inks) => self.draw_sheet(&mut painter, &mut files, inks),
             Kind::Sample => {
-                for (index, px) in self.sizes.into_iter().enumerate() {
+                for px in self.sizes {
                     let line = lines::Line::plain(self.text, px, self.foreground);
-                    self.write_image(index, painter.draw_sample(&line)?)?;
-                }
-                Some(())
-            }
-            Kind::Code(inks) => {
-                for index in 0..MORE_EXAMPLES {
-                    let lines = lines::example(self, index + 1, inks);
-                    self.write_image(index, painter.draw_code(&lines, self.code_size)?)?;
+                    painter.draw_sample(&line)?.write(files.next()?).ok()?;
                 }
                 Some(())
             }
@@ -117,43 +118,56 @@ impl<'a> Request<'a> {
     fn draw_sheet(
         &self,
         painter: &mut raster::Painter<'_>,
+        files: &mut impl Iterator<Item = File>,
         inks: Option<[Colour; INKS]>,
     ) -> Option<()> {
-        let share = MAX_BATCH_PIXELS / FIRST_SHEET_FILES;
+        let count = self.count();
+        let share = MAX_BATCH_PIXELS / count;
         let mut remaining = MAX_BATCH_PIXELS;
+        let mut has_ink = false;
         for (index, line) in lines::specimens(self).iter().enumerate() {
-            // Reserve one share for each still-unpainted image, including Markdown.
-            // Unused room from earlier rows can keep a later sheet row at full size.
-            let limit = if inks.is_some() {
-                remaining - (FIRST_SHEET_FILES - index - 1) * share
-            } else {
-                raster::ROW_PIXELS
-            };
-            let image = painter.draw(line, limit)?;
+            // Unused pixels from earlier rows can keep a later row at full size.
+            let limit = remaining - (count - index - 1) * share;
+            let image = painter.draw(line, limit);
+            has_ink |= image.is_some();
+            let image = image.unwrap_or_else(raster::Image::transparent);
             remaining -= image.area();
-            self.write_image(index, image)?;
+            image.write(files.next()?).ok()?;
         }
         if let Some(inks) = inks {
-            let lines = lines::example(self, 0, inks);
-            self.write_image(ROWS, painter.draw_code(&lines, self.code_size)?)?;
+            let lines = lines::example(self, inks);
+            painter
+                .draw_code(&lines, self.code_size)
+                .unwrap_or_else(raster::Image::transparent)
+                .write(files.next()?)
+                .ok()?;
         }
-        Some(())
+        has_ink.then_some(())
     }
 
-    fn write_image(&self, index: usize, image: raster::Image) -> Option<()> {
-        let file = File::create_new(self.output.join(format!("{index}.png"))).ok()?;
-        image.write(file).ok()
+    fn output_files(&self) -> Option<Vec<File>> {
+        (0..self.count())
+            .map(|index| {
+                let path = self.output.join(format!("{index}.png"));
+                let file = File::options()
+                    .write(true)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                    .open(path)
+                    .ok()?;
+                let meta = file.metadata().ok()?;
+                (meta.is_file() && meta.len() == 0).then_some(file)
+            })
+            .collect()
     }
 }
 
-fn read_font(path: &Path) -> Option<Vec<u8>> {
-    let (file, metadata) = crate::backend::regfile::open_if_regular_with_meta(path, 0).ok()?;
-    if metadata.len() > FONT_LIMIT {
+fn read_font(file: impl Read, len: u64) -> Option<Vec<u8>> {
+    if len > FONT_LIMIT {
         return None;
     }
-    let mut bytes = vec![0; metadata.len() as usize];
+    let mut bytes = vec![0; len as usize];
     // Read only the statted extent; growth or truncation during this read invalidates the job.
-    let mut file = file.take(metadata.len() + 1);
+    let mut file = file.take(len + 1);
     file.read_exact(&mut bytes).ok()?;
     (file.read(&mut [0]).ok()? == 0).then_some(bytes)
 }
@@ -186,7 +200,7 @@ fn csv<T: Default + Copy, const N: usize>(
 
 pub(crate) fn run(args: &[String]) -> i32 {
     if Request::parse(args)
-        .and_then(|request| request.draw())
+        .and_then(|request| request.draw(request.output_files()?, true))
         .is_some()
     {
         0

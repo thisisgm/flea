@@ -1,7 +1,5 @@
 use super::{MAX_PNG_BYTES, PNG_SIGNATURE, SET_SUFFIX};
-use crate::backend::fontinfo::render::Batch;
 use crate::backend::regfile::{open_if_regular_with_meta, RegularFile};
-use flea::ui_logic_doc_preview::font::CODE_CELLS;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -29,25 +27,18 @@ pub(in crate::backend::fontinfo) fn is_png(path: &Path) -> bool {
     file.read_exact(&mut magic).is_ok() && magic == PNG_SIGNATURE
 }
 
-pub(super) fn native_set(files: &[PathBuf], batch: Batch) -> bool {
-    files.iter().enumerate().all(|(i, path)| {
-        let rows = if batch.packed(i) {
-            CODE_CELLS as u32
-        } else {
-            1
-        };
-        native_png(path, rows)
-    })
+pub(super) fn native_set(files: &[PathBuf]) -> bool {
+    files.iter().all(|path| native_png(path))
 }
 
-fn native_png(path: &Path, rows: u32) -> bool {
+fn native_png(path: &Path) -> bool {
     let Some((file, size)) = open(path) else {
         return false;
     };
     let mut bytes = Vec::with_capacity(size as usize + 1);
     file.take(size + 1).read_to_end(&mut bytes).is_ok()
         && bytes.len() as u64 == size
-        && check_native_png(&bytes).is_some_and(|height| height % rows == 0)
+        && check_native_png(&bytes).is_some()
 }
 
 // The native encoder writes a static RGBA image: IHDR, consecutive IDAT chunks, and IEND.

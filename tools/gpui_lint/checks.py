@@ -163,8 +163,8 @@ def background_only(known, foreground_roots, fields, function_targets, method_ta
 
 # Color opacity blends ink and remains legal. Element opacity mutes every child.
 ELEMENT_OPACITY_FILES = {
-    # One image canvas and no text or control under it; paint_image takes no opacity.
-    "crates/flea-gui/src/leaf/image.rs",
+    # One thumbnail and no text or control under it; paint_image takes no opacity.
+    "crates/flea-gui/src/list/element/cut_picture.rs",
     "crates/flea-gui/src/tabs/bar_element.rs",
 }
 

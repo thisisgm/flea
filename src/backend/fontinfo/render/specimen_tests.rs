@@ -2,9 +2,7 @@ use super::*;
 use crate::backend::fontinfo::sample::tests::font_with;
 use crate::backend::testdir::TestDir;
 use crate::json::{field_str, field_str_array};
-use flea::ui_logic_doc_preview::font::{
-    CODE_CELLS, FIRST_SHEET_FILES, MORE_EXAMPLES, SPECIMEN_LINES as NATIVE_SAMPLES,
-};
+use flea::ui_logic_doc_preview::font::{INKED_SHEET_FILES, SPECIMEN_LINES as NATIVE_SAMPLES};
 use std::cell::Cell;
 use std::sync::atomic::AtomicU64;
 
@@ -22,8 +20,8 @@ fn optional_fields_are_strict_and_existing_requests_keep_their_defaults() {
     assert_eq!(legacy.check().unwrap().slot, Slot::Look);
     assert!(matches!(legacy.check().unwrap().specimen, Specimen::Legacy));
 
-    let code = parse(&format!(r#","slot":"column","specimen":"code",{INKS}"#));
-    let options = code.check().unwrap();
+    let sheet = parse(&format!(r#","slot":"column","specimen":"sheet",{INKS}"#));
+    let options = sheet.check().unwrap();
     assert_eq!(options.slot, Slot::Column);
     assert_eq!(
         options.specimen.inks_csv(),
@@ -45,8 +43,8 @@ fn optional_fields_are_strict_and_existing_requests_keep_their_defaults() {
         r#","specimen":"code""#,
         r#","specimen":"code","inks":"red""#,
         &format!(",{INKS}"),
-        r##","specimen":"code","inks":["#111111","#222222","#333333","#444444","#555555",false]"##,
-        r##","specimen":"code","inks":["#111111","#222222","#333333","#444444","#555555","#666666",null]"##,
+        r##","specimen":"sheet","inks":["#111111","#222222","#333333","#444444","#555555",false]"##,
+        r##","specimen":"sheet","inks":["#111111","#222222","#333333","#444444","#555555","#666666",null]"##,
     ] {
         let bad = parse(extra);
         assert_eq!(bad.id, 831);
@@ -68,15 +66,13 @@ fn optional_fields_are_strict_and_existing_requests_keep_their_defaults() {
 
 #[test]
 fn code_size_only_accepts_whole_physical_pixels_for_inked_requests() {
-    for kind in ["sheet", "code"] {
-        for px in [6, 400] {
-            let ask = parse(&format!(r#","specimen":"{kind}",{INKS},"codeSize":{px}"#));
-            assert_eq!(ask.check().unwrap().code_size, Some(px));
-        }
-        for px in ["5", "401", "22.0", "1e2", r#""20""#, "null", "true"] {
-            let ask = parse(&format!(r#","specimen":"{kind}",{INKS},"codeSize":{px}"#));
-            assert!(ask.check().is_err(), "{px}");
-        }
+    for px in [6, 400] {
+        let ask = parse(&format!(r#","specimen":"sheet",{INKS},"codeSize":{px}"#));
+        assert_eq!(ask.check().unwrap().code_size, Some(px));
+    }
+    for px in ["5", "401", "22.0", "1e2", r#""20""#, "null", "true"] {
+        let ask = parse(&format!(r#","specimen":"sheet",{INKS},"codeSize":{px}"#));
+        assert!(ask.check().is_err(), "{px}");
     }
     for extra in [r#","codeSize":22"#, r#","specimen":"sheet","codeSize":22"#] {
         assert!(parse(extra).check().is_err(), "{extra}");
@@ -88,7 +84,7 @@ fn turn() -> Turn {
 }
 
 fn fixture(d: &TestDir, range: (u16, u16)) -> PathBuf {
-    let path = d.join("fixture.ttf");
+    let path = d.join(&format!("fixture-{:04x}.ttf", range.0));
     fs::write(&path, font_with(&[range])).unwrap();
     path
 }
@@ -116,25 +112,19 @@ fn write_rows(path: &Path, rows: usize) {
 }
 
 #[test]
-fn sheets_and_code_return_their_expected_batch_and_palette_key() {
+fn sheets_use_distinct_layout_and_palette_keys() {
     let d = TestDir::new("font-native");
     let root = d.join("cache");
     let path = fixture(&d, (0x20, 0x7e));
     let jobs = Cell::new(0);
-    let mut draw = |args: &[String], _: &Path, work: &mut Work, input: Option<&File>| {
+    let mut draw = |args: &[String], _: &Path, work: &mut Work, input: Option<(&File, Batch)>| {
         assert!(input.is_some(), "native runner must hold its source");
         assert_eq!(args[1], "--font-specimen-worker");
         assert_eq!(&args[6..8], ["#102030", "22,15,12"]);
         assert_eq!(args[9], "A quick fox");
-        let (count, code_starts) = match (args[4].as_str(), args[8].is_empty()) {
-            ("sheet", true) => (NATIVE_SAMPLES, NATIVE_SAMPLES),
-            ("sheet", false) => (FIRST_SHEET_FILES, NATIVE_SAMPLES),
-            ("code", false) => (MORE_EXAMPLES, 0),
-            _ => panic!("unexpected worker request: {args:?}"),
-        };
-        for i in 0..count {
-            let path = work.dir.join(worker::OUTPUT_LEAF).join(format!("{i}.png"));
-            write_rows(&path, if i >= code_starts { CODE_CELLS } else { 1 });
+        let (_, batch) = input.unwrap();
+        for i in 0..batch.count() {
+            write_png(&work.dir.join(worker::OUTPUT_LEAF).join(format!("{i}.png")));
         }
         jobs.set(jobs.get() + 1);
         Ok(())
@@ -147,15 +137,10 @@ fn sheets_and_code_return_their_expected_batch_and_palette_key() {
             r#","specimen":"sheet","slot":"column""#.to_owned(),
             NATIVE_SAMPLES,
         ),
-        (format!(r#","specimen":"sheet",{INKS}"#), FIRST_SHEET_FILES),
+        (format!(r#","specimen":"sheet",{INKS}"#), INKED_SHEET_FILES),
         (
             format!(r#","specimen":"sheet",{inks_changed}"#),
-            FIRST_SHEET_FILES,
-        ),
-        (format!(r#","specimen":"code",{INKS}"#), MORE_EXAMPLES),
-        (
-            format!(r#","specimen":"code",{inks_changed}"#),
-            MORE_EXAMPLES,
+            INKED_SHEET_FILES,
         ),
     ];
     for (extra, count) in &requests {
@@ -181,35 +166,34 @@ fn sheets_and_code_return_their_expected_batch_and_palette_key() {
 }
 
 #[test]
-fn a_sheet_falls_back_for_other_scripts_and_symbols_but_code_does_not() {
+fn a_sheet_falls_back_for_other_scripts_and_symbols() {
     let d = TestDir::new("font-native-fallback");
     let root = d.join("cache");
     let mut sheet = parse(&format!(r#","specimen":"sheet",{INKS},"codeSize":30"#));
-    let mut code = parse(&format!(r#","specimen":"code",{INKS}"#));
     let jobs = Cell::new(0);
-    for (range, expected) in [((0x400, 0x4ff), "Съешь"), ((0x2500, 0x257f), "─━")] {
+    for (range, expected) in [
+        ((0x400, 0x4ff), "\u{421}\u{44a}\u{435}\u{448}\u{44c}"),
+        ((0x2500, 0x257f), "\u{2500}\u{2501}"),
+    ] {
         let path = fixture(&d, range);
         sheet.path.clone_from(&path);
-        code.path = path;
-        let mut draw = |args: &[String], _: &Path, work: &mut Work, input: Option<&File>| {
-            assert!(input.is_some());
-            assert_eq!(args[1], "--font-specimen-worker");
-            assert_eq!(args[4], "sample");
-            assert!(args[8].is_empty());
-            assert!(args[9].starts_with(expected), "{args:?}");
-            assert_eq!(args.len(), 10, "{args:?}");
-            for i in 0..SAMPLES {
-                write_png(&work.dir.join(worker::OUTPUT_LEAF).join(format!("{i}.png")));
-            }
-            jobs.set(jobs.get() + 1);
-            Ok(())
-        };
+        let mut draw =
+            |args: &[String], _: &Path, work: &mut Work, input: Option<(&File, Batch)>| {
+                assert!(input.is_some());
+                assert_eq!(args[1], "--font-specimen-worker");
+                assert_eq!(args[4], "sample");
+                assert!(args[8].is_empty());
+                assert!(args[9].starts_with(expected), "{args:?}");
+                assert_eq!(args.len(), 10, "{args:?}");
+                for i in 0..SAMPLES {
+                    write_png(&work.dir.join(worker::OUTPUT_LEAF).join(format!("{i}.png")));
+                }
+                jobs.set(jobs.get() + 1);
+                Ok(())
+            };
         let line = reply(&sheet, &root, &mut draw);
         assert_eq!(field_str_array(&line, "files").len(), SAMPLES, "{line}");
         assert_eq!(line, reply(&sheet, &root, &mut draw));
-        let refusal = reply(&code, &root, &mut draw);
-        assert!(field_str(&refusal, "err").is_some(), "{refusal}");
-        assert!(field_str_array(&refusal, "files").is_empty());
     }
     assert_eq!(jobs.get(), 2);
 }
@@ -268,39 +252,55 @@ fn oversized_sheets_keep_three_labels_without_loading_the_face_in_the_worker() {
         Ok(())
     });
     assert_eq!(field_str_array(&line, "files").len(), SAMPLES);
-    let mut no_job =
-        |_: &[String], _: &Path, _: &mut Work, _: Option<&File>| panic!("unexpected render");
+    let mut no_job = |_: &[String], _: &Path, _: &mut Work, _: Option<(&File, Batch)>| {
+        panic!("unexpected render")
+    };
     assert_eq!(reply(&sheet, &root, &mut no_job), line);
-    let mut code = parse(&format!(r#","specimen":"code",{INKS}"#));
-    code.path = path;
-    let refusal = reply(&code, &root, &mut no_job);
-    assert!(field_str(&refusal, "err").is_some_and(|msg| msg.contains("too large")));
 }
 
 #[test]
-fn a_short_batch_never_publishes_a_partial_sheet_or_code_set() {
+fn native_render_failure_keeps_the_legacy_sample() {
+    let d = TestDir::new("font-native-render-refusal");
+    let root = d.join("cache");
+    let mut ask = parse(&format!(r#","specimen":"sheet",{INKS}"#));
+    ask.path = fixture(&d, (0x20, 0x7e));
+    let calls = Cell::new(0);
+    let mut draw = |args: &[String], _: &Path, work: &mut Work, input: Option<(&File, Batch)>| {
+        calls.set(calls.get() + 1);
+        if input.is_some() {
+            return Err(crate::backend::opsreq::op_err(
+                "font",
+                "",
+                "native renderer refused",
+            ));
+        }
+        assert_eq!(args[0], "magick");
+        for i in 0..SAMPLES {
+            write_png(&work.dir.join(format!("{i}.png")));
+        }
+        Ok(())
+    };
+    let line = reply(&ask, &root, &mut draw);
+    assert_eq!(field_str_array(&line, "files").len(), SAMPLES, "{line}");
+    assert_eq!(reply(&ask, &root, &mut draw), line);
+    assert_eq!(calls.get(), 2);
+}
+
+#[test]
+fn a_short_batch_never_publishes_a_partial_sheet() {
     let d = TestDir::new("font-native-partial");
     let root = d.join("cache");
-    let path = fixture(&d, (0x20, 0x7e));
-    for (kind, missing, rows) in [
-        ("sheet", NATIVE_SAMPLES, 1),
-        ("code", MORE_EXAMPLES - 1, CODE_CELLS),
-    ] {
-        let mut ask = parse(&format!(r#","specimen":"{kind}",{INKS}"#));
-        ask.path.clone_from(&path);
-        let line = reply(&ask, &root, &mut |_, _, work, _| {
-            for i in 0..missing {
-                write_rows(
-                    &work.dir.join(worker::OUTPUT_LEAF).join(format!("{i}.png")),
-                    rows,
-                );
-            }
-            Ok(())
-        });
-        assert!(field_str(&line, "err").is_some_and(|err| err.contains("complete specimen")));
-        assert!(field_str_array(&line, "files").is_empty());
-        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
-    }
+    let mut ask = parse(&format!(r#","specimen":"sheet",{INKS}"#));
+    ask.path = fixture(&d, (0x20, 0x7e));
+    let line = reply(&ask, &root, &mut |_, _, work, _| {
+        for i in 0..NATIVE_SAMPLES {
+            write_png(&work.dir.join(worker::OUTPUT_LEAF).join(format!("{i}.png")));
+        }
+        Ok(())
+    });
+    assert!(field_str(&line, "err").is_some_and(|err| err.contains("complete specimen")));
+    assert!(field_str_array(&line, "files").is_empty());
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
 }
 
 #[test]
@@ -311,7 +311,7 @@ fn an_in_place_edit_during_native_render_never_publishes_the_batch() {
     ask.path = fixture(&d, (0x20, 0x7e));
     let original = fs::read(&ask.path).unwrap();
     let rejected = reply(&ask, &root, &mut |_, source, work, input| {
-        let before = input.unwrap().metadata().unwrap();
+        let before = input.unwrap().0.metadata().unwrap();
         let mut changed = original.clone();
         changed[0] ^= 1;
         fs::write(source, changed).unwrap();
@@ -319,7 +319,7 @@ fn an_in_place_edit_during_native_render_never_publishes_the_batch() {
             .unwrap()
             .set_modified(before.modified().unwrap() + std::time::Duration::from_secs(60))
             .unwrap();
-        let after = input.unwrap().metadata().unwrap();
+        let after = input.unwrap().0.metadata().unwrap();
         assert_eq!(before.ino(), after.ino());
         assert_eq!(before.len(), after.len());
         for i in 0..NATIVE_SAMPLES {

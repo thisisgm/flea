@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 pub(super) const COPY_LIMIT: u64 = super::fontinfo::FONT_LIMIT;
 const TOO_SLOW: &str = "that font takes too long to read";
 const READERS_BUSY: &str = "Other font reads are still waiting. Try again.";
-// All four viewer lanes may read one mount without taking the slots for other mounts.
-const MAX_READERS_PER_MOUNT: usize = 4;
-const MAX_REMOTE_READERS: usize = 8;
+// Allow both surfaces on one mount and leave capacity for another mount after cancellation.
+const MAX_READERS_PER_MOUNT: usize = 2;
+const MAX_REMOTE_READERS: usize = 4;
 type Readers = Mutex<[Option<PathBuf>; MAX_REMOTE_READERS]>;
 static REMOTE_READERS: Readers = Mutex::new([const { None }; MAX_REMOTE_READERS]);
 

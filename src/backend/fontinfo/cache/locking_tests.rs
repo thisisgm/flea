@@ -11,14 +11,14 @@ fn stage(dir: &Path, count: usize) -> Vec<PathBuf> {
 }
 
 #[test]
-fn an_uninked_sheet_is_not_a_packed_code_set_of_the_same_length() {
+fn an_uninked_sheet_cannot_satisfy_an_inked_request() {
     let d = TestDir::new("font-cache-shape");
     let root = d.dir("cache");
     let work = d.dir("work");
     stage(&work, NATIVE_SAMPLES);
     publish_specimen(&root, TEST_KEY, &work, Batch::Sheet, &|| false).unwrap();
     let inks = std::array::from_fn(|_| String::from("#112233"));
-    for (kind, hit) in [(Specimen::Sheet(None), true), (Specimen::Code(inks), false)] {
+    for (kind, hit) in [(Specimen::Sheet(None), true), (Specimen::Sheet(Some(inks)), false)] {
         let found = lookup(&root, TEST_KEY, &kind, &|| false, || Ok(Facts::default()));
         assert_eq!(found.unwrap().is_some(), hit);
     }

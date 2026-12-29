@@ -157,11 +157,11 @@ fn the_wire_lines_have_the_documented_shape() {
         PathBuf::from("/c/a-2.png"),
     ];
     assert_eq!(
-        looked_line(4, &facts, &files, None),
+        looked_line(4, &facts, &files),
         r#"{"t":"fontlooked","id":4,"family":"Inter","style":"Bold","glyphs":2548,"files":["/c/a-0.png","/c/a-1.png","/c/a-2.png"]}"#
     );
     assert_eq!(
-        looked_line(5, &Facts::default(), &files, None),
+        looked_line(5, &Facts::default(), &files),
         r#"{"t":"fontlooked","id":5,"files":["/c/a-0.png","/c/a-1.png","/c/a-2.png"]}"#
     );
     assert_eq!(

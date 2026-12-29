@@ -83,7 +83,6 @@ impl SelectionPreview {
                 continue;
             };
             view.update(cx, |view, cx| {
-                view.set_editor_radius(gpui::px(self.corner), cx);
                 view.set_visible(drawn && exposed, cx);
                 // A held frame can still paint, but the pending frame owns the column's
                 // request slot. Deactivate the old view so layout cannot send an ask either.

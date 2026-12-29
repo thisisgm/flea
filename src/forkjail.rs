@@ -169,16 +169,6 @@ fn lock_down(abi: i64) -> Option<()> {
     };
     // SAFETY: attr matches the supplied size, and a successful syscall returns an owned ruleset fd.
     unsafe {
-        if prctl(
-            PR_SET_NO_NEW_PRIVS,
-            1 as c_ulong,
-            0 as c_ulong,
-            0 as c_ulong,
-            0 as c_ulong,
-        ) != 0
-        {
-            return None;
-        }
         let ruleset = syscall(
             SYS_LANDLOCK_CREATE_RULESET,
             &attr as *const RulesetAttr,
@@ -191,6 +181,31 @@ fn lock_down(abi: i64) -> Option<()> {
         let ruleset = OwnedFd::from_raw_fd(ruleset as RawFd);
         (syscall(SYS_LANDLOCK_RESTRICT_SELF, ruleset.as_raw_fd(), 0u32) == 0).then_some(())
     }
+}
+
+fn no_new_privileges() -> Option<()> {
+    // SAFETY: PR_SET_NO_NEW_PRIVS takes integer flags and no pointers.
+    (unsafe {
+        prctl(
+            PR_SET_NO_NEW_PRIVS,
+            1 as c_ulong,
+            0 as c_ulong,
+            0 as c_ulong,
+            0 as c_ulong,
+        )
+    } == 0)
+        .then_some(())
+}
+
+/// Seal a one-shot namespace worker that already holds its bounded input and output files.
+pub fn confine_preopened() -> Option<()> {
+    forbid_dumping();
+    no_new_privileges()?;
+    // The read-only namespace and fixed output bind mounts also cover kernels without Landlock.
+    if let Some(abi) = landlock_abi() {
+        lock_down(abi)?;
+    }
+    install_call_filter()
 }
 
 // The child's whole descriptor table becomes /dev/null on 0 to 2, the input on 3 and the output on 4.
@@ -242,6 +257,7 @@ pub fn confine(input: RawFd, output: RawFd, abi: i64, limits: Limits) -> Option<
     set_limit(RLIMIT_CPU, u64::from(limits.cpu_seconds))?;
     set_limit(RLIMIT_AS, limits.address_space)?;
     set_limit(RLIMIT_FSIZE, limits.file_size)?;
+    no_new_privileges()?;
     lock_down(abi)?;
     install_call_filter()
 }

@@ -1,10 +1,11 @@
-use super::{Colour, Request, Slot, CODE_CELLS, INKS, MAX_PX, ROWS};
+use super::{Colour, Request, Slot, INKS, MAX_PX, ROWS};
 use std::borrow::Cow;
 use swash::text::{ClusterBreak, Codepoint};
 
 #[path = "code.rs"]
 mod code;
-use code::MenuLine;
+use code::Tokens;
+use flea::ui_logic_doc_preview::font::CODE_LINES;
 
 pub(super) struct Line<'a> {
     pub text: Cow<'a, str>,
@@ -30,7 +31,7 @@ impl<'a> Line<'a> {
             .unwrap_or(self.foreground)
     }
 
-    fn code(tokens: MenuLine, px: u16, foreground: Colour, inks: [Colour; INKS]) -> Self {
+    fn code(tokens: Tokens, px: u16, foreground: Colour, inks: [Colour; INKS]) -> Self {
         let mut text = String::new();
         let mut byte_inks = Vec::new();
         for &(token, role) in tokens {
@@ -83,15 +84,11 @@ pub(super) fn specimens<'a>(request: &Request<'a>) -> [Line<'a>; ROWS] {
     }
 }
 
-pub(super) fn example(
-    request: &Request<'_>,
-    index: usize,
-    inks: [Colour; INKS],
-) -> [Line<'static>; CODE_CELLS] {
+pub(super) fn example(request: &Request<'_>, inks: [Colour; INKS]) -> [Line<'static>; CODE_LINES] {
     let [large, medium, _] = request.sizes;
     let column = matches!(request.slot, Slot::Column);
     let px = if column { medium } else { large };
-    code::example(column, index).map(|tokens| Line::code(tokens, px, request.foreground, inks))
+    code::SAMPLE.map(|tokens| Line::code(tokens, px, request.foreground, inks))
 }
 
 fn split_sentence(text: &str) -> [&str; 3] {

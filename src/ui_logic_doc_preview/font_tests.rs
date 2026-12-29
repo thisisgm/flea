@@ -107,7 +107,6 @@ fn page(path: &str, size: u64) -> Page {
 fn good(id: u64, prefix: &str, family: &str) -> Reply {
     Reply {
         id,
-        revision: None,
         err: None,
         family: family.into(),
         style: "Regular".into(),
@@ -264,43 +263,28 @@ fn font_inactive_or_empty_asks_nothing() {
 }
 
 #[test]
-fn rich_sheet_and_code_keep_distinct_ids_and_follow_the_correct_surface() {
-    let inks = || std::array::from_fn(|i| format!("#abcde{i}"));
+fn inked_sheet_keeps_its_slot_and_never_asks_twice() {
     let mut p = page("/f/Mono.ttf", 64);
-    p.inks = Some(inks());
-    let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
-    assert!(!sheet.column && !sheet.code && sheet.inks == p.inks);
-    assert!(p.examples().is_none());
+    p.inks = Some(std::array::from_fn(|i| format!("#abcde{i}")));
     let rich = |id| Reply {
-        revision: Some("current".into()),
-        files: (0..FIRST_SHEET_FILES)
-            .map(|i| format!("/f/{i}.png"))
-            .collect(),
+        files: vec!["/f/sample.png".into(); INKED_SHEET_FILES],
         ..good(id, "sheet", "Mono")
     };
+    let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    assert!(!sheet.column);
+    assert_eq!(sheet.inks, p.inks);
     assert!(p.answered(rich(sheet.id)));
-    assert!(
-        !p.answered(rich(sheet.id)),
-        "a duplicate cannot restart a decode"
-    );
-    let code = p.examples().expect("code follows the sheet");
-    assert!(code.code);
-    assert_ne!(sheet.id, code.id);
-    assert_eq!(code.inks, Some(inks()));
-    assert!(!p.answered(rich(code.id)));
-    assert_eq!(p.look.as_ref().unwrap().reply.id, sheet.id);
+    assert!(!p.answered(rich(sheet.id)));
+    assert!(p.ask("#ffffff", "#000000", SAMPLE_SIZES).is_none());
     p.column = true;
     let column = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
     assert!(column.column);
-    assert!(p.examples().is_none(), "no code for the previous sheet");
+    assert_ne!(column.id, sheet.id);
     assert!(p.answered(rich(column.id)));
-    assert!(p.examples().unwrap().column);
-    p.active = false;
-    assert!(p.examples().is_none());
 }
 
 #[test]
-fn terminal_size_change_refreshes_sheet_and_all_languages() {
+fn terminal_size_change_refreshes_the_single_sheet() {
     let mut p = page("/f/Mono.ttf", 64);
     p.inks = Some(std::array::from_fn(|i| format!("#abcde{i}")));
     for size in [Some(12), Some(15), None] {
@@ -308,18 +292,15 @@ fn terminal_size_change_refreshes_sheet_and_all_languages() {
         let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
         assert_eq!(sheet.code_size, size);
         assert!(p.answered(Reply {
-            revision: Some("current".into()),
-            files: vec!["/f/sample.png".into(); FIRST_SHEET_FILES],
+            files: vec!["/f/sample.png".into(); INKED_SHEET_FILES],
             ..good(sheet.id, "sheet", "Mono")
         }));
-        assert_eq!(p.examples().unwrap().code_size, size);
         assert!(p.ask("#ffffff", "#000000", SAMPLE_SIZES).is_none());
     }
 }
 
 #[test]
-fn fallback_and_incomplete_sheets_never_request_code() {
-    // Even a full sheet cannot be paired with code if the source revision is missing.
+fn only_complete_sheet_and_fallback_shapes_are_drawn() {
     for count in 0..=8 {
         let mut p = page("/f/Script.otf", 64);
         let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
@@ -328,9 +309,8 @@ fn fallback_and_incomplete_sheets_never_request_code() {
         assert!(p.answered(reply));
         assert_eq!(
             p.drawn(),
-            [SAMPLE_SIZES.len(), SPECIMEN_LINES, FIRST_SHEET_FILES].contains(&count)
+            [SAMPLE_SIZES.len(), SPECIMEN_LINES, INKED_SHEET_FILES].contains(&count)
         );
-        assert!(p.examples().is_none());
     }
 }
 
@@ -347,7 +327,7 @@ fn a_replaced_font_gets_a_new_request_even_at_the_same_path() {
     assert_ne!(before.id, now.id);
     let catalog = crate::i18n::test_catalogs::english();
     assert!(p.answered(good(now.id, "new", "New")));
-    assert_eq!(p.facts_line(&catalog), "New · Regular");
+    assert_eq!(p.facts_line(&catalog), "New \u{b7} Regular");
     let reply = &mut p.look.as_mut().unwrap().reply;
     reply.family.clear();
     reply.style.clear();

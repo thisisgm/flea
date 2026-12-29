@@ -1,12 +1,13 @@
 use super::*;
 use crate::backend::testdir::TestDir;
 use flea::bytename::ExactText;
-use flea::ui_logic_doc_preview::font::CODE_ROWS;
+use flea::ui_logic_doc_preview::font::CODE_LINES;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufReader, Cursor};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
+use std::path::Path;
 
 pub(super) const FONT: &[u8] =
     include_bytes!("../../../../crates/flea-gui/tests/fonts/JetBrainsMono-Regular.ttf");
@@ -22,11 +23,23 @@ fn args(font: &Path, out: &Path, kind: &str, slot: &str) -> Vec<String> {
         slot,
         "#c1c2c3",
         "22,15,12",
-        if kind == "code" { PALETTE } else { "" },
+        "",
         TEXT,
     ]
     .map(str::to_owned)
     .to_vec()
+}
+
+fn run(args: &[String]) -> i32 {
+    let draw = || {
+        let request = Request::parse(args)?;
+        let files: Vec<_> = (0..request.count())
+            .map(|index| File::create_new(request.output.join(format!("{index}.png"))))
+            .collect::<Result<_, _>>()
+            .ok()?;
+        request.draw(files, false)
+    };
+    i32::from(draw().is_none())
 }
 
 fn decode(reader: impl std::io::BufRead + std::io::Seek) -> (u32, u32, Vec<u8>) {
@@ -111,73 +124,51 @@ fn sheet_writes_seven_transparent_rows_at_the_requested_sizes_and_exact_paths() 
 }
 
 #[test]
-fn rich_sheet_keeps_the_plain_rows_and_packs_markdown_before_the_other_languages() {
+fn inked_sheet_keeps_its_plain_rows_and_adds_one_code_sample() {
     let sandbox = TestDir::new("font-specimen-code");
     let font = sandbox.join("font.ttf");
     fs::write(&font, FONT).unwrap();
-    let sent: [Colour; INKS] = csv(PALETTE, colour).unwrap();
-    let [red, green, yellow, blue, magenta, cyan] = sent;
+    let [_, green, _, blue, magenta, _]: [Colour; INKS] = csv(PALETTE, colour).unwrap();
     for slot in ["look", "column"] {
         let plain = draw_rows(&font, &sandbox.dir(&format!("{slot}-plain")), "sheet", slot);
         let rich_dir = sandbox.dir(&format!("{slot}-rich"));
         let mut rich_args = args(&font, &rich_dir, "sheet", slot);
         rich_args[6] = PALETTE.into();
         assert_eq!(run(&rich_args), 0);
-        let rich = read_rows(&rich_dir, FIRST_SHEET_FILES);
+        let rich = read_rows(&rich_dir, INKED_SHEET_FILES);
         assert_eq!(&rich[..ROWS], &plain);
-
-        let more_dir = sandbox.dir(&format!("{slot}-more"));
-        assert_eq!(run(&args(&font, &more_dir, "code", slot)), 0);
-        let more = read_rows(&more_dir, MORE_EXAMPLES);
-        let expected = [
-            &[magenta, blue][..],
-            &[yellow, blue, cyan, FOREGROUND],
-            &[yellow, blue, magenta, cyan, FOREGROUND],
-            &[magenta, cyan, FOREGROUND],
-            &[blue, FOREGROUND],
-            &[red, green, magenta, cyan, FOREGROUND],
-            &[green, blue, cyan, FOREGROUND],
-            &[yellow, blue, FOREGROUND],
-        ];
-        for ((width, height, rgba), expected) in rich[ROWS..].iter().chain(&more).zip(expected) {
-            assert_eq!(*height as usize % CODE_CELLS, 0);
-            let cell_bytes = *width as usize * 4 * (*height as usize / CODE_CELLS);
-            let colours = ink(&rgba[..cell_bytes]);
-            assert!(
-                expected.iter().all(|colour| colours.contains(colour)),
-                "{colours:?}"
-            );
-            let mut start = 0;
-            for rows in CODE_ROWS {
-                let end = start + rows * cell_bytes;
-                assert!(ink(&rgba[start..end]).iter().any(|rgb| sent.contains(rgb)));
-                start = end;
-            }
-        }
+        let (width, height, rgba) = &rich[ROWS];
+        assert_eq!(*height as usize % CODE_LINES, 0);
+        let cell = *width as usize * 4 * (*height as usize / CODE_LINES);
+        let inks: Vec<_> = rgba.chunks_exact(cell).map(ink).collect();
+        assert_eq!(inks[0], [blue, magenta, FOREGROUND].into());
+        assert_eq!(inks[1], [green, blue, FOREGROUND].into());
+        assert_eq!(inks[2], [FOREGROUND].into());
     }
 }
 
 #[test]
-fn worker_validates_explicit_code_size_and_never_shrinks_it_to_fit() {
+fn oversized_terminal_sizes_keep_the_inked_sheet() {
     let sandbox = TestDir::new("font-specimen-exact-size");
     let font = sandbox.join("font.ttf");
     fs::write(&font, FONT).unwrap();
-    let out = sandbox.dir("out");
-    for kind in ["sheet", "sample"] {
-        let mut arguments = args(&font, &out, kind, "look");
-        arguments.push("24".into());
-        assert!(Request::parse(&arguments).is_none(), "{kind}");
+    for slot in ["look", "column"] {
+        for requested in [54, 400] {
+            let out = sandbox.dir(&format!("{slot}-{requested}"));
+            let mut arguments = args(&font, &out, "sheet", slot);
+            arguments[5] = "66,45,36".into();
+            arguments[6] = PALETTE.into();
+            arguments.push(requested.to_string());
+            assert_eq!(run(&arguments), 0, "{slot} with {requested}px code");
+            let images = read_rows(&out, INKED_SHEET_FILES);
+            let (width, height, rgba) = &images[ROWS];
+            assert!(ink(rgba).len() > 1);
+            assert!((*width as usize * *height as usize) <= 1024 * 1024);
+            if requested == 54 {
+                assert!(*height >= (requested + 2) * CODE_LINES as u32);
+            }
+        }
     }
-    let mut arguments = args(&font, &out, "code", "look");
-    arguments.push(String::new());
-    for px in ["", "5", "401", "24.0", "bogus"] {
-        arguments[8] = px.into();
-        assert!(Request::parse(&arguments).is_none(), "{px}");
-    }
-    arguments[8] = "400".into();
-    assert_eq!(Request::parse(&arguments).unwrap().code_size, Some(400));
-    assert_eq!(run(&arguments), 1);
-    assert_eq!(fs::read_dir(out).unwrap().count(), 0);
 }
 
 #[test]
@@ -192,7 +183,7 @@ fn bad_arguments_files_and_existing_output_are_refused() {
         (1, "not-absolute"),
         (2, "html"),
         (3, "grid"),
-        (4, "#aabbc🦊"),
+        (4, "#aabbc\u{1f98a}"),
         (5, "22,15,12,8"),
         (5, "22,15,0"),
         (5, "22,401,12"),
@@ -208,13 +199,17 @@ fn bad_arguments_files_and_existing_output_are_refused() {
     assert_ne!(run(&long), 0);
     assert_ne!(run(&valid[..7]), 0);
     let oversized = sandbox.join("large.ttf");
+    let large_output = sandbox.dir("large-out");
     File::create(&oversized)
         .unwrap()
         .set_len(FONT_LIMIT + 1)
         .unwrap();
-    assert_ne!(run(&args(&oversized, &out, "sheet", "look")), 0);
+    assert_ne!(run(&args(&oversized, &large_output, "sheet", "look")), 0);
     let broken = sandbox.file("invalid.ttf", "font-looking name, invalid bytes");
-    assert_ne!(run(&args(&broken, &out, "sheet", "look")), 0);
+    assert_ne!(
+        run(&args(&broken, &sandbox.dir("broken-out"), "sheet", "look")),
+        0
+    );
     assert_ne!(
         run(&args(&font, &sandbox.join("absent"), "sheet", "look")),
         0
@@ -252,6 +247,26 @@ fn unsupported_glyphs_leave_space_without_painting_tofu() {
 }
 
 #[test]
+fn unrenderable_sentence_rows_leave_the_rest_of_the_specimen_visible() {
+    let sandbox = TestDir::new("font-specimen-blank-rows");
+    let font = sandbox.join("font.ttf");
+    fs::write(&font, FONT).unwrap();
+    let out = sandbox.dir("out");
+    let mut arguments = args(&font, &out, "sheet", "look");
+    arguments[6] = PALETTE.into();
+    arguments[7] = "\u{10ffff}".into();
+    assert_eq!(run(&arguments), 0);
+    let (w, h, pixels) = decode(Cursor::new(fs::read(out.join("4.png")).unwrap()));
+    assert_eq!((w, h, pixels), (1, 1, vec![0; 4]));
+    for row in [0, ROWS] {
+        let (_, _, pixels) = decode(Cursor::new(
+            fs::read(out.join(format!("{row}.png"))).unwrap(),
+        ));
+        assert!(!ink(&pixels).is_empty());
+    }
+}
+
+#[test]
 fn maximum_size_requests_fit_within_the_gui_budget() {
     let sandbox = TestDir::new("font-specimen-max-size");
     let font = sandbox.join("font.ttf");
@@ -261,8 +276,6 @@ fn maximum_size_requests_fit_within_the_gui_budget() {
         ("sheet", "column", false),
         ("sheet", "look", true),
         ("sheet", "column", true),
-        ("code", "look", true),
-        ("code", "column", true),
     ] {
         let out = sandbox.dir(&format!("{kind}-{slot}-{inked}"));
         let mut args = args(&font, &out, kind, slot);
@@ -272,16 +285,12 @@ fn maximum_size_requests_fit_within_the_gui_budget() {
         }
         assert_eq!(run(&args), 0, "{kind} {slot} {inked}");
         let mut area = 0;
-        let count = match (kind, inked) {
-            ("code", _) => MORE_EXAMPLES,
-            (_, true) => FIRST_SHEET_FILES,
-            (_, false) => ROWS,
-        };
+        let count = if inked { INKED_SHEET_FILES } else { ROWS };
         for (index, (width, height, _)) in read_rows(&out, count).into_iter().enumerate() {
             let pixels = width as usize * height as usize;
             assert!(width <= 8192 && height <= 1400 && pixels <= 2 * 1024 * 1024);
-            if kind == "code" || index == ROWS {
-                assert_eq!(height as usize % CODE_CELLS, 0);
+            if index == ROWS {
+                assert_eq!(height as usize % CODE_LINES, 0);
                 assert!(pixels <= 1024 * 1024);
             }
             area += pixels;
@@ -308,7 +317,7 @@ fn sample_writes_three_intact_outline_rows_at_the_requested_sizes() {
     let sandbox = TestDir::new("font-sample-script");
     let font = sandbox.join("font.ttf");
     fs::write(&font, FONT).unwrap();
-    let script = "Съешь же ещё этих мягких булок";
+    let script = "\u{421}\u{44a}\u{435}\u{448}\u{44c} \u{436}\u{435} \u{435}\u{449}\u{451} \u{44d}\u{442}\u{438}\u{445} \u{43c}\u{44f}\u{433}\u{43a}\u{438}\u{445} \u{431}\u{443}\u{43b}\u{43e}\u{43a}";
     let mut painter = raster::Painter::new(FONT).unwrap();
     for slot in ["look", "column"] {
         let out = sandbox.dir(slot);
@@ -349,7 +358,7 @@ fn installed_noto_emoji_uses_its_own_colours_and_keeps_large_requests_bounded() 
             let mut args = args(font, &out, "sample", "look");
             args[4] = foreground.into();
             args[5] = sizes.into();
-            args[7] = "😀🦋🌿🍋🚀".into();
+            args[7] = "\u{1f600}\u{1f98b}\u{1f33f}\u{1f34b}\u{1f680}".into();
             assert_eq!(run(&args), 0);
             let rows = read_rows(&out, 3);
             assert!(rows.windows(2).all(|pair| pair[0].0 > pair[1].0));

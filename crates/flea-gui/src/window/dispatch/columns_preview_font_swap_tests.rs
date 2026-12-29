@@ -93,7 +93,7 @@ fn a_hidden_column_font_cannot_keep_copy_or_escape(cx: &mut TestAppContext) {
         cx.read_from_clipboard()
             .and_then(|item| item.text())
             .as_deref(),
-        Some("Inter · Bold")
+        Some("Inter \u{b7} Bold")
     );
 
     set_cursor(&shell, cx, 1);
@@ -136,14 +136,9 @@ fn a_column_font_under_quick_look_keeps_its_code_until_the_restyled_sheet_decode
     let lines = local(&shell, cx, "/files");
     let initial = field(ask(&lines, "fontlook"), "id");
     meta(&shell, cx, &lines, "");
-    let packed = PackedCode::new();
+    let packed = InkedSheet::new();
     answer(&shell, cx, &packed.sheet_reply(initial));
-    let lines = pump(cx);
-    let code = ask(&lines, "fontlook");
-    assert!(code.contains(r#""specimen":"code","inks":["#));
-    answer(&shell, cx, &packed.code_reply(field(code, "id")));
     draw(cx);
-    assert!(cx.debug_bounds("font-code-layer").is_some());
 
     let column = column(&shell, cx);
     cx.simulate_keystrokes("space");
@@ -153,7 +148,10 @@ fn a_column_font_under_quick_look_keeps_its_code_until_the_restyled_sheet_decode
     assert!(!opened.iter().any(
         |line| line.contains(r#""c":"fontlook","id":"#) && line.contains(r#""slot":"column""#)
     ));
-    assert!(cx.debug_bounds("font-code-layer").is_some());
+    assert_eq!(
+        cx.read(|cx| column.read(cx).shown.as_ref().unwrap().images.len()),
+        INKED_SHEET_FILES
+    );
 
     let recolor = |cx: &mut gpui::App| {
         let mut theme = cx
@@ -174,7 +172,10 @@ fn a_column_font_under_quick_look_keeps_its_code_until_the_restyled_sheet_decode
     assert!(requests[0].contains(r#""specimen":"sheet","inks":["#));
     let current = field(requests[0], "id");
     assert!(current > initial);
-    assert!(cx.debug_bounds("font-code-layer").is_some());
+    assert_eq!(
+        cx.read(|cx| column.read(cx).shown.as_ref().unwrap().images.len()),
+        INKED_SHEET_FILES
+    );
     assert_eq!(cx.read(|cx| column.read(cx).decoded), 1);
     assert!(route(&shell, cx, &packed.sheet_reply(current)));
     assert!(!pump(cx).iter().any(
@@ -185,7 +186,10 @@ fn a_column_font_under_quick_look_keeps_its_code_until_the_restyled_sheet_decode
         assert_eq!(column.decoded, 2);
         assert!(column.drawn());
     });
-    assert!(cx.debug_bounds("font-code-layer").is_some());
+    assert_eq!(
+        cx.read(|cx| column.read(cx).shown.as_ref().unwrap().images.len()),
+        INKED_SHEET_FILES
+    );
 
     cx.simulate_keystrokes("escape alt-p");
     pump(cx);

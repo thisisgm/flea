@@ -1,4 +1,4 @@
-use super::{answer, failed_line, worker, Ask, Slot, Specimen, Turn, MAGICK};
+use super::{answer, failed_line, worker, Ask, Slot, Turn, MAGICK};
 use crate::backend::aliases::Aliases;
 use crate::backend::fontinfo::cache;
 use crate::backend::mime::Db;
@@ -70,14 +70,11 @@ impl Lane {
     }
 }
 
-// Each backend has one column and one Quick Look. A code face can render beside
-// either static specimen without revoking its reply. Each lane holds one running
-// and one newest pending request, even when the font is on an unresponsive mount.
-static LANES: [Lane; 4] = [const { Lane::new() }; 4];
+// Each surface holds one running job and one newest pending job.
+static LANES: [Lane; 2] = [const { Lane::new() }; 2];
 
-fn lane(slot: Slot, specimen: &Specimen) -> &'static Lane {
-    let surface = usize::from(slot == Slot::Column) * 2;
-    &LANES[surface + usize::from(matches!(specimen, Specimen::Code(_)))]
+fn lane(slot: Slot) -> &'static Lane {
+    &LANES[usize::from(slot == Slot::Column)]
 }
 
 pub fn spawn(ask: Ask, mime: Arc<Db>, aliases: Arc<Aliases>, tx: Sender<OpMsg>) {
@@ -90,7 +87,7 @@ pub fn spawn(ask: Ask, mime: Arc<Db>, aliases: Arc<Aliases>, tx: Sender<OpMsg>) 
             return;
         }
     };
-    let lane = lane(options.slot, &options.specimen);
+    let lane = lane(options.slot);
     let mut queue = lane.queue.lock().unwrap_or_else(|e| e.into_inner());
     let turn = Turn::take(&lane.newest);
     let job = Job {
@@ -127,24 +124,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn supersession_is_independent_for_slots_and_static_vs_code() {
-        let inks = std::array::from_fn(|_| String::from("#112233"));
-        let sheet = Specimen::Sheet(Some(inks.clone()));
-        let code = Specimen::Code(inks);
-        let look_sheet = lane(Slot::Look, &sheet);
-        let column_sheet = lane(Slot::Column, &sheet);
-        let look_code = lane(Slot::Look, &code);
-        let column_code = lane(Slot::Column, &code);
-        let first = Turn::take(&look_sheet.newest);
-        let column = Turn::take(&column_sheet.newest);
-        let code = Turn::take(&look_code.newest);
-        let column_code = Turn::take(&column_code.newest);
+    fn supersession_is_independent_for_quick_look_and_columns() {
+        let look = lane(Slot::Look);
+        let first = Turn::take(&look.newest);
+        let column = Turn::take(&lane(Slot::Column).newest);
         assert!(!first.superseded());
-        let next = Turn::take(&lane(Slot::Look, &Specimen::Legacy).newest);
+        let next = Turn::take(&look.newest);
         assert!(first.superseded());
         assert!(!next.superseded());
         assert!(!column.superseded());
-        assert!(!code.superseded());
-        assert!(!column_code.superseded());
     }
 }

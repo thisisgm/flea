@@ -1,5 +1,4 @@
-//! Quick Look and the preview column show the sheet, name and first code example
-//! together. Only the other languages need a follow-up request.
+//! Quick Look and Columns share one static specimen request.
 use crate::i18n::I18n;
 pub use crate::ui_logic_preview_core::kinds::is_font;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,23 +9,10 @@ pub const SAMPLE_TEXT: &str = "The quick brown fox jumps over the lazy dog";
 pub const SAMPLE_SIZES: [u32; 3] = [22, 15, 12];
 /// Four character lines and three text lines.
 pub const SPECIMEN_LINES: usize = 7;
-/// The last image in an inked sheet contains the first language.
-pub const FIRST_SHEET_FILES: usize = SPECIMEN_LINES + 1;
-/// The first example travels with the sheet; the rest arrive in this order.
-pub const EXAMPLES: [&str; 8] = [
-    "preview.md",
-    "preview.rb",
-    "preview.rs",
-    "preview.ts",
-    "preview.go",
-    "preview.php",
-    "preview.cpp",
-    "preview.java",
-];
-pub const MORE_EXAMPLES: usize = EXAMPLES.len() - 1;
-/// Each language packs three complete snippets into equal-height rows in one PNG.
-pub const CODE_ROWS: [usize; 3] = [1, 3, 9];
-pub const CODE_CELLS: usize = CODE_ROWS[0] + CODE_ROWS[1] + CODE_ROWS[2];
+/// An inked sheet adds one syntax-highlighted sample.
+pub const INKED_SHEET_FILES: usize = SPECIMEN_LINES + 1;
+/// The code sample packs three lines into one image.
+pub const CODE_LINES: usize = 3;
 /// Limits shared by the renderer, its cache and the GUI decoder.
 pub const MAX_PNG_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_BATCH_PIXELS: usize = 8 * 1024 * 1024;
@@ -58,8 +44,7 @@ pub struct Ask {
     pub code_size: Option<u32>,
     pub text: &'static str,
     pub column: bool,
-    pub code: bool,
-    /// Both batches use the same syntax colours, in Flea's code palette order.
+    /// The optional code sample uses Flea's code palette order.
     pub inks: Option<[String; 6]>,
 }
 
@@ -67,8 +52,6 @@ pub struct Ask {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reply {
     pub id: u64,
-    /// The backend's file identity for matching the two independently rendered batches.
-    pub revision: Option<String>,
     pub err: Option<String>,
     pub family: String,
     pub style: String,
@@ -80,15 +63,7 @@ impl Reply {
     pub fn complete_sheet(&self) -> bool {
         self.err.is_none()
             && (self.files.len() == SAMPLE_SIZES.len()
-                || matches!(self.files.len(), SPECIMEN_LINES | FIRST_SHEET_FILES))
-    }
-
-    pub fn supports_examples(&self) -> bool {
-        self.files.len() == FIRST_SHEET_FILES
-            && self
-                .revision
-                .as_ref()
-                .is_some_and(|revision| !revision.is_empty())
+                || matches!(self.files.len(), SPECIMEN_LINES | INKED_SHEET_FILES))
     }
 }
 
@@ -171,22 +146,8 @@ impl Page {
             text: SAMPLE_TEXT,
             column: self.column,
             inks: self.inks.clone(),
-            code: false,
         });
         self.asked.clone()
-    }
-
-    /// Ask for examples only after the current sheet has landed. A script fallback keeps its
-    /// own three specimens; programming samples would show missing glyphs in that face.
-    pub fn examples(&self) -> Option<Ask> {
-        let sheet = self.asked.as_ref()?;
-        let look = self.look.as_ref()?;
-        (self.active && self.drawn() && look.reply.id == sheet.id && look.reply.supports_examples())
-            .then(|| Ask {
-                id: next_look_id(),
-                code: true,
-                ..sheet.clone()
-            })
     }
 
     /// One answer: read against its own request, and dropped unless it is the newest ask of this page.

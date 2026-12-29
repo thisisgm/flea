@@ -91,7 +91,10 @@ fn a_wholly_invisible_request_uses_the_specimen_but_keeps_joiners_in_words() {
     let ranges = [(0x20, 0x7e), (0x200b, 0x200f), (0xfe0f, 0xfe0f)];
     for invisible in ["   ", "\u{200b}", " \u{200d}\u{fe0f} "] {
         assert_eq!(native_text(invisible, &ranges), Some(BOARD));
-        assert_eq!(fallback_text(invisible, &[(0x2500, 0x2501)], true), "─━");
+        assert_eq!(
+            fallback_text(invisible, &[(0x2500, 0x2501)], true),
+            "\u{2500}\u{2501}"
+        );
     }
     let visible = "f\u{200d}i";
     assert_eq!(native_text(visible, &ranges), Some(visible));
@@ -176,11 +179,11 @@ fn crafted_groups_are_clamped_and_joined() {
 #[test]
 fn sheet_prefers_covered_natural_text_but_keeps_an_explicit_sample() {
     for phrase in [
-        "الخط العربي جميل",
-        "یہ ایک خوب صورت خط ہے",
-        "देवनागरी लिपि का नमूना",
-        "日本語の文字見本",
-        "😀🦋🌿🍋🚀",
+        "\u{627}\u{644}\u{62e}\u{637} \u{627}\u{644}\u{639}\u{631}\u{628}\u{64a} \u{62c}\u{645}\u{64a}\u{644}",
+        "\u{6cc}\u{6c1} \u{627}\u{6cc}\u{6a9} \u{62e}\u{648}\u{628} \u{635}\u{648}\u{631}\u{62a} \u{62e}\u{637} \u{6c1}\u{6d2}",
+        "\u{926}\u{947}\u{935}\u{928}\u{93e}\u{917}\u{930}\u{940} \u{932}\u{93f}\u{92a}\u{93f} \u{915}\u{93e} \u{928}\u{92e}\u{942}\u{928}\u{93e}",
+        "\u{65e5}\u{672c}\u{8a9e}\u{306e}\u{6587}\u{5b57}\u{898b}\u{672c}",
+        "\u{1f600}\u{1f98b}\u{1f33f}\u{1f34b}\u{1f680}",
     ] {
         // Cover precisely this phrase, not the earlier candidates in the list.
         let ranges = ranges_for(phrase);
@@ -197,15 +200,21 @@ fn duployan_default_uses_the_verified_short_pair_instead_of_a_full_run() {
     let ranges = [(0x20, 0x20), (0xba, 0xba), (0x1bc00, 0x1bc5f)];
     assert_eq!(choose(BOARD, &ranges).chars().count(), RUN);
     for column in [false, true] {
-        assert_eq!(fallback_text(BOARD, &ranges, column), "𛰂 𛰃");
-        assert_eq!(fallback_text("𛰄 𛰅", &ranges, column), "𛰄 𛰅");
+        assert_eq!(fallback_text(BOARD, &ranges, column), "\u{1bc02} \u{1bc03}");
+        assert_eq!(
+            fallback_text("\u{1bc04} \u{1bc05}", &ranges, column),
+            "\u{1bc04} \u{1bc05}"
+        );
     }
 }
 
 #[test]
 fn specialty_defaults_only_replace_the_board_on_partial_ascii_faces() {
-    for sample in ["සිංහල අකුරු", "∑ ∏ √ ∞ ∫ ≠ ≤ ≥", "⌂ ⌅ ⌆ ⌇ ⌈ ⌋"]
-    {
+    for sample in [
+        "\u{dc3}\u{dd2}\u{d82}\u{dc4}\u{dbd} \u{d85}\u{d9a}\u{dd4}\u{dbb}\u{dd4}",
+        "\u{2211} \u{220f} \u{221a} \u{221e} \u{222b} \u{2260} \u{2264} \u{2265}",
+        "\u{2302} \u{2305} \u{2306} \u{2307} \u{2308} \u{230b}",
+    ] {
         let mut partial = ranges_for(&format!("{BOARD}{sample}"));
         for column in [false, true] {
             assert_eq!(fallback_text(BOARD, &partial, column), sample);
@@ -222,24 +231,31 @@ fn specialty_defaults_only_replace_the_board_on_partial_ascii_faces() {
 #[test]
 fn sparse_letters_yield_to_a_richer_visible_symbol_run_after_icons() {
     let mut ranges = [(0x627, 0x627), (0x1ec71, 0x1ec7a)].to_vec();
-    assert_eq!(choose(BOARD, &ranges), "ا");
-    assert_eq!(fallback_text(BOARD, &ranges, false), "𞱱𞱲𞱳𞱴𞱵𞱶𞱷𞱸𞱹𞱺");
-    assert_eq!(fallback_text(BOARD, &ranges, true), "𞱱𞱲𞱴𞱶𞱸𞱺");
-    assert_eq!(fallback_text("ا", &ranges, true), "ا");
+    assert_eq!(choose(BOARD, &ranges), "\u{627}");
+    assert_eq!(fallback_text(BOARD, &ranges, false), "\u{1ec71}\u{1ec72}\u{1ec73}\u{1ec74}\u{1ec75}\u{1ec76}\u{1ec77}\u{1ec78}\u{1ec79}\u{1ec7a}");
+    assert_eq!(
+        fallback_text(BOARD, &ranges, true),
+        "\u{1ec71}\u{1ec72}\u{1ec74}\u{1ec76}\u{1ec78}\u{1ec7a}"
+    );
+    assert_eq!(fallback_text("\u{627}", &ranges, true), "\u{627}");
     ranges.insert(1, (0xe900, 0xe901));
     assert_eq!(fallback_text(BOARD, &ranges, true), "\u{e900}\u{e901}");
-    assert_eq!(fallback_text(BOARD, &ranges[..1], false), "ا");
+    assert_eq!(fallback_text(BOARD, &ranges[..1], false), "\u{627}");
 }
 
 #[test]
 fn generated_runs_skip_invisible_characters_and_standalone_marks() {
-    let ranges = ranges_for("\u{0345}\u{115f}\u{200b}\u{fe0f}◌|𜼀𜼁𜽐𜽑");
+    let ranges =
+        ranges_for("\u{0345}\u{115f}\u{200b}\u{fe0f}\u{25cc}|\u{1cf00}\u{1cf01}\u{1cf50}\u{1cf51}");
     for column in [false, true] {
-        assert_eq!(fallback_text(BOARD, &ranges, column), "|𜽐𜽑");
+        assert_eq!(fallback_text(BOARD, &ranges, column), "|\u{1cf50}\u{1cf51}");
     }
-    assert_eq!(fallback_text("◌𜼀", &ranges, true), "◌𜼀");
-    let letters = ranges_for("\u{0345}\u{115f}ᬅᬆ");
-    assert_eq!(fallback_text(BOARD, &letters, false), "ᬅᬆ");
+    assert_eq!(
+        fallback_text("\u{25cc}\u{1cf00}", &ranges, true),
+        "\u{25cc}\u{1cf00}"
+    );
+    let letters = ranges_for("\u{0345}\u{115f}\u{1b05}\u{1b06}");
+    assert_eq!(fallback_text(BOARD, &letters, false), "\u{1b05}\u{1b06}");
     assert_eq!(fallback_text(BOARD, &ranges_for("!?"), true), "!?");
 }
 
@@ -264,7 +280,10 @@ fn sparse_ligature_letters_yield_to_mapped_icons_on_the_sheet_only() {
             "\u{e900}\u{e901}\u{f0000}\u{100000}"
         );
         assert_eq!(fallback_text("omarchy", &ranges, column), "omarchy");
-        assert_eq!(fallback_text(BOARD, &[(0x2500, 0x2501)], column), "─━");
+        assert_eq!(
+            fallback_text(BOARD, &[(0x2500, 0x2501)], column),
+            "\u{2500}\u{2501}"
+        );
     }
     let with_alphabet = [(0x61, 0x68), (0xe900, 0xe901)];
     assert_eq!(fallback_text(BOARD, &with_alphabet, false), "abcdefgh");
@@ -302,7 +321,10 @@ fn column_shortens_synthesized_alphabets_and_numerals_but_keeps_words() {
     let ethiopic = [(0x1200, 0x137c)];
     let full = choose(BOARD, &ethiopic);
     assert_eq!(fallback_text(BOARD, &ethiopic, false), full);
-    assert_eq!(fallback_text(BOARD, &ethiopic, true), "ሀሆሌሒመሟ");
+    assert_eq!(
+        fallback_text(BOARD, &ethiopic, true),
+        "\u{1200}\u{1206}\u{120c}\u{1212}\u{1218}\u{121f}"
+    );
     assert_eq!(fallback_text(&full, &ethiopic, true), full);
 
     let cyrillic = [(0x0400, 0x04ff)];

@@ -207,7 +207,7 @@ fn superseded_remote_opens_hold_mount_and_global_slots_until_they_return() {
         }
     };
 
-    let mut first: Vec<_> = (0..4)
+    let mut first: Vec<_> = (0..MAX_READERS_PER_MOUNT)
         .map(|i| hold_open(&rig.mount.join(format!("{i}.ttf"))))
         .collect();
     let second_font = rig.other_mounts[0].join("Other.ttf");
@@ -221,15 +221,17 @@ fn superseded_remote_opens_hold_mount_and_global_slots_until_they_return() {
     assert_eq!(read(&second_font), Ok(()), "another share can still read");
     assert_eq!(read(&local_font), Ok(()));
 
-    let second: Vec<_> = (0..4).map(|_| hold_open(&second_font)).collect();
+    let second: Vec<_> = (0..MAX_READERS_PER_MOUNT)
+        .map(|_| hold_open(&second_font))
+        .collect();
     assert_eq!(
         read(&third_font),
         Err(READERS_BUSY.to_owned()),
-        "eight global slots"
+        "both mounts fill the global slots"
     );
     assert_eq!(read(&local_font), Ok(()), "local reads take no slot");
     drop(first.pop());
-    wait_for_slots(7);
+    wait_for_slots(MAX_REMOTE_READERS - 1);
     assert_eq!(read(&rig.font), Ok(()));
     assert_eq!(read(&third_font), Ok(()));
     drop((first, second));

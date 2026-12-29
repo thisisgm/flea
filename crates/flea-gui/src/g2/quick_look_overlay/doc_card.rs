@@ -255,9 +255,6 @@ impl QuickLook {
                 .children(self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)))
                 .into_any_element()];
         }
-        if let View::Font(view) = &doc.view {
-            view.update(cx, |view, cx| view.set_editor_radius(look.corner, cx));
-        }
         // ql-archive: no bar over the card; its own heading opens it, and a failure recipe sits at the top.
         let is_archive = matches!(doc.view, View::Archive(_));
         let body = match doc.failure(&i18n, cx) {

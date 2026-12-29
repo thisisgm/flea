@@ -7,11 +7,10 @@ use flea::i18n::I18n;
 use flea::ui_logic_doc_preview::font::{self, Page, Reply};
 use flea::ui_logic_doc_preview::refusal::Refusal;
 use gpui::{
-    prelude::*, px, size, Context, Font, GlyphRun, Hsla, Pixels, Render, RenderImage, Task, Window,
+    prelude::*, size, Context, Font, GlyphRun, Hsla, Pixels, Render, RenderImage, Task, Window,
 };
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
-mod examples;
 mod layout;
 mod lines;
 
@@ -88,15 +87,12 @@ pub struct FontView {
     host: Option<Box<dyn FontHost>>,
     pub theme: Theme,
     pub metrics: Metrics,
-    editor_radius: Pixels,
     pub mark: Mark,
     pub shown: Option<Samples>,
     released: Vec<Arc<RenderImage>>,
     decode: Option<Task<()>>,
     inks: Option<[Hsla; 6]>,
-    examples: examples::Examples,
     visible: bool,
-    window_events: Option<[gpui::Subscription; 2]>,
     catalog: Option<Arc<I18n>>,
     facts: Option<(String, Rc<GlyphRun>)>,
     /// The facts line's width and the samples' placement, computed at layout for the pane they were laid out in.
@@ -120,15 +116,12 @@ impl FontView {
             host: None,
             theme,
             metrics,
-            editor_radius: px(0.),
             mark,
             shown: None,
             released: Vec::new(),
             decode: None,
             inks: None,
-            examples: Default::default(),
             visible: true,
-            window_events: None,
             catalog: None,
             facts: None,
             facts_room: 0.,
@@ -144,13 +137,6 @@ impl FontView {
 
     pub(crate) fn set_column(&mut self, column: bool) {
         self.page.column = column;
-    }
-
-    pub(crate) fn set_editor_radius(&mut self, radius: Pixels, cx: &mut Context<Self>) {
-        if self.editor_radius != radius {
-            self.editor_radius = radius;
-            cx.notify();
-        }
     }
 
     pub(crate) fn set_inks(&mut self, inks: [Hsla; 6]) {
@@ -196,7 +182,6 @@ impl FontView {
     }
 
     fn take_images(&mut self) -> Vec<Arc<RenderImage>> {
-        self.clear_examples();
         self.decode = None;
         if let Some(shown) = self.shown.take() {
             self.released
@@ -215,18 +200,16 @@ impl FontView {
     pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
         self.page.active = active;
         if !active {
-            self.examples.pause();
             self.selection = SelectableText::default();
         }
         cx.notify();
     }
 
-    /// A retained column under an overlay can keep its images without running its clock.
+    /// A retained column can keep its images while an overlay owns input.
     pub(crate) fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
         if self.visible != visible {
             self.visible = visible;
             if !visible {
-                self.examples.pause();
                 self.selection = SelectableText::default();
             }
             cx.notify();
@@ -252,7 +235,6 @@ impl FontView {
             .ask(&self.theme.foreground, &self.theme.surface, sizes)
         {
             self.decode = None;
-            self.examples.freeze();
             if let Some(host) = &self.host {
                 host.font_look(&ask);
             }
@@ -260,15 +242,11 @@ impl FontView {
     }
 
     pub(crate) fn owns(&self, id: u64) -> bool {
-        id != 0 && ((id == self.page.pending && self.decode.is_none()) || self.examples.owns(id))
+        id != 0 && id == self.page.pending && self.decode.is_none()
     }
 
-    /// Decode each batch off the UI thread, then swap it as a unit. Code errors leave the sheet alone.
+    /// Decode the sheet off the UI thread, then swap it as a unit.
     pub fn answered(&mut self, reply: Reply, cx: &mut Context<Self>) {
-        if self.examples.owns(reply.id) {
-            self.answer_examples(reply, cx);
-            return;
-        }
         if !self.owns(reply.id) {
             return;
         }
@@ -276,7 +254,7 @@ impl FontView {
             self.decoded(reply, None, cx);
             return;
         }
-        let job = lines::decode(reply.files.clone(), lines::Batch::Sheet, cx);
+        let job = lines::decode(reply.files.clone(), cx);
         self.decode = Some(cx.spawn(async move |this, cx| {
             let images = job.await;
             let _ = this.update(cx, |view, cx| view.decoded(reply, images, cx));
@@ -295,13 +273,7 @@ impl FontView {
         self.placed = None;
         let path = self.page.path.clone();
         match images {
-            Some(mut images) => {
-                self.clear_examples();
-                if images.len() == font::FIRST_SHEET_FILES
-                    && let Some(first) = images.pop()
-                {
-                    self.examples.start(first);
-                }
+            Some(images) => {
                 self.decoded += 1;
                 if let Some(old) = self.shown.replace(Samples { path, images }) {
                     self.released

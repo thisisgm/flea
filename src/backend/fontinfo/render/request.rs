@@ -28,7 +28,6 @@ pub(crate) enum Specimen {
     #[default]
     Legacy,
     Sheet(Option<Inks>),
-    Code(Inks),
 }
 
 impl Specimen {
@@ -36,13 +35,12 @@ impl Specimen {
         match self {
             Self::Legacy => "legacy",
             Self::Sheet(_) => "sheet",
-            Self::Code(_) => "code",
         }
     }
 
     pub(in crate::backend::fontinfo) fn inks_csv(&self) -> String {
         match self {
-            Self::Sheet(Some(inks)) | Self::Code(inks) => inks.join(","),
+            Self::Sheet(Some(inks)) => inks.join(","),
             _ => String::new(),
         }
     }
@@ -52,7 +50,6 @@ impl Specimen {
             Self::Legacy => None,
             Self::Sheet(None) => Some(Batch::Sheet),
             Self::Sheet(Some(_)) => Some(Batch::InkedSheet),
-            Self::Code(_) => Some(Batch::Code),
         }
     }
 }
@@ -62,7 +59,6 @@ pub(in crate::backend::fontinfo) enum Batch {
     Sample,
     Sheet,
     InkedSheet,
-    Code,
 }
 
 impl Batch {
@@ -70,16 +66,7 @@ impl Batch {
         match self {
             Self::Sample => SAMPLES,
             Self::Sheet => NATIVE_SAMPLES,
-            Self::InkedSheet => font::FIRST_SHEET_FILES,
-            Self::Code => font::MORE_EXAMPLES,
-        }
-    }
-
-    pub(in crate::backend::fontinfo) fn packed(self, index: usize) -> bool {
-        match self {
-            Self::Sample | Self::Sheet => false,
-            Self::InkedSheet => index == NATIVE_SAMPLES,
-            Self::Code => true,
+            Self::InkedSheet => font::INKED_SHEET_FILES,
         }
     }
 }
@@ -179,25 +166,20 @@ fn parse_options(doc: &Json) -> Result<Options, &'static str> {
     };
     let specimen = match doc.get("specimen").map(Json::as_str) {
         None if doc.get("inks").is_none() => Specimen::Legacy,
-        None => return Err("inks are only used by sheet and code specimens"),
+        None => return Err("inks are only used by sheet specimens"),
         Some(Some("sheet")) => Specimen::Sheet(
             doc.get("inks")
                 .map(|value| parse_inks(value).ok_or("a sheet specimen takes six #rrggbb inks"))
                 .transpose()?,
         ),
-        Some(Some("code")) => Specimen::Code(
-            doc.get("inks")
-                .and_then(parse_inks)
-                .ok_or("a code specimen takes six #rrggbb inks")?,
-        ),
-        _ => return Err("a font specimen is sheet or code"),
+        _ => return Err("a font specimen is sheet"),
     };
     let code_size = match doc.get("codeSize") {
         None => None,
-        Some(value) if matches!(specimen, Specimen::Sheet(Some(_)) | Specimen::Code(_)) => {
+        Some(value) if matches!(specimen, Specimen::Sheet(Some(_))) => {
             Some(parse_code_size(value).ok_or("codeSize must be an integer from 6 to 400 pixels")?)
         }
-        Some(_) => return Err("codeSize is only used by inked sheet and code specimens"),
+        Some(_) => return Err("codeSize is only used by inked sheet specimens"),
     };
     Ok(Options {
         slot,

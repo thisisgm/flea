@@ -9,20 +9,6 @@ mod locking;
 
 const TEST_KEY: &str = "0123456789abcdef0123456789abcdef";
 
-#[test]
-fn taller_examples_do_not_reuse_previous_specimen_keys() {
-    let d = TestDir::new("font-cache-language-order");
-    let font = d.file("font.ttf", "font");
-    let meta = font.metadata().unwrap();
-    let inks = r##""inks":["#112233","#112233","#112233","#112233","#112233","#112233"]"##;
-    for kind in ["sheet", "code"] {
-        let ask = Ask::parse(&format!(r#"{{"specimen":"{kind}",{inks}}}"#));
-        assert!(ask.options.is_ok());
-        let old = md5::hex(format!("font-specimens-v5\n{}", stamp(&font, &meta, &ask)).as_bytes());
-        assert_ne!(key(&font, &meta, &ask), old);
-    }
-}
-
 fn native_png() -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, 2, 2);
@@ -157,7 +143,10 @@ fn native_pruning_enforces_the_byte_cap_and_removes_entire_sets() {
     let root = d.dir("cache");
     let now = SystemTime::now();
     let mut sets = Vec::new();
-    for (i, count) in [6, 7, FIRST_SHEET_FILES].into_iter().enumerate() {
+    for (i, count) in [SAMPLES, NATIVE_SAMPLES, INKED_SHEET_FILES]
+        .into_iter()
+        .enumerate()
+    {
         let dir = specimen_dir(&root, &format!("{i:032x}"), count);
         fs::create_dir(&dir).unwrap();
         for path in samples(&dir, count) {
@@ -185,23 +174,8 @@ fn native_pruning_enforces_the_byte_cap_and_removes_entire_sets() {
     prune(&root);
     assert!(!sets[0].exists());
     assert!(!sets[1].exists());
-    assert_eq!(fs::read_dir(&sets[2]).unwrap().count(), FIRST_SHEET_FILES);
+    assert_eq!(fs::read_dir(&sets[2]).unwrap().count(), INKED_SHEET_FILES);
     assert!(foreign.join("0.png").exists());
-}
-
-#[test]
-fn packed_images_must_have_equal_height_rows_before_publication() {
-    let d = TestDir::new("font-cache-packed");
-    let root = d.dir("cache");
-    for batch in [Batch::InkedSheet, Batch::Code] {
-        let count = batch.count();
-        let work = d.dir(&format!("work-{count}"));
-        for path in samples(&work, count) {
-            fs::write(path, native_png()).unwrap();
-        }
-        assert!(publish_specimen(&root, TEST_KEY, &work, batch, &|| false).is_err());
-        assert!(cached_specimen(&root, TEST_KEY, batch).is_none());
-    }
 }
 
 #[test]
@@ -284,7 +258,7 @@ fn native_validation_checks_crc_and_chunk_framing_without_inflating() {
 
 #[test]
 fn a_damaged_native_idat_is_neither_a_hit_nor_publishable_and_can_be_repaired() {
-    for batch in [Batch::Sample, Batch::Sheet] {
+    for batch in [Batch::Sample, Batch::Sheet, Batch::InkedSheet] {
         check_repair(batch);
     }
 }

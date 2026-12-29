@@ -23,20 +23,22 @@ fn rgba_png(width: u32, height: u32) -> Vec<u8> {
 }
 
 #[test]
-fn font_snippets_preserve_indentation_and_trim_each_right_edge() {
-    let mut pixels = image::RgbaImage::new(10, 26);
-    for (y, x) in [(0, 2), (2, 0), (4, 5), (6, 0), (8, 8)] {
-        pixels.put_pixel(x, y, image::Rgba([1, 2, 3, 255]));
-    }
-    let image = Arc::new(RenderImage::new([image::Frame::new(pixels)]));
-    let (image, _) = snippets((image, (10, 26))).unwrap();
-    for (frame, (w, h)) in [(3, 2), (6, 6), (9, 18)].into_iter().enumerate() {
-        let size = image.size(frame);
-        assert_eq!((size.width.0, size.height.0), (w, h));
-    }
-    assert_eq!(&image.as_bytes(1).unwrap()[17 * 4..18 * 4], &[1, 2, 3, 255]);
-    let malformed = read_line(&rgba_png(8, 11)[..], &mut 1024).unwrap();
-    assert!(snippets(malformed).is_none());
+fn blank_code_still_decodes_as_one_transparent_frame() {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 2, 3);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&[0; 24])
+        .unwrap();
+    let mut left = 6;
+    let (image, size) = read_line(bytes.as_slice(), &mut left).unwrap();
+    assert_eq!(size, (2, 3));
+    assert_eq!(image.as_bytes(0), Some(&[0; 24][..]));
+    assert!(image.as_bytes(1).is_none());
+    assert_eq!(left, 0);
 }
 
 #[test]

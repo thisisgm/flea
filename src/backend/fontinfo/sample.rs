@@ -19,25 +19,29 @@ const COLUMN_GLYPHS: usize = 6;
 const SPARSE_ALPHABET: usize = 8;
 // Real words exercise joining, marks and shaping in fonts that cannot draw the board's text.
 const SCRIPT_SAMPLES: &[&str] = &[
-    "الخط العربي جميل",
-    "یہ ایک خوب صورت خط ہے",
-    "דוגמה לכתב עברי",
-    "देवनागरी लिपि का नमूना",
-    "বাংলা লিপির নমুনা",
-    "ตัวอย่างอักษรไทย",
-    "ქართული ანბანი",
-    "Հայերեն գրի նմուշ",
-    "தமிழ் எழுத்து அழகு",
-    "日本語の文字見本",
-    "한글 글꼴 보기",
-    "字体之美",
-    "字體之美",
-    "😀🦋🌿🍋🚀",
+    "\u{627}\u{644}\u{62e}\u{637} \u{627}\u{644}\u{639}\u{631}\u{628}\u{64a} \u{62c}\u{645}\u{64a}\u{644}",
+    "\u{6cc}\u{6c1} \u{627}\u{6cc}\u{6a9} \u{62e}\u{648}\u{628} \u{635}\u{648}\u{631}\u{62a} \u{62e}\u{637} \u{6c1}\u{6d2}",
+    "\u{5d3}\u{5d5}\u{5d2}\u{5de}\u{5d4} \u{5dc}\u{5db}\u{5ea}\u{5d1} \u{5e2}\u{5d1}\u{5e8}\u{5d9}",
+    "\u{926}\u{947}\u{935}\u{928}\u{93e}\u{917}\u{930}\u{940} \u{932}\u{93f}\u{92a}\u{93f} \u{915}\u{93e} \u{928}\u{92e}\u{942}\u{928}\u{93e}",
+    "\u{9ac}\u{9be}\u{982}\u{9b2}\u{9be} \u{9b2}\u{9bf}\u{9aa}\u{9bf}\u{9b0} \u{9a8}\u{9ae}\u{9c1}\u{9a8}\u{9be}",
+    "\u{e15}\u{e31}\u{e27}\u{e2d}\u{e22}\u{e48}\u{e32}\u{e07}\u{e2d}\u{e31}\u{e01}\u{e29}\u{e23}\u{e44}\u{e17}\u{e22}",
+    "\u{10e5}\u{10d0}\u{10e0}\u{10d7}\u{10e3}\u{10da}\u{10d8} \u{10d0}\u{10dc}\u{10d1}\u{10d0}\u{10dc}\u{10d8}",
+    "\u{540}\u{561}\u{575}\u{565}\u{580}\u{565}\u{576} \u{563}\u{580}\u{56b} \u{576}\u{574}\u{578}\u{582}\u{577}",
+    "\u{ba4}\u{bae}\u{bbf}\u{bb4}\u{bcd} \u{b8e}\u{bb4}\u{bc1}\u{ba4}\u{bcd}\u{ba4}\u{bc1} \u{b85}\u{bb4}\u{b95}\u{bc1}",
+    "\u{65e5}\u{672c}\u{8a9e}\u{306e}\u{6587}\u{5b57}\u{898b}\u{672c}",
+    "\u{d55c}\u{ae00} \u{ae00}\u{af34} \u{bcf4}\u{ae30}",
+    "\u{5b57}\u{4f53}\u{4e4b}\u{7f8e}",
+    "\u{5b57}\u{9ad4}\u{4e4b}\u{7f8e}",
+    "\u{1f600}\u{1f98b}\u{1f33f}\u{1f34b}\u{1f680}",
     // Longer runs of Duployan can expand past the shaper's glyph budget.
-    "𛰂 𛰃",
+    "\u{1bc02} \u{1bc03}",
 ];
 // Some specialized faces cover the Latin sentence but lack a full ASCII sheet.
-const SPECIALTY_SAMPLES: &[&str] = &["සිංහල අකුරු", "∑ ∏ √ ∞ ∫ ≠ ≤ ≥", "⌂ ⌅ ⌆ ⌇ ⌈ ⌋"];
+const SPECIALTY_SAMPLES: &[&str] = &[
+    "\u{dc3}\u{dd2}\u{d82}\u{dc4}\u{dbd} \u{d85}\u{d9a}\u{dd4}\u{dbb}\u{dd4}",
+    "\u{2211} \u{220f} \u{221a} \u{221e} \u{222b} \u{2260} \u{2264} \u{2265}",
+    "\u{2302} \u{2305} \u{2306} \u{2307} \u{2308} \u{230b}",
+];
 // Tried in order once the board's sentence is not covered: two pangrams, then alphabets as code point ranges.
 const SENTENCES: [&str; 2] = [
     "Ξεσκεπάζω την ψυχοφθόρα βδελυγμία",
@@ -158,7 +162,7 @@ pub(super) fn fallback_text(text: &str, ranges: &[(u32, u32)], column: bool) -> 
             .flat_map(|&(first, last)| first..=last)
             .filter_map(char::from_u32)
             // Dotted circle is a placeholder for marks. Keep label escapes out too.
-            .filter(|&c| !ignorable.contains(c) && !matches!(c, '◌' | '\\' | '@'))
+            .filter(|&c| !ignorable.contains(c) && !matches!(c, '\u{25cc}' | '\\' | '@'))
     };
     let letters = covered_alphabet(covered).unwrap_or_else(|| {
         mapped()

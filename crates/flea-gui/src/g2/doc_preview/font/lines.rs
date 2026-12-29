@@ -1,7 +1,6 @@
 //! Read the helper's completed PNGs off the UI thread. Check each header against
 //! the sheet's remaining pixel budget before allocating a frame.
 use super::{Decoded, FontView};
-use flea::ui_logic_doc_preview::font;
 use flea::ui_logic_doc_preview::font::{MAX_BATCH_PIXELS, MAX_PNG_BYTES as MAX_BYTES};
 use gpui::{Context, RenderImage, Task};
 use image::{DynamicImage, ImageBuffer};
@@ -14,58 +13,11 @@ const MAX_PIXELS: u64 = MAX_BATCH_PIXELS as u64;
 const MAX_WIDTH: u32 = 8192;
 const MAX_HEIGHT: u32 = 2048;
 
-pub(super) enum Batch {
-    Sheet,
-    Code,
-}
-
-pub(super) fn decode(
-    files: Vec<String>,
-    batch: Batch,
-    cx: &Context<FontView>,
-) -> Task<Option<Vec<Decoded>>> {
+pub(super) fn decode(files: Vec<String>, cx: &Context<FontView>) -> Task<Option<Vec<Decoded>>> {
     cx.background_executor().spawn(async move {
         let mut left = MAX_PIXELS;
-        files
-            .iter()
-            .enumerate()
-            .map(|(i, file)| {
-                let image = line(file, &mut left)?;
-                if matches!(batch, Batch::Code) || i == font::SPECIMEN_LINES {
-                    snippets(image)
-                } else {
-                    Some(image)
-                }
-            })
-            .collect()
+        files.iter().map(|file| line(file, &mut left)).collect()
     })
-}
-
-// Store the three layouts as frames so a resize only changes the atlas frame
-// we paint. Trim each snippet as a block to preserve indentation.
-fn snippets((image, (width, height)): Decoded) -> Option<Decoded> {
-    if !height.is_multiple_of(font::CODE_CELLS as u32) {
-        return None;
-    }
-    let cell = height / font::CODE_CELLS as u32;
-    let pixels = Arc::into_inner(image)?.into_bgra()?;
-    let mut source = image::RgbaImage::from_raw(width, height, pixels)?;
-    let mut frames = Vec::with_capacity(font::CODE_ROWS.len());
-    let mut top = 0;
-    for rows in font::CODE_ROWS {
-        let h = cell * rows as u32;
-        let right = source
-            .rows()
-            .skip(top as usize)
-            .take(h as usize)
-            .filter_map(|mut row| row.rposition(|p| p[3] != 0))
-            .max()? as u32
-            + 1;
-        let block = image::imageops::crop(&mut source, 0, top, right, h).to_image();
-        frames.push(image::Frame::new(block));
-        top += h;
-    }
-    Some((Arc::new(RenderImage::new(frames)), (width, height)))
 }
 
 fn line(path: &str, left: &mut u64) -> Option<Decoded> {

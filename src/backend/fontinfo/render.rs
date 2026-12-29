@@ -2,7 +2,7 @@
 use crate::backend::aliases::Aliases;
 use crate::backend::archivework::Work;
 use crate::backend::fontinfo::cache::{
-    is_png, key, lookup, publish_legacy, publish_specimen, require_legacy, revision, WORK_TAG,
+    is_png, key, lookup, publish_legacy, publish_specimen, require_legacy, WORK_TAG,
 };
 use crate::backend::fontinfo::{self, Facts};
 use crate::backend::iomount;
@@ -33,11 +33,8 @@ const CHANGED_FONT: &str = "that font changed while it was being previewed";
 const FONT_TYPES: [&str; 3] = ["font/ttf", "font/otf", "font/collection"];
 
 // Sample output: {"t":"fontlooked","id":4,"family":"Inter","style":"Bold","glyphs":2548,"files":["/c/a-0.png","/c/a-1.png","/c/a-2.png"]}
-fn looked_line(id: usize, facts: &Facts, files: &[PathBuf], revision: Option<&str>) -> String {
+fn looked_line(id: usize, facts: &Facts, files: &[PathBuf]) -> String {
     let mut line = format!(r#"{{"t":"fontlooked","id":{}"#, id);
-    if let Some(revision) = revision {
-        line.push_str(&format!(r#","revision":"{}""#, escape(revision)));
-    }
     for (key, value) in [("family", &facts.family), ("style", &facts.style)] {
         if let Some(text) = value {
             line.push_str(&format!(r#","{}":"{}""#, key, escape(text)));
@@ -96,10 +93,10 @@ pub fn argv(program: &str, font: &Path, ask: &Ask, label: &str, out: &[PathBuf])
 }
 
 type Runner<'a> =
-    dyn FnMut(&[String], &Path, &mut Work, Option<&File>) -> Result<(), FleaError> + 'a;
+    dyn FnMut(&[String], &Path, &mut Work, Option<(&File, Batch)>) -> Result<(), FleaError> + 'a;
 
 // A cache miss draws one batch in a private work directory. A hit never starts a renderer.
-pub fn answer(
+fn answer(
     ask: &Ask,
     mime: &Db,
     aliases: &Aliases,
@@ -140,13 +137,9 @@ fn look(
     let (font, meta) = resolve(&ask.path, &table, turn)?;
     turn.check()?;
     let key = key(&font, &meta, ask);
-    let revision = (!matches!(options.specimen, Specimen::Legacy)).then(|| revision(&meta));
     // The worker loads its face into memory. Keep oversized files on the original
     // three-label path, which lets ImageMagick seek directly in the source.
     let legacy = matches!(options.specimen, Specimen::Legacy) || meta.len() > COPY_LIMIT;
-    if legacy && matches!(options.specimen, Specimen::Code(_)) {
-        return Err("that font is too large for a code specimen".to_owned());
-    }
     let stop = || turn.superseded();
     let kind = if legacy {
         &Specimen::Legacy
@@ -164,7 +157,7 @@ fn look(
     })?;
     turn.check()?;
     if let Some((facts, files)) = hit {
-        return Ok(looked_line(ask.id, &facts, &files, revision.as_deref()));
+        return Ok(looked_line(ask.id, &facts, &files));
     }
     if legacy {
         require_legacy(root, &key).map_err(|e| e.to_string())?;
@@ -193,31 +186,44 @@ fn look(
         turn.check()?;
         verify_selection(&ask.path, &table, turn, &font, &meta)
     };
+    let draw_labels = |work: &mut Work, label: &str, run: &mut Runner| {
+        let drawn: Vec<_> = (0..SAMPLES)
+            .map(|i| work.dir.join(format!("{i}.png")))
+            .collect();
+        let inner = argv(program, &source, ask, label, &drawn);
+        run(&inner, &source, work, None).map_err(error)?;
+        verify()?;
+        if !drawn.iter().all(|f| is_png(f)) {
+            return Err("ImageMagick did not draw the sample".to_string());
+        }
+        publish_legacy(root, &key, &drawn, &stop).map_err(|e| e.to_string())
+    };
     let files = match drawing {
         Drawing::Native { input, text, batch } => {
             let dir = work.dir.join(worker::OUTPUT_LEAF);
             fs::create_dir(&dir).map_err(|e| io_message(&e))?;
             let inner = worker::argv(ask, options, &text, batch);
-            run(&inner, &source, &mut work, Some(&input)).map_err(error)?;
-            verify()?;
-            publish_specimen(root, &key, &dir, batch, &stop)
-        }
-        Drawing::Label(label) => {
-            let drawn: Vec<_> = (0..SAMPLES)
-                .map(|i| work.dir.join(format!("{i}.png")))
-                .collect();
-            let inner = argv(program, &source, ask, &label, &drawn);
-            run(&inner, &source, &mut work, None).map_err(error)?;
-            verify()?;
-            if !drawn.iter().all(|f| is_png(f)) {
-                return Err("ImageMagick did not draw the sample".to_string());
+            match run(&inner, &source, &mut work, Some((&input, batch))) {
+                Ok(()) => {
+                    verify()?;
+                    publish_specimen(root, &key, &dir, batch, &stop).map_err(|e| e.to_string())?
+                }
+                Err(native_error) => {
+                    verify()?;
+                    match draw_labels(&mut work, &label_text(&text)?, run) {
+                        Ok(files) => files,
+                        Err(_) => {
+                            verify()?;
+                            return Err(error(native_error));
+                        }
+                    }
+                }
             }
-            publish_legacy(root, &key, &drawn, &stop)
         }
-    }
-    .map_err(|e| e.to_string())?;
+        Drawing::Label(label) => draw_labels(&mut work, &label, run)?,
+    };
     turn.check()?;
-    Ok(looked_line(ask.id, &facts, &files, revision.as_deref()))
+    Ok(looked_line(ask.id, &facts, &files))
 }
 
 fn read_on_mount<T: Send + 'static>(
@@ -337,9 +343,6 @@ fn read_tables(
         fontinfo::sample::native_text(&ask.text, &ranges).filter(|_| !fontinfo::bitmap_only(&dir));
     let (text, batch) = match rich {
         Some(text) => (text.to_owned(), batch),
-        None if matches!(options.specimen, Specimen::Code(_)) => {
-            return Err("that font does not cover the code specimen".to_owned());
-        }
         None => (fallback(), Batch::Sample),
     };
     Ok((

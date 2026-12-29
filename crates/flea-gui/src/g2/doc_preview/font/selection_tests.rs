@@ -1,10 +1,10 @@
 use super::*;
 use crate::g2::doc_preview::selection::tests::mounted::{clipboard, drag_points, run};
-use gpui::point;
+use gpui::{point, px};
 
 #[test]
 fn font_preview_facts_share_drag_copy_select_all_and_escape() {
-    for family in ["Flea", &"Flea Édition ".repeat(12)] {
+    for family in ["Flea", &"Flea \u{c9}dition ".repeat(12)] {
         check_facts(family);
     }
 }

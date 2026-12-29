@@ -4,7 +4,7 @@ use crate::backend::fontinfo::Facts;
 use crate::backend::md5;
 use crate::backend::thumbcache::uri_for;
 pub(super) use flea::ui_logic_doc_preview::font::MAX_PNG_BYTES;
-use flea::ui_logic_doc_preview::font::{FIRST_SHEET_FILES, MORE_EXAMPLES};
+use flea::ui_logic_doc_preview::font::{INKED_SHEET_FILES, SPECIMEN_LINES};
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -36,7 +36,7 @@ pub(super) fn root() -> PathBuf {
     crate::userfile::cache_home().join(CACHE_LEAF)
 }
 
-const KEY_VERSION: &str = "font-specimens-v6\n";
+const KEY_VERSION: &str = "font-specimens-static-v1\n";
 const LEGACY_KEY_VERSION: &str = "font-specimens-v3\n";
 
 // Use the requested text as the key so hits need no cmap scan.
@@ -48,8 +48,7 @@ pub(super) fn key(font: &Path, meta: &std::fs::Metadata, ask: &Ask) -> String {
     md5::hex(format!("{version}{}", stamp(font, meta, ask)).as_bytes())
 }
 
-// The sheet and code have different keys. This part must match across both requests.
-pub(super) fn revision(meta: &fs::Metadata) -> String {
+fn identity(meta: &fs::Metadata) -> String {
     format!(
         "{}:{}:{}:{}.{}:{}.{}",
         meta.dev(),
@@ -70,7 +69,7 @@ pub(super) fn stamp(font: &Path, meta: &std::fs::Metadata, ask: &Ask) -> String 
     format!(
         "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}{code_size}",
         uri_for(font),
-        revision(meta),
+        identity(meta),
         ask.fg,
         ask.bg,
         ask.sizes_csv(),
@@ -100,14 +99,14 @@ pub(super) fn lookup(
             .is_ok_and(|m| m.is_dir())
     };
     let batch = match kind.native_batch() {
-        None if entry(root, key, 0)
+        Some(batch) if set(batch) => Some(batch),
+        Some(_) if set(Batch::Sample) => Some(Batch::Sample),
+        _ if entry(root, key, 0)
             .symlink_metadata()
             .is_ok_and(|m| m.is_file()) =>
         {
             None
         }
-        Some(batch) if set(batch) => Some(batch),
-        Some(_) if matches!(kind, Specimen::Sheet(_)) && set(Batch::Sample) => Some(Batch::Sample),
         _ => return Ok(None),
     };
     let facts = verify()?;
@@ -132,7 +131,7 @@ fn cached_specimen(root: &Path, key: &str, batch: Batch) -> Option<Vec<PathBuf>>
         return None;
     }
     let files = samples(&dir, count);
-    if !native_set(&files, batch) {
+    if !native_set(&files) {
         return None;
     }
     let now = SystemTime::now();
@@ -159,7 +158,7 @@ pub(super) fn publish_specimen(
 ) -> io::Result<Vec<PathBuf>> {
     let count = batch.count();
     let from = samples(work, count);
-    if !native_set(&from, batch) || owned_set(work, count)?.len() != count {
+    if !native_set(&from) || owned_set(work, count)?.len() != count {
         return Err(io::Error::other(
             "the font renderer did not draw a complete specimen",
         ));
@@ -265,9 +264,8 @@ fn is_look_name(name: &[u8]) -> bool {
 }
 
 fn set_count(name: &[u8]) -> Option<usize> {
-    // Older keys share this directory and are still eligible for quota pruning.
     name_index(name, SET_SUFFIX.as_bytes())
-        .filter(|n| [6, 7, SAMPLES, MORE_EXAMPLES, FIRST_SHEET_FILES].contains(n))
+        .filter(|n| [SAMPLES, SPECIMEN_LINES, INKED_SHEET_FILES].contains(n))
 }
 
 fn owned_set(dir: &Path, count: usize) -> io::Result<Vec<(PathBuf, u64)>> {

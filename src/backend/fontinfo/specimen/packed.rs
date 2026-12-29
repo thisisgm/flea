@@ -1,26 +1,19 @@
 //! Fit the three variants as one image, with the same pen origin and baseline in each cell.
-use super::super::CODE_CELLS;
 use super::bounds::MAX_HEIGHT;
 use super::{smaller, DrawError, Image, Line, Painter, Rect, Surface, MIN_PX};
+use flea::ui_logic_doc_preview::font::CODE_LINES;
 
 const CODE_PIXELS: usize = 1024 * 1024;
 // Each cell is at least one em plus two pixels of padding.
-const MAX_CELL_PX: u16 = (MAX_HEIGHT as usize / CODE_CELLS - 2) as u16;
+const MAX_CELL_PX: u16 = (MAX_HEIGHT as usize / CODE_LINES - 2) as u16;
 
 impl Painter<'_> {
     pub(in super::super) fn draw_code(
         &mut self,
-        lines: &[Line<'_>; CODE_CELLS],
-        exact_size: Option<u16>,
+        lines: &[Line<'_>; CODE_LINES],
+        requested_size: Option<u16>,
     ) -> Option<Image> {
-        if let Some(px) = exact_size {
-            // An explicit size must fit at its requested scale.
-            if px > MAX_CELL_PX {
-                return None;
-            }
-            return self.pack_at(lines, px).ok();
-        }
-        let mut px = lines[0].px.min(MAX_CELL_PX);
+        let mut px = requested_size.unwrap_or(lines[0].px).min(MAX_CELL_PX);
         loop {
             match self.pack_at(lines, px) {
                 Ok(image) => return Some(image),
@@ -30,8 +23,8 @@ impl Painter<'_> {
         }
     }
 
-    fn pack_at(&mut self, lines: &[Line<'_>; CODE_CELLS], px: u16) -> Result<Image, DrawError> {
-        let mut rows = Vec::with_capacity(CODE_CELLS);
+    fn pack_at(&mut self, lines: &[Line<'_>; CODE_LINES], px: u16) -> Result<Image, DrawError> {
+        let mut rows = Vec::with_capacity(CODE_LINES);
         // Include the pen origin so leading spaces survive the crop on indented lines.
         let mut extent = Rect::from_edges(0.0, 0.0, 0.0, 0.0)?;
         for line in lines {
@@ -52,7 +45,7 @@ impl Painter<'_> {
         let layout = Rect {
             left: extent.left - 1,
             right: extent.right + 1,
-            top: cell * CODE_CELLS as i32,
+            top: cell * CODE_LINES as i32,
             bottom: 0,
         };
         let [width, height] = layout.size(CODE_PIXELS)?;

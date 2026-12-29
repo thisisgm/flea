@@ -1,8 +1,6 @@
 use flea::bytename::{exact, ExactText};
 use flea::json::{escape, field_str, field_str_array, field_usize};
-use flea::ui_logic_doc_preview::font::{
-    CODE_CELLS, FIRST_SHEET_FILES, MORE_EXAMPLES, SPECIMEN_LINES,
-};
+use flea::ui_logic_doc_preview::font::{CODE_LINES, INKED_SHEET_FILES, SPECIMEN_LINES};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
@@ -18,14 +16,8 @@ const INKS: &str = r##","inks":["#ff1122","#33ff44","#ffff55","#5566ff","#ff66ff
 const FOREGROUND: [u8; 3] = [0xc1, 0xc2, 0xc3];
 type Shape = (usize, usize);
 const PLAIN_SHEET: Shape = (SPECIMEN_LINES, SPECIMEN_LINES);
-const INKED_SHEET: Shape = (FIRST_SHEET_FILES, SPECIMEN_LINES);
-const CODE: Shape = (MORE_EXAMPLES, 0);
-const MODES: [(&str, &str, &str); 4] = [
-    ("look", "sheet", INKS),
-    ("column", "code", INKS),
-    ("column", "sheet", INKS),
-    ("look", "code", INKS),
-];
+const INKED_SHEET: Shape = (INKED_SHEET_FILES, SPECIMEN_LINES);
+const MODES: [(&str, &str, &str); 2] = [("look", "sheet", INKS), ("column", "sheet", INKS)];
 
 struct Fixture(PathBuf);
 
@@ -249,23 +241,12 @@ fn images(line: &str, cache: &Path, shape: Shape, all: &mut BTreeSet<PathBuf>) -
             );
             if code {
                 let height = info.height as usize;
-                assert_eq!(height % CODE_CELLS, 0, "{line}");
-                let cell = info.width as usize * (height / CODE_CELLS);
-                // Ruby starts the code batch in yellow; Markdown starts the sheet example in magenta.
-                let (blanks, ink) = if packed_from == 0 {
-                    ([11, 12], [255, 255, 85])
-                } else {
-                    ([5, 10], [255, 102, 255])
-                };
-                for (n, row) in pixels.chunks_exact(cell).enumerate() {
-                    assert_eq!(row.iter().all(|p| p[3] == 0), blanks.contains(&n));
-                }
-                if i == packed_from {
-                    assert!(
-                        pixels[..cell].iter().any(|p| p[3] != 0 && p[..3] == ink),
-                        "{line}"
-                    );
-                }
+                assert_eq!(height % CODE_LINES, 0, "{line}");
+                let cell = info.width as usize * (height / CODE_LINES);
+                assert_eq!(pixels.chunks_exact(cell).len(), CODE_LINES);
+                assert!(pixels[..cell]
+                    .iter()
+                    .any(|p| p[3] != 0 && p[..3] == [255, 102, 255]));
             }
             (info.width, info.height)
         })
@@ -281,7 +262,7 @@ fn cache_count(cache: &Path) -> usize {
 }
 
 #[test]
-fn fontlook_protocol_matches_four_concurrent_specimens_and_refuses_unsafe_requests() {
+fn fontlook_protocol_matches_both_surfaces_and_refuses_unsafe_requests() {
     let fixture = Fixture::new();
     let font = fixture.0.join("specimen.ttf");
     let plain = fixture.0.join("plain.txt");
@@ -308,7 +289,8 @@ fn fontlook_protocol_matches_four_concurrent_specimens_and_refuses_unsafe_reques
     if sandbox {
         let mut paths = BTreeSet::new();
         let requests = batch(10, None);
-        let first = backend.batch(&requests[..1], &[10]);
+        let first = backend.batch(&requests, &[10, 11]);
+        let column = images(&first[&11], &cache, INKED_SHEET, &mut paths);
         let look = images(&first[&10], &cache, INKED_SHEET, &mut paths);
         let uninked = backend.batch(
             &[request(14, &font, ("look", "sheet", ""), "#c1c2c3")],
@@ -316,15 +298,6 @@ fn fontlook_protocol_matches_four_concurrent_specimens_and_refuses_unsafe_reques
         );
         let plain_sheet = images(&uninked[&14], &cache, PLAIN_SHEET, &mut paths);
         assert_eq!(look[..SPECIMEN_LINES], plain_sheet);
-        let cold = backend.batch(&requests[1..], &[11, 12, 13]);
-        let revision = field_str(&first[&10], "revision").unwrap();
-        assert!(!revision.is_empty());
-        for reply in cold.values().chain(uninked.values()) {
-            assert_eq!(field_str(reply, "revision").unwrap(), revision);
-        }
-        let column_code = images(&cold[&11], &cache, CODE, &mut paths);
-        let column = images(&cold[&12], &cache, INKED_SHEET, &mut paths);
-        let look_code = images(&cold[&13], &cache, CODE, &mut paths);
         assert!(look[4..SPECIMEN_LINES]
             .windows(2)
             .all(|pair| pair[0].0 > pair[1].0));
@@ -333,36 +306,27 @@ fn fontlook_protocol_matches_four_concurrent_specimens_and_refuses_unsafe_reques
             .all(|pair| pair[0].1 == pair[1].1));
         assert!(look[4].0 > column[4].0);
         assert!(look[SPECIMEN_LINES].1 > column[SPECIMEN_LINES].1);
-        assert!(look_code
-            .iter()
-            .zip(&column_code)
-            .all(|(look, column)| look.1 > column.1));
-
-        // Replacing the font at the same path, even with identical bytes, must
-        // produce a new revision for the delayed code request.
+        // Replacing a font at the same path must invalidate the cached images.
         let replacement = fixture.0.join("next.ttf");
         fs::write(&replacement, FONT).unwrap();
         fs::rename(&replacement, &font).unwrap();
-        let refreshed = backend.batch(&batch(15, None), &[15, 16, 17, 18]);
-        assert_ne!(field_str(&refreshed[&18], "revision").unwrap(), revision);
-        images(&refreshed[&18], &cache, CODE, &mut paths);
+        let refreshed = backend.batch(&batch(15, None), &[15, 16]);
+        for line in refreshed.values() {
+            images(line, &cache, INKED_SHEET, &mut paths);
+        }
 
         let mut rendered = vec![(15, None, refreshed)];
-        for (id, px) in [(40, 16), (50, 30)] {
-            let replies = backend.batch(&batch(id, Some(px)), &[id, id + 1, id + 2, id + 3]);
-            for (offset, &(_, kind, _)) in MODES.iter().enumerate() {
+        for (id, px) in [(40, 16), (50, 54), (60, 400)] {
+            let replies = backend.batch(&batch(id, Some(px)), &[id, id + 1]);
+            for (offset, plain) in [&look, &column].into_iter().enumerate() {
                 let line = &replies[&(id + offset)];
-                let shape = if kind == "sheet" { INKED_SHEET } else { CODE };
-                let pngs = images(line, &cache, shape, &mut paths);
-                let start = shape.1;
-                let plain = if offset == 0 { &look } else { &column };
-                assert_eq!(pngs[..start], plain[..start]);
-                // Ink can extend beyond the em; each cell also has two pixels of padding.
-                let height = (px + 2) * CODE_CELLS as u32..=(px + 5) * CODE_CELLS as u32;
-                assert!(
-                    pngs[start..].iter().all(|p| height.contains(&p.1)),
-                    "{line}"
-                );
+                let pngs = images(line, &cache, INKED_SHEET, &mut paths);
+                assert_eq!(pngs[..SPECIMEN_LINES], plain[..SPECIMEN_LINES]);
+                let (width, height) = pngs[SPECIMEN_LINES];
+                assert!(width * height <= 1024 * 1024, "{line}");
+                if px < 400 {
+                    assert!(height >= (px + 2) * CODE_LINES as u32, "{line}");
+                }
             }
             rendered.push((id, Some(px), replies));
         }
@@ -370,10 +334,7 @@ fn fontlook_protocol_matches_four_concurrent_specimens_and_refuses_unsafe_reques
         fs::remove_file(tools.join("bwrap")).unwrap();
         fs::remove_file(tools.join("prlimit")).unwrap();
         for (id, px, cold) in rendered {
-            assert_eq!(
-                backend.batch(&batch(id, px), &[id, id + 1, id + 2, id + 3]),
-                cold
-            );
+            assert_eq!(backend.batch(&batch(id, px), &[id, id + 1]), cold);
         }
     } else {
         eprintln!("SKIP real fontlook rendering: bwrap/prlimit cannot start a sandbox here");
@@ -384,13 +345,13 @@ fn fontlook_protocol_matches_four_concurrent_specimens_and_refuses_unsafe_reques
     let rejected = backend.batch(
         &[
             request(30, &font, ("look", "code", ""), "#c1c2c3"),
-            request(31, &plain, MODES[2], "#c1c2c3"),
-            request(32, &font, MODES[3], "#a1b2c3"),
+            request(31, &plain, MODES[1], "#c1c2c3"),
+            request(32, &font, MODES[0], "#a1b2c3"),
             request(33, &font, ("look", "sheet", &invalid_size), "#c1c2c3"),
         ],
         &[30, 31, 32, 33],
     );
-    refuse(&rejected[&30], "six #rrggbb inks");
+    refuse(&rejected[&30], "a font specimen is sheet");
     refuse(&rejected[&31], "only TrueType and OpenType");
     refuse(&rejected[&32], "the sandbox is unavailable");
     refuse(&rejected[&33], "codeSize must be an integer");

@@ -130,7 +130,6 @@ impl doc_preview::font::FontHost for Wire {
 /// Both surfaces share the specimen protocol and a single sequence of reply IDs.
 pub(crate) fn font_request(ask: &flea::ui_logic_doc_preview::font::Ask) -> String {
     let slot = if ask.column { "column" } else { SLOT };
-    let kind = if ask.code { "code" } else { "sheet" };
     let specimen = match &ask.inks {
         None => r#""specimen":"sheet""#.to_string(),
         Some(inks) => {
@@ -138,7 +137,7 @@ pub(crate) fn font_request(ask: &flea::ui_logic_doc_preview::font::Ask) -> Strin
             let size = ask
                 .code_size
                 .map_or_else(String::new, |px| format!(r#","codeSize":{px}"#));
-            format!(r#""specimen":"{kind}","inks":[{}]{size}"#, inks.join(","))
+            format!(r#""specimen":"sheet","inks":[{}]{size}"#, inks.join(","))
         }
     };
     let [large, medium, small] = ask.sizes;
@@ -245,10 +244,6 @@ pub(crate) fn html_reply(doc: &Json) -> flea::ui_logic_doc_preview::html::Reply 
 pub(crate) fn font_reply(doc: &Json) -> flea::ui_logic_doc_preview::font::Reply {
     flea::ui_logic_doc_preview::font::Reply {
         id: number(doc, "id") as u64,
-        revision: doc
-            .get("revision")
-            .and_then(Json::as_str)
-            .map(str::to_owned),
         err: doc.get("err").and_then(Json::as_str).map(str::to_owned),
         family: text(doc, "family"),
         style: text(doc, "style"),

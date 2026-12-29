@@ -1,6 +1,7 @@
 use super::bounds::{MAX_HEIGHT, MAX_WIDTH};
 use super::*;
-use crate::backend::fontinfo::specimen::{tests::FONT, CODE_CELLS};
+use crate::backend::fontinfo::specimen::tests::FONT;
+use flea::ui_logic_doc_preview::font::CODE_LINES;
 use harfrust::{Feature, Tag};
 
 #[test]
@@ -42,23 +43,20 @@ fn whole_line_shaping_keeps_programming_ligatures_and_their_advances() {
 #[test]
 fn code_cells_keep_indentation_and_one_baseline_without_spilling_into_neighbors() {
     let mut painter = Painter::new(FONT).unwrap();
-    let mut texts = ["A"; CODE_CELLS];
-    texts[1..4].copy_from_slice(&["  A", "g", ""]);
+    let texts = ["A", "  A", "g"];
     let lines = texts.map(|text| Line::plain(text, 20, [255; 3]));
     let image = painter.draw_code(&lines, None).unwrap();
-    assert_eq!(image.height as usize % CODE_CELLS, 0);
-    let cell_height = image.height as usize / CODE_CELLS;
+    assert_eq!(image.height as usize % CODE_LINES, 0);
+    let cell_height = image.height as usize / CODE_LINES;
     assert!((22..26).contains(&cell_height));
     let width = image.width as usize;
     let cells: Vec<_> = image.rgba.chunks_exact(width * cell_height).collect();
     let rows = |index: usize| cells[index].chunks_exact(width);
-    for index in 0..CODE_CELLS {
+    for index in 0..CODE_LINES {
         let mut rows = rows(index);
         assert!(rows.next().unwrap().iter().all(|pixel| pixel[3] == 0));
         assert!(rows.last().unwrap().iter().all(|pixel| pixel[3] == 0));
     }
-    assert_eq!(cells[0], cells[4]);
-    assert!(cells[3].iter().all(|pixel| pixel[3] == 0));
     let left = |index| {
         rows(index)
             .filter_map(|row| row.iter().position(|pixel| pixel[3] != 0))

@@ -8,8 +8,7 @@ use crate::backend::{child, convert, jail, sandbox};
 use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
 use std::fs::File;
-use std::os::unix::fs::OpenOptionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -53,14 +52,14 @@ pub(super) fn run(
     inner: &[String],
     font: &Path,
     work: &mut Work,
-    input: Option<&File>,
+    native_job: Option<(&File, Batch)>,
     turn: Turn,
 ) -> Result<(), FleaError> {
     if turn.superseded() {
         return Err(op_err("font", "", "cancelled"));
     }
-    match input {
-        Some(input) => native(inner, &work.dir.join(OUTPUT_LEAF), input, turn),
+    match native_job {
+        Some((input, batch)) => native(inner, &work.dir.join(OUTPUT_LEAF), input, batch, turn),
         None => legacy(inner, font, work, turn),
     }
 }
@@ -91,7 +90,7 @@ fn legacy(inner: &[String], font: &Path, work: &mut Work, turn: Turn) -> Result<
     result
 }
 
-fn boxed(inner: &[String], exe: &Path) -> Vec<String> {
+fn boxed(inner: &[String], exe: &Path, outputs: &[PathBuf]) -> Vec<String> {
     let mut full = vec![
         sandbox::PRLIMIT.to_owned(),
         format!("--cpu={CPU_SECS}"),
@@ -104,6 +103,8 @@ fn boxed(inner: &[String], exe: &Path) -> Vec<String> {
     let mut rest = flags.as_slice();
     while let [flag, tail @ ..] = rest {
         if let ["--ro-bind", "/etc", "/etc", next @ ..] = rest {
+            rest = next;
+        } else if let ["--tmpfs", "/tmp", next @ ..] = rest {
             rest = next;
         } else {
             full.push((*flag).to_owned());
@@ -118,14 +119,21 @@ fn boxed(inner: &[String], exe: &Path) -> Vec<String> {
     ]);
     // Plain binds of /proc/self/fd/N resolve back to host paths without checking
     // identity after the mount. Require fd binds (Bubblewrap 0.10+) to check it.
+    full.extend(["--ro-bind-fd", "0", INPUT, "--dir", OUTPUT].map(str::to_owned));
+    // Only pre-created files in this job's private directory are writable.
+    for (index, output) in outputs.iter().enumerate() {
+        full.extend([
+            "--bind".to_owned(),
+            output.exact_text().into_owned(),
+            format!("{OUTPUT}/{index}.png"),
+        ]);
+    }
     full.extend(
         [
-            "--ro-bind-fd",
-            "0",
-            INPUT,
-            "--bind-fd",
-            "1",
-            OUTPUT,
+            "--remount-ro",
+            "/",
+            "--remount-ro",
+            "/dev",
             "--chdir",
             OUTPUT,
         ]
@@ -140,32 +148,38 @@ fn start(
     inner: &[String],
     exe: &Path,
     input: &File,
-    output: File,
+    outputs: &[PathBuf],
 ) -> std::io::Result<jail::Jailed> {
     let input = input.try_clone()?;
-    jail::spawn_jailed(&boxed(inner, exe), |command| {
-        // The worker uses no streams. Bubblewrap consumes these two descriptors when it mounts
-        // them, so the worker cannot get at the original paths through inherited descriptors.
+    jail::spawn_jailed(&boxed(inner, exe, outputs), |command| {
+        // Bubblewrap consumes the input descriptor when it mounts the font.
         command
             .stdin(Stdio::from(input))
-            .stdout(Stdio::from(output))
+            .stdout(Stdio::null())
             .stderr(Stdio::null());
     })
 }
 
-fn native(inner: &[String], out: &Path, input: &File, turn: Turn) -> Result<(), FleaError> {
+fn native(
+    inner: &[String],
+    out: &Path,
+    input: &File,
+    batch: Batch,
+    turn: Turn,
+) -> Result<(), FleaError> {
     if !sandbox::available() {
         return Err(op_err("font", WORKER, SANDBOX_MISSING));
     }
     let exe = std::env::current_exe().map_err(|e| from_io("font", WORKER, &e))?;
-    let output = File::options()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(out)
-        .map_err(|err| from_io("font", OUTPUT, &err))?;
+    let outputs: Vec<_> = (0..batch.count())
+        .map(|i| out.join(format!("{i}.png")))
+        .collect();
+    for output in &outputs {
+        File::create_new(output).map_err(|err| from_io("font", OUTPUT, &err))?;
+    }
     let deadline = Instant::now() + JOB_WAIT;
     let mut jailed =
-        start(inner, &exe, input, output).map_err(|err| from_io("font", WORKER, &err))?;
+        start(inner, &exe, input, &outputs).map_err(|err| from_io("font", WORKER, &err))?;
     loop {
         let now = Instant::now();
         if turn.superseded() || now >= deadline {
