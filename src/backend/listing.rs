@@ -85,6 +85,11 @@ impl Listing {
         Listing::with_reserve(NAME_RESERVE_BYTES, SPAN_RESERVE)
     }
 
+    // Zero-allocation empty listing for startup and cleared placeholders so idle windows reserve no 96 KiB arena.
+    pub fn empty() -> Listing {
+        Listing::with_reserve(0, 0)
+    }
+
     // A result list sized to its rows: a short answer's arena stays under the mmap threshold, so it costs no mmap.
     pub fn with_reserve(names: usize, rows: usize) -> Listing {
         Listing {
