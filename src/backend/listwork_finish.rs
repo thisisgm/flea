@@ -48,7 +48,7 @@ pub fn finish<W: Write>(
             if let Some(stamp) = &mut st.listing.search_reset {
                 stamp.generation = st.generation;
             }
-            watch.ancestry.follow(&st.base);
+            watch.ancestry.follow(&st.base, None);
             out.flush().ok();
             true
         }

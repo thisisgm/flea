@@ -32,7 +32,7 @@ pub struct Gone {
 }
 
 enum Ask {
-    Follow(u64, Sender<Event>, PathBuf),
+    Follow(u64, Sender<Event>, PathBuf, Option<(u64, u64)>),
     // A client's own check comes from its listing watch; None is a folder above some client moving.
     Check(Option<u64>),
     Leave(u64),
@@ -59,13 +59,18 @@ impl Ancestry {
         }
     }
 
-    // A landed listing: its folder and every folder above it are followed from now on.
-    pub fn follow(&mut self, base: &Path) {
+    // A landed listing can supply the identity it already verified before the follower arms.
+    pub fn follow(&mut self, base: &Path, known_id: Option<(u64, u64)>) {
         self.leaving = None;
         if let Some(events) = &self.events {
             static ASKS: LazyLock<mpsc::Sender<Ask>> = LazyLock::new(start);
             let follower = self.follower.get_or_insert_with(|| ASKS.clone());
-            let _ = follower.send(Ask::Follow(self.client, events.clone(), base.to_path_buf()));
+            let _ = follower.send(Ask::Follow(
+                self.client,
+                events.clone(),
+                base.to_path_buf(),
+                known_id,
+            ));
         }
     }
 
@@ -205,8 +210,8 @@ impl Follower {
     fn run(mut self, queue: mpsc::Receiver<Ask>) {
         for ask in queue {
             match ask {
-                Ask::Follow(client, events, base) => {
-                    self.follow(client, events, base);
+                Ask::Follow(client, events, base, known_id) => {
+                    self.follow(client, events, base, known_id);
                     self.settle(client, false);
                 }
                 Ask::Check(Some(client)) => self.settle(client, true),
@@ -222,10 +227,16 @@ impl Follower {
     }
 
     // The new folders are armed before the old ones go, so a folder both paths share keeps its watch throughout.
-    fn follow(&mut self, client: u64, events: Sender<Event>, base: PathBuf) {
+    fn follow(
+        &mut self,
+        client: u64,
+        events: Sender<Event>,
+        base: PathBuf,
+        known_id: Option<(u64, u64)>,
+    ) {
         let wds = self.arm(&base);
         self.leave(client);
-        let id = identity(&base);
+        let id = known_id.or_else(|| identity(&base));
         self.clients.insert(
             client,
             Client {
@@ -250,7 +261,7 @@ impl Follower {
                 }
             }
             Verdict::Replaced => {
-                self.follow(client, events.clone(), base.clone());
+                self.follow(client, events.clone(), base.clone(), None);
                 let _ = events.send(Event::PollChanged(base));
             }
             Verdict::Gone(parent) => {

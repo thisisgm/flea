@@ -207,7 +207,8 @@ pub(super) fn publish_done(
         st.contents.order = None;
         watches.0.commit(Vec::new());
         watches.0.hidden = ask.hidden;
-        watches.0.ancestry.follow(&base);
+        let root_id = snapshot.root_inode.map(|ino| (snapshot.dev, ino));
+        watches.0.ancestry.follow(&base, root_id);
         watches.1.follow(base.clone());
         watches.1.set_children(std::iter::empty());
     }
