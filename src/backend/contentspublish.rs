@@ -297,7 +297,7 @@ pub(super) fn incoming_departed(
     st.contents.drop_initial();
     if left && st.contents.held.is_some() {
         super::super::run::forget_rows(st, pool);
-        st.listing = Listing::new();
+        st.listing = Listing::empty();
     }
     error(out, Some(ask), "the search root is no longer available");
 }

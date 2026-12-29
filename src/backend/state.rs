@@ -171,7 +171,7 @@ impl State {
             git: None,
             metadata: Default::default(),
             peeks_out: 0,
-            listing: Listing::new(),
+            listing: Listing::empty(),
             filter_memo: Default::default(),
             base: PathBuf::new(),
             asked: Vec::new(),

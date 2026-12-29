@@ -346,3 +346,19 @@ fn a_same_path_relist_counts_added_plus_removed_names() {
     }
     assert_eq!(changed_count(&old, &grown), 2);
 }
+
+#[test]
+fn empty_listing_reserves_no_heap_until_populated() {
+    let mut empty = Listing::empty();
+    assert_eq!(empty.len(), 0);
+    assert_eq!(empty.names.capacity(), 0);
+    assert_eq!(empty.spans.capacity(), 0);
+    assert_eq!(empty.gio_meta.capacity(), 0);
+    empty.push("alpha", false);
+    empty.push("beta", true);
+    assert_eq!(empty.len(), 2);
+    assert_eq!(empty.name(0), "alpha");
+    assert_eq!(empty.name(1), "beta");
+    assert!(!empty.is_dir(0));
+    assert!(empty.is_dir(1));
+}

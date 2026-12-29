@@ -192,7 +192,7 @@ fn unmount(out: &mut impl Write, st: &mut State, services: &mut Services<'_>, wd
 fn clear_contents(st: &mut State, pool: &Pool) {
     if st.contents.held.is_some() {
         forget_rows(st, pool);
-        st.listing = Listing::new();
+        st.listing = Listing::empty();
     }
 }
 

@@ -146,7 +146,7 @@ pub(in crate::backend::run) fn route(
                 forget_rows(st, pool);
             }
             st.base = flea::bytename::text_path(&path).into_owned();
-            st.listing = Listing::new();
+            st.listing = Listing::empty();
             // A walk holds no directory listing, so neither re-read counts over it.
             st.held = Held::Walk;
             // A walk's matches are not a directory either, so nothing is watched until list asks again.
