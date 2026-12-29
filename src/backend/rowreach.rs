@@ -126,10 +126,30 @@ impl<'a> Reach<'a> {
 
     fn rows(&self, l: &Listing, rows: Range<usize>) -> HashMap<String, PathBuf> {
         let every = (self.top != self.base).then(|| self.server(self.real())).flatten();
-        let nested = rows.clone().any(|row| l.name(row).contains('/'));
-        let leaves: Vec<_> = network(&self.table)
-            .filter_map(|mount| Some((mount, mount.file_name()?.exact_text())))
-            .collect();
+        let nested = memchr::memchr(b'/', l.names.as_bytes()).is_some()
+            && rows.clone().any(|row| l.name(row).contains('/'));
+        if every.is_none() && !nested {
+            let real = self.real();
+            let leaves: Vec<_> = network(&self.table)
+                .filter(|mount| mount.parent() == Some(real))
+                .filter_map(|mount| Some((mount, mount.file_name()?.exact_text())))
+                .collect();
+            if leaves.is_empty() {
+                return HashMap::new();
+            }
+            let uncached = |row: &usize| l.gio_meta.is_empty() || l.gio_for(*row).is_none();
+            return rows
+                .filter(uncached)
+                .filter_map(|row| {
+                    let name = l.name(row);
+                    let mount = leaves
+                        .iter()
+                        .find(|(_, leaf)| *leaf == name)
+                        .and_then(|(mount, _)| self.server(mount))?;
+                    Some((name.to_string(), mount))
+                })
+                .collect();
+        }
         let walked = l.search_links
             && nested
             && network(&self.table).any(|mount| mount.starts_with(self.real()));
@@ -139,9 +159,6 @@ impl<'a> Reach<'a> {
             let name = l.name(row);
             let mount = if every.is_some() {
                 every.clone()
-            } else if !nested {
-                let named = |(mount, leaf): &&(&Path, _)| *leaf == name && mount.parent() == Some(self.real());
-                leaves.iter().find(named).and_then(|(mount, _)| self.server(mount))
             } else if l.search_links {
                 // A search walks real folders only, so the name spells the place.
                 walked.then(|| self.server(&self.real().join(text_path(name)))).flatten()

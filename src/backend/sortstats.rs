@@ -54,7 +54,7 @@ pub(in crate::backend) fn stats_for(base: &Path, l: &mut Listing) -> (Vec<Stat>,
     let (stats, ms, linked) = stat_linked(base, l);
     l.sort_stats = linked.map(|linked| {
         Arc::new(SortStats {
-            stats: arena_order(l).map(|row| stats[row]).collect(),
+            stats: arena_order(l).into_iter().map(|row| stats[row]).collect(),
             linked,
             arena: l.names.len(),
             guard: Guard::Watched(watch),
@@ -81,7 +81,7 @@ fn hold_unwatched(base: &Path, l: &mut Listing) -> (Vec<Stat>, f64) {
     // A pass that was stopped holds zeroes for the rows it never read.
     if !super::window::current_pace().is_some_and(|pace| pace.stopped()) {
         l.sort_stats = Some(Arc::new(SortStats {
-            stats: arena_order(l).map(|row| stats[row]).collect(),
+            stats: arena_order(l).into_iter().map(|row| stats[row]).collect(),
             linked: Vec::new(),
             arena: l.names.len(),
             guard: Guard::Unwatched(base.to_path_buf()),
@@ -139,15 +139,69 @@ fn stat_linked(base: &Path, l: &Listing) -> (Vec<Stat>, f64, Option<Vec<u32>>) {
     (stats, ms, Some(linked))
 }
 
-fn arena_order(l: &Listing) -> impl Iterator<Item = usize> {
-    let mut rows: Vec<u64> = l
+// O(N) LSD radix sort of row indices by arena byte offset, with a zero-alloc fast path when already ordered.
+fn arena_order(l: &Listing) -> Vec<usize> {
+    let n = l.spans.len();
+    if n <= 1 {
+        return (0..n).collect();
+    }
+    let mut ordered = true;
+    let mut max_off = l.spans[0].off;
+    for pair in l.spans.windows(2) {
+        if pair[0].off > pair[1].off {
+            ordered = false;
+        }
+        if pair[1].off > max_off {
+            max_off = pair[1].off;
+        }
+    }
+    if ordered {
+        return (0..n).collect();
+    }
+    // Small listings don't benefit from the 2048-bucket radix scatter overhead.
+    if n < 2048 {
+        let mut rows: Vec<u64> = l
+            .spans
+            .iter()
+            .enumerate()
+            .map(|(row, span)| (u64::from(span.off) << 32) | row as u64)
+            .collect();
+        rows.sort_unstable();
+        return rows.into_iter().map(|row| row as u32 as usize).collect();
+    }
+    const BITS: u32 = 11;
+    const BUCKETS: usize = 1 << BITS;
+    const MASK: u32 = (BUCKETS - 1) as u32;
+    let mut src: Vec<(u32, u32)> = l
         .spans
         .iter()
         .enumerate()
-        .map(|(row, span)| (u64::from(span.off) << 32) | row as u64)
+        .map(|(row, span)| (span.off, row as u32))
         .collect();
-    rows.sort_unstable();
-    rows.into_iter().map(|row| row as u32 as usize)
+    let mut dst = vec![(0u32, 0u32); n];
+    for shift in [0u32, BITS, BITS * 2] {
+        if shift > 0 && (max_off >> shift) == 0 {
+            break;
+        }
+        let mut counts = [0u32; BUCKETS];
+        for &(off, _) in &src {
+            counts[((off >> shift) & MASK) as usize] += 1;
+        }
+        let mut total = 0u32;
+        for slot in &mut counts {
+            let c = *slot;
+            *slot = total;
+            total += c;
+        }
+        for &(off, row) in &src {
+            let bucket = ((off >> shift) & MASK) as usize;
+            let at = counts[bucket] as usize;
+            counts[bucket] += 1;
+            dst[at] = (off, row);
+        }
+        std::mem::swap(&mut src, &mut dst);
+    }
+    src.into_iter().map(|(_, row)| row as usize).collect()
 }
 
 impl SortStats {
@@ -175,14 +229,17 @@ impl SortStats {
             }
         };
         let mut stats = vec![Stat { size: 0, mtime: 0 }; l.len()];
-        for (row, stat) in arena_order(l).zip(&self.stats) {
+        for (row, stat) in arena_order(l).into_iter().zip(&self.stats) {
             stats[row] = *stat;
         }
-        if reread {
+        if reread && (!self.linked.is_empty() || l.spans.iter().any(|span| span.is_dir)) {
             stats = reach::pass(base, l, 0..l.len(), stat_one, |dir| {
                 let mut buf: NameBuffer = [0; NAME_BUF_BYTES];
                 for (row, span) in l.spans.iter().enumerate() {
-                    if span.is_dir || self.linked.binary_search(&span.off).is_ok() {
+                    if span.is_dir
+                        || (!self.linked.is_empty()
+                            && self.linked.binary_search(&span.off).is_ok())
+                    {
                         stats[row] = stat_one(&dir, l.name(row), &mut buf);
                     }
                 }

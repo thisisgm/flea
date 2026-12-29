@@ -37,3 +37,64 @@ fn list_size_policy_keeps_hidden_partitions_and_legacy_folder_order() {
             else { vec!["Z", "A", "small.txt", "large.txt"] }, "legacy list size order stays unchanged");
     }
 }
+
+#[test]
+fn keyed_tui_size_order_matches_comparator_across_directions() {
+    use super::*;
+    use crate::backend::sort::sortkeys::KEYED_ROWS;
+    let n = KEYED_ROWS + 257;
+    let mut base = Listing::with_reserve(n * 24, n);
+    let mut stats = Vec::with_capacity(n);
+    let mut state = 0x1234_5678_9abc_def0u64;
+    for i in 0..n {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let is_dir = state.is_multiple_of(7);
+        let hidden = state.is_multiple_of(11);
+        let p = if hidden { "." } else { "" };
+        let shared = if i % 10 < 3 { "shared_long_prefix_run_" } else { "" };
+        let name = if is_dir {
+            format!("{p}{shared}Dir_{:06}", state % 50_000)
+        } else {
+            format!("{p}{shared}file_{:06}.bin", state % 50_000)
+        };
+        base.push(&name, is_dir);
+        stats.push(Stat {
+            size: (i as u64 % 37) * 4096,
+            mtime: 0,
+        });
+    }
+    for desc in [false, true] {
+        for hidden_last in [false, true] {
+            let mut got = base.clone();
+            sort_with(&mut got, Path::new("/tmp"), desc, hidden_last, PreStat::Stats(&stats));
+            let mut expected = base.clone();
+            let mut idx: Vec<usize> = (0..expected.len()).collect();
+            idx.sort_by(|&a, &b| {
+                if hidden_last {
+                    let h = is_hidden(expected.name(a)).cmp(&is_hidden(expected.name(b)));
+                    if h != Ordering::Equal {
+                        return h;
+                    }
+                }
+                match (expected.is_dir(a), expected.is_dir(b)) {
+                    (true, false) => Ordering::Less,
+                    (false, true) => Ordering::Greater,
+                    (true, true) => name_order(expected.name(a).as_bytes(), expected.name(b).as_bytes()),
+                    (false, false) => directed(
+                        stats[a]
+                            .size
+                            .cmp(&stats[b].size)
+                            .then_with(|| name_order(expected.name(a).as_bytes(), expected.name(b).as_bytes())),
+                        desc,
+                    ),
+                }
+            });
+            expected.spans = idx.into_iter().map(|i| expected.spans[i]).collect();
+            let got_offs: Vec<u32> = got.spans.iter().map(|s| s.off).collect();
+            let exp_offs: Vec<u32> = expected.spans.iter().map(|s| s.off).collect();
+            assert_eq!(got_offs, exp_offs, "desc={desc} hidden_last={hidden_last}");
+        }
+    }
+}
