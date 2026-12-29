@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- An idle backend uses less memory before the first folder opens (#1110, @Jordan-Hall).
 - The active toolbar view icon highlights in foreground ink at rest, with no surrounding plate.
 - MIME type, file icon and alias tables use less memory, and common file names match their types faster (#1098, @Jordan-Hall).
 - Content search processes ripgrep results faster by reading the fields it needs directly and computing each path's ranking keys once (#1100, @Jordan-Hall).

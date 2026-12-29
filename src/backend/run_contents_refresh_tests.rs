@@ -64,6 +64,21 @@ fn land(l: &mut Loop, done: Done) -> String {
 }
 
 #[test]
+fn the_listing_has_no_arena_until_the_first_folder_opens() {
+    let mut l = Loop::new("idle-listing-arena");
+    l.dir.file("first.txt", "first");
+    assert_eq!(l.st.listing.names.capacity(), 0);
+    assert_eq!(l.st.listing.spans.capacity(), 0);
+
+    assert!(l.request(r#"{"c":"window","start":0,"count":0}"#) == Control::Continue);
+    assert_eq!(l.st.listing.names.capacity(), 0);
+    assert_eq!(l.st.listing.spans.capacity(), 0);
+
+    assert!(l.request(&list(l.dir.path())) == Control::Continue);
+    assert_eq!(l.st.listing.name(0), "first.txt");
+}
+
+#[test]
 fn initial_contents_replays_one_dirty_scan_after_publication() {
     let mut l = Loop::new("initial-contents-edit");
     let old = l.dir.dir("old");
@@ -163,6 +178,7 @@ fn departure_clears_contents_rows_after_root_rename() {
     query(&mut l, &root, 7);
     let first = completion(&l, &root, &["hit.txt"], 7);
     land(&mut l, first);
+    assert_eq!(l.st.listing.len(), 1);
 
     fs::rename(&root, l.dir.join("moved")).unwrap();
     loop {
@@ -175,6 +191,32 @@ fn departure_clears_contents_rows_after_root_rename() {
     }
     assert!(l.said().contains(r#""t":"gone""#));
     assert!(l.st.contents.held.is_none() && l.st.listing.len() == 0);
+    assert_eq!(l.st.listing.names.capacity(), 0);
+    assert_eq!(l.st.listing.spans.capacity(), 0);
+}
+
+#[test]
+fn departure_clears_held_contents_arena_before_incoming_results_land() {
+    let mut l = Loop::new("contents-departure-incoming");
+    let root = l.dir.dir("scope");
+    l.dir.file("scope/hit.txt", "needle\n");
+    query(&mut l, &root, 7);
+    let first = completion(&l, &root, &["hit.txt"], 7);
+    land(&mut l, first);
+    assert_eq!(l.st.listing.len(), 1);
+
+    query(&mut l, &root, 8);
+    let incoming = completion(&l, &root, &["hit.txt"], 8);
+    fs::rename(&root, l.dir.join("moved")).unwrap();
+    // Deliver the scan before the watch event, so publication discovers the departure.
+    let out = land(&mut l, incoming);
+    assert!(
+        out.contains(r#""t":"gone""#) && out.contains(r#""where":"searchcontents""#),
+        "{out}"
+    );
+    assert!(l.st.contents.held.is_none());
+    assert_eq!(l.st.listing.names.capacity(), 0);
+    assert_eq!(l.st.listing.spans.capacity(), 0);
 }
 
 fn same_root_abandoned(request: Option<&str>, terminal: &str) {

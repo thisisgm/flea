@@ -13,6 +13,44 @@ const TABLE: &str = r#"1 0 8:1 / / rw - ext4 /dev/a rw
 "#;
 
 #[test]
+fn outline_expansion_fits_the_initial_arena_for_4096_short_rows() {
+    use crate::backend::listing::Listing;
+
+    let dir = TestDir::new("outline-expand-arena");
+    let child = dir.dir("empty");
+    for n in 0..4095 {
+        dir.file(&format!("f{n:04}"), "");
+    }
+    let path = dir.path().exact_text().into_owned();
+    let line = format!(
+        r#"{{"c":"list","by":"name","outlinePaths":["{}"]}}"#,
+        crate::json::escape(&child.exact_text()),
+    );
+    let (tx, _rx) = crate::backend::events::channel();
+    let ask = Ask::new(
+        &path,
+        false,
+        &line,
+        Arc::new(Db::from_str("")),
+        WatchLease::raw(-1),
+        tx,
+        Default::default(),
+        None,
+    );
+    let mut done = scan_folder(path, dir.path(), &ask).unwrap();
+    let reserved = Listing::new();
+
+    // Observe the expanded arena before scan_root trims its spare capacity.
+    crate::backend::outline::expand(&mut done, dir.path(), &ask);
+
+    assert!(done.listing.outline_open.contains_key("empty"));
+    assert_eq!(done.listing.len(), 4096);
+    assert_eq!(done.listing.names.len(), 4096 * 5);
+    assert_eq!(done.listing.names.capacity(), reserved.names.capacity());
+    assert_eq!(done.listing.spans.capacity(), reserved.spans.capacity());
+}
+
+#[test]
 fn ask_mounts_answers_every_path_under_the_folder_as_the_whole_table_does() {
     let (tx, _rx) = crate::backend::events::channel();
     let table = Arc::new(MountTable::parse_shared(Arc::from(TABLE)));
