@@ -6,8 +6,10 @@ use super::watch::{
     IN_ATTRIB, IN_CLOEXEC, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_IGNORED, IN_MODIFY,
     IN_DONT_FOLLOW, IN_MOVED_FROM, IN_MOVED_TO, IN_MOVE_SELF, IN_NONBLOCK, IN_ONLYDIR, IN_Q_OVERFLOW, IN_UNMOUNT,
 };
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use foldhash::{HashMap, HashSet, fast::RandomState, quality::RandomState as PathState};
+use std::collections::{self, BTreeMap, BTreeSet};
 use std::ffi::{c_char, c_int, c_void, CString};
+use std::hash::BuildHasher;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -69,12 +71,13 @@ pub(crate) struct Cache {
     inodes: super::searchrowinodes::Inodes,
     watches: BTreeMap<PathBuf, i32>,
     // Watched paths that are symlinks, with the device and inode each resolved to when its watch was armed.
-    linked: HashMap<PathBuf, (u64, u64)>,
+    linked: collections::HashMap<PathBuf, (u64, u64), PathState>,
     refs: HashMap<i32, usize>,
     retired: HashSet<i32>,
-    entries: HashMap<PathBuf, Entry>,
-    requested: HashSet<PathBuf>,
+    entries: collections::HashMap<PathBuf, Entry, PathState>,
+    requested: collections::HashSet<PathBuf, PathState>,
     // A hash of each name the last window asked for, armed or cold.
+    row_hasher: RandomState,
     last: HashSet<u64>,
     // A cold response reads current facts without changing the armed entries underneath it.
     reuse_rendered: bool,
@@ -90,17 +93,30 @@ pub(crate) struct Cache {
 
 impl Cache {
     pub(crate) fn clear(&mut self) {
-        self.reuse_rendered = false;
         if let Some(fd) = self.fd.as_ref() {
             for (_, wd) in std::mem::take(&mut self.watches) {
                 super::searchrowinodes::remove_watch(fd.as_raw_fd(), wd, &mut self.refs, &mut self.retired, #[cfg(test)] &self.counts);
             }
         }
+        if self.retired.len() > ROW_CAP { self.discard_descriptor(); } else { self.clear_rows(); }
+    }
+
+    fn clear_rows(&mut self) {
+        self.reuse_rendered = false;
         self.linked.clear();
         self.inodes.clear();
         self.entries.clear();
         self.requested.clear();
         self.bytes = 0;
+    }
+
+    // Closing the descriptor drops every watch and its pending acknowledgment.
+    fn discard_descriptor(&mut self) {
+        super::searchrowinodes::close_later(self.fd.take(), #[cfg(test)] &self.counts);
+        self.watches.clear();
+        self.refs.clear();
+        self.retired = HashSet::default();
+        self.clear_rows();
     }
 
     // Overflow, self events and ancestor renames all fail closed, without opening any indexed file.
@@ -116,18 +132,14 @@ impl Cache {
                         self.retired.clear();
                         return;
                     }
-                    _ => {
-                        self.clear();
-                        super::searchrowinodes::close_later(self.fd.take(), #[cfg(test)] &self.counts);
-                        self.retired.clear();
-                        return;
-                    }
+                    _ => break,
                 }
             }
             if count == 0 { break; }
             self.burst(&buffer[..count as usize]);
+            if self.fd.is_none() { return; }
         }
-        self.clear();
+        self.discard_descriptor();
     }
 
     // Sample input: wd 1, mask 0x00000100, cookie 0, len 16, then "NEWFILE.txt\0\0\0\0\0".
@@ -204,7 +216,7 @@ impl Cache {
             .map(|row| listing.path(base, row))
             .filter(|path| self.requested.contains(path))
             .collect();
-        let mut parents: HashSet<_> = self
+        let mut parents: collections::HashSet<_, PathState> = self
             .requested
             .iter()
             .filter_map(|path| path.parent())
@@ -218,8 +230,7 @@ impl Cache {
         }
         let path_bytes: usize = needed.iter().chain(self.requested.iter()).chain(self.requested.iter())
             .map(|path| path.as_os_str().len() + std::mem::size_of::<PathBuf>() + PATH_OVERHEAD_BYTES).sum();
-        if path_bytes > BYTE_CAP { self.clear(); return; }
-        if needed.is_empty() { self.clear(); return; }
+        if path_bytes > BYTE_CAP || needed.is_empty() { self.clear(); return; }
         if self.fd.is_none() {
             #[cfg(test)]
             self.counts.opens.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -265,9 +276,8 @@ impl Cache {
 
     // Cold past ARM_LIMIT moved rows, or when a small window would unarm more; a cold read leaves the armed state to the next warm window.
     fn cold(&mut self, listing: &Listing, start: usize, end: usize) -> bool {
-        use std::hash::{BuildHasher, BuildHasherDefault};
-        let hasher = BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default();
-        let rows: HashSet<u64> = (start..end.min(start + ROW_CAP)).map(|row| hasher.hash_one(listing.name(row))).collect();
+        let rows: HashSet<u64> = (start..end.min(start + ROW_CAP))
+            .map(|row| self.row_hasher.hash_one(listing.name(row))).collect();
         let moved = rows.difference(&self.last).count() + self.last.difference(&rows).count();
         let small = rows.len() <= ARM_LIMIT && self.requested.len() > rows.len() + ARM_LIMIT;
         self.last = rows;
@@ -297,7 +307,7 @@ impl Cache {
         self.begin(base, listing, start, count, body);
         self.reuse_rendered = true;
         let mut metas = Vec::with_capacity(end - start);
-        let mut devices = HashMap::new();
+        let mut devices: HashMap<_, _> = HashMap::default();
         for row in start..end {
             let path = listing.path(base, row);
             let directory = listing.is_dir(row);
@@ -381,11 +391,9 @@ mod freshness_tests;
 #[cfg(test)]
 #[path = "searchrowcache_probe_tests.rs"]
 mod probe_tests;
-
 #[cfg(test)]
 #[path = "searchrowcache_events_tests.rs"]
 mod events_tests;
-
 #[cfg(test)]
 #[path = "searchrowcache_gap64_tests.rs"]
 mod gap64_tests;

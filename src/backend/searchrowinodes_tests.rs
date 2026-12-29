@@ -14,16 +14,20 @@ const PAST_ONE_DRAIN_BYTES: usize = (DRAIN_READ_LIMIT + 1) * READ_BUFFER_BYTES;
 // Two steps queue at least one event until the queue is full, so this always reaches PAST_ONE_DRAIN_BYTES.
 const FILL_STEP_LIMIT: usize = 20_000;
 
+fn requested<const N: usize>(paths: [PathBuf; N]) -> collections::HashSet<PathBuf, PathState> {
+    paths.into_iter().collect()
+}
+
 #[test]
 fn search_fs3ra_inode_own_ignored_is_consumed_without_invalidation() {
     let root = Fixture::new();
-    root.file("a", "a");
-    root.file("b", "b");
+    let a = root.isolated_file("a", "a");
+    let b = root.isolated_file("b", "b");
     let mut inodes = Inodes::default();
-    let all = HashSet::from([root.join("a"), root.join("b")]);
+    let all = requested([a, b.clone()]);
     inodes.cover(&all);
     assert!(inodes.cover(&all));
-    assert!(inodes.cover(&HashSet::from([root.join("b")])));
+    assert!(inodes.cover(&requested([b])));
     assert!(inodes.retired.is_empty(), "the handoff drain consumes our IN_IGNORED");
     assert_eq!(inodes.len(), 1);
     assert_eq!(inodes.counts.opens.load(Ordering::Relaxed), 1);
@@ -38,7 +42,7 @@ fn search_fs3ra_inode_foreign_lost_self_and_write_events_remove_all_coverage() {
     root.file("b", "b");
     for mask in [IN_IGNORED, IN_Q_OVERFLOW, IN_MOVE_SELF, IN_DELETE_SELF, IN_UNMOUNT, IN_MODIFY] {
         let mut inodes = Inodes::default();
-        let all = HashSet::from([root.join("a"), root.join("b")]);
+        let all = requested([root.join("a"), root.join("b")]);
         inodes.cover(&all);
         assert!(!inodes.burst(&event(FOREIGN_WD, mask, b"")), "mask {mask:x}");
         inodes.assert_cleared();
@@ -56,7 +60,7 @@ fn search_fs3ra_inode_truncated_events_fail_closed_on_the_same_descriptor() {
     root.file("row", "row");
     for bytes in [vec![0u8; EVENT_HEADER - 1], event(FOREIGN_WD, IN_MODIFY, b"name")[..EVENT_HEADER + 1].to_vec()] {
         let mut inodes = Inodes::default();
-        inodes.cover(&HashSet::from([root.join("row")]));
+        inodes.cover(&requested([root.join("row")]));
         assert!(!inodes.burst(&bytes));
         inodes.assert_cleared();
         assert!(inodes.fd.is_some());
@@ -67,6 +71,7 @@ fn search_fs3ra_inode_truncated_events_fail_closed_on_the_same_descriptor() {
 fn arm_before_next_read(inodes: &mut Inodes, path: &Path) {
     let fd = inodes.fd.as_ref().unwrap().as_raw_fd();
     let name = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: fd is a live inotify descriptor and name is NUL-terminated and valid for the call.
     let wd = unsafe { inotify_add_watch(fd, name.as_ptr(), MASK) };
     assert!(wd >= 0, "{}", std::io::Error::last_os_error());
     assert!(inodes.refs.insert(wd, 1).is_none());
@@ -81,6 +86,7 @@ fn fill_queue_past_one_drain(inodes: &Inodes, live: &Path) -> bool {
     let (mut last, mut stalled) = (0, 0);
     for step in 0..FILL_STEP_LIMIT {
         let mut queued: c_int = 0;
+        // SAFETY: fd stays live and FIONREAD writes one c_int to queued.
         assert_eq!(unsafe { libc::ioctl(fd, libc::FIONREAD, &mut queued) }, 0);
         if queued as usize > PAST_ONE_DRAIN_BYTES { return true; }
         // One step can merge into an equal last event; two in a row mean the queue is full.
@@ -106,7 +112,7 @@ fn assert_retired_bounded(inodes: &Inodes, round: usize) {
 fn assert_recovers(inodes: &mut Inodes, root: &Fixture) {
     let row = root.isolated_file("recovered", "row");
     std::fs::hard_link(&row, root.join("alias")).unwrap();
-    let rows = HashSet::from([row.clone()]);
+    let rows = requested([row.clone()]);
     inodes.cover(&rows);
     assert!(inodes.cover(&rows));
     root.file("alias", "written through its hard link");
@@ -120,7 +126,7 @@ fn assert_repeated_loss_bounds_retired(exhaust: bool) {
     let mut inodes = Inodes::default();
     let live = root.join("live");
     let doomed: Vec<_> = (0..100).map(|i| root.join(&format!("row-{i}"))).collect();
-    let paths: HashSet<_> = doomed.iter().chain([&live]).cloned().collect();
+    let paths: collections::HashSet<_, PathState> = doomed.iter().chain([&live]).cloned().collect();
     for round in 0..LOSS_ROUNDS {
         std::fs::write(&live, "row").unwrap();
         // A symlink never has a writer, so no sibling fork's inherited descriptor can delay its deletion events.
@@ -212,7 +218,7 @@ fn search_fs3ra_inode_retired_limit_discards_live_coverage_and_allocation() {
     root.file("row", "row");
     root.file("other", "other");
     let mut inodes = Inodes::default();
-    inodes.cover(&HashSet::from([row.clone()]));
+    inodes.cover(&requested([row.clone()]));
     for _ in 1..ROW_CAP {
         inodes.clear();
         arm_before_next_read(&mut inodes, &row);
@@ -234,7 +240,7 @@ fn search_fs3ra_inode_split_delete_and_ignored_keep_replacement_armed() {
     // Isolated writers: a writable descriptor inherited by a sibling fork would hold back the deletion events.
     let row = root.isolated_file("row", "old");
     let mut inodes = Inodes::default();
-    let paths = HashSet::from([row.clone()]);
+    let paths = requested([row.clone()]);
     inodes.cover(&paths);
     assert!(inodes.cover(&paths));
     let fd = inodes.fd.as_ref().unwrap().as_raw_fd();
@@ -242,6 +248,7 @@ fn search_fs3ra_inode_split_delete_and_ignored_keep_replacement_armed() {
     std::fs::remove_file(&row).unwrap();
 
     let mut first = [0; 2 * EVENT_HEADER];
+    // SAFETY: fd stays live and first has first.len() writable bytes.
     let count = unsafe { read(fd, first.as_mut_ptr().cast(), first.len()) };
     assert_eq!(count, first.len() as isize);
     assert_eq!(first.as_slice(), [event(old, IN_ATTRIB, b""), event(old, IN_DELETE_SELF, b"")].concat());
