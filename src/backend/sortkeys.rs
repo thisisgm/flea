@@ -49,10 +49,62 @@ pub(in crate::backend) fn order_named<'a>(
     let tie = |a: usize, b: usize| super::directed(super::name_order(name(a), name(b)), desc);
     let mut out = Vec::with_capacity(rows);
     let large = sort_into(rows, |i| i as u32, key, &tie, &mut out);
-    for (start, end) in large {
-        refine_run(&mut out[start..end], desc, initial_shared, 0, &name, &tie);
-    }
+    refine_runs(&mut out, large, |run| {
+        refine_run(run, desc, initial_shared, 0, &name, &tie);
+    });
     out
+}
+
+fn refine_runs(slice: &mut [u32], runs: Vec<(usize, usize)>, refine: impl Fn(&mut [u32]) + Sync) {
+    let tied = runs
+        .iter()
+        .map(|&(start, end)| end - start)
+        .filter(|&len| len < PARALLEL_ROWS)
+        .sum();
+    let workers = workers(tied);
+    if workers == 1 {
+        for (start, end) in runs {
+            refine(&mut slice[start..end]);
+        }
+        return;
+    }
+
+    // Large runs use their own workers before the batches start, so the two never overlap.
+    let mut batches = [(); MAX_WORKERS].map(|()| (0, Vec::new()));
+    let (mut rest, mut at) = (slice, 0);
+    for (start, end) in runs {
+        let (_, tail) = rest.split_at_mut(start - at);
+        let (run, tail) = tail.split_at_mut(end - start);
+        (rest, at) = (tail, end);
+        if run.len() >= PARALLEL_ROWS {
+            refine(run);
+        } else {
+            let worker = (1..workers).fold(0, |least, next| {
+                if batches[next].0 < batches[least].0 {
+                    next
+                } else {
+                    least
+                }
+            });
+            let (rows, batch) = &mut batches[worker];
+            *rows += run.len();
+            batch.push(run);
+        }
+    }
+    let refine_batch = |batch: Vec<&mut [u32]>| {
+        for run in batch {
+            refine(run);
+        }
+    };
+    let [(_, first), rest @ ..] = batches;
+    std::thread::scope(|scope| {
+        for (_, batch) in rest {
+            if !batch.is_empty() {
+                scope.spawn(|| refine_batch(batch));
+            }
+        }
+        refine_batch(first);
+    });
 }
 
 fn refine_run<'a>(
@@ -85,16 +137,9 @@ fn refine_run<'a>(
     );
     slice.copy_from_slice(&reordered);
     drop(reordered);
-    for (start, end) in large {
-        refine_run(
-            &mut slice[start..end],
-            desc,
-            Some(shared),
-            depth + 1,
-            name,
-            tie,
-        );
-    }
+    refine_runs(slice, large, |run| {
+        refine_run(run, desc, Some(shared), depth + 1, name, tie);
+    });
 }
 
 // Fill keys in parallel without zero-init, sort chunks by key alone, and merge directly into `out`.

@@ -1,6 +1,10 @@
 use super::super::{name_order, sort_by_name, sort_compared};
 use super::*;
+use crate::backend::dirsize::Known;
 use crate::backend::listing::Listing;
+use crate::backend::meta::{PreStat, Stat};
+use crate::backend::{mime, ordering};
+use std::path::Path;
 
 // A small xorshift, so every run checks the same names.
 struct Dice(u64);
@@ -171,6 +175,122 @@ fn long_serial_numbers_keep_comparator_order_when_rekeying_cannot_advance() {
         sort_by_name(&mut keyed, desc, false);
         sort_compared(&mut compared, desc, false);
         assert!(offsets(&keyed) == offsets(&compared), "desc {desc}");
+    }
+}
+
+#[test]
+fn batched_ties_keep_comparator_order_for_name_and_tied_metadata() {
+    let shapes: [(usize, Shape); 4] = [
+        (
+            25_000,
+            ("ten serial batches", |id| {
+                format!("89012345678{:02}{:09}.pdf", id / 2500, id % 2500 / 2)
+            }),
+        ),
+        (
+            45_000,
+            ("large and small serial batches", |id| {
+                let batch = (id / 2500).min(9);
+                format!("89012345678{batch:02}{:09}.pdf", id / 2)
+            }),
+        ),
+        (
+            25_000,
+            ("timestamps 1 us apart", |id| {
+                format!("{}.log", 1_766_966_400_000_000_000u64 + id as u64 * 997)
+            }),
+        ),
+        (
+            25_000,
+            ("timestamps 10 us apart", |id| {
+                format!("{}.log", 1_766_966_400_000_000_000u64 + id as u64 * 9_973)
+            }),
+        ),
+    ];
+    let db = mime::Db::load();
+    let known = Known::new();
+    for (rows, (shape, name)) in shapes {
+        let mut source = Listing::new();
+        for row in 0..rows {
+            let id = row * 7919 % rows;
+            source.push(&name(id - usize::from(id % 17 == 1)), false);
+        }
+        let stats = vec![
+            Stat {
+                size: 4096,
+                mtime: 5
+            };
+            rows
+        ];
+        let born = vec![Some((5, 0)); rows];
+        for desc in [false, true] {
+            let mut compared = source.clone();
+            sort_compared(&mut compared, desc, false);
+            let expected = offsets(&compared);
+            for (by, prepared) in [
+                ("name", PreStat::None),
+                ("size", PreStat::Stats(&stats)),
+                ("mtime", PreStat::Stats(&stats)),
+                ("btime", PreStat::Born(&born)),
+                ("kind", PreStat::None),
+            ] {
+                let request = ordering::Request::parse(&format!(
+                    r#"{{"c":"list","by":"{by}","desc":{desc},"folderSize":"items"}}"#
+                ))
+                .unwrap();
+                let mut ordered = source.clone();
+                ordering::request_known_prepared(
+                    &mut ordered,
+                    Path::new("."),
+                    &db,
+                    &request,
+                    &known,
+                    prepared,
+                )
+                .unwrap();
+                assert!(
+                    offsets(&ordered) == expected,
+                    "{shape}, by {by}, desc {desc}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn refinement_shares_subthreshold_runs_only_at_the_combined_threshold() {
+    let caller = std::thread::current().id();
+    for rows in [PARALLEL_ROWS - 1, PARALLEL_ROWS] {
+        let mid = rows / 2;
+        let runs = vec![
+            (0, mid),
+            (mid + 1, rows + 1),
+            (rows + 1, rows + 1 + PARALLEL_ROWS),
+        ];
+        let mut slice = vec![0; rows + 1 + PARALLEL_ROWS];
+        let threads = std::sync::Mutex::new(Vec::new());
+        refine_runs(&mut slice, runs, |run| {
+            threads
+                .lock()
+                .unwrap()
+                .push((run.len(), std::thread::current().id()));
+            run.fill(1);
+        });
+        let threads = threads.into_inner().unwrap();
+        assert_eq!(threads.len(), 3);
+        assert!(threads.contains(&(PARALLEL_ROWS, caller)));
+        assert_eq!(
+            threads
+                .iter()
+                .filter(|(_, thread)| *thread != caller)
+                .count(),
+            workers(rows).min(2) - 1,
+        );
+        assert_eq!(slice[mid], 0);
+        assert_eq!(
+            slice.iter().filter(|&&row| row == 1).count(),
+            slice.len() - 1
+        );
     }
 }
 

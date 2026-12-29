@@ -110,10 +110,12 @@ fn finder_cmp(a: &[u8], b: &[u8]) -> Ordering {
             j = b_end;
             continue;
         }
-        let ca = a[i].to_ascii_lowercase();
-        let cb = b[j].to_ascii_lowercase();
-        if ca != cb {
-            return ca.cmp(&cb);
+        if a[i] != b[j] {
+            let ca = a[i].to_ascii_lowercase();
+            let cb = b[j].to_ascii_lowercase();
+            if ca != cb {
+                return ca.cmp(&cb);
+            }
         }
         i += 1;
         j += 1;
