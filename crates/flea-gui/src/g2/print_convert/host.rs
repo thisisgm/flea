@@ -300,6 +300,7 @@ impl Render for OutputView {
         }
         self.editor.face = Some(face);
         let room = crate::window::title_band::room(window, cx);
+        self.printer_menu.settle(window, cx);
         self.body_scroll.prepare(&self.model);
         let mut root = div()
             .id("output-dialog")

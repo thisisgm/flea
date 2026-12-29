@@ -12,6 +12,8 @@ mod checkbox_tests;
 mod choice_menu;
 #[cfg(test)]
 mod choice_tests;
+#[cfg(test)]
+mod choice_title_band_tests;
 pub mod claim;
 #[cfg(test)]
 mod column_tests;
@@ -67,6 +69,8 @@ mod label_fit_tests;
 #[cfg(test)]
 mod label_wrap_tests;
 pub(crate) mod marks;
+#[cfg(test)]
+mod narrow_choice_label_tests;
 mod option_icons;
 #[cfg(test)]
 mod overlay_tests;

@@ -20,7 +20,7 @@ impl SettingsView {
         )
     }
 
-    pub(super) fn label_lines_in(
+    pub(in crate::g2::settings_pages) fn label_lines_in(
         &self,
         row: &Row,
         bold: Option<(usize, usize)>,

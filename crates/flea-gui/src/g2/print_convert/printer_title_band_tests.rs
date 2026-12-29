@@ -1,6 +1,7 @@
 //! The live popup uses the painted row positions even inside Root's inset card layer.
 use super::{
-    model::{Action, Card},
+    host::OutputView,
+    model::{Action, Card, Focus},
     tests::selected,
 };
 use crate::{
@@ -12,7 +13,8 @@ use crate::{
 };
 use flea::ui_logic_print_convert::{output::Kind, printing::Destination};
 use gpui::{
-    point, px, size, Bounds, Decorations, Modifiers, Pixels, TestAppContext, VisualTestContext,
+    point, px, size, Bounds, Decorations, Entity, Modifiers, Pixels, TestAppContext,
+    VisualTestContext,
 };
 
 fn popup(cx: &mut VisualTestContext) -> Bounds<Pixels> {
@@ -21,18 +23,61 @@ fn popup(cx: &mut VisualTestContext) -> Bounds<Pixels> {
     PAINTED.with(|painted| *painted.borrow().last().expect("printer menu painted"))
 }
 
+fn open_print(
+    cx: &mut TestAppContext,
+    decorations: Decorations,
+) -> (
+    Entity<crate::state::Shell>,
+    Entity<OutputView>,
+    &mut VisualTestContext,
+) {
+    let (shell, cx) = mounted(
+        cx,
+        r#""windowControls":"always","textSize":{"mode":14}"#,
+        "list",
+    );
+    land(&shell, cx, "/files", Vec::new(), 1);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    decorate(cx, decorations);
+    assert!(shell.update_in(cx, |shell, window, cx| {
+        shell.open_output(
+            0,
+            Action::Print,
+            0,
+            selected(Kind::Pdf, &["report.pdf"]).files,
+            window,
+            cx,
+        )
+    }));
+    let view = shell.read_with(cx, |shell, _| shell.output.view.clone().unwrap());
+    (shell, view, cx)
+}
+
+fn prepare_printers(view: &Entity<OutputView>, cx: &mut VisualTestContext, count: usize) {
+    view.update(cx, |view, cx| {
+        let Some(Card::Print(print)) = &mut view.model.card else {
+            panic!("Print closed")
+        };
+        print.queried = true;
+        print.pending = None;
+        print.printer = "Printer0".into();
+        print.printer_name = print.printer.clone();
+        print.destinations = (0..count)
+            .map(|i| Destination {
+                name: format!("Printer{i}"),
+                default: i == 0,
+            })
+            .collect();
+        cx.notify();
+    });
+    draw(cx);
+}
+
 #[gpui::test]
 fn printer_popup_clicks_the_painted_rows_below_either_titlebar(cx: &mut TestAppContext) {
     for decorations in [CLIENT, Decorations::Server] {
-        let (shell, cx) = mounted(
-            cx,
-            r#""windowControls":"always","textSize":{"mode":14}"#,
-            "list",
-        );
-        land(&shell, cx, "/files", Vec::new(), 1);
+        let (shell, view, cx) = open_print(cx, decorations);
         let height = px(700.);
-        cx.simulate_resize(size(px(1100.), height));
-        decorate(cx, decorations);
         let band = cx.update(|window, cx| crate::window::title_band::band(window, cx));
         assert_eq!(
             band,
@@ -42,35 +87,8 @@ fn printer_popup_clicks_the_painted_rows_below_either_titlebar(cx: &mut TestAppC
                 px(0.)
             }
         );
-        assert!(shell.update_in(cx, |shell, window, cx| {
-            shell.open_output(
-                0,
-                Action::Print,
-                0,
-                selected(Kind::Pdf, &["report.pdf"]).files,
-                window,
-                cx,
-            )
-        }));
-        let view = shell.read_with(cx, |shell, _| shell.output.view.clone().unwrap());
         for (count, row) in [(4, 0), (4, 1), (4, 2), (4, 3), (40, 39)] {
-            view.update(cx, |view, cx| {
-                let Some(Card::Print(print)) = &mut view.model.card else {
-                    panic!("Print closed")
-                };
-                print.queried = true;
-                print.pending = None;
-                print.printer = "Printer0".into();
-                print.printer_name = print.printer.clone();
-                print.destinations = (0..count)
-                    .map(|i| Destination {
-                        name: format!("Printer{i}"),
-                        default: i == 0,
-                    })
-                    .collect();
-                cx.notify();
-            });
-            draw(cx);
+            prepare_printers(&view, cx, count);
             let field = cx.debug_bounds("op4-printer").unwrap();
             cx.simulate_click(field.center(), Modifiers::default());
             let mut frame = popup(cx);
@@ -155,4 +173,91 @@ fn printer_popup_clicks_the_painted_rows_below_either_titlebar(cx: &mut TestAppC
         PAINTED.with(|painted| assert!(painted.borrow().is_empty()));
         shell.update(cx, |shell, _| shell.stop_for_app_quit());
     }
+}
+
+#[gpui::test]
+fn printer_popup_paints_above_the_card_and_scrim(cx: &mut TestAppContext) {
+    for decorations in [Decorations::Server, CLIENT] {
+        let (shell, view, cx) = open_print(cx, decorations);
+        prepare_printers(&view, cx, 4);
+        let field = cx.debug_bounds("op4-printer").unwrap();
+        cx.simulate_click(field.center(), Modifiers::none());
+        let menu = popup(cx);
+        let card = cx.debug_bounds("op4-card").unwrap();
+        let scrim = cx.debug_bounds("op4-scrim").unwrap();
+        cx.update(|window, cx| {
+            let quads = window.painted_quads();
+            let scale = window.scale_factor();
+            let palette = &view.read(cx).palette;
+            let painted = |bounds: Bounds<Pixels>, fill: gpui::Hsla| {
+                quads
+                    .iter()
+                    .rposition(|quad| {
+                        quad.bounds == bounds.scale(scale)
+                            && quad.background.as_solid() == Some(fill)
+                    })
+                    .expect("surface was painted")
+            };
+            let card = painted(card, palette.surface);
+            let scrim = painted(
+                scrim,
+                palette
+                    .background
+                    .opacity(flea::ui_logic_file_ops::card::scrim_alpha(0)),
+            );
+            let menu = quads
+                .iter()
+                .position(|quad| quad.bounds == menu.scale(scale))
+                .expect("menu frame was painted");
+            assert!(
+                menu > card && menu > scrim,
+                "{decorations:?}: menu {menu}, card {card}, scrim {scrim}"
+            );
+        });
+        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    }
+}
+
+#[gpui::test]
+fn printer_popup_dismisses_when_the_live_work_area_changes(cx: &mut TestAppContext) {
+    let (shell, view, cx) = open_print(cx, Decorations::Server);
+    prepare_printers(&view, cx, 40);
+    let field = cx.debug_bounds("op4-printer").unwrap();
+    cx.simulate_click(field.center(), Modifiers::none());
+    let before = popup(cx);
+    assert!(
+        before.top() < px(30.),
+        "full menu starts above the future title band"
+    );
+
+    let assert_closed = |cx: &mut VisualTestContext| {
+        view.update_in(cx, |view, window, _| {
+            assert!(!view.printer_menu.opened(), "stale menu remains open");
+            assert_eq!(view.model.focus, Some(Focus::Printer));
+            assert!(view.focus.is_focused(window));
+            let Some(Card::Print(print)) = &view.model.card else {
+                panic!("Print closed")
+            };
+            assert_eq!(print.printer, "Printer0");
+            assert!(print.pending.is_none());
+        });
+        PAINTED.with(|painted| assert!(painted.borrow().is_empty()));
+    };
+    let handle = cx.update(|window, _| window.window_handle());
+    PAINTED.with(|painted| painted.borrow_mut().clear());
+    cx.simulate_window_decorations_change(handle, CLIENT);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_closed(cx);
+
+    cx.simulate_keystrokes("enter");
+    let before = popup(cx);
+    assert!(before.top() >= px(30.) && before.bottom() > px(440.));
+    PAINTED.with(|painted| painted.borrow_mut().clear());
+    cx.simulate_resize(size(px(1100.), px(440.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_closed(cx);
+    cx.simulate_keystrokes("enter");
+    let after = popup(cx);
+    assert!(after.top() >= px(30.) && after.bottom() <= px(440.));
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }

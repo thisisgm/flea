@@ -30,7 +30,7 @@ fn narrow_settings_keeps_each_window_controls_value_legible(cx: &mut TestAppCont
                 view.typeface = view.typeface.at_base(20);
                 view
             });
-            for (width, text) in [(560., 20), (1280., 14)] {
+            for (width, text) in [(500., 20), (560., 20), (1280., 14)] {
                 // The shared pseudo fixture adds two whole words to every option.
                 if width == 1280. && locale == "pseudo" {
                     continue;
@@ -88,16 +88,23 @@ fn narrow_settings_keeps_each_window_controls_value_legible(cx: &mut TestAppCont
                             "{case}: single-line value clipped"
                         );
                     }
-                    let label_text = choice.label.resolve(&panel.catalog);
-                    let label_lines = view.label_lines(choice, None, panel.pane.0, window);
                     assert!(
-                        view.shaped(label_text.clone(), view.typeface.body, window)
-                            <= f32::from(label.size.width)
-                            || view.body_lines(&label_text, label.size.width.into(), window)
-                                == label_lines
-                                && label_lines > 1,
-                        "{case}: label clipped"
+                        label.top() >= row_box.top() && label.bottom() <= row_box.bottom(),
+                        "{case}: label outside its row"
                     );
+                    // At 500 px the label may elide to leave the entire value visible.
+                    if width > 500. {
+                        let label_text = choice.label.resolve(&panel.catalog);
+                        let label_lines = view.label_lines(choice, None, panel.pane.0, window);
+                        assert!(
+                            view.shaped(label_text.clone(), view.typeface.body, window)
+                                <= f32::from(label.size.width)
+                                || view.body_lines(&label_text, label.size.width.into(), window)
+                                    == label_lines
+                                    && label_lines > 1,
+                            "{case}: label clipped"
+                        );
+                    }
                     let chevron = view.probe.bounds("step:display.windowControls").unwrap();
                     if room.stacked {
                         assert!(label.bottom() <= value.top(), "{case}: value below label");

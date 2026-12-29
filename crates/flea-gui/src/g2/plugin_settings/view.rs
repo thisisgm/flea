@@ -193,7 +193,7 @@ impl Render for PluginsPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_editor();
         self.measure_choice_fit(window);
-        self.settle_menu(window);
+        self.settle_menu(window, cx);
         self.laid_out(window, cx);
         let cursor = if window.is_window_active()
             && self.input_enabled

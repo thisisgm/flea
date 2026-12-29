@@ -312,7 +312,7 @@ impl Render for SettingsView {
             .copied()
             .unwrap_or_default();
         let ink = Ink::inherited(&window.text_style(), theme);
-        self.sync_choice_menu(window.viewport_size());
+        self.sync_choice_menu(window, cx);
         let band = crate::window::title_band::band(window, cx);
         let viewport = crate::window::title_band::room(window, cx);
         let s = Scale::at(&self.typeface);
@@ -395,6 +395,6 @@ impl Render for SettingsView {
         ))
         .child(self.probe.attach(div().absolute().inset_0(), "ground"))
         .children(plugin_card)
-        .children(self.choice_overlay(window, cx))
+        .children(self.choice_overlay(cx))
     }
 }

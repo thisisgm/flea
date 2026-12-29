@@ -7,8 +7,9 @@ use crate::{
         menu::{Face, Menu, Outcome},
     },
     list::Typeface,
+    window::title_band,
 };
-use flea::ui_logic_context_menus::{fit::Rect, Entry, Text};
+use flea::ui_logic_context_menus::{Entry, Text};
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, Bounds, Context, Div, KeyDownEvent,
     MouseButton, Pixels, Window,
@@ -32,6 +33,12 @@ impl PrinterMenu {
     pub fn close(&mut self) {
         self.menu.borrow_mut().close();
         self.generation = None;
+    }
+
+    pub fn settle(&mut self, window: &Window, cx: &gpui::App) {
+        if self.opened() && self.menu.borrow().work != title_band::menu_work(window, cx) {
+            self.close();
+        }
     }
 }
 
@@ -97,18 +104,11 @@ impl OutputView {
             typeface: &face,
             inset: 4.,
         };
-        let band = crate::window::title_band::band(window, cx);
-        let room = window.viewport_size();
         self.printer_menu.menu.borrow_mut().open(
             Face::Header,
             self.printer_entries(),
             (f32::from(bounds.origin.x), f32::from(bounds.bottom())),
-            Rect {
-                x: 0.,
-                y: band.into(),
-                w: room.width.into(),
-                h: (room.height - band).max(px(0.)).into(),
-            },
+            title_band::menu_work(window, cx),
             "",
             &env,
             window,
@@ -233,9 +233,10 @@ pub(super) fn overlay(
         .absolute()
         .size_full()
         .occlude()
-        .child(deferred(
-            anchored().position(point(px(0.), px(0.))).child(menu),
-        ))
+        .child(
+            deferred(anchored().position(point(px(0.), px(0.))).child(menu))
+                .with_priority(usize::MAX),
+        )
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|view, e: &gpui::MouseDownEvent, window, cx| {

@@ -32,6 +32,7 @@ impl Rows<'_> {
         base: gpui::Stateful<Div>,
         line: &Line<'_>,
         wrapped: bool,
+        window: &gpui::Window,
         cx: &mut Context<SettingsView>,
     ) -> gpui::Stateful<Div> {
         let row = line.row;
@@ -113,6 +114,13 @@ impl Rows<'_> {
                         .iter()
                         .map(|text| div().child(SharedString::from(text.clone()))),
                 )
+        };
+        let wrapped = if room.stacked {
+            self.view
+                .label_lines_in(row, line.bold_run(), room.label, window)
+                > 1
+        } else {
+            wrapped
         };
         let label = self.label(line, label_ink, wrapped);
         let base = base

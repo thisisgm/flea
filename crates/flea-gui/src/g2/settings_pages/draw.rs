@@ -259,7 +259,13 @@ impl Rows<'_> {
             Kind::Hero => self.hero(base, row),
             Kind::Favourite => self.favourite(base, line, cx),
             Kind::TagName => self.tag_name(base, line, window, cx),
-            _ => rows.control(base, line, height > self.s().control_row(row.kind), cx),
+            _ => rows.control(
+                base,
+                line,
+                height > self.s().control_row(row.kind),
+                window,
+                cx,
+            ),
         }
         .into_any_element()
     }
