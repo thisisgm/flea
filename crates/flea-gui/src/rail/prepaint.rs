@@ -2,10 +2,11 @@
 use super::{layout, RailMetrics, Ready, *};
 
 impl Laid {
-    /// What a refresh leaves of this frame: no targets, only the box the cursor stood in.
+    /// What a refresh leaves of this frame: no targets, only its scroll range and the box the cursor stood in.
     pub(crate) fn outdated(&self) -> Self {
         Self {
             height: self.height,
+            content_height: self.content_height,
             cursor_y: self.cursor_y,
             cursor_height: self.cursor_height,
             ..Self::default()
@@ -51,6 +52,7 @@ impl RailElement {
         // A refresh may move the held heading, but never out of the view it had.
         let last = self.laid.borrow();
         model.reveal_cursor |= !last.painted
+            && !model.folds.anchored
             && model.heading_cursor.is_some()
             && laid.cursor_shown() < last.cursor_shown();
         drop(last);
@@ -70,6 +72,7 @@ impl RailElement {
         // Right can select a row before it has any height. Reapply the request
         // through the final frame, when the full scroll range is available.
         model.reveal_cursor &= folding;
+        model.folds.anchored &= folding;
         model.scroll = model
             .scroll
             .min((laid.content_height - laid.height).max(0.));

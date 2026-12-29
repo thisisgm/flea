@@ -81,9 +81,9 @@ impl Render for Producer {
                 model.scroll = (model.scroll - delta).clamp(0., limit);
                 if model.scroll != before {
                     model.reveal_cursor = false;
-                    // A refresh before the next frame compares with where the wheel left the cursor.
+                    // A refresh in the same frame, before or after, compares with where the wheel left the cursor.
                     let moved = before - model.scroll;
-                    laid.cursor_y = laid.cursor_y.filter(|_| laid.painted).map(|y| y + moved);
+                    laid.cursor_y = laid.cursor_y.map(|y| y + moved);
                     producer.inspected_visible.clear();
                 }
                 drop(model);

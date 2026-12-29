@@ -249,7 +249,7 @@ impl Producer {
         model.hovered = row;
         model.mark_hovered = mark;
         model.mark_focused &= cursor.is_some();
-        model.reveal_cursor |= cursor.is_some() && model.cursor != cursor;
+        model.reveal_cursor |= cursor.is_some() && model.cursor != cursor && !model.folds.anchored;
         model.cursor = cursor;
         self.laid.replace_with(|laid| laid.outdated());
         drop(model);

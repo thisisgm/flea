@@ -1,6 +1,10 @@
 //! Draws the prepared rail rows.
 use super::*;
 
+#[cfg(test)]
+#[path = "heading_plate_tests.rs"]
+pub(super) mod heading_plate_tests;
+
 impl RailElement {
     pub(super) fn paint_rows(
         &self,
@@ -44,17 +48,27 @@ impl RailElement {
             window,
             cx,
         );
+        let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (header, text) in laid.headers.iter().zip(&ready.headers) {
                 if !header.visible {
                     continue;
                 }
-                let producer = self.producer.read(cx);
-                if producer.expandable(header.section) {
-                    let hit = box_of(header.hit);
-                    if keyboard && model.heading_cursor == Some(header.section) {
+                let expandable = self.producer.read(cx).expandable(header.section);
+                let focused =
+                    expandable && keyboard && model.heading_cursor == Some(header.section);
+                // The cursor's wash would leave the quiet ink too faint, as on a focused row.
+                let ink = if focused {
+                    palette.controls.bright
+                } else {
+                    heading_ink(&palette)
+                };
+                if expandable {
+                    let plate = header.plate(laid.width);
+                    let plate = super::paint::beside_divider(plate, hairline, window);
+                    if focused {
                         crate::controls::paint_cursor(
-                            hit,
+                            plate,
                             grounds.background,
                             grounds.controls.fg.opacity(crate::controls::CURSOR),
                             grounds.controls,
@@ -66,11 +80,13 @@ impl RailElement {
                         && !model.focus_blocked
                         && !model.menu_open
                         && model.heading_hovered == Some(header.section)
-                        && hit.contains(&window.mouse_position())
+                        && box_of(header.hit).contains(&window.mouse_position())
                         && !cx.has_active_drag()
                     {
-                        window
-                            .paint_quad(fill(hit, grounds.controls.fg.opacity(crate::list::HOVER)));
+                        window.paint_quad(fill(
+                            plate,
+                            grounds.controls.fg.opacity(crate::list::HOVER),
+                        ));
                     }
                     let fold = model.folds.at(header.section);
                     let slot = box_of(header.chevron(&metrics));
@@ -78,6 +94,8 @@ impl RailElement {
                         && let Some((key, data)) =
                             crate::g2::settings_pages::glyphs::svg(header.glyph)
                     {
+                        #[cfg(test)]
+                        heading_plate_tests::inked(ink);
                         let _ = window.paint_svg(
                             slot,
                             key,
@@ -85,29 +103,30 @@ impl RailElement {
                             fold.map_or_else(TransformationMatrix::unit, |f| {
                                 folds::chevron_rotation(slot, f.open, window)
                             }),
-                            heading_ink(&palette),
+                            ink,
                             cx,
                         );
                     }
                 }
                 let bounds = box_of(header.text_slot(&metrics));
+                #[cfg(test)]
+                heading_plate_tests::inked(ink);
                 window.with_content_mask(Some(ContentMask { bounds }), |window| {
                     text.paint(
                         header.rect.x,
                         header.rect.y + header.top_padding,
                         header.text_height,
-                        heading_ink(&palette),
+                        ink,
                         window,
                     );
                 });
                 if let Some(add) = header.add {
                     if !model.cover.hides(box_of(add)) {
-                        super::add::paint_add(add, palette.muted, window);
+                        super::add::paint_add(add, ink, window);
                     }
                     self.listen_add(add, window);
                 }
             }
-            let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
             let mut paint_row = |at: usize, row: &LaidRow, window: &mut Window| {
                 if row.rect.y + row.rect.height <= f32::from(bounds.top())
                     || row.rect.y >= f32::from(bounds.bottom())

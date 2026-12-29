@@ -149,7 +149,10 @@ pub(super) fn layout(
                 add.y = rect.y + top_padding + (text_height - metrics.slot) / 2.;
             }
             let bottom = rect.y + height;
-            let top = (rect.y + top_padding + (text_height - metrics.row) / 2.).max(rect.y);
+            // The plate is a row high around the text, or less by the same amount above and below.
+            let middle = top_padding + text_height / 2.;
+            let above = middle + if first { metrics.top } else { 0. };
+            let top = rect.y + middle - (metrics.row / 2.).min(above).min(height - middle);
             let hit = Rect::new(0., top, add.map_or(width, |a| add_hit(a).x), bottom - top);
             if model.heading_cursor == Some(slide) {
                 laid.cursor_y = Some(top);

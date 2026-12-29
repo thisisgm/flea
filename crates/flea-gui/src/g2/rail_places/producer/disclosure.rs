@@ -143,7 +143,7 @@ impl Producer {
         let mut model = self.model.borrow_mut();
         // Keep a pointer toggle anchored, even if it changed the cursor's flat index.
         model.reveal_cursor = false;
-        self.laid.borrow_mut().cursor_y = None;
+        model.folds.anchored = true;
         model.mark_pressed = None;
         model.reorder = None;
         model.drop_target = None;
@@ -181,7 +181,7 @@ impl Producer {
     pub(super) fn settle_heading(&mut self, held: Option<usize>) {
         let next = held.and_then(|index| self.nearest_heading(index));
         let mut model = self.model.borrow_mut();
-        model.reveal_cursor |= next.is_some() && next != held;
+        model.reveal_cursor |= next.is_some() && next != held && !model.folds.anchored;
         model.heading_cursor = next;
     }
 

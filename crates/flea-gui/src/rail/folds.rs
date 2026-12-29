@@ -14,6 +14,8 @@ pub(crate) struct Folds {
     /// The heading spacing the last frame drew.
     pub(super) shown: Option<Spacing>,
     glide: Option<Glide>,
+    /// The rail stays where the fold was pressed until its last frame, so no refresh scrolls it.
+    pub(crate) anchored: bool,
 }
 
 /// Large text fits its heading spacing to the rows, so a fold moves that spacing on the same clock.
@@ -184,6 +186,12 @@ impl LaidHeader {
             metrics.slot,
             metrics.slot,
         )
+    }
+
+    /// The cursor and hover plate: as wide as the rail, with the text at its middle.
+    pub(super) fn plate(&self, width: f32) -> Rect {
+        let lead = self.rect.y + self.top_padding - self.hit.y;
+        Rect::new(self.hit.x, self.hit.y, width, 2. * lead + self.text_height)
     }
 
     /// Where the heading may paint: up to the disclosure mark and never under it.
