@@ -73,6 +73,15 @@ fn search_fs3ra_ancestor_renamed_away_and_back_never_keeps_old_facts() {
 
 #[test]
 fn search_fs3ra_replaced_inode_is_rearmed_and_write_through_its_new_alias_invalidates() {
+    assert_replacement_rearmed(false);
+}
+
+#[test]
+fn search_fs3ra_replaced_inode_is_rearmed_while_the_unlinked_inode_is_open() {
+    assert_replacement_rearmed(true);
+}
+
+fn assert_replacement_rearmed(hold_old_open: bool) {
     let root = Fixture::new();
     root.dir("visible");
     root.dir("other");
@@ -81,6 +90,8 @@ fn search_fs3ra_replaced_inode_is_rearmed_and_write_through_its_new_alias_invali
     let mut cache = Cache::default();
     let counters = counts(&cache);
     current(&mut cache, &root, &rows);
+    assert!(cache.inodes.watches_inode(&root.join("visible/row")), "the original row must have inode coverage");
+    let _old_file = hold_old_open.then(|| std::fs::File::open(root.join("visible/row")).unwrap());
     let old = root.join("visible/row").metadata().unwrap().ino();
     let replacement = "new inode";
     root.file("other/new", replacement);
@@ -96,6 +107,33 @@ fn search_fs3ra_replaced_inode_is_rearmed_and_write_through_its_new_alias_invali
     assert_eq!(current(&mut cache, &root, &rows)[0].size, through_alias.len() as u64);
     assert_eq!(snapshot(&counters)[MISSES], before[MISSES] + 1);
     assert_eq!(snapshot(&counters)[OPENS], before[OPENS], "both descriptors stay open");
+}
+
+#[test]
+fn search_fs3ra_replacement_rearms_even_when_the_old_inode_stays_alive() {
+    let root = Fixture::new();
+    root.dir("visible");
+    root.dir("other");
+    root.file("visible/row", "old");
+    std::fs::hard_link(root.join("visible/row"), root.join("visible/old_alias")).unwrap();
+    let rows = listing(&["visible/row", "visible/old_alias"]);
+    let mut cache = Cache::default();
+    current(&mut cache, &root, &rows);
+    assert!(cache.inodes.watches_inode(&root.join("visible/row")));
+
+    let replacement = "replacement";
+    root.file("other/new", replacement);
+    std::fs::hard_link(root.join("other/new"), root.join("other/new_alias")).unwrap();
+    std::fs::rename(root.join("other/new"), root.join("visible/row")).unwrap();
+    assert_eq!(current(&mut cache, &root, &rows)[0].size, replacement.len() as u64);
+    assert!(cache.inodes.watches_inode(&root.join("visible/row")));
+    assert!(cache.inodes.watches_inode(&root.join("visible/old_alias")));
+
+    let written = "write through the new alias";
+    root.file("other/new_alias", written);
+    let (metas, _) = cache.window_touched(root.path(), &rows, 0, rows.len(), "", &BTreeSet::new());
+    assert_eq!(metas[0].size, written.len() as u64);
+    assert_eq!(metas[1].size, "old".len() as u64);
 }
 
 #[test]

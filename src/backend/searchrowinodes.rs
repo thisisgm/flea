@@ -58,7 +58,11 @@ pub(super) fn remove_watch(fd: c_int, wd: i32, refs: &mut HashMap<i32, usize>, r
     refs.remove(&wd);
     #[cfg(test)]
     counts.removes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if unsafe { inotify_rm_watch(fd, wd) } == 0 { retired.insert(wd); }
+    // Linux queues IN_IGNORED before removing a watch, so EINVAL can already have an acknowledgment pending.
+    if unsafe { inotify_rm_watch(fd, wd) } == 0
+        || std::io::Error::last_os_error().raw_os_error() == Some(libc::EINVAL) {
+        retired.insert(wd);
+    }
 }
 
 #[derive(Default)]
@@ -72,6 +76,16 @@ pub(crate) struct Inodes {
 }
 
 impl Inodes {
+    // A pathname can be replaced while the old inode stays alive through an open file or another link.
+    pub(super) fn invalidate(&mut self, changed: &Path) {
+        let Some(fd) = self.fd.as_ref() else { return };
+        self.paths.retain(|path, &mut wd| {
+            if !path.starts_with(changed) { return true; }
+            remove_watch(fd.as_raw_fd(), wd, &mut self.refs, &mut self.retired, #[cfg(test)] &self.counts);
+            false
+        });
+    }
+
     pub(crate) fn clear(&mut self) {
         if let Some(fd) = self.fd.as_ref() {
             for (_, wd) in std::mem::take(&mut self.paths) {
@@ -90,7 +104,11 @@ impl Inodes {
             let len = u32::from_ne_bytes(word(bytes, at, LEN_AT)) as usize;
             if len > bytes.len() - at - super::inotifyburst::EVENT_HEADER { self.clear(); return Change::Lost; }
             at += super::inotifyburst::EVENT_HEADER + len;
-            if mask == IN_IGNORED && self.retired.remove(&wd) { continue; }
+            // Events already queued for a retired watch no longer describe any covered path.
+            if self.retired.contains(&wd) && !self.refs.contains_key(&wd) && mask & (IN_Q_OVERFLOW | IN_UNMOUNT) == 0 {
+                if mask == IN_IGNORED { self.retired.remove(&wd); }
+                continue;
+            }
             if mask & SELF_OR_LOST != 0 || !self.refs.contains_key(&wd) {
                 self.clear();
                 return Change::Lost;
@@ -117,6 +135,7 @@ impl Inodes {
             if count < 0 {
                 match std::io::Error::last_os_error().kind() {
                     std::io::ErrorKind::WouldBlock => {
+                        self.retired.clear();
                         return if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) };
                     }
                     std::io::ErrorKind::Interrupted => continue,
