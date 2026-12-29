@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    CODERABBIT, CODERABBIT_COMMAND_CASES, CODERABBIT_MARKDOWN_CONTROLS,
+    CODERABBIT, CODERABBIT_COMMAND_CASES, CODERABBIT_CONTAINER_REGRESSIONS,
+    CODERABBIT_MARKDOWN_CONTROLS,
     CODERABBIT_MARKDOWN_REGRESSIONS, HEAD, NOW, OLD, READY_LABEL, REPORT,
     Fixture, check, policy, ready_event, review, score, thread,
 )
@@ -184,7 +185,8 @@ class CodeRabbitPolicyTests(unittest.TestCase):
         self.assert_command_cases(CODERABBIT_COMMAND_CASES, REPORT)
 
     def test_markdown_command_boundaries(self):
-        cases = (*CODERABBIT_MARKDOWN_REGRESSIONS, *CODERABBIT_MARKDOWN_CONTROLS)
+        cases = (*CODERABBIT_MARKDOWN_REGRESSIONS, *CODERABBIT_CONTAINER_REGRESSIONS,
+                 *CODERABBIT_MARKDOWN_CONTROLS)
         self.assert_command_cases(cases, REPORT - timedelta(minutes=1))
 
     def assert_command_cases(self, cases, at):

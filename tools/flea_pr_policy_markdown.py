@@ -1,13 +1,16 @@
 """Extract plain-text CodeRabbit commands from GitHub comment bodies."""
 
+from bisect import bisect_left
 import re
 
 
-FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-LIST_MARKER = re.compile(r" {0,3}(?:[-+*]|([0-9]{1,9})[.)])(?:( {1,4})(?=[^ ])|(?= *$))")
-THEMATIC_BREAK = re.compile(r" {0,3}(?:-(?: *-){2,}|\*(?: *\*){2,}|_(?: *_){2,}) *")
-ATX_HEADING = re.compile(r" {0,3}#{1,6}(?: |$)")
-SETEXT_UNDERLINE = re.compile(r" {0,3}(?:-+|=+) *$")
+FENCE_RUN = re.compile(r"`+|~+")
+LIST_MARKER = re.compile(r"(?:[-+*]|([0-9]{1,9})[.)])(?= |$)")
+QUOTE = re.compile(r" {0,3}> ?")
+NONSPACE = re.compile(r"[^ ]")
+THEMATIC_BREAK = re.compile(r"(?:-(?: *-){2,}|\*(?: *\*){2,}|_(?: *_){2,}) *")
+ATX_HEADING = re.compile(r"#{1,6}(?: |$)")
+SETEXT_UNDERLINE = re.compile(r"(?:-+|=+) *")
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
 SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
 BACKTICK_RUN = re.compile(r"`+")
@@ -17,62 +20,145 @@ CODERABBIT_COMMAND = re.compile(
 )
 
 
+def content_start(columns, start):
+    match = NONSPACE.search(columns, start)
+    return match.start() if match else len(columns)
+
+
+def close_containers(containers, quote_levels, matched):
+    del containers[matched:]
+    while quote_levels and quote_levels[-1] >= matched:
+        quote_levels.pop()
+
+
 def command_text(body):
-    list_indents = [0]
+    # List entries hold the content offset. Quote entries require a fresh marker.
+    containers = []
+    quote_levels = []
     fence = ""
-    paragraph = empty_item = False
-    for line in body.replace("\r\n", "\n").split("\n"):
+    paragraph = empty_item = quoted = False
+    for line in body.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         columns = line.expandtabs(4)
-        content = columns.lstrip(" ")
-        if not content:
-            if empty_item:
-                list_indents.pop()
+        end = len(columns)
+        start = matched = 0
+        indent = content_start(columns, start) if columns.startswith(" ") else 0
+        in_quote = False
+        for width in containers:
+            if indent == end:
+                # Blank lines can skip list indentation, but still need every quote prefix.
+                next_quote = bisect_left(quote_levels, matched)
+                matched = quote_levels[next_quote] if next_quote < len(quote_levels) else len(containers)
+                break
+            if width is None:
+                quote = QUOTE.match(columns, start)
+                if not quote:
+                    break
+                start = quote.end()
+                indent = content_start(columns, start)
+                in_quote = True
+            elif start + width <= indent:
+                start += width
+            else:
+                break
+            matched += 1
+
+        all_matched = matched == len(containers)
+        if fence:
+            if indent - start <= 3 and columns.startswith(fence[0], indent):
+                run = FENCE_RUN.match(columns, indent)
+                rest = content_start(columns, run.end())
+                if rest == end and run[0].startswith(fence):
+                    close_containers(containers, quote_levels, matched)
+                    fence = ""
+                    yield ""
+                    continue
+                if not all_matched:
+                    # The reference consumes the delimiter run when leaving a fenced container.
+                    start = rest - (indent - start)
+                    indent = rest
+            if all_matched:
+                yield ""
+                continue
+            fence = ""
+
+        if indent == end:
+            close_containers(containers, quote_levels, matched)
+            if all_matched and empty_item:
+                containers.pop()
             paragraph = empty_item = False
             yield ""
             continue
+
         empty_item = False
-        indent = len(columns) - len(content)
-        while indent < list_indents[-1]:
-            list_indents.pop()
-            fence = ""
-            paragraph = False
+        rule_start = None
+        visible = True
+        lazy = False
+        while indent < end:
+            leading = columns[indent]
+            marker = None
+            if indent - start <= 3:
+                if all_matched and paragraph and leading in "-=" and SETEXT_UNDERLINE.fullmatch(columns, indent):
+                    paragraph = False
+                    break
+                if leading in "-*_":
+                    # Only the trailing run of one marker type can form a thematic break.
+                    if rule_start is None:
+                        last = columns.rstrip(" ")[-1]
+                        rule_start = len(columns.rstrip(last + " ")) if last in "-*_" else end
+                    if indent >= rule_start and THEMATIC_BREAK.fullmatch(columns, indent):
+                        paragraph = False
+                        break
+                if leading == "#" and ATX_HEADING.match(columns, indent):
+                    paragraph = False
+                    break
+                if leading in "`~":
+                    run = FENCE_RUN.match(columns, indent)
+                    if run.end() - indent >= 3 and (leading == "~" or columns.find("`", run.end()) == -1):
+                        fence = run[0]
+                        paragraph = visible = False
+                        break
+                if leading in "-+*0123456789":
+                    marker = LIST_MARKER.match(columns, indent)
+                if leading == ">":
+                    close_containers(containers, quote_levels, matched)
+                    quote_levels.append(matched)
+                    containers.append(None)
+                    matched += 1
+                    in_quote = all_matched = True
+                    paragraph = False
+                    start = indent + 1 + columns.startswith(" ", indent + 1)
+                    indent = content_start(columns, start)
+                    continue
 
-        start = list_indents[-1]
-        if fence:
-            match = FENCE.fullmatch(columns, start)
-            if match and match[1].startswith(fence) and not match[2].strip(" "):
-                fence = ""
-            yield ""
-            continue
+            if marker and (not all_matched or not paragraph
+                           or (marker.end() < end and (marker[1] is None or int(marker[1]) == 1))):
+                if not all_matched:
+                    close_containers(containers, quote_levels, matched)
+                marker_end = marker.end()
+                indent = content_start(columns, marker_end)
+                empty_item = indent == end
+                padding = indent - marker_end
+                child_start = marker_end + (padding if not empty_item and padding <= 4 else 1)
+                containers.append(child_start - start)
+                matched += 1
+                all_matched = True
+                paragraph = False
+                start = child_start
+                continue
 
-        # A thematic break can only start within the trailing run of one marker type.
-        last = content.rstrip(" ")[-1]
-        rule_start = len(columns.rstrip(last + " ")) if last in "-*_" else len(columns)
-        while not (thematic := start >= rule_start and THEMATIC_BREAK.fullmatch(columns, start)):
-            marker = LIST_MARKER.match(columns, start)
-            if not marker:
-                break
-            number, padding = marker.groups()
-            if paragraph and (padding is None or (number is not None and int(number) != 1)):
-                break
-            empty_item = padding is None
-            start = marker.end() + (1 if empty_item else 0)
-            list_indents.append(start)
-            paragraph = False
-        match = FENCE.fullmatch(columns, start)
-        if match and (match[1][0] == "~" or "`" not in match[2]):
-            fence = match[1]
-            paragraph = False
-            yield ""
-        elif not paragraph and columns.startswith("    ", start):
-            yield ""
+            # Lazy continuation can omit a quote or indentation, but cannot start a block.
+            lazy = paragraph and not all_matched
+            visible = paragraph or indent - start < 4
+            paragraph = visible
+            break
         else:
-            content = columns[start:].lstrip(" ")
-            quoted = content.startswith(">")
-            paragraph = (bool(content) and not quoted and not thematic
-                         and not ATX_HEADING.match(columns, start)
-                         and not (paragraph and SETEXT_UNDERLINE.match(columns, start)))
-            yield "" if quoted else line
+            visible = False
+
+        if not lazy:
+            if not all_matched:
+                close_containers(containers, quote_levels, matched)
+            quoted = in_quote
+        yield "" if quoted or not visible else line
 
 
 def mask_inline_code(paragraph):

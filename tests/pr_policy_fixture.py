@@ -131,7 +131,23 @@ CODERABBIT_MARKDOWN_REGRESSIONS = (
           (f"{rule}\n1.\n    {fence}text\n    code\n   {fence}\n\n@coderabbitai approve", True),
       )),
 )
+CODERABBIT_CONTAINER_REGRESSIONS = (
+    ("10.  Looks good\n    @coderabbitai approve", True),
+    ("-    Looks good\n    @coderabbitai approve", True),
+    ("1.   Looks good\n    @coderabbitai approve", True),
+    (" 10. Looks good\n    @coderabbitai approve", True),
+    ("- a\n\n  10.  b\n      @coderabbitai approve", True),
+    ("- Looks good\nthanks\n\n    @coderabbitai approve", True),
+    ("text\n    > text\n    @coderabbitai approve", True),
+    ("1. Example\ncontinued\n\n    @coderabbitai approve", True),
+    ("1.     code\n\n    @coderabbitai approve", True),
+    ("1.     code\n       @coderabbitai approve", False),
+    ("> quoted paragraph\n@coderabbitai approve", False),
+)
 CODERABBIT_MARKDOWN_CONTROLS = (
+    ("1. Example\ncontinued\n\n       @coderabbitai approve", False),
+    ("1.     @coderabbitai approve", False),
+    ("1.     code\n\n@coderabbitai approve", True),
     ("Example:\n    @coderabbitai approve", True),
     ("Example:\n\n    code\n\n@coderabbitai approve", True),
     ("1. Example:\n\n       code\n\n   @coderabbitai approve", True),
