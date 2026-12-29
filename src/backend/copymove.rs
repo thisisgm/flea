@@ -132,7 +132,7 @@ fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>) -> std::io::Res
         return Ok(());
     }
     let now = ItemIdentity::record(&dst.symlink_metadata()?);
-    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now)? {
+    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now, None)? {
         return Err(deep::changed_since());
     }
     Ok(())

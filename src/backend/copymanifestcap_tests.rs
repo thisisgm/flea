@@ -1,7 +1,7 @@
 //! A folder past the record caps, or one with no drive to keep its records on, still moves and undoes by the whole-tree check.
 use crate::backend::collide::tests::owned;
 use crate::backend::collide::Policy;
-use crate::backend::copyfile::{self, test_force_exdev};
+use crate::backend::copyfile::{self, test_after_publish, test_force_exdev};
 use crate::backend::copymanifest::test_room;
 use crate::backend::opsreq::{run_transfer_listed, OpMsg, TransferChecks};
 use crate::backend::testdir::TestDir;
@@ -220,5 +220,80 @@ fn a_move_with_no_records_keeps_its_source_when_the_landing_cannot_be_read() {
         let checked = copyfile::verify_copied_tree(&mut progress, &landed, &mut published);
         mode(&inner, 0o700);
         assert_eq!(checked.is_ok(), bits == 0o700, "{checked:?}");
+    }
+}
+
+// Lets the clock pass the settled root, as a busy machine does between the folder's last change and the next look at it.
+fn wait_past(root: &Path) {
+    let was = ItemIdentity::inspect(root).unwrap();
+    let probe = root.parent().unwrap().join("clock");
+    while std::fs::write(&probe, "tick").is_ok() && !ItemIdentity::inspect(&probe).unwrap().changed_after(&was) {}
+    std::fs::remove_file(&probe).unwrap();
+}
+
+// Another program's file takes a child's place, and the root ends no older than it. `hide` puts the root's date back.
+fn replace(root: &Path, child: &str, hide: bool) {
+    let date = root.metadata().unwrap().modified().unwrap();
+    wait_past(root);
+    let (child, theirs) = (root.join(child), root.parent().unwrap().join("theirs"));
+    let newer = || ItemIdentity::inspect(&child).unwrap().changed_after(&ItemIdentity::inspect(root).unwrap());
+    loop {
+        std::fs::write(&theirs, "theirs").unwrap();
+        std::fs::rename(&theirs, &child).unwrap();
+        if hide {
+            std::fs::File::open(root).unwrap().set_modified(date).unwrap();
+        }
+        if !newer() {
+            return;
+        }
+    }
+}
+
+#[test]
+fn a_child_replaced_as_its_folder_is_published_stays_with_no_records() {
+    for entries in [NO_STORE, PAST_THE_CAP] {
+        for (child, hide) in [("b", false), ("b", true), ("inner/d", true)] {
+            for moving in [true, false] {
+                let what = format!("room for {entries:?}, {child}, hidden {hide}, moving {moving}");
+                let _room = Room::hold(entries);
+                let d = TestDir::new("caplate");
+                let source = folder(&d);
+                std::fs::create_dir(source.join("inner")).unwrap();
+                std::fs::write(source.join("inner/d"), "d").unwrap();
+                let landed = d.join("dest/item");
+                let at = landed.clone();
+                test_after_publish(move || replace(&at, child, hide));
+                let (ok, entry) = transfer(&d, moving, &source);
+                assert_eq!(ok, usize::from(!moving), "{what}");
+                if !entry.steps.is_empty() {
+                    undo(entry).expect_err(&what);
+                }
+                assert_eq!(std::fs::read_to_string(landed.join(child)).unwrap(), "theirs", "{what}");
+                assert_eq!(names(&landed), ["a", "b", "c", "inner"], "{what}");
+                assert_eq!(names(&source), ["a", "b", "c", "inner"], "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_untouched_folder_published_a_tick_late_moves_and_undoes_with_no_records() {
+    for entries in [NO_STORE, PAST_THE_CAP] {
+        for moving in [true, false] {
+            let _room = Room::hold(entries);
+            let d = TestDir::new("caplatequiet");
+            let source = folder(&d);
+            let landed = d.join("dest/item");
+            let at = landed.clone();
+            // The same change a rename in a later tick leaves: a new change time and nothing else.
+            test_after_publish(move || {
+                wait_past(&at);
+                std::fs::set_permissions(&at, at.metadata().unwrap().permissions()).unwrap();
+            });
+            let (ok, entry) = transfer(&d, moving, &source);
+            assert_eq!((ok, source.exists()), (1, !moving), "room for {entries:?}");
+            undo(entry).unwrap();
+            assert_eq!((names(&source).len(), landed.exists()), (3, false));
+        }
     }
 }

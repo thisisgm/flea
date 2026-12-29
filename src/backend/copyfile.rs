@@ -378,9 +378,12 @@ fn mark_newest(p: &mut Progress, at: &Path, into: &std::fs::File) {
     }
 }
 
-// Whether anything inside the folder changed after this look at one item.
-fn changed_below(root: &Path, mark: &super::undo::ItemIdentity) -> std::io::Result<bool> {
+// Whether anything inside the folder changed after this look at one item. A cancelled look is an error.
+fn changed_below(root: &Path, mark: &super::undo::ItemIdentity, cancel: Option<&AtomicBool>) -> std::io::Result<bool> {
     let walked = deep::walk(root, &mut |path, _, there| {
+        if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
+            return Err(std::io::ErrorKind::Interrupted.into());
+        }
         let newer = path != root && super::undo::ItemIdentity::record(there).changed_after(mark);
         if newer { Err(deep::changed_since()) } else { Ok(()) }
     });
@@ -439,6 +442,10 @@ mod movement;
 pub(crate) use movement::verify_copied_tree;
 #[path = "copyregular.rs"]
 mod regular;
+#[path = "copyroot.rs"]
+mod root;
+#[cfg(test)]
+pub(crate) use root::test_after_publish;
 #[path = "copyspace.rs"]
 mod space;
 #[path = "copystream.rs"]

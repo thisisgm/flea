@@ -75,11 +75,16 @@ pub(crate) enum Verdict {
 }
 
 impl Writer {
+    // Whether the records name every item the copy made and can still be read.
+    pub(crate) fn usable(&mut self) -> bool {
+        self.flush();
+        !self.overflow && self.failed.is_none() && self.count > 0
+    }
+
     // Whether the tree holds every recorded item as it was left and nothing else. The look ends at the first item more
     // than was recorded and at a cancel, so it never outgrows the record caps. Without usable records it is false.
     pub(crate) fn holds_only(&mut self, root: &Path, cancel: &AtomicBool) -> bool {
-        self.flush();
-        if self.overflow || self.failed.is_some() || self.count == 0 {
+        if !self.usable() {
             return false;
         }
         let held = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end);
@@ -96,11 +101,11 @@ impl Writer {
     }
 
     pub(crate) fn verify(&mut self, root: &Path) -> Verdict {
-        self.flush();
+        let usable = self.usable();
         if let Some(error) = &self.failed {
             eprintln!("flea: {error}");
         }
-        if self.failed.is_some() || self.overflow || self.count == 0 {
+        if !usable {
             return Verdict::Fallback;
         }
         self.compare(root).map_or_else(Verdict::Rejected, Verdict::Verified)

@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 
+import publication
 import recovery_r3
 import renames
 import reversal
@@ -103,6 +104,7 @@ CASES = {
         recovery_r3.merge_undo_reuses_stage,
         *safeguards.CASES,
         *storage.CASES,
+        *publication.CASES,
     )
 }
 

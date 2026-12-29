@@ -62,7 +62,9 @@ class Fixture:
                         wire.send(c="quit")
                 assert proc.wait(timeout=15) == (-signal.SIGKILL if mode == "kill" else 0)
                 stderr.seek(0)
-                faults = [line.strip() for line in stderr if line.startswith("forced fault: ")]
+                # A full record store can come with another fault, which is the one counted here.
+                faults = [line.strip() for line in stderr if line.startswith("forced fault: ")
+                          and not line.startswith("forced fault: record-store ")]
                 if call:
                     prefix = f"forced fault: {call} {mode} "
                     assert len(faults) == 1 and faults[0].startswith(prefix), faults

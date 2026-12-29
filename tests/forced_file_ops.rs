@@ -355,3 +355,43 @@ fn recovery_stalled_rename() {
 fn recovery_stalled_rename_cancelled() {
     run("recovery_stalled_rename_cancelled");
 }
+
+#[test]
+fn full_store_move_keeps_late_replacement() {
+    run("full_store_move_keeps_late_replacement");
+}
+
+#[test]
+fn full_store_undo_keeps_late_replacement() {
+    run("full_store_undo_keeps_late_replacement");
+}
+
+#[test]
+fn full_store_move_keeps_hidden_replacement() {
+    run("full_store_move_keeps_hidden_replacement");
+}
+
+#[test]
+fn full_store_undo_keeps_hidden_replacement() {
+    run("full_store_undo_keeps_hidden_replacement");
+}
+
+#[test]
+fn full_store_move_keeps_nested_replacement() {
+    run("full_store_move_keeps_nested_replacement");
+}
+
+#[test]
+fn full_store_undo_keeps_nested_replacement() {
+    run("full_store_undo_keeps_nested_replacement");
+}
+
+#[test]
+fn full_store_move_accepts_late_publish() {
+    run("full_store_move_accepts_late_publish");
+}
+
+#[test]
+fn full_store_undo_accepts_late_publish() {
+    run("full_store_undo_accepts_late_publish");
+}

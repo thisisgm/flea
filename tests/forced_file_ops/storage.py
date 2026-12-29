@@ -161,13 +161,14 @@ def detached_batch_keeps_records(fixture, other):
     sources = [other / f"folder-{index:04d}" for index in range(1230)]
     for source in sources:
         source.mkdir()
-    (sources[0] / "one").write_bytes(DATA)
+    (sources[0] / "nested").mkdir()
+    (sources[0] / "nested/one").write_bytes(DATA)
     target, saved = dest / sources[0].name, dest / "saved"
     fixture.env["FLEA_FAULT_ONCE"] = "1"
     with fixture.backend("renamed", str(dest) + "/", "resume", nofile=128) as wire:
         wire.send(c="transfer", op="copy", paths=list(map(str, sources)), dest=str(dest))
         wire.wait_stopped()
-        swap_in_one_tick(target, saved)
+        swap_in_one_tick(target, saved, "nested/one")
         wire.resume()
         done, _ = wire.until("transferdone")
         assert (done["ok"], done["failed"]) == (len(sources), 0), done
@@ -175,7 +176,8 @@ def detached_batch_keeps_records(fixture, other):
         fds = len(list(Path(f"/proc/{wire.proc.pid}/fd").iterdir()))
         print(f"folders={len(sources)} lists={len(lists)} open_fds={fds}", flush=True)
         reply = wire.undo()
-    assert (target / "one").is_file() and (target / "one").read_bytes() == OLD, reply
+    swapped = target / "nested/one"
+    assert swapped.is_file() and swapped.read_bytes() == OLD, reply
     assert saved.read_bytes() == DATA
     assert reply["t"] == "error" and reply["msg"] == CHANGED, reply
     assert len(lists) == 1 and fds < 16, (lists, fds)
