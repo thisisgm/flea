@@ -1,4 +1,8 @@
-use crate::jsondoc::{self, Json};
+use std::borrow::Cow;
+
+#[path = "contentsscan.rs"]
+mod scan;
+use scan::Scanner;
 
 #[path = "contentsstream.rs"]
 mod stream;
@@ -21,106 +25,227 @@ pub(super) enum Record {
     Begin,
 }
 
-fn bytes(value: &Json) -> Result<Vec<u8>, String> {
-    match (value.get("text"), value.get("bytes")) {
-        (Some(Json::Str(text)), None) => Ok(text.as_bytes().to_vec()),
-        (None, Some(Json::Str(text))) => base64(text),
+fn read_bytes_obj<'a>(s: &mut Scanner<'a>) -> Result<Cow<'a, [u8]>, String> {
+    let mut text: Option<Cow<'a, str>> = None;
+    let mut b64: Option<Cow<'a, str>> = None;
+    s.for_each_member(|s, key| match key {
+        "text" => {
+            text = Some(s.read_str()?);
+            Ok(())
+        }
+        "bytes" => {
+            b64 = Some(s.read_str()?);
+            Ok(())
+        }
+        _ => s.skip_value(1),
+    })?;
+    match (text, b64) {
+        (Some(Cow::Borrowed(t)), None) => Ok(Cow::Borrowed(t.as_bytes())),
+        (Some(Cow::Owned(t)), None) => Ok(Cow::Owned(t.into_bytes())),
+        (None, Some(encoded)) => base64(&encoded).map(Cow::Owned),
         _ => Err("invalid ripgrep byte string".into()),
     }
 }
 
-fn relative(value: &Json) -> Result<Vec<u8>, String> {
-    let path = bytes(value)?;
-    let path = path.strip_prefix(b"./").unwrap_or(&path);
+type Submatch<'a> = (usize, Cow<'a, [u8]>);
+
+fn read_first_submatch<'a>(s: &mut Scanner<'a>) -> Result<Option<Submatch<'a>>, String> {
+    s.consume(b'[')?;
+    s.skip_ws();
+    if s.peek() == Some(b']') {
+        s.at += 1;
+        return Ok(None);
+    }
+    let mut start: Option<usize> = None;
+    let mut matched: Option<Cow<'a, [u8]>> = None;
+    s.for_each_member(|s, key| match key {
+        "start" => {
+            start = s.read_uint()?;
+            Ok(())
+        }
+        "match" => {
+            matched = Some(read_bytes_obj(s)?);
+            Ok(())
+        }
+        _ => s.skip_value(2),
+    })?;
+    loop {
+        s.skip_ws();
+        match s.peek() {
+            Some(b',') => {
+                s.at += 1;
+                s.skip_value(2)?;
+            }
+            Some(b']') => {
+                s.at += 1;
+                break;
+            }
+            _ => return Err("invalid ripgrep submatches".into()),
+        }
+    }
+    Ok(start.zip(matched))
+}
+
+fn validate_relative(raw: &[u8]) -> Result<&[u8], String> {
+    let path = raw.strip_prefix(b"./").unwrap_or(raw);
     if path.is_empty()
-        || path.starts_with(b"/")
-        || path.contains(&0)
+        || path[0] == b'/'
+        || memchr::memchr(0, path).is_some()
         || path
-            .split(|b| *b == b'/')
+            .split(|&b| b == b'/')
             .any(|part| part.is_empty() || part == b"." || part == b"..")
     {
         return Err("ripgrep returned a path outside its scope".into());
     }
-    Ok(path.to_vec())
+    Ok(path)
 }
 
-// Sample input: {"type":"begin","data":{"path":{"text":"./notes.txt"}}}
-pub(super) fn parse(line: &[u8]) -> Result<Record, String> {
-    let document =
-        jsondoc::parse(std::str::from_utf8(line).map_err(|_| "ripgrep JSON was not UTF-8")?)?;
-    let kind = document
-        .get("type")
-        .and_then(Json::as_str)
-        .ok_or("missing ripgrep record type")?;
-    if kind == "summary" {
-        let searches = document
-            .get("data")
-            .and_then(|data| data.get("stats"))
-            .and_then(|stats| stats.get("searches"));
-        return match searches {
-            Some(Json::Num(number)) => number
-                .parse()
-                .map(Record::Summary)
-                .map_err(|_| "invalid ripgrep search count".into()),
-            _ => Err("missing ripgrep search count".into()),
-        };
-    }
-    let data = document.get("data").ok_or("missing ripgrep record data")?;
+fn parse_data(kind: &str, s: &mut Scanner<'_>) -> Result<Record, String> {
     match kind {
-        "begin" => Ok(Record::Begin),
-        "end" => Ok(Record::End {
-            path: relative(data.get("path").ok_or("missing ripgrep path")?)?,
-            binary: !matches!(data.get("binary_offset"), None | Some(Json::Null)),
-        }),
-        "match" => {
-            let path = relative(data.get("path").ok_or("missing ripgrep path")?)?;
-            let line_no = match data.get("line_number") {
-                Some(Json::Num(number)) => number.parse::<usize>().ok().filter(|n| *n > 0),
-                _ => None,
-            }
-            .ok_or("invalid ripgrep line number")?;
-            let mut line = bytes(data.get("lines").ok_or("missing ripgrep matching line")?)?;
-            if line.last() == Some(&b'\n') {
-                line.pop();
-                if line.last() == Some(&b'\r') {
-                    line.pop();
-                }
-            }
-            if line.contains(&0) {
-                return Ok(Record::End { path, binary: true });
-            }
-            let (start, matched) = first_match(data).ok_or("missing ripgrep match")?;
-            // A line cut while it arrived no longer has its match where ripgrep counted it.
-            let whole = line.len() <= LINE_LIMIT
-                && line
-                    .get(start..)
-                    .is_some_and(|rest| rest.starts_with(&matched));
-            let mut text = whole
-                .then(|| String::from_utf8_lossy(&line))
-                .filter(|text| text.len() <= LINE_LIMIT)
-                .unwrap_or_else(|| String::from_utf8_lossy(stream::around(&line, &matched)))
-                .into_owned();
-            if text.len() > LINE_LIMIT {
-                text.truncate(text.floor_char_boundary(LINE_LIMIT));
-            }
-            Ok(Record::Hit(Hit {
-                path,
-                line_no,
-                text,
-            }))
+        "begin" => {
+            s.skip_value(0)?;
+            Ok(Record::Begin)
         }
+        "summary" => {
+            let mut searches: Option<usize> = None;
+            s.for_each_member(|s, key| match key {
+                "stats" => s.for_each_member(|s, k| match k {
+                    "searches" => {
+                        searches = s.read_uint()?;
+                        Ok(())
+                    }
+                    _ => s.skip_value(2),
+                }),
+                _ => s.skip_value(1),
+            })?;
+            searches
+                .map(Record::Summary)
+                .ok_or_else(|| "missing ripgrep search count".into())
+        }
+        "end" => {
+            let mut path: Option<Cow<'_, [u8]>> = None;
+            let mut binary = false;
+            s.for_each_member(|s, key| match key {
+                "path" => {
+                    path = Some(read_bytes_obj(s)?);
+                    Ok(())
+                }
+                "binary_offset" => {
+                    s.skip_ws();
+                    if s.bytes[s.at..].starts_with(b"null") {
+                        s.at += 4;
+                        binary = false;
+                        Ok(())
+                    } else {
+                        s.skip_value(1)?;
+                        binary = true;
+                        Ok(())
+                    }
+                }
+                _ => s.skip_value(1),
+            })?;
+            let raw = path.ok_or("missing ripgrep path")?;
+            let valid = validate_relative(&raw)?;
+            Ok(Record::End {
+                path: if binary { valid.to_vec() } else { Vec::new() },
+                binary,
+            })
+        }
+        "match" => parse_match(s),
         _ => Err("unexpected ripgrep record type".into()),
     }
 }
 
-// Where the first match starts in its line, and the text matched.
-// Sample input: {"submatches":[{"match":{"text":"flea"},"start":9000,"end":9004}]}
-fn first_match(data: &Json) -> Option<(usize, Vec<u8>)> {
-    let first = data.get("submatches")?.as_array()?.first()?;
-    let Json::Num(start) = first.get("start")? else {
-        return None;
-    };
-    Some((start.parse().ok()?, bytes(first.get("match")?).ok()?))
+fn parse_match(s: &mut Scanner<'_>) -> Result<Record, String> {
+    let mut path: Option<Cow<'_, [u8]>> = None;
+    let mut line_no: Option<usize> = None;
+    let mut line: Option<Cow<'_, [u8]>> = None;
+    let mut submatch: Option<(usize, Cow<'_, [u8]>)> = None;
+    s.for_each_member(|s, key| match key {
+        "path" => {
+            path = Some(read_bytes_obj(s)?);
+            Ok(())
+        }
+        "line_number" => {
+            line_no = s.read_uint()?.filter(|&n| n > 0);
+            Ok(())
+        }
+        "lines" => {
+            line = Some(read_bytes_obj(s)?);
+            Ok(())
+        }
+        "submatches" => {
+            submatch = read_first_submatch(s)?;
+            Ok(())
+        }
+        _ => s.skip_value(1),
+    })?;
+    let path = validate_relative(&path.ok_or("missing ripgrep path")?)?.to_vec();
+    let line_no = line_no.ok_or("invalid ripgrep line number")?;
+    let raw_line = line.ok_or("missing ripgrep matching line")?;
+    let mut bytes: &[u8] = &raw_line;
+    if let Some(stripped) = bytes.strip_suffix(b"\n") {
+        bytes = stripped.strip_suffix(b"\r").unwrap_or(stripped);
+    }
+    if memchr::memchr(0, bytes).is_some() {
+        return Ok(Record::End { path, binary: true });
+    }
+    let (start, matched) = submatch.ok_or("missing ripgrep match")?;
+    let whole = bytes.len() <= LINE_LIMIT
+        && bytes
+            .get(start..)
+            .is_some_and(|rest| rest.starts_with(&matched));
+    let mut text = whole
+        .then(|| String::from_utf8_lossy(bytes))
+        .filter(|text| text.len() <= LINE_LIMIT)
+        .unwrap_or_else(|| String::from_utf8_lossy(stream::around(bytes, &matched)))
+        .into_owned();
+    if text.len() > LINE_LIMIT {
+        text.truncate(text.floor_char_boundary(LINE_LIMIT));
+    }
+    Ok(Record::Hit(Hit {
+        path,
+        line_no,
+        text,
+    }))
+}
+
+// Sample input: {"type":"begin","data":{"path":{"text":"./notes.txt"}}}
+pub(super) fn parse(line: &[u8]) -> Result<Record, String> {
+    let text = std::str::from_utf8(line).map_err(|_| "ripgrep JSON was not UTF-8")?;
+    let mut scanner = Scanner::new(text);
+    let mut kind: Option<Cow<'_, str>> = None;
+    let mut parsed: Option<Record> = None;
+    let mut deferred_data: Option<(usize, usize)> = None;
+    scanner.for_each_member(|s, key| match key {
+        "type" => {
+            kind = Some(s.read_str()?);
+            Ok(())
+        }
+        "data" => {
+            if let Some(ref k) = kind {
+                parsed = Some(parse_data(k, s)?);
+            } else {
+                s.skip_ws();
+                let start = s.at;
+                s.skip_value(0)?;
+                deferred_data = Some((start, s.at));
+            }
+            Ok(())
+        }
+        _ => s.skip_value(0),
+    })?;
+    scanner.skip_ws();
+    if scanner.at != scanner.bytes.len() {
+        return Err("trailing tokens in ripgrep JSON".into());
+    }
+    let kind = kind.ok_or("missing ripgrep record type")?;
+    if let Some(record) = parsed {
+        return Ok(record);
+    }
+    let (start, end) = deferred_data.ok_or("missing ripgrep record data")?;
+    let mut sub = Scanner::new(&text[start..end]);
+    parse_data(&kind, &mut sub)
 }
 
 fn base64(text: &str) -> Result<Vec<u8>, String> {
