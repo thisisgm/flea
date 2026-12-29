@@ -161,3 +161,7 @@ mod tests {
         assert_eq!(crate::jsondoc::render(&crate::backend::undocodec::encode(&without)).matches(r#""gen""#).count(), 1, "only the push counter, no generation key");
     }
 }
+
+#[cfg(kani)]
+#[path = "filegen_proofs.rs"]
+mod proofs;

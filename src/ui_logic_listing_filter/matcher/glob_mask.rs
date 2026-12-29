@@ -167,3 +167,7 @@ impl QuestionMask {
         None
     }
 }
+
+#[cfg(kani)]
+#[path = "glob_mask_proofs.rs"]
+mod proofs;

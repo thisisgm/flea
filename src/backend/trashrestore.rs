@@ -177,7 +177,12 @@ pub(super) fn stamp_secs(stamp: &str) -> Option<i64> {
     {
         return None;
     }
-    let num = |from: usize, to: usize| stamp[from..to].parse::<i64>().ok();
+    let num = |from: usize, to: usize| {
+        if !bytes[from..to].iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        stamp[from..to].parse::<i64>().ok()
+    };
     let date = days_from_civil(num(0, 4)?, num(5, 7)?, num(8, 10)?);
     Some(
         date * SECS_PER_DAY
@@ -210,3 +215,27 @@ pub(crate) fn err(msg: &str) -> FleaError {
         msg: msg.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{stamp_secs, SECS_PER_DAY};
+
+    #[test]
+    fn trash_stamp_requires_ascii_digits() {
+        for malformed in [
+            "2026-01-01T00:00:+5",
+            "+026-01-01T00:00:05",
+            "2026--1-01T00:00:05",
+            "2026-01-01T00:00:\u{ff15}",
+        ] {
+            assert_eq!(stamp_secs(malformed), None, "{malformed}");
+        }
+        assert_eq!(stamp_secs("1969-12-31T23:59:59"), Some(-1));
+        assert_eq!(stamp_secs("1970-01-01T00:00:00"), Some(0));
+        assert_eq!(stamp_secs("1970-01-01T23:59:59"), Some(SECS_PER_DAY - 1));
+    }
+}
+
+#[cfg(kani)]
+#[path = "trashrestore_proofs.rs"]
+mod proofs;

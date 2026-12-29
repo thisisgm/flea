@@ -336,3 +336,7 @@ mod tests {
 #[cfg(test)]
 #[path = "bytename_proptest.rs"]
 mod proptests;
+
+#[cfg(kani)]
+#[path = "bytename_proofs.rs"]
+mod proofs;

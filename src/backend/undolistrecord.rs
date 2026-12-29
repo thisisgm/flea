@@ -313,3 +313,7 @@ pub(crate) fn moved<'a>(pairs: impl IntoIterator<Item = (&'a ItemIdentity, &'a I
         }
     }
 }
+
+#[cfg(kani)]
+#[path = "undolistrecord_proofs.rs"]
+mod proofs;

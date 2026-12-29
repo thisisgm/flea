@@ -159,3 +159,7 @@ pub fn day_number(now_ms: i64) -> i64 {
     };
     (midnight * 1000).div_euclid(DAY_MS)
 }
+
+#[cfg(kani)]
+#[path = "dates_proofs.rs"]
+mod proofs;

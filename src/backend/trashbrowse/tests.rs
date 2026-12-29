@@ -29,6 +29,14 @@ fn an_escaped_original_reads_back_as_its_own_bytes() {
         assert_eq!(unescape(broken), None, "{broken}");
     }
 }
+#[test]
+fn trash_escapes_require_ascii_hex_digits() {
+    assert_eq!(unescape(r"/a\x+f"), None);
+    assert_eq!(unescape(r"/a\x00"), None);
+    assert_eq!(unescape(r"/a\x01\x7F").as_deref(), Some("/a\x01\x7f"));
+    let path = unescape(r"/a\xFF").unwrap();
+    assert_eq!(flea::bytename::exact(&path).as_os_str().as_encoded_bytes(), b"/a\xff");
+}
 // gio 2.90.1 on minipc printed Path=/tmp/caf%E9 %5Cx41.txt as this line; a folder that is not UTF-8 is carried the same way.
 #[test]
 fn an_original_that_is_not_utf8_lists_as_its_exact_text_and_names_its_raw_bytes() {

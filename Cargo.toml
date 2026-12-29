@@ -5,6 +5,9 @@ edition = "2024"
 license = "MIT"
 rust-version.workspace = true
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
 [workspace]
 members = ["crates/flea-gui", "crates/flea-airdrop"]
 default-members = ["."]

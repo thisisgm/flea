@@ -2,7 +2,11 @@
 use std::fmt::Write as _;
 
 use crate::jsonstring::special::find_json_string_special;
-use memchr::{memchr, memchr2};
+use memchr::memchr;
+#[cfg(not(kani))]
+use memchr::memchr2;
+#[cfg(kani)]
+use proofs::memchr2;
 
 // A name may hold any JSON metacharacter, so every one must survive intact.
 pub fn escape(s: &str) -> String {
@@ -187,3 +191,7 @@ pub fn test_lookups() -> usize {
 #[cfg(test)]
 #[path = "json_tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "json_proofs.rs"]
+mod proofs;

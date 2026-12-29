@@ -395,3 +395,6 @@ mod tests {
         assert!(refused, "a drop onto a folder that cannot be written is refused");
     }
 }
+
+#[cfg(kani)]
+mod proofs;

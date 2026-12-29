@@ -84,8 +84,9 @@ fn trash_menu_target_follows_marks_and_cursor() {
 
 #[test]
 fn trash_backend_order_and_membership_pins_hold() {
-    let rust = include_str!("../backend/trashbrowse.rs");
-    let tokens = rust
+    let listing = include_str!("../backend/trashbrowse/listing.rs");
+    let session = include_str!("../backend/trashbrowse/session.rs");
+    let tokens = listing
         .split_whitespace()
         .collect::<String>()
         .replace(",]", "]");
@@ -94,12 +95,12 @@ fn trash_backend_order_and_membership_pins_hold() {
         .collect::<String>()
         .replace(",]", "]");
     assert!(
-        rust.contains("dated.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.uri.cmp(&b.1.uri)))"),
+        listing.contains("dated.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.uri.cmp(&b.1.uri)))"),
         "newest first, then the uri"
     );
     assert!(
         metadata.contains(r#"read(&["list","-u","-h","-a","standard::target-uri,trash::deletion-date","trash:///"])"#)
-            && !rust.contains("fn deletion_date("),
+            && !listing.contains("fn deletion_date("),
         "one gio list dates every volume's items"
     );
     assert!(
@@ -108,15 +109,15 @@ fn trash_backend_order_and_membership_pins_hold() {
         "one reader orders every listing"
     );
     assert!(
-        rust.contains("let listed = listed_uris(&self.items);")
-            && rust.contains("if !listed.contains(item.uri.as_str()) { continue; }")
-            && !rust.contains("binary_search"),
+        session.contains("let listed = listed_uris(&self.items);")
+            && session.contains("if !listed.contains(item.uri.as_str()) { continue; }")
+            && !session.contains("binary_search"),
         "membership is by uri set"
     );
     assert!(
-        rust.contains("if !same_items(&list()?, &self.items) {")
-            && rust.contains("if !same_items(&list()?, &confirmation.listing) {")
-            && !rust.contains("list()? != "),
+        session.contains("if !same_items(&list()?, &self.items) {")
+            && session.contains("if !same_items(&list()?, &confirmation.listing) {")
+            && !session.contains("list()? != "),
         "staleness ignores the order of the two reads"
     );
 }

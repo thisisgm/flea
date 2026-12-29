@@ -393,3 +393,7 @@ mod directory_tests;
 
 #[cfg(test)]
 mod fuse_trash_tests;
+
+#[cfg(kani)]
+#[path = "trashdelete_proofs.rs"]
+mod proofs;
