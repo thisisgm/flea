@@ -36,6 +36,45 @@ fn a_recent_flat_fallback_hit_survives_pruning() {
 }
 
 #[test]
+fn reused_flat_fallback_pngs_survive_the_next_publication() {
+    let d = TestDir::new("font-flat-publication");
+    let root = d.dir("cache");
+    let png = native_png();
+    let drawn = stage(&d.dir("first"), SAMPLES);
+    let other = stage(&d.dir("second"), SAMPLES);
+    let old = SystemTime::now() - READER_GRACE * 3;
+    for i in 0..SAMPLES - 1 {
+        write_flat(&entry(&root, TEST_KEY, i), &png, old - READER_GRACE);
+    }
+    let fill = |first, count| {
+        for i in first..first + count {
+            write_flat(&entry(&root, &format!("{i:032x}"), 0), &PNG_SIGNATURE, old);
+        }
+    };
+    fill(0, CACHE_MAX_FILES - (SAMPLES - 1));
+
+    let files = publish_legacy(&root, TEST_KEY, &drawn, &|| false).unwrap();
+    assert_eq!(fs::read_dir(&root).unwrap().count(), CACHE_KEEP_FILES);
+    assert!(drawn[..SAMPLES - 1].iter().all(|path| path.exists()));
+    assert!(!drawn[SAMPLES - 1].exists());
+
+    // Restore quota pressure before another publisher can run ahead of the reader.
+    fill(CACHE_MAX_FILES, CACHE_MAX_FILES - CACHE_KEEP_FILES);
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| publish_legacy(&root, &format!("{:032x}", usize::MAX), &other, &|| false))
+            .join()
+            .unwrap()
+            .unwrap();
+    });
+    assert_eq!(fs::read_dir(&root).unwrap().count(), CACHE_KEEP_FILES);
+    assert_eq!(files.len(), SAMPLES);
+    for path in files {
+        assert_eq!(fs::read(path).expect("reused fallback PNG was evicted"), png);
+    }
+}
+
+#[test]
 fn flat_reader_grace_never_overrides_the_hard_cap() {
     let d = TestDir::new("font-flat-cap");
     let root = d.dir("cache");
@@ -63,6 +102,15 @@ fn native_png() -> Vec<u8> {
         .unwrap();
     writer.finish().unwrap();
     bytes
+}
+
+fn stage(dir: &Path, count: usize) -> Vec<PathBuf> {
+    let png = native_png();
+    let files = samples(dir, count);
+    for path in &files {
+        fs::write(path, &png).unwrap();
+    }
+    files
 }
 
 // Offset of the first body chunk: signature (8), chunk framing (12), IHDR payload (13).
@@ -348,53 +396,4 @@ fn check_repair(batch: Batch) {
         cached
     );
     assert_eq!(cached_specimen(&root, TEST_KEY, batch), Some(cached));
-}
-
-#[test]
-fn pruning_gives_recent_readers_grace_only_below_the_hard_cap() {
-    let d = TestDir::new("font-cache-reader-grace");
-    let root = d.dir("cache");
-    // Sparse placeholders keep this byte-quota test small. Pruning counts sizes,
-    // and recognizes files by name and signature even if a render was interrupted.
-    let set = |key, size| {
-        let dir = specimen_dir(&root, &format!("{key:032x}"), NATIVE_SAMPLES);
-        fs::create_dir(&dir).unwrap();
-        for path in samples(&dir, NATIVE_SAMPLES) {
-            fs::write(&path, PNG_SIGNATURE).unwrap();
-            File::options()
-                .write(true)
-                .open(path)
-                .unwrap()
-                .set_len(size)
-                .unwrap();
-        }
-        dir
-    };
-    let old = set(0, MAX_PNG_BYTES);
-    let recent = [set(1, MAX_PNG_BYTES), set(2, MAX_PNG_BYTES)];
-    let now = SystemTime::now();
-    File::open(&old)
-        .unwrap()
-        .set_modified(now - READER_GRACE * 10)
-        .unwrap();
-    for dir in &recent {
-        File::open(dir).unwrap().set_modified(now).unwrap();
-    }
-    prune_with_clock(&root, || now, None);
-    assert!(!old.exists());
-    assert!(
-        recent.iter().all(|path| path.is_dir()),
-        "the cache is below the hard cap"
-    );
-
-    let third = set(3, MAX_PNG_BYTES);
-    File::open(&third).unwrap().set_modified(now).unwrap();
-    prune_with_clock(&root, || now, None);
-    let surviving = recent
-        .iter()
-        .chain([&third])
-        .filter(|path| path.is_dir())
-        .count();
-    assert!(surviving as u64 * NATIVE_SAMPLES as u64 * MAX_PNG_BYTES <= CACHE_MAX_BYTES);
-    assert!(surviving > 0);
 }

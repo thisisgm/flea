@@ -1,15 +1,6 @@
 use super::*;
 use std::cell::Cell;
 
-fn stage(dir: &Path, count: usize) -> Vec<PathBuf> {
-    let png = native_png();
-    let files = samples(dir, count);
-    for path in &files {
-        fs::write(path, &png).unwrap();
-    }
-    files
-}
-
 #[test]
 fn an_uninked_sheet_cannot_satisfy_an_inked_request() {
     let d = TestDir::new("font-cache-shape");
@@ -79,4 +70,53 @@ fn cancellation_interrupts_lock_wait_and_is_rechecked_before_publication() {
             assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
         }
     }
+}
+
+#[test]
+fn pruning_gives_recent_readers_grace_only_below_the_hard_cap() {
+    let d = TestDir::new("font-cache-reader-grace");
+    let root = d.dir("cache");
+    // Sparse placeholders keep this byte-quota test small. Pruning counts sizes,
+    // and recognizes files by name and signature even if a render was interrupted.
+    let set = |key, size| {
+        let dir = specimen_dir(&root, &format!("{key:032x}"), NATIVE_SAMPLES);
+        fs::create_dir(&dir).unwrap();
+        for path in samples(&dir, NATIVE_SAMPLES) {
+            fs::write(&path, PNG_SIGNATURE).unwrap();
+            File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_len(size)
+                .unwrap();
+        }
+        dir
+    };
+    let old = set(0, MAX_PNG_BYTES);
+    let recent = [set(1, MAX_PNG_BYTES), set(2, MAX_PNG_BYTES)];
+    let now = SystemTime::now();
+    File::open(&old)
+        .unwrap()
+        .set_modified(now - READER_GRACE * 10)
+        .unwrap();
+    for dir in &recent {
+        File::open(dir).unwrap().set_modified(now).unwrap();
+    }
+    prune_with_clock(&root, || now, None);
+    assert!(!old.exists());
+    assert!(
+        recent.iter().all(|path| path.is_dir()),
+        "the cache is below the hard cap"
+    );
+
+    let third = set(3, MAX_PNG_BYTES);
+    File::open(&third).unwrap().set_modified(now).unwrap();
+    prune_with_clock(&root, || now, None);
+    let surviving = recent
+        .iter()
+        .chain([&third])
+        .filter(|path| path.is_dir())
+        .count();
+    assert!(surviving as u64 * NATIVE_SAMPLES as u64 * MAX_PNG_BYTES <= CACHE_MAX_BYTES);
+    assert!(surviving > 0);
 }

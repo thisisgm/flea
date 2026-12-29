@@ -1978,14 +1978,14 @@ three-image ImageMagick path. Supply six `#rrggbb` colours in red, green, yellow
 magenta, cyan order as `inks` to include a static code sample as an eighth image on rich
 sheets. Optional `codeSize` sets the sample's requested physical pixel size (integer, 6-400)
 independently of the other specimen sizes. The sample shrinks when it exceeds raster limits.
-Optional `rasterScale` sets the sheet's raster density (number from 1 to 8, inclusive,
-including fractional values). It defaults to 1. The backend rejects values outside that range
-and bounds the resulting raster dimensions.
+Optional `rasterScale` sets the sheet's raster density and defaults to 1. The backend
+parses it as single-precision (`f32`) before checking the inclusive range from `1.0` to
+`8.0`. Fractional values are allowed. The backend bounds the resulting raster dimensions.
 
 Each slot keeps its newest request. Match `fontlooked` by `id` across both slots and discard
 stale replies. Rendering uses the preview sandbox and leaves the system font registry untouched.
 Complete batches are cached under `$XDG_CACHE_HOME/flea/fonts` by file identity, layout, text,
-sizes, colours and any supplied `rasterScale`.
+sizes, colours, and any supplied `codeSize` or `rasterScale`.
 
 ### compare
 

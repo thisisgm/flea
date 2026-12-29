@@ -208,6 +208,8 @@ pub(super) fn publish_legacy(
         placed.push(to);
     }
     prune_with_clock(root, SystemTime::now, Some(key));
+    images::validate_and_touch_flat(&files)
+        .ok_or_else(|| io::Error::other("the font preview cache is incomplete"))?;
     Ok(files)
 }
 
