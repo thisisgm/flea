@@ -5,7 +5,8 @@ use super::{
 use crate::backend::{jail, sandbox};
 use flea::bytename::ExactText as _;
 use flea::ui_logic_file_search::ContentsMatch;
-use std::collections::{HashMap, HashSet};
+use foldhash::HashMap;
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::io::Read;
 use std::os::fd::AsRawFd;
@@ -216,7 +217,7 @@ fn execute(
     let Some((mut hits, scanned, partial)) = result? else {
         return Ok(None);
     };
-    hits.sort_by(|a, b| crate::backend::contentsreq::order::ranked(&a.path, &b.path));
+    crate::backend::contentsreq::order::sort_ranked(&mut hits, |hit| &hit.path);
     let mut matches = Vec::new();
     let mut rules = rules::Directories::with_mounts(root, Arc::clone(&mounts));
     let mut rule_hidden = HashSet::new();
@@ -275,11 +276,12 @@ fn collect(
     // The stderr line still arriving, and whether a finished one named anything but a path rg skipped.
     let mut line = Vec::new();
     let mut foreign = false;
-    let mut hits: HashMap<Vec<u8>, Hit> = HashMap::new();
+    let mut hits: HashMap<Vec<u8>, Hit> = HashMap::default();
     let mut bytes = 0usize;
     let mut summary = None;
     let mut eof = false;
     let mut err_eof = false;
+    let mut chunk = [0u8; 32768];
     loop {
         if stop.load(Ordering::Acquire) {
             return Ok(None);
@@ -287,7 +289,6 @@ fn collect(
         if started.elapsed() >= WALL_LIMIT {
             return Err(super::message("search.contents.timeout", ""));
         }
-        let mut chunk = [0; 8192];
         let mut progress = false;
         match stdout.read(&mut chunk) {
             Ok(0) => eof = true,
@@ -296,9 +297,11 @@ fn collect(
                 let within = records.feed(&chunk[..n], |line| {
                     match parse::parse(line)? {
                         Record::Hit(hit) => {
-                            if !hits.contains_key(&hit.path) {
+                            if let std::collections::hash_map::Entry::Vacant(slot) =
+                                hits.entry(hit.path.clone())
+                            {
                                 bytes = bytes.saturating_add(hit.path.len() + hit.text.len());
-                                hits.insert(hit.path.clone(), hit);
+                                slot.insert(hit);
                             }
                         }
                         Record::End { path, binary: true } => {
