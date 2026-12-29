@@ -1,6 +1,7 @@
 """Extract plain-text CodeRabbit commands from GitHub comment bodies."""
 
 from bisect import bisect_left
+from html.parser import HTMLParser
 import re
 
 
@@ -24,6 +25,9 @@ HTML_BLOCK = re.compile(
 RAW_HTML_END = re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE | re.ASCII)
 HTML_END = {"!--": re.compile(r"-->"), "?": re.compile(r"\?>"), "![cdata[": re.compile(r"\]\]>")}
 HTML_DECLARATION_END = re.compile(r">")
+RAW_HTML_TAGS = ("pre", "script", "style", "textarea")
+HTML_TOKEN_START = re.compile(r"<|&(?=[a-zA-Z][-.a-zA-Z0-9]*;|#(?:[0-9]+|[xX][0-9a-fA-F]+);)")
+MASK = "\x00"
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
 SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
 BACKTICK_RUN = re.compile(r"`+")
@@ -31,6 +35,94 @@ CODERABBIT_COMMAND = re.compile(
     r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
     r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
 )
+
+
+class VisibleHTML(HTMLParser):
+    CDATA_CONTENT_ELEMENTS = RAW_HTML_TAGS
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+
+    def reset(self):
+        super().reset()
+        self.parts = []
+        self.in_raw = False
+        self.interesting = HTML_TOKEN_START
+
+    def clear_cdata_mode(self):
+        super().clear_cdata_mode()
+        # Incomplete character references are literal prose, even mid-block.
+        self.interesting = HTML_TOKEN_START
+
+    def mask(self, data):
+        self.parts.append(MASK + ("\n" + MASK) * data.count("\n"))
+
+    handle_comment = handle_pi = handle_decl = unknown_decl = mask
+    handle_entityref = handle_charref = mask
+
+    def handle_data(self, data):
+        if self.in_raw:
+            self.parts.append(("\n" + MASK) * data.count("\n"))
+        else:
+            self.parts.append(data)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in RAW_HTML_TAGS:
+            self.in_raw = True
+            self.mask(self.get_starttag_text())
+
+    def handle_endtag(self, tag):
+        if tag in RAW_HTML_TAGS:
+            self.in_raw = False
+
+    def parse_endtag(self, i):
+        was_raw = self.in_raw
+        end = super().parse_endtag(i)
+        if was_raw and not self.in_raw:
+            self.parts.append(("\n" + MASK) * self.rawdata.count("\n", i, end))
+        return end
+
+    # Use the Markdown delimiters for inert constructs, including on Python
+    # versions whose HTMLParser accepts a bare '>' to end a PI.
+    def parse_inert(self, start, end_pattern, handler):
+        match = end_pattern.search(self.rawdata, start)
+        if not match:
+            return -1
+        handler(self.rawdata[start:match.start()])
+        return match.end()
+
+    def parse_comment(self, i, report=1):
+        return self.parse_inert(i + 4, HTML_END["!--"], self.handle_comment)
+
+    def parse_pi(self, i):
+        return self.parse_inert(i + 2, HTML_END["?"], self.handle_pi)
+
+    def parse_html_declaration(self, i):
+        if self.rawdata[i:i + 9].lower() == "<![cdata[":
+            return self.parse_inert(i + 9, HTML_END["![cdata["], self.unknown_decl)
+        return self.parse_inert(i + 2, HTML_DECLARATION_END, self.handle_decl)
+
+
+def extract_html_text(block):
+    parser = VisibleHTML()
+    parser.feed(block)
+    # Preserve the mask through EOF for incomplete tags and inert constructs.
+    # close() can report incomplete markup as data on older Python versions.
+    if parser.rawdata == "<" and not parser.in_raw:
+        parser.handle_data("<")
+    elif parser.rawdata:
+        parser.mask(parser.rawdata)
+    return "".join(parser.parts)
+
+
+def html_block_text(block):
+    # Tag-only lines do not split the prose. Backticks in raw HTML are literal.
+    return PARAGRAPH_BREAK.sub("\n", extract_html_text(block)).replace("`", MASK)
+
+
+def html_closing_text(columns, end):
+    tail = columns[end:]
+    return MASK + html_block_text(tail) if tail.strip() else ""
 
 
 def content_start(columns, start):
@@ -50,7 +142,8 @@ def command_text(body):
     quote_levels = []
     fence = ""
     html_end = None
-    paragraph = empty_item = quoted = html_prose = False
+    html_block = None
+    paragraph = empty_item = quoted = html_tail = False
     for line in body.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         columns = line.expandtabs(4)
         end = len(columns)
@@ -77,13 +170,25 @@ def command_text(body):
             matched += 1
 
         all_matched = matched == len(containers)
-        if not all_matched or indent == end:
-            html_prose = False
+        join_html_tail = all_matched and html_tail
+        html_tail = False
+        if html_block is not None:
+            if all_matched and indent < end:
+                html_block.append(columns[start:])
+                continue
+            yield html_block_text("\n".join(html_block))
+            yield ""
+            html_block = None
+
         if html_end is not None:
             if all_matched and (html_end or indent < end):
-                if html_end and html_end.search(columns, indent):
+                part = ""
+                if html_end and (match := html_end.search(columns, indent)):
                     html_end = None
-                yield ""
+                    if not in_quote:
+                        part = html_closing_text(columns, match.end())
+                        html_tail = bool(part.strip(" " + MASK))
+                yield part
                 continue
             html_end = None
 
@@ -110,6 +215,7 @@ def command_text(body):
         rule_start = None
         visible = True
         lazy = False
+        part = ""
         while indent < end:
             leading = columns[indent]
             marker = None
@@ -139,17 +245,21 @@ def command_text(body):
                     elif in_quote:
                         html_end = ""
                     else:
-                        # Type 6 and 7 blocks can contain visible prose until a blank line.
-                        html_prose = True
-                    if html_end and html_end.search(columns, indent):
+                        html_block = [columns[indent:]]
+                    if not in_quote:
+                        yield ""
+                    if html_end and (match := html_end.search(columns, indent)):
                         html_end = None
+                        if not in_quote:
+                            part = html_closing_text(columns, match.end())
+                            html_tail = bool(part.strip(" " + MASK))
                     paragraph = visible = False
                     break
                 if leading in "`~":
                     run = FENCE_RUN.match(columns, indent)
                     if run.end() - indent >= 3 and (leading == "~" or columns.find("`", run.end()) == -1):
                         fence = run[0]
-                        paragraph = visible = html_prose = False
+                        paragraph = visible = False
                         break
                 if leading in "-+*0123456789":
                     marker = LIST_MARKER.match(columns, indent)
@@ -159,7 +269,7 @@ def command_text(body):
                     containers.append(None)
                     matched += 1
                     in_quote = all_matched = True
-                    paragraph = html_prose = False
+                    paragraph = join_html_tail = False
                     start = indent + 1 + columns.startswith(" ", indent + 1)
                     indent = content_start(columns, start)
                     continue
@@ -176,14 +286,14 @@ def command_text(body):
                 containers.append(child_start - start)
                 matched += 1
                 all_matched = True
-                paragraph = html_prose = False
+                paragraph = join_html_tail = False
                 start = child_start
                 continue
 
             # Lazy continuation can omit a quote or indentation, but cannot start a block.
             lazy = paragraph and not all_matched
-            visible = paragraph or html_prose or indent - start < 4
-            if visible and not paragraph:
+            visible = paragraph or indent - start < 4
+            if visible and not paragraph and not join_html_tail:
                 yield ""
             paragraph = visible
             break
@@ -194,7 +304,10 @@ def command_text(body):
             if not all_matched:
                 close_containers(containers, quote_levels, matched)
             quoted = in_quote
-        yield "" if quoted or not visible else line
+        yield part or (line if visible and not quoted else "")
+
+    if html_block is not None:
+        yield html_block_text("\n".join(html_block))
 
 
 def mask_inline_code(paragraph):

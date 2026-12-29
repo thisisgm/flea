@@ -125,3 +125,68 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
                   (f"<{tag}>\nexample\n</{tag}>\n{command}", True),
               )),
         ))
+
+    def test_unquoted_html_keeps_prose_and_question_context(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            (f"<div>Please: {command}\n</div>", True),
+            (f"<div>Could you ask:\n{command} this?\n</div>", False),
+            (f"<details>\n<summary>Please: {command}</summary>\n</details>", True),
+            (f"<details>\n<summary>Could you ask:\n{command} this?</summary>\n</details>", False),
+            (f"<details><summary>Open</summary>Note: {command}\n</details>", True),
+            (f"<p>Please: {command} this PR</p>", True),
+            (f'<div class="note">{command}</div>', True),
+            (f'<div data-x="{command}">ok</div>', False),
+            (f"<div>1 < 2. Please: {command}\n</div>", True),
+            (f"<div>&#bad: {command}</div>", True),
+            (f"<div>&amp; {command}</div>", False),
+            (f"<div>Could you ask:\n<em>\n{command} this?</em>\n</div>", False),
+            *((f"{prefix}: {command}", True) for prefix in (
+                "<div>", "<hr>", "</details>", "- <div>", "> Example:\n<hr>", "<custom>\n</custom>",
+            )),
+        ))
+
+    def test_unquoted_html_keeps_closing_line_prose(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            *((f"{prefix}: {command}", True) for prefix in (
+                "<!-- ok -->", "<!--\nok\n-->", "<pre>x</pre>", "<pre>\nx\n</pre>",
+                "<?pi?>", "<!DOCTYPE html>", "<![CDATA[x]]>", "<!-- ok --><em>",
+            )),
+            (f"<!-- x --> Please: {command}", True),
+            (f"<!-- x --> Could you ask:\n{command} this?", False),
+            (f"<!-- example --> {command}", False),
+            (f"<!-- a --> <!-- : {command}", False),
+            (f"<!-- a --> <!--\n{command}\n-->", True),
+        ))
+
+    def test_unquoted_html_masks_nested_inert_markup(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            *((f"> Example:\n<div>\n    {opening}\n    {command}\n    {closing}\n</div>", False)
+              for opening, closing in (
+                  ("<!--", "-->"), ("<pre>", "</pre>"), ("<script>", "</script>"),
+                  ("<style>", "</style>"), ("<textarea>", "</textarea>"),
+                  ("<?pi >", "?>"), ("<![CDATA[", "]]>"), ("<!DOCTYPE", ">"),
+              )),
+            (f"> Example:\n<div>\n    {command}\n</div>", True),
+            (f"<div>\n<!--\n{command}", False),
+            (f'<div>\n<span attr="\n{command}', False),
+            (f"<div>\n    <!--\n    example\n    --> {command}\n</div>", False),
+            (f"<div>\n    <!--\n    example\n    -->: {command}\n</div>", True),
+            (f"<details>\n> <pre>\n> <!--\n</pre>\n {command}\n> <search>\n-->", True),
+            (f"<div>\n    <pre>\n    <!--\n    </pre\n    >: {command}\n</div>", True),
+        ))
+
+    def test_unquoted_html_uses_markdown_rules_only_after_block_exit(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            *((f"<div>\n{marker}\n{command}\n</div>", True)
+              for marker in ("> quoted", "```", "# Heading", "---", "=")),
+            (f"<div>\n-\n      {command}\n</div>", True),
+            (f"<custom>\n> quoted\n{command}\n</custom>", True),
+            (f"<div>\n```\n{command}\n```\n</div>", True),
+            (f"<div>\n<pre>\n\n{command}\n</pre>\n</div>", True),
+            (f"- <div>\n  <!--\n{command}\n-->", True),
+            (f"<div>\n\n> quoted\n{command}\n</div>", False),
+        ))
