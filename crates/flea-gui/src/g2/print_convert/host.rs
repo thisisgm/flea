@@ -221,7 +221,7 @@ impl OutputView {
                 self.select_all = false;
                 self.model.focus = Some(focus);
                 if focus == Focus::Printer {
-                    self.toggle_printers(window);
+                    self.toggle_printers(window, cx);
                 }
             }
             Control::Choice(Focus::Formats, i) => self.model.choose_format(i, &self.catalog),
@@ -348,9 +348,7 @@ impl Render for OutputView {
             );
         }
         if self.printer_menu.opened() {
-            root = root.child(super::printer_menu::overlay(self, cx));
-        } else {
-            root = root.children(super::printer_menu::closing(self));
+            root = root.child(super::printer_menu::overlay(self, window, cx));
         }
         root.text_size(px(self.scale.body))
     }

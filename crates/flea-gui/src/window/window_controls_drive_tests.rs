@@ -297,7 +297,7 @@ fn every_button_mark_clears_three_to_one_at_rest_and_under_focus(cx: &mut TestAp
 }
 
 /// The catalog the shipped window loads for `code`; "pseudo" is English with every text made longer.
-pub(super) fn catalog(code: &str) -> Arc<I18n> {
+pub(crate) fn catalog(code: &str) -> Arc<I18n> {
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let root = crate::window::user_keys_tests::scratch();
     let language = if code == "pseudo" { "ru" } else { code };

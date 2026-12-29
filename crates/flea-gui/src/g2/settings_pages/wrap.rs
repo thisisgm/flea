@@ -7,6 +7,8 @@ use flea::ui_logic_settings_pages::{
 use gpui::{px, Font, FontWeight, TextRun, Window};
 use unicode_segmentation::UnicodeSegmentation;
 
+mod label;
+
 impl SettingsView {
     /// Shapes every hint and colliding label at the pane's width, with each row's bold search run, so heights match the drawn wraps in any language and size.
     pub(super) fn measure<'r>(
@@ -31,9 +33,14 @@ impl SettingsView {
                     Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
                 ) && !row.elide_right
                 {
-                    return self
-                        .label_lines(row, bold, width, window)
-                        .max(self.summary_lines(row, width, window));
+                    let segment = row.kind == Kind::Choice && self.fits(row, width, window);
+                    let room = self.room(row, segment, width, window);
+                    let label = self.label_lines_in(row, bold, room.label, window);
+                    if room.stacked {
+                        let value = row.value.resolve(&self.panel.catalog);
+                        return label + self.body_lines(&value, room.value, window);
+                    }
+                    return label.max(self.summary_lines(row, width, window));
                 }
                 if row.kind != Kind::Hint || row.elide_right {
                     return 1;

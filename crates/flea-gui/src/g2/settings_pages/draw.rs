@@ -128,6 +128,41 @@ impl Rows<'_> {
         px(self.s().of(board))
     }
 
+    /// The same icon slot is used for each control, including search results.
+    fn slot(&self, row: &Row) -> Div {
+        let urgent = row.role == Role::Error;
+        let ink = if urgent {
+            self.ink.error
+        } else if row.glyph == "maximize" {
+            self.ink.row_icon(self.ink.muted_frame, 4.5)
+        } else {
+            self.ink.muted_frame
+        };
+        let s = self.s();
+        let drawn = match (row.mark, super::option_icons::name(row)) {
+            ("", "") => None,
+            ("", "arrow-left")
+                if crate::locale_geometry::Direction::from_locale(
+                    self.view.panel.catalog.locale(),
+                )
+                .is_rtl() =>
+            {
+                Some(mark("arrow-right", s.of(g::ROW_MARK), ink))
+            }
+            ("", glyph) => Some(mark(glyph, s.of(g::ROW_MARK), ink)),
+            ("flea", _) => Some(mark("flea", s.of(g::ROW_MARK), ink)),
+            (brand, _) => Some(mark(brand, s.of(g::BRAND_MARK), ink)),
+        };
+        div()
+            .w(self.px(MARK_SLOT))
+            .h(self.px(g::ROW_MARK))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .children(drawn)
+    }
+
     /// The row's label in the room its row leaves, never under one letter and the ellipsis; one line elides, and a wrapped one keeps its typed run in one styled text, so the run never stops the wrap.
     fn label(&self, line: &Line<'_>, ink: Hsla, wrapped: bool) -> Div {
         let id = line.row.id.clone();

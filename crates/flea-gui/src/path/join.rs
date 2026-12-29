@@ -71,7 +71,7 @@ impl Shell {
         let sidebar = self.rail_hidden(cx).then_some(false);
         let buttons = self.window_buttons(sidebar.is_some(), window, cx);
         let live = !self.modal_card_holds_keyboard(cx);
-        let titled = buttons.is_some_and(|buttons| buttons.layout.count() > 0);
+        let titled = buttons.is_some();
         let shaded = titled && (!live || self.quick_look_open(cx));
         let host = self.panes[side].as_ref().expect("focused pane");
         let inputs = Inputs {

@@ -1,4 +1,4 @@
-//! The toolbar button owns pointer capture, its sized mark and its focus frame.
+//! The toolbar button owns pointer capture, its sized mark and its focus plate.
 use super::{
     action_label, ChromeView, Inputs, Sizes, ACTIONS, CLOSE, FULLSCREEN, GLYPHS, MAXIMIZE,
     MINIMIZE, MODES, PREVIEW, SIDEBAR,
@@ -116,7 +116,6 @@ impl ChromeView {
                     self.inputs.corner,
                     crate::controls::Radius::Standard,
                 )))
-                .when(focused, |plate| plate.border_1().border_color(foreground))
         };
         let selected = mode
             .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten())

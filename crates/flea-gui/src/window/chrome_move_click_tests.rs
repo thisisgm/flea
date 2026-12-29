@@ -96,3 +96,37 @@ fn a_window_corner_press_never_moves_the_window_and_the_header_above_a_card_does
     assert_eq!(count(&mut vcx), 1, "the title bar still moves the window");
     assert!(edit(&mut cx, handle, |shell, _, _| shell.settings.opened));
 }
+
+#[gpui::test]
+fn header_double_click_requires_a_visible_fitted_button(cx: &mut TestAppContext) {
+    use crate::window::{
+        dispatch::test_shell::land,
+        window_controls::tests::{buttons, controls, decorate, draw, mounted},
+    };
+
+    for (mode, width, visible) in [("auto", 400., 0), ("never", 400., 0), ("auto", 440., 1)] {
+        let display = format!(r#""windowControls":"{mode}","textSize":{{"mode":20}}"#);
+        let (shell, cx) = mounted(cx, &display, "list");
+        land(&shell, cx, "/files", Vec::new(), 1);
+        cx.simulate_resize(size(px(width), px(720.)));
+        decorate(cx, CLIENT);
+        draw(cx);
+        assert_eq!(buttons(&shell, cx).len(), visible, "{mode} at {width}");
+        // At 440 px the Sidebar target starts at x=1. Its trailing gap is bare header.
+        let at = point(px(if visible == 0 { 1. } else { 26. }), px(15.));
+        let slots = controls(&shell, cx);
+        assert!(
+            slots.iter().all(|(_, bounds)| !bounds.contains(&at)),
+            "{mode} at {width}: {at:?} meets {slots:?}"
+        );
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        click(cx, at, 1);
+        click(cx, at, 2);
+        let expected: Vec<_> = (visible > 0)
+            .then_some("toggleMaximize")
+            .into_iter()
+            .collect();
+        assert_eq!(requested(cx), expected, "{mode} at {width}");
+        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    }
+}

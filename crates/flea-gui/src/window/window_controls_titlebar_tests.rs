@@ -1,4 +1,4 @@
-//! The header as the window's own title bar: its spacing, corners, names, focus frame and quiet states.
+//! The header as the window's own title bar: its spacing, corners, names, focus plate and quiet states.
 use super::*;
 use crate::path::chrome::Sizes;
 use gpui::{point, px, size, Hsla, Modifiers, MouseButton, Point};
@@ -206,42 +206,54 @@ fn every_tooltip_hangs_below_the_toolbar_inside_the_window(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn keyboard_focus_draws_a_foreground_frame_that_clears_three_to_one(cx: &mut TestAppContext) {
+fn keyboard_focus_uses_only_a_borderless_tonal_plate(cx: &mut TestAppContext) {
     use crate::theme_gate::contrast::contrast;
     let (shell, cx) = framed(cx, 14, LAYOUTS[0]);
     for (name, theme) in drive::themes() {
         cx.update(|_, cx| cx.set_global(theme));
+        let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+        let focus = crate::controls::button_paint(
+            colors,
+            flea::ui_logic_file_ops::card::ButtonState {
+                focused: true,
+                ..Default::default()
+            },
+        );
         for index in [5, 9, MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE] {
             shell.update_in(cx, |shell, window, cx| {
-                let focus = shell.chrome.view.as_ref().unwrap().read(cx).focus[index].clone();
-                window.focus(&focus, cx);
+                let handle = shell.chrome.view.as_ref().unwrap().read(cx).focus[index].clone();
+                window.focus(&handle, cx);
             });
             draw(cx);
-            for other in [5, 9, MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE] {
-                let slot = bounds_of(&shell, cx, other);
-                let drawn = quads(cx);
-                let framed: Vec<_> = drawn
-                    .iter()
-                    .filter(|(at, _, _, width)| {
-                        *width > 0. && at.size.width < px(60.) && slot.contains(&at.center())
-                    })
-                    .collect();
-                assert_eq!(framed.len(), usize::from(other == index), "{name}, {other}");
-                for &(at, _, frame, width) in framed {
-                    assert_eq!(width, 1., "{name}, {other}");
-                    // Inset: the whole frame stands inside its own hit box.
-                    assert!(slot.contains(&at.origin) && at.right() <= slot.right());
-                    let got = contrast(frame, theme.chrome());
-                    assert!(got >= 3., "{name}, {other}: {got:.2} on the toolbar");
-                    let plate = drawn
+            let slot = bounds_of(&shell, cx, index);
+            let ink = shell.read_with(cx, |shell, cx| {
+                let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
+                chrome.frame.borrow().controls[index].mark_ink.unwrap()
+            });
+            let (plate, ..) = quads(cx)
+                .into_iter()
+                .find(|(at, fill, _, _)| slot.contains(&at.center()) && *fill == Some(focus.ground))
+                .unwrap_or_else(|| panic!("{name}, {index}: missing focus plate"));
+            cx.update(|window, _| {
+                let scale = window.scale_factor();
+                assert!(
+                    window
+                        .painted_quads()
                         .iter()
-                        .find(|(own, fill, _, width)| *own == at && *width == 0. && fill.is_some());
-                    let got = contrast(frame, plate.unwrap().1.unwrap());
-                    assert!(got >= 3., "{name}, {other}: {got:.2} on its plate");
-                }
-            }
+                        .filter(|quad| { quad.bounds == plate.scale(scale) })
+                        .all(|quad| quad.border_widths == gpui::Edges::all(px(0.).scale(scale))),
+                    "{name}, {index}: the focus plate has a border"
+                );
+            });
+            assert_eq!(ink, focus.label, "{name}, {index}");
+            assert!(contrast(ink, focus.ground) >= 4.5, "{name}, {index}: mark");
+            assert!(
+                contrast(focus.ground, theme.chrome()) >= 1.45,
+                "{name}, {index}: plate"
+            );
         }
     }
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]

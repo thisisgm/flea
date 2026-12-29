@@ -34,12 +34,9 @@ impl Shell {
     pub(crate) fn sync_title_band(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let sidebar = self.rail_hidden(cx);
         let buttons = self.window_buttons(sidebar, window, cx);
-        let band = match buttons {
-            Some(buttons) if buttons.layout.count() > 0 => {
-                px(Metrics::for_typeface(&self.active_typeface()).chrome)
-            }
-            _ => px(0.),
-        };
+        let band = buttons.map_or(px(0.), |_| {
+            px(Metrics::for_typeface(&self.active_typeface()).chrome)
+        });
         if self.chrome.window_controls.band == band {
             return;
         }

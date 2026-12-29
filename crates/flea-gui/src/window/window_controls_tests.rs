@@ -384,7 +384,10 @@ fn choosing_always_where_the_window_already_frames_itself_shows_no_gap(cx: &mut 
 }
 
 #[path = "window_controls_drive_tests.rs"]
-mod drive;
+pub(crate) mod drive;
+
+#[path = "window_controls_catalog_tests.rs"]
+mod catalog_tests;
 
 #[path = "window_controls_keys_tests.rs"]
 mod keys;

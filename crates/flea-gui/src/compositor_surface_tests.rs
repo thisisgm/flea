@@ -211,14 +211,11 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
                     && quad.corner_radii == radii
             })
             .expect("toolbar focus plate uses four equal corners");
-        let frames: Vec<_> = frame_gate::button_borders(plate.bounds, &quads, scale)
-            .map(|quad| (quad.bounds, quad.border_color, quad.border_widths))
-            .collect();
-        let hairline = gpui::Edges::all(gpui::ScaledPixels(scale));
-        assert_eq!(
-            frames,
-            [(plate.bounds, theme.foreground, hairline)],
-            "toolbar focus carries one foreground hairline inside its plate"
+        assert!(
+            frame_gate::button_borders(plate.bounds, &quads, scale)
+                .next()
+                .is_none(),
+            "toolbar focus uses only the tonal plate"
         );
         return;
     }

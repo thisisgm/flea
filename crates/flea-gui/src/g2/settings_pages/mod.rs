@@ -128,6 +128,8 @@ mod view_head;
 mod view_tests;
 pub(crate) mod wheel;
 #[cfg(test)]
+mod window_controls_wrap_tests;
+#[cfg(test)]
 mod word_click_tests;
 mod wrap;
 

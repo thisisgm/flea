@@ -144,13 +144,17 @@ impl Shell {
         }
         let layout = cx.try_global::<Layout>().copied().unwrap_or_default();
         let sides = layout.supported(window.window_controls());
+        let layout = crate::path::chrome::fit_window_buttons(
+            sides,
+            &self.active_typeface(),
+            window.viewport_size().width,
+            sidebar,
+        );
+        if layout.count() == 0 {
+            return None;
+        }
         Some(Buttons {
-            layout: crate::path::chrome::fit_window_buttons(
-                sides,
-                &self.active_typeface(),
-                window.viewport_size().width,
-                sidebar,
-            ),
+            layout,
             maximized: window.is_maximized(),
             fullscreen: window.is_fullscreen(),
         })
