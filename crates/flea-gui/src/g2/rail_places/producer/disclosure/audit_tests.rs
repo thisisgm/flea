@@ -5,9 +5,9 @@ use flea::ui_logic_rail_places::{order::Heading, rail::Group};
 use gpui::{point, px, Entity, Modifiers, TestAppContext, VisualTestContext};
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-const FAVORITES: usize = 1;
+pub(crate) const FAVORITES: usize = 1;
 const NETWORK: usize = 2;
-const DEVICES: usize = 3;
+pub(crate) const DEVICES: usize = 3;
 
 struct Rail(Entity<Producer>, f32);
 
@@ -30,7 +30,7 @@ fn section(heading: Heading, group: Group, rows: usize) -> RailSection {
     }
 }
 
-fn four(rows: [usize; 4]) -> Vec<RailSection> {
+pub(crate) fn four(rows: [usize; 4]) -> Vec<RailSection> {
     let [places, favorites, network, devices] = rows;
     vec![
         section(Heading::Key("places.heading.places"), Group::Home, places),
@@ -52,7 +52,7 @@ fn four(rows: [usize; 4]) -> Vec<RailSection> {
     ]
 }
 
-fn open(
+pub(crate) fn open(
     sections: Vec<RailSection>,
     height: f32,
     base: u32,
@@ -73,7 +73,7 @@ fn open(
     (producer, cx)
 }
 
-fn draw(cx: &mut VisualTestContext, ms: u64) {
+pub(crate) fn draw(cx: &mut VisualTestContext, ms: u64) {
     cx.executor().advance_clock(Duration::from_millis(ms));
     cx.update(|window, cx| {
         window.refresh();
@@ -313,8 +313,11 @@ fn paint_looks(count: usize, cx: &mut TestAppContext) -> usize {
 }
 
 #[gpui::test]
-fn painting_twice_the_folded_headings_is_at_most_twice_the_work(cx: &mut TestAppContext) {
+fn painting_skips_every_heading_outside_the_viewport(cx: &mut TestAppContext) {
     let (single, double) = (paint_looks(40, cx), paint_looks(80, cx));
     assert!(single > 0);
-    assert!(double <= 2 * single, "{single} looks became {double}");
+    assert_eq!(
+        double, single,
+        "headings below the viewport are not looked at"
+    );
 }

@@ -251,7 +251,7 @@ impl Producer {
         model.mark_focused &= cursor.is_some();
         model.reveal_cursor |= cursor.is_some() && model.cursor != cursor;
         model.cursor = cursor;
-        *self.laid.borrow_mut() = Laid::default();
+        self.laid.replace_with(|laid| laid.outdated());
         drop(model);
         self.settle_heading(held);
         cx.notify();

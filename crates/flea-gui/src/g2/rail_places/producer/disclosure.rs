@@ -9,7 +9,7 @@ mod tests;
 
 #[cfg(test)]
 #[path = "disclosure/audit_tests.rs"]
-mod audit_tests;
+pub(crate) mod audit_tests;
 
 /// Folded plugin titles kept past the drawn ones, so a plugin that comes back is still folded.
 const ABSENT: usize = 32;
@@ -143,6 +143,7 @@ impl Producer {
         let mut model = self.model.borrow_mut();
         // Keep a pointer toggle anchored, even if it changed the cursor's flat index.
         model.reveal_cursor = false;
+        self.laid.borrow_mut().cursor_y = None;
         model.mark_pressed = None;
         model.reorder = None;
         model.drop_target = None;

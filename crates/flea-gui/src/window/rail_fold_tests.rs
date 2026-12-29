@@ -207,7 +207,7 @@ fn an_icon_tab_keeps_the_mark_of_a_share_folded_away(cx: &mut TestAppContext) {
     });
 }
 
-fn unlock_lands_beside_folded_drives(plugin: bool, cx: &mut TestAppContext) {
+fn unlock_lands_beside_a_held_heading(plugin: bool, folded: bool, cx: &mut TestAppContext) {
     let locked = BLOCKS.replace(
         r#""label":"Backup","mountpoints":[null],"fstype":"ext4""#,
         r#""label":"Backup","mountpoints":[null],"fstype":"crypto_LUKS","fsver":"2""#,
@@ -244,6 +244,10 @@ fn unlock_lands_beside_folded_drives(plugin: bool, cx: &mut TestAppContext) {
     producer.update(cx, |producer, cx| {
         assert!(producer.heading_key("left", cx));
         assert!(producer.heading_key("enter", cx));
+        if !folded {
+            assert!(producer.heading_key("enter", cx));
+        }
+        assert_eq!(producer.sections[devices].rows.is_empty(), folded);
     });
     assert_eq!(held(&producer, cx), (Some(devices), None));
     service.answer("udisksctl", 0, "Unlocked /dev/sdb1 as /dev/dm-0.\n");
@@ -274,10 +278,15 @@ fn unlock_lands_beside_folded_drives(plugin: bool, cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_late_unlock_leaves_folded_drives_alone(cx: &mut TestAppContext) {
-    unlock_lands_beside_folded_drives(false, cx);
+    unlock_lands_beside_a_held_heading(false, true, cx);
 }
 
 #[gpui::test]
 fn a_late_unlock_never_lands_on_the_plugin_below(cx: &mut TestAppContext) {
-    unlock_lands_beside_folded_drives(true, cx);
+    unlock_lands_beside_a_held_heading(true, true, cx);
+}
+
+#[gpui::test]
+fn a_late_unlock_leaves_the_heading_over_open_drives(cx: &mut TestAppContext) {
+    unlock_lands_beside_a_held_heading(false, false, cx);
 }

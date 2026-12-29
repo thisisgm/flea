@@ -1,6 +1,25 @@
 //! Prepaint text preparation and scroll reveal for laid-out rail rows.
 use super::{layout, RailMetrics, Ready, *};
 
+impl Laid {
+    /// What a refresh leaves of this frame: no targets, only the box the cursor stood in.
+    pub(crate) fn outdated(&self) -> Self {
+        Self {
+            height: self.height,
+            cursor_y: self.cursor_y,
+            cursor_height: self.cursor_height,
+            ..Self::default()
+        }
+    }
+
+    /// How much of the cursor's box stands inside the viewport.
+    fn cursor_shown(&self) -> f32 {
+        self.cursor_y.map_or(0., |top| {
+            ((top + self.cursor_height).min(self.height) - top.max(0.)).max(0.)
+        })
+    }
+}
+
 impl RailElement {
     pub(in super::super) fn prepaint_rows(
         &mut self,
@@ -29,6 +48,12 @@ impl RailElement {
             window,
             &mut cache,
         );
+        // A refresh may move the held heading, but never out of the view it had.
+        let last = self.laid.borrow();
+        model.reveal_cursor |= !last.painted
+            && model.heading_cursor.is_some()
+            && laid.cursor_shown() < last.cursor_shown();
+        drop(last);
         if let Some(top) = laid.cursor_y.filter(|_| model.reveal_cursor) {
             let ch = if laid.cursor_height > 0. {
                 laid.cursor_height

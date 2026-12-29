@@ -273,3 +273,7 @@ mod tests;
 #[cfg(test)]
 #[path = "accessibility_heading_tests.rs"]
 mod heading_tests;
+
+#[cfg(test)]
+#[path = "accessibility_refresh_tests.rs"]
+mod refresh_tests;

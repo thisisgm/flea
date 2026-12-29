@@ -64,7 +64,7 @@ impl Render for Producer {
                 }),
             )
             .on_scroll(cx.listener(|producer, event: &gpui::ScrollEvent, _, cx| {
-                let laid = producer.laid.borrow();
+                let mut laid = producer.laid.borrow_mut();
                 let limit = (laid.content_height - laid.height).max(0.);
                 let delta = f32::from(
                     event
@@ -81,6 +81,9 @@ impl Render for Producer {
                 model.scroll = (model.scroll - delta).clamp(0., limit);
                 if model.scroll != before {
                     model.reveal_cursor = false;
+                    // A refresh before the next frame compares with where the wheel left the cursor.
+                    let moved = before - model.scroll;
+                    laid.cursor_y = laid.cursor_y.filter(|_| laid.painted).map(|y| y + moved);
                     producer.inspected_visible.clear();
                 }
                 drop(model);
