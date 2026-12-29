@@ -93,48 +93,11 @@ thread_local! {
 // corner: ASCII only. Finder also collates a diacritic next to its base letter, and that needs a
 // collation table; this tree ships zero dependencies with Cargo.lock byte-identical as a gate, so a
 // byte above 0x7f falls back to byte order, which for UTF-8 is code point order.
-// SWAR check: true if any of the 8 bytes is an ASCII digit ('0'..='9'). Zero inter-byte carry.
-#[inline]
-fn has_ascii_digit(word: u64) -> bool {
-    let x = word ^ 0x3030_3030_3030_3030;
-    let low = x & 0x7f7f_7f7f_7f7f_7f7f;
-    let ge10 = low.wrapping_add(0x7676_7676_7676_7676);
-    ((x | ge10) & 0x8080_8080_8080_8080) != 0x8080_8080_8080_8080
-}
-
 fn finder_cmp(a: &[u8], b: &[u8]) -> Ordering {
     #[cfg(test)]
     COMPARED.set(COMPARED.get() + 1);
     let mut i = 0;
     let mut j = 0;
-    let min_len = a.len().min(b.len());
-    while i + 8 <= min_len {
-        let wa = u64::from_ne_bytes([
-            a[i],
-            a[i + 1],
-            a[i + 2],
-            a[i + 3],
-            a[i + 4],
-            a[i + 5],
-            a[i + 6],
-            a[i + 7],
-        ]);
-        let wb = u64::from_ne_bytes([
-            b[i],
-            b[i + 1],
-            b[i + 2],
-            b[i + 3],
-            b[i + 4],
-            b[i + 5],
-            b[i + 6],
-            b[i + 7],
-        ]);
-        if wa != wb || has_ascii_digit(wa) {
-            break;
-        }
-        i += 8;
-        j += 8;
-    }
     while i < a.len() && j < b.len() {
         if a[i].is_ascii_digit() && b[j].is_ascii_digit() {
             let (a_end, a_sig) = digit_run(a, i);
@@ -231,16 +194,10 @@ pub fn sort_by_name(l: &mut Listing, desc: bool, hidden_last: bool) -> f64 {
     } else {
         let bytes = |row: usize| l.name(row).as_bytes();
         let shared = sortkeys::shared_prefix((0..l.len()).map(bytes));
-        let order = sortkeys::order_named(
-            l.len(),
-            desc,
-            Some(shared),
-            bytes,
-            |row| {
-                let rank = sortkeys::rank(l.name(row), l.is_dir(row), hidden_last);
-                sortkeys::name_key(&bytes(row)[shared..], rank, desc)
-            },
-        );
+        let order = sortkeys::order_named(l.len(), desc, Some(shared), bytes, |row| {
+            let rank = sortkeys::rank(l.name(row), l.is_dir(row), hidden_last);
+            sortkeys::name_key(&bytes(row)[shared..], rank, desc)
+        });
         l.spans = order.iter().map(|&row| l.spans[row as usize]).collect();
     }
     t.elapsed().as_secs_f64() * 1000.0

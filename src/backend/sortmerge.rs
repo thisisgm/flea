@@ -1,11 +1,68 @@
 //! Parallel W-way merge for sorted `Keyed` chunks directly into row indices.
-use super::{Keyed, MAX_WORKERS, REKEY_RUN};
+use super::{workers, Keyed, MAX_WORKERS, REKEY_RUN};
 use std::cmp::Ordering;
 use std::mem::MaybeUninit;
 
 #[inline]
-pub(super) fn sort_tie_run(slice: &mut [u32], tie: &(impl Fn(usize, usize) -> Ordering + Sync)) {
-    slice.sort_unstable_by(|&a, &b| tie(a as usize, b as usize).then_with(|| a.cmp(&b)));
+fn sort_tie_run(slice: &mut [u32], tie: &(impl Fn(usize, usize) -> Ordering + Sync)) {
+    slice.sort_unstable_by(|&a, &b| compare_rows(a, b, tie));
+}
+
+#[inline]
+fn compare_rows(a: u32, b: u32, tie: &impl Fn(usize, usize) -> Ordering) -> Ordering {
+    tie(a as usize, b as usize).then_with(|| a.cmp(&b))
+}
+
+pub(super) fn sort_unrekeyable_run(
+    slice: &mut [u32],
+    tie: &(impl Fn(usize, usize) -> Ordering + Sync),
+) {
+    let workers = workers(slice.len());
+    if workers == 1 {
+        sort_tie_run(slice, tie);
+        return;
+    }
+    let mut scratch = vec![0; slice.len()];
+    sort_and_merge_ties(slice, &mut scratch, workers, tie);
+}
+
+fn sort_and_merge_ties(
+    slice: &mut [u32],
+    scratch: &mut [u32],
+    workers: usize,
+    tie: &(impl Fn(usize, usize) -> Ordering + Sync),
+) {
+    if workers == 1 {
+        sort_tie_run(slice, tie);
+        return;
+    }
+    let left_workers = workers / 2;
+    let mid = slice.len() * left_workers / workers;
+    let (left, right) = slice.split_at_mut(mid);
+    let (low, high) = scratch.split_at_mut(mid);
+    std::thread::scope(|scope| {
+        scope.spawn(|| sort_and_merge_ties(left, low, left_workers, tie));
+        sort_and_merge_ties(right, high, workers - left_workers, tie);
+    });
+    if !compare_rows(left[left.len() - 1], right[0], tie).is_gt() {
+        return;
+    }
+
+    let (mut left, mut right) = (&*left, &*right);
+    let mut written = 0;
+    while let ([a, left_tail @ ..], [b, right_tail @ ..]) = (left, right) {
+        if compare_rows(*a, *b, tie).is_gt() {
+            scratch[written] = *b;
+            right = right_tail;
+        } else {
+            scratch[written] = *a;
+            left = left_tail;
+        }
+        written += 1;
+    }
+    scratch[written..written + left.len()].copy_from_slice(left);
+    scratch[written + left.len()..].copy_from_slice(right);
+    slice.copy_from_slice(scratch);
 }
 
 pub(super) fn runs_already_ordered(runs: &[&[Keyed]]) -> bool {
@@ -129,7 +186,8 @@ pub(super) fn parallel_merge(
     }
 
     out.clear();
-    let mut out_rest = out.spare_capacity_mut();
+    out.reserve(rows);
+    let mut out_rest = &mut out.spare_capacity_mut()[..rows];
     let mut all_large: Vec<Vec<(usize, usize)>> = vec![Vec::new(); w];
     std::thread::scope(|scope| {
         for (part, large_slot) in all_large.iter_mut().enumerate() {

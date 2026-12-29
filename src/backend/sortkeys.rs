@@ -64,12 +64,12 @@ fn refine_run<'a>(
     tie: &(impl Fn(usize, usize) -> Ordering + Sync),
 ) {
     if slice.len() <= REKEY_RUN || depth >= MAX_REKEY_DEPTH {
-        merge::sort_tie_run(slice, tie);
+        merge::sort_unrekeyable_run(slice, tie);
         return;
     }
     let shared = shared_prefix_ci(slice.iter().map(|&row| name(row as usize)));
     if prev_shared.is_some_and(|prev| shared <= prev) {
-        merge::sort_tie_run(slice, tie);
+        merge::sort_unrekeyable_run(slice, tie);
         return;
     }
     let mut reordered = Vec::with_capacity(slice.len());
@@ -84,8 +84,16 @@ fn refine_run<'a>(
         &mut reordered,
     );
     slice.copy_from_slice(&reordered);
+    drop(reordered);
     for (start, end) in large {
-        refine_run(&mut slice[start..end], desc, Some(shared), depth + 1, name, tie);
+        refine_run(
+            &mut slice[start..end],
+            desc,
+            Some(shared),
+            depth + 1,
+            name,
+            tie,
+        );
     }
 }
 
@@ -97,6 +105,7 @@ fn sort_into(
     tie: &(impl Fn(usize, usize) -> Ordering + Sync),
     out: &mut Vec<u32>,
 ) -> Vec<(usize, usize)> {
+    out.clear();
     if rows == 0 {
         return Vec::new();
     }
@@ -119,12 +128,13 @@ fn sort_into(
         init.sort_unstable_by_key(|entry| entry.key());
     };
     let share = rows.div_ceil(workers);
+    let slots = &mut keyed.spare_capacity_mut()[..rows];
     if workers == 1 {
-        fill(0, keyed.spare_capacity_mut());
+        fill(0, slots);
     } else {
         let fill = &fill;
         std::thread::scope(|scope| {
-            for (index, slots) in keyed.spare_capacity_mut().chunks_mut(share).enumerate() {
+            for (index, slots) in slots.chunks_mut(share).enumerate() {
                 scope.spawn(move || fill(index * share, slots));
             }
         });
@@ -140,9 +150,15 @@ fn sort_into(
         keyed.chunks(share).collect()
     };
     if runs.len() == 1 || merge::runs_already_ordered(&runs) {
-        out.clear();
+        out.reserve(rows);
         let mut large = Vec::new();
-        merge::emit_single(&keyed, 0, out.spare_capacity_mut(), tie, &mut large);
+        merge::emit_single(
+            &keyed,
+            0,
+            &mut out.spare_capacity_mut()[..rows],
+            tie,
+            &mut large,
+        );
         // SAFETY: `emit_single` writes all `keyed.len()` slots.
         unsafe {
             out.set_len(rows);

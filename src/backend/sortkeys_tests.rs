@@ -157,3 +157,44 @@ fn long_prefix_with_same_rank_outlier_and_mixed_case_matches_comparator() {
         }
     }
 }
+
+#[test]
+fn long_serial_numbers_keep_comparator_order_when_rekeying_cannot_advance() {
+    let mut dice = Dice(0x1099);
+    let mut source = Listing::new();
+    for _ in 0..100_003 {
+        let id = dice.roll(50_000);
+        source.push(&format!("89012345678901{id:07}.pdf"), false);
+    }
+    for desc in [false, true] {
+        let (mut keyed, mut compared) = (source.clone(), source.clone());
+        sort_by_name(&mut keyed, desc, false);
+        sort_compared(&mut compared, desc, false);
+        assert!(offsets(&keyed) == offsets(&compared), "desc {desc}");
+    }
+}
+
+#[test]
+fn sort_into_grows_and_reuses_output_on_both_merge_paths() {
+    let rows = PARALLEL_ROWS + 3;
+    for first_reversed in [true, false] {
+        for mut out in [Vec::new(), Vec::with_capacity(rows + 64)] {
+            for reversed in [first_reversed, !first_reversed] {
+                let expected = |row| if reversed { rows - 1 - row } else { row };
+                let large = sort_into(
+                    rows,
+                    |row| row as u32,
+                    |row| (0, expected(row) as u64),
+                    &|_, _| Ordering::Equal,
+                    &mut out,
+                );
+                assert!(large.is_empty());
+                assert_eq!(out.len(), rows);
+                assert!(out
+                    .iter()
+                    .enumerate()
+                    .all(|(i, &row)| row as usize == expected(i)));
+            }
+        }
+    }
+}
