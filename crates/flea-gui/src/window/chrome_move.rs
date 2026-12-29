@@ -50,7 +50,7 @@ pub fn observer(shell: Entity<Shell>) -> impl IntoElement {
 }
 
 impl Shell {
-    /// A left press on the chrome may move the window only while the path editor is closed and nothing covers the chrome.
+    /// A left press on the chrome may move the window while the path editor is closed; under a card, only a header that is the title bar.
     fn chrome_move_down(
         &mut self,
         event: &MouseDownEvent,
@@ -69,17 +69,21 @@ impl Shell {
         };
         let view = view.read(cx);
         let (path, buttons) = (view.path.clone(), view.inputs.window.is_some());
+        // Under a card the waiting toolbar is bare title bar, whatever its marks are.
+        let shaded = view.inputs.shaded;
         let pressed = view
             .frame
             .borrow()
             .controls
             .iter()
-            .position(|control| control.visible && control.contains(event.position));
+            .position(|control| control.visible && control.contains(event.position))
+            .filter(|&index| !shaded || index >= MINIMIZE);
         // The window's own buttons are never a handle for moving it.
-        if !view.inputs.live || pressed.is_some_and(|index| index >= MINIMIZE) {
+        if !(view.inputs.live || shaded) || pressed.is_some_and(|index| index >= MINIMIZE) {
             return;
         }
-        if again && buttons && pressed.is_none() {
+        let ground = pressed.is_none() && (shaded || path.read(cx).ground_at(event.position));
+        if again && buttons && ground {
             // The first click may have opened the path editor, which the title bar's double click takes back.
             path.update(cx, |path, cx| path.close(cx));
             self.window_control_action("toggleMaximize", window, cx);
@@ -89,7 +93,7 @@ impl Shell {
         let path = path.read(cx);
         if !path.editing() {
             self.chrome_move.origin = Some(event.position);
-            self.chrome_move.ground = pressed.is_none() && path.ground_at(event.position);
+            self.chrome_move.ground = ground;
         }
     }
 
@@ -101,7 +105,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         if event.pressed_button != Some(MouseButton::Left) {
-            self.chrome_move = Gesture::default();
+            // The pointer drifts between the clicks of a double click, so only the drag ends here.
+            self.chrome_move.release();
             return;
         }
         let Some(origin) = self.chrome_move.origin else {

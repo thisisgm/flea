@@ -25,7 +25,7 @@ pub(super) struct Layout {
 
 impl SheetView {
     pub(super) fn palette_layout(&self, window: &Window) -> Layout {
-        let viewport = window.viewport_size();
+        let viewport = self.room(window);
         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
         let caption = f32::from(self.typeface.caption);
         let heading_scale = fit::text_scale(&self.typeface).max(1.);

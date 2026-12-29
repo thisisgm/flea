@@ -76,6 +76,7 @@ fn each_button_is_announced_by_what_its_next_press_does(cx: &mut TestAppContext)
             preview: None,
             sidebar: None,
             live: true,
+            shaded: false,
             back: false,
             up: true,
             filter: true,

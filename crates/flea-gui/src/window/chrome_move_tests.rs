@@ -361,3 +361,6 @@ fn a_double_click_on_the_header_ground_maximizes_only_beside_the_buttons() {
     assert!(requested(&mut vcx).is_empty());
     assert!(editing(&mut cx, handle));
 }
+
+#[path = "chrome_move_click_tests.rs"]
+mod clicks;

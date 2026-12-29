@@ -101,6 +101,7 @@ impl Shell {
         };
         let custom = custom.filter(|bound| match action {
             Match::Action("sidebar" | "addNetwork") => true,
+            Match::Action(action) if flea::keys::actions::is_window_command(action) => true,
             Match::Action(_) => matches!(bound, Some(Bound::Builtin("sidebar"))),
             Match::Unbound => matches!(bound, Some(Bound::Builtin("sidebar" | "addNetwork"))),
             Match::Suppressed => false,

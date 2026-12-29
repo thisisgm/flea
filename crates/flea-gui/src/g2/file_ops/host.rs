@@ -303,7 +303,7 @@ impl Render for Overlay {
         }
         let typeface = crate::list::Typeface::for_window(window, cx);
         self.feedback_paint.clear();
-        let size = window.viewport_size();
+        let size = crate::window::title_band::room(window, cx);
         let window_size = (f32::from(size.width), f32::from(size.height));
         let mut root = div()
             .id("operation-overlay")

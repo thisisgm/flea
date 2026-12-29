@@ -90,6 +90,7 @@ mod tailnet_menu;
 pub(crate) mod text_input;
 #[cfg(test)]
 mod tight_window_tests;
+pub(crate) mod title_band;
 mod transitions;
 mod unlock;
 pub(crate) mod user_key_goto;
@@ -177,7 +178,6 @@ pub fn open_following(
         .glass
         .appearance();
     let options = WindowOptions {
-        window_decorations: window_controls::Mode::stored(&launch.settings.data).request(),
         window_background: appearance,
         app_id: Some(APP_ID.into()),
         window_bounds: Some(WindowBounds::centered(

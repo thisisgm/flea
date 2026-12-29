@@ -34,6 +34,28 @@ fn u32_an_unbound_modified_key_ends_the_delete_arm() {
 }
 
 #[test]
+fn a_window_key_ends_the_delete_arm() {
+    let mut cx = real_cx();
+    let window = root(&mut cx);
+    opened(&mut cx, window);
+    let armed = |cx: &mut gpui::TestAppContext| {
+        shell(cx, window, |shell, _, cx| {
+            let pane = shell.trash.as_ref().unwrap().pane.read(cx);
+            pane.view().arm.armed()
+        })
+    };
+    cx.simulate_keystrokes(window.into(), "d");
+    assert!(armed(&mut cx));
+    cx.simulate_keystrokes(window.into(), "f11");
+    assert!(!armed(&mut cx), "F11 ends the pair");
+    assert!(call(&mut cx, window, "lastMessage", &[]).is_empty());
+    cx.simulate_keystrokes(window.into(), "d");
+    let confirmation = state(&mut cx, window);
+    let opened = confirmation.get("confirmation").unwrap().get("opened");
+    assert_eq!(opened, Some(&Json::Bool(false)));
+}
+
+#[test]
 fn u32_restore_from_a_bulk_selection_menu_keeps_its_provider_token() {
     let mut cx = real_cx();
     let window = root(&mut cx);

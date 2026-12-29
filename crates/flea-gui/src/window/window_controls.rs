@@ -1,14 +1,10 @@
 //! The window's own header buttons, drawn only where the desktop leaves the window to frame itself.
 use crate::state::Shell;
 use flea::{jsondoc::Json, keys::actions::is_window_command, ui_logic_settings_pages::pages};
-use gpui::{Context, Decorations, KeyDownEvent, Subscription, Task, Window, WindowDecorations};
-use std::time::Duration;
+use gpui::{Context, Decorations, KeyDownEvent, Subscription, Window};
 
 mod layout;
 pub use layout::{Buttons, Layout};
-
-/// A desktop may refuse a live request only after gpui has assumed it, so nothing is drawn until this has passed.
-const SETTLE: Duration = Duration::from_millis(250);
 
 /// The stored Window controls choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,11 +22,6 @@ impl Mode {
             "never" => Self::Never,
             _ => Self::Auto,
         }
-    }
-
-    /// Always asks the desktop to drop its own titlebar; the other two keep the usual negotiation.
-    pub(crate) fn request(self) -> Option<WindowDecorations> {
-        (self == Self::Always).then_some(WindowDecorations::Client)
     }
 }
 
@@ -108,10 +99,16 @@ impl Desktop {
 }
 
 /// Whether the header draws window buttons. A titlebar the desktop draws always wins, whatever the setting says.
-pub(crate) fn drawn(mode: Mode, decorations: Decorations, desktop: Desktop) -> bool {
+/// Flea never asks the desktop to drop its titlebar: gpui reads that request as granted before the desktop answers.
+pub(crate) fn drawn(
+    mode: Mode,
+    decorations: Decorations,
+    desktop: impl FnOnce() -> Desktop,
+) -> bool {
     matches!(decorations, Decorations::Client { .. })
         && match mode {
-            Mode::Auto => desktop == Desktop::Floating,
+            // Only here does the session matter, so no other window pays for reading it.
+            Mode::Auto => desktop() == Desktop::Floating,
             Mode::Always => true,
             Mode::Never => false,
         }
@@ -121,8 +118,8 @@ pub(crate) fn drawn(mode: Mode, decorations: Decorations, desktop: Desktop) -> b
 #[derive(Default)]
 pub(crate) struct Host {
     pub(crate) desktop: Option<Desktop>,
-    mode: Option<Mode>,
-    settling: Option<Task<()>>,
+    /// The header's height while it draws these buttons, else nothing: cards stay below it.
+    pub(super) band: gpui::Pixels,
     watch: Option<Subscription>,
 }
 
@@ -139,22 +136,10 @@ impl Shell {
         // A desktop that takes the frame back says so here, so its titlebar and these buttons never share a frame.
         host.watch
             .get_or_insert_with(|| cx.observe_window_appearance(window, |_, _, cx| cx.notify()));
-        let before = host.mode.replace(mode).unwrap_or(mode);
-        if before.request() != mode.request() {
-            let framed = window.window_decorations() == Decorations::Server;
-            host.settling = (framed && mode == Mode::Always).then(|| {
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(SETTLE).await;
-                    let _ = this.update(cx, |shell, cx| {
-                        shell.chrome.window_controls.settling = None;
-                        cx.notify();
-                    });
-                })
-            });
-            window.request_decorations(mode.request().unwrap_or(WindowDecorations::Server));
-        }
-        let desktop = *host.desktop.get_or_insert_with(Desktop::current);
-        if host.settling.is_some() || !drawn(mode, window.window_decorations(), desktop) {
+        let desktop = &mut host.desktop;
+        if !drawn(mode, window.window_decorations(), || {
+            *desktop.get_or_insert_with(Desktop::current)
+        }) {
             return None;
         }
         let layout = cx.try_global::<Layout>().copied().unwrap_or_default();
@@ -181,6 +166,10 @@ impl Shell {
         if !is_window_command(action) {
             return false;
         }
+        // A window command between the two presses of a pair ends it, as every other action does.
+        self.keyboard.disarm();
+        self.operations.fileops.disarm();
+        self.trash_disarm(cx);
         if action == "closeWindow" {
             // The same steps as the desktop's own close request.
             self.forget_file_drags(window, cx);

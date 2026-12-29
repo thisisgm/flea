@@ -53,7 +53,7 @@ fn each_button_runs_its_own_request_once(cx: &mut TestAppContext) {
 }
 
 /// Whether the window has begun to close; its backend may still be draining.
-fn closing(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
+pub(super) fn closing(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     use crate::window::lifecycle::Phase;
     shell.read_with(cx, |shell, _| shell.lifecycle.phase() != Phase::Open)
 }
@@ -219,7 +219,7 @@ fn arrows_reach_the_buttons_and_tab_never_starts_on_close(cx: &mut TestAppContex
     assert!(left.is_none_or(|index| index < MINIMIZE), "{left:?}");
 }
 
-fn themes() -> Vec<(String, Theme)> {
+pub(super) fn themes() -> Vec<(String, Theme)> {
     let text = include_str!("../../../../tests/fixtures/theme-palettes.json");
     let fixture = flea::jsondoc::parse(text).unwrap();
     let flea::jsondoc::Json::Obj(palettes) = fixture.get("palettes").unwrap() else {
@@ -297,9 +297,9 @@ fn every_button_mark_clears_three_to_one_at_rest_and_under_focus(cx: &mut TestAp
 }
 
 /// The catalog the shipped window loads for `code`; "pseudo" is English with every text made longer.
-fn catalog(code: &str) -> Arc<I18n> {
+pub(super) fn catalog(code: &str) -> Arc<I18n> {
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let root = std::env::temp_dir().join(format!("flea-controls-{}-{code}", std::process::id()));
+    let root = crate::window::user_keys_tests::scratch();
     let language = if code == "pseudo" { "ru" } else { code };
     let own = root.join("ru");
     std::fs::create_dir_all(&own).unwrap();
@@ -316,7 +316,7 @@ fn catalog(code: &str) -> Arc<I18n> {
         language_file: root.join("language"),
         catalogs,
     });
-    std::fs::remove_dir_all(&root).unwrap();
+    crate::window::user_keys_tests::cleanup(&root);
     assert_eq!(catalog.language(), language);
     assert_eq!(
         catalog.tr("window.restore").starts_with("[longer"),

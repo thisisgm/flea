@@ -71,7 +71,7 @@ impl Layout {
         self.leading.contains(&Some(index)) || self.trailing.contains(&Some(index))
     }
 
-    fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         self.leading.iter().chain(&self.trailing).flatten().count()
     }
 }

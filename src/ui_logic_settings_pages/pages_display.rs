@@ -124,7 +124,7 @@ pub fn display_rows(state: &State<'_>) -> Vec<Row> {
     out.push(choice(
         "display.windowControls",
         "settings.row.window_controls",
-        "app-window",
+        "window-controls",
         &["auto", "always", "never"],
         &[
             "settings.choice.automatic",

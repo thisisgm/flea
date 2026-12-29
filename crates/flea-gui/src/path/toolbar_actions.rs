@@ -35,6 +35,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The window's own buttons never wait for a card, a page or the listing.
+        if self.window_control_action(action, window, cx) {
+            return;
+        }
         let side = self.focus_side;
         if self.held_cover(side, cx).is_some() {
             // These act on the folder a page hides, so they wait for it as their greyed marks show.

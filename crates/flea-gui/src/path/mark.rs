@@ -4,6 +4,9 @@ use crate::g2::settings_pages::cover::Cover;
 use gpui::{canvas, div, prelude::*, px, Div};
 use std::{cell::RefCell, rc::Rc};
 
+#[path = "window_marks.rs"]
+mod window;
+
 /// The width paint_svg draws in device pixels: gpui's own edge snap, then the transform's scale.
 #[cfg(test)]
 fn drawn_width(window: &gpui::Window, bounds: gpui::Bounds<gpui::Pixels>, scale: f32) -> f32 {
@@ -53,7 +56,7 @@ pub fn divider(ink: gpui::Hsla, mark: f32, cover: Cover) -> Div {
 /// Theme.chromeMarkSize at text size 14.
 pub const MARK: f32 = 16.;
 /// Theme.chromeMarkSize at Omarchy's default text size 12.
-const OMARCHY_MARK: f32 = 14.;
+pub(super) const OMARCHY_MARK: f32 = 14.;
 
 pub fn mark(name: &str, ink: gpui::Hsla, frame: Rc<RefCell<Frame>>, index: usize) -> Div {
     mark_sized(name, MARK, ink, frame, index)
@@ -74,19 +77,7 @@ pub(crate) fn own_svg(name: &str, side: f32) -> Option<(gpui::SharedString, &'st
         "preview-on" => Some(("flea-chrome:preview-on".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2 2h20v20H2zM4 4h10v16H4z"/></svg>"#.as_slice())),
         "arrow-left" => Some(("flea-chrome:arrow-left".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg>"#.as_slice())),
         "filter" => Some(("flea-chrome:filter".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg>"#.as_slice())),
-        // The window's own buttons: whole-pixel edges at the default size, the shared two-unit stroke at any other.
-        "window-minimize" if side == MARK => Some(("flea-chrome:window-minimize-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M3 10h10v2H3z"/></svg>"#.as_slice())),
-        "window-maximize" if side == MARK => Some(("flea-chrome:window-maximize-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M3 3h10v10H3zM5 5h6v6H5z"/></svg>"#.as_slice())),
-        "window-restore" if side == MARK => Some(("flea-chrome:window-restore-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M2 5h9v9H2zM4 7h5v5H4zM5 2h9v9h-2V4H5z"/></svg>"#.as_slice())),
-        "window-fullscreen" if side == MARK => Some(("flea-chrome:window-fullscreen-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M2 2h5v2H4v3H2zM9 2h5v5h-2V4H9zM2 9h2v3h3v2H2zM12 9h2v5H9v-2h3z"/></svg>"#.as_slice())),
-        "window-unfullscreen" if side == MARK => Some(("flea-chrome:window-unfullscreen-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M5 2h2v5H2V5h3zM9 2h2v3h3v2H9zM2 9h5v5H5v-3H2zM9 9h5v2h-3v3H9z"/></svg>"#.as_slice())),
-        "window-minimize" => Some(("flea-chrome:window-minimize".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 16h12"/></svg>"#.as_slice())),
-        "window-maximize" => Some(("flea-chrome:window-maximize".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 5h14v14H5z"/></svg>"#.as_slice())),
-        "window-restore" => Some(("flea-chrome:window-restore".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 8h12v12H4z M8 4h12v12"/></svg>"#.as_slice())),
-        "window-fullscreen" => Some(("flea-chrome:window-fullscreen".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5"/></svg>"#.as_slice())),
-        "window-unfullscreen" => Some(("flea-chrome:window-unfullscreen".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5"/></svg>"#.as_slice())),
-        "window-close" => Some(("flea-chrome:window-close".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 6l12 12 M18 6L6 18"/></svg>"#.as_slice())),
-        _ => crate::g2::settings_pages::glyphs::svg(name),
+        _ => window::svg(name, side).or_else(|| crate::g2::settings_pages::glyphs::svg(name)),
     }
 }
 

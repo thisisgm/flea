@@ -5,7 +5,7 @@ use crate::g2::device_rail::view::{HostEvent, UnlockView};
 use crate::state::Shell;
 use crate::window::navigate::Step;
 use flea::ui_logic_rail_places::rail::Group;
-use gpui::{div, prelude::*, AnyElement, App, Context, Entity, KeyDownEvent, Subscription, Window};
+use gpui::{prelude::*, AnyElement, App, Context, Entity, KeyDownEvent, Subscription, Window};
 
 #[cfg(test)]
 #[path = "unlock_tests.rs"]
@@ -136,7 +136,7 @@ impl Shell {
             .unlock_view()
             .filter(|_| self.unlock_holds_keyboard(cx))?;
         Some(
-            gpui::deferred(div().absolute().inset_0().child(view))
+            gpui::deferred(self.card_layer().child(view))
                 .with_priority(2)
                 .into_any_element(),
         )

@@ -99,10 +99,17 @@ impl SheetView {
         keyboard.layer_looks(layer, sheet.bindings.inspect)
     }
 
+    /// The window below the title bar it draws itself.
+    pub(super) fn room(&self, window: &Window) -> gpui::Size<gpui::Pixels> {
+        let mut size = window.viewport_size();
+        size.height = (size.height - self.band).max(gpui::px(0.));
+        size
+    }
+
     /// The key unit this window fits, or none when it is too small for a keyboard above a usable list.
     pub(super) fn unit(&self, window: &Window) -> Option<f32> {
         self.sheet.keyboard.as_ref()?;
-        let size = window.viewport_size();
+        let size = self.room(window);
         let room_w = f32::from(size.width) - 2. * CLAMP;
         let room_h = f32::from(size.height) - 2. * DESKTOP_MARGIN;
         let wide = (room_w - 2. * (PAD + TRAY_PAD) - 2. + CAP_GAP) / WIDTH;
@@ -123,7 +130,7 @@ impl SheetView {
 
     /// The card around a keyboard: as wide as the keyboard, as tall as the window lets the list grow, centered.
     pub(super) fn keyboard_card(&self, window: &Window) -> Option<(f32, f32, f32, f32)> {
-        let size = window.viewport_size();
+        let size = self.room(window);
         let (width, height) = (f32::from(size.width), f32::from(size.height));
         let unit = self.unit(window)?;
         let card_w = (keyboard_width(unit) + 2. * (PAD + TRAY_PAD) + 2.).ceil();
@@ -140,7 +147,13 @@ impl SheetView {
     /// The card this window draws: around the keyboard or the list alone.
     pub(super) fn card(&self, window: &Window) -> (f32, f32, f32, f32) {
         self.keyboard_card(window).unwrap_or_else(|| {
-            super::fit::for_sheet(&self.sheet, &self.typeface, self.key_col, window)
+            super::fit::for_sheet(
+                &self.sheet,
+                &self.typeface,
+                self.key_col,
+                self.room(window),
+                window,
+            )
         })
     }
 

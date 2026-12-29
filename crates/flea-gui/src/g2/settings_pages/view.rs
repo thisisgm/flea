@@ -312,8 +312,9 @@ impl Render for SettingsView {
             .copied()
             .unwrap_or_default();
         let ink = Ink::inherited(&window.text_style(), theme);
-        let viewport = window.viewport_size();
-        self.sync_choice_menu(viewport);
+        self.sync_choice_menu(window.viewport_size());
+        let band = crate::window::title_band::band(window, cx);
+        let viewport = crate::window::title_band::room(window, cx);
         let s = Scale::at(&self.typeface);
         self.panel.set_scale(s);
         let (window_w, window_h) = (f32::from(viewport.width), f32::from(viewport.height));
@@ -333,10 +334,10 @@ impl Render for SettingsView {
         let pane = g::pane_size(card_w, card_h, s);
         self.panel.laid_out(pane, lines);
         let corner = self.panel.facts.corner;
-        let left = ((f32::from(viewport.width) - card_w) / 2.).round();
-        let top = ((f32::from(viewport.height) - card_h) / 2.).round();
+        let left = ((window_w - card_w) / 2.).round();
+        let top = ((window_h - card_h) / 2.).round();
         let card = gpui::Bounds::new(
-            gpui::point(px(left), px(top)),
+            gpui::point(px(left), band + px(top)),
             gpui::size(px(card_w), px(card_h)),
         );
         self.cover.set(Some(card));

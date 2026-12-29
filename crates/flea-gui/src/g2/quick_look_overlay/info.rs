@@ -73,7 +73,7 @@ impl QuickLook {
         let room = card.size.height - local_top - height - bottom_chrome;
         let fits_height = room >= px(0.);
         let fits_below = below >= card.bottom();
-        let fits_above = above >= inset;
+        let fits_above = above >= self.band + inset;
         let centered_trailing = (viewport.width - card.center().x - width * 0.5)
             .min(viewport.width - width - inset)
             .max(inset);

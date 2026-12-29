@@ -12,6 +12,7 @@ fn the_preview_button_draws_its_state_and_keeps_its_control_name() {
         preview,
         sidebar: None,
         live: true,
+        shaded: false,
         back: true,
         up: true,
         filter: true,
@@ -40,6 +41,7 @@ fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(cx: &m
                 preview: None,
                 sidebar: None,
                 live: true,
+                shaded: false,
                 back: false,
                 up: true,
                 filter: true,
@@ -88,6 +90,8 @@ fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(cx: &m
         view.activate_button(10, cx);
         view.inputs.live = false;
         view.activate_button(7, cx);
+        (view.inputs.live, view.inputs.shaded) = (true, true);
+        view.activate_button(7, cx);
     });
     cx.run_until_parked();
     assert_eq!(*events.borrow(), ["viewList"]);
@@ -103,6 +107,7 @@ fn sidebar_toggle_announces_the_hidden_rail_and_refuses_stale_activation(cx: &mu
             preview: None,
             sidebar: Some(false),
             live: true,
+            shaded: false,
             back: false,
             up: true,
             filter: true,
@@ -149,7 +154,7 @@ fn sidebar_toggle_keeps_the_address_reserve_in_a_narrow_toolbar() {
     let width = gpui::px(440.);
     let reserve = super::super::MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
     for (sidebar, buttons, dividers, gaps) in [(false, 11., 3., 14.), (true, 12., 4., 16.)] {
-        let sizes = Sizes::toolbar(&face, width, sidebar);
+        let sizes = Sizes::toolbar(&face, width, sidebar, super::super::Extra::default());
         let used = buttons * sizes.slot + dividers + gaps * sizes.gap + 2. * sizes.pad;
         assert!(
             f32::from(width) - used >= reserve,
@@ -169,6 +174,7 @@ fn painted(
         preview: Some(true),
         sidebar: None,
         live: true,
+        shaded: false,
         back: true,
         up: true,
         filter: true,

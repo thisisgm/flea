@@ -14,9 +14,8 @@ fn painted_box(
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let ink = crate::list::Palette::inherited(&window.text_style(), theme)
-            .controls
-            .focus;
+        let palette = crate::list::Palette::inherited(&window.text_style(), theme);
+        let (ink, foreground) = (palette.controls.focus, palette.foreground);
         let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
         let button_ground =
             [(false, false), (true, false), (true, true)].map(|(hovered, pressed)| {
@@ -31,7 +30,7 @@ fn painted_box(
                 )
                 .ground
             });
-        let mut painted = false;
+        let (mut painted, mut framed) = (false, false);
         for quad in window.painted_quads().iter().filter(|quad| {
             let near = |a: f32, b: Pixels| (a / scale - f32::from(b)).abs() < 0.1;
             near(quad.bounds.origin.x.0, bounds.origin.x)
@@ -40,13 +39,19 @@ fn painted_box(
                 && near(quad.bounds.size.height.0, bounds.size.height)
         }) {
             let fill = quad.background.as_solid();
-            let borderless = quad.border_widths == gpui::Edges::all(px(0.).scale(scale));
+            let frame = |width: f32| quad.border_widths == gpui::Edges::all(px(width).scale(scale));
             if chrome_button {
-                assert!(borderless, "focused chrome buttons must have no border");
+                framed |= frame(1.) && quad.border_color == foreground;
                 painted |= fill.is_some_and(|fill| button_ground.contains(&fill));
             } else {
-                painted |= borderless && fill == Some(ink);
+                painted |= frame(0.) && fill == Some(ink);
             }
+        }
+        if chrome_button {
+            assert_eq!(
+                framed, painted,
+                "the foreground hairline comes with the plate"
+            );
         }
         painted
     })

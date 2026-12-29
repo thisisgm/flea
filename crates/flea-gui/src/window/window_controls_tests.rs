@@ -168,14 +168,16 @@ fn no_session_ever_draws_buttons_under_a_desktop_titlebar() {
             let desktop = session(variables, omarchy);
             for mode in [Mode::Auto, Mode::Always, Mode::Never] {
                 let case = format!("{name}, omarchy {omarchy}, {mode:?}");
-                assert!(!drawn(mode, Decorations::Server, desktop), "{case}");
+                let unread =
+                    || panic!("{case}: only Automatic without a titlebar reads the session");
+                assert!(!drawn(mode, Decorations::Server, unread), "{case}");
                 let expected = match mode {
                     Mode::Auto => floating && !omarchy,
                     Mode::Always => true,
                     Mode::Never => false,
                 };
                 for client in [CLIENT, tiled] {
-                    assert_eq!(drawn(mode, client, desktop), expected, "{case}");
+                    assert_eq!(drawn(mode, client, || desktop), expected, "{case}");
                 }
             }
         }
@@ -211,7 +213,7 @@ fn each_tiling_name_and_socket_alone_marks_the_session() {
 }
 
 #[test]
-fn only_always_asks_the_desktop_for_the_frame() {
+fn the_stored_word_names_the_mode_and_always_and_never_read_no_session() {
     for (text, mode) in [
         (r#"{}"#, Mode::Auto),
         (r#"{"display":{"windowControls":"auto"}}"#, Mode::Auto),
@@ -220,7 +222,10 @@ fn only_always_asks_the_desktop_for_the_frame() {
     ] {
         let stored = Mode::stored(&flea::jsondoc::parse(text).unwrap());
         assert_eq!(stored, mode, "{text}");
-        assert_eq!(stored.request().is_some(), mode == Mode::Always, "{text}");
+        if mode != Mode::Auto {
+            let unread = || panic!("{text}: the session was read");
+            assert_eq!(drawn(mode, CLIENT, unread), mode == Mode::Always, "{text}");
+        }
     }
 }
 
@@ -235,6 +240,8 @@ pub(crate) fn mounted<'a>(
     shell.update(cx, |shell, _| {
         shell.chrome.window_controls.desktop = Some(Desktop::Floating);
     });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     requested(cx);
     draw(cx);
     (shell, cx)
@@ -325,27 +332,41 @@ fn choose(shell: &Entity<Shell>, cx: &mut VisualTestContext, mode: &str) {
 }
 
 #[gpui::test]
-fn a_live_request_draws_nothing_until_the_desktop_has_answered(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, "", "list");
-    choose(&shell, cx, "always");
-    draw(cx);
-    // gpui reads Client the moment it asks; a desktop that refuses says Server a round trip later.
-    decorate(cx, CLIENT);
-    assert!(buttons(&shell, cx).is_empty(), "the answer is still out");
-    decorate(cx, Decorations::Server);
-    cx.executor().advance_clock(SETTLE);
-    cx.run_until_parked();
-    draw(cx);
-    assert!(
-        buttons(&shell, cx).is_empty(),
-        "a refused request never shows a second titlebar"
-    );
-    decorate(cx, CLIENT);
-    assert_eq!(
-        buttons(&shell, cx).len(),
-        4,
-        "a desktop that agrees gets the buttons"
-    );
+fn always_never_asks_for_the_frame_and_follows_only_the_desktop(cx: &mut TestAppContext) {
+    // gpui reads a request for Client as granted before the desktop answers, so no code here may make one.
+    for source in [
+        include_str!("window_controls.rs"),
+        include_str!("mod.rs"),
+        include_str!("title_band.rs"),
+    ] {
+        for ask in [
+            "request_decorations",
+            "WindowDecorations",
+            "window_decorations:",
+        ] {
+            assert!(!source.contains(ask), "{ask}");
+        }
+    }
+    for stored in ["", r#""windowControls":"always""#] {
+        let (shell, cx) = mounted(cx, stored, "list");
+        for mode in ["always", "auto", "always"] {
+            choose(&shell, cx, mode);
+            draw(cx);
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(1));
+            draw(cx);
+            assert!(
+                buttons(&shell, cx).is_empty(),
+                "{stored} {mode}: a titlebar stands"
+            );
+        }
+        // The desktop takes its titlebar away and brings it back; the buttons change in the same frame.
+        decorate(cx, CLIENT);
+        assert_eq!(buttons(&shell, cx).len(), 4, "{stored}");
+        decorate(cx, Decorations::Server);
+        assert!(buttons(&shell, cx).is_empty(), "{stored}");
+        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    }
 }
 
 #[gpui::test]
@@ -364,3 +385,8 @@ fn choosing_always_where_the_window_already_frames_itself_shows_no_gap(cx: &mut 
 
 #[path = "window_controls_drive_tests.rs"]
 mod drive;
+
+#[path = "window_controls_keys_tests.rs"]
+mod keys;
+#[path = "window_controls_titlebar_tests.rs"]
+mod titlebar;

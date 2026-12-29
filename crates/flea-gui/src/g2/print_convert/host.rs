@@ -299,7 +299,7 @@ impl Render for OutputView {
             self.scale = scale;
         }
         self.editor.face = Some(face);
-        let room = window.viewport_size();
+        let room = crate::window::title_band::room(window, cx);
         self.body_scroll.prepare(&self.model);
         let mut root = div()
             .id("output-dialog")

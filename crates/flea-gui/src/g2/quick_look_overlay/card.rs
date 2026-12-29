@@ -27,6 +27,7 @@ impl Render for QuickLook {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.window = Some(window.window_handle());
         self.device_scale = f64::from(window.scale_factor());
+        self.band = crate::window::title_band::band(window, cx);
         self.forget_painted_bounds();
         self.drop_retired(window);
         if !self.visible() {
@@ -86,7 +87,7 @@ impl Render for QuickLook {
         // Unrevealed, the ground still takes every event but draws nothing, so the held listing shows through.
         let ground = look.scrim().opacity(motion.opacity);
         let mut overlay = div().absolute().size_full().child(
-            Shield::new(card, ground, on_pointer)
+            Shield::new(card, self.band, ground, on_pointer)
                 .dragging(self.scroll.drag.is_some() || self.scroll.pan.is_some()),
         );
         // A mounted view lays out unseen while held back, so it can ask for its first screen before the reveal.
