@@ -1,6 +1,26 @@
 //! Prepaint text preparation and scroll reveal for laid-out rail rows.
 use super::{layout, RailMetrics, Ready, *};
 
+impl Laid {
+    /// What a refresh leaves of this frame: no targets, only its scroll range and the box the cursor stood in.
+    pub(crate) fn outdated(&self) -> Self {
+        Self {
+            height: self.height,
+            content_height: self.content_height,
+            cursor_y: self.cursor_y,
+            cursor_height: self.cursor_height,
+            ..Self::default()
+        }
+    }
+
+    /// How much of the cursor's box stands inside the viewport.
+    fn cursor_shown(&self) -> f32 {
+        self.cursor_y.map_or(0., |top| {
+            ((top + self.cursor_height).min(self.height) - top.max(0.)).max(0.)
+        })
+    }
+}
+
 impl RailElement {
     pub(in super::super) fn prepaint_rows(
         &mut self,
@@ -12,6 +32,12 @@ impl RailElement {
         let palette = rail_palette(&window.text_style(), theme);
         let metrics = RailMetrics::for_typeface(&self.typeface);
         let mut model = self.model.borrow_mut();
+        let folding = model
+            .folds
+            .advance(cx.background_executor().now(), cx.reduce_motion());
+        if folding {
+            window.request_animation_frame();
+        }
         let mut cache = std::mem::take(&mut model.cache);
         let original_scroll = model.scroll;
         let mut laid = layout(
@@ -23,6 +49,13 @@ impl RailElement {
             window,
             &mut cache,
         );
+        // A refresh may move the held heading, but never out of the view it had.
+        let last = self.laid.borrow();
+        model.reveal_cursor |= !last.painted
+            && !model.folds.anchored
+            && model.heading_cursor.is_some()
+            && laid.cursor_shown() < last.cursor_shown();
+        drop(last);
         if let Some(top) = laid.cursor_y.filter(|_| model.reveal_cursor) {
             let ch = if laid.cursor_height > 0. {
                 laid.cursor_height
@@ -36,7 +69,10 @@ impl RailElement {
                 model.scroll += top + ch + inset - laid.height;
             }
         }
-        model.reveal_cursor = false;
+        // Right can select a row before it has any height. Reapply the request
+        // through the final frame, when the full scroll range is available.
+        model.reveal_cursor &= folding;
+        model.folds.anchored &= folding;
         model.scroll = model
             .scroll
             .min((laid.content_height - laid.height).max(0.));
@@ -53,6 +89,8 @@ impl RailElement {
         }
         let (dx, dy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         for header in &mut laid.headers {
+            header.hit.x += dx;
+            header.hit.y += dy;
             header.rect.x += dx;
             header.rect.y += dy;
             if let Some(add) = &mut header.add {
@@ -60,7 +98,11 @@ impl RailElement {
                 add.y += dy;
             }
         }
-        for row in &mut laid.rows {
+        for row in laid
+            .rows
+            .iter_mut()
+            .chain(laid.transient.iter_mut().map(|(r, _)| r))
+        {
             row.rect.x += dx;
             row.rect.y += dy;
             row.label_rect.x += dx;
@@ -84,7 +126,7 @@ impl RailElement {
                 cache.get(
                     &h.text,
                     self.typeface.caption,
-                    laid.width - 2. * metrics.pad,
+                    h.available,
                     h.tracking,
                     &self.typeface,
                     window,
@@ -94,6 +136,7 @@ impl RailElement {
         let labels: Vec<Rc<text::Prepared>> = laid
             .rows
             .iter()
+            .chain(laid.transient.iter().map(|(r, _)| r))
             .map(|row| {
                 if model.renaming == Some(row.index) {
                     cache.get(
@@ -136,6 +179,7 @@ impl RailElement {
         let details = laid
             .rows
             .iter_mut()
+            .chain(laid.transient.iter_mut().map(|(r, _)| r))
             .map(|row| {
                 let ink = super::paint::detail_ink(&model, row.index, &palette);
                 row.detail_color = Some(ink);
@@ -152,6 +196,7 @@ impl RailElement {
         let usage_labels = laid
             .rows
             .iter()
+            .chain(laid.transient.iter().map(|(r, _)| r))
             .map(|row| {
                 row.usage
                     .as_ref()
@@ -178,6 +223,7 @@ impl RailElement {
         let digits = laid
             .rows
             .iter()
+            .chain(laid.transient.iter().map(|(r, _)| r))
             .map(|row| match row.mark {
                 RowMark::Tag(tag) if tag.fill.is_none() => {
                     Some(cache.get(tag.digit, px(10.), TAG, 0., &digit_face, window))
@@ -187,6 +233,7 @@ impl RailElement {
             .collect();
         cache.bound(((laid.height / metrics.row).ceil() as usize + 2) * 12);
         model.cache = cache;
+        model.folds.shown = Some(laid.spacing);
         *self.laid.borrow_mut() = laid;
         Ready {
             palette,

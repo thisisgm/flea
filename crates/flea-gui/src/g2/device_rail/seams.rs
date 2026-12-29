@@ -2,19 +2,21 @@
 
 use flea::ui_logic_device_rail::RailEntry;
 
-/// G1.11 rail host: what the unlock host and the release key read of the rail.
+/// One drive row the rail draws now, at its flat rail index. A folded DEVICES section draws none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RailView {
-    pub places: usize,
-    pub network: usize,
-    pub devices: Vec<RailEntry>,
-    pub cursor: Option<usize>,
+pub struct DriveRow {
+    pub index: usize,
+    pub device: String,
+    pub path: String,
 }
 
-impl RailView {
-    /// The entries in rail order the release key resolves against: places, network, then devices.
-    pub fn device_at(&self, index: usize) -> Option<&RailEntry> {
-        self.devices
-            .get(index.checked_sub(self.places + self.network)?)
-    }
+/// G1.11 rail host: what the unlock host reads of the rail.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RailView {
+    /// Every listed drive, drawn or folded.
+    pub devices: Vec<RailEntry>,
+    pub rows: Vec<DriveRow>,
+    pub cursor: Option<usize>,
+    /// A section heading holds the cursor.
+    pub heading: bool,
 }

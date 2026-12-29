@@ -194,19 +194,49 @@ impl Producer {
             .update(cx, |places, cx| places.reread_history(path, cx));
     }
 
-    pub fn replace_sections(&mut self, sections: Vec<RailSection>, cx: &mut Context<Self>) {
+    pub fn replace_sections(&mut self, mut sections: Vec<RailSection>, cx: &mut Context<Self>) {
+        // Always take the newest contents, including refreshes while folded.
+        let hidden = self.folded.hide(&mut sections);
+        self.publish_sections(sections, hidden, cx);
+    }
+
+    pub(super) fn publish_sections(
+        &mut self,
+        sections: Vec<RailSection>,
+        hidden: super::disclosure::Hidden,
+        cx: &mut Context<Self>,
+    ) {
+        let held = self.model.borrow().heading_cursor;
         if sections == self.sections {
+            // Headings, the Command Palette and tab marks read folded rows too.
+            if hidden != self.folded.hidden {
+                self.folded.hidden = hidden;
+                self.settle_heading(held);
+                cx.notify();
+            }
             return;
         }
         self.cancel_rename(cx);
         let after = flat(&sections);
-        let cursor = flea::ui_logic_rail_places::placeview::rail_cursor_after(
-            &self.entries(),
-            &after,
-            self.cursor(),
-        )
-        .filter(|index| *index < after.len());
-        self.sections = sections;
+        let before = self.entries();
+        let remap = |index| {
+            flea::ui_logic_rail_places::placeview::rail_cursor_after(&before, &after, index)
+                .filter(|index| *index < after.len())
+        };
+        let cursor = remap(self.cursor());
+        let hovered = |index: &usize| {
+            remap(Some(*index)) == Some(*index) && same_above(&self.sections, &sections, *index)
+        };
+        let row = self.model.borrow().hovered.filter(hovered);
+        let mark = self.model.borrow().mark_hovered.filter(hovered);
+        // A heading that left the rail hands its place to the nearest one.
+        let held = held.map(|at| {
+            let old = self.sections.get(at).map(|section| &section.heading);
+            let kept = sections.iter().position(|s| Some(&s.heading) == old);
+            kept.unwrap_or(at)
+        });
+        let old = std::mem::replace(&mut self.sections, sections);
+        self.folded.hidden = hidden;
         self.provider.update(
             &self.catalog,
             self.sections.clone(),
@@ -214,10 +244,16 @@ impl Producer {
         );
         let mut model = self.model.borrow_mut();
         model.sections = Rc::new(self.provider.drawn.clone());
-        model.reveal_cursor |= cursor.is_some() && model.cursor != cursor;
+        model.folds.remap(&old, &self.sections);
+        model.lit = remap(model.lit);
+        model.hovered = row;
+        model.mark_hovered = mark;
+        model.mark_focused &= cursor.is_some();
+        model.reveal_cursor |= cursor.is_some() && model.cursor != cursor && !model.folds.anchored;
         model.cursor = cursor;
-        *self.laid.borrow_mut() = Laid::default();
+        self.laid.replace_with(|laid| laid.outdated());
         drop(model);
+        self.settle_heading(held);
         cx.notify();
     }
 
@@ -235,6 +271,24 @@ impl Producer {
         }
         cx.notify();
     }
+}
+
+/// Whether nothing above row `index` came, went or moved, so a resting pointer is still on that row.
+fn same_above(old: &[RailSection], new: &[RailSection], index: usize) -> bool {
+    let mut first = 0;
+    for (old, new) in old.iter().zip(new) {
+        if old.heading != new.heading {
+            return false;
+        }
+        if index < first + old.rows.len() {
+            return true;
+        }
+        if old.rows.len() != new.rows.len() {
+            return false;
+        }
+        first += old.rows.len();
+    }
+    false
 }
 
 #[cfg(test)]

@@ -11,6 +11,9 @@ use std::sync::Arc;
 #[path = "rtl_editor_tests.rs"]
 mod editors;
 
+#[path = "rtl_rail_fold_tests.rs"]
+mod rail_folds;
+
 // The keycaps fixture's Arabic, which its locale registry gives the rtl direction.
 pub(super) fn arabic(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let root =

@@ -3,7 +3,7 @@ use crate::backend::transfers::Kind;
 use crate::state::Shell;
 use flea::mount_table::{path_lexically_under, VolumeLookup};
 use flea::ui_logic_device_rail::{Note, RailEntry as DeviceRow};
-use flea::ui_logic_rail_places::rail::{Group, RailEntry};
+use flea::ui_logic_rail_places::rail::Group;
 use gpui::{Context, Task, Window};
 use std::collections::HashSet;
 
@@ -23,19 +23,25 @@ impl Shell {
         side: usize,
         path: String,
         system_volume: bool,
-        entries: Vec<RailEntry>,
         cx: &mut Context<Self>,
     ) {
-        let network_paths: Vec<String> = entries
-            .iter()
-            .filter(|row| row.group == Group::Network && !row.path.is_empty())
-            .map(|row| row.path.clone())
-            .collect();
-        let device_paths: Vec<String> = entries
-            .iter()
-            .filter(|row| row.group == Group::Device && !row.path.is_empty() && row.path != "/")
-            .map(|row| row.path.clone())
-            .collect();
+        let Some(join) = &self.rail else {
+            return;
+        };
+        let mut network_paths = Vec::new();
+        let mut device_paths = Vec::new();
+        for row in join
+            .places
+            .read(cx)
+            .all_entries()
+            .filter(|r| !r.path.is_empty())
+        {
+            match row.group {
+                Group::Network => network_paths.push(row.path.clone()),
+                Group::Device if row.path != "/" => device_paths.push(row.path.clone()),
+                _ => {}
+            }
+        }
         if network_paths.is_empty() && device_paths.is_empty() {
             self.finish_release_device(side, &path, None, None, system_volume, cx);
             return;
@@ -89,39 +95,27 @@ impl Shell {
         let Some(join) = &self.rail else {
             return;
         };
-        let entries = join.places.read(cx).entries();
-        let cursor = join
-            .places
-            .read(cx)
-            .cursor()
-            .and_then(|index| entries.get(index).cloned());
+        let places = join.places.read(cx);
         if let Some(share_path) = share {
-            if let Some(row) = entries
-                .iter()
+            let share = places
+                .all_entries()
                 .find(|row| row.group == Group::Network && row.path == share_path)
-                .cloned()
-            {
+                .cloned();
+            if let Some(row) = share {
                 self.release_share(side, &row, cx);
             }
             return;
         }
         let release_path = device
             .filter(|vol| {
-                entries
-                    .iter()
+                places
+                    .all_entries()
                     .any(|row| row.group == Group::Device && row.path == *vol)
             })
             .unwrap_or_else(|| path.to_owned());
         let source = join.devices.clone();
         source.update(cx, |source, cx| {
-            source.release(
-                &release_path,
-                false,
-                cursor.as_ref(),
-                system_volume,
-                side,
-                cx,
-            )
+            source.release(&release_path, false, None, system_volume, side, cx)
         });
     }
 

@@ -391,3 +391,6 @@ fn the_lit_place_keeps_its_idle_label_and_drive_squares_fill_by_mount_state(
         assert_eq!(square.border_widths.top.0, 0., "{}", row.label);
     }
 }
+
+#[path = "heading_text_tests.rs"]
+mod heading_text;

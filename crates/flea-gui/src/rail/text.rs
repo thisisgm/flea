@@ -114,6 +114,35 @@ fn shape(text: &str, size: Pixels, font: &Font, window: &Window) -> GlyphRun {
     GlyphRun::new(window.text_system().layout_line(text, size, &[run], None))
 }
 
+/// One run for each letter, elided at the width the letterspacing really takes.
+fn track(
+    text: &str,
+    width: f32,
+    tracking: f32,
+    shape: impl Fn(&str) -> GlyphRun,
+) -> (Vec<(f32, GlyphRun)>, f32) {
+    let mut runs = Vec::new();
+    let mut x = 0.;
+    for letter in text.chars() {
+        let run = shape(letter.encode_utf8(&mut [0; 4]));
+        let advance = f32::from(run.line().width);
+        runs.push((x, run));
+        x += advance + tracking;
+    }
+    if x - tracking > width {
+        let dots = shape("\u{2026}");
+        let advance = f32::from(dots.line().width);
+        while x + advance > width
+            && let Some((at, _)) = runs.pop()
+        {
+            x = at;
+        }
+        runs.push((x, dots));
+        x += advance + tracking;
+    }
+    (runs, (x - tracking).max(0.))
+}
+
 impl Cache {
     pub fn get(
         &mut self,
@@ -144,8 +173,12 @@ impl Cache {
         let measure = |value: &str| f32::from(shape(value, size, &face.font, window).line().width);
         let full = shape(text, size, &face.font, window);
         let full_width = f32::from(full.line().width);
+        let tracked = tracking > 0.
+            && text
+                .chars()
+                .all(|c| c.is_ascii() || matches!(c as u32, 0xC0..=0x24F | 0x370..=0x52F));
         let mut visible = text.to_owned();
-        if full_width > width {
+        if !tracked && full_width > width {
             let room = (width - measure("\u{2026}")).max(0.);
             let widths = self.prefixes.entry(font).or_default();
             if !widths.contains_key(text) {
@@ -164,19 +197,10 @@ impl Cache {
             ascent: f32::from(line.ascent),
             runs: Vec::new(),
         };
-        if tracking > 0.
-            && visible
-                .chars()
-                .all(|c| c.is_ascii() || matches!(c as u32, 0xC0..=0x24F | 0x370..=0x52F))
-        {
-            let mut x = 0.;
-            for ch in visible.chars() {
-                let run = shape(&ch.to_string(), size, &face.font, window);
-                let advance = f32::from(run.line().width);
-                prepared.runs.push((x, run));
-                x += advance + tracking;
-            }
-            prepared.width = (x - tracking).max(0.);
+        if tracked {
+            (prepared.runs, prepared.width) = track(text, width, tracking, |letter| {
+                shape(letter, size, &face.font, window)
+            });
         } else {
             prepared
                 .runs

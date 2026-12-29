@@ -67,11 +67,9 @@ impl Shell {
             !(stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform);
         let mirrored = window.layout_mirrored();
         if producer.update(cx, |producer, cx| {
-            producer.mark_key(
-                crate::window::input::reading(&stroke.key, mirrored),
-                plain,
-                cx,
-            )
+            let key = crate::window::input::reading(&stroke.key, mirrored);
+            producer.mark_key(key, plain, cx)
+                || (plain && !stroke.modifiers.shift && producer.heading_key(key, cx))
         }) {
             join.focus_on_open = None;
             join.ranks.keep_keyboard();

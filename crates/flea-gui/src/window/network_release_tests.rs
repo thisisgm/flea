@@ -68,6 +68,30 @@ fn m9_integ_ctrl_e_inside_a_mounted_share_unmounts_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn listing_ctrl_e_unmounts_a_share_in_collapsed_network(cx: &mut TestAppContext) {
+    let recorder = Rc::new(Recorder::default());
+    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    at(&shell, "/mnt/rclone/docs", vec![fuse()], cx);
+    let places = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
+    places.update(cx, |producer, cx| {
+        let network = producer
+            .sections
+            .iter()
+            .position(|s| s.heading.is_network())
+            .unwrap();
+        producer.toggle_heading(network, cx);
+        assert!(producer.sections[network].rows.is_empty());
+    });
+    frame(cx);
+    cx.simulate_keystrokes("ctrl-e");
+    cx.run_until_parked();
+    assert_eq!(
+        releases(&recorder),
+        [vec!["fusermount3", "-u", "--", "/mnt/rclone"]]
+    );
+}
+
+#[gpui::test]
 fn m9_integ_ctrl_e_in_a_local_folder_never_touches_a_share(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
     let (shell, cx, _lines) = open(recorder.clone(), cx);

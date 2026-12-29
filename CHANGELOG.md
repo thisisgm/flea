@@ -153,6 +153,10 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Stop the listing watch reader thread and close its inotify descriptor when a backend watch drops, preventing inotify instance leaks across backend lifetimes.
 - The file dialog filters a large folder faster when the filter has many patterns: 100,000 files against 67 patterns take about 20 ms instead of 100.
 
+### Added
+
+- Fold any titled sidebar section by clicking its title, or with Left on the keyboard: Enter, Space and Left fold it, Right opens it, and Up, Down, `j` and `k` move between titles. The Command Palette and tab icons still find the places inside a folded section (#1093, @jwkicklighter).
+
 ### Fixed
 
 - In the file chooser, folder changes keep the focused item, scroll position, and typed filter in List and Grid.

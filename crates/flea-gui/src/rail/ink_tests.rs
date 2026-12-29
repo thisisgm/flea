@@ -54,7 +54,7 @@ fn ey401_rail_headings_and_row_details_take_the_muted_caption() {
 }
 
 /// Every stock Omarchy palette and both desktop fallbacks.
-fn mount_themes() -> Vec<(String, Theme)> {
+pub(super) fn mount_themes() -> Vec<(String, Theme)> {
     use flea::desktop_theme::{self, Desktop, PortalAppearance};
 
     let stock = flea::jsondoc::parse(include_str!(

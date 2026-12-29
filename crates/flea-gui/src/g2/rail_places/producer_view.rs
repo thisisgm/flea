@@ -30,7 +30,10 @@ impl Render for Producer {
                     return;
                 }
                 let mut model = producer.model.borrow_mut();
-                let changed = model.hovered.is_some() || model.mark_hovered.is_some();
+                let changed = model.hovered.is_some()
+                    || model.mark_hovered.is_some()
+                    || model.heading_hovered.is_some();
+                model.heading_hovered = None;
                 model.hovered = None;
                 model.mark_hovered = None;
                 drop(model);
@@ -46,8 +49,13 @@ impl Render for Producer {
                     let held = cx.has_active_drag();
                     let row = producer.row_at(event.position).filter(|_| !held);
                     let mark = producer.mark_at(event.position).filter(|_| !held);
+                    let heading = producer.heading_at(event.position).filter(|_| !held);
                     let mut model = producer.model.borrow_mut();
-                    if model.hovered != row || model.mark_hovered != mark {
+                    if model.hovered != row
+                        || model.mark_hovered != mark
+                        || model.heading_hovered != heading
+                    {
+                        model.heading_hovered = heading;
                         model.hovered = row;
                         model.mark_hovered = mark;
                         drop(model);
@@ -56,7 +64,7 @@ impl Render for Producer {
                 }),
             )
             .on_scroll(cx.listener(|producer, event: &gpui::ScrollEvent, _, cx| {
-                let laid = producer.laid.borrow();
+                let mut laid = producer.laid.borrow_mut();
                 let limit = (laid.content_height - laid.height).max(0.);
                 let delta = f32::from(
                     event
@@ -72,6 +80,10 @@ impl Render for Producer {
                 let before = model.scroll;
                 model.scroll = (model.scroll - delta).clamp(0., limit);
                 if model.scroll != before {
+                    model.reveal_cursor = false;
+                    // A refresh in the same frame, before or after, compares with where the wheel left the cursor.
+                    let moved = before - model.scroll;
+                    laid.cursor_y = laid.cursor_y.map(|y| y + moved);
                     producer.inspected_visible.clear();
                 }
                 drop(model);

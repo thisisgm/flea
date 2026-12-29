@@ -63,7 +63,7 @@ impl Shell {
             .map_or_else(String::new, |host| host.pane.path().to_owned());
         // Places and network rows, then the devices section, so a mounted device draws its drive.
         let rail = self.rail.as_ref().map_or_else(Vec::new, |join| {
-            let mut rows = join.places.read(cx).entries();
+            let mut rows: Vec<_> = join.places.read(cx).all_entries().cloned().collect();
             let devices = &join.devices.read(cx).devices.entries;
             rows.extend(devices.iter().map(|device| RailEntry {
                 path: device.path.clone(),
