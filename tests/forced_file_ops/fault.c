@@ -54,7 +54,11 @@ static int at_matches(const char *call, int fd, const char *path) {
 
 static int fault(const char *call, int bytes) {
     const char *mode = getenv("FLEA_FAULT_MODE");
-    if (!atomic_exchange(&reported, 1)) {
+    int again = atomic_exchange(&reported, 1);
+    // FLEA_FAULT_ONCE lets every later match through.
+    if (again && getenv("FLEA_FAULT_ONCE"))
+        return 0;
+    if (!again) {
         char message[96];
         int len = snprintf(message, sizeof message, "forced fault: %s %s %d\n", call, mode, bytes);
         ssize_t (*next)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
@@ -106,6 +110,20 @@ ssize_t write(int fd, const void *buf, size_t len) {
     return fault("write", 0);
 }
 
+// FLEA_FAULT_STORE is the errno every write to an unnamed file answers. A copy keeps its records in one.
+ssize_t pwrite64(int fd, const void *buf, size_t len, off64_t offset) {
+    ssize_t (*next)(int, const void *, size_t, off64_t) = dlsym(RTLD_NEXT, "pwrite64");
+    static atomic_int told;
+    char path[PATH_MAX];
+    const char *store = getenv("FLEA_FAULT_STORE");
+    if (!store || !fd_path(fd, path) || !strstr(path, " (deleted)"))
+        return next(fd, buf, len, offset);
+    if (!atomic_exchange(&told, 1))
+        dprintf(STDERR_FILENO, "forced fault: record-store %s 0\n", store);
+    errno = atoi(store);
+    return -1;
+}
+
 ssize_t read(int fd, void *buf, size_t len) {
     ssize_t (*next)(int, void *, size_t) = dlsym(RTLD_NEXT, "read");
     char path[PATH_MAX];
@@ -140,7 +158,9 @@ int close(int fd) {
 // Holds one look at a path the way a mount that stopped answering does, until the test lets it go.
 int statx(int fd, const char *restrict path, int flags, unsigned mask, struct statx *restrict out) {
     int (*next)(int, const char *, int, unsigned, struct statx *) = dlsym(RTLD_NEXT, "statx");
-    if (path && *path && at_matches("silent-mount", fd, path)) {
+    // Rust probes for statx with a null path. glibc 2.34 declares it nonnull, so the check reads it through a volatile.
+    const char *volatile name = path;
+    if (name && *name && at_matches("silent-mount", fd, path)) {
         const char *release = getenv("FLEA_FAULT_RELEASE");
         fault("silent-mount", 0);
         for (int attempt = 0; release && access(release, F_OK) && attempt < 3000; ++attempt)
@@ -196,7 +216,7 @@ int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned f
         if (!release)
             _exit(125);
         for (int attempt = 0; access(release, F_OK); ++attempt) {
-            if (attempt == 1000)
+            if (attempt == 3000)
                 _exit(125);
             usleep(10000);
         }

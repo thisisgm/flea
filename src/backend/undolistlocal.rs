@@ -1,27 +1,34 @@
 // The lists of a history kept in this process alone, because no shared one could be opened.
 use super::{guard, nonces, Parked, MAX_BYTES, PARKED};
 use crate::backend::undo::{ClaimedUndo, Journal, UndoFailure};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 // No other window can name these lists, so each file and its lock go with the last entry here that does.
 #[derive(Default)]
 pub(in crate::backend::undo) struct Local(Vec<u64>);
 
 impl Local {
-    // Oldest first, as they were filed. Past the cap the oldest go, as they do from a shared history.
+    // Oldest first, as they were filed. Past the cap the oldest go, as they do from a shared history. A file filed more
+    // than once counts once, at its newest place.
     fn keep(&mut self, live: &HashSet<u64>) {
+        let parked: HashMap<u64, PathBuf> = guard(&PARKED)
+            .iter()
+            .map(|one| (one.nonce, one.path.clone()))
+            .collect();
         let mut room = MAX_BYTES;
         let mut kept = Vec::new();
+        let mut met = HashSet::new();
         for nonce in std::mem::take(&mut self.0).into_iter().rev() {
-            let len = guard(&PARKED)
-                .iter()
-                .find(|one| one.nonce == nonce)
-                .and_then(|one| one.path.symlink_metadata().ok())
-                .map(|meta| meta.len());
-            match len
+            if !met.insert(nonce) {
+                continue;
+            }
+            let len = parked
+                .get(&nonce)
                 .filter(|_| live.contains(&nonce))
-                .and_then(|len| room.checked_sub(len))
-            {
+                .and_then(|path| path.symlink_metadata().ok())
+                .map(|meta| meta.len());
+            match len.and_then(|len| room.checked_sub(len)) {
                 Some(left) => {
                     room = left;
                     kept.push(nonce);

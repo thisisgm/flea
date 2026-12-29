@@ -106,6 +106,14 @@ pub(super) fn remove_copied(
             Err(left(to, "something inside the copied folder"))
         }
         Err(Refused::Io(error)) => Err(from_io("undo", &to.to_string_lossy(), &error)),
+        Err(unsaved @ Refused::Unsaved(_)) => {
+            freed.unsaved = true;
+            Err(FleaError {
+                where_: "undo".into(),
+                path: to.display().to_string(),
+                msg: unsaved.to_string(),
+            })
+        }
         Err(kept) => Err(FleaError {
             where_: "undo".into(),
             path: to.display().to_string(),

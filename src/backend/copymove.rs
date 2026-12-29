@@ -1,6 +1,7 @@
 use super::stamps::{self, Stamps};
 use super::{copy_any, deep, landed, sync, touch, Progress};
 use crate::backend::{
+    copymanifest::Verdict,
     durable,
     renamecompat::{RenameFail, try_rename_noreplace},
     undo::{ItemIdentity, leafclaim},
@@ -107,29 +108,31 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
     if p.tree.is_none() || published.as_ref().is_some_and(|item| !item.is_dir()) {
         return Ok(());
     }
-    p.manifest.as_mut().map_or(Ok(None), |writer| writer.verify(dst))
-        .and_then(|refreshed| {
-            if refreshed.is_none() {
-                return unrecorded_tree(dst, published.as_ref());
+    let checked = match p.manifest.as_mut().map_or(Verdict::Fallback, |writer| writer.verify(dst)) {
+        Verdict::Verified(refreshed) => {
+            if refreshed.is_some() {
+                *published = refreshed;
             }
-            *published = refreshed;
             Ok(())
-        })
-        .map_err(|error| {
-            let mut reported = from_io("move", &flea::bytename::path_text(dst), &error);
-            reported.msg.push_str("; both kept");
-            reported
-        })
+        }
+        Verdict::Fallback => unrecorded_tree(dst, published.as_ref()),
+        Verdict::Rejected(error) => Err(error),
+    };
+    checked.map_err(|error| {
+        let mut reported = from_io("move", &flea::bytename::path_text(dst), &error);
+        reported.msg.push_str("; both kept");
+        reported
+    })
 }
 
-// Past the caps or without a store for the records, the root has to be the one published and newer than all it holds.
+// Without usable records the root has to be the one published and as new as all it holds. A folder that cannot be walked
+// proves nothing, so its error keeps the source.
 fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>) -> std::io::Result<()> {
     if !crate::backend::copymanifest::times_hold(dst) {
         return Ok(());
     }
     let now = ItemIdentity::record(&dst.symlink_metadata()?);
-    // A folder that cannot be walked is left to the checks of the source, as it always was.
-    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || matches!(super::changed_below(dst, &now), Ok(true)) {
+    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now)? {
         return Err(deep::changed_since());
     }
     Ok(())

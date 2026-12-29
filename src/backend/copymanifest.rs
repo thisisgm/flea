@@ -1,4 +1,4 @@
-// Tree-copy creation manifest on the runtime filesystem, never on the destination, never in the journal entry.
+// Tree-copy creation manifest in a private folder outside the copy, never in the journal entry.
 use crate::backend::trashmanifest::{Manifest, Records};
 use crate::error::{path_in_message, FleaError};
 use std::os::unix::ffi::OsStrExt;
@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 #[path = "copymanifest_verify.rs"]
 mod verify;
-pub(crate) use verify::{check_owned, own_times, times_hold, Tree};
+pub(crate) use verify::{check_owned, own_times, times_hold, Tree, Verdict};
 
 #[path = "copymanifest_store.rs"]
 mod store;
@@ -73,8 +73,8 @@ impl Handle {
         self.saved.is_some()
     }
 
-    // A copy whose records could not be written or read back: Undo refuses it rather than guess.
-    pub(crate) fn unrecorded(root: &Path) -> Self {
+    // A copy whose saved records are damaged: Undo refuses it rather than guess.
+    fn unrecorded(root: &Path) -> Self {
         Self { records: None, saved: Some(store::Saved::default()), root: root.to_path_buf(), count: 0, coverage: Coverage::Partial }
     }
 
@@ -98,6 +98,8 @@ pub struct Report {
     pub total: usize,
     pub removed: usize,
     pub kept: Vec<Kept>,
+    // No recovery record could be saved for the last item kept, which ended the removal there.
+    pub unsaved: bool,
 }
 
 // Fallback means the stream never verified a record, so the caller runs today's whole-tree check.
@@ -115,12 +117,11 @@ pub fn writer_for(src: &Path, dst: &Path) -> Option<Writer> {
     Batch::default().writer(src, dst)
 }
 
-// None past the caps or with no store: Undo then checks the whole tree. A failed append answers a handle Undo refuses.
-pub(crate) fn finish_complete(writer: Option<Writer>, root: &Path) -> Option<Handle> {
+// None past the caps, with no store, or with one that ran out of room: Undo then checks the whole tree.
+pub(crate) fn finish_complete(writer: Option<Writer>) -> Option<Handle> {
     let (handle, error) = finish_loud(writer);
     if let Some(error) = error {
         eprintln!("flea: {error}");
-        return Some(Handle::unrecorded(root));
     }
     handle.map(|handle| Handle { coverage: Coverage::Complete, ..handle })
 }

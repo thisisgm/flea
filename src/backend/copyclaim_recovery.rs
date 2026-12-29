@@ -119,8 +119,12 @@ impl Record {
                 ("staged", s(&claim.staged.exact_text())),
                 ("staged_dir", identity(&claim.staged_dir)),
             ]));
-            // An atomic hint lets recovery clean an empty stage even if the subsequent write is torn.
-            rustix::fs::fsetxattr(&record.file, STAGE_HINT, tip.as_bytes(), rustix::fs::XattrFlags::empty())?;
+            // An atomic hint lets recovery clean an empty stage even if the subsequent write is torn. A drive that keeps
+            // no such attribute (NFSv3, some CIFS shares) still gets the record itself.
+            match rustix::fs::fsetxattr(&record.file, STAGE_HINT, tip.as_bytes(), rustix::fs::XattrFlags::empty()) {
+                Err(error) if !no_attributes(error) => return Err(error.into()),
+                _ => {}
+            }
             (&record.file).write_all(claim.encode().as_bytes())?;
             return Ok(Some(record));
         }
@@ -130,6 +134,11 @@ impl Record {
     pub(super) fn keep(&mut self) {
         self.keep = true;
     }
+}
+
+// EOPNOTSUPP and ENOTSUP are one number on Linux.
+fn no_attributes(error: rustix::io::Errno) -> bool {
+    matches!(error, rustix::io::Errno::OPNOTSUPP | rustix::io::Errno::NOSYS)
 }
 
 impl Drop for Record {
@@ -214,21 +223,34 @@ impl Claim {
 }
 
 // One decision shared by a worker and the request waiting for it: whichever comes first, the worker's first change or
-// the end of the wait, shuts the other out. A mount that answers late therefore changes nothing.
+// the end of the wait, shuts the other out. A mount that answers late therefore begins no change. A change already begun
+// when the wait ends finishes on its own, and the worker then reports it itself.
 #[derive(Default)]
 struct Gate(AtomicU8);
 
 impl Gate {
     const ENTERED: u8 = 1;
     const GIVEN_UP: u8 = 2;
+    const LEFT: u8 = 3;
+    const FINISHED: u8 = 4;
 
     fn enter(&self) -> io::Result<()> {
         self.0.compare_exchange(0, Self::ENTERED, Ordering::AcqRel, Ordering::Acquire).map(drop)
             .map_err(|_| ErrorKind::TimedOut.into())
     }
 
-    fn give_up(&self) -> bool {
-        self.0.compare_exchange(0, Self::GIVEN_UP, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    // Ends the wait. Some(true) when the change had begun, None when the worker finished first and its answer is there.
+    fn give_up(&self) -> Option<bool> {
+        let ends = |now, then| self.0.compare_exchange(now, then, Ordering::AcqRel, Ordering::Acquire).is_ok();
+        if ends(0, Self::GIVEN_UP) {
+            return Some(false);
+        }
+        ends(Self::ENTERED, Self::LEFT).then_some(true)
+    }
+
+    // Whether the request still waits for the worker's answer.
+    fn finish(&self) -> bool {
+        !matches!(self.0.swap(Self::FINISHED, Ordering::AcqRel), Self::GIVEN_UP | Self::LEFT)
     }
 }
 
@@ -278,7 +300,7 @@ impl Saved {
         }
         let mut hint = Vec::with_capacity(8192);
         let (hint, _) = match rustix::fs::fgetxattr(file, STAGE_HINT, hint.spare_capacity_mut()) {
-            Err(rustix::io::Errno::NODATA) if bytes.is_empty() => return Ok(Self::Blank),
+            Err(e) if bytes.is_empty() && (e == rustix::io::Errno::NODATA || no_attributes(e)) => return Ok(Self::Blank),
             result => result?,
         };
         let torn = || {
@@ -325,4 +347,4 @@ fn open_record(dir: &File, path: &Path) -> Option<File> {
 
 #[path = "copyclaim_scan.rs"]
 mod scan;
-pub(crate) use scan::{recover, Recovered};
+pub(crate) use scan::{recover, Late, Recovered};

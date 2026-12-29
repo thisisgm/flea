@@ -85,3 +85,30 @@ fn a_missing_candidate_is_created_owner_only() {
     assert_eq!(picked, fresh);
     assert_eq!(fresh.symlink_metadata().unwrap().permissions().mode() & 0o777, 0o700);
 }
+
+#[test]
+fn a_machine_with_one_drive_keeps_records_beside_the_copy_and_never_inside_it() {
+    let d = TestDir::new("manifestdirone");
+    let (src, dst) = (d.dir("source"), d.join("dest/copy"));
+    let link = d.join("link");
+    std::os::unix::fs::symlink(&src, &link).unwrap();
+    let candidates = [src.join("in-source"), link.join("by-link"), dst.join("in-copy"), d.join("beside"), d.join("later")];
+    let found: Vec<_> = stores(&candidates, &src, &dst, current_uid()).take(1).collect();
+    assert_eq!(found, [d.join("beside")]);
+    assert!(!src.join("in-source").exists() && !src.join("by-link").exists() && !dst.exists());
+    assert!(!d.join("later").exists(), "a folder nobody needs is not made");
+    assert_eq!(found[0].symlink_metadata().unwrap().permissions().mode() & 0o777, 0o700);
+}
+
+#[test]
+fn a_store_on_neither_drive_goes_before_one_beside_the_copy() {
+    let d = TestDir::new("manifestdirorder");
+    let shared = PathBuf::from("/dev/shm");
+    if existing_dev(&shared) == existing_dev(d.path()) {
+        return;
+    }
+    let apart = shared.join(format!("flea-{}", current_uid()));
+    let (src, dst) = (d.dir("source"), d.join("copy"));
+    let candidates = [d.join("beside"), apart.clone()];
+    assert_eq!(stores(&candidates, &src, &dst, current_uid()).next(), Some(apart));
+}

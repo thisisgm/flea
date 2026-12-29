@@ -39,6 +39,7 @@ pub(crate) fn remove_owned_at(
         total: handle.count,
         removed: 0,
         kept: Vec::new(),
+        unsaved: false,
     };
     let Ok(Some(records)) = handle.records() else { return Outcome::Fallback };
     let times = super::verify::times_hold(root);
@@ -55,7 +56,7 @@ pub(crate) fn remove_owned_at(
             return unfinished(handle, report, processed - 1);
         };
         remove_one(handle, root, &record, mounts, (claimed, isolate_leaves, times), copies, &mut report);
-        if report.kept.first().is_some_and(|kept| kept.reason == LEFT) {
+        if report.unsaved || report.kept.first().is_some_and(|kept| kept.reason == LEFT) {
             break;
         }
     }
@@ -189,6 +190,14 @@ fn remove_one(
             path: shown,
             reason: "it was replaced after the copy",
         }),
+        Err(Refused::Unsaved(error)) => {
+            eprintln!("flea: {}", crate::error::io_message(&error));
+            report.unsaved = true;
+            report.kept.push(Kept {
+                path: shown,
+                reason: "its recovery record could not be saved",
+            });
+        }
         Err(Refused::Kept(kept)) => report.kept.push(Kept {
             path: kept.0.unwrap_or(shown),
             reason: "it could not be returned",

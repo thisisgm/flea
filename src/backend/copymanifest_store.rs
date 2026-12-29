@@ -112,22 +112,18 @@ impl Batch {
 }
 
 fn open_batch(src: &Path, dst: &Path) -> Option<Manifest> {
-    use crate::backend::manifestdir::{candidate_dirs, current_uid, forbid_for, qualifying_dirs};
+    use crate::backend::manifestdir::{current_uid, record_dirs, stores};
     #[cfg(test)]
     if ROOM.get() == Some(0) {
         return None;
     }
     let uid = current_uid();
-    for dir in qualifying_dirs(&candidate_dirs(uid), &forbid_for(src, dst), uid) {
-        if let Ok(manifest) = Manifest::new_on_filesystem(&dir) {
-            return Some(manifest);
-        }
+    let opened = stores(&record_dirs(uid), src, dst, uid)
+        .find_map(|dir| Manifest::new_on_filesystem(&dir).ok());
+    if opened.is_none() {
+        eprintln!("flea: no private folder for the records of {}", dst.display());
     }
-    eprintln!(
-        "flea: no off-copy runtime directory for the manifest of {}",
-        dst.display()
-    );
-    None
+    opened
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

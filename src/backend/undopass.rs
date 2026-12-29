@@ -71,6 +71,7 @@ struct PassOut {
     // Where the item the pass stopped at must return, when the link in its place went before.
     folder: Option<ItemIdentity>,
     returned: Option<ItemIdentity>,
+    unsaved: bool,
     retry_safe: bool,
     result: Result<(), FleaError>,
 }
@@ -90,6 +91,7 @@ fn run_undo_pass(
         landed: (entry.op != "bulkrename").then(Vec::new),
         folder: None,
         returned: None,
+        unsaved: false,
         retry_safe: true,
         result: Ok(()),
     };
@@ -141,6 +143,7 @@ fn run_undo_pass(
     out.retry_safe = batch.retry_safe;
     out.folder = freed.left.take();
     out.returned = freed.returned.take();
+    out.unsaved = freed.unsaved;
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
     out

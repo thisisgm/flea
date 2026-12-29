@@ -367,16 +367,13 @@ pub(super) fn remember_landed(p: &mut Progress, meta: &std::fs::Metadata) {
 }
 
 // A tree that stopped partway has a root older than its last file, by a clock tick or more, and a rollback refuses whatever
-// is newer than the root. The root takes a fresh change time only while the tree holds nothing but this copy's own items.
+// is newer than the root. The root takes a fresh change time only when the copy's own records account for every item in the
+// tree. Without whole records, or once cancelled, nothing vouches for the tree and the root keeps its time.
 fn mark_newest(p: &mut Progress, at: &Path, into: &std::fs::File) {
-    let Ok(meta) = into.metadata() else { return };
-    if matches!(changed_below(at, &super::undo::ItemIdentity::record(&meta)), Ok(false)) {
-        return;
-    }
-    let last = p.durability.as_ref().and_then(|durability| durability.landed.as_ref()).filter(|last| !last.is_dir());
-    // Without records nothing in the tree may be newer than the last file this copy wrote.
-    let own = p.manifest.as_mut().and_then(|writer| writer.holds_only(at)).unwrap_or_else(|| last.is_some_and(|last| matches!(changed_below(at, last), Ok(false))));
-    if own {
+    let cancel = p.cancel;
+    if p.manifest.as_mut().is_some_and(|writer| writer.holds_only(at, cancel))
+        && let Ok(meta) = into.metadata()
+    {
         let _ = std::fs::set_permissions(held_path(into), meta.permissions());
     }
 }

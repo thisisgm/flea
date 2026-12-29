@@ -4,6 +4,7 @@ use crate::backend::copyfile::held_path;
 use crate::backend::iomount::{mount_key_plain_in, mount_table, CALL_DEADLINE};
 use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
@@ -20,13 +21,18 @@ const POLL: Duration = Duration::from_millis(25);
 pub(crate) struct Recovered {
     pub(crate) restored: Vec<PathBuf>,
     pub(crate) stopped: Option<FleaError>,
+    // An item that went back after its undo had already answered, so only the search index still has to hear of it.
+    pub(crate) late: bool,
 }
+
+// Told of an item that a worker put back after nobody waited for it any more.
+pub(crate) type Late = Arc<dyn Fn(Recovered) + Send + Sync>;
 
 impl Recovered {
     pub(crate) fn stopped(error: FleaError) -> Self {
         Self {
-            restored: Vec::new(),
             stopped: Some(error),
+            ..Self::default()
         }
     }
 
@@ -54,25 +60,49 @@ enum Waited {
     Done(io::Result<Option<PathBuf>>),
     // The wait ended first. True when the worker had already begun its change, which then finishes on its own.
     Silent(bool),
-    Cancelled,
+    Cancelled(bool),
+}
+
+// One saved record and all its worker needs once nobody waits for it: its own hold on the folder, and the locked file.
+struct Held {
+    dir: Arc<File>,
+    name: OsString,
+    _lock: File,
+}
+
+fn kept(at: &Path, error: &io::Error) {
+    let error = from_io("undo", &at.exact_text(), error);
+    eprintln!("flea: copy undo recovery kept {}: {}", error.path, error.msg);
 }
 
 // The worker holds the record's lock until it ends, so no later look takes a record whose worker is still out.
-fn settle_within(saved: Saved, file: File, record: PathBuf, cancel: &AtomicBool) -> Waited {
+fn settle_within(saved: Saved, held: Held, cancel: &AtomicBool, late: &Late) -> Waited {
     let gate = Arc::new(Gate::default());
     let (tx, rx) = std::sync::mpsc::channel();
-    let shared = Arc::clone(&gate);
+    let (shared, late) = (Arc::clone(&gate), Arc::clone(late));
     std::thread::spawn(move || {
+        let at = saved.at().to_path_buf();
         let settled = saved.settle(&shared);
         if settled.is_ok() {
-            let _ = fs::remove_file(record);
+            let _ = fs::remove_file(held_path(&held.dir).join(&held.name));
         }
-        drop(file);
-        let _ = tx.send(settled);
+        drop(held);
+        if shared.finish() {
+            let _ = tx.send(settled);
+            return;
+        }
+        match settled {
+            Ok(Some(path)) => late(Recovered { restored: vec![path], late: true, ..Default::default() }),
+            // The gate turned this worker away, so the record stays for the next undo as the reply already said.
+            Err(error) if error.kind() == ErrorKind::TimedOut => {}
+            Err(error) => kept(&at, &error),
+            Ok(None) => {}
+        }
     });
     let started = Instant::now();
     loop {
-        match rx.recv_timeout(POLL) {
+        let left = CALL_DEADLINE.saturating_sub(started.elapsed());
+        match rx.recv_timeout(POLL.min(left)) {
             Ok(settled) => return Waited::Done(settled),
             Err(RecvTimeoutError::Disconnected) => {
                 return Waited::Done(Err(io::Error::other(
@@ -85,26 +115,22 @@ fn settle_within(saved: Saved, file: File, record: PathBuf, cancel: &AtomicBool)
         if !cancelled && started.elapsed() < CALL_DEADLINE {
             continue;
         }
-        if gate.give_up() {
-            return if cancelled {
-                Waited::Cancelled
-            } else {
-                Waited::Silent(false)
-            };
-        }
-        if started.elapsed() >= 2 * CALL_DEADLINE {
-            return Waited::Silent(true);
+        // None means the answer is on its way, so the next turn takes it.
+        match gate.give_up() {
+            Some(begun) if cancelled => return Waited::Cancelled(begun),
+            Some(begun) => return Waited::Silent(begun),
+            None => {}
         }
     }
 }
 
-pub(crate) fn recover(cancel: &AtomicBool) -> Recovered {
+pub(crate) fn recover(cancel: &AtomicBool, late: &Late) -> Recovered {
     let mut found = Recovered::default();
     if cfg!(test) {
         return found;
     }
     let Some(root) = root() else { return found };
-    if let Err(error) = scan(&root, cancel, &mut found) {
+    if let Err(error) = scan(&root, cancel, late, &mut found) {
         eprintln!(
             "flea: could not scan copy undo recovery at {}: {error}",
             root.display()
@@ -113,10 +139,10 @@ pub(crate) fn recover(cancel: &AtomicBool) -> Recovered {
     found
 }
 
-fn scan(root: &Path, cancel: &AtomicBool, found: &mut Recovered) -> io::Result<()> {
+fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) -> io::Result<()> {
     let dir = match owner_dir(root) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
-        result => result?,
+        result => Arc::new(result?),
     };
     let held = held_path(&dir);
     let mounts = mount_table().ok();
@@ -128,13 +154,6 @@ fn scan(root: &Path, cancel: &AtomicBool, found: &mut Recovered) -> io::Result<(
         let path = held.join(entry.file_name());
         let Some(file) = open_record(&dir, &path) else {
             continue;
-        };
-        let kept = |at: &Path, error: &io::Error| {
-            let error = from_io("undo", &at.exact_text(), error);
-            eprintln!(
-                "flea: copy undo recovery kept {}: {}",
-                error.path, error.msg
-            );
         };
         let saved = match Saved::read(&file) {
             Ok(saved) => saved,
@@ -158,7 +177,8 @@ fn scan(root: &Path, cancel: &AtomicBool, found: &mut Recovered) -> io::Result<(
                 msg,
             })
         };
-        match settle_within(saved, file, path, cancel) {
+        let record = Held { dir: Arc::clone(&dir), name: entry.file_name(), _lock: file };
+        match settle_within(saved, record, cancel, late) {
             Waited::Done(Ok(restored)) => found.restored.extend(restored),
             Waited::Done(Err(error)) => kept(&at, &error),
             Waited::Silent(begun) => {
@@ -173,8 +193,9 @@ fn scan(root: &Path, cancel: &AtomicBool, found: &mut Recovered) -> io::Result<(
                 ));
                 silent.push(mount);
             }
-            Waited::Cancelled => {
-                found.stopped = stopped("cancelled while an item from an interrupted copy undo was still to be put back".into());
+            Waited::Cancelled(begun) => {
+                let what = if begun { "is still being put back" } else { "was still to be put back" };
+                found.stopped = stopped(format!("cancelled while an item from an interrupted copy undo {what}"));
                 break;
             }
         }

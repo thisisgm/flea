@@ -85,9 +85,11 @@ pub(super) fn reverse_in(
         // Newest first, and the first file that is not this copy's any more stops it, as a step each did.
         Step::Copied { .. } if super::list::is_list(step) => {
             let mut files = super::list::List::open(step)?.backwards();
+            let mut gone = false;
             while let Some(file) = files.previous()? {
                 if let Step::Copied { to, created, .. } = &file {
-                    remove_copied(to, created, mounts, freed, None)?;
+                    remove_copied(to, created, mounts, freed, None).inspect_err(|_| freed.unsaved &= !gone)?;
+                    gone = true;
                 }
             }
         }
@@ -101,7 +103,11 @@ pub(super) fn reverse_in(
             if *merge {
                 match manifest.as_ref().map(|handle| copymanifest::remove_owned_in(handle, mounts, &mut freed.copies)) {
                     Some(Outcome::Done(report)) if report.kept.is_empty() => {}
-                    Some(Outcome::Done(report)) => return Err(copymanifest::undo_err(to, copymanifest::summarize(&report))),
+                    Some(Outcome::Done(report)) => {
+                        // What went is skipped by the next try, so the rest can still go then.
+                        freed.unsaved = report.unsaved;
+                        return Err(copymanifest::undo_err(to, copymanifest::summarize(&report)));
+                    }
                     _ => return Err(crate::backend::mergeapply::merge_foreign_undo(to)),
                 }
             } else {

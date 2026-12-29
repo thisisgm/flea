@@ -37,8 +37,10 @@ class Fixture:
         )
 
     @contextmanager
-    def backend(self, call=None, path=None, mode=None, *, browse=False, nofile=None):
+    def backend(self, call=None, path=None, mode=None, *, browse=False, nofile=None, before=None):
         env = self.env.copy()
+        if "FLEA_FAULT_STORE" in env:
+            env.update(LD_PRELOAD=str(self.shim))
         if call:
             env.update(LD_PRELOAD=str(self.shim), FLEA_FAULT_CALL=call,
                        FLEA_FAULT_PATH=str(path), FLEA_FAULT_MODE=str(mode))
@@ -49,7 +51,7 @@ class Fixture:
         with (self.root / "backend.stderr").open("w+") as stderr:
             proc = subprocess.Popen([self.binary, "--backend"], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=stderr, text=True,
-                                    env=env, cwd=self.root, start_new_session=True)
+                                    env=env, cwd=self.root, start_new_session=True, preexec_fn=before)
             wire = Wire(proc)
             try:
                 if nofile is not None:

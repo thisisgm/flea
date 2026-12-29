@@ -63,7 +63,11 @@ pub(crate) fn start(out: &mut impl Write, ops: &mut Ops, token: Option<UndoToken
     ops.undo.active = Some(Active { id, scope: Scope::default() });
     let tx = ops.tx.clone();
     thread::spawn(move || {
-        let found = std::panic::catch_unwind(|| recovery::recover(&cancel))
+        let later = tx.clone();
+        let late: recovery::Late = std::sync::Arc::new(move |found| {
+            let _ = later.send(OpMsg::UndoRecovered { id, token: None, found });
+        });
+        let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| recovery::recover(&cancel, &late)))
             .unwrap_or_else(|_| recovery::Recovered::stopped(internal_failure("undo", Path::new(""))));
         let _ = tx.send(OpMsg::UndoRecovered { id, token, found });
     });
@@ -77,6 +81,10 @@ pub(crate) fn recovered(
     token: Option<UndoToken>,
     found: recovery::Recovered,
 ) {
+    // Its undo answered long ago and another may be running. The loop has patched the search index by now.
+    if found.late {
+        return;
+    }
     if let Some(error) = found.report() {
         writeln!(out, "{}", error_line(&error)).ok();
         ops.live.finished_if(id);

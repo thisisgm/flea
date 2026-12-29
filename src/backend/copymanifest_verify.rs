@@ -9,6 +9,7 @@ use std::fs::{File, OpenOptions, Permissions};
 use std::io;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // A FUSE or SMB mount can report a change time of its own making after the close, so it proves no edit there.
 pub(crate) fn times_hold(root: &Path) -> bool {
@@ -35,13 +36,17 @@ pub(crate) fn check_owned(handle: &Handle, root: &Path, share: Share, found: usi
     }
     // An sshfs look leaves a second name for a moment, so each file there is asked for only as it goes.
     let share = if share == Share::Sshfs { Share::Other } else { share };
-    first_changed(&records, root, share)
+    first_changed(&records, root, share, &AtomicBool::new(false))
 }
 
-fn first_changed(records: &Records, root: &Path, share: Share) -> Tree {
+// A cancelled look proves nothing, so it answers Unreadable.
+fn first_changed(records: &Records, root: &Path, share: Share, cancel: &AtomicBool) -> Tree {
     let times = times_hold(root);
     let mut offset = records.start();
     loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Tree::Unreadable;
+        }
         let bytes = match records.next(&mut offset) {
             Ok(Some(bytes)) => bytes,
             Ok(None) => return Tree::Untouched,
@@ -59,33 +64,49 @@ fn first_changed(records: &Records, root: &Path, share: Share) -> Tree {
     }
 }
 
+// What the records say about a landed tree before a move removes its source.
+pub(crate) enum Verdict {
+    // Every recorded item is as the copy left it. Some is the root's identity after its mode was lent and put back.
+    Verified(Option<ItemIdentity>),
+    // No usable records: past the caps, no store, or a store that ran out of room. The whole tree has to be checked.
+    Fallback,
+    // An item differs, or the records or the tree could not be read.
+    Rejected(io::Error),
+}
+
 impl Writer {
-    // Whether the tree holds every recorded item as it was left and nothing else. None without usable records.
-    pub(crate) fn holds_only(&mut self, root: &Path) -> Option<bool> {
+    // Whether the tree holds every recorded item as it was left and nothing else. The look ends at the first item more
+    // than was recorded and at a cancel, so it never outgrows the record caps. Without usable records it is false.
+    pub(crate) fn holds_only(&mut self, root: &Path, cancel: &AtomicBool) -> bool {
         self.flush();
         if self.overflow || self.failed.is_some() || self.count == 0 {
-            return None;
+            return false;
         }
-        let records = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end).ok()?;
+        let held = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end);
+        let Ok(records) = held else { return false };
         let mut found = 0;
         let walked = walk(root, &mut |_, _, _| {
             found += 1;
+            if found > self.count || cancel.load(Ordering::Relaxed) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
             Ok(())
         });
-        Some(walked.is_ok() && found == self.count && matches!(first_changed(&records, root, Share::Other), Tree::Untouched))
+        walked.is_ok() && found == self.count && matches!(first_changed(&records, root, Share::Other, cancel), Tree::Untouched)
     }
 
-    // Past the caps there are no records, and the root's own identity has to do.
-    pub(crate) fn verify(&mut self, root: &Path) -> io::Result<Option<ItemIdentity>> {
+    pub(crate) fn verify(&mut self, root: &Path) -> Verdict {
         self.flush();
-        if self.failed.is_some() {
-            return Err(io::Error::other(
-                "the copied folder records could not be read",
-            ));
+        if let Some(error) = &self.failed {
+            eprintln!("flea: {error}");
         }
-        if self.overflow || self.count == 0 {
-            return Ok(None);
+        if self.failed.is_some() || self.overflow || self.count == 0 {
+            return Verdict::Fallback;
         }
+        self.compare(root).map_or_else(Verdict::Rejected, Verdict::Verified)
+    }
+
+    fn compare(&self, root: &Path) -> io::Result<Option<ItemIdentity>> {
         let times = times_hold(root);
         let records = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());

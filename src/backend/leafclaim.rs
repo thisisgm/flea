@@ -10,6 +10,8 @@ use std::path::Path;
 pub(crate) enum Refused {
     Io(io::Error),
     Returned(io::Error, Box<ItemIdentity>),
+    // The recovery record could not be saved, so the item was never touched.
+    Unsaved(io::Error),
     // Another item holds the name, and it is back there.
     Replaced,
     // The item could not go back, because its name was taken again; it stays in the private folder it was judged in.
@@ -20,6 +22,7 @@ impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Refused::Io(error) | Refused::Returned(error, _) => f.write_str(&io_message(error)),
+            Refused::Unsaved(error) => write!(f, "its recovery record could not be saved: {}", io_message(error)),
             Refused::Replaced => f.write_str("another item took its name"),
             Refused::Kept(kept) => write!(f, "the item at that name was {kept}"),
         }
@@ -174,7 +177,7 @@ impl CopyClaims {
         }
         // No record means no claim: the item keeps its public name, and nothing is unlinked there unguarded.
         let mut record = recovery::Record::prepare(&mut self.records, private, expected)
-            .map_err(|error| Refused::Io(io::Error::other(format!("its recovery record could not be saved: {}", io_message(&error)))))?;
+            .map_err(Refused::Unsaved)?;
         #[cfg(test)]
         crate::backend::opsreq::destdir::test_hook::passed(path);
         if let Err(error) = exclusive(&from, &claimed) {

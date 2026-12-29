@@ -315,3 +315,43 @@ fn undo_recovery_cancelled() {
 fn detached_history_releases_records() {
     run("detached_history_releases_records");
 }
+
+#[test]
+fn full_record_store() {
+    run("full_record_store");
+}
+
+#[test]
+fn move_keeps_source_of_unread_copy() {
+    run("move_keeps_source_of_unread_copy");
+}
+
+#[test]
+fn record_without_attributes() {
+    run("record_without_attributes");
+}
+
+#[test]
+fn unsaved_record_keeps_folder() {
+    run("unsaved_record_keeps_folder");
+}
+
+#[test]
+fn unsaved_record_keeps_merge() {
+    run("unsaved_record_keeps_merge");
+}
+
+#[test]
+fn detached_batch_keeps_records() {
+    run("detached_batch_keeps_records");
+}
+
+#[test]
+fn recovery_stalled_rename() {
+    run("recovery_stalled_rename");
+}
+
+#[test]
+fn recovery_stalled_rename_cancelled() {
+    run("recovery_stalled_rename_cancelled");
+}

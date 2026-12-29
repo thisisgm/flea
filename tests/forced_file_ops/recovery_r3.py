@@ -135,6 +135,21 @@ def publish_move_child_replaced(fixture, other):
     assert child.read_bytes() == OLD and (done["ok"], done["failed"]) == (0, 1), done
 
 
+def swap_in_one_tick(target, saved):
+    """Another file takes the place of one, with the change time its folder has."""
+    child = target / "one"
+    mode = target.stat().st_mode & 0o777
+    child.rename(saved)
+    child.write_bytes(OLD)
+    # Give both inodes a fresh change time in the same clock tick.
+    for _ in range(32):
+        child.chmod(0o600)
+        target.chmod(mode)
+        if child.stat().st_ctime_ns == target.stat().st_ctime_ns:
+            return
+    raise AssertionError("fixture could not produce equal nanosecond change times")
+
+
 def publish_copy_child_replaced(fixture, other):
     source, dest = transfer_paths(fixture, other, folder=True)
     target = dest / source.name
@@ -143,17 +158,7 @@ def publish_copy_child_replaced(fixture, other):
     with fixture.backend("renamed", str(dest) + "/", "resume") as wire:
         wire.transfer("copy", source, dest)
         wire.wait_stopped()
-        mode = target.stat().st_mode & 0o777
-        child.rename(saved)
-        child.write_bytes(OLD)
-        # Give both inodes a fresh change time in the same clock tick.
-        for _ in range(32):
-            child.chmod(0o600)
-            target.chmod(mode)
-            if child.stat().st_ctime_ns == target.stat().st_ctime_ns:
-                break
-        else:
-            raise AssertionError("fixture could not produce equal nanosecond change times")
+        swap_in_one_tick(target, saved)
         wire.resume()
         wire.transfer_result(source.name)
     with fixture.backend() as wire:

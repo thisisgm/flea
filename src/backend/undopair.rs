@@ -27,6 +27,8 @@ pub(super) struct Freed {
     pub(super) name: Option<Name>,
     pub(super) copies: super::leafclaim::CopyClaims,
     pub(super) returned: Option<ItemIdentity>,
+    // The step stopped because a recovery record could not be saved, with nothing of it gone that a later try would miss.
+    pub(super) unsaved: bool,
     // The folder an item could not return to after its link had gone: a later Undo returns it there and nowhere else.
     pub(super) left: Option<ItemIdentity>,
 }

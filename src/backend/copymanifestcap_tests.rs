@@ -191,3 +191,34 @@ fn a_move_with_no_records_refuses_a_landing_changed_since_its_root() {
     copyfile::verify_copied_tree(&mut progress, &landed, &mut published)
         .expect_err("the edit is newer than the root");
 }
+
+#[test]
+fn a_move_with_no_records_keeps_its_source_when_the_landing_cannot_be_read() {
+    use std::sync::atomic::AtomicBool;
+    if crate::backend::manifestdir::current_uid() == 0 {
+        return;
+    }
+    let d = TestDir::new("capunread");
+    let landed = folder(&d);
+    let inner = landed.join("inner");
+    std::fs::create_dir(&inner).unwrap();
+    let (cancel, mut sink) = (AtomicBool::new(false), |_: u64, _: u64| {});
+    let mut progress = copyfile::Progress {
+        cancel: &cancel,
+        on_bytes: &mut sink,
+        tree: Some(0),
+        partial: None,
+        manifest: None,
+        durability: None,
+        for_move: true,
+    };
+    let mode = |path: &Path, bits: u32| std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap();
+    for bits in [0o700, 0o000] {
+        mode(&inner, bits);
+        mode(&landed, 0o700);
+        let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
+        let checked = copyfile::verify_copied_tree(&mut progress, &landed, &mut published);
+        mode(&inner, 0o700);
+        assert_eq!(checked.is_ok(), bits == 0o700, "{checked:?}");
+    }
+}

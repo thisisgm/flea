@@ -40,16 +40,15 @@ pub(super) fn one_item(
             let created = landed.map_or_else(|| identity_in(dst, table), Ok)?;
             let mut step = undo::copied_as(src, dst, source, created);
             if let Step::Copied { manifest, .. } = &mut step {
-                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take(), dst);
+                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take());
             }
             steps.push(step);
         }
         // The partial is this operation's, so it is journaled and undo removes it like any created path.
         Err(err) => {
             if let Some(path) = p.partial.take() {
-                let (mut manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
+                let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
                 if let Some(e) = loud {
-                    manifest = Some(crate::backend::copymanifest::Handle::unrecorded(&path));
                     err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
                 }
                 let published = p.durability.as_mut().and_then(|d| d.landed.take());

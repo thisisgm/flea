@@ -53,9 +53,10 @@ fn may_work(step: &Step, mounts: &str) -> bool {
 }
 
 // None when nothing is left to do, when it is not certain what is left, or when this was the second try and reversed nothing.
+// A step that stopped before it touched its item, because no recovery record could be saved, is kept until one can.
 fn left(entry: &Entry, tried: bool, pass: &mut PassOut, mounts: &str) -> Option<Entry> {
     let landed: HashSet<usize> = pass.landed.as_ref()?.iter().copied().collect();
-    if tried && landed.is_empty() {
+    if tried && landed.is_empty() && !pass.unsaved {
         return None;
     }
     let mut steps = vec![Step::Barrier];
@@ -71,7 +72,7 @@ fn left(entry: &Entry, tried: bool, pass: &mut PassOut, mounts: &str) -> Option<
     }
     match steps.last_mut()? {
         Step::Trashed(item) => item.folder = pass.folder.take().map(Box::new).or(item.folder.take()),
-        step if !may_work(step, mounts) => return None,
+        step if !pass.unsaved && !may_work(step, mounts) => return None,
         _ => {}
     }
     let mut left = Entry { op: entry.op.clone(), steps };

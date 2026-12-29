@@ -179,11 +179,13 @@ pub(crate) fn nonce_of(step: &Step) -> Option<u64> {
     }
 }
 
+// Each file once, in filing order: every folder of one batch names the same one.
 pub(super) fn nonces(steps: &[Step]) -> Vec<u64> {
+    let mut met = HashSet::new();
     steps.iter().filter_map(|step| match step {
         Step::Copied { manifest: Some(handle), manifest_nonce, .. } if handle.requires_records() => *manifest_nonce,
         _ => nonce_of(step),
-    }).collect()
+    }).filter(|nonce| met.insert(*nonce)).collect()
 }
 
 // These lists' steps are in the history, or nowhere, so their locks can go.
