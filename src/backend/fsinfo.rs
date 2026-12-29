@@ -22,6 +22,7 @@ pub fn dev_of(path: &Path) -> u64 {
         0
     }
 }
+#[cfg(unix)]
 use std::ffi::{c_char, CString};
 use std::path::Path;
 
@@ -56,6 +57,7 @@ const MAGIC: &[(i64, &str)] = &[
 
 // struct statfs on linux, byte-identical on x86-64 and aarch64 (120 bytes, f_bavail at 32): the
 // fields this needs are f_type, f_bsize and f_bavail, and the rest is padding this never reads.
+#[cfg(unix)]
 #[repr(C)]
 struct StatFs {
     f_type: i64,
@@ -72,6 +74,7 @@ struct StatFs {
     f_spare: [i64; 4],
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn statfs(path: *const c_char, buf: *mut StatFs) -> i32;
 }
@@ -89,6 +92,7 @@ pub fn read(path: &Path) -> Option<Info> {
     read_with_magic(path).0
 }
 
+#[cfg(unix)]
 fn statfs_raw(path: &Path) -> Option<StatFs> {
     let c = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
     // Every field is written by the call, so the zeroed value is never read as a result.
@@ -110,18 +114,71 @@ fn statfs_raw(path: &Path) -> Option<StatFs> {
     Some(buf)
 }
 
+#[cfg(windows)]
+fn win_disk_space(path: &Path) -> Option<(u64, u64)> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let (mut avail, mut total) = (0u64, 0u64);
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, std::ptr::null_mut())
+    };
+    (ok != 0 && total > 0).then_some((avail, total))
+}
+
 // Sample input: a temp dir answers (Some, Some(local magic)); a missing path answers (None, None).
 pub fn read_with_magic(path: &Path) -> (Option<Info>, Option<i64>) {
-    let Some(buf) = statfs_raw(path) else { return (None, None) };
-    let info = Info { name: name_for(buf.f_type), free: buf.f_bavail.saturating_mul(buf.f_bsize.max(0) as u64), blocks: buf.f_blocks };
-    (Some(info), Some(buf.f_type))
+    #[cfg(unix)]
+    {
+        let Some(buf) = statfs_raw(path) else {
+            return (None, None);
+        };
+        let info = Info {
+            name: name_for(buf.f_type),
+            free: buf.f_bavail.saturating_mul(buf.f_bsize.max(0) as u64),
+            blocks: buf.f_blocks,
+        };
+        (Some(info), Some(buf.f_type))
+    }
+    #[cfg(windows)]
+    {
+        let Some((avail, total)) = win_disk_space(path) else {
+            return (None, None);
+        };
+        let name = crate::native::platform::Os::filesystem(path);
+        (
+            Some(Info {
+                name,
+                free: avail,
+                blocks: total,
+            }),
+            None,
+        )
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        (None, None)
+    }
 }
 
 // Available and total blocks for a mounted drive usage bar; zero total blocks reads as unknown.
 #[allow(dead_code)]
 pub fn read_usage_blocks(path: &Path) -> Option<(u64, u64)> {
-    let buf = statfs_raw(path)?;
-    (buf.f_blocks > 0).then_some((buf.f_bavail, buf.f_blocks))
+    #[cfg(unix)]
+    {
+        let buf = statfs_raw(path)?;
+        (buf.f_blocks > 0).then_some((buf.f_bavail, buf.f_blocks))
+    }
+    #[cfg(windows)]
+    {
+        win_disk_space(path)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        None
+    }
 }
 
 #[cfg(test)]
