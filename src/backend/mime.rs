@@ -1,4 +1,5 @@
-use foldhash::quality::RandomState;
+use flea::packedmap::{ArenaBuilder, SubMap};
+use foldhash::fast::RandomState;
 
 pub(super) type HashMap<K, V> = std::collections::HashMap<K, V, RandomState>;
 
@@ -6,12 +7,21 @@ pub(super) type HashMap<K, V> = std::collections::HashMap<K, V, RandomState>;
 pub(super) const LOWER_BYTES: usize = 256;
 
 pub struct Db {
+    arena: Box<str>,
     // A "cs" glob keys on its original text, every other glob on a lowercased copy, so one .c can beat the other.
-    by_suffix_cs: HashMap<String, (u32, String)>,
-    by_suffix: HashMap<String, (u32, String)>,
+    by_suffix_cs: SubMap,
+    by_suffix: SubMap,
     // Both flagged literal names have same-type unflagged twins here, so this map changes no answer today and exists to honour the flag uniformly.
-    by_name_cs: HashMap<String, (u32, String)>,
-    by_name: HashMap<String, (u32, String)>,
+    by_name_cs: SubMap,
+    by_name: SubMap,
+    // Fast-reject masks for literal whole-name globs containing a dot (e.g. CMakeLists.txt), so 99.9% of dotted files skip whole-name hashing.
+    dot_first_mask: u128,
+    dot_len_mask: u64,
+    // Fast-reject masks for case-sensitive suffix globs (e.g. *.C, *.c), so common suffixes skip hashing by_suffix_cs.
+    cs_last_mask: u128,
+    cs_len_mask: u64,
+    // Bit 0: non-ASCII or >= 64 byte dotted whole-name glob present. Bit 1: non-ASCII or >= 64 byte cs suffix present.
+    flags: u8,
 }
 
 impl Db {
@@ -78,18 +88,97 @@ impl Db {
                 }
             }
         }
+
+        let (mut dot_first_mask, mut dot_len_mask, mut flags) = (0u128, 0u64, 0u8);
+        for name in by_name_cs.keys().chain(by_name.keys()) {
+            if !name.contains('.') {
+                continue;
+            }
+            if !name.is_ascii() || name.len() >= 64 {
+                flags |= 1;
+            } else if let Some(&first) = name.as_bytes().first() {
+                dot_first_mask |= 1u128 << first.to_ascii_lowercase();
+                dot_len_mask |= 1u64 << name.len();
+            }
+        }
+        let (mut cs_last_mask, mut cs_len_mask) = (0u128, 0u64);
+        for suffix in by_suffix_cs.keys() {
+            if !suffix.is_ascii() || suffix.len() >= 64 {
+                flags |= 2;
+            } else if let Some(&last) = suffix.as_bytes().last() {
+                cs_last_mask |= 1u128 << last;
+                cs_len_mask |= 1u64 << suffix.len();
+            }
+        }
+
+        let mut arena = ArenaBuilder::new();
+        let by_suffix_cs = arena.table(
+            by_suffix_cs
+                .iter()
+                .map(|(k, (_, v))| (k.as_str(), v.as_str())),
+        );
+        let by_suffix = arena.table(by_suffix.iter().map(|(k, (_, v))| (k.as_str(), v.as_str())));
+        let by_name_cs = arena.table(
+            by_name_cs
+                .iter()
+                .map(|(k, (_, v))| (k.as_str(), v.as_str())),
+        );
+        let by_name = arena.table(by_name.iter().map(|(k, (_, v))| (k.as_str(), v.as_str())));
         Db {
+            arena: arena.finish(),
             by_suffix_cs,
             by_suffix,
             by_name_cs,
             by_name,
+            dot_first_mask,
+            dot_len_mask,
+            cs_last_mask,
+            cs_len_mask,
+            flags,
         }
+    }
+
+    // False guarantees no literal whole-name glob can match a dotted filename `name`.
+    #[inline]
+    pub(super) fn may_be_dotted_whole_name(&self, name: &str) -> bool {
+        if self.flags & 1 != 0 {
+            return true;
+        }
+        let len = name.len();
+        if len == 0 || len >= 64 || (self.dot_len_mask & (1u64 << len)) == 0 {
+            return false;
+        }
+        let first = name.as_bytes()[0];
+        first < 128 && (self.dot_first_mask & (1u128 << first.to_ascii_lowercase())) != 0
+    }
+
+    #[inline]
+    fn may_be_cs_suffix(&self, suffix: &str) -> bool {
+        if self.flags & 2 != 0 {
+            return true;
+        }
+        let len = suffix.len();
+        if len == 0 || len >= 64 || (self.cs_len_mask & (1u64 << len)) == 0 {
+            return false;
+        }
+        let last = suffix.as_bytes()[len - 1];
+        last < 128 && (self.cs_last_mask & (1u128 << last)) != 0
     }
 
     // Takes a name or a path, and answers on the last component: a directory's own dot is not a suffix.
     pub fn lookup(&self, name: &str) -> Option<&str> {
         // A name that is not UTF-8 is typed by its shown spelling, where its extension is.
         let shown = flea::bytename::display(last_component(name));
+        let bytes = shown.as_bytes();
+        let inner_dot = (bytes.len() > 1)
+            .then(|| bytes[1..].iter().position(|&b| b == b'.').map(|at| at + 1))
+            .flatten();
+        if let Some(dot) = inner_dot
+            && shown[dot..].is_ascii()
+            && !self.may_be_dotted_whole_name(&shown)
+        {
+            return self.by_extension_suffix(&shown, &shown[dot..]);
+        }
         with_lower(&shown, |lower| {
             self.by_whole_name(&shown, lower)
                 .or_else(|| self.by_extension(&shown, lower))
@@ -99,9 +188,9 @@ impl Db {
     pub(super) fn by_whole_name(&self, name: &str, lower: &str) -> Option<&str> {
         let found = self
             .by_name_cs
-            .get(name)
-            .or_else(|| self.by_name.get(lower));
-        found.map(|(_, mime)| camera_type(mime, name))
+            .get(&self.arena, name)
+            .or_else(|| self.by_name.get(&self.arena, lower));
+        found.map(|mime| camera_type(mime, name))
     }
 
     pub(super) fn by_extension(&self, name: &str, lower: &str) -> Option<&str> {
@@ -113,14 +202,32 @@ impl Db {
             if dot == 0 {
                 continue;
             }
-            if let Some((_, mime)) = self.by_suffix_cs.get(&name[dot..]) {
+            if let Some(mime) = self.by_suffix_cs.get(&self.arena, &name[dot..]) {
                 return Some(camera_type(mime, name));
             }
-            if let Some((_, mime)) = self.by_suffix.get(&lower[dot_lower..]) {
+            if let Some(mime) = self.by_suffix.get(&self.arena, &lower[dot_lower..]) {
                 return Some(camera_type(mime, name));
             }
         }
         flea::rawname::mime_for_name(name).or_else(|| dxf_type(name))
+    }
+
+    // Extension-only lookup from an ASCII suffix starting at the first inner dot of `name`.
+    pub(super) fn by_extension_suffix(&self, name: &str, suffix: &str) -> Option<&str> {
+        with_lower(suffix, |lower| {
+            for (dot, _) in suffix.match_indices('.') {
+                let raw = &suffix[dot..];
+                if self.may_be_cs_suffix(raw)
+                    && let Some(mime) = self.by_suffix_cs.get(&self.arena, raw)
+                {
+                    return Some(camera_type(mime, name));
+                }
+                if let Some(mime) = self.by_suffix.get(&self.arena, &lower[dot..]) {
+                    return Some(camera_type(mime, name));
+                }
+            }
+            flea::rawname::mime_for_name(name).or_else(|| dxf_type(name))
+        })
     }
 }
 
@@ -130,11 +237,15 @@ pub(super) fn last_component(name: &str) -> &str {
 }
 
 pub(super) fn with_lower<T>(name: &str, read: impl FnOnce(&str) -> T) -> T {
+    let bytes = name.as_bytes();
+    if bytes.iter().all(|&b| b < 128 && !b.is_ascii_uppercase()) {
+        return read(name);
+    }
     let mut buffer = [0; LOWER_BYTES];
     if name.is_ascii()
         && let Some(lower) = buffer.get_mut(..name.len())
     {
-        lower.copy_from_slice(name.as_bytes());
+        lower.copy_from_slice(bytes);
         lower.make_ascii_lowercase();
         if let Ok(lower) = std::str::from_utf8(lower) {
             return read(lower);

@@ -19,11 +19,10 @@ impl<'a> Lookups<'a> {
         let db = self.db;
         let base = last_component(name);
         let shown = flea::bytename::display(base);
-        let inner_dot = shown
-            .bytes()
-            .skip(1)
-            .position(|byte| byte == b'.')
-            .map(|at| at + 1);
+        let bytes = shown.as_bytes();
+        let inner_dot = (bytes.len() > 1)
+            .then(|| memchr::memchr(b'.', &bytes[1..]).map(|at| at + 1))
+            .flatten();
         // Lowercasing can depend on the letters before it outside ASCII, so only an ASCII extension is shared.
         let Some(suffix) = inner_dot
             .map(|dot| &shown[dot..])
@@ -31,12 +30,20 @@ impl<'a> Lookups<'a> {
         else {
             return db.lookup(base);
         };
+        if !db.may_be_dotted_whole_name(shown.as_ref()) {
+            if let Some(found) = self.seen.get(suffix) {
+                return *found;
+            }
+            let found = db.by_extension_suffix(shown.as_ref(), suffix);
+            self.seen.insert(suffix.to_owned(), found);
+            return found;
+        }
         with_lower(shown.as_ref(), |lower| {
             db.by_whole_name(shown.as_ref(), lower).or_else(|| {
                 if let Some(found) = self.seen.get(suffix) {
                     return *found;
                 }
-                let found = db.by_extension(shown.as_ref(), lower);
+                let found = db.by_extension_suffix(shown.as_ref(), suffix);
                 self.seen.insert(suffix.to_owned(), found);
                 found
             })

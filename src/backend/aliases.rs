@@ -1,8 +1,9 @@
+use flea::packedmap::PackedMap;
 use foldhash::quality::RandomState;
 use std::collections::{HashMap, HashSet};
 
 pub struct Aliases {
-    to_canonical: HashMap<String, String, RandomState>,
+    to_canonical: PackedMap,
     raw_mimes: HashSet<String, RandomState>,
     raw_image_only: bool,
 }
@@ -22,7 +23,8 @@ impl Aliases {
     // Sample input, /usr/share/mime/aliases: "image/heic image/heif", the alias first, then its canonical name.
     // Sources arrive lowest-to-highest priority so a higher-priority alias overrides a colliding lower entry.
     pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Aliases {
-        let mut to_canonical = HashMap::with_hasher(RandomState::default());
+        let mut to_canonical: HashMap<&'a str, &'a str, RandomState> =
+            HashMap::with_hasher(RandomState::default());
         // corner: a blank, comment or spaceless line is skipped; see AGENTS.md "MIME aliases".
         for text in sources {
             for line in text.lines() {
@@ -34,7 +36,7 @@ impl Aliases {
                     let alias = alias.trim();
                     let canonical = canonical.trim();
                     if !alias.is_empty() && !canonical.is_empty() {
-                        to_canonical.insert(alias.to_string(), canonical.to_string());
+                        to_canonical.insert(alias, canonical);
                     }
                 }
             }
@@ -42,14 +44,14 @@ impl Aliases {
         let mut raw_mimes = HashSet::with_hasher(RandomState::default());
         let mut raw_image_only = true;
         for (_, mime) in flea::rawname::FORMATS {
-            let canonical = to_canonical.get(mime).map_or(mime, String::as_str);
+            let canonical = to_canonical.get(mime).copied().unwrap_or(mime);
             if !canonical.starts_with("image/") {
                 raw_image_only = false;
             }
             raw_mimes.insert(canonical.to_string());
         }
         Aliases {
-            to_canonical,
+            to_canonical: PackedMap::from_pairs(to_canonical),
             raw_mimes,
             raw_image_only,
         }
