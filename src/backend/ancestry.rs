@@ -32,7 +32,7 @@ pub struct Gone {
 }
 
 enum Ask {
-    Follow(u64, Sender<Event>, PathBuf),
+    Follow(u64, Sender<Event>, PathBuf, Option<(u64, u64)>),
     // A client's own check comes from its listing watch; None is a folder above some client moving.
     Check(Option<u64>),
     Leave(u64),
@@ -59,13 +59,18 @@ impl Ancestry {
         }
     }
 
-    // A landed listing: its folder and every folder above it are followed from now on.
-    pub fn follow(&mut self, base: &Path) {
+    // A landed listing can supply the identity it already verified before the follower arms.
+    pub fn follow(&mut self, base: &Path, known_id: Option<(u64, u64)>) {
         self.leaving = None;
         if let Some(events) = &self.events {
             static ASKS: LazyLock<mpsc::Sender<Ask>> = LazyLock::new(start);
             let follower = self.follower.get_or_insert_with(|| ASKS.clone());
-            let _ = follower.send(Ask::Follow(self.client, events.clone(), base.to_path_buf()));
+            let _ = follower.send(Ask::Follow(
+                self.client,
+                events.clone(),
+                base.to_path_buf(),
+                known_id,
+            ));
         }
     }
 
@@ -160,12 +165,41 @@ fn pump(fd: c_int, wake: mpsc::Sender<Ask>) {
     }
 }
 
-// Sample: "/w/a" answers its device and inode while it is a folder, None once nothing or a file answers there.
-pub(crate) fn identity(dir: &Path) -> Option<(u64, u64)> {
+#[cfg(test)]
+thread_local! {
+    static NEXT_METADATA_ERROR: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+}
+
+fn metadata(dir: &Path) -> io::Result<std::fs::Metadata> {
+    #[cfg(test)]
+    if let Some(errno) = NEXT_METADATA_ERROR.take() {
+        return Err(io::Error::from_raw_os_error(errno));
+    }
     std::fs::metadata(dir)
-        .ok()
-        .filter(|meta| meta.is_dir())
-        .map(|meta| (meta.dev(), meta.ino()))
+}
+
+enum DirLookup {
+    Dir((u64, u64)),
+    Absent,
+    Inconclusive,
+}
+
+fn lookup_dir(dir: &Path) -> DirLookup {
+    match metadata(dir) {
+        Ok(meta) if meta.is_dir() => DirLookup::Dir((meta.dev(), meta.ino())),
+        Ok(_) => DirLookup::Absent,
+        Err(err) => match err.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => DirLookup::Absent,
+            _ => DirLookup::Inconclusive,
+        },
+    }
+}
+
+pub(crate) fn identity(dir: &Path) -> Option<(u64, u64)> {
+    match lookup_dir(dir) {
+        DirLookup::Dir(id) => Some(id),
+        DirLookup::Absent | DirLookup::Inconclusive => None,
+    }
 }
 
 // What a check finds at a followed path: nothing new, another folder under the same name, or nothing there.
@@ -179,11 +213,14 @@ pub(crate) enum Verdict {
 // Sample: "/w/p/open-me" recorded, then `mv /w/p /x` answers Gone("/w").
 // A listed folder nothing could stat (a gvfs path gio reads past a disconnected FUSE mount) is left to its own re-list.
 pub(crate) fn verdict(base: &Path, recorded: Option<(u64, u64)>) -> Verdict {
-    match (identity(base), recorded) {
-        (Some(now), Some(was)) if now == was => Verdict::Same,
-        (Some(_), _) => Verdict::Replaced,
-        (None, None) => Verdict::Same,
-        (None, Some(_)) => Verdict::Gone(nearest_parent(base, |p| p.is_dir())),
+    match (lookup_dir(base), recorded) {
+        (DirLookup::Dir(now), Some(was)) if now == was => Verdict::Same,
+        (DirLookup::Dir(_), _) => Verdict::Replaced,
+        (DirLookup::Absent, None) | (DirLookup::Inconclusive, _) => Verdict::Same,
+        // Start above the departed path in case it reappears during the parent lookup.
+        (DirLookup::Absent, Some(_)) => base.parent().map_or(Verdict::Same, |parent| {
+            Verdict::Gone(nearest_parent(parent, Path::is_dir))
+        }),
     }
 }
 
@@ -205,8 +242,8 @@ impl Follower {
     fn run(mut self, queue: mpsc::Receiver<Ask>) {
         for ask in queue {
             match ask {
-                Ask::Follow(client, events, base) => {
-                    self.follow(client, events, base);
+                Ask::Follow(client, events, base, known_id) => {
+                    self.follow(client, events, base, known_id);
                     self.settle(client, false);
                 }
                 Ask::Check(Some(client)) => self.settle(client, true),
@@ -222,10 +259,16 @@ impl Follower {
     }
 
     // The new folders are armed before the old ones go, so a folder both paths share keeps its watch throughout.
-    fn follow(&mut self, client: u64, events: Sender<Event>, base: PathBuf) {
+    fn follow(
+        &mut self,
+        client: u64,
+        events: Sender<Event>,
+        base: PathBuf,
+        known_id: Option<(u64, u64)>,
+    ) {
         let wds = self.arm(&base);
         self.leave(client);
-        let id = identity(&base);
+        let id = known_id.or_else(|| identity(&base));
         self.clients.insert(
             client,
             Client {
@@ -250,7 +293,7 @@ impl Follower {
                 }
             }
             Verdict::Replaced => {
-                self.follow(client, events.clone(), base.clone());
+                self.follow(client, events.clone(), base.clone(), None);
                 let _ = events.send(Event::PollChanged(base));
             }
             Verdict::Gone(parent) => {

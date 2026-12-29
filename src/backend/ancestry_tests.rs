@@ -62,8 +62,8 @@ fn an_overflow_still_reports_folders_that_moved_in_the_lost_events() {
         clients: HashMap::new(),
         refs: HashMap::new(),
     };
-    follower.follow(1, events.clone(), one.clone());
-    follower.follow(2, events, two.clone());
+    follower.follow(1, events.clone(), one.clone(), None);
+    follower.follow(2, events, two.clone(), None);
     let limit: usize = std::fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
         .unwrap()
         .trim()
@@ -197,7 +197,7 @@ fn the_open_folder_is_owed_once_then_only_the_folder_it_was_sent_to() {
         "a re-list of the gone folder gets its line again"
     );
     assert_eq!(ancestry.crossed(parent), None);
-    ancestry.follow(parent);
+    ancestry.follow(parent, None);
     assert!(
         ancestry.owes(parent, parent),
         "a landed listing starts over"
@@ -224,7 +224,7 @@ fn a_folder_above_moving_away_names_the_nearest_folder_still_there() {
     let open = dir.dir("p/mid/open-me");
     let (tx, rx) = crate::backend::events::channel();
     let mut ancestry = Ancestry::new(tx);
-    ancestry.follow(&open);
+    ancestry.follow(&open, None);
     // The follower arms on its own thread; a check it answers proves it holds the watches.
     ancestry.check();
     assert!(
@@ -256,7 +256,7 @@ fn a_folder_gone_before_its_first_stat_is_re_listed_on_check() {
     std::fs::remove_dir(&open).expect("the sandbox deletes its own empty folder");
     let (tx, rx) = crate::backend::events::channel();
     let mut ancestry = Ancestry::new(tx);
-    ancestry.follow(&open);
+    ancestry.follow(&open, None);
     ancestry.check();
     assert!(
         matches!(rx.recv_timeout(DEADLINE), Ok(Event::PollChanged(path)) if path == open),
@@ -266,6 +266,56 @@ fn a_folder_gone_before_its_first_stat_is_re_listed_on_check() {
         rx.recv_timeout(QUIET).is_err(),
         "and the follower says nothing else"
     );
+}
+
+#[test]
+fn a_known_folder_moved_before_follow_reports_gone() {
+    let dir = TestDir::new("ancestry-known-root");
+    let open = dir.dir("parent/open-me");
+    let id = identity(&open).expect("the open folder has an identity");
+    std::fs::rename(dir.join("parent"), dir.join("moved")).unwrap();
+
+    let (tx, rx) = crate::backend::events::channel();
+    let mut ancestry = Ancestry::new(tx);
+    ancestry.follow(&open, Some(id));
+    assert_eq!(
+        gone_from(&rx),
+        Gone {
+            path: open,
+            parent: dir.path().to_path_buf(),
+        }
+    );
+}
+
+#[test]
+fn a_transient_metadata_error_keeps_the_known_folder_armed() {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    let dir = TestDir::new("ancestry-transient-stat");
+    let open = dir.dir("open-me");
+    let id = identity(&open).unwrap();
+    let fd = unsafe { inotify_init1(IN_CLOEXEC) };
+    assert!(fd >= 0, "this box has no inotify to test with");
+    let _owned = unsafe { OwnedFd::from_raw_fd(fd) };
+    let mut follower = Follower {
+        fd,
+        clients: HashMap::new(),
+        refs: HashMap::new(),
+    };
+    let (tx, rx) = crate::backend::events::channel();
+    NEXT_METADATA_ERROR.set(Some(libc::EIO));
+    follower.follow(1, tx, open.clone(), Some(id));
+    let wds = follower.clients[&1].wds.clone();
+    assert!(!wds.is_empty());
+    follower.settle(1, false);
+    assert_eq!(NEXT_METADATA_ERROR.get(), None);
+    assert!(rx.try_recv().is_err(), "transient EIO reported departure");
+    assert_eq!(follower.clients[&1].id, Some(id));
+    assert_eq!(follower.clients[&1].wds, wds);
+
+    std::fs::rename(&open, dir.join("moved")).unwrap();
+    follower.settle(1, false);
+    assert!(matches!(rx.try_recv(), Ok(Event::Gone(gone))
+            if gone.path == open && gone.parent == dir.path()));
 }
 
 // Each folder's watch is counted per client, and the last client leaving takes it out of the kernel.
@@ -282,8 +332,8 @@ fn a_shared_folder_watch_goes_when_the_last_client_leaves() {
         refs: HashMap::new(),
     };
     let (tx, _rx) = crate::backend::events::channel();
-    follower.follow(1, tx.clone(), one);
-    follower.follow(2, tx, two);
+    follower.follow(1, tx.clone(), one, None);
+    follower.follow(2, tx, two, None);
     let shared: Vec<c_int> = follower.clients[&1]
         .wds
         .iter()
@@ -323,8 +373,8 @@ fn two_clients_under_one_folder_keep_its_watch_until_neither_follows() {
     let (tx_one, rx_one) = crate::backend::events::channel();
     let (tx_two, rx_two) = crate::backend::events::channel();
     let (mut first, mut second) = (Ancestry::new(tx_one), Ancestry::new(tx_two));
-    first.follow(&one);
-    second.follow(&two);
+    first.follow(&one, None);
+    second.follow(&two, None);
     first.forget();
     second.check();
     assert!(
