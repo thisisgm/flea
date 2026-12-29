@@ -146,6 +146,17 @@ int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned f
         return fault("rename", 0);
     if (at_matches("undo-claim", oldfd, old))
         fault("undo-claim", 0);
+    if (at_matches("recovery-wait", newfd, new)) {
+        const char *release = getenv("FLEA_FAULT_RELEASE");
+        fault("recovery-wait", 0);
+        if (!release)
+            _exit(125);
+        for (int attempt = 0; access(release, F_OK); ++attempt) {
+            if (attempt == 1000)
+                _exit(125);
+            usleep(10000);
+        }
+    }
     int result = next(oldfd, old, newfd, new, flags);
     char child[PATH_MAX];
     if (!result && snprintf(child, sizeof child, "%s/one", old) < (int)sizeof child

@@ -19,6 +19,7 @@ pub(crate) const AT_LEAST: usize = 512;
 // All lists together, some 700,000 files; past it the oldest go, and a copy too big alone cannot be undone.
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
 const FOLDER: &str = "undo-lists";
+const TREE_PREFIX: &str = "tree-";
 const OWNER_ONLY: u32 = 0o700;
 const REGULAR: u32 = 0o100000;
 // Every folder of lists this process has met, so a move patches the lists that name the moved item.
@@ -79,18 +80,39 @@ fn make_folder(history: &Path) -> std::io::Result<PathBuf> {
     Ok(folder)
 }
 
+pub(crate) fn store_manifest(write: impl FnOnce(File) -> std::io::Result<()>) -> std::io::Result<u64> {
+    let history = session().ok_or(std::io::ErrorKind::NotFound)?;
+    let folder = make_folder(&history)?;
+    let held = hold(&folder).ok_or(std::io::ErrorKind::PermissionDenied)?;
+    let nonce = (u64::from(super::nonce_high_once()) << 32) | u64::from(super::nonce_high_once());
+    let path = folder.join(format!("{TREE_PREFIX}{nonce:016x}"));
+    let file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?;
+    if let Err(error) = write(file).and_then(|()| held.0.sync_all()) {
+        let _ = std::fs::remove_file(&path);
+        return Err(error);
+    }
+    guard(&PARKED).push((nonce, held));
+    Ok(nonce)
+}
+
+pub(crate) fn open_manifest(nonce: u64) -> Option<File> {
+    let path = session()?.join(FOLDER).join(format!("{TREE_PREFIX}{nonce:016x}"));
+    let (file, meta) = crate::backend::regfile::open_if_regular_with_meta(&path, crate::oflags::O_NOFOLLOW).ok()?;
+    (meta.uid() == current_uid() && meta.mode() & 0o077 == 0).then(|| file.into_inner())
+}
+
 // Sample input: a list with nonce 255 is the file 00000000000000ff.
-fn lists_in(folder: &Path) -> Vec<(u64, PathBuf)> {
+fn lists_in(folder: &Path, include_trees: bool) -> Vec<(u64, PathBuf)> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
     entries
         .flatten()
         .filter_map(|entry| {
-            Some((
-                u64::from_str_radix(entry.file_name().to_str()?, 16).ok()?,
-                entry.path(),
-            ))
+            let leaf = entry.file_name();
+            let name = leaf.to_str()?;
+            let hex = if include_trees { name.strip_prefix(TREE_PREFIX).unwrap_or(name) } else { name };
+            Some((u64::from_str_radix(hex, 16).ok()?, entry.path()))
         })
         .collect()
 }
@@ -123,7 +145,10 @@ fn nonce_of(step: &Step) -> Option<u64> {
 }
 
 pub(super) fn nonces(steps: &[Step]) -> Vec<u64> {
-    steps.iter().filter_map(nonce_of).collect()
+    steps.iter().filter_map(|step| match step {
+        Step::Copied { manifest: Some(handle), manifest_nonce, .. } if handle.requires_records() => *manifest_nonce,
+        _ => nonce_of(step),
+    }).collect()
 }
 
 // These lists' steps are in the history, or nowhere, so their locks can go.
@@ -143,7 +168,7 @@ fn sweep(folder: &Path, cap: u64, live: impl FnOnce() -> Option<HashSet<u64>>) {
     if !crate::uistore::try_lock_exclusive(&dir.0).unwrap_or(false) {
         return;
     }
-    let lists = lists_in(folder);
+    let lists = lists_in(folder, true);
     if lists.is_empty() {
         return;
     }

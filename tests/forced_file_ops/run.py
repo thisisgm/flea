@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 
+import recovery_r3
 import renames
 import reversal
 import transfers
@@ -89,6 +90,15 @@ CASES = {
         reversal.undo_move_folder_keeps_replacement, trashes.trash_quota_failure,
         trashes.trash_timeout_after_local_failure,
         reversal.rollback_copied_folder_without_access, reversal.rollback_copied_folder_with_search_only,
+        recovery_r3.undo_recovery_off_dispatch, recovery_r3.undo_recovery_collision,
+        recovery_r3.undo_recovery_parent_replaced,
+        recovery_r3.undo_recovery_parent_deleted,
+        recovery_r3.undo_recovery_device_mismatch,
+        recovery_r3.undo_recovery_partial_record,
+        recovery_r3.publish_move_child_replaced,
+        recovery_r3.publish_copy_child_replaced,
+        recovery_r3.folder_batch_low_limit,
+        recovery_r3.merge_undo_reuses_stage,
     )
 }
 

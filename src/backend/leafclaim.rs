@@ -78,13 +78,14 @@ mod tests;
 #[path = "copyclaim_recovery.rs"]
 pub(crate) mod recovery;
 
-use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 
 // A copy Undo holds one reclaimable folder per destination parent for the whole pass.
 #[derive(Default)]
 pub(crate) struct CopyClaims {
-    parents: HashMap<PathBuf, Option<PrivateDir>>,
+    parents: VecDeque<(PathBuf, Option<PrivateDir>)>,
+    records: recovery::Directory,
 }
 
 fn unavailable(error: &io::Error) -> bool {
@@ -101,6 +102,10 @@ fn direct_remove(path: &Path, expected: &ItemIdentity, remove: impl FnOnce(&Path
 }
 
 impl CopyClaims {
+    pub(crate) fn forget_below(&mut self, folder: &Path) {
+        self.parents.retain(|(key, _)| !key.starts_with(folder));
+    }
+
     pub(crate) fn remove(
         &mut self,
         path: &Path,
@@ -108,35 +113,58 @@ impl CopyClaims {
         skip_claim: bool,
         remove: impl FnOnce(&Path, bool) -> io::Result<bool>,
     ) -> Result<(), Refused> {
-        let (Some(parent), Some(leaf)) = (path.parent(), path.file_name()) else {
+        self.remove_from(path, path, expected, skip_claim, remove)
+    }
+
+    pub(crate) fn remove_from(
+        &mut self,
+        path: &Path,
+        shown: &Path,
+        expected: &ItemIdentity,
+        skip_claim: bool,
+        remove: impl FnOnce(&Path, bool) -> io::Result<bool>,
+    ) -> Result<(), Refused> {
+        let (Some(parent), Some(key), Some(leaf)) = (path.parent(), shown.parent(), path.file_name()) else {
             return Err(Refused::Io(ErrorKind::InvalidInput.into()));
         };
         if skip_claim {
             return direct_remove(path, expected, remove);
         }
-        let slot = match self.parents.entry(parent.to_path_buf()) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let private = match PrivateDir::reclaimable(parent, leaf) {
-                    Ok(private) => Some(private),
-                    Err(error) if unavailable(&error) => None,
-                    Err(error) => return Err(Refused::Io(error)),
-                };
-                entry.insert(private)
+        // At most 16 parents, each holding two or three descriptors. The public spelling is stable across fd opens.
+        const MAX_PARENTS: usize = 16;
+        let slot = if let Some(index) = self.parents.iter().position(|(name, _)| name == key) {
+            &mut self.parents[index].1
+        } else {
+            if self.parents.len() == MAX_PARENTS {
+                self.parents.pop_front();
             }
+            let private = match PrivateDir::reclaimable(parent, leaf) {
+                Ok(private) => Some(private),
+                Err(error) if unavailable(&error) => None,
+                Err(error) => return Err(Refused::Io(error)),
+            };
+            let index = self.parents.len();
+            self.parents.push_back((key.to_path_buf(), private));
+            &mut self.parents[index].1
         };
         let Some(private) = slot else {
             return direct_remove(path, expected, remove);
         };
+        if !private.serves_parent(parent).map_err(Refused::Io)? {
+            return Err(Refused::Replaced);
+        }
         private.set_leaf(leaf);
         let (from, claimed) = (private.beside(), private.item());
         let before = from.symlink_metadata().map_err(Refused::Io)?;
         if !expected.unchanged_for_move(&ItemIdentity::record(&before)) {
             return Err(Refused::Replaced);
         }
-        let mut record = match recovery::Record::prepare(private, expected) {
+        let mut record = match recovery::Record::prepare(&mut self.records, private, expected) {
             Ok(record) => record,
-            Err(error) if unavailable(&error) => return direct_remove(path, expected, remove),
+            Err(error) if unavailable(&error) => {
+                *slot = None;
+                return direct_remove(path, expected, remove);
+            }
             Err(error) => return Err(Refused::Io(error)),
         };
         #[cfg(test)]

@@ -2,6 +2,7 @@
 use super::{Decoded, Handle, Kept, Outcome, Report, decode};
 use crate::backend::statx::fresh::{Share, left_by};
 use crate::backend::undo::ItemIdentity;
+use crate::backend::undo::leafclaim::{CopyClaims, Refused};
 use std::path::{Component, Path, PathBuf};
 
 // A manifest path is always under its root; anything else is kept, never followed.
@@ -20,28 +21,30 @@ pub(super) fn contained(root: &Path, rel: &Path) -> Option<PathBuf> {
 // Reverse creation order is deepest first; Records::previous streams that way without holding the manifest whole.
 #[cfg(test)]
 pub fn remove_owned(handle: &Handle) -> Outcome {
-    remove_owned_in(handle, "")
+    remove_owned_in(handle, "", &mut CopyClaims::default())
 }
 
-pub fn remove_owned_in(handle: &Handle, mounts: &str) -> Outcome {
-    remove_owned_at(handle, &handle.root, mounts, false)
+pub(crate) fn remove_owned_in(handle: &Handle, mounts: &str, copies: &mut CopyClaims) -> Outcome {
+    remove_owned_at(handle, &handle.root, mounts, (false, true), copies)
 }
 
 pub(crate) fn remove_owned_at(
     handle: &Handle,
     root: &Path,
     mounts: &str,
-    claimed: bool,
+    (claimed, isolate_leaves): (bool, bool),
+    copies: &mut CopyClaims,
 ) -> Outcome {
     let mut report = Report {
         total: handle.count,
         removed: 0,
         kept: Vec::new(),
     };
-    let mut offset = handle.records.end();
+    let Some(records) = handle.records() else { return Outcome::Fallback };
+    let mut offset = records.end();
     let mut processed = 0usize;
     loop {
-        let bytes = match handle.records.previous(&mut offset) {
+        let bytes = match records.previous(&mut offset) {
             Ok(Some(bytes)) => bytes,
             Ok(None) => break,
             Err(_) => return unfinished(handle, report, processed),
@@ -50,7 +53,7 @@ pub(crate) fn remove_owned_at(
         let Some(record) = decode(&bytes) else {
             return unfinished(handle, report, processed - 1);
         };
-        remove_one(handle, root, &record, mounts, claimed, &mut report);
+        remove_one(handle, root, &record, mounts, (claimed, isolate_leaves), copies, &mut report);
         if report.kept.first().is_some_and(|kept| kept.reason == LEFT) {
             break;
         }
@@ -70,6 +73,22 @@ pub(super) fn unfinished(handle: &Handle, mut report: Report, processed: usize) 
     Outcome::Done(report)
 }
 
+// Pin each parent without following symlinks before touching a leaf, including on deep trees.
+pub(super) fn held_entry(root: &Path, rel: &Path) -> std::io::Result<(PathBuf, Option<std::fs::File>)> {
+    use crate::backend::copyfile::held_path;
+    use std::os::unix::fs::OpenOptionsExt;
+    let open_dir = |at: &Path| std::fs::OpenOptions::new().read(true)
+        .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW | crate::oflags::O_PATH)
+        .open(at);
+    let abs = contained(root, rel).ok_or(std::io::ErrorKind::InvalidData)?;
+    let Some(leaf) = rel.file_name() else { return Ok((abs, None)) };
+    let mut dir = open_dir(root)?;
+    for component in rel.parent().into_iter().flat_map(Path::components) {
+        dir = open_dir(&held_path(&dir).join(component))?;
+    }
+    Ok((held_path(&dir).join(leaf), Some(dir)))
+}
+
 // The next look would leave one more, so undo stops at the first one and names it before anything else it kept.
 const LEFT: &str = "undo stopped, because this second name of a copied file may still be there";
 
@@ -78,43 +97,19 @@ fn remove_one(
     root: &Path,
     record: &Decoded,
     mounts: &str,
-    claimed: bool,
+    (claimed, isolate_leaves): (bool, bool),
+    copies: &mut CopyClaims,
     report: &mut Report,
 ) {
-    use crate::backend::copyfile::{held_path, open_dir};
-    use crate::backend::undo::leafclaim::{CopyClaims, Refused};
-
     let shown = handle.root.join(&record.rel);
-    let Some(mut abs) = contained(root, &record.rel) else {
-        return report.kept.push(Kept {
+    let (abs, _parent) = match held_entry(root, &record.rel) {
+        Ok(held) => held,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(_) => return report.kept.push(Kept {
             path: shown,
             reason: "it was replaced after the copy",
-        });
+        }),
     };
-    // Pin each parent without following symlinks before touching the leaf.
-    let mut parent = None;
-    if let Some(leaf) = record.rel.file_name() {
-        let held = (|| {
-            let mut dir = open_dir(root)?;
-            for component in record.rel.parent().into_iter().flat_map(Path::components) {
-                dir = open_dir(&held_path(&dir).join(component))?;
-            }
-            Ok::<_, std::io::Error>(dir)
-        })();
-        match held {
-            Ok(dir) => {
-                abs = held_path(&dir).join(leaf);
-                parent = Some(dir);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-            Err(_) => {
-                return report.kept.push(Kept {
-                    path: shown,
-                    reason: "it was replaced after the copy",
-                });
-            }
-        }
-    }
     let share = Share::on(record.dev, mounts);
     // Share probes need the known public spelling when no root was claimed.
     let lookup = if share == Share::Other || claimed {
@@ -141,15 +136,7 @@ fn remove_one(
             };
         }
     };
-    let was = ItemIdentity::from_parts(
-        record.dev,
-        record.ino,
-        record.kind,
-        record.len,
-        record.mtime,
-        (0, 0),
-        None,
-    );
+    let was = record.identity();
     let now = ItemIdentity::looked(&meta, ino);
     if !was.same_item(&now) {
         return report.kept.push(Kept {
@@ -164,6 +151,7 @@ fn remove_one(
         });
     }
     let removed = if meta.is_dir() {
+        copies.forget_below(&shown);
         abs.symlink_metadata()
             .map(|m| ItemIdentity::record(&m))
             .and_then(|current| {
@@ -178,15 +166,15 @@ fn remove_one(
         now.after_probe(&abs, share)
             .map_err(Refused::Io)
             .and_then(|current| {
-                CopyClaims::default().remove(
+                copies.remove_from(
                     &abs,
+                    &shown,
                     &current,
-                    claimed || share == Share::Sshfs,
+                    claimed || share != Share::Other || !isolate_leaves,
                     |path, _| std::fs::remove_file(path).map(|()| true),
                 )
             })
     };
-    drop(parent);
     match removed {
         Ok(()) => report.removed += 1,
         Err(Refused::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}

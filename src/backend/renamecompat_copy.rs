@@ -47,11 +47,11 @@ pub(super) fn copy_then_remove_with(
             None => rename_error(error),
         });
     }
-    drop(progress);
     let seen = stamps::take();
     // Roll back the landed copy if its containing directory could not be confirmed.
-    if durability.flush_dirs().and_then(|()| settle(&mut durability, to, source)).is_err() {
-        let msg = match take_back(to, durability.landed.as_ref()) {
+    if progress.durability.as_deref_mut().is_some_and(|durability| durability.flush_dirs().and_then(|()| settle(durability, to, source)).is_err()) {
+        let published = progress.durability.as_deref().and_then(|durability| durability.landed.as_ref());
+        let msg = match take_back(to, published) {
             Ok(()) => RENAME_UNCONFIRMED.to_string(),
             Err(cleanup) => {
                 *retry_safe = false;
@@ -68,7 +68,12 @@ pub(super) fn copy_then_remove_with(
             msg,
         });
     }
-    remove_source(from, to, source, seen.as_ref(), durability.landed.as_ref(), retry_safe)
+    let mut published = progress.durability.as_deref_mut().and_then(|durability| durability.landed.take());
+    if source == Source::Item && let Err(error) = crate::backend::copyfile::verify_copied_tree(&mut progress, to, &mut published) {
+        *retry_safe = false;
+        return Err(rename_error(error));
+    }
+    remove_source(from, to, source, seen.as_ref(), published.as_ref(), retry_safe)
 }
 
 // A stage is this job's own copy of an item still in place, so only an item's own bytes are worth the wait.

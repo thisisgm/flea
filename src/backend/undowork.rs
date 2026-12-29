@@ -15,20 +15,22 @@ use std::thread;
 
 use super::{forget_pending, pending_busy, Ops};
 
-fn claim(
-    out: &mut impl Write,
-    ops: &mut Ops,
-    token: &Option<UndoToken>,
-) -> Option<(usize, Journal, ClaimedUndo)> {
+fn ready(out: &mut impl Write, ops: &mut Ops) -> bool {
     if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
         let e = op_err("undo", "", "an operation is already running");
         writeln!(out, "{}", error_line(&e)).ok();
         out.flush().ok();
-        return None;
+        return false;
     }
-    if pending_busy(out, ops, "undo") {
-        return None;
-    }
+    !pending_busy(out, ops, "undo")
+}
+
+fn claim(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    id: usize,
+    token: &Option<UndoToken>,
+) -> Option<(Journal, ClaimedUndo)> {
     let claimed = match ops.journal.claim_undo_entry(token.as_ref()) {
         Ok(claimed) => claimed,
         Err(error) => {
@@ -37,18 +39,54 @@ fn claim(
             return None;
         }
     };
-    let (id, _cancel) = ops.claim_transfer();
     let scope = Scope::of_steps(&claimed.entry.steps);
     ops.undo.active = Some(Active { id, scope });
     // Keep a deferred placeholder while the worker owns the journal so concurrent arrivals queue.
     let mut placeholder = Journal::new();
     placeholder.deferred = Some(Vec::new());
     let journal = std::mem::replace(&mut *ops.journal, placeholder);
-    Some((id, journal, claimed))
+    Some((journal, claimed))
 }
 
 pub(crate) fn start(out: &mut impl Write, ops: &mut Ops, token: Option<UndoToken>) -> bool {
-    let Some((id, mut journal, claimed)) = claim(out, ops, &token) else {
+    if !ready(out, ops) {
+        return false;
+    }
+    let (id, _cancel) = ops.claim_transfer();
+    if cfg!(test) {
+        return start_reverse(out, ops, id, token);
+    }
+    // Queue dependent requests until recovery lands. Claim the newest history entry only after recovery finishes.
+    ops.undo.active = Some(Active { id, scope: Scope::default() });
+    let tx = ops.tx.clone();
+    thread::spawn(move || {
+        let restored = crate::backend::undo::leafclaim::recovery::recover();
+        let _ = tx.send(OpMsg::UndoRecovered { id, token, restored });
+    });
+    true
+}
+
+pub(crate) fn recovered(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    id: usize,
+    token: Option<UndoToken>,
+    restored: Option<std::path::PathBuf>,
+) {
+    if let Some(path) = restored {
+        let error = op_err("undo", &path.exact_text(), "restored an item from an interrupted copy undo");
+        writeln!(out, "{}", error_line(&error)).ok();
+        ops.live.finished_if(id);
+        ops.undo.finish(id);
+    } else {
+        start_reverse(out, ops, id, token);
+    }
+}
+
+fn start_reverse(out: &mut impl Write, ops: &mut Ops, id: usize, token: Option<UndoToken>) -> bool {
+    let Some((mut journal, claimed)) = claim(out, ops, id, &token) else {
+        ops.live.finished_if(id);
+        ops.undo.finish(id);
         return false;
     };
     let invalidate_jobs = token.is_some();
@@ -159,7 +197,12 @@ pub(crate) fn test_sync(
     ops: &mut Ops,
     token: Option<UndoToken>,
 ) -> crate::backend::undo::Reached {
-    let Some((id, mut journal, claimed)) = claim(out, ops, &token) else {
+    if !ready(out, ops) {
+        return Default::default();
+    }
+    let (id, _cancel) = ops.claim_transfer();
+    let Some((mut journal, claimed)) = claim(out, ops, id, &token) else {
+        ops.live.finished_if(id);
         return Default::default();
     };
     let invalidate_jobs = token.is_some();

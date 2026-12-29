@@ -64,6 +64,10 @@ pub(crate) fn closer() -> impl Fn(std::fs::File) -> std::io::Result<()> + Send +
 fn close_with(file: std::fs::File, fault: Option<i32>) -> std::io::Result<()> {
     // Linux frees the descriptor whatever close answers, so a failed close is never retried.
     let closed = unsafe { close(file.into_raw_fd()) };
+    #[cfg(test)]
+    if let Some(settle) = AFTER_CLOSE.with(|slot| slot.take()) {
+        settle();
+    }
     if let Some(errno) = fault {
         return Err(std::io::Error::from_raw_os_error(errno));
     }
@@ -71,6 +75,18 @@ fn close_with(file: std::fs::File, fault: Option<i32>) -> std::io::Result<()> {
         return Err(std::io::Error::last_os_error());
     }
     Ok(())
+}
+
+// GVFS can finish an upload after close, so count it only after a fresh stat sees the requested length.
+pub(super) fn confirm(
+    p: &mut super::Progress, len: u64, dst: super::At<'_>, w: Option<std::fs::File>, written: Option<&Metadata>,
+) -> Result<Metadata, FleaError> {
+    let result = w.map_or(Ok(()), close_file).map_err(Unlanded::Failed)
+        .and_then(|()| await_landed(dst.at, len, p.cancel))
+        .and_then(|meta| matches_written(written, meta));
+    let meta = result.map_err(|error| land_failed(p, dst, written, error))?;
+    super::remember_landed(p, &meta);
+    Ok(meta)
 }
 
 // The staged inode must be the one the final name shows, even when another file has the requested length.
@@ -150,9 +166,15 @@ fn fresh_len(at: &Path) -> std::io::Result<(Metadata, Option<u64>)> {
 
 #[cfg(test)]
 thread_local! {
+    static AFTER_CLOSE: std::cell::Cell<Option<Box<dyn FnOnce()>>> = std::cell::Cell::new(None);
     static CLOSE_FAULT: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
     static SHORT_LOOKS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     static NO_WAIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(super) fn test_after_close(settle: impl FnOnce() + 'static) {
+    AFTER_CLOSE.with(|slot| slot.set(Some(Box::new(settle))));
 }
 
 // Sample input: test_fail_closes(Some(5)) makes every close on this thread, and on closers it starts, close and answer EIO.

@@ -566,6 +566,7 @@ fn run_transfer_into(
         slot.settle(&mut steps);
     }
     run.finish(&mut steps);
+    durability.manifests.persist(&mut steps);
     // Entries that waited on a batch join the counts where they land, copy or move alike.
     if durability.rename_fat { steps.iter_mut().for_each(super::fatnames::mark_step); }
     let entry = Entry { op: if merging && !moving { "merge".to_string() } else if moving { "move".to_string() } else { "copy".to_string() }, steps };

@@ -93,6 +93,9 @@ pub(super) fn copy_dir_at(
 ) -> Result<(), FleaError> {
     // Issue 110: a child is reached through held descriptors, or past the window through ".." checked by identity, so a parent renamed aside cannot redirect the tree.
     let from = open_dir(src.at).map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
+    if p.for_move && p.manifest.is_none() {
+        p.manifest = crate::backend::copymanifest::writer_for(src.named, dst.named);
+    }
     // A move removes every folder's contents once the copy lands, so a folder that cannot give them up fails now.
     if p.for_move {
         writable(&from, src.named)?;
@@ -159,7 +162,7 @@ pub(super) fn copy_dir_at(
     };
     if let Err(e) = r {
         if folder.staged() {
-            return Err(drop_folder(p, dst, &folder, e));
+            return Err(drop_folder(p, dst, &folder, &into, e));
         }
         // A failed MTP tree can contain an unverified upload target, so leave it out of recursive cleanup and undo.
         if native_mtp {
@@ -188,7 +191,7 @@ pub(super) fn copy_dir_at(
     settle(&from, &into, keep);
     if let Err(e) = folder.publish(dst.at) {
         let refused = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
-        return Err(drop_folder(p, dst, &folder, refused));
+        return Err(drop_folder(p, dst, &folder, &into, refused));
     }
     super::remember_root(p, &into);
     touch(p, dst.named);

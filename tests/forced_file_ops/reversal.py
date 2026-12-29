@@ -140,14 +140,15 @@ def undo_copy_killed_after_claim(fixture, other):
     assert not target.exists()
     target.write_bytes(OLD)
     with fixture.backend() as wire:
-        wire.undo()
+        reply = wire.undo()
+        assert (reply.get("t"), reply.get("ok")) == ("undone", True), reply
     assert target.read_bytes() == OLD
     target.unlink()
     with fixture.backend() as wire:
         restored = wire.undo()
         assert restored["path"] == str(target), restored
         assert "restored an item from an interrupted copy undo" == restored["msg"], restored
-    assert (prior_dest / prior.name).read_bytes() == OLD
+    assert not (prior_dest / prior.name).exists()
     assert target.is_file() and target.stat().st_ino == inode, list(dest.iterdir())
     assert tree(dest) == {target.name: DATA}
 

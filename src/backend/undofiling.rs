@@ -88,7 +88,7 @@ impl Journal {
                 Step::Copied {
                     manifest: Some(handle),
                     ..
-                } => handle.clone(),
+                } if !handle.requires_records() => handle.clone(),
                 _ => continue,
             };
             let nonce = self.next_nonce();

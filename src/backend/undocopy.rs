@@ -31,6 +31,7 @@ pub(super) fn remove_copied(
         .map_err(|e| from_io("undo", &to.to_string_lossy(), &e))?;
     let mut detail = None;
     let mut partial_done = false;
+    let mut children = super::leafclaim::CopyClaims::default();
     let removed = freed
         .copies
         .remove(to, &current, share != Share::Other, |at, claimed| {
@@ -39,7 +40,7 @@ pub(super) fn remove_copied(
                 return Ok(true);
             }
             let mut seen = None;
-            if manifest.is_none_or(Handle::complete) {
+            if manifest.is_none_or(|handle| handle.complete() && !handle.requires_records()) {
                 (seen, detail) = copied_tree(at, to, created, share);
                 if detail.is_some() {
                     return Ok(false);
@@ -47,7 +48,7 @@ pub(super) fn remove_copied(
             }
 
             if let Some(handle) = manifest {
-                match copymanifest::remove_owned_at(handle, at, mounts, claimed) {
+                match copymanifest::remove_owned_at(handle, at, mounts, (claimed, false), &mut children) {
                     Outcome::Done(report) if report.kept.is_empty() => {
                         return match at.symlink_metadata() {
                             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
@@ -60,6 +61,10 @@ pub(super) fn remove_copied(
                     }
                     Outcome::Done(report) => {
                         detail = Some(copymanifest::undo_err(to, copymanifest::summarize(&report)));
+                        return Ok(false);
+                    }
+                    Outcome::Fallback if handle.requires_records() => {
+                        detail = Some(copymanifest::undo_err(to, "the record of this copied folder could not be read".into()));
                         return Ok(false);
                     }
                     Outcome::Fallback if !created.unchanged_for_move(&current) => return Ok(false),

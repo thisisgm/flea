@@ -77,7 +77,7 @@ pub(super) fn names(d: &TestDir, dir: &str) -> BTreeSet<String> {
 }
 
 pub(super) fn lists(d: &TestDir) -> usize {
-    lists_in(&d.join("history").join(FOLDER)).len()
+    lists_in(&d.join("history").join(FOLDER), true).len()
 }
 
 // Every step with its lists read out, as the kind and the two names it carries.

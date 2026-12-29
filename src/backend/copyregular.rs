@@ -219,11 +219,13 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
         stage: commit.stage,
     };
     // A batch_syncfs stick confirms 64 files with one syncfs, so a small file skips its own fsync.
-    let batch = commit.durable && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
+    let batch = commit.durable && !commit.stage.settles_on_close()
+        && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
     if commit.durable && (!batch || commit.inflight) {
         crate::backend::durable::fsync_file(&w).map_err(|e| target.sync_failure(p, &w, e))?;
     }
-    let seen = seen_open(p, &w);
+    let settling = commit.stage.settles_on_close();
+    let seen = if settling { None } else { seen_open(p, &w) };
     let written = seen.as_ref().and_then(|result| result.as_ref().ok());
     // NFS keeps an open file whose part name goes as .nfs until it closes, so a named part closes before it takes the name.
     let w = if !batch && commit.stage.sibling_leaf().is_some() {
@@ -260,27 +262,23 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     let result = match (w, p.durability.as_mut()) {
         (Some(w), Some(durability)) if batch => {
             durability.hold(w, if commit.inflight { 0 } else { commit.done });
-            Ok(())
+            Ok(None)
         }
-        (w, _) => land(p, commit.len, commit.dst, w, written),
+        (w, _) => landed::confirm(p, commit.len, commit.dst, w, written).map(Some),
     };
-    record_open(p, commit.dst.named, seen);
+    if settling {
+        if let Ok(Some(meta)) = &result
+            && let Some(writer) = p.manifest.as_mut()
+        {
+            writer.record(commit.dst.named, meta);
+        }
+    } else {
+        record_open(p, commit.dst.named, seen);
+    }
     result?;
     if let Some(carried) = p.tree.as_mut() {
         *carried += commit.done;
     }
-    Ok(())
-}
-
-// gvfs answers fsync and close before a WebDAV upload ends, so the file counts once close succeeds and a fresh stat shows all of it.
-fn land(p: &mut Progress, len: u64, dst: At, w: Option<File>, written: Option<&Metadata>) -> Result<(), FleaError> {
-    let landed = w
-        .map_or(Ok(()), landed::close_file)
-        .map_err(landed::Unlanded::Failed)
-        .and_then(|()| landed::await_landed(dst.at, len, p.cancel))
-        .and_then(|meta| landed::matches_written(written, meta));
-    let meta = landed.map_err(|e| landed::land_failed(p, dst, written, e))?;
-    super::remember_landed(p, &meta);
     Ok(())
 }
 

@@ -231,6 +231,10 @@ impl PrivateDir {
         Ok((folder, identity))
     }
 
+    pub(crate) fn serves_parent(&self, parent: &Path) -> io::Result<bool> {
+        Ok(same(&self.beside.metadata()?, &parent.metadata()?))
+    }
+
     fn stands_in(&self) -> &File {
         self.outside.as_ref().unwrap_or(&self.beside)
     }

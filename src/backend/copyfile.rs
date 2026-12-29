@@ -198,7 +198,7 @@ fn left_partial(p: &mut Progress, dst: &Path, e: FleaError) -> FleaError {
 }
 
 // A staged folder that failed goes whole, so its name never holds part of a tree; one that will not go is journaled.
-fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, e: FleaError) -> FleaError {
+fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std::fs::File, e: FleaError) -> FleaError {
     let leaf = folder
         .at()
         .file_name()
@@ -212,9 +212,14 @@ fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, e: FleaError) -> Flea
     #[cfg(not(test))]
     let removed = remove_tree(folder.at());
     p.partial = removed.err().and(leaf);
-    // This folder's own manifest names paths that never existed, so undo judges the sibling whole; a merge keeps its records.
-    if p.partial.is_some() && p.manifest.as_ref().is_some_and(|m| m.root() == dst.named) {
-        p.manifest = None;
+    if let Some(partial) = &p.partial {
+        if let Some(writer) = p.manifest.as_mut()
+            && writer.root() == dst.named
+        {
+            writer.relocate(partial);
+        }
+        // The held staged root, rather than the last child copied, owns this remainder.
+        remember_root(p, into);
     }
     if let Some(durability) = p.durability.as_mut() {
         if removed.is_ok() {
@@ -362,10 +367,8 @@ pub(super) fn remember_landed(p: &mut Progress, meta: &std::fs::Metadata) {
 }
 
 fn remember_root(p: &mut Progress, into: &std::fs::File) {
-    if let Some(durability) = p.durability.as_mut()
-        && let Ok(meta) = into.metadata()
-    {
-        durability.landed = Some(crate::backend::undo::ItemIdentity::record(&meta));
+    if let Some(durability) = p.durability.as_mut() {
+        durability.landed = into.metadata().ok().as_ref().map(crate::backend::undo::ItemIdentity::record);
     }
 }
 
@@ -409,6 +412,7 @@ fn cancel_err(path: &Path) -> FleaError {
 mod kernel;
 #[path = "copymove.rs"]
 mod movement;
+pub(crate) use movement::verify_copied_tree;
 #[path = "copyregular.rs"]
 mod regular;
 #[path = "copyspace.rs"]

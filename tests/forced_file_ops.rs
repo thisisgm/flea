@@ -185,3 +185,53 @@ fn rollback_copied_folder_without_access() {
 fn rollback_copied_folder_with_search_only() {
     run("rollback_copied_folder_with_search_only");
 }
+
+#[test]
+fn undo_recovery_off_dispatch() {
+    run("undo_recovery_off_dispatch");
+}
+
+#[test]
+fn undo_recovery_collision() {
+    run("undo_recovery_collision");
+}
+
+#[test]
+fn undo_recovery_parent_replaced() {
+    run("undo_recovery_parent_replaced");
+}
+
+#[test]
+fn undo_recovery_parent_deleted() {
+    run("undo_recovery_parent_deleted");
+}
+
+#[test]
+fn undo_recovery_device_mismatch() {
+    run("undo_recovery_device_mismatch");
+}
+
+#[test]
+fn undo_recovery_partial_record() {
+    run("undo_recovery_partial_record");
+}
+
+#[test]
+fn publish_move_child_replaced() {
+    run("publish_move_child_replaced");
+}
+
+#[test]
+fn publish_copy_child_replaced() {
+    run("publish_copy_child_replaced");
+}
+
+#[test]
+fn folder_batch_low_limit() {
+    run("folder_batch_low_limit");
+}
+
+#[test]
+fn merge_undo_reuses_stage() {
+    run("merge_undo_reuses_stage");
+}

@@ -107,10 +107,10 @@ pub(crate) fn step(step: &Step) -> Json {
             to,
             source,
             created,
+            manifest,
             manifest_nonce,
             merge,
             rename_fat,
-            ..
         } => {
             let mut pairs = vec![
                 ("k", s("cp")),
@@ -121,6 +121,9 @@ pub(crate) fn step(step: &Step) -> Json {
             ];
             if let Some(nonce) = manifest_nonce {
                 pairs.push(("nonce", n(nonce)));
+            }
+            if let Some(tree) = manifest.as_ref().and_then(|handle| handle.saved_tree()) {
+                pairs.push(("tree", tree));
             }
             obj(super::fatnames::mark_renamed(
                 super::mergeapply::mark_merge(pairs, *merge),

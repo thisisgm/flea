@@ -4,19 +4,29 @@ use crate::error::{path_in_message, FleaError};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+#[path = "copymanifest_verify.rs"]
+mod verify;
+
+#[path = "copymanifest_store.rs"]
+mod store;
+pub(crate) use store::Batch;
 
 // Twice the largest tree this product is benched against; past it the copy still runs, but undo falls back to the whole-tree check rather than recording more.
 const MAX_ENTRIES: usize = 200_000;
 // About 32 bytes of header plus short names times the entry cap, rounded up.
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
-// dev(8) + ino(8) + kind(4) + len(8) + mtime sec(8) + mtime nsec(8).
-const HEADER: usize = 44;
+// Device, inode, kind, length, mtime, and optional birth time.
+const HEADER: usize = 57;
 // The two length words Manifest::append writes around each record.
 const FRAMING: u64 = 16;
 
 // Buffered while the copy runs and appended every 64 KiB, so a 100,000-file tree never sits in memory whole.
 pub struct Writer {
-    inner: Manifest,
+    inner: Arc<Mutex<Manifest>>,
+    start: u64,
+    end: u64,
     root: PathBuf,
     count: usize,
     overflow: bool,
@@ -31,7 +41,8 @@ const FLUSH_AT: usize = 65536;
 // The journal step holds this instead of the records: an fd to the same anonymous file, so dropping the step closes the last holder and the manifest goes with it.
 #[derive(Clone, Debug)]
 pub struct Handle {
-    records: Records,
+    records: Option<Records>,
+    saved: Option<store::Saved>,
     root: PathBuf,
     count: usize,
     coverage: Coverage,
@@ -46,13 +57,21 @@ enum Coverage {
 // PartialEq is journal identity (which copy this belongs to), never proof that the filesystem still holds those paths; the per-record checks at undo time are that.
 impl PartialEq for Handle {
     fn eq(&self, other: &Self) -> bool {
-        self.root == other.root && self.count == other.count
+        self.root == other.root && self.count == other.count && self.saved == other.saved
     }
 }
 
 impl Handle {
     pub(crate) fn complete(&self) -> bool {
         self.coverage == Coverage::Complete
+    }
+
+    pub(crate) fn requires_records(&self) -> bool {
+        self.saved.is_some()
+    }
+
+    pub(crate) fn unrecorded(root: &Path) -> Self {
+        Self { records: None, saved: Some(store::Saved::default()), root: root.to_path_buf(), count: 0, coverage: Coverage::Partial }
     }
 
     // The records name items relative to the root, so a root spelled another way moves the whole manifest.
@@ -62,7 +81,7 @@ impl Handle {
 
     #[cfg(test)]
     pub fn fd_raw(&self) -> i32 {
-        self.records.file_raw()
+        self.records.as_ref().unwrap().file_raw()
     }
 }
 
@@ -86,23 +105,10 @@ pub enum Outcome {
 
 // A tree copy records its destination; anything else keeps today's single check.
 pub fn writer_for(src: &Path, dst: &Path) -> Option<Writer> {
-    let meta = src.symlink_metadata().ok()?;
-    if meta.file_type().is_symlink() || !meta.is_dir() || !dst.is_absolute() {
+    if !src.symlink_metadata().ok()?.is_dir() {
         return None;
     }
-    match Writer::create_for(src, dst) {
-        // No off-copy filesystem still copies, but never silently: undo falls back to the whole-tree check.
-        Err(e) => {
-            eprintln!("flea: copy manifest unavailable for {}: {e}", dst.display());
-            None
-        }
-        Ok(writer) => Some(writer),
-    }
-}
-
-// A move copies only across filesystems, but EXDEV through a symlinked parent defeats a device check, so every directory move is manifested; a rename drops it unread.
-pub fn writer_for_move(src: &Path, dst: &Path) -> Option<Writer> {
-    writer_for(src, dst)
+    Batch::default().writer(src, dst)
 }
 
 // Finish a failed copy loud: Ok manifest or None, plus a loud error when the append itself failed.
@@ -132,7 +138,7 @@ pub fn finish_loud(writer: Option<Writer>) -> (Option<Handle>, Option<String>) {
 pub(crate) fn test_unverified(root: &std::path::Path) -> Handle {
     let mut inner = crate::backend::trashmanifest::Manifest::new_on_filesystem(root).expect("anonymous manifest");
     inner.append(b"framing without a record inside").expect("one damaged frame");
-    Handle { records: inner.records(), root: root.to_path_buf(), count: 1, coverage: Coverage::Partial }
+    Handle { records: Some(inner.records()), saved: None, root: root.to_path_buf(), count: 1, coverage: Coverage::Partial }
 }
 
 impl Writer {
@@ -140,30 +146,14 @@ impl Writer {
         &self.root
     }
 
-    fn create_for(src: &Path, root: &Path) -> Result<Self, String> {
-        use crate::backend::manifestdir::{candidate_dirs, current_uid, forbid_for, qualifying_dirs};
-        if !root.is_absolute() {
-            return Err("a manifest root must be absolute".into());
-        }
-        let uid = current_uid();
-        let forbid = forbid_for(src, root);
-        let mut last = "no runtime directory for the copy manifest lives off the copy's own filesystems".to_string();
-        for dir in qualifying_dirs(&candidate_dirs(uid), &forbid, uid) {
-            // Retry qualifying off-copy filesystems without moving the named fallback onto the copy.
-            match Manifest::new_on_filesystem(&dir) {
-                Ok(inner) => {
-                    return Ok(Self { inner, root: root.to_path_buf(), count: 0, overflow: false, failed: None, buf: Vec::new(), ends: Vec::new() })
-                }
-                Err(e) => last = e,
-            }
-        }
-        Err(last)
+    pub(crate) fn relocate(&mut self, root: &Path) {
+        self.root = root.to_path_buf();
     }
 
     // Tests record under their own sandbox, which names both ends; production names the real copy.
     #[cfg(test)]
     fn create(root: &Path) -> Result<Self, String> {
-        Self::create_for(root, root)
+        Batch::default().writer(root, root).ok_or_else(|| "no copy manifest store".into())
     }
 
     // Identity arrives with the path from the caller's own descriptor (fstat, no lookup), so a rename between create and record cannot substitute another file.
@@ -184,7 +174,8 @@ impl Writer {
         let need = HEADER + rel.len();
         // The buffer holds unframed records, so every buffered record's framing counts, not only the new one's.
         let framed = (self.ends.len() as u64 + 1) * FRAMING;
-        if self.inner.len() + self.buf.len() as u64 + need as u64 + framed > MAX_BYTES {
+        let added = self.buf.len() as u64 + need as u64 + framed;
+        if self.end - self.start + added > MAX_BYTES || self.end + added > store::MAX_BATCH_BYTES {
             self.overflow = true;
             return;
         }
@@ -233,8 +224,10 @@ impl Writer {
             records.push(&self.buf[start..end as usize]);
             start = end as usize;
         }
-        if let Err(e) = self.inner.append_all_labelled("copy manifest", &records) {
-            self.failed = Some(e);
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        match inner.append_all_labelled("copy manifest", &records) {
+            Ok(()) => self.end = inner.len(),
+            Err(e) => self.failed = Some(e),
         }
         self.buf.clear();
         self.ends.clear();
@@ -252,7 +245,9 @@ impl Writer {
         if let Some(e) = self.failed.take() {
             return Err(e);
         }
-        Ok(Some(Handle { records: self.inner.records(), root: self.root, count: self.count, coverage: Coverage::Partial }))
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let records = inner.range(self.start, self.end)?;
+        Ok(Some(Handle { records: Some(records), saved: None, root: self.root, count: self.count, coverage: Coverage::Partial }))
     }
 }
 
@@ -271,6 +266,11 @@ fn encode_into(out: &mut Vec<u8>, meta: &std::fs::Metadata, rel: &[u8]) {
     out.extend_from_slice(&meta.len().to_le_bytes());
     out.extend_from_slice(&meta.mtime().to_le_bytes());
     out.extend_from_slice(&meta.mtime_nsec().to_le_bytes());
+    let born = crate::backend::permissions::born_of(meta);
+    out.push(u8::from(born.is_some()));
+    let (seconds, nanos) = born.unwrap_or_default();
+    out.extend_from_slice(&seconds.to_le_bytes());
+    out.extend_from_slice(&nanos.to_le_bytes());
     out.extend_from_slice(rel);
 }
 
@@ -280,6 +280,7 @@ struct Decoded {
     kind: u32,
     len: u64,
     mtime: (i64, i64),
+    born: Option<(u64, u32)>,
     rel: PathBuf,
 }
 
@@ -295,8 +296,20 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
         kind: u32::from_le_bytes(bytes.get(16..20)?.try_into().ok()?),
         len: u64::from_le_bytes(num(20..28)?),
         mtime: (i64::from_le_bytes(num(28..36)?), i64::from_le_bytes(num(36..44)?)),
+        born: (bytes[44] == 1).then_some((
+            u64::from_le_bytes(num(45..53)?),
+            u32::from_le_bytes(bytes[53..57].try_into().ok()?),
+        )),
         rel: PathBuf::from(rel),
     })
+}
+
+impl Decoded {
+    fn identity(&self) -> crate::backend::undo::ItemIdentity {
+        crate::backend::undo::ItemIdentity::from_parts(
+            self.dev, self.ino, self.kind, self.len, self.mtime, (0, 0), self.born,
+        )
+    }
 }
 
 #[path = "copymanifest_remove.rs"]
@@ -305,7 +318,7 @@ mod remove;
 pub use remove::remove_owned;
 #[cfg(test)]
 use remove::{contained, unfinished};
-pub use remove::remove_owned_in;
+pub(crate) use remove::remove_owned_in;
 pub(crate) use remove::remove_owned_at;
 
 // Whole sentences for the existing undo reply shape: how many went, then the first kept item and why; the log names every kept item.

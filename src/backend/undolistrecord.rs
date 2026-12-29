@@ -287,7 +287,7 @@ pub(crate) fn moved<'a>(pairs: impl IntoIterator<Item = (&'a ItemIdentity, &'a I
         return;
     }
     let folders = guard(&FOLDERS).clone();
-    let lists: Vec<_> = folders.iter().flat_map(|folder| lists_in(folder)).collect();
+    let lists: Vec<_> = folders.iter().flat_map(|folder| lists_in(folder, false)).collect();
     if lists.is_empty() {
         return;
     }

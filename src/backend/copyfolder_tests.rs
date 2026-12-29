@@ -127,9 +127,9 @@ fn a_folder_name_taken_mid_copy_is_kept_and_the_copy_refuses() {
     assert!(parts(&to).is_empty() && p.partial.is_none());
 }
 
-// A failed folder that will not go is the partial; its own manifest goes with it, and a merge's wider one stays.
+// A failed folder that will not go keeps its held root identity and retargets its own records to the sibling.
 #[test]
-fn a_failed_folder_that_will_not_go_drops_only_its_own_manifest() {
+fn a_failed_folder_that_will_not_go_records_the_held_root() {
     for own in [true, false] {
         let d = TestDir::new("folder-stuck");
         let src = tree(&d);
@@ -137,7 +137,10 @@ fn a_failed_folder_that_will_not_go_drops_only_its_own_manifest() {
         let dst = to.join("album");
         let flag = AtomicBool::new(false);
         let mut sink = |_: u64, _: u64| {};
+        let mut durability = crate::backend::durable::Durability::begin(&to);
         let mut p = quiet(&flag, &mut sink);
+        p.for_move = true;
+        p.durability = Some(&mut durability);
         p.manifest = if own {
             writer_for(&src, &dst)
         } else {
@@ -153,7 +156,11 @@ fn a_failed_folder_that_will_not_go_drops_only_its_own_manifest() {
             Some(to.join(&stuck[0])),
             "the sibling that stayed is the partial, own={own}"
         );
-        assert_eq!(p.manifest.is_some(), !own, "own={own}");
+        let hidden = to.join(&stuck[0]);
+        let writer = p.manifest.as_ref().expect("the copy records stay available");
+        assert_eq!(writer.root(), if own { &hidden } else { &to });
+        let found = crate::backend::undo::ItemIdentity::record(&hidden.symlink_metadata().unwrap());
+        assert_eq!(durability.landed.as_ref(), Some(&found));
     }
 }
 

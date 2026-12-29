@@ -116,9 +116,10 @@ impl Journal {
                 // The file holds no manifest, so this process keeps the ones the claim took out.
                 for step in left.iter_mut().flat_map(|left| &mut left.steps) {
                     if let Step::Copied { manifest, manifest_nonce: Some(nonce), .. } = step
-                        && let Some(handle) = manifest.take()
+                        && let Some(handle) = manifest.as_ref().filter(|handle| !handle.requires_records())
                     {
-                        self.manifests.insert(*nonce, handle);
+                        self.manifests.insert(*nonce, handle.clone());
+                        *manifest = None;
                     }
                 }
                 undoshare::put_back(shared, left.as_ref(), &pass.changes, claimed).unwrap_or(false)

@@ -207,3 +207,27 @@ fn a_held_file_whose_close_fails_leaves_the_result_unconfirmed() {
     );
     durable::test_reset();
 }
+
+#[test]
+fn in_place_upload_can_settle_length_and_mtime_after_close() {
+    let dir = TestDir::new("landed-in-place");
+    let dst = dir.join("destination");
+    let src = dir.file("source", "done");
+    let (stage, file) = crate::backend::copystage::Stage::create(&dst, Some(0x65735546), 0o600, false).unwrap();
+    assert!(!stage.staged());
+    file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    assert_eq!(file.metadata().unwrap().len(), 0);
+    let path = dst.clone();
+    landed::test_after_close(move || {
+        std::fs::write(&path, "done").unwrap();
+        std::fs::File::open(path).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1)).unwrap();
+    });
+    let cancel = AtomicBool::new(false);
+    let mut sink = |_, _| {};
+    let mut progress = progress(&cancel, &mut sink, true);
+    super::regular::commit_staged(super::regular::Commit {
+        src: here(&src), dst: here(&dst), stage: &stage, done: 4, len: 4, total: 4,
+        durable: false, inflight: false, send_final_bytes: false,
+    }, file, &mut progress).unwrap();
+    assert_eq!(std::fs::read(&dst).unwrap(), b"done");
+}

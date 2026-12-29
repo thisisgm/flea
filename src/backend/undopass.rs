@@ -171,13 +171,6 @@ impl Journal {
     ) -> Result<ClaimedUndo, FleaError> {
         self.last_touched = Reached::default();
         self.retry_pending();
-        if let Some(restored) = super::leafclaim::recovery::recover()? {
-            return Err(FleaError {
-                where_: "undo".into(),
-                path: restored.to_string_lossy().into_owned(),
-                msg: "restored an item from an interrupted copy undo".into(),
-            });
-        }
         let lists = self.hold_lists();
         if self.has_pending() {
             return Err(err("the undo history is busy; try again"));

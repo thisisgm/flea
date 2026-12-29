@@ -97,7 +97,10 @@ pub(crate) fn decode_step(value: &Json) -> Option<Step> {
             to: checked_path(get(pairs, "to")?)?,
             source: decode_identity(get(pairs, "src")?)?,
             created: decode_identity(get(pairs, "made")?)?,
-            manifest: None,
+            manifest: get(pairs, "tree").map(|tree| {
+                let root = get(pairs, "to").and_then(checked_path).unwrap_or_default();
+                crate::backend::copymanifest::Handle::from_tree(root, get(pairs, "nonce").and_then(parse_u64), tree)
+            }),
             manifest_nonce: get(pairs, "nonce").and_then(parse_u64),
             merge: mergeapply::decode_merge(pairs),
             rename_fat: fatnames::decode_renamed(pairs),

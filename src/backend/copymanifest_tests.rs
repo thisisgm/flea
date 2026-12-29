@@ -57,7 +57,7 @@ fn a_garbage_stream_falls_back_with_the_tree_untouched() {
     std::fs::write(root.join("own.bin"), "own").unwrap();
     let mut inner = Manifest::new(d.path()).expect("anonymous manifest");
     inner.append(b"framing without a record inside").unwrap();
-    let handle = Handle { records: inner.records(), root: root.clone(), count: 1, coverage: Coverage::Partial };
+    let handle = Handle { records: Some(inner.records()), saved: None, root: root.clone(), count: 1, coverage: Coverage::Partial };
     assert!(matches!(remove_owned(&handle), Outcome::Fallback), "nothing verified, so today decides");
     assert!(root.join("own.bin").exists(), "and the fallback deleted nothing itself");
 }
@@ -96,8 +96,7 @@ fn a_directory_move_always_opens_a_manifest() {
     let d = TestDir::new("manifestskipmove");
     let src = d.dir("src");
     let dst = d.join("dst");
-    assert!(writer_for_move(&src, &dst).is_some(), "even a same-device rename is manifested, since EXDEV through a symlinked parent defeats a device check");
-    assert!(writer_for(&src, &dst).is_some(), "copy still records");
+    assert!(writer_for(&src, &dst).is_some(), "even a same-device rename is manifested, since EXDEV through a symlinked parent defeats a device check");
 }
 
 #[test]
@@ -127,15 +126,17 @@ fn framed_bytes_never_pass_the_cap() {
     let d = TestDir::new("manifestcap");
     let root = d.dir("root");
     let meta = d.file("probe.bin", "x").symlink_metadata().unwrap();
-    // 168-byte names frame to 228 B: 147,168 reach 33,554,304, one 68-byte name lands exactly on the 32 MiB cap, and the next record overflows.
+    const FRAMED: u64 = HEADER as u64 + FRAMING;
+    const WIDE: u64 = FRAMED + 168;
+    let count = (MAX_BYTES - FRAMED) / WIDE;
     let mut writer = Writer::create(&root).expect("anonymous manifest");
-    for i in 0..147168 {
+    for i in 0..count {
         writer.record(&root.join(format!("f{i:0163}.bin")), &meta);
     }
     assert!(!writer.overflow, "the cap-fitting records all went");
-    writer.record(&root.join("x".repeat(68)), &meta);
+    writer.record(&root.join("x".repeat((MAX_BYTES - count * WIDE - FRAMED) as usize)), &meta);
     assert!(!writer.overflow, "landing exactly on the cap is allowed");
-    assert_eq!(writer.inner.len() + writer.buf.len() as u64 + writer.ends.len() as u64 * FRAMING, MAX_BYTES);
+    assert_eq!(writer.end + writer.buf.len() as u64 + writer.ends.len() as u64 * FRAMING, MAX_BYTES);
     assert!(!writer.ends.is_empty(), "records are still buffered, so buffered framing is in play");
     writer.record(&root.join("one-more"), &meta);
     assert!(writer.overflow, "one record past the cap overflows");

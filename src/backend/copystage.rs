@@ -42,6 +42,7 @@ enum Held {
 pub(crate) struct Stage {
     at: PathBuf,
     held: Held,
+    settles_on_close: bool,
 }
 
 impl Stage {
@@ -49,20 +50,20 @@ impl Stage {
     pub(crate) fn create(dst: &Path, magic: Option<i64>, mode: u32, inside: bool) -> io::Result<(Stage, File)> {
         let open = |at: &Path| std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(at);
         if inside || !stages(magic) {
-            return open(dst).map(|file| (Stage { at: dst.to_path_buf(), held: Held::InPlace }, file));
+            return open(dst).map(|file| (Stage { at: dst.to_path_buf(), held: Held::InPlace, settles_on_close: magic.is_none_or(|magic| magic == FUSE_MAGIC) }, file));
         }
         let parent = dst.parent().unwrap_or(Path::new("/"));
         if let Some(file) = unnamed(parent, magic, mode)? {
             let at = crate::backend::copyfile::held_path(&file);
-            return Ok((Stage { at, held: Held::Unnamed }, file));
+            return Ok((Stage { at, held: Held::Unnamed, settles_on_close: false }, file));
         }
         let (at, file) = sibling(parent, open)?;
-        Ok((Stage { at, held: Held::Sibling }, file))
+        Ok((Stage { at, held: Held::Sibling, settles_on_close: false }, file))
     }
 
     // Wraps a file written inside a private 0700 .flea-part- folder (for example by a native gio download).
     pub(crate) fn existing_in_dir(dir: PathBuf, file: PathBuf) -> Stage {
-        Stage { at: file, held: Held::PrivateDir(dir) }
+        Stage { at: file, held: Held::PrivateDir(dir), settles_on_close: false }
     }
 
     // The path that reaches the file: its name, its sibling's, or its own descriptor's /proc entry.
@@ -77,6 +78,10 @@ impl Stage {
             Held::Sibling => self.at.file_name(),
             Held::InPlace | Held::Unnamed => None,
         }
+    }
+
+    pub(super) fn settles_on_close(&self) -> bool {
+        self.settles_on_close
     }
 
     pub(crate) fn staged(&self) -> bool {

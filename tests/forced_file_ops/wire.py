@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import resource
 import signal
 import subprocess
 import threading
@@ -36,7 +37,7 @@ class Fixture:
         )
 
     @contextmanager
-    def backend(self, call=None, path=None, mode=None, *, browse=False):
+    def backend(self, call=None, path=None, mode=None, *, browse=False, nofile=None):
         env = self.env.copy()
         if call:
             env.update(LD_PRELOAD=str(self.shim), FLEA_FAULT_CALL=call,
@@ -49,6 +50,8 @@ class Fixture:
             proc = subprocess.Popen([self.binary, "--backend"], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=stderr, text=True,
                                     env=env, cwd=self.root, start_new_session=True)
+            if nofile is not None:
+                resource.prlimit(proc.pid, resource.RLIMIT_NOFILE, (nofile, nofile))
             wire = Wire(proc)
             try:
                 yield wire

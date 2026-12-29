@@ -3,7 +3,7 @@ use super::super::ItemIdentity;
 use super::super::privatedir::{PrivateDir, exclusive, owner_only};
 use crate::backend::copyfile::{held_path, open_dir};
 use crate::backend::undocodec::{checked_path, decode_identity, identity, obj, s};
-use crate::error::{FleaError, from_io};
+use crate::error::from_io;
 use crate::jsondoc;
 use flea::bytename::ExactText as _;
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 const PREFIX: &str = "claim-";
+const STAGE_HINT: &str = "user.flea.copy-stage";
+const MAX_RECORD: u64 = 65536;
 
 struct Claim {
     source: PathBuf,
@@ -26,7 +28,6 @@ struct Claim {
 
 pub(super) struct Record {
     file: File,
-    _dir: File,
     path: PathBuf,
     keep: bool,
 }
@@ -50,21 +51,31 @@ fn owner_dir(path: &Path) -> io::Result<File> {
     Ok(dir)
 }
 
+// One directory open and mkdir per undo pass, even when the directory is unusable.
+#[derive(Default)]
+pub(super) struct Directory(Option<io::Result<File>>);
+
+impl Directory {
+    fn open(&mut self) -> io::Result<&File> {
+        self.0.get_or_insert_with(|| {
+            let root = root().ok_or(ErrorKind::Unsupported)?;
+            DirBuilder::new().recursive(true).mode(0o700).create(&root)?;
+            owner_dir(&root)
+        }).as_ref().map_err(|error| io::Error::new(error.kind(), error.to_string()))
+    }
+}
+
 impl Record {
     pub(super) fn prepare(
+        directory: &mut Directory,
         private: &PrivateDir,
         expected: &ItemIdentity,
     ) -> io::Result<Option<Self>> {
-        // Library tests own their filesystem fixtures and do not share the desktop's recovery directory.
+        // Library tests own their fixtures and do not share the desktop's recovery directory.
         if cfg!(test) {
             return Ok(None);
         }
-        let root = root().ok_or(ErrorKind::Unsupported)?;
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&root)?;
-        let dir = owner_dir(&root)?;
+        let dir = directory.open()?;
         let (from, staged) = private.recovery_paths()?;
         let claim = Claim {
             source: from,
@@ -88,23 +99,30 @@ impl Record {
         for _ in 0..16 {
             let next = NEXT.fetch_add(1, Ordering::Relaxed);
             let name = format!("{PREFIX}{}-{next}", std::process::id());
-            let path = held_path(&dir).join(&name);
-            let file = match OpenOptions::new()
+            let path = held_path(dir).join(&name);
+            // Exclude the scanner until the new file is locked. Release the directory before writing or touching a mount.
+            dir.lock_shared()?;
+            let opened = OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .mode(0o600)
                 .open(&path)
-            {
+                .map(|file| Self { path, file, keep: false })
+                .and_then(|record| {
+                    record.file.lock()?;
+                    Ok(record)
+                });
+            let _ = crate::uistore::unlock(dir);
+            let record = match opened {
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
                 result => result?,
             };
-            let record = Self {
-                path,
-                file,
-                _dir: dir,
-                keep: false,
-            };
-            record.file.lock()?;
+            let tip = jsondoc::render_compact(&obj(vec![
+                ("staged", s(&claim.staged.exact_text())),
+                ("staged_dir", identity(&claim.staged_dir)),
+            ]));
+            // An atomic hint lets recovery clean an empty stage even if the subsequent write is torn.
+            rustix::fs::fsetxattr(&record.file, STAGE_HINT, tip.as_bytes(), rustix::fs::XattrFlags::empty())?;
             (&record.file).write_all(claim.encode().as_bytes())?;
             return Ok(Some(record));
         }
@@ -137,7 +155,7 @@ impl Claim {
 
     fn decode(file: &File) -> Option<Self> {
         let mut text = String::new();
-        file.take(65536).read_to_string(&mut text).ok()?;
+        file.take(MAX_RECORD).read_to_string(&mut text).ok()?;
         let doc = jsondoc::parse(&text).ok()?;
         Some(Self {
             source: checked_path(doc.get("source")?)?,
@@ -148,101 +166,121 @@ impl Claim {
         })
     }
 
-    fn restore(self) -> Result<Option<PathBuf>, FleaError> {
-        let Self {
-            source: from,
-            staged,
-            source_dir,
-            staged_dir,
-            item,
-            ..
-        } = self;
-        let restore = || -> io::Result<bool> {
-            let from_dir = open_dir(from.parent().ok_or(ErrorKind::InvalidInput)?)?;
-            let stage_at = staged.parent().ok_or(ErrorKind::InvalidInput)?;
-            let stage_dir = match owner_dir(stage_at) {
-                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
-                result => result?,
-            };
-            if !source_dir.same_item(&ItemIdentity::record(&from_dir.metadata()?))
-                || !staged_dir.same_item(&ItemIdentity::record(&stage_dir.metadata()?))
-            {
-                return Err(io::Error::other("a recovery folder changed"));
-            }
-            let leaf = staged.file_name().ok_or(ErrorKind::InvalidInput)?;
-            let at = held_path(&stage_dir).join(leaf);
-            let restored = match at.symlink_metadata() {
-                Ok(meta) => {
-                    let current = ItemIdentity::record(&meta);
-                    if !(item.unedited(&current) || item.is_dir() && item.same_item(&current)) {
-                        return Err(io::Error::other("the claimed item changed"));
-                    }
-                    let public =
-                        held_path(&from_dir).join(from.file_name().ok_or(ErrorKind::InvalidInput)?);
-                    exclusive(&at, &public)?;
-                    true
+    fn restore(self) -> io::Result<Option<PathBuf>> {
+        let from_parent = self.source.parent().ok_or(ErrorKind::InvalidInput)?;
+        let stage_at = self.staged.parent().ok_or(ErrorKind::InvalidInput)?;
+        let stage_dir = match owner_dir(stage_at) {
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                // Missing inside the original parent means cleaned. A missing/replaced parent could have moved with the payload.
+                if !self.source_dir.same_item(&ItemIdentity::record(&open_dir(from_parent)?.metadata()?))
+                    || stage_at.parent() != Some(from_parent)
+                {
+                    return Err(io::Error::other("a recovery folder changed"));
                 }
-                Err(e) if e.kind() == ErrorKind::NotFound => false,
-                Err(e) => return Err(e),
-            };
-            let parent = owner_dir(stage_at.parent().ok_or(ErrorKind::InvalidInput)?)?;
-            let name = stage_at.file_name().ok_or(ErrorKind::InvalidInput)?;
-            let dir = held_path(&parent).join(name);
-            if staged_dir.same_item(&ItemIdentity::record(&dir.symlink_metadata()?)) {
-                fs::remove_dir(dir)?;
+                return Ok(None);
             }
-            Ok(restored)
+            result => result?,
         };
-        restore()
-            .map(|restored| restored.then_some(from))
-            .map_err(|e| from_io("undo", &staged.to_string_lossy(), &e))
+        if !self.staged_dir.same_item(&ItemIdentity::record(&stage_dir.metadata()?)) {
+            return Err(io::Error::other("a recovery folder changed"));
+        }
+        let leaf = self.staged.file_name().ok_or(ErrorKind::InvalidInput)?;
+        let at = held_path(&stage_dir).join(leaf);
+        let restored = match at.symlink_metadata() {
+            Ok(meta) => {
+                let current = ItemIdentity::record(&meta);
+                if !(self.item.unedited(&current) || self.item.is_dir() && self.item.same_item(&current)) {
+                    return Err(io::Error::other("the claimed item changed"));
+                }
+                let from_dir = open_dir(from_parent)?;
+                if !self.source_dir.same_item(&ItemIdentity::record(&from_dir.metadata()?)) {
+                    return Err(io::Error::other("a recovery folder changed"));
+                }
+                let public = held_path(&from_dir).join(self.source.file_name().ok_or(ErrorKind::InvalidInput)?);
+                exclusive(&at, &public)?;
+                true
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => false,
+            Err(e) => return Err(e),
+        };
+        clean_stage(stage_at, &self.staged_dir);
+        Ok(restored.then_some(self.source))
     }
 }
 
-pub(crate) fn recover() -> Result<Option<PathBuf>, FleaError> {
-    if cfg!(test) {
-        return Ok(None);
+fn clean_stage(stage: &Path, expected: &ItemIdentity) {
+    let Some((parent, name)) = stage.parent().zip(stage.file_name()) else { return };
+    if let Ok(parent) = owner_dir(parent) {
+        let at = held_path(&parent).join(name);
+        if at.symlink_metadata().is_ok_and(|meta| expected.same_item(&ItemIdentity::record(&meta))) {
+            let _ = fs::remove_dir(at);
+        }
     }
-    let Some(root) = root() else { return Ok(None) };
-    let dir = match owner_dir(&root) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        result => result.map_err(|e| from_io("undo", &root.to_string_lossy(), &e))?,
+}
+
+fn clean_partial(file: &File) {
+    let read = || {
+        let mut bytes = Vec::with_capacity(8192);
+        let (hint, _) = rustix::fs::fgetxattr(file, STAGE_HINT, bytes.spare_capacity_mut()).ok()?;
+        let doc = jsondoc::parse(std::str::from_utf8(hint).ok()?).ok()?;
+        Some((checked_path(doc.get("staged")?)?, decode_identity(doc.get("staged_dir")?)?))
     };
-    let held = held_path(&dir);
-    let entries = fs::read_dir(&held).map_err(|e| from_io("undo", &root.to_string_lossy(), &e))?;
-    let mut error = None;
-    let mut recovered = None;
-    for entry in entries.flatten() {
-        if !entry.file_name().as_bytes().starts_with(PREFIX.as_bytes()) {
-            continue;
-        }
-        let path = held.join(entry.file_name());
-        let Ok(file) = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(&path)
-        else {
-            continue;
-        };
-        if !crate::uistore::try_lock_exclusive(&file).unwrap_or(false)
-            || !file
-                .metadata()
-                .is_ok_and(|meta| meta.is_file() && meta.nlink() != 0)
-        {
-            continue;
-        }
-        let Some(claim) = Claim::decode(&file) else {
-            continue;
-        };
-        match claim.restore() {
-            Ok(restored) => {
-                recovered = recovered.or(restored);
-                let _ = fs::remove_file(path);
-            }
-            Err(failed) => {
-                error.get_or_insert(failed);
-            }
-        }
+    if let Some((item, identity)) = read()
+        && let Some(stage) = item.parent()
+    {
+        // A torn record was never used to claim a name. Remove only the recorded empty directory.
+        clean_stage(stage, &identity);
     }
-    error.map_or(Ok(recovered), Err)
+}
+
+fn open_record(dir: &File, path: &Path) -> Option<File> {
+    if !crate::uistore::try_lock_exclusive(dir).ok()? {
+        return None;
+    }
+    let opened = OpenOptions::new().read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path);
+    let locked = opened.ok().filter(|file| crate::uistore::try_lock_exclusive(file).unwrap_or(false));
+    let _ = crate::uistore::unlock(dir);
+    locked.filter(|file| file.metadata().is_ok_and(|meta| meta.is_file() && meta.nlink() != 0))
+}
+
+pub(crate) fn recover() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    let root = root()?;
+    let scan = || -> io::Result<Option<PathBuf>> {
+        let dir = match owner_dir(&root) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            result => result?,
+        };
+        let held = held_path(&dir);
+        let mut recovered = None;
+        for entry in fs::read_dir(&held)?.flatten() {
+            if !entry.file_name().as_bytes().starts_with(PREFIX.as_bytes()) {
+                continue;
+            }
+            let path = held.join(entry.file_name());
+            let Some(file) = open_record(&dir, &path) else { continue };
+            if let Some(claim) = Claim::decode(&file) {
+                let staged = claim.staged.clone();
+                match claim.restore() {
+                    Ok(restored) => recovered = recovered.or(restored),
+                    Err(error) => {
+                        let error = from_io("undo", &staged.exact_text(), &error);
+                        eprintln!("flea: copy undo recovery kept {}: {}", error.path, error.msg);
+                        continue;
+                    }
+                }
+            } else {
+                clean_partial(&file);
+            }
+            let _ = fs::remove_file(path);
+        }
+        Ok(recovered)
+    };
+    scan().unwrap_or_else(|error| {
+        eprintln!("flea: could not scan copy undo recovery at {}: {error}", root.display());
+        None
+    })
 }

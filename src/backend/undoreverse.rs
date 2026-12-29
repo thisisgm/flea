@@ -99,7 +99,7 @@ pub(super) fn reverse_in(
             ..
         } => {
             if *merge {
-                match manifest.as_ref().map(|handle| copymanifest::remove_owned_in(handle, mounts)) {
+                match manifest.as_ref().map(|handle| copymanifest::remove_owned_in(handle, mounts, &mut freed.copies)) {
                     Some(Outcome::Done(report)) if report.kept.is_empty() => {}
                     Some(Outcome::Done(report)) => return Err(copymanifest::undo_err(to, copymanifest::summarize(&report))),
                     _ => return Err(crate::backend::mergeapply::merge_foreign_undo(to)),

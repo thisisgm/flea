@@ -29,7 +29,8 @@ pub(super) fn one_item(
     }
     // The request's own look at the source answers for a file; a folder's list still takes its own.
     let file = source.is_file().then(|| source.len());
-    let mut p = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest: if moving { crate::backend::copymanifest::writer_for_move(src, dst) } else if file.is_some() { None } else { crate::backend::copymanifest::writer_for(src, dst) }, durability: Some(durability), for_move: moving };
+    let manifest = source.is_dir().then(|| durability.manifests.writer(src, dst)).flatten();
+    let mut p = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest, durability: Some(durability), for_move: moving };
     let mut outcome = if moving { move_any(src, dst, &mut p) } else { copy_seen(src, dst, &mut p, file) };
     pace.ended(index, name);
     match &mut outcome {
@@ -37,9 +38,11 @@ pub(super) fn one_item(
         Ok(()) => {
             let landed = p.durability.as_mut().and_then(|d| d.landed.take());
             let created = landed.map_or_else(|| identity_in(dst, table), Ok)?;
+            let folder = source.is_dir();
             let mut step = undo::copied_as(src, dst, source, created);
             if let Step::Copied { manifest, .. } = &mut step {
-                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take());
+                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take())
+                    .or_else(|| folder.then(|| crate::backend::copymanifest::Handle::unrecorded(dst)));
             }
             steps.push(step);
         }
@@ -57,9 +60,10 @@ pub(super) fn one_item(
                         err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, "the destination changed");
                     }
                     (_, Ok(created)) => {
+                        let folder = created.is_dir();
                         let mut step = undo::copied_as(src, &path, source, created);
                         if let Step::Copied { manifest: records, .. } = &mut step {
-                            *records = manifest;
+                            *records = manifest.or_else(|| folder.then(|| crate::backend::copymanifest::Handle::unrecorded(&path)));
                         }
                         steps.push(step);
                     }

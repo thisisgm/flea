@@ -70,19 +70,28 @@ pub(crate) fn move_cross_device(src: &Path, dst: &Path, p: &mut Progress) -> Res
 }
 
 pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), Unmoved> {
+    p.for_move = true;
     copy_any(src, dst, p).map_err(|error| Unmoved {
         error,
         copy_to_undo: false,
         retry_safe: p.partial.is_none() && !p.unverified_remnant(),
     })?;
     let seen = stamps::take();
-    let published = p.durability.as_mut().and_then(|d| d.landed.take());
+    let mut published = p.durability.as_mut().and_then(|d| d.landed.take());
     // An unconfirmed copy is journaled like a partial one, so undo can take it back while the source stays whole.
     if let Err(e) = confirm_dest(p, dst) {
         let copy_to_undo = retain_copy(p, dst, published);
         return Err(Unmoved { error: e, copy_to_undo, retry_safe: false });
     }
-    if let Err(e) = finish_published_move(src, dst, seen.as_ref(), p.durability.as_deref_mut(), published.as_ref()) {
+    if let Err(mut failure) = check_source(src, seen.as_ref()) {
+        failure.copy_to_undo = retain_copy(p, dst, published);
+        return Err(failure);
+    }
+    if let Err(error) = verify_copied_tree(p, dst, &mut published) {
+        let copy_to_undo = retain_copy(p, dst, published);
+        return Err(Unmoved { error, copy_to_undo, retry_safe: false });
+    }
+    if let Err(e) = remove_published_move(src, dst, seen.as_ref(), p.durability.as_deref_mut(), published.as_ref()) {
         if e.copy_to_undo {
             retain_copy(p, dst, published);
         }
@@ -92,6 +101,24 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         touch(p, parent);
     }
     Ok(())
+}
+
+pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut Option<ItemIdentity>) -> Result<(), FleaError> {
+    if p.tree.is_none() || published.as_ref().is_some_and(|item| !item.is_dir()) {
+        return Ok(());
+    }
+    p.manifest.as_mut().ok_or_else(|| std::io::Error::other("the copied folder records could not be read"))
+        .and_then(|writer| writer.verify(dst))
+        .map(|refreshed| {
+            if let Some(refreshed) = refreshed {
+                *published = Some(refreshed);
+            }
+        })
+        .map_err(|error| {
+            let mut reported = from_io("move", &flea::bytename::path_text(dst), &error);
+            reported.msg.push_str("; both kept");
+            reported
+        })
 }
 
 fn retain_copy(p: &mut Progress, dst: &Path, published: Option<ItemIdentity>) -> bool {
@@ -138,14 +165,24 @@ pub(crate) fn finish_published_move(
     durability: Option<&mut durable::Durability>,
     published: Option<&ItemIdentity>,
 ) -> Result<(), Unmoved> {
+    check_source(src, seen)?;
+    remove_published_move(src, dst, seen, durability, published)
+}
+
+fn check_source(src: &Path, seen: Option<&Stamps>) -> Result<(), Unmoved> {
     // Anything added or edited since the copy read it has no other home, so both names stay.
-    if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(src)) {
-        return Err(Unmoved {
-            error: both_kept(src, &e),
-            copy_to_undo: true,
-            retry_safe: false,
-        });
-    }
+    seen.map_or(Ok(()), |seen| seen.unchanged(src)).map_err(|error| Unmoved {
+        error: both_kept(src, &error), copy_to_undo: true, retry_safe: false,
+    })
+}
+
+fn remove_published_move(
+    src: &Path,
+    dst: &Path,
+    seen: Option<&Stamps>,
+    durability: Option<&mut durable::Durability>,
+    published: Option<&ItemIdentity>,
+) -> Result<(), Unmoved> {
     let copied = landed::same_as_source(src, dst).map_err(|e| Unmoved {
         error: e.error("move", dst),
         copy_to_undo: published.is_none() && durability.is_none(),

@@ -94,14 +94,19 @@ impl MergeBatch {
                 self.pending.push(MergePending { staged, rel, kept });
                 Ok(())
             }
-            Err(fail) => {
-                if let (Some(path), Some(published)) = (fail.partial, fail.published) {
-                    land.steps.extend(super::stage::copy_step(src, &path, &source, &published));
+            Err(mut fail) => {
+                let cancelled = land.cancel.load(Ordering::Relaxed)
+                    || crate::backend::collide::cancelled(&fail.error.msg);
+                if let Some(path) = fail.partial {
+                    match fail.published.as_ref().and_then(|published| super::stage::copy_step(src, &path, &source, published)) {
+                        Some(step) => land.steps.push(step),
+                        None => fail.error.msg = crate::backend::ops::unjournaled_partial(
+                            &fail.error.msg, &path, "the destination could not be verified",
+                        ),
+                    }
                 }
                 self.close(land.steps, land.ctx, counts);
-                if land.cancel.load(Ordering::Relaxed)
-                    || crate::backend::collide::cancelled(&fail.error.msg)
-                {
+                if cancelled {
                     return Err(fail.error);
                 }
                 counts.failed.push(format!("{rel}: {}", fail.error.msg));
