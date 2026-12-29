@@ -11,7 +11,7 @@ use crate::backend::search::Search;
 use crate::backend::searchsession::Session;
 use crate::backend::thumbspec::Thumbnailers;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;

@@ -1,8 +1,8 @@
 // The wire's JSON: read one named field out of one line, and escape one string into one.
 use std::fmt::Write as _;
 
-// The short escapes are matched first, so this is the boundary for all the rest.
-const FIRST_PRINTABLE: u8 = 0x20;
+use crate::jsonstring::special::find_json_string_special;
+use memchr::{memchr, memchr2};
 
 // A name may hold any JSON metacharacter, so every one must survive intact.
 pub fn escape(s: &str) -> String {
@@ -11,27 +11,12 @@ pub fn escape(s: &str) -> String {
     out
 }
 
-fn needs_escape(byte: u8) -> bool {
-    byte < FIRST_PRINTABLE || byte == b'"' || byte == b'\\'
-}
-
 // The same bytes escape answers, onto a line already being built. A clean string is one copy.
-pub fn write_escaped(out: &mut String, s: &str) {
-    // Without an early exit the whole check runs in vector registers.
-    if !s
-        .bytes()
-        .fold(false, |found, byte| found | needs_escape(byte))
-    {
-        return out.push_str(s);
-    }
-    let mut clean = 0;
-    for (at, byte) in s
-        .bytes()
-        .enumerate()
-        .filter(|(_, byte)| needs_escape(*byte))
-    {
-        out.push_str(&s[clean..at]);
-        clean = at + 1;
+pub fn write_escaped(out: &mut String, mut s: &str) {
+    while let Some(at) = find_json_string_special(s.as_bytes()) {
+        out.push_str(&s[..at]);
+        let byte = s.as_bytes()[at];
+        s = &s[at + 1..];
         match byte {
             b'"' => out.push_str("\\\""),
             b'\\' => out.push_str("\\\\"),
@@ -43,7 +28,7 @@ pub fn write_escaped(out: &mut String, s: &str) {
             }
         }
     }
-    out.push_str(&s[clean..]);
+    out.push_str(s);
 }
 
 // `, "names":[...]` with each path's file name, or nothing past `cap` paths so a huge selection stays one short line.
@@ -71,24 +56,14 @@ fn value_start(line: &str, key: &str) -> Option<usize> {
     LOOKUPS.with(|lookups| lookups.set(lookups.get() + 1));
     let bytes = line.as_bytes();
     let mut i = 0;
-    let mut in_string = false;
-    let mut escaped = false;
-    while i < bytes.len() {
-        let c = bytes[i];
-        if escaped {
-            escaped = false;
-        } else if c == b'\\' && in_string {
-            escaped = true;
-        } else if c == b'"' {
-            if !in_string
-                && let Some(rest) = bytes[i + 1..].strip_prefix(key.as_bytes())
-                && rest.starts_with(b"\":")
-            {
-                return Some(bytes.len() - rest.len() + 2);
-            }
-            in_string = !in_string;
+    while let Some(offset) = memchr(b'"', bytes.get(i..)?) {
+        let open = i + offset;
+        if let Some(rest) = bytes[open + 1..].strip_prefix(key.as_bytes())
+            && rest.starts_with(b"\":")
+        {
+            return Some(bytes.len() - rest.len() + 2);
         }
-        i += 1;
+        i = closing_quote(bytes, open)? + 1;
     }
     None
 }
@@ -167,11 +142,11 @@ pub fn field_str_array(line: &str, key: &str) -> Vec<String> {
 // The index of the quote that ends the element opening at `open`, stepping over an escaped quote rather than stopping on it.
 fn closing_quote(bytes: &[u8], open: usize) -> Option<usize> {
     let mut i = open + 1;
-    while i < bytes.len() {
+    while let Some(offset) = memchr2(b'"', b'\\', bytes.get(i..)?) {
+        i += offset;
         match bytes[i] {
             b'\\' => i += 2,
-            b'"' => return Some(i),
-            _ => i += 1,
+            _ => return Some(i),
         }
     }
     None

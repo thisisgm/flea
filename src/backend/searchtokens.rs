@@ -1,6 +1,9 @@
 use super::{searchpool, Index, Row, Rows, Scratch};
 use crate::backend::searchbits;
-use crate::backend::searchmatch::{fold, subsequence_reach, Letter, Matcher};
+use crate::backend::searchmatch::{
+    ascii::{matched_starts, Ascii, Text},
+    fold, subsequence_reach, Letter, Matcher,
+};
 use std::ops::Range;
 
 const AND: i32 = 3_250_000;
@@ -105,13 +108,16 @@ impl Tokens {
             }) {
                 return None;
             }
-            fold(index.raw_into(row as usize, &mut raw), &mut path);
-            let base = path
-                .iter()
-                .rposition(|c| c.lower == '/')
-                .map_or(0, |at| at + 1);
-            self.rank(matcher, &path, base, index.is_dir(row as usize))
-                .map(|score| (score, row))
+            let bytes = index.raw_into(row as usize, &mut raw);
+            let dir = index.is_dir(row as usize);
+            let rank = if let Some(query) = matcher.ascii_needle().filter(|_| bytes.is_ascii()) {
+                self.rank_ascii(matcher, bytes, query, dir)
+            } else {
+                fold(bytes, &mut path);
+                let base = path.iter().rposition(|c| c.lower == '/').map_or(0, |at| at + 1);
+                self.rank(matcher, &path, base, dir)
+            };
+            rank.map(|score| (score, row))
         };
         match rows {
             Rows::All(_) => {
@@ -127,7 +133,7 @@ impl Tokens {
     }
 
     fn rank(&self, matcher: &Matcher, path: &[Letter], base: usize, dir: bool) -> Option<i32> {
-        let (parents, name) = path.split_at(base);
+        let name = &path[base..];
         if let Some(score) = matcher.literal_name(name) {
             return Some(score);
         }
@@ -135,28 +141,53 @@ impl Tokens {
         if literal_name >= SUBSTRING || match_text(path, &matcher.needle) >= SUBSTRING {
             return Some(LITERAL + literal_name);
         }
+        let parent = path[..base.saturating_sub(1)]
+            .iter().rposition(|c| c.lower == '/').map_or(0, |at| at + 1);
+        self.rank_terms(base, parent, path.len(), dir, |range, term| {
+            match_text(&path[range], &term.needle)
+        })
+    }
 
+    fn rank_ascii(&self, matcher: &Matcher, path: &[u8], query: &[u8], dir: bool) -> Option<i32> {
+        let base = memchr::memrchr(b'/', path).map_or(0, |at| at + 1);
+        if let Some(score) = matcher.literal_name_ascii(&path[base..], query) {
+            return Some(score);
+        }
+        let literal_name = match_ascii(path, base..path.len(), query);
+        if literal_name >= SUBSTRING || match_ascii(path, 0..path.len(), query) >= SUBSTRING {
+            return Some(LITERAL + literal_name);
+        }
+        let parent = memchr::memrchr(b'/', &path[..base.saturating_sub(1)]).map_or(0, |at| at + 1);
+        self.rank_terms(base, parent, path.len(), dir, |range, term| {
+            match_ascii(path, range, &term.ascii)
+        })
+    }
+
+    fn rank_terms(
+        &self,
+        base: usize,
+        parent: usize,
+        end: usize,
+        dir: bool,
+        score_text: impl Fn(Range<usize>, &Token) -> i32,
+    ) -> Option<i32> {
         let mut earlier = 0;
         let (last, first) = self.terms.split_last()?;
         for term in first {
-            let context = match_text(parents, &term.needle);
-            let leaf = match_text(name, &term.needle);
+            let context = score_text(0..base, term);
+            let leaf = score_text(base..end, term);
             earlier += context.max(leaf) + i32::from(context == STEM) * CONTEXT_STEM_BONUS;
         }
 
-        let last = &last.needle;
-        let leaf = match_text(name, last);
-        let primary_parent = parents
-            .get(..parents.len().saturating_sub(1))
-            .and_then(|parents| parents.rsplit(|c| c.lower == '/').next())
-            .map_or(0, |part| match_text(part, last));
+        let leaf = score_text(base..end, last);
+        let primary_parent = score_text(parent..base.saturating_sub(1), last);
         let score = if !dir && leaf < SUBSTRING && primary_parent == STEM {
             PRIMARY_LEAF_WEIGHT * STEM
         } else if leaf >= SUBSTRING {
             // Shorter stem completions beat longer completions inside each match tier.
-            PRIMARY_LEAF_WEIGHT * leaf + COMPLETION_LENGTH_CAP.saturating_sub(name.len()) as i32
+            PRIMARY_LEAF_WEIGHT * leaf + COMPLETION_LENGTH_CAP.saturating_sub(end - base) as i32
         } else {
-            let context = match_text(parents, last);
+            let context = score_text(0..base, last);
             context.max(leaf * WEAK_LEAF_WEIGHT)
         };
         let context = earlier / first.len().max(1) as i32;
@@ -174,26 +205,45 @@ fn match_text(text: &[Letter], query: &[char]) -> i32 {
         }
         let starts = at == 0 || text[at - 1].lower == '/';
         let suffix = text.get(at + query.len()).map(|c| c.lower);
-        if starts && matches!(suffix, None | Some('.' | '/')) {
+        let tier = match_tier(starts, matches!(suffix, None | Some('.' | '/')), window[0].boundary);
+        if tier == STEM {
             return STEM;
         }
-        strongest = strongest.max(if matches!(suffix, None | Some('.' | '/')) {
-            STEM_END
-        } else if starts {
-            PREFIX
-        } else if window[0].boundary {
-            BOUNDARY
-        } else {
-            SUBSTRING
-        });
+        strongest = strongest.max(tier);
     }
     strongest
+}
+
+fn match_ascii(path: &[u8], range: Range<usize>, query: &[u8]) -> i32 {
+    let text = &path[range.clone()];
+    let mut strongest = 0;
+    for at in matched_starts(text, query) {
+        let starts = at == 0 || text[at - 1] == b'/';
+        let ends = matches!(text.get(at + query.len()), None | Some(b'.' | b'/'));
+        let tier = match_tier(starts, ends, Ascii(path).boundary(range.start + at));
+        if tier == STEM {
+            return STEM;
+        }
+        strongest = strongest.max(tier);
+    }
+    strongest
+}
+
+fn match_tier(starts: bool, ends: bool, boundary: bool) -> i32 {
+    match (starts, ends, boundary) {
+        (true, true, _) => STEM,
+        (_, true, _) => STEM_END,
+        (true, false, _) => PREFIX,
+        (_, _, true) => BOUNDARY,
+        _ => SUBSTRING,
+    }
 }
 
 // Cache a presence mask for every token suffix an ancestor can leave to the basename.
 #[derive(Clone)]
 struct Token {
     needle: Vec<char>,
+    ascii: Vec<u8>,
     suffix_bits: Vec<u64>,
 }
 
@@ -207,10 +257,8 @@ impl Token {
         for (at, &letter) in needle.iter().enumerate().rev() {
             suffix_bits[at] = suffix_bits[at + 1] | searchbits::char_mask(letter);
         }
-        Self {
-            needle,
-            suffix_bits,
-        }
+        let ascii = needle.iter().map(|&c| c as u8).collect();
+        Self { needle, ascii, suffix_bits }
     }
 }
 

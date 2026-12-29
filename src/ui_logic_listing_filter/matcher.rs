@@ -1,7 +1,7 @@
 //! Filter040's matcher: a substring, a * and ? pattern, and close matches asked for only when nothing matched exactly.
 use super::narrow::runs_of;
 use super::{pass, Name};
-use glob::glob_prefix;
+use glob::{glob_prefix, AsciiGlob};
 pub use screen::Fit;
 
 mod align;
@@ -71,6 +71,7 @@ pub struct Matcher {
     wildcard: bool,
     // A pattern behind an implied leading star, so membership is one test from the name's start.
     starred: Vec<char>,
+    ascii_glob: Option<AsciiGlob>,
     budget: u8,
     // A query of up to 64 ASCII letters, whose typo edits the bound alone counts exactly.
     letters: bool,
@@ -120,6 +121,7 @@ impl Matcher {
         } else {
             Vec::new()
         };
+        let ascii_glob = (wildcard && query.is_ascii()).then(|| AsciiGlob::new(query));
         let (pieces, bound) = (typo::pieces(&needle, budget), bound::Bound::new(&needle));
         let slots = screen::Slots::new(
             ascii.as_deref(),
@@ -136,6 +138,7 @@ impl Matcher {
             slots,
             wildcard,
             starred,
+            ascii_glob,
             budget,
             letters,
             pieces,
@@ -189,8 +192,12 @@ impl Matcher {
     /// Whether the name holds an exact match, all a narrow needs; a pattern is tested once, never from every start.
     pub fn holds(&mut self, name: &str) -> bool {
         let name = Name::of(name);
-        if let (Some(needle), true) = (&self.ascii, name.is_ascii()) {
+        let ascii = name.is_ascii();
+        if let (Some(needle), true) = (&self.ascii, ascii) {
             return find_ascii(&name.as_bytes(), needle).is_some();
+        }
+        if let (Some(pattern), true) = (&self.ascii_glob, ascii) {
+            return pattern.holds(&name.as_bytes());
         }
         self.lower(name);
         pass();
@@ -206,13 +213,17 @@ impl Matcher {
     /// The run an exact match washes: the first case-folded occurrence, or the first stretch a pattern matches.
     pub fn exact(&mut self, name: &str) -> Option<Run> {
         let name = Name::of(name);
-        if let (Some(needle), true) = (&self.ascii, name.is_ascii()) {
+        let ascii = name.is_ascii();
+        if let (Some(needle), true) = (&self.ascii, ascii) {
             // src/backend/filter.rs matches an ASCII pair byte for byte, so this does too.
             let found = find_ascii(&name.as_bytes(), needle);
             return found.map(|start| Run {
                 start,
                 len: needle.len(),
             });
+        }
+        if let (Some(pattern), true) = (&self.ascii_glob, ascii) {
+            return pattern.exact(&name.as_bytes());
         }
         self.lower(name);
         pass();

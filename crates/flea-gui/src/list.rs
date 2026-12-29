@@ -61,8 +61,9 @@ use crate::{
 };
 use columns::{Layout, StoredWidths, Switched, Tokens};
 use flea::jsondoc::Json;
+use foldhash::{HashMap, HashMapExt};
 use gpui::{px, Bounds, LineLayout, Pixels, SharedString, Window};
-use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 // The standalone contents-results Element still uses the reference board's fixed columns.
 pub(crate) const END_W: f32 = 28.;

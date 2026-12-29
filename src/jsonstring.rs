@@ -1,6 +1,10 @@
 // One JSON string in and one Rust String out: the escapes, and UTF-16's surrogate pairs, which
 // only src/jsondoc.rs's whole-document reader needs. The other direction is src/json.rs's escape.
 
+#[path = "jsonspecial.rs"]
+pub(crate) mod special;
+use special::find_string_run;
+
 // UTF-16's surrogate halves, which are not scalar values and only mean anything as a pair.
 const HIGH_FIRST: u32 = 0xd800;
 const HIGH_LAST: u32 = 0xdbff;
@@ -23,9 +27,7 @@ pub fn parse_string(bytes: &[u8], at: &mut usize) -> Result<String, String> {
             _ => {
                 // A plain run is checked and copied whole, up to the next quote, escape or control byte.
                 let start = *at - 1;
-                while bytes.get(*at).is_some_and(|&b| b != b'"' && b != b'\\' && b > 0x1f) {
-                    *at += 1;
-                }
+                *at += find_string_run(&bytes[*at..]);
                 match std::str::from_utf8(&bytes[start..*at]) {
                     Ok(s) => out.push_str(s),
                     Err(error) => {

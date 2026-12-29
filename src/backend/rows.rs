@@ -13,7 +13,7 @@ mod sync_emblems;
 use crate::backend::thumbspec::Thumbnailers;
 use crate::json::write_escaped;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

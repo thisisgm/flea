@@ -1,7 +1,7 @@
 // Query generations invalidate logical slots without clearing the index-sized backing storage.
 use super::super::{searchpool, Index, EMPTY, PARALLEL_SCORE_AT};
 use super::{Parents, RowTemps, Rows};
-use crate::backend::searchnames::GROUP_NAMES;
+use crate::backend::searchnames::{GroupMask, GROUP_NAMES};
 use crate::backend::searchmatch::ascii::Own;
 use crate::backend::searchmatch::{fold, separator, Letter, Matcher, State, PENDING_NAME};
 use crate::backend::searchmatch::WORD;
@@ -68,7 +68,7 @@ pub(crate) struct QueryScratch {
     // The last name pass scored the whole name table rather than the jobs list.
     whole: bool,
     workers: Vec<Worker>,
-    matched: Vec<u64>,
+    matched: Vec<GroupMask>,
     pub(super) dirs: Vec<Directory>,
     pub(super) texts: Vec<Letter>,
     pub(super) states: Vec<State>,
@@ -180,7 +180,7 @@ impl QueryScratch {
         } else {
             0
         };
-        self.matched.resize(groups, 0);
+        self.matched.resize(groups, GroupMask::default());
         let (scored, real) = if threads == 1 {
             self.workers[0].score_slots(
                 matcher,
@@ -251,9 +251,9 @@ impl QueryScratch {
 
     pub(super) fn matched_names(&self) -> Option<impl Iterator<Item = u32> + '_> {
         self.whole.then(|| {
-            self.matched.iter().enumerate().flat_map(|(group, &word)| {
+            self.matched.iter().flatten().enumerate().flat_map(|(lane, &word)| {
                 crate::backend::searchbits::set_bits(word)
-                    .map(move |at| (group * GROUP_NAMES + at) as u32)
+                    .map(move |at| (lane * 64 + at) as u32)
             })
         })
     }

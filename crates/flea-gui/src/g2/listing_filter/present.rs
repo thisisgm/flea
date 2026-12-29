@@ -195,7 +195,7 @@ pub struct RunCache {
     capacity: usize,
     matcher: Option<Matcher>,
     order: VecDeque<usize>,
-    runs: std::collections::HashMap<usize, Rc<[Run]>>,
+    runs: foldhash::HashMap<usize, Rc<[Run]>>,
 }
 
 impl RunCache {

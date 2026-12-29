@@ -1,6 +1,7 @@
 //! The model a 3D view draws, in millimetres with Z up, plus its plate, bounds, feature edges and live decimation.
 use super::vec::{cross, dot, norm, sub, V3};
-use std::collections::HashMap;
+use foldhash::quality::RandomState;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 /// A mesh over this many triangles is decimated for the live view; the facts keep the original count.
@@ -252,14 +253,14 @@ type Sides = (u32, u32, u32, u32, u32);
 /// Every edge of the plate's triangles after welding identical positions, so an STL's unshared corners still meet; an edge is a feature where its faces meet at more than 25 degrees or it does not join exactly two faces.
 pub fn edges(scene: &Scene, plate: usize) -> Vec<Edge> {
     let range = scene.plate_triangles(plate);
-    let mut weld: HashMap<[u32; 3], u32> = HashMap::new();
+    let mut weld: HashMap<[u32; 3], u32, RandomState> = HashMap::default();
     let mut ids = Vec::with_capacity(scene.positions.len());
     for p in &scene.positions {
         let key = p.map(|c| if c == 0. { 0 } else { c.to_bits() });
         let next = weld.len() as u32;
         ids.push(*weld.entry(key).or_insert(next));
     }
-    let mut faces: HashMap<(u32, u32), Sides> = HashMap::new();
+    let mut faces: HashMap<(u32, u32), Sides, RandomState> = HashMap::default();
     for t in range.clone() {
         let tri = scene.triangles[t];
         for e in 0..3 {
@@ -317,7 +318,7 @@ pub fn decimate(scene: &Scene, plate: usize, target: usize) -> Scene {
 // The plate's triangles over only the positions they use, identical positions welded so an STL's corners are projected once.
 fn plate_only(scene: &Scene, plate: usize) -> Scene {
     let range = scene.plate_triangles(plate);
-    let mut weld: HashMap<[u32; 3], u32> = HashMap::new();
+    let mut weld: HashMap<[u32; 3], u32, RandomState> = HashMap::default();
     let mut remap = vec![u32::MAX; scene.positions.len()];
     let mut positions = Vec::new();
     let triangles = scene.triangles[range.clone()]
@@ -350,12 +351,12 @@ fn plate_only(scene: &Scene, plate: usize) -> Scene {
 
 // Each vertex moves to its cell's first vertex; triangles that collapse or repeat are dropped.
 fn cluster(scene: &Scene, range: Range<usize>, lo: V3, cell: f32) -> Scene {
-    let mut ids: HashMap<[i32; 3], u32> = HashMap::new();
+    let mut ids: HashMap<[i32; 3], u32, RandomState> = HashMap::default();
     let mut positions = Vec::new();
     let mut remap = vec![u32::MAX; scene.positions.len()];
     let mut triangles = Vec::new();
     let mut colors = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::<[u32; 3], RandomState>::default();
     for t in range {
         let tri = scene.triangles[t].map(|i| {
             let i = i as usize;

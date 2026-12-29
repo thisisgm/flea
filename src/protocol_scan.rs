@@ -1,6 +1,7 @@
 //! Zero-allocation JSON byte-slice scanning primitives for protocol replies.
 
 use crate::jsondoc::MAX_DEPTH;
+use crate::jsonstring::special::find_string_run;
 use std::borrow::Cow;
 
 // An integer of up to 308 decimal digits fits in finite f64.
@@ -105,27 +106,17 @@ pub(crate) fn scan_str<'a>(text: &'a str, at: &mut usize) -> Result<Cow<'a, str>
         return Err(format!("a string was expected at byte {}", *at));
     }
     let opened = *at;
-    *at += 1;
-    let start = *at;
-    while *at < bytes.len() {
-        let b = bytes[*at];
-        if b == b'"' {
+    let start = opened + 1;
+    *at = start + find_string_run(&bytes[start..]);
+    match bytes.get(*at) {
+        Some(b'"') => {
             let borrowed = &text[start..*at];
             *at += 1;
-            return Ok(Cow::Borrowed(borrowed));
+            Ok(Cow::Borrowed(borrowed))
         }
-        if b == b'\\' {
-            return scan_str_escaped(text, at, opened, start);
-        }
-        if b < 0x20 {
-            return Err(format!("an unescaped control byte at {}", *at));
-        }
-        *at += 1;
+        Some(b'\\') => scan_str_escaped(text, at, opened, start),
+        _ => Err(bad_string(bytes, *at, opened)),
     }
-    Err(format!(
-        "a string opened at byte {} ran to the end of the document",
-        opened
-    ))
 }
 
 fn scan_str_escaped<'a>(
@@ -141,28 +132,24 @@ fn scan_str_escaped<'a>(
         *at += 1;
         out.push(unescape_char(bytes, at)?);
         let run = *at;
-        while *at < bytes.len() {
-            let b = bytes[*at];
-            if b == b'"' {
+        *at += find_string_run(&bytes[run..]);
+        match bytes.get(*at) {
+            Some(b'"') => {
                 out.push_str(&text[run..*at]);
                 *at += 1;
                 return Ok(Cow::Owned(out));
             }
-            if b == b'\\' {
-                out.push_str(&text[run..*at]);
-                break;
-            }
-            if b < 0x20 {
-                return Err(format!("an unescaped control byte at {}", *at));
-            }
-            *at += 1;
+            Some(b'\\') => out.push_str(&text[run..*at]),
+            _ => return Err(bad_string(bytes, *at, opened)),
         }
-        if *at >= bytes.len() {
-            return Err(format!(
-                "a string opened at byte {} ran to the end of the document",
-                opened
-            ));
-        }
+    }
+}
+
+fn bad_string(bytes: &[u8], at: usize, opened: usize) -> String {
+    if at == bytes.len() {
+        format!("a string opened at byte {opened} ran to the end of the document")
+    } else {
+        format!("an unescaped control byte at {at}")
     }
 }
 
@@ -173,26 +160,20 @@ pub(crate) fn skip_string(bytes: &[u8], at: &mut usize) -> Result<(), String> {
     }
     let opened = *at;
     *at += 1;
-    while *at < bytes.len() {
-        let b = bytes[*at];
-        if b == b'"' {
-            *at += 1;
-            return Ok(());
+    loop {
+        *at += find_string_run(&bytes[*at..]);
+        match bytes.get(*at) {
+            Some(b'"') => {
+                *at += 1;
+                return Ok(());
+            }
+            Some(b'\\') => {
+                *at += 1;
+                unescape_char(bytes, at)?;
+            }
+            _ => return Err(bad_string(bytes, *at, opened)),
         }
-        if b == b'\\' {
-            *at += 1;
-            unescape_char(bytes, at)?;
-            continue;
-        }
-        if b < 0x20 {
-            return Err(format!("an unescaped control byte at {}", *at));
-        }
-        *at += 1;
     }
-    Err(format!(
-        "a string opened at byte {} ran to the end of the document",
-        opened
-    ))
 }
 
 // Sample input: 0, -3, 33188, 1.5e-3, -9223372036854775808.

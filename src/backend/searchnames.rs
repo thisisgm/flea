@@ -11,7 +11,8 @@ pub(crate) type Seeded = foldhash::quality::RandomState;
 
 pub(crate) const SLAB: usize = 64 * 1024;
 // Each bitmap word covers this many consecutive name IDs.
-pub(crate) const GROUP_NAMES: usize = u64::BITS as usize;
+pub(crate) const GROUP_NAMES: usize = 256;
+pub(crate) type GroupMask = [u64; GROUP_NAMES / 64];
 pub(crate) const EMPTY: u32 = u32::MAX;
 pub(crate) type Refusal = &'static str;
 

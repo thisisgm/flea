@@ -1,9 +1,11 @@
-use std::collections::HashMap;
+use foldhash::quality::RandomState;
 use std::time::{Duration, Instant};
 
 #[path = "kind_comments.rs"]
 mod comments;
 use comments::Comments;
+
+type HashMap<K, V> = std::collections::HashMap<K, V, RandomState>;
 
 // How long an answer trusts the catalog files it last checked; a new language is seen at once.
 const CATALOG_CHECK: Duration = Duration::from_secs(1);
@@ -22,8 +24,8 @@ pub struct Kinds {
 impl Kinds {
     pub fn new() -> Kinds {
         Kinds {
-            cache: HashMap::new(),
-            comments: HashMap::new(),
+            cache: HashMap::default(),
+            comments: HashMap::default(),
             catalog: Some(super::lazy::Local::new(crate::i18n::I18n::default)),
             language: "en".into(),
             revision: 0,
@@ -41,7 +43,7 @@ impl Kinds {
             .collect();
         Kinds {
             cache,
-            comments: HashMap::new(),
+            comments: HashMap::default(),
             catalog: None,
             language: "en".into(),
             revision: 0,
