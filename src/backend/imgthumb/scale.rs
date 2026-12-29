@@ -172,6 +172,7 @@ fn downscale_rgb(
     kernel: Kernel,
 ) -> Option<Vec<u8>> {
     let x_spans = build_spans(sw, tw);
+    let sample_rgb = kernel.rgb_sampler(&x_spans);
     let y_spans = build_spans(sh, th);
     let (sw_u, tw_u, th_u) = (sw as usize, tw as usize, th as usize);
     let src_stride = sw_u.checked_mul(3)?;
@@ -185,7 +186,7 @@ fn downscale_rgb(
         for sy in span.start..span.end {
             if cached_sy != Some(sy) {
                 let row = &src[sy * src_stride..(sy + 1) * src_stride];
-                kernel.rgb(row, &x_spans, &mut horiz);
+                sample_rgb(row, &x_spans, &mut horiz);
                 cached_sy = Some(sy);
             }
             kernel.accumulate(&mut acc, &horiz, span_weight(span, sy));

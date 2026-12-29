@@ -7,6 +7,8 @@ mod neon;
 #[path = "scale_simd_x86.rs"]
 mod x86;
 
+type RgbSampler = fn(&[u8], &[Span], &mut [f32]);
+
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Kernel {
     #[cfg(any(test, not(target_arch = "aarch64")))]
@@ -40,17 +42,22 @@ impl Kernel {
         }
     }
 
-    pub(super) fn rgb(self, row: &[u8], spans: &[Span], dst: &mut [f32]) {
+    pub(super) fn rgb_sampler(self, _spans: &[Span]) -> RgbSampler {
         match self {
             #[cfg(target_arch = "x86_64")]
-            Self::Avx2 => {
+            Self::Avx2 if _spans.iter().any(|span| span.end - span.start >= 6) => {
+                // Two pixels are weighted edges. A 24-byte block needs eight more pixels.
+                if _spans.iter().all(|span| span.end - span.start >= 10) {
+                    // SAFETY: AVX2 was detected, and the span slices are checked by the row sampler.
+                    return |row, spans, dst| unsafe { x86::rgb_avx2::<true>(row, spans, dst) };
+                }
                 // SAFETY: AVX2 was detected, and the span slices are checked by the row sampler.
-                unsafe { x86::rgb_avx2(row, spans, dst) };
+                |row, spans, dst| unsafe { x86::rgb_avx2::<false>(row, spans, dst) }
             }
             #[cfg(target_arch = "aarch64")]
-            Self::Neon => downsample_row_rgb(row, spans, dst, neon::sum_rgb),
+            Self::Neon => |row, spans, dst| downsample_row_rgb(row, spans, dst, neon::sum_rgb),
             #[cfg(any(test, not(target_arch = "aarch64")))]
-            _ => downsample_row_rgb(row, spans, dst, sum_rgb_scalar),
+            _ => |row, spans, dst| downsample_row_rgb(row, spans, dst, sum_rgb_scalar),
         }
     }
 

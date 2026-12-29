@@ -133,6 +133,21 @@ fn downscale_kernels_preserve_area_weights_and_alpha_exactly() {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn rgb_area_short_spans_match_scalar_on_avx2() {
+    if !is_x86_feature_detected!("avx2") {
+        return;
+    }
+
+    let src: Vec<_> = (0..500 * 375 * 3)
+        .map(|i: u32| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+        .collect();
+    let expected = downscale_rgb(&src, 500, 375, 256, 192, Kernel::Scalar).unwrap();
+    let actual = downscale_rgb(&src, 500, 375, 256, 192, Kernel::Avx2).unwrap();
+    assert_eq!(actual, expected);
+}
+
 #[test]
 fn rgba_area_sums_cross_the_32_bit_lane_limit() {
     for width in [
