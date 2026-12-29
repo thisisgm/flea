@@ -100,6 +100,7 @@ def real_window(driver):
         descriptor = window.input("describe")
         check(descriptor["draw_calls"] > 0, "Root never drew")
         check(descriptor["gpui_window"] >= 0, "missing GPUI window identity")
+        check(descriptor["active"], "Window did not open active")
         # The same assertion must fail when a constant reader never observes delivered input.
         refused(lambda: cursor_moves(window, lambda: None), AssertionError, "constant Surface could pass cursor control")
         cursor_moves(window, lambda: window.input("key", key="down"))
@@ -181,6 +182,8 @@ def rejects_stale_or_foreign(driver):
         ready(second, 7)
         check(first.id != second.id and first.descriptor["socket_identity"] != second.descriptor["socket_identity"],
               "two windows share an identity or IPC endpoint")
+        check(not first.input("describe")["active"], "Opening the second window did not blur the first")
+        check(first.input("focus", active=True)["active"], "The first window did not regain focus")
         cursor_moves(first, lambda: first.input("key", key="down"))
         cursors = first.value("cursor"), second.value("cursor")
         check(cursors == ("1", "0"), f"the key belongs to the first window alone, the cursors are at {cursors!r}")
@@ -210,6 +213,7 @@ def rejects_stale_or_foreign(driver):
             refused(lambda: connection.recv(1), TimeoutError, "partial request had no bounded client timeout")
         elapsed = time.monotonic() - started
         check(0.02 <= elapsed < 0.5, f"client timeout outside its bound: {elapsed}")
+        check(first.value("listRequests") == "1", "Startup settings re-read the unchanged first folder")
         refused(lambda: first.call("cursor", timeout=float("inf")), TransportError, "unbounded timeout accepted")
         original = Path(first.descriptor["socket"])
         saved = original.with_name("saved.sock")

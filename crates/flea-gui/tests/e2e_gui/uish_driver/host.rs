@@ -3,7 +3,7 @@ use super::{
     input,
     wire::{object, text, word, STEP, WAIT},
 };
-use flea::jsondoc::{self, Json};
+use flea::jsondoc::Json;
 use flea_gui::{
     ipc::server::Server,
     palette::Theme,
@@ -31,6 +31,8 @@ use std::{
     time::Instant,
 };
 
+#[path = "replay_tests.rs"]
+mod replay_tests;
 #[path = "report.rs"]
 mod report;
 
@@ -128,8 +130,9 @@ impl Host {
             self.next
         );
         let server = Server::bind(Path::new(&alias)).map_err(|e| e.to_string())?;
+        // Match the settings worker's defaults when it reads back a saved tab.
         let launch = Launch::resolve(
-            Settings::from_json(jsondoc::parse(r#"{"view":"list"}"#)?),
+            Settings::from_json(flea::uistate::from_file(r#"{"view":"list"}"#)),
             Arguments {
                 path: Some(path.to_string_lossy().into_owned()),
                 select: None,
@@ -153,6 +156,9 @@ impl Host {
         );
         let socket = runtime.join(format!("flea-ipc/{}.sock", std::process::id()));
         self.cx.simulate_window_resize(window.into(), WINDOW_SIZE);
+        window
+            .update(&mut self.cx, |_, window, _| window.activate_window())
+            .map_err(|e| e.to_string())?;
         self.windows.insert(
             identity.clone(),
             Mounted {
@@ -218,15 +224,26 @@ impl Host {
     }
 
     fn wait_closed(&mut self, identity: &str, window: WindowHandle<Root>) -> Result<Json, String> {
+        self.wait_until("owned window close timed out", |host| {
+            !host.cx.windows().contains(&window.into())
+        })?;
+        self.forget(identity)
+    }
+
+    fn wait_until(
+        &mut self,
+        timeout: &'static str,
+        mut ready: impl FnMut(&mut Self) -> bool,
+    ) -> Result<(), String> {
         let deadline = Instant::now() + WAIT;
-        while self.cx.windows().contains(&window.into()) {
+        while !ready(self) {
             if Instant::now() >= deadline {
-                return Err("owned window close timed out".into());
+                return Err(timeout.into());
             }
             self.pump();
             thread::sleep(STEP);
         }
-        self.forget(identity)
+        Ok(())
     }
 
     // Removes a window behind the host's back, as a crash or a compositor close would.
