@@ -65,6 +65,43 @@ fn font_r5_column_sentence_rows_fit_together() {
 }
 
 #[test]
+fn font_r6_column_sentence_keeps_native_width_with_one_pixel_of_slack() {
+    let mut pane = frame(270., 510., true);
+    assert_eq!(pane.room(), 224.);
+    for density in [1, 2] {
+        let scale = density as f32;
+        pane.window_scale = scale;
+        let padded = |extent| (extent - 2) * density + 2;
+        let mut sizes = COLUMN.map(|(w, h)| {
+            if (w, h) == (1, 1) {
+                (w, h)
+            } else {
+                (padded(w), padded(h))
+            }
+        });
+        let placed = pane.place(sizes.into_iter(), 14., scale, true);
+        let first = placed.lines[4].unwrap();
+        let second = placed.lines[5].unwrap();
+        let native_width = sizes[4].0 as f32 / scale;
+        let factor = f32::from(first.size.width) / native_width;
+        assert_eq!(factor, 1., "sentence fit at {density}x");
+        assert_eq!(placed.facts.x, px(23.));
+        assert_eq!(first.right() - px(1. / scale), px(248.));
+        assert_eq!(second.size.width, px(sizes[5].0 as f32 / scale));
+        assert!(placed.lines[6].is_none());
+
+        sizes[4].0 = 228 * density + 2;
+        let placed = pane.place(sizes.into_iter(), 14., scale, true);
+        let fit = 224. / 228.;
+        for i in [4, 5] {
+            let row = placed.lines[i].unwrap();
+            let factor = f32::from(row.size.width) / (sizes[i].0 as f32 / scale);
+            assert!((factor - fit).abs() < 0.001, "row {i} at {density}x");
+        }
+    }
+}
+
+#[test]
 fn font_sheet_preserves_character_groups_and_fits_narrow_panes() {
     let wide = frame(1048., 680., false);
     let full = wide.place(LOOK.into_iter(), 14., 1., true);

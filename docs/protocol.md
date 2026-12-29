@@ -3043,11 +3043,11 @@ replies after closing or switching to Source.
 `{"t":"fontlooked","id":<uint>,"family":"<string>","style":"<string>","glyphs":<uint>,"files":["<PNG path>",...]}`
 
 `family`, `style` and `glyphs` are present when available. A rich sheet returns the display
-sample, uppercase, lowercase, digits and punctuation, then three sentence lines. Quick Look
-shows the sentence at three sizes. The column splits it across the lines. Inks add one
-syntax-highlighted sample with indentation preserved. If a row cannot be drawn within the
-bounds, its PNG can be transparent. A fallback or legacy sheet returns three images in
-requested size order.
+sample, uppercase, lowercase, digits and punctuation, then three sentence slots. Quick Look
+shows the sentence at three sizes. Columns sends two balanced sentence lines and skips slot 6
+(zero-based) with a transparent 1x1 PNG. Inks add one syntax-highlighted sample with
+indentation preserved. If a row cannot be drawn within the bounds, its PNG can be transparent.
+A fallback or legacy sheet returns three images in requested size order.
 
 On failure or cancellation the reply is `{"t":"fontlooked","id":<uint>,"err":"<diagnostic>"}`.
 

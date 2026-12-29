@@ -105,7 +105,15 @@ impl Frame {
                 extent
             }
         };
-        let fit = |width| (room / logical(width, border).max(1.)).min(1.);
+        let fit = |width| {
+            let width = logical(width, border).max(1.);
+            // Allow one logical pixel of slack to keep near-fits at native raster size.
+            if room > 0. && width <= room + 1. {
+                1.
+            } else {
+                (room / width).min(1.)
+            }
+        };
         let group_fit = |start| {
             sizes
                 .clone()
