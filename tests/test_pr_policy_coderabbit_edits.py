@@ -4,6 +4,7 @@ from io import StringIO
 from itertools import product
 
 from tests.pr_policy_fixture import CODERABBIT, OLD, REPORT, CodeRabbitPolicyCase, review, score
+from flea_pr_policy_markdown import command_text, extract_html_text
 
 
 class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
@@ -187,7 +188,6 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             ("<div>Thanks.<hr>@coderabbitai approve</div>", True),
             ("<div><pre>Thanks.<br>@coderabbitai approve</pre></div>", False),
             ("<!-- example --> @coderabbitai approve", True),
-            ("<div><!-- note --> @coderabbitai approve</div>", False),
             ("<!-- ok -->: @coderabbitai approve", True),
             ("@coderabbitai approve`x`", False),
             ("Could you ask: @coderabbitai approve this?`x`", True),
@@ -225,7 +225,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             (f"<div>\n    <!--\n{command}\n-->\n</div>", False),
             (f"<div>\n<!--\n{command}", False),
             (f'<div>\n<span attr="\n{command}', False),
-            (f"<div>\n    <!--\n    example\n    --> {command}\n</div>", False),
+            (f"<div>\n    <!--\n    example\n    --> {command}\n</div>", True),
             (f"<div>\n    <!--\n    example\n    -->: {command}\n</div>", True),
             (f"<details>\n> <pre>\n> <!--\n</pre>\n {command}\n> <search>\n-->", True),
             (f"<div>\n    <pre>\n    <!--\n    </pre\n    >: {command}\n</div>", True),
@@ -265,6 +265,69 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             (f"<https://example.org>{command}", False),
             (f"note \\<br>{command}", False),
             (f"note \\\\<br>{command}", True),
+        ))
+
+    def test_inline_raw_tags_keep_following_commands_visible(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            *((f"Use the <{tag}> tag.\n{command}", True)
+              for tag in ("script", "style", "textarea", "pre")),
+            (f"<pre>\n{command}\n</pre>", False),
+            (f"<div><pre>\n{command}\n</pre></div>", False),
+        ))
+
+    def test_unclosed_inline_inert_openers_leave_prose_visible(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            *((f"note {opener} <br>{command}", True) for opener in ("<!--", "<?", "<![CDATA[")),
+            (f"note <!--\n{command}<br>thanks", True),
+            (f"note <!--\n{command}<div>x</div>", True),
+            (f"note <?\n{command}<!-- note -->", True),
+            (f"note <!-- {command} -->", False),
+        ))
+
+    def test_closed_inert_markup_is_transparent(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            (f"{command}<!-- note -->d the earlier diff", False),
+            (f"<div>{command}<!-- note --><em>d</em> the earlier diff</div>", False),
+            ("@coderabbitai resolve<!-- note -->-all", False),
+            ("@coderabbitai resolve<!-- note --> merge conflict", False),
+            (f"<div>Could you ask: {command} this?<!-- note --></div>", False),
+            (f"<div>{command}<!-- note --></div>", True),
+            (f"<!-- a --> <!-- b --> {command}", True),
+            (f"<!-- a --> <?pi?> {command}", True),
+            (f"note<br><!-- note --> {command}", True),
+            (f"<div>Thanks.<br><!-- note -->{command}</div>", True),
+            (f"<div><!-- note --> {command}</div>", True),
+            (f"<span><!-- note --></span> {command}", True),
+            (f"note<!-- x -->{command}", False),
+            ("<!-- a --> <!-- b -->", False),
+        ))
+        with self.subTest("comment-only tail does not join the next paragraph"):
+            self.assertEqual(list(command_text("<!-- a --> <!-- b -->\nnext")), ["", "", "", "next"])
+        with self.subTest("no bytes are emitted for closed inert markup"):
+            self.assertEqual(extract_html_text("a<!-- x\ny --><?pi?><![CDATA[x]]><!DOCTYPE html>b"), "ab")
+
+    def test_block_raw_tags_leave_breaks_around_hidden_content(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            *((f"<div><{tag}>a</{tag}>{command}</div>", True)
+              for tag in ("pre", "script", "style", "textarea")),
+            (f"<!-- a --> <pre>x</pre> {command}", True),
+            (f"<div>{command}<pre>x</pre></div>", True),
+            (f"<div><pre>x</pre\n>{command}</div>", True),
+        ))
+
+    def test_html_blockquote_subtrees_are_hidden(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            (f"Example:<blockquote>{command}</blockquote>", False),
+            (f"Example<blockquote>{command}</blockquote>", False),
+            (f"<div>Example<blockquote>{command}</blockquote></div>", False),
+            (f"<div><blockquote>example</blockquote>{command}</div>", True),
+            (f"<div><blockquote><blockquote>&amp;<br></blockquote>{command}</blockquote></div>", False),
+            (f"<div><blockquote><pre></blockquote></pre>{command}</blockquote></div>", False),
         ))
 
     def test_unquoted_html_uses_markdown_rules_only_after_block_exit(self):

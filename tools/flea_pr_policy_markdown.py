@@ -37,20 +37,18 @@ HTML_TOKEN_START = re.compile(r"<|" + HTML_REFERENCE)
 # Inline Markdown only passes complete tags to HTMLParser, whose tag syntax is more permissive.
 INLINE_HTML_TOKEN_START = re.compile(
     r"<(?=!--|\?|!\[CDATA\[|![A-Z]|/[a-zA-Z][a-zA-Z0-9-]*\s*>|[a-zA-Z][a-zA-Z0-9-]*"
-    r"""(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`\x00\x01]+))?)*"""
+    r"""(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`\x00]+))?)*"""
     r"\s*/?>)|" + HTML_REFERENCE,
     re.ASCII,
 )
 ESCAPED_ANGLE = re.compile(r"\\\\|\\<")
 MASK = "\x00"
-INERT_MARKUP_MASK = "\x01"
-RIGHT_BOUNDARY = rf"(?=\s|{INERT_MARKUP_MASK}|$)"
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
-SENTENCE = re.compile(rf"(?=\S).*?(?:[.!?]{RIGHT_BOUNDARY}|\Z)", re.DOTALL)
+SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
 BACKTICK_RUN = re.compile(r"`+")
 CODERABBIT_COMMAND = re.compile(
     r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
-    rf"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b)){RIGHT_BOUNDARY}", re.IGNORECASE | re.MULTILINE,
+    r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
 )
 
 
@@ -58,6 +56,9 @@ class VisibleHTML(HTMLParser):
     CDATA_CONTENT_ELEMENTS = RAW_HTML_TAGS
 
     def __init__(self, *, inline=False):
+        self.inline = inline
+        if inline:
+            self.CDATA_CONTENT_ELEMENTS = self.RCDATA_CONTENT_ELEMENTS = ()
         self.token_start = INLINE_HTML_TOKEN_START if inline else HTML_TOKEN_START
         super().__init__(convert_charrefs=False)
 
@@ -65,6 +66,8 @@ class VisibleHTML(HTMLParser):
         super().reset()
         self.parts = []
         self.in_raw = False
+        self.quote_depth = 0
+        self.missing_inert_ends = set()
         self.interesting = self.token_start
 
     def clear_cdata_mode(self):
@@ -72,71 +75,67 @@ class VisibleHTML(HTMLParser):
         # Incomplete character references are literal prose, even mid-block.
         self.interesting = self.token_start
 
-    def mask(self, data):
-        self.parts.append(INERT_MARKUP_MASK + ("\n" + INERT_MARKUP_MASK) * data.count("\n"))
-
-    handle_comment = handle_pi = handle_decl = unknown_decl = mask
-
     def handle_entityref(self, name):
-        self.parts.append(MASK)
+        if not self.in_raw and not self.quote_depth:
+            self.parts.append(MASK)
 
     handle_charref = handle_entityref
 
     def handle_data(self, data):
-        if self.in_raw:
-            self.parts.append(("\n" + MASK) * data.count("\n"))
-        else:
+        if not self.in_raw and not self.quote_depth:
             self.parts.append(data)
 
     def handle_starttag(self, tag, attrs):
-        if tag in RAW_HTML_TAGS:
-            self.in_raw = True
-            self.mask(self.get_starttag_text())
-        elif not self.in_raw and tag in HTML_BREAK_TAGS:
+        if self.in_raw:
+            return
+        self.in_raw = tag in self.CDATA_CONTENT_ELEMENTS
+        if not self.quote_depth and (self.in_raw or tag in HTML_BREAK_TAGS):
             self.parts.append("\n")
+        if tag == "blockquote":
+            self.quote_depth += 1
 
     def handle_endtag(self, tag):
-        if tag in RAW_HTML_TAGS:
+        if self.in_raw:
+            if tag not in self.CDATA_CONTENT_ELEMENTS:
+                return
             self.in_raw = False
-        elif not self.in_raw and tag in HTML_BREAK_TAGS:
+        elif tag == "blockquote" and self.quote_depth:
+            self.quote_depth -= 1
+        elif tag not in HTML_BREAK_TAGS:
+            return
+        if not self.quote_depth:
             self.parts.append("\n")
 
-    def parse_endtag(self, i):
-        was_raw = self.in_raw
-        end = super().parse_endtag(i)
-        if was_raw and not self.in_raw:
-            self.parts.append(("\n" + MASK) * self.rawdata.count("\n", i, end))
-        return end
-
-    # Use the Markdown delimiters for inert constructs, including on Python
-    # versions whose HTMLParser accepts a bare '>' to end a PI.
-    def parse_inert(self, start, end_pattern, handler):
-        match = end_pattern.search(self.rawdata, start)
-        if not match:
+    def parse_inert(self, i, opener_length, end_pattern):
+        # Each parser receives one complete block or paragraph in a single feed.
+        if end_pattern not in self.missing_inert_ends:
+            match = end_pattern.search(self.rawdata, i + opener_length)
+            if match:
+                return match.end()
+            self.missing_inert_ends.add(end_pattern)
+        if not self.inline:
             return -1
-        handler(self.rawdata[start:match.start()])
-        return match.end()
+        self.handle_data("<")
+        return i + 1
 
     def parse_comment(self, i, report=1):
-        return self.parse_inert(i + 4, HTML_END["!--"], self.handle_comment)
+        return self.parse_inert(i, 4, HTML_END["!--"])
 
     def parse_pi(self, i):
-        return self.parse_inert(i + 2, HTML_END["?"], self.handle_pi)
+        return self.parse_inert(i, 2, HTML_END["?"])
 
     def parse_html_declaration(self, i):
         if self.rawdata[i:i + 9] == "<![CDATA[":
-            return self.parse_inert(i + 9, HTML_END["![CDATA["], self.unknown_decl)
-        return self.parse_inert(i + 2, HTML_DECLARATION_END, self.handle_decl)
+            return self.parse_inert(i, 9, HTML_END["![CDATA["])
+        return self.parse_inert(i, 2, HTML_DECLARATION_END)
 
 
 def extract_html_text(block, *, inline=False):
     parser = VisibleHTML(inline=inline)
     parser.feed(block)
-    # Incomplete inline markup is prose. A raw HTML block keeps masking it through EOF.
-    if not parser.in_raw and (inline or parser.rawdata == "<"):
+    # The parser can leave incomplete markup buffered after the single feed.
+    if inline or parser.rawdata == "<":
         parser.handle_data(parser.rawdata)
-    elif parser.rawdata:
-        parser.mask(parser.rawdata)
     return "".join(parser.parts)
 
 
@@ -215,7 +214,7 @@ def command_text(body):
                     html_end = None
                     if not in_quote:
                         part = html_closing_text(columns, match.end())
-                        html_tail = bool(part.strip("\n " + MASK + INERT_MARKUP_MASK))
+                        html_tail = bool(part.strip("\n " + MASK))
                 yield part
                 continue
             html_end = None
@@ -280,7 +279,7 @@ def command_text(body):
                         html_end = None
                         if not in_quote:
                             part = html_closing_text(columns, match.end())
-                            html_tail = bool(part.strip("\n " + MASK + INERT_MARKUP_MASK))
+                            html_tail = bool(part.strip("\n " + MASK))
                     paragraph = visible = False
                     break
                 if leading in "`~":
