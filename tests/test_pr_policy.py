@@ -1,14 +1,13 @@
 from datetime import timedelta
-import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    HEAD, OLD, NOW, REPORT, GREPTILE, READY_LABEL, Fixture, check, force_push_event, pull, reopened_event, review,
-    score, thread,
+    GREPTILE, HEAD, NOW, OLD, READY_LABEL, REPORT, Fixture, GreptilePolicyTests, check,
+    force_push_event, pull, reopened_event, review, score, thread,
 )
 
 
-class PolicyTests(unittest.TestCase):
+class PolicyTests(GreptilePolicyTests):
     def assert_stamped(self, fixture, pr_number=None):
         number = fixture.pr["number"] if pr_number is None else pr_number
         self.assertEqual(
@@ -150,6 +149,22 @@ class PolicyTests(unittest.TestCase):
         ]
         self.assertEqual(fixture.run(), 0)
         self.assert_stamped(fixture)
+
+    def test_nullable_greptile_verdict_fields(self):
+        for field, value, status in (("commit_id", None, 0), ("updated_at", None, 0),
+                                     ("commit_id", "", 1), ("updated_at", "", 1)):
+            with self.subTest(field=field, value=value), patch("sys.stderr"):
+                fixture = Fixture()
+                if field == "commit_id":
+                    fixture.reviews.insert(0, dict(review("CHANGES_REQUESTED", commit_id=value), id=2))
+                else:
+                    fixture.reviews = []
+                    fixture.comments = [dict(score(f"Confidence Score: 5/5 {HEAD[:7]}"), updated_at=value)]
+                self.assertEqual(fixture.run(), status)
+                if status == 0:
+                    self.assert_stamped(fixture)
+                else:
+                    self.assertEqual(fixture.writes, [])
 
     def test_untrusted_comment_and_old_head_score_do_not_pass(self):
         fixture = Fixture()
