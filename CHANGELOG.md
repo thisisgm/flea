@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- The active toolbar view icon highlights in foreground ink at rest, with no surrounding plate.
 - Empty Trash, deleting from Trash, and restoring from Trash now work on rclone and other FUSE mounts that change file numbers on rename (#1107, @tutankamon96).
 - MIME type, file icon and alias tables use less memory, and common file names match their types faster (#1098, @Jordan-Hall).
 - Content search processes ripgrep results faster by reading the fields it needs directly and computing each path's ranking keys once (#1100, @Jordan-Hall).
