@@ -125,6 +125,7 @@ fn cancelling_after_claim_is_skipped_only_when_rollback_succeeds() {
             d.assert_contains(kept);
             assert_eq!(std::fs::read_to_string(kept.join("payload")).unwrap(), "keep");
             assert_eq!(std::fs::read_to_string(&path).unwrap(), "replacement");
+            assert!(kept.join("metadata").is_file(), "the record stays with the item it describes");
         } else if record_left {
             assert_eq!(refusal.outcome(), &Outcome::RecordLeft(None));
             assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep");
@@ -135,6 +136,6 @@ fn cancelling_after_claim_is_skipped_only_when_rollback_succeeds() {
             assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep");
             assert_eq!(std::fs::read_dir(d.join("files")).unwrap().count(), 1);
         }
-        assert!(info.is_file());
+        assert_eq!(info.is_file(), !blocked);
     }
 }

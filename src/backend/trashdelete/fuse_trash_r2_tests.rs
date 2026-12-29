@@ -99,32 +99,122 @@ fn r2_renumbered_unreadable_fuse_file_reports_the_watch_error() {
     assert_eq!(std::fs::read_dir(root).unwrap().count(), 0);
 }
 
-#[test]
-fn r2_fuse_folder_swap_before_first_removal_is_not_partial() {
-    let d = TestDir::new("trash-fuse-r2-before-first");
+fn only_entry(folder: &Path, skip: &Path) -> PathBuf {
+    let mut entries = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path != skip);
+    let found = entries.next().unwrap();
+    assert!(entries.next().is_none());
+    found
+}
+
+// Another process moves the folder aside and puts its own at the name, before or after the first removal.
+fn replaced_folder_never_gets_the_metadata(removals: usize) {
+    let d = TestDir::new("trash-fuse-r2-root-swap");
     let _mode = directory_tests::Mode::start(true, false);
     let _stage = Stage::on();
     let (mut item, _) = fixture(&d, "item", "nested");
     snapshot(&d, &mut item);
+    let info = std::fs::read(&item.info).unwrap();
     let saved = d.join("saved");
     let replacement = d.dir("replacement");
+    let arrived = identity(&replacement).unwrap();
+    assert_eq!((arrived.dev, arrived.mode), (item.payload.dev, item.payload.mode));
+    let root = d.join("recovery");
+    let swap = || {
+        std::fs::rename(&item.path, &saved).unwrap();
+        std::fs::rename(&replacement, &item.path).unwrap();
+    };
+    let mut removed = 0;
+    let refused = item
+        .claimed(Op::Delete, &root, None, || {}, |claimed| {
+            if removals == 0 {
+                swap();
+            }
+            item.delete_claimed(claimed, &Cancellation::default(), &mut || {
+                removed += 1;
+                if removed == removals {
+                    swap();
+                }
+            })
+        })
+        .unwrap_err();
+    assert_eq!(removed, removals);
+    assert!(!item.info.exists(), "the replacement folder got the metadata");
+    let quarantine = only_entry(&d.join("files"), &item.path);
+    assert_eq!(refused.outcome(), &Outcome::Stuck(Op::Delete, quarantine.clone()));
+    assert_eq!(std::fs::read(quarantine.join("metadata")).unwrap(), info);
+    let journal = only_entry(&root, Path::new(""));
+    assert_eq!(identity(&item.path).unwrap().ino, arrived.ino);
+    assert_eq!(saved.join("sub/a.txt").exists(), removals == 0);
+    // Recovery refuses the replacement too, and pairs the metadata once the reviewed folder is back.
+    let _fuse = recovery::mount_view::Fuse::on();
+    let report = recover(&root).unwrap();
+    assert_eq!((report.recovered, report.failures.len()), (0, 1));
+    assert!(!item.info.exists() && quarantine.join("metadata").exists() && journal.exists());
+    std::fs::rename(&item.path, &replacement).unwrap();
+    std::fs::rename(&saved, &item.path).unwrap();
+    let report = recover(&root).unwrap();
+    assert_eq!((report.recovered, report.failures), (1, Vec::new()));
+    assert_eq!(std::fs::read(&item.info).unwrap(), info);
+    assert!(!quarantine.exists() && !journal.exists());
+}
+
+#[test]
+fn r2_replacement_folder_before_the_first_removal_never_gets_the_metadata() {
+    replaced_folder_never_gets_the_metadata(0);
+}
+
+#[test]
+fn r2_replacement_folder_after_the_first_removal_never_gets_the_metadata() {
+    replaced_folder_never_gets_the_metadata(1);
+}
+
+#[test]
+fn r2_child_change_before_first_removal_returns_the_metadata_and_is_not_partial() {
+    let d = TestDir::new("trash-fuse-r2-child-change");
+    let _mode = directory_tests::Mode::start(true, false);
+    let _stage = Stage::on();
+    let (mut item, _) = fixture(&d, "item", "nested");
+    snapshot(&d, &mut item);
+    let info = std::fs::read(&item.info).unwrap();
     let root = d.join("recovery");
     let refused = item
-        .claimed(
-            Op::Delete,
-            &root,
-            None,
-            || {},
-            |claimed| {
-                std::fs::rename(&item.path, &saved).unwrap();
-                std::fs::rename(&replacement, &item.path).unwrap();
-                item.delete_claimed(claimed, &Cancellation::default(), &mut || {
-                    panic!("removed an unverified item");
-                })
-            },
-        )
+        .claimed(Op::Delete, &root, None, || {}, |claimed| {
+            std::fs::write(item.path.join("sub/a.txt"), "changed after review").unwrap();
+            item.delete_claimed(claimed, &Cancellation::default(), &mut || {
+                panic!("removed an unverified item");
+            })
+        })
         .unwrap_err();
     assert_eq!(refused.outcome(), &Outcome::ItemChanged);
-    assert!(saved.join("sub/a.txt").is_file() && item.path.is_dir() && item.info.is_file());
+    assert_eq!(std::fs::read(&item.info).unwrap(), info);
+    assert_eq!(std::fs::read_dir(d.join("files")).unwrap().count(), 1);
     assert_eq!(std::fs::read_dir(root).unwrap().count(), 0);
+}
+
+#[test]
+fn r2_staged_file_that_cannot_return_keeps_its_metadata_beside_it() {
+    let d = TestDir::new("trash-fuse-r2-staged-collision");
+    let (mut item, _) = fixture(&d, "item", "file");
+    snapshot(&d, &mut item);
+    let info = std::fs::read(&item.info).unwrap();
+    let root = d.join("recovery");
+    let refused = item
+        .claimed(Op::Delete, &root, None, || {}, |_| {
+            std::fs::write(&item.path, "arrival").unwrap();
+            Err(Refusal::changed("refused after the claim"))
+        })
+        .unwrap_err();
+    let quarantine = only_entry(&d.join("files"), &item.path);
+    assert_eq!(refused.outcome(), &Outcome::Stuck(Op::Delete, quarantine.clone()));
+    assert_eq!(std::fs::read_to_string(&item.path).unwrap(), "arrival");
+    assert!(!item.info.exists(), "the arrival got the metadata");
+    assert_eq!(std::fs::read(quarantine.join("metadata")).unwrap(), info);
+    std::fs::rename(&item.path, d.join("arrival")).unwrap();
+    let report = recover(&root).unwrap();
+    assert_eq!((report.recovered, report.failures), (1, Vec::new()));
+    assert_eq!(std::fs::read_to_string(&item.path).unwrap(), "payload");
+    assert_eq!(std::fs::read(&item.info).unwrap(), info);
 }

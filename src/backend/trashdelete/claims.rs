@@ -272,13 +272,6 @@ impl Reviewed {
             )
             .because(error));
         }
-        let mut put_payload_back = || {
-            if in_place {
-                Ok(())
-            } else {
-                locked.rename(&quarantine, OsStr::new("payload"), &files, name)
-            }
-        };
         let info_claim = claim_rename_raw(&infos, info_name, &quarantine, OsStr::new("metadata"));
         let checked = match &info_claim {
             Ok(()) => (|| {
@@ -297,13 +290,21 @@ impl Reviewed {
         let attempted = checked.is_ok();
         let removal = checked.and_then(|()| perform(&claimed));
         if let Err(error) = removal {
-            let payload_back = put_payload_back();
-            let info_back = if info_claim.is_ok() {
-                rename(&quarantine, OsStr::new("metadata"), &infos, info_name)
-            } else {
-                Ok(())
+            let payload_back = match &payload_hold {
+                // A folder emptied in place never moved, but its name may now hold another folder.
+                Some(held) if in_place => {
+                    info_claim.is_err()
+                        || matches!(held.trash_source_matches(&files, name), Ok(true))
+                }
+                _ => locked
+                    .rename(&quarantine, OsStr::new("payload"), &files, name)
+                    .is_ok(),
             };
-            if payload_back.is_err() || info_back.is_err() {
+            // The metadata goes back only beside the item it describes.
+            let returned = payload_back
+                && (info_claim.is_err()
+                    || rename(&quarantine, OsStr::new("metadata"), &infos, info_name).is_ok());
+            if !returned {
                 let outcome = if attempted {
                     Outcome::Stuck(op, recovery)
                 } else {
