@@ -3,6 +3,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
+from unittest import TestCase
 from unittest.mock import patch
 from urllib.parse import unquote
 
@@ -20,6 +21,7 @@ OLD = "b" * 40
 NOW = datetime(2026, 12, 12, 20, tzinfo=timezone.utc)
 REPORT = NOW - timedelta(hours=25)
 GREPTILE = {"login": "greptile-apps[bot]", "type": "Bot"}
+CODERABBIT = {"login": "coderabbitai[bot]", "type": "Bot"}
 BOT = {"login": "github-actions[bot]", "type": "Bot"}
 CI_SUITE = 42
 READY_LABEL = policy.READY_PASSED_LABEL
@@ -59,8 +61,8 @@ def score(text=None, user=GREPTILE, at=REPORT):
     return dict(id=1, user=user, body=text, created_at=at.isoformat())
 
 
-def review(state="APPROVED", text=None, at=REPORT, commit_id=HEAD):
-    return dict(id=1, user=GREPTILE, state=state, body=text, commit_id=commit_id,
+def review(state="APPROVED", text=None, at=REPORT, commit_id=HEAD, user=GREPTILE):
+    return dict(id=1, user=user, state=state, body=text, commit_id=commit_id,
                 submitted_at=at.isoformat().replace("+00:00", "Z"))
 
 
@@ -86,6 +88,11 @@ def force_push_event(before=OLD, after=HEAD):
         "beforeCommit": None if before is None else {"oid": before},
         "afterCommit": None if after is None else {"oid": after},
     }
+
+
+class GreptilePolicyTests(TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(policy, "ACTIVE_REVIEW_PROVIDER", "greptile", create=True))
 
 
 class Fixture:
@@ -200,7 +207,7 @@ class Fixture:
                 }[route]
         return deepcopy(payload), {}
 
-    def run(self, event="schedule", payload=None):
+    def run(self, event="schedule", payload=None, now=NOW):
         body = {} if payload is None else payload
         with patch.object(self.api, "request", side_effect=self.request), patch("sys.stdout"):
-            return policy.run(self.api, event, body, NOW)
+            return policy.run(self.api, event, body, now)

@@ -1,4 +1,4 @@
-"""GitHub API transport and field validation for the PR policy."""
+"""GitHub API transport and review evidence for the PR policy."""
 
 from datetime import datetime
 import json
@@ -15,6 +15,14 @@ TIMELINE = """timelineItems(first:100, after:$cursor, itemTypes:[READY_FOR_REVIE
   nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on ReopenedEvent { createdAt }
     ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } }
     ... on LabeledEvent { createdAt label { name } } }"""
+
+
+# Sample input: "<!-- greptile_confidence_score:5 -->" or "Confidence Score: 5/5".
+GREPTILE_SCORE = re.compile(
+    r"Confidence Score:[ \t]*(\d+)/5\b|<!--\s*greptile_confidence_score:\s*(\d+)\s*-->"
+)
+DECISIVE_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED"}
+SUBMITTED_REVIEW_STATES = DECISIVE_REVIEW_STATES | {"COMMENTED", "DISMISSED"}
 
 
 def typed(value, kind):
@@ -59,6 +67,90 @@ def optional_text(value):
     return "" if value is None else typed(value, str)
 
 
+def is_greptile(item):
+    user = item["user"]
+    if user is None:
+        return False
+    handle = login(user)
+    return handle == "greptile-apps[bot]" or (handle == "greptile-apps" and user.get("type") == "Bot")
+
+
+def greptile_passes(head, reviews, comments):
+    verdicts = []
+    for review in reviews:
+        if not is_greptile(review):
+            continue
+        state = typed(review["state"], str)
+        if state == "PENDING" or sha(review["commit_id"]) != head:
+            continue
+        score = GREPTILE_SCORE.search(optional_text(review["body"]))
+        if score is None and state == "COMMENTED":
+            continue
+        passes = state in {"APPROVED", "COMMENTED"} and (
+            (score[1] or score[2]) == "5" if score else state == "APPROVED"
+        )
+        verdicts.append((timestamp(review["submitted_at"]), True, number(review["id"]), passes))
+    for comment in comments:
+        if not is_greptile(comment):
+            continue
+        body = optional_text(comment["body"])
+        score = GREPTILE_SCORE.search(body)
+        if score and head[:7] in body:
+            at = timestamp(comment.get("updated_at", comment["created_at"]))
+            verdicts.append((at, False, number(comment["id"]), (score[1] or score[2]) == "5"))
+    # At equal timestamps, use the review tied to GitHub's full commit ID.
+    return max(verdicts, default=(None, False, 0, False))[-1]
+
+
+def is_coderabbit(item):
+    user = item["user"]
+    return user is not None and login(user) == "coderabbitai[bot]" and user.get("type") == "Bot"
+
+
+def coderabbit_passes(head, reviews):
+    verdicts = (
+        (timestamp(review["submitted_at"]), number(review["id"]), review["state"] == "APPROVED")
+        for review in reviews
+        if is_coderabbit(review) and typed(review["state"], str) in DECISIVE_REVIEW_STATES
+        and sha(review["commit_id"]) == head
+    )
+    return max(verdicts, default=(None, 0, False))[-1]
+
+
+def review_passes(provider, api, pr_number, head):
+    reviews = api.pages(f"/pulls/{pr_number}/reviews")
+    if provider == "coderabbit":
+        return coderabbit_passes(head, reviews)
+    comments = api.pages(f"/issues/{pr_number}/comments")
+    return greptile_passes(head, reviews, comments)
+
+
+def review_reports(provider, api, pr_number):
+    coderabbit = provider == "coderabbit"
+    is_reviewer = is_coderabbit if coderabbit else is_greptile
+    pull = f"/pulls/{pr_number}"
+    for review in api.pages(f"{pull}/reviews"):
+        if is_reviewer(review):
+            state = typed(review["state"], str)
+            if state in SUBMITTED_REVIEW_STATES or (not coderabbit and state != "PENDING"):
+                yield timestamp(review["submitted_at"])
+    for comment in api.pages(f"/issues/{pr_number}/comments"):
+        if not is_reviewer(comment):
+            continue
+        if coderabbit:
+            body = optional_text(comment["body"])
+            _, start, rest = body.partition("<!-- walkthrough_start -->")
+            walkthrough, end, _ = rest.partition("<!-- walkthrough_end -->")
+            if start and end and walkthrough.strip():
+                # The bot can edit a progress comment into a walkthrough.
+                yield timestamp(comment.get("updated_at", comment["created_at"]))
+        else:
+            yield timestamp(comment["created_at"])
+    for comment in api.pages(f"{pull}/comments"):
+        if is_reviewer(comment) and (not coderabbit or optional_text(comment["body"]).strip()):
+            yield timestamp(comment["created_at"])
+
+
 def completed(check):
     status = typed(check["status"], str)
     if status not in {"completed", "in_progress", "queued", "waiting", "requested", "pending"}:
@@ -66,11 +158,11 @@ def completed(check):
     return status == "completed"
 
 
-def check_runs(api, pr_number, head):
+def check_runs(api, pr_number, head, names):
     # Sample input: {"name":"ci-ok","app":{"slug":"github-actions"},"head_sha":"..."}.
     for check in api.pages(f"/commits/{sha(head)}/check-runs?filter=all", "check_runs"):
         name = typed(check["name"], str)
-        if name not in CHECK_APPS:
+        if name not in names:
             continue
         if typed(check["app"]["slug"], str) != CHECK_APPS[name]:
             continue

@@ -1,14 +1,13 @@
 from datetime import timedelta
-import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    HEAD, OLD, NOW, REPORT, GREPTILE, READY_LABEL, Fixture, check, force_push_event, pull, reopened_event, review,
-    score, thread,
+    GREPTILE, HEAD, NOW, OLD, READY_LABEL, REPORT, Fixture, GreptilePolicyTests, check,
+    force_push_event, pull, reopened_event, review, score, thread,
 )
 
 
-class PolicyTests(unittest.TestCase):
+class PolicyTests(GreptilePolicyTests):
     def assert_stamped(self, fixture, pr_number=None):
         number = fixture.pr["number"] if pr_number is None else pr_number
         self.assertEqual(

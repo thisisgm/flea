@@ -62,17 +62,17 @@ the maintainer:
 
 ### 1. Open as a Draft PR first (24-hour window)
 
-Every pull request must be opened as a **Draft PR** first. Comment `@greptileai review` if
-automated review has not run on the draft yet. Do not mark it Ready for review until:
-- all CI checks pass, and
-- Greptile scores it **5/5** with every review thread addressed and resolved by the author (if a
-  finding is a false positive, reply clearly explaining why it does not apply and re-run
-  `@greptileai review`).
+Every pull request must be opened as a **Draft PR** first. Until January 13, CodeRabbit handles
+automated review while Greptile credits are paused. Comment `@coderabbitai review` to request a
+review if one has not run, or retry after the rate limit clears. Keep the PR in Draft until all
+CI checks pass, CodeRabbit submits an **approval** for the latest commit, and you have addressed
+and resolved every review thread. For a false positive, explain why in the thread and request
+another review. A successful CodeRabbit check by itself does not qualify as an approval.
 
-A PR opened as Ready (or marked Ready) before CI is green and Greptile reaches 5/5, or where
-automated review findings are left for the maintainer to clean up, is **closed immediately**. A
-Draft PR that stays open for more than **24 hours** after CI and Greptile first report without
-meeting this bar is **closed**.
+A PR opened or marked Ready before meeting these requirements is **closed immediately**. A draft
+that still falls short **24 hours** after both CI and CodeRabbit first report is **closed**.
+If CodeRabbit withholds approval because of risk or a change to review or CI policy, keep the PR
+in Draft and ask a maintainer to take a look before marking it Ready.
 
 ### 2. Before and after screenshots for every UI change
 
@@ -86,8 +86,9 @@ closed immediately.**
 - Fix one problem, rebased on the latest `main`, with its issue linked when there is one. Cleanup
   and unrelated formatting go in separate PRs.
 - Show real proof, not just "tests pass": include a regression test that fails without your fix
-  (or before/after measurements for performance PRs) and run `./tests/run-all.sh` / relevant
-  suites before marking Ready.
+  or explain the concrete CI constraint and show the failing and fixed behavior by hand.
+  For a performance PR, include comparable before/after measurements that cover the affected
+  workers. Run `./tests/run-all.sh` or the relevant suites before marking Ready.
 - Follow Flea's existing design and file-size budgets (`tools/flea-file-budget`).
 
 ### 4. Keep the queue manageable
