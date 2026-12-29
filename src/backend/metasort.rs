@@ -6,7 +6,7 @@ use crate::backend::extclass::classify;
 use crate::backend::listing::{Listing, Span};
 use crate::backend::meta::{stat_all_btime, stats_for, PreStat, Stat};
 use crate::backend::proto::dircount::DirSizeMode;
-use crate::backend::sort::{directed, name_order, sortkeys, SortBy};
+use crate::backend::sort::{name_order, sortkeys, SortBy};
 use std::cmp::Ordering;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -244,7 +244,7 @@ pub(super) fn figure(
     }
 }
 
-// The rank, then the figure itself, so only equal figures read a name.
+// The rank, then the figure packed to its live bit width, with the name filling every remaining bit.
 fn keyed(
     l: &Listing,
     stats: &[Stat],
@@ -254,24 +254,34 @@ fn keyed(
     desc: bool,
     hidden_last: bool,
 ) -> Vec<u32> {
-    // A birth time is the widest figure: one bit for known, 64 of seconds and 32 of nanoseconds.
-    const FIGURE_BITS: u32 = 97;
-    sortkeys::order(
+    const RANK_BITS: u32 = 2;
+    let (low, high) = (0..l.len())
+        .map(|row| figure(l, stats, born, walked, by, row))
+        .fold((u128::MAX, 0), |(low, high), value| {
+            (low.min(value), high.max(value))
+        });
+    let figure_bits = u128::BITS - high.saturating_sub(low).leading_zeros();
+    let used = RANK_BITS + figure_bits;
+    let bytes = |row: usize| l.name(row).as_bytes();
+    let shared = sortkeys::shared_prefix((0..l.len()).map(bytes));
+    sortkeys::order_named(
         l.len(),
+        desc,
+        None,
+        bytes,
         |row| {
-            let figure = figure(l, stats, born, walked, by, row);
-            let figure = if desc {
-                !figure & ((1 << FIGURE_BITS) - 1)
-            } else {
-                figure
-            };
+            let value = figure(l, stats, born, walked, by, row);
+            let value = if desc { high - value } else { value - low };
             let rank = sortkeys::rank(l.name(row), l.is_dir(row), hidden_last);
-            let key = (u128::from(rank) << FIGURE_BITS) | figure;
+            let fields = (u128::from(rank) << figure_bits) | value;
+            let key = if used < u128::BITS {
+                let (head, tail) = sortkeys::name_key(&bytes(row)[shared..], 0, desc);
+                let name = ((u128::from(head) << 64) | u128::from(tail)) << 8;
+                (fields << (u128::BITS - used)) | (name >> used)
+            } else {
+                fields
+            };
             ((key >> 64) as u64, key as u64)
-        },
-        |a, b| {
-            let names = name_order(l.name(a).as_bytes(), l.name(b).as_bytes());
-            directed(names, desc)
         },
     )
 }
