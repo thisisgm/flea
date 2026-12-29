@@ -72,8 +72,9 @@ pub(super) struct Reach<'a> {
     top: &'a Path,
     base: &'a Path,
     listing: &'a Listing,
-    // The folder with its links followed, and the server the whole listing is read from, whose reads are bounded already.
-    real: OnceLock<(PathBuf, Option<PathBuf>)>,
+    real: OnceLock<PathBuf>,
+    // The server the whole listing is read from, whose reads are bounded already.
+    own: OnceLock<Option<PathBuf>>,
     away: HashMap<String, PathBuf>,
     // Links met in the pass that lead to a server: their own facts are local, their target is not.
     links: Mutex<HashMap<String, PathBuf>>,
@@ -95,41 +96,74 @@ impl<'a> Reach<'a> {
         l: &Listing,
         rows: Range<usize>,
     ) -> Option<Reach<'a>> {
-        if rows.is_empty() || !l.gio_meta.is_empty() && rows.clone().all(|i| l.gio_for(i).is_some()) {
+        if rows.is_empty() || !l.gio_meta.is_empty() && rows.clone().all(|i| l.gio_for(i).is_some())
+        {
             return None;
         }
         let table = mounts()?;
-        {
+        let (nested, real) = {
             let mut mounts = network(&table).peekable();
             mounts.peek()?;
-            let leads = |row| l.is_dir(row) || l.spans[row].is_symlink() || l.name(row).contains('/');
+            let nested = (rows.len() != l.len()
+                || memchr::memchr(b'/', l.names.as_bytes()).is_some())
+                && rows.clone().any(|row| l.name(row).contains('/'));
             // Regular directory entries can still be file bind mounts.
-            if top == base && !rows.clone().any(leads) {
+            let real = if top == base
+                && !nested
+                && !l.spans[rows.clone()]
+                    .iter()
+                    .any(|span| span.is_dir || span.is_symlink())
+            {
                 let resolved = table.resolve_path(base);
                 if !mounts.any(|mount| mount.starts_with(&resolved)) {
                     return None;
                 }
-            }
-        }
+                OnceLock::from(resolved.into_owned())
+            } else {
+                OnceLock::new()
+            };
+            (nested, real)
+        };
         let mut reach = Reach {
             table,
             top,
             base,
             listing,
-            real: OnceLock::new(),
+            real,
+            own: OnceLock::new(),
             away: HashMap::new(),
             links: Mutex::default(),
         };
-        reach.away = reach.rows(l, rows);
+        reach.away = reach.rows(l, rows, nested);
         Some(reach)
     }
 
-    fn rows(&self, l: &Listing, rows: Range<usize>) -> HashMap<String, PathBuf> {
-        let every = (self.top != self.base).then(|| self.server(self.real())).flatten();
-        let nested = rows.clone().any(|row| l.name(row).contains('/'));
-        let leaves: Vec<_> = network(&self.table)
-            .filter_map(|mount| Some((mount, mount.file_name()?.exact_text())))
-            .collect();
+    fn rows(&self, l: &Listing, rows: Range<usize>, nested: bool) -> HashMap<String, PathBuf> {
+        let every = (self.top != self.base)
+            .then(|| self.server(self.real()))
+            .flatten();
+        if every.is_none() && !nested {
+            let real = self.real();
+            let leaves: Vec<_> = network(&self.table)
+                .filter(|mount| mount.parent() == Some(real))
+                .filter_map(|mount| Some((mount, mount.file_name()?.exact_text())))
+                .collect();
+            if leaves.is_empty() {
+                return HashMap::new();
+            }
+            let uncached = |row: &usize| l.gio_meta.is_empty() || l.gio_for(*row).is_none();
+            return rows
+                .filter(uncached)
+                .filter_map(|row| {
+                    let name = l.name(row);
+                    let mount = leaves
+                        .iter()
+                        .find(|(_, leaf)| *leaf == name)
+                        .and_then(|(mount, _)| self.server(mount))?;
+                    Some((name.to_string(), mount))
+                })
+                .collect();
+        }
         let walked = l.search_links
             && nested
             && network(&self.table).any(|mount| mount.starts_with(self.real()));
@@ -139,9 +173,6 @@ impl<'a> Reach<'a> {
             let name = l.name(row);
             let mount = if every.is_some() {
                 every.clone()
-            } else if !nested {
-                let named = |(mount, leaf): &&(&Path, _)| *leaf == name && mount.parent() == Some(self.real());
-                leaves.iter().find(named).and_then(|(mount, _)| self.server(mount))
             } else if l.search_links {
                 // A search walks real folders only, so the name spells the place.
                 walked.then(|| self.server(&self.real().join(text_path(name)))).flatten()
@@ -155,10 +186,8 @@ impl<'a> Reach<'a> {
     }
 
     fn real(&self) -> &Path {
-        &self.real.get_or_init(|| {
-            let real = |path| self.table.resolve_path(path).into_owned();
-            (real(self.base), self.mount(&real(self.top)))
-        }).0
+        self.real
+            .get_or_init(|| self.table.resolve_path(self.base).into_owned())
     }
 
     // The network mount holding a resolved path; a pool or a disk behind FUSE is not one.
@@ -170,9 +199,14 @@ impl<'a> Reach<'a> {
 
     fn server(&self, resolved: &Path) -> Option<PathBuf> {
         let mount = self.mount(resolved)?;
-        self.real();
-        let own = self.real.get().and_then(|(_, own)| own.as_ref());
-        (Some(&mount) != own).then_some(mount)
+        let own = self.own.get_or_init(|| {
+            if self.top == self.base {
+                self.mount(self.real())
+            } else {
+                self.mount(&self.table.resolve_path(self.top))
+            }
+        });
+        (Some(&mount) != own.as_ref()).then_some(mount)
     }
 
     pub(super) fn holds(&self, name: &str) -> bool {

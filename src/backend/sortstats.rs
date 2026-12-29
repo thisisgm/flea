@@ -1,10 +1,9 @@
 //! Sizes and dates kept with the listing they sorted, so a new direction or a return to that column reads no file again.
-use super::{
-    reach, stat_all, stat_all_at, stat_one, statx, NameBuffer, Stat, NAME_BUF_BYTES,
-};
+use super::{reach, stat_all, stat_all_at, stat_one, statx, NameBuffer, Stat, NAME_BUF_BYTES};
 use crate::backend::listing::Listing;
 use crate::backend::listwork::folder::FolderWatch;
 use crate::backend::{extclass, iomount, mountinfo, netfs};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -139,15 +138,96 @@ fn stat_linked(base: &Path, l: &Listing) -> (Vec<Stat>, f64, Option<Vec<u32>>) {
     (stats, ms, Some(linked))
 }
 
-fn arena_order(l: &Listing) -> impl Iterator<Item = usize> {
-    let mut rows: Vec<u64> = l
+enum ArenaOrder {
+    Sequential(Range<usize>),
+    Packed(std::vec::IntoIter<u64>),
+    Pairs(std::vec::IntoIter<(u32, u32)>),
+}
+
+impl Iterator for ArenaOrder {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<usize> {
+        match self {
+            Self::Sequential(rows) => rows.next(),
+            Self::Packed(rows) => rows.next().map(|row| row as u32 as usize),
+            Self::Pairs(rows) => rows.next().map(|(_, row)| row as usize),
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Sequential(rows) => rows.size_hint(),
+            Self::Packed(rows) => rows.size_hint(),
+            Self::Pairs(rows) => rows.size_hint(),
+        }
+    }
+}
+
+// O(N) LSD radix sort of row indices by arena byte offset, with no allocation when already ordered.
+fn arena_order(l: &Listing) -> ArenaOrder {
+    let n = l.spans.len();
+    if n <= 1 {
+        return ArenaOrder::Sequential(0..n);
+    }
+    let mut ordered = true;
+    let mut max_off = l.spans[0].off;
+    for pair in l.spans.windows(2) {
+        if pair[0].off > pair[1].off {
+            ordered = false;
+        }
+        if pair[1].off > max_off {
+            max_off = pair[1].off;
+        }
+    }
+    if ordered {
+        return ArenaOrder::Sequential(0..n);
+    }
+    // Small listings don't benefit from the 2048-bucket radix scatter overhead.
+    if n < 2048 {
+        let mut rows: Vec<u64> = l
+            .spans
+            .iter()
+            .enumerate()
+            .map(|(row, span)| (u64::from(span.off) << 32) | row as u64)
+            .collect();
+        rows.sort_unstable();
+        return ArenaOrder::Packed(rows.into_iter());
+    }
+    const BITS: u32 = 11;
+    const BUCKETS: usize = 1 << BITS;
+    const MASK: u32 = (BUCKETS - 1) as u32;
+    let mut src: Vec<(u32, u32)> = l
         .spans
         .iter()
         .enumerate()
-        .map(|(row, span)| (u64::from(span.off) << 32) | row as u64)
+        .map(|(row, span)| (span.off, row as u32))
         .collect();
-    rows.sort_unstable();
-    rows.into_iter().map(|row| row as u32 as usize)
+    let mut dst = vec![(0u32, 0u32); n];
+    for shift in [0u32, BITS, BITS * 2] {
+        if shift > 0 && (max_off >> shift) == 0 {
+            break;
+        }
+        let mut counts = [0u32; BUCKETS];
+        for &(off, _) in &src {
+            counts[((off >> shift) & MASK) as usize] += 1;
+        }
+        let mut total = 0u32;
+        for slot in &mut counts {
+            let c = *slot;
+            *slot = total;
+            total += c;
+        }
+        for &(off, row) in &src {
+            let bucket = ((off >> shift) & MASK) as usize;
+            let at = counts[bucket] as usize;
+            counts[bucket] += 1;
+            dst[at] = (off, row);
+        }
+        std::mem::swap(&mut src, &mut dst);
+    }
+    drop(dst);
+    ArenaOrder::Pairs(src.into_iter())
 }
 
 impl SortStats {
@@ -180,9 +260,15 @@ impl SortStats {
         }
         if reread {
             stats = reach::pass(base, l, 0..l.len(), stat_one, |dir| {
+                if self.linked.is_empty() && !l.spans.iter().any(|span| span.is_dir) {
+                    // File mounts still need the server pass even when the watch covers all local rows.
+                    return (stats, 0.0);
+                }
                 let mut buf: NameBuffer = [0; NAME_BUF_BYTES];
                 for (row, span) in l.spans.iter().enumerate() {
-                    if span.is_dir || self.linked.binary_search(&span.off).is_ok() {
+                    if span.is_dir
+                        || (!self.linked.is_empty() && self.linked.binary_search(&span.off).is_ok())
+                    {
                         stats[row] = stat_one(&dir, l.name(row), &mut buf);
                     }
                 }

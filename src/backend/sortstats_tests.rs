@@ -119,6 +119,74 @@ fn a_write_through_another_folders_hard_link_reaches_the_next_sort() {
 }
 
 #[test]
+fn a_watched_flat_folder_refreshes_a_network_file_mount() {
+    let root = TestDir::new("sort-stats-file-mount");
+    let sorted = root.dir("sorted");
+    let mount = sorted.join("mounted");
+    let alias = root.path().join("server-write");
+    std::fs::write(&mount, "x").unwrap();
+    std::fs::write(sorted.join("local"), "xxx").unwrap();
+    // The alias simulates a write from the server without an event in the watched folder.
+    std::fs::hard_link(&mount, &alias).unwrap();
+    let _body = iomount::test_hold_body(format!(
+        "1 0 8:1 / / rw - ext4 /dev/a rw\n2 1 0:9 /remote {} rw - nfs4 host:/ rw\n",
+        mount.display()
+    ));
+    let mut l = scan(sorted.to_str().unwrap(), false).unwrap().0;
+    let order = |l: &mut Listing| {
+        sort_listing(l, &sorted, SortBy::Size, false, false, &Default::default());
+        [0, 1].map(|row| l.name(row).to_owned())
+    };
+    assert_eq!(order(&mut l), ["mounted", "local"]);
+    let held = Arc::clone(l.sort_stats.as_ref().unwrap());
+    assert!(held.watched() && held.linked.is_empty());
+    assert_eq!(folders(&l), 0);
+    std::fs::write(&alias, "xxxxxxxxx").unwrap();
+    assert!(matches!(&held.guard, Guard::Watched(watch) if watch.unchanged(&sorted)));
+    assert_eq!(order(&mut l), ["local", "mounted"]);
+    assert!(Arc::ptr_eq(l.sort_stats.as_ref().unwrap(), &held));
+}
+
+#[test]
+fn ordered_arena_uses_the_sequential_iterator() {
+    let mut l = Listing::new();
+    for n in 0..4 {
+        let order = arena_order(&l);
+        assert!(matches!(order, ArenaOrder::Sequential(_)));
+        assert!(order.eq(0..n));
+        l.push("entry", false);
+    }
+}
+
+#[test]
+fn unordered_arena_preserves_equal_offsets_in_packed_and_radix_orders() {
+    // Only offsets are used here. Exercise both sides of each radix boundary with repeated offsets.
+    for (n, max_off) in [
+        (17, 12),
+        (2048, 2047),
+        (2048, 2048),
+        (2048, 4_194_303),
+        (2048, 4_194_304),
+        (2048, u32::MAX),
+    ] {
+        let mut l = Listing::with_reserve(n, n);
+        for row in 0..n {
+            l.push("x", false);
+            l.spans[row].off = [max_off, 0, max_off / 2, 1][row % 4];
+        }
+        let mut expected: Vec<_> = (0..n).collect();
+        expected.sort_by_key(|&row| l.spans[row].off);
+        let order = arena_order(&l);
+        assert!(if n < 2048 {
+            matches!(order, ArenaOrder::Packed(_))
+        } else {
+            matches!(order, ArenaOrder::Pairs(_))
+        });
+        assert!(order.eq(expected), "n={n}, max_off={max_off}");
+    }
+}
+
+#[test]
 fn a_listing_with_too_many_rows_to_read_again_holds_nothing() {
     let root = TestDir::new("sort-stats-folders");
     for n in 0..=REREAD_LIMIT {
@@ -184,7 +252,11 @@ fn a_share_holds_unwatched_figures_for_flips_and_a_set_of_paths_holds_nothing() 
                 "{kind} {}",
                 path.display()
             );
-            assert_eq!(l.guarded(), watched, "{kind}: only a watch holds a descriptor to close");
+            assert_eq!(
+                l.guarded(),
+                watched,
+                "{kind}: only a watch holds a descriptor to close"
+            );
             let after_first = w.for_name("a").len();
             assert!(after_first > 0, "{kind}: first sort reads attributes");
             // Flipping direction and switching to mtime must not stat again.
@@ -229,7 +301,14 @@ fn a_share_holds_unwatched_figures_for_flips_and_a_set_of_paths_holds_nothing() 
     std::fs::write(shared.join("b"), "xxxxxxxxx").unwrap();
     let mut refreshed = scan(shared.to_str().unwrap(), false).unwrap().0;
     let w = statx::calls::watch(&shared);
-    sort_listing(&mut refreshed, &shared, SortBy::Size, true, false, &Default::default());
+    sort_listing(
+        &mut refreshed,
+        &shared,
+        SortBy::Size,
+        true,
+        false,
+        &Default::default(),
+    );
     assert!(!w.for_name("b").is_empty(), "refresh must read again");
     assert_eq!(refreshed.name(0), "b", "refresh must sort by new size");
 

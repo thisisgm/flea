@@ -81,6 +81,61 @@ fn a_search_does_not_follow_a_servers_link_into_another_server() {
 }
 
 #[test]
+fn flat_rows_match_mount_leaves_only_under_their_own_parent() {
+    let d = TestDir::new("rowreach-flat-parents");
+    let base = d.dir("local");
+    let other = d.dir("other");
+    let share = d.dir("local/share");
+    let unrelated = d.dir("other/share");
+    let alias = d.path().join("alias");
+    std::os::unix::fs::symlink(&base, &alias).unwrap();
+    let mut rows = Listing::new();
+    rows.push("share", true);
+
+    let _body = test_hold_body(with_server(&unrelated));
+    let table = mounts().unwrap();
+    use crate::backend::mountinfo::{test_link_reads, test_reset_link_reads};
+    test_reset_link_reads();
+    assert_eq!(table.resolve_path(&alias).as_ref(), base.as_path());
+    let once = test_link_reads();
+    assert!(!once.is_empty());
+    test_reset_link_reads();
+    let reach = Reach::of(&alias, &rows, 0..1).unwrap();
+    assert!(reach.away.is_empty());
+    assert_eq!(test_link_reads(), once);
+
+    let body = format!(
+        "{}31 1 0:46 / {} rw - nfs4 h:/ rw\n",
+        with_server(&unrelated),
+        share.display()
+    );
+    let _body = test_hold_body(body);
+    for (parent, mount) in [(&alias, &share), (&other, &unrelated)] {
+        let reach = Reach::of(parent, &rows, 0..1).unwrap();
+        assert_eq!(reach.away.get("share"), Some(mount));
+    }
+}
+
+#[test]
+fn a_partial_viewport_matches_a_non_utf8_leaf_with_a_slash_outside_it() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let d = TestDir::new("rowreach-flat-bytes");
+    let leaf = std::ffi::OsStr::from_bytes(b"share-\xff");
+    let mount = d.path().join(leaf);
+    std::fs::write(&mount, "remote").unwrap();
+    let _body = test_hold_body(with_server(&d.path().join(r"share-\377")));
+    let mut rows = Listing::new();
+    rows.push("outside/range", false);
+    rows.push(&leaf.exact_text(), false);
+    let reach = Reach::of(d.path(), &rows, 1..2).unwrap();
+    assert_eq!(reach.away.len(), 1);
+    assert_eq!(reach.away.get(rows.name(1)), Some(&mount));
+    assert_eq!(stat_range(d.path(), &rows, 1, 1).0[0].size, 6);
+    assert!(asked(&mount));
+}
+
+#[test]
 fn hits_of_a_content_search_pass_a_silent_server() {
     let d = TestDir::new("rowreach-contents");
     let share = d.dir("share");
