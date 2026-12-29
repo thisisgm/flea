@@ -1,5 +1,9 @@
 //! Fixed-size sort keys for large listings, exact with the comparator the small ones use.
 use std::cmp::Ordering;
+use std::mem::MaybeUninit;
+
+#[path = "sortmerge.rs"]
+mod merge;
 
 // Below this the comparator alone finishes within a millisecond. At and above it the keys pass 128 KiB, so their memory returns to the OS.
 pub(in crate::backend) const KEYED_ROWS: usize = 8_192;
@@ -8,12 +12,22 @@ const MAX_WORKERS: usize = 8;
 const KEY_BYTES: usize = 16;
 // A digit run longer than its count byte can say ends the key, and the comparator decides.
 const COUNT_LIMIT: usize = 255;
+// Equal-key runs above this size re-key on their own shared prefix before falling back to the comparator.
+const REKEY_RUN: usize = 64;
+const MAX_REKEY_DEPTH: u8 = 4;
 
 #[derive(Clone, Copy)]
 struct Keyed {
     high: u64,
     low: u64,
     row: u32,
+}
+
+impl Keyed {
+    #[inline]
+    fn key(self) -> (u64, u64) {
+        (self.high, self.low)
+    }
 }
 
 // How many cores share one pass over `rows` rows; asking the system costs more than ordering a short list.
@@ -24,50 +38,119 @@ pub(in crate::backend) fn workers(rows: usize) -> usize {
     std::thread::available_parallelism().map_or(1, |cores| cores.get().min(MAX_WORKERS))
 }
 
-// The stable order of `rows` rows by key, with `tie` deciding rows whose keys are equal.
-pub(in crate::backend) fn order(
+// Stable order by key, refining large equal-key runs on their own case-blind shared prefix before calling `name_order`.
+pub(in crate::backend) fn order_named<'a>(
     rows: usize,
+    desc: bool,
+    initial_shared: Option<usize>,
+    name: impl Fn(usize) -> &'a [u8] + Sync,
     key: impl Fn(usize) -> (u64, u64) + Sync,
-    tie: impl Fn(usize, usize) -> Ordering + Sync,
 ) -> Vec<u32> {
-    let compare = |a: &Keyed, b: &Keyed| {
-        (a.high, a.low)
-            .cmp(&(b.high, b.low))
-            .then_with(|| tie(a.row as usize, b.row as usize))
-    };
-    let blank = Keyed {
-        high: 0,
-        low: 0,
-        row: 0,
-    };
-    let mut keyed = vec![blank; rows];
-    let fill = |first: usize, slots: &mut [Keyed]| {
+    let tie = |a: usize, b: usize| super::directed(super::name_order(name(a), name(b)), desc);
+    let mut out = Vec::with_capacity(rows);
+    let large = sort_into(rows, |i| i as u32, key, &tie, &mut out);
+    for (start, end) in large {
+        refine_run(&mut out[start..end], desc, initial_shared, 0, &name, &tie);
+    }
+    out
+}
+
+fn refine_run<'a>(
+    slice: &mut [u32],
+    desc: bool,
+    prev_shared: Option<usize>,
+    depth: u8,
+    name: &(impl Fn(usize) -> &'a [u8] + Sync),
+    tie: &(impl Fn(usize, usize) -> Ordering + Sync),
+) {
+    if slice.len() <= REKEY_RUN || depth >= MAX_REKEY_DEPTH {
+        merge::sort_tie_run(slice, tie);
+        return;
+    }
+    let shared = shared_prefix_ci(slice.iter().map(|&row| name(row as usize)));
+    if prev_shared.is_some_and(|prev| shared <= prev) {
+        merge::sort_tie_run(slice, tie);
+        return;
+    }
+    let mut reordered = Vec::with_capacity(slice.len());
+    let large = sort_into(
+        slice.len(),
+        |idx| slice[idx],
+        |idx| {
+            let row = slice[idx] as usize;
+            name_key(&name(row)[shared..], 0, desc)
+        },
+        tie,
+        &mut reordered,
+    );
+    slice.copy_from_slice(&reordered);
+    for (start, end) in large {
+        refine_run(&mut slice[start..end], desc, Some(shared), depth + 1, name, tie);
+    }
+}
+
+// Fill keys in parallel without zero-init, sort chunks by key alone, and merge directly into `out`.
+fn sort_into(
+    rows: usize,
+    row_id: impl Fn(usize) -> u32 + Sync,
+    key: impl Fn(usize) -> (u64, u64) + Sync,
+    tie: &(impl Fn(usize, usize) -> Ordering + Sync),
+    out: &mut Vec<u32>,
+) -> Vec<(usize, usize)> {
+    if rows == 0 {
+        return Vec::new();
+    }
+    let mut keyed: Vec<Keyed> = Vec::with_capacity(rows);
+    let workers = workers(rows);
+    let fill = |first: usize, slots: &mut [MaybeUninit<Keyed>]| {
         for (offset, slot) in slots.iter_mut().enumerate() {
-            let row = first + offset;
-            let (high, low) = key(row);
-            *slot = Keyed {
+            let idx = first + offset;
+            let (high, low) = key(idx);
+            slot.write(Keyed {
                 high,
                 low,
-                row: row as u32,
-            };
+                row: row_id(idx),
+            });
         }
-        slots.sort_by(compare);
+        // SAFETY: every element in `slots` was just initialized above.
+        let init = unsafe {
+            std::slice::from_raw_parts_mut(slots.as_mut_ptr().cast::<Keyed>(), slots.len())
+        };
+        init.sort_unstable_by_key(|entry| entry.key());
     };
-    let workers = workers(rows);
+    let share = rows.div_ceil(workers);
     if workers == 1 {
-        fill(0, &mut keyed);
+        fill(0, keyed.spare_capacity_mut());
     } else {
-        let share = rows.div_ceil(workers);
         let fill = &fill;
         std::thread::scope(|scope| {
-            for (index, slots) in keyed.chunks_mut(share).enumerate() {
+            for (index, slots) in keyed.spare_capacity_mut().chunks_mut(share).enumerate() {
                 scope.spawn(move || fill(index * share, slots));
             }
         });
-        // The stable sort finds the sorted chunks and only merges them.
-        keyed.sort_by(compare);
     }
-    keyed.iter().map(|entry| entry.row).collect()
+    // SAFETY: every slot in `0..rows` was initialized by `fill`.
+    unsafe {
+        keyed.set_len(rows);
+    }
+
+    let runs: Vec<&[Keyed]> = if workers == 1 {
+        vec![keyed.as_slice()]
+    } else {
+        keyed.chunks(share).collect()
+    };
+    if runs.len() == 1 || merge::runs_already_ordered(&runs) {
+        out.clear();
+        let mut large = Vec::new();
+        merge::emit_single(&keyed, 0, out.spare_capacity_mut(), tie, &mut large);
+        // SAFETY: `emit_single` writes all `keyed.len()` slots.
+        unsafe {
+            out.set_len(rows);
+        }
+        return large;
+    }
+
+    merge::parallel_merge(&runs, rows, tie, out)
 }
 
 // The bytes every name starts with, cut back to before a digit run so no number is split.
@@ -79,6 +162,26 @@ pub(in crate::backend) fn shared_prefix<'a>(mut names: impl Iterator<Item = &'a 
             .iter()
             .zip(name)
             .take_while(|(a, b)| a == b)
+            .count();
+        if shared == 0 {
+            return 0;
+        }
+    }
+    while shared > 0 && first[shared - 1].is_ascii_digit() {
+        shared -= 1;
+    }
+    shared
+}
+
+// Case-blind shared prefix for tie-run re-keying; preserves `finder_cmp` order whenever keys differ.
+fn shared_prefix_ci<'a>(mut names: impl Iterator<Item = &'a [u8]>) -> usize {
+    let Some(first) = names.next() else { return 0 };
+    let mut shared = first.len();
+    for name in names {
+        shared = first[..shared]
+            .iter()
+            .zip(name)
+            .take_while(|(a, b)| a.eq_ignore_ascii_case(b))
             .count();
         if shared == 0 {
             return 0;

@@ -126,3 +126,34 @@ fn chunks_of_equal_and_ordered_names_merge_in_the_comparator_order() {
         }
     }
 }
+
+#[test]
+fn long_prefix_with_same_rank_outlier_and_mixed_case_matches_comparator() {
+    let mut dice = Dice(0x9988_7766_5544_3322);
+    let mut source = Listing::new();
+    source.push("README.md", false);
+    source.push(".DS_Store", false);
+    source.push("thumbs", true);
+    for i in 0..PARALLEL_ROWS + 123 {
+        let id = dice.roll(200_000);
+        let head = if i % 5 == 0 {
+            "holiday_2026_dsc_"
+        } else {
+            "Holiday_2026_DSC_"
+        };
+        // Include deliberate duplicates to verify stability across tie-run re-keying.
+        let suffix = if i % 17 == 0 { 42 } else { id };
+        source.push(&format!("{head}{suffix:07}.jpg"), false);
+    }
+    for desc in [false, true] {
+        for hidden_last in [false, true] {
+            let (mut keyed, mut compared) = (source.clone(), source.clone());
+            sort_by_name(&mut keyed, desc, hidden_last);
+            sort_compared(&mut compared, desc, hidden_last);
+            assert!(
+                offsets(&keyed) == offsets(&compared),
+                "desc {desc}, hidden_last {hidden_last}"
+            );
+        }
+    }
+}
