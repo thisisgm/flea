@@ -179,6 +179,7 @@ fn dotted_whole_name_mask_keeps_ascii_matches_and_rejects_misses() {
     assert!(db.may_be_dotted_whole_name("CMakeLists.txt"));
     assert!(!db.may_be_dotted_whole_name("XMakeLists.txt"));
     assert!(!db.may_be_dotted_whole_name("CMakeList.txt"));
+    assert!(!db.may_be_dotted_whole_name("CMakeLists.jpg"));
     assert!(!db.may_be_dotted_whole_name(""));
     let suffix_only = Db::from_str("50:text/plain:*.txt\n50:text/x-makefile:Makefile\n");
     assert!(!suffix_only.may_be_dotted_whole_name("\u{212a}.txt"));

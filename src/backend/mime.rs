@@ -14,9 +14,12 @@ pub struct Db {
     // Both flagged literal names have same-type unflagged twins here, so this map changes no answer today and exists to honour the flag uniformly.
     by_name_cs: SubMap,
     by_name: SubMap,
-    // Fast-reject masks for literal whole-name globs containing a dot (e.g. CMakeLists.txt), so 99.9% of dotted files skip whole-name hashing.
+    // Fast-reject masks for dotted literals such as CMakeLists.txt.
     dot_first_mask: u128,
+    dot_last_mask: u128,
     dot_len_mask: u64,
+    name_cs_len_mask: u64,
+    name_len_mask: u64,
     // Fast-reject masks for case-sensitive suffix globs (e.g. *.C, *.c), so common suffixes skip hashing by_suffix_cs.
     cs_last_mask: u128,
     cs_len_mask: u64,
@@ -89,15 +92,18 @@ impl Db {
             }
         }
 
-        let (mut dot_first_mask, mut dot_len_mask, mut flags) = (0u128, 0u64, 0u8);
+        let (mut dot_first_mask, mut dot_last_mask, mut dot_len_mask, mut flags) =
+            (0u128, 0u128, 0u64, 0u8);
         for name in by_name_cs.keys().chain(by_name.keys()) {
             if !name.contains('.') {
                 continue;
             }
             if !name.is_ascii() || name.len() >= 64 {
                 flags |= 1;
-            } else if let Some(&first) = name.as_bytes().first() {
-                dot_first_mask |= 1u128 << first.to_ascii_lowercase();
+            } else {
+                let bytes = name.as_bytes();
+                dot_first_mask |= ascii_case_bits(bytes[0]);
+                dot_last_mask |= ascii_case_bits(bytes[bytes.len() - 1]);
                 dot_len_mask |= 1u64 << name.len();
             }
         }
@@ -111,6 +117,8 @@ impl Db {
             }
         }
 
+        let name_cs_len_mask = name_lengths(by_name_cs.keys());
+        let name_len_mask = name_lengths(by_name.keys());
         let mut arena = ArenaBuilder::new();
         let by_suffix_cs = arena.table(
             by_suffix_cs
@@ -131,7 +139,10 @@ impl Db {
             by_name_cs,
             by_name,
             dot_first_mask,
+            dot_last_mask,
             dot_len_mask,
+            name_cs_len_mask,
+            name_len_mask,
             cs_last_mask,
             cs_len_mask,
             flags,
@@ -140,20 +151,35 @@ impl Db {
 
     // False guarantees no literal whole-name glob can match a dotted filename `name`.
     #[inline]
-    fn may_be_dotted_whole_name(&self, name: &str) -> bool {
+    pub(super) fn may_be_dotted_whole_name(&self, name: &str) -> bool {
         if self.flags & 1 != 0 {
             return true;
         }
-        if !name.is_ascii() {
-            // Unicode lowercasing can change the first byte and length (e.g. U+212A to k).
-            return self.dot_len_mask != 0;
-        }
-        let len = name.len();
-        if len == 0 || len >= 64 || (self.dot_len_mask & (1u64 << len)) == 0 {
+        if self.dot_len_mask == 0 {
             return false;
         }
-        let first = name.as_bytes()[0];
-        self.dot_first_mask & (1u128 << first.to_ascii_lowercase()) != 0
+        let bytes = name.as_bytes();
+        let [first, .., last] = bytes else {
+            return false;
+        };
+        // An ASCII endpoint keeps its position through Unicode lowercasing.
+        if *last < 128 && self.dot_last_mask & (1u128 << last) == 0 {
+            return false;
+        }
+        if *first < 128 {
+            if self.dot_first_mask & (1u128 << first) == 0 {
+                return false;
+            }
+        } else if !name
+            .chars()
+            .next()
+            .and_then(|c| c.to_lowercase().next())
+            .is_some_and(|c| c.is_ascii() && self.dot_first_mask & (1u128 << u32::from(c)) != 0)
+        {
+            return false;
+        }
+        // Unicode lowercasing can change the byte count (e.g. U+212A to k).
+        self.dot_len_mask & length_bit(bytes.len()) != 0 || !name.is_ascii()
     }
 
     #[inline]
@@ -173,39 +199,51 @@ impl Db {
     pub fn lookup(&self, name: &str) -> Option<&str> {
         // A name that is not UTF-8 is typed by its shown spelling, where its extension is.
         let shown = flea::bytename::display(last_component(name));
-        if let Some(suffix) = ascii_suffix(&shown) {
-            return self
-                .by_dotted_whole_name(&shown)
-                .or_else(|| self.by_extension_suffix(&shown, suffix));
+        if self.may_be_dotted_whole_name(&shown) {
+            return self.by_name_or_extension(&shown);
         }
-        with_lower(&shown, |lower| {
-            self.by_whole_name(&shown, lower)
-                .or_else(|| self.by_extension(&shown, lower))
-        })
+        match inner_suffix(&shown) {
+            Some(suffix) if suffix.is_ascii() => self.by_extension_suffix(&shown, suffix),
+            Some(_) => with_lower(&shown, |lower| self.by_extension(&shown, lower)),
+            // A leading dot alone is neither an extension nor a RAW or DXF stem.
+            None => self.by_whole_name(&shown),
+        }
     }
 
     #[inline]
-    pub(super) fn by_dotted_whole_name(&self, name: &str) -> Option<&str> {
-        if !self.may_be_dotted_whole_name(name) {
+    pub(super) fn by_whole_name(&self, name: &str) -> Option<&str> {
+        let len = length_bit(name.len());
+        if self.name_cs_len_mask & len != 0
+            && let Some(mime) = self.by_name_cs.get(&self.arena, name)
+        {
+            return Some(camera_type(mime, name));
+        }
+        if self.name_len_mask & len == 0 && name.is_ascii() {
             return None;
         }
-        // With only short ASCII literals, examine the lowercased first character before
-        // lowercasing the full name. No Unicode casing context changes a letter into ASCII.
-        if self.flags & 1 == 0 {
-            let first = name.chars().next()?.to_lowercase().next()?;
-            if !first.is_ascii() || self.dot_first_mask & (1u128 << u32::from(first)) == 0 {
-                return None;
-            }
-        }
-        with_lower(name, |lower| self.by_whole_name(name, lower))
+        with_lower(name, |lower| {
+            self.by_name
+                .get(&self.arena, lower)
+                .map(|mime| camera_type(mime, name))
+        })
     }
 
-    fn by_whole_name(&self, name: &str, lower: &str) -> Option<&str> {
-        let found = self
-            .by_name_cs
-            .get(&self.arena, name)
-            .or_else(|| self.by_name.get(&self.arena, lower));
-        found.map(|mime| camera_type(mime, name))
+    pub(super) fn by_name_or_extension(&self, name: &str) -> Option<&str> {
+        let len = length_bit(name.len());
+        if self.name_cs_len_mask & len != 0
+            && let Some(mime) = self.by_name_cs.get(&self.arena, name)
+        {
+            return Some(camera_type(mime, name));
+        }
+        with_lower(name, |lower| {
+            self.by_name
+                .get(&self.arena, lower)
+                .map(|mime| camera_type(mime, name))
+                .or_else(|| {
+                    inner_suffix(name)?;
+                    self.by_extension(name, lower)
+                })
+        })
     }
 
     fn by_extension(&self, name: &str, lower: &str) -> Option<&str> {
@@ -217,7 +255,10 @@ impl Db {
             if dot == 0 {
                 continue;
             }
-            if let Some(mime) = self.by_suffix_cs.get(&self.arena, &name[dot..]) {
+            let raw = &name[dot..];
+            if self.may_be_cs_suffix(raw)
+                && let Some(mime) = self.by_suffix_cs.get(&self.arena, raw)
+            {
                 return Some(camera_type(mime, name));
             }
             if let Some(mime) = self.by_suffix.get(&self.arena, &lower[dot_lower..]) {
@@ -252,10 +293,23 @@ pub(super) fn last_component(name: &str) -> &str {
 }
 
 #[inline]
-pub(super) fn ascii_suffix(name: &str) -> Option<&str> {
+pub(super) fn inner_suffix(name: &str) -> Option<&str> {
     let after_hidden_dot = name.strip_prefix('.').unwrap_or(name);
-    let suffix = &after_hidden_dot[after_hidden_dot.find('.')?..];
-    suffix.is_ascii().then_some(suffix)
+    Some(&after_hidden_dot[after_hidden_dot.find('.')?..])
+}
+
+// Record both spellings so an ASCII lookup can test the original byte.
+fn ascii_case_bits(byte: u8) -> u128 {
+    (1u128 << byte.to_ascii_lowercase()) | (1u128 << byte.to_ascii_uppercase())
+}
+
+// One bucket covers lengths of 63 bytes and up.
+fn length_bit(len: usize) -> u64 {
+    1u64 << len.min(63)
+}
+
+fn name_lengths<'a>(names: impl Iterator<Item = &'a String>) -> u64 {
+    names.fold(0, |mask, name| mask | length_bit(name.len()))
 }
 
 pub(super) fn with_lower<T>(name: &str, read: impl FnOnce(&str) -> T) -> T {

@@ -1,4 +1,4 @@
-use super::mime::{ascii_suffix, last_component, Db, HashMap};
+use super::mime::{inner_suffix, last_component, Db, HashMap};
 
 // One pass over many names: each spelling of an extension is resolved once.
 pub struct Lookups<'a> {
@@ -17,13 +17,17 @@ impl<'a> Lookups<'a> {
     // The answer Db::lookup gives. Only a whole-name glob can part two names that agree from their first inner dot on.
     pub fn lookup(&mut self, name: &str) -> Option<&'a str> {
         let db = self.db;
-        let base = last_component(name);
-        let shown = flea::bytename::display(base);
+        let shown = flea::bytename::display(last_component(name));
         // Lowercasing can depend on the letters before it outside ASCII, so only an ASCII extension is shared.
-        let Some(suffix) = ascii_suffix(&shown) else {
-            return db.lookup(base);
+        let Some(suffix) = inner_suffix(&shown) else {
+            return db.by_whole_name(&shown);
         };
-        if let Some(found) = db.by_dotted_whole_name(&shown) {
+        if !suffix.is_ascii() {
+            return db.by_name_or_extension(&shown);
+        }
+        if db.may_be_dotted_whole_name(&shown)
+            && let Some(found) = db.by_whole_name(&shown)
+        {
             return Some(found);
         }
         if let Some(found) = self.seen.get(suffix) {
@@ -57,6 +61,33 @@ mod tests {
             assert_eq!(pass.lookup(name), Some(expected), "{name}");
         }
         assert_eq!(pass.lookup("another.txt"), Some("text/plain"));
+    }
+
+    #[test]
+    fn short_filters_preserve_literal_and_hidden_name_rules() {
+        let db = Db::from_str(concat!(
+            "50:text/plain:*.k\n",
+            "50:text/x-folded:makefile\n",
+            "50:text/x-exact:Makefile:cs\n",
+            "50:text/x-literal:pick.k\n",
+            "50:text/x-hidden:.nef\n",
+        ));
+        let mut pass = Lookups::new(&db);
+        for (name, expected) in [
+            ("other.k", Some("text/plain")),
+            ("Makefile", Some("text/x-exact")),
+            ("MA\u{212a}EFILE", Some("text/x-folded")),
+            ("dir.txt/MAKEFILE", Some("text/x-folded")),
+            ("PICK.\u{212a}", Some("text/x-literal")),
+            ("dir/.NEF", Some("text/x-hidden")),
+            (".cr2", None),
+            ("dxf", None),
+            ("file.NEF", Some("image/x-nikon-nef")),
+            ("file.dxf", Some("image/vnd.dxf")),
+        ] {
+            assert_eq!(db.lookup(name), expected, "{name}");
+            assert_eq!(pass.lookup(name), expected, "{name}");
+        }
     }
 
     #[test]

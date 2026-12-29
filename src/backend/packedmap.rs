@@ -1,5 +1,5 @@
 //! Immutable arena-backed string maps: one UTF-8 buffer with deduplicated values and open-addressed u32 slots.
-use foldhash::quality::RandomState;
+use foldhash::fast::RandomState;
 use std::alloc::Layout;
 use std::collections::HashMap;
 use std::hash::BuildHasher;
