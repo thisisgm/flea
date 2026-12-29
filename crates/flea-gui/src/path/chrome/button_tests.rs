@@ -201,7 +201,7 @@ fn painted(
     cx.add_window_view(|_, cx| ChromeView::new(path, inputs, cx))
 }
 
-/// The solid fills drawn inside each control's slot, by control.
+/// The interaction fills by control. At rest a view slot contains only its glyph.
 fn plates(
     chrome: &gpui::Entity<ChromeView>,
     cx: &mut gpui::VisualTestContext,
@@ -225,6 +225,17 @@ fn plates(
                     continue;
                 }
                 if MODES.iter().any(|(mode_index, _)| *mode_index == index) {
+                    // A quad contained by the slot is control paint, even if it is a tiny dot.
+                    if !(control.hovered || control.pressed || control.focused) {
+                        let bounds = quad.bounds;
+                        assert!(
+                            bounds.left().0 < f32::from(slot.left()) * scale
+                                || bounds.right().0 > f32::from(slot.right()) * scale
+                                || bounds.top().0 < f32::from(slot.top()) * scale
+                                || bounds.bottom().0 > f32::from(slot.bottom()) * scale,
+                            "view button {index} painted a quad at rest: {bounds:?}"
+                        );
+                    }
                     assert!(
                         quad.border_color.a == 0. || quad.border_widths == gpui::Edges::default(),
                         "view button {index} painted a border"

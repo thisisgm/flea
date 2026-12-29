@@ -31,7 +31,7 @@ justify adding another cue.
   Use the existing track and thumb for volume focus and the text selection
   fill for rename. Avoid extra dots, badges, stripes and underlines. Retain
   functional boundaries, keyboard focus, IME composition and drag targets.
-- Focused buttons use a borderless fill (R1). Toolbar controls and secondary
+- Focused buttons use a borderless fill. Toolbar controls and secondary
   buttons use a tonal fill. Never add a focus ring or inner border.
 - The active toolbar view mode (List, Columns, Grid or Dual) highlights only
   its icon ink at rest. A plate appears only on hover, press or keyboard focus.

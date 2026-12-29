@@ -98,7 +98,13 @@ impl ChromeView {
         // The active view uses icon ink at rest. Only interaction lifts a plate.
         let lifted = live && (focused || control.pointer_over || control.pressed);
         let fill = lifted.then_some(paint.ground);
-        let ink = if focused { paint.label } else { ink };
+        let ink = if focused {
+            paint.label
+        } else if lifted && mode == Some(false) {
+            crate::palette::control_ink(paint.ground, ink)
+        } else {
+            ink
+        };
         let plate = || {
             let inset = (sizes.slot - sizes.ring) / 2.;
             // A window mark's plate shares its mark's centre even on the half pixel text size 20 gives them.
