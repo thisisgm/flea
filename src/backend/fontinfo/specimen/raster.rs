@@ -27,6 +27,7 @@ pub(super) const ROW_PIXELS: usize = MAX_BATCH_PIXELS / ROWS;
 #[derive(Clone, Copy, PartialEq)]
 enum Surface {
     Sheet,
+    Display,
     Sample,
     Code,
 }
@@ -58,6 +59,10 @@ impl<'a> Painter<'a> {
 
     pub(super) fn draw(&mut self, line: &Line<'_>, area_limit: usize) -> Option<Image> {
         self.draw_fitted(line, Surface::Sheet, area_limit.min(ROW_PIXELS))
+    }
+
+    pub(super) fn draw_display(&mut self, line: &Line<'_>, area_limit: usize) -> Option<Image> {
+        self.draw_fitted(line, Surface::Display, area_limit.min(ROW_PIXELS))
     }
 
     pub(super) fn draw_sample(&mut self, line: &Line<'_>) -> Option<Image> {
@@ -100,7 +105,7 @@ impl<'a> Painter<'a> {
         let mut scaler = self.scale.builder(self.font).size(f32::from(px)).build();
         let mut strikes = (surface == Surface::Sample).then(|| bitmap::Strikes::new(self.font));
         let mut outline = Outline::new();
-        let [descent, ascent] = if surface == Surface::Code {
+        let [descent, ascent] = if matches!(surface, Surface::Display | Surface::Code) {
             [0.0, 0.0]
         } else {
             let metrics = self.metrics.scale(f32::from(px));

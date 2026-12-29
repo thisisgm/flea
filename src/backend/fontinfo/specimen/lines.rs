@@ -85,10 +85,8 @@ pub(super) fn specimens<'a>(request: &Request<'a>) -> [Line<'a>; ROWS] {
 }
 
 pub(super) fn example(request: &Request<'_>, inks: [Colour; INKS]) -> [Line<'static>; CODE_LINES] {
-    let [large, medium, _] = request.sizes;
-    let column = matches!(request.slot, Slot::Column);
-    let px = if column { medium } else { large };
-    code::SAMPLE.map(|tokens| Line::code(tokens, px, request.foreground, inks))
+    let [_, medium, _] = request.sizes;
+    code::SAMPLE.map(|tokens| Line::code(tokens, medium, request.foreground, inks))
 }
 
 fn split_sentence(text: &str) -> [&str; 3] {
@@ -144,4 +142,29 @@ fn sentence_splits_at_spaces_only_when_each_line_has_a_word() {
     assert!(parts.iter().all(|part| has_word(part)));
     let stray_mark = "one \u{301}two three";
     assert_eq!(split_sentence(stray_mark), [stray_mark; 3]);
+}
+
+#[cfg(test)]
+#[test]
+fn font_r2_default_code_size_matches_the_medium_sentence_in_both_slots() {
+    for body in [12., 14., 20.] {
+        for scale in [1., 2.] {
+            let sizes = flea::ui_logic_doc_preview::font::physical(body / 12., scale);
+            for slot in [Slot::Look, Slot::Column] {
+                let request = Request {
+                    input: Default::default(),
+                    output: Default::default(),
+                    kind: super::Kind::Sheet(None),
+                    slot,
+                    foreground: [0; 3],
+                    sizes: sizes.map(|px| px as u16),
+                    code_size: None,
+                    text: "The quick brown fox",
+                };
+                assert!(example(&request, [[0; 3]; INKS])
+                    .iter()
+                    .all(|line| line.px == request.sizes[1]));
+            }
+        }
+    }
 }

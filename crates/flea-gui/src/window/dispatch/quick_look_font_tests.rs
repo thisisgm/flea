@@ -25,12 +25,12 @@ fn quick_look_font_samples_follow_the_live_oem_base_and_pinned_text_size(cx: &mu
     );
     set_cursor(&shell, cx, 0);
     for (base, pinned, logical) in [
-        (12, None, [22, 15, 12]),
+        (12, None, [19, 13, 10]),
         (14, None, [22, 15, 12]),
-        (16, None, [22, 15, 12]),
-        (12, Some(14), [26, 18, 14]),
+        (16, None, [25, 17, 14]),
+        (12, Some(14), [22, 15, 12]),
         (14, Some(12), [19, 13, 10]),
-        (16, Some(14), [19, 13, 11]),
+        (16, Some(14), [22, 15, 12]),
         (0, Some(14), [22, 15, 12]),
     ] {
         cx.update(|window, cx| {
@@ -40,7 +40,6 @@ fn quick_look_font_samples_follow_the_live_oem_base_and_pinned_text_size(cx: &mu
                 "monospace".into(),
             );
             fonts.base = base;
-            fonts.omarchy = base != 0;
             cx.set_global(fonts);
             shell.update(cx, |shell, cx| {
                 shell.launch.settings.data = pinned.map_or(Json::Null, |size| {
@@ -57,17 +56,6 @@ fn quick_look_font_samples_follow_the_live_oem_base_and_pinned_text_size(cx: &mu
         let asks = sent(&mut requests, "fontlook");
         assert_eq!(asks.len(), 1);
         let scale = cx.update(|window, _| f64::from(window.scale_factor()));
-        let points = match base {
-            12 => Some(9.),
-            14 => Some(11.),
-            16 => Some(12.),
-            _ => None,
-        };
-        assert_eq!(
-            asks[0].get("codeSize").and_then(Json::as_f64),
-            points.map(|pt| (pt * 96. / 72. * scale).round()),
-            "terminal size follows Omarchy regardless of Flea's pinned size"
-        );
         let expected: Vec<Json> = logical
             .map(|px| Json::Num(format!("{:.0}", (f64::from(px) * scale).round())))
             .into();
@@ -142,9 +130,9 @@ fn quick_look_font_resizes_and_resets_without_remounting(cx: &mut TestAppContext
         })
     });
     for (size, logical) in [
-        (16, Some([29, 20, 16])),
+        (16, Some([25, 17, 14])),
         (16, None),
-        (12, Some([22, 15, 12])),
+        (12, Some([19, 13, 10])),
     ] {
         let before = notifications.get();
         set_text_size(cx, size);
@@ -152,7 +140,7 @@ fn quick_look_font_resizes_and_resets_without_remounting(cx: &mut TestAppContext
         assert_eq!(mounted(cx).entity_id(), font.entity_id());
         cx.read(|cx| {
             let font = font.read(cx);
-            assert_eq!(font.theme.size_ratio, f64::from(size) / 12.);
+            assert_eq!(font.theme.size_ratio, f64::from(size) / 14.);
             assert_eq!(font.theme.muted, muted);
             if size == 16 {
                 assert!(font.metrics.caption > original_caption);

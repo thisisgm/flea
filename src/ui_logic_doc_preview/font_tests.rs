@@ -79,6 +79,8 @@ fn font_sample_is_the_boards_sentence_at_three_sizes() {
         [33, 23, 18],
         "the text-size ratio rounds first, then the pixel ratio"
     );
+    assert_eq!(physical(1. / REFERENCE_BODY, 1.), [6; 3]);
+    assert_eq!(physical(100., 2.), [400; 3]);
 }
 
 #[test]
@@ -284,18 +286,18 @@ fn inked_sheet_keeps_its_slot_and_never_asks_twice() {
 }
 
 #[test]
-fn terminal_size_change_refreshes_the_single_sheet() {
+fn medium_size_change_refreshes_the_single_sheet() {
     let mut p = page("/f/Mono.ttf", 64);
     p.inks = Some(std::array::from_fn(|i| format!("#abcde{i}")));
-    for size in [Some(12), Some(15), None] {
-        p.code_size = size;
-        let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
-        assert_eq!(sheet.code_size, size);
+    for [large, medium, small] in [[22, 15, 12], [26, 18, 14], [37, 25, 20]] {
+        let sizes = [large, medium, small];
+        let sheet = p.ask("#ffffff", "#000000", sizes).unwrap();
+        assert_eq!(sheet.sizes, sizes);
         assert!(p.answered(Reply {
             files: vec!["/f/sample.png".into(); INKED_SHEET_FILES],
             ..good(sheet.id, "sheet", "Mono")
         }));
-        assert!(p.ask("#ffffff", "#000000", SAMPLE_SIZES).is_none());
+        assert!(p.ask("#ffffff", "#000000", sizes).is_none());
     }
 }
 

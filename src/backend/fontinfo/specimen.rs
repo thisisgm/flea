@@ -128,7 +128,11 @@ impl<'a> Request<'a> {
         for (index, line) in lines::specimens(self).iter().enumerate() {
             // Unused pixels from earlier rows can keep a later row at full size.
             let limit = remaining - (count - index - 1) * share;
-            let image = painter.draw(line, limit);
+            let image = if index == 0 {
+                painter.draw_display(line, limit)
+            } else {
+                painter.draw(line, limit)
+            };
             has_ink |= image.is_some();
             let image = image.unwrap_or_else(raster::Image::transparent);
             remaining -= image.area();

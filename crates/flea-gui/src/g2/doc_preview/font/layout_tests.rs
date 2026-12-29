@@ -77,7 +77,8 @@ fn font_resize_keeps_samples_and_code_in_order_without_overlapping_facts() {
                     for line in placed.lines.iter().flatten() {
                         assert!(line.top() >= bottom);
                         assert!(line.left() >= px(0.) && line.right() <= px(width));
-                        assert_eq!(line.left(), placed.facts.x);
+                        assert!((0. ..=1. / scale + 0.001)
+                            .contains(&f32::from(placed.facts.x - line.left())));
                         bottom = line.bottom();
                     }
                     assert!(bottom <= px(height));
@@ -104,7 +105,7 @@ fn font_script_fallback_keeps_the_original_quick_look_inset_and_omits_code() {
         .lines
         .iter()
         .flatten()
-        .all(|line| line.left() == placed.facts.x));
+        .all(|line| line.left() == placed.facts.x - px(1.)));
     assert_eq!(placed.lines.len(), 3);
 }
 
@@ -113,7 +114,7 @@ fn code_is_one_plain_band_after_the_samples() {
     let sheet = frame(360., 510., true).place(COLUMN.into_iter(), 14.);
     let code = sheet.lines[font::SPECIMEN_LINES].unwrap();
     assert_eq!(code.size, size(px(168.), px(48.)));
-    assert_eq!(code.left(), sheet.facts.x);
+    assert_eq!(code.left(), sheet.facts.x - px(1.));
     assert_eq!(code.top() - sheet.lines[6].unwrap().bottom(), px(14.));
 
     let mut skipped_code = COLUMN;
@@ -123,4 +124,16 @@ fn code_is_one_plain_band_after_the_samples() {
         .iter()
         .all(Option::is_some));
     assert!(skipped.lines[font::SPECIMEN_LINES].is_none());
+}
+
+#[test]
+fn font_r2_surviving_sentence_starts_a_new_group() {
+    let pane = frame(360., 500., false);
+    let placed = pane.place(LOOK.into_iter(), 14.);
+    assert!(placed.lines[4].is_none());
+    let gap = placed.lines[5].unwrap().top() - placed.lines[3].unwrap().bottom();
+    assert!(
+        (f32::from(gap) - font::SPACING as f32).abs() <= 0.5,
+        "{gap:?}"
+    );
 }

@@ -104,9 +104,19 @@ fn sheet_writes_seven_transparent_rows_at_the_requested_sizes_and_exact_paths() 
         .all(|pair| pair[0].0 > pair[1].0 && pair[0].1 > pair[1].1));
     assert!(column[4..].windows(2).all(|pair| pair[0].1 == pair[1].1));
     assert!(look[0].0 > column[0].0);
+    let ink_height = |(width, _, rgba): &(u32, u32, Vec<u8>)| {
+        rgba.chunks_exact(*width as usize * 4)
+            .filter(|row| row.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0))
+            .count()
+    };
+    let display_height = ink_height(&look[0]);
     assert!(
-        look[0].1 > 2 * look[4].1,
+        display_height > 2 * ink_height(&look[4]),
         "a larger sample makes outlines clear"
+    );
+    assert!(
+        look[0].1 as usize - display_height <= 4,
+        "the display row does not reserve an empty descender band"
     );
     assert!(look[1].0 > column[1].0);
     let args = args(&font, &column_dir, "sheet", "column");

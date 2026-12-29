@@ -305,7 +305,7 @@ fn fontlook_protocol_matches_both_surfaces_and_refuses_unsafe_requests() {
             .windows(2)
             .all(|pair| pair[0].1 == pair[1].1));
         assert!(look[4].0 > column[4].0);
-        assert!(look[SPECIMEN_LINES].1 > column[SPECIMEN_LINES].1);
+        assert_eq!(look[SPECIMEN_LINES], column[SPECIMEN_LINES]);
         // Replacing a font at the same path must invalidate the cached images.
         let replacement = fixture.0.join("next.ttf");
         fs::write(&replacement, FONT).unwrap();
@@ -316,7 +316,7 @@ fn fontlook_protocol_matches_both_surfaces_and_refuses_unsafe_requests() {
         }
 
         let mut rendered = vec![(15, None, refreshed)];
-        for (id, px) in [(40, 16), (50, 54), (60, 400)] {
+        for (id, px) in [(40, 15), (50, 54), (60, 400)] {
             let replies = backend.batch(&batch(id, Some(px)), &[id, id + 1]);
             for (offset, plain) in [&look, &column].into_iter().enumerate() {
                 let line = &replies[&(id + offset)];
@@ -324,6 +324,9 @@ fn fontlook_protocol_matches_both_surfaces_and_refuses_unsafe_requests() {
                 assert_eq!(pngs[..SPECIMEN_LINES], plain[..SPECIMEN_LINES]);
                 let (width, height) = pngs[SPECIMEN_LINES];
                 assert!(width * height <= 1024 * 1024, "{line}");
+                if px == 15 {
+                    assert_eq!(pngs[SPECIMEN_LINES], plain[SPECIMEN_LINES]);
+                }
                 if px < 400 {
                     assert!(height >= (px + 2) * CODE_LINES as u32, "{line}");
                 }

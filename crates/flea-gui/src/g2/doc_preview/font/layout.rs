@@ -8,6 +8,32 @@ pub(super) struct Placed {
     pub(super) facts: Point<Pixels>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Group {
+    Display,
+    Charset,
+    Sentences,
+    Code,
+}
+
+impl Group {
+    fn of(index: usize) -> Self {
+        match index {
+            0 => Self::Display,
+            1..=3 => Self::Charset,
+            4..=6 => Self::Sentences,
+            _ => Self::Code,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Row {
+    width: f32,
+    height: f32,
+    pad: f32,
+}
+
 #[derive(Clone, Copy)]
 struct Frame {
     width: f32,
@@ -31,15 +57,38 @@ impl Frame {
         px((value * self.scale).round() / self.scale)
     }
 
-    fn place(self, sizes: impl ExactSizeIterator<Item = (u32, u32)>, facts_height: f32) -> Placed {
-        let rich = sizes.len() >= font::SPECIMEN_LINES;
-        let room = self.room();
+    fn spaced(
+        self,
+        rows: impl Iterator<Item = Option<Row>>,
+        rich: bool,
+    ) -> impl Iterator<Item = Option<(Row, f32)>> {
         let group = if self.column {
             14.
         } else {
             font::SPACING as f32
         } * self.ratio;
         let within = (3. * self.ratio).round();
+        let mut previous = None;
+        rows.enumerate().map(move |(i, row)| {
+            let row = row?;
+            let current = Group::of(i);
+            let gap = if rich && previous == Some(current) {
+                if current == Group::Sentences && !self.column {
+                    within * 2.
+                } else {
+                    within
+                }
+            } else {
+                group
+            };
+            previous = Some(current);
+            Some((row, gap))
+        })
+    }
+
+    fn place(self, sizes: impl ExactSizeIterator<Item = (u32, u32)>, facts_height: f32) -> Placed {
+        let rich = sizes.len() >= font::SPECIMEN_LINES;
+        let room = self.room();
         let margin = if self.column {
             12.
         } else {
@@ -58,24 +107,18 @@ impl Frame {
                 if repeated && factor < 0.72 {
                     return None;
                 }
-                let gap = match i {
-                    2 | 3 if rich => within,
-                    5 | 6 if rich && self.column => within,
-                    5 | 6 if rich => within * 2.,
-                    _ => group,
-                };
-                Some((
-                    w as f32 * factor / self.scale,
-                    h as f32 * factor / self.scale,
-                    gap,
-                ))
+                let device_pixel = factor / self.scale;
+                Some(Row {
+                    width: w as f32 * device_pixel,
+                    height: h as f32 * device_pixel,
+                    pad: device_pixel,
+                })
             })
             .collect();
-        let total = |lines: &[Option<(f32, f32, f32)>]| {
-            lines
-                .iter()
+        let total = |lines: &[Option<Row>]| {
+            self.spaced(lines.iter().copied(), rich)
                 .flatten()
-                .map(|(_, h, gap)| h + gap)
+                .map(|(row, gap)| row.height + gap)
                 .sum::<f32>()
         };
         // In a shallow pane the specimen takes priority over its code sample.
@@ -103,14 +146,19 @@ impl Frame {
         let left = self.snap(self.inset());
         let facts = point(left, self.snap(y));
         y += facts_height;
-        let lines = lines
-            .into_iter()
+        let lines = self
+            .spaced(lines.into_iter(), rich)
             .map(|line| {
-                let (w, h, gap) = line?;
+                let (row, gap) = line?;
                 y += gap * shrink;
-                let at = point(left, self.snap(y));
-                y += h * shrink;
-                Some(Bounds::new(at, size(px(w * shrink), px(h * shrink))))
+                // Align ink with the caption's spine, allowing for the raster's one-device-pixel border.
+                let x = self.snap((self.inset() - row.pad * shrink).max(0.));
+                let at = point(x, self.snap(y));
+                y += row.height * shrink;
+                Some(Bounds::new(
+                    at,
+                    size(px(row.width * shrink), px(row.height * shrink)),
+                ))
             })
             .collect();
         Placed { lines, facts }
@@ -179,14 +227,24 @@ impl FontView {
 
     fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &gpui::App) {
         self.painted.set(self.painted.get() + 1);
+        #[cfg(test)]
+        self.painted_code.replace(None);
         let (Some(shown), Some((_, placed))) =
             (self.shown.as_ref().filter(|_| self.drawn()), &self.placed)
         else {
             return;
         };
-        for (rect, (image, _)) in placed.lines.iter().zip(&shown.images) {
+        let images = shown.tinted.as_ref().unwrap_or(&shown.images);
+        for (rect, (image, _)) in placed.lines.iter().zip(images) {
             if let Some(rect) = rect.filter(|rect| !rect.is_empty()) {
                 let rect = Bounds::new(bounds.origin + rect.origin, rect.size);
+                #[cfg(test)]
+                if images
+                    .get(font::SPECIMEN_LINES)
+                    .is_some_and(|(code, _)| Arc::ptr_eq(code, image))
+                {
+                    self.painted_code.replace(Some(Arc::clone(image)));
+                }
                 let _ =
                     window.paint_image(rect, rect, Default::default(), Arc::clone(image), 0, false);
             }

@@ -48,7 +48,7 @@ fn code_cells_keep_indentation_and_one_baseline_without_spilling_into_neighbors(
     let image = painter.draw_code(&lines, None).unwrap();
     assert_eq!(image.height as usize % CODE_LINES, 0);
     let cell_height = image.height as usize / CODE_LINES;
-    assert!((22..26).contains(&cell_height));
+    assert_eq!(cell_height, 26);
     let width = image.width as usize;
     let cells: Vec<_> = image.rgba.chunks_exact(width * cell_height).collect();
     let rows = |index: usize| cells[index].chunks_exact(width);
@@ -137,4 +137,28 @@ fn malformed_descender_is_refused_before_loading_metrics() {
     let offset = hhea.as_ptr().addr() - broken.as_ptr().addr() + 6;
     broken[offset..offset + 2].copy_from_slice(&i16::MIN.to_be_bytes());
     assert!(Painter::new(&broken).is_none());
+}
+
+#[test]
+fn font_r2_code_leading_scales_with_device_pixels() {
+    let mut painter = Painter::new(FONT).unwrap();
+    for px in [15, 20, 30, 40] {
+        let lines = ["A", "  A", "g"].map(|text| Line::plain(text, px, [255; 3]));
+        let image = painter.draw_code(&lines, None).unwrap();
+        let cell = image.height / CODE_LINES as u32;
+        assert!(
+            (1.30..=1.36).contains(&(f64::from(cell) / f64::from(px))),
+            "{px}px: cell {cell}"
+        );
+    }
+}
+
+#[test]
+fn font_r2_blank_code_returns_the_skip_sentinel() {
+    let mut painter = Painter::new(FONT).unwrap();
+    let lines = [" ", "", "  "].map(|text| Line::plain(text, 15, [255; 3]));
+    let image = painter
+        .draw_code(&lines, None)
+        .unwrap_or_else(Image::transparent);
+    assert_eq!((image.width, image.height), (1, 1));
 }

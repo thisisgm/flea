@@ -16,7 +16,6 @@ fn sheet(family: &str, images: Vec<Decoded>, cx: &mut Context<FontView>) -> Font
             surface: "#111111".into(),
             muted: Hsla::default(),
             size_ratio: 1.,
-            terminal_px: None,
         },
         Metrics {
             font: gpui::font("monospace"),

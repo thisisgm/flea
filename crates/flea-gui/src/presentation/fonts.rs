@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fonts {
     pub family: String,
-    pub omarchy: bool,
     pub base: u32,
     pub body: u32,
     pub body_small: u32,
@@ -41,22 +40,11 @@ impl Fonts {
         };
         Self {
             family,
-            omarchy: false,
             base,
             body: token("body", textsize::body(base)),
             body_small: token("body-small", textsize::body_small(base)),
             caption: token("caption", textsize::caption(base)),
         }
-    }
-
-    /// Omarchy PR #17809 follows omarchy-display-text-size: round to whole
-    /// points first, then convert at 96 logical DPI. A Flea-only zoom doesn't
-    /// change the terminal's point size.
-    pub(crate) fn terminal_px(&self) -> Option<f64> {
-        self.omarchy.then(|| {
-            let points = (f64::from(self.base) * 9. / 12.).round();
-            points * 96. / 72.
-        })
     }
 
     pub fn stored(settings: &Json) -> textsize::Stored {
@@ -140,20 +128,6 @@ pub(crate) fn shell_value(raw: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn terminal_size_follows_omarchy_shell_points_before_display_scaling() {
-        let mut fonts = Fonts::from_sources(
-            "[font]\nbase-size=16",
-            "[font]\nbase-size=14",
-            "mono".into(),
-        );
-        assert_eq!(fonts.terminal_px(), None);
-        fonts.omarchy = true;
-        assert_eq!(fonts.terminal_px(), Some(11. * 96. / 72.));
-        fonts.base = 12;
-        assert_eq!(fonts.terminal_px(), Some(12.));
-    }
 
     #[test]
     fn shell_user_keys_override_theme_keys_and_pinned_size_uses_the_shared_ladder() {

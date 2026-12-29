@@ -71,11 +71,10 @@ impl Shell {
         let muted = window.map_or(current.theme.muted, |window| {
             Palette::inherited(&window.text_style(), theme).caption(false)
         });
-        let style = font::Theme::for_face(theme.foreground, theme.surface, muted, face, cx);
+        let style = font::Theme::for_face(theme.foreground, theme.surface, muted, face);
         let metrics = font::Metrics::from(face);
         if window.is_none()
             && current.theme.size_ratio == style.size_ratio
-            && current.theme.terminal_px == style.terminal_px
             && current.metrics == metrics
         {
             return;

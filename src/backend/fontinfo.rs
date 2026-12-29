@@ -9,8 +9,8 @@ pub(crate) mod specimen;
 // The backend stages remote inputs up to the worker's single-face read limit.
 const FONT_LIMIT: u64 = 64 * 1024 * 1024;
 const TEXT_LIMIT: usize = 200;
-const MIN_PX: u16 = 6;
-const MAX_PX: u16 = 400;
+const MIN_PX: u16 = flea::ui_logic_doc_preview::font::MIN_RASTER_PX;
+const MAX_PX: u16 = flea::ui_logic_doc_preview::font::MAX_RASTER_PX;
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 pub struct Facts {

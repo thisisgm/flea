@@ -4,8 +4,9 @@ use super::{smaller, DrawError, Image, Line, Painter, Rect, Surface, MIN_PX};
 use flea::ui_logic_doc_preview::font::CODE_LINES;
 
 const CODE_PIXELS: usize = 1024 * 1024;
-// Each cell is at least one em plus two pixels of padding.
-const MAX_CELL_PX: u16 = (MAX_HEIGHT as usize / CODE_LINES - 2) as u16;
+const LEADING_PERCENT: i32 = 30;
+// Each cell needs at least one em plus leading before any font-specific overshoot.
+const MAX_CELL_PX: u16 = (MAX_HEIGHT / CODE_LINES as i32 * 100 / (100 + LEADING_PERCENT)) as u16;
 
 impl Painter<'_> {
     pub(in super::super) fn draw_code(
@@ -40,8 +41,13 @@ impl Painter<'_> {
                 rows.push(None);
             }
         }
+        if rows.iter().all(Option::is_none) {
+            return Err(DrawError::Invalid);
+        }
         let content_height = extent.top - extent.bottom;
-        let cell = content_height.max(i32::from(px)) + 2;
+        let px = i32::from(px);
+        let leading = ((px * LEADING_PERCENT + 99) / 100).max(2);
+        let cell = content_height.max(px) + leading;
         let layout = Rect {
             left: extent.left - 1,
             right: extent.right + 1,

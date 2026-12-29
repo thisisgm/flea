@@ -36,7 +36,7 @@ pub(super) fn root() -> PathBuf {
     crate::userfile::cache_home().join(CACHE_LEAF)
 }
 
-const KEY_VERSION: &str = "font-specimens-static-v1\n";
+const KEY_VERSION: &str = "font-specimens-static-v2\n";
 const LEGACY_KEY_VERSION: &str = "font-specimens-v3\n";
 
 // Use the requested text as the key so hits need no cmap scan.

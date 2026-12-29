@@ -139,9 +139,9 @@ See [docs/install.md](docs/install.md) for dependencies, Nix flake outputs, desk
 
 Select a `.ttf`, `.otf`, or `.ttc` file to compare fonts in the preview column or Quick Look
 without installing them. Outline fonts up to 64 MiB with full printable ASCII coverage show letters,
-punctuation, a sample sentence and one static syntax-highlighted code sample. On Omarchy,
-the sample follows the terminal size set by the shell's text-size setting and fits the available
-space. Other fonts show samples chosen from the characters they support.
+punctuation, a sample sentence and one static syntax-highlighted code sample. The code sample
+uses the medium specimen size and scales with Flea's text size in both views. Other fonts show
+samples chosen from the characters they support.
 
 <p align="center">
   <img src="docs/images/pdf.png" alt="PDF preview with page navigation">

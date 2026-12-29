@@ -134,10 +134,7 @@ pub(crate) fn font_request(ask: &flea::ui_logic_doc_preview::font::Ask) -> Strin
         None => r#""specimen":"sheet""#.to_string(),
         Some(inks) => {
             let inks = inks.each_ref().map(|ink| format!(r#""{}""#, escape(ink)));
-            let size = ask
-                .code_size
-                .map_or_else(String::new, |px| format!(r#","codeSize":{px}"#));
-            format!(r#""specimen":"sheet","inks":[{}]{size}"#, inks.join(","))
+            format!(r#""specimen":"sheet","inks":[{}]"#, inks.join(","))
         }
     };
     let [large, medium, small] = ask.sizes;

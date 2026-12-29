@@ -82,22 +82,6 @@ fn the_omarchy_gate_is_the_folder_the_theme_is_read_from() {
 }
 
 #[test]
-fn only_the_omarchy_desktop_supplies_a_terminal_size() {
-    let fixture = super::super::fixture::Fixture::new("terminal-size");
-    let dirs =
-        |dir| sources(std::array::from_fn(|_| fixture.path().join("absent"))).with_omarchy(dir);
-    let omarchy = dirs(fixture.path().to_path_buf());
-    let mut input = Inputs::default();
-    let size =
-        |source: &Sources, input: &Inputs| source.resolve(input, "monospace").0.fonts.terminal_px();
-    assert_eq!(size(&omarchy, &input), Some(12.));
-    input.set(USER_SHELL, Some("[font]\nbase-size=16".into()));
-    assert_eq!(size(&omarchy, &input), Some(16.));
-    assert_eq!(size(&dirs(fixture.path().join("absent")), &input), None);
-    fixture.cleanup();
-}
-
-#[test]
 fn on_omarchy_the_gtk_sheets_are_never_read() {
     let fixture = super::super::fixture::Fixture::new("gtk-sheet");
     let sheet = fixture.path().join("dank-colors.css");

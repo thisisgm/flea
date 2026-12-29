@@ -25,7 +25,6 @@ pub(super) fn mount(
                 look.theme.background,
                 look.muted,
                 &look.face,
-                cx,
             ),
             font::Metrics::from(&look.face),
             look.mark.clone(),
@@ -90,7 +89,7 @@ impl SelectionPreview {
                 if view.page.active != active {
                     view.set_active(active, cx);
                 }
-                if !active {
+                if !active && !self.visible {
                     return;
                 }
                 let theme = font::Theme::for_face(
@@ -98,12 +97,13 @@ impl SelectionPreview {
                     palette.background,
                     muted,
                     &self.face,
-                    cx,
                 );
                 let metrics = font::Metrics::from(&self.face);
                 view.restyle(theme, metrics, palette.code_inks, cx);
                 let pending = view.page.pending;
-                view.refresh(scale);
+                if active {
+                    view.refresh(scale);
+                }
                 if view.page.pending != pending {
                     cx.notify();
                 }

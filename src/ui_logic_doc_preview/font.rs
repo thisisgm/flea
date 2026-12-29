@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The board's sentence; the backend renders it, so it is the specimen text, not a label.
 pub const SAMPLE_TEXT: &str = "The quick brown fox jumps over the lazy dog";
+/// The body size at which the specimen uses the board's nominal dimensions.
+pub const REFERENCE_BODY: f64 = 14.;
 /// The board's three sizes in logical pixels before the text-size ratio.
 pub const SAMPLE_SIZES: [u32; 3] = [22, 15, 12];
 /// Four character lines and three text lines.
@@ -13,6 +15,9 @@ pub const SPECIMEN_LINES: usize = 7;
 pub const INKED_SHEET_FILES: usize = SPECIMEN_LINES + 1;
 /// The code sample packs three lines into one image.
 pub const CODE_LINES: usize = 3;
+/// Physical size bounds accepted by the fontlook worker.
+pub const MIN_RASTER_PX: u16 = 6;
+pub const MAX_RASTER_PX: u16 = 400;
 /// Limits shared by the renderer, its cache and the GUI decoder.
 pub const MAX_PNG_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_BATCH_PIXELS: usize = 8 * 1024 * 1024;
@@ -30,7 +35,10 @@ pub fn next_look_id() -> u64 {
 
 /// The pixels each sample is drawn with: the board size scaled by the text-size ratio, then by the window's pixel ratio.
 pub fn physical(size_ratio: f64, pixel_ratio: f64) -> [u32; 3] {
-    SAMPLE_SIZES.map(|px| ((f64::from(px) * size_ratio).round() * pixel_ratio).round() as u32)
+    SAMPLE_SIZES.map(|px| {
+        let scaled = ((f64::from(px) * size_ratio).round() * pixel_ratio).round() as u32;
+        scaled.clamp(u32::from(MIN_RASTER_PX), u32::from(MAX_RASTER_PX))
+    })
 }
 
 /// The `fontlook` request.
@@ -41,7 +49,6 @@ pub struct Ask {
     pub fg: String,
     pub bg: String,
     pub sizes: [u32; 3],
-    pub code_size: Option<u32>,
     pub text: &'static str,
     pub column: bool,
     /// The optional code sample uses Flea's code palette order.
@@ -72,6 +79,8 @@ impl Reply {
 pub struct Look {
     pub path: String,
     pub reply: Reply,
+    pub fg: String,
+    pub bg: String,
 }
 
 #[derive(Default)]
@@ -79,7 +88,6 @@ pub struct Page {
     pub active: bool,
     pub column: bool,
     pub inks: Option<[String; 6]>,
-    pub code_size: Option<u32>,
     pub path: String,
     pub size: u64,
     pub look: Option<Look>,
@@ -126,7 +134,6 @@ impl Page {
             ask.path == self.path
                 && ask.column == self.column
                 && ask.inks == self.inks
-                && ask.code_size == self.code_size
                 && ask.fg == fg
                 && ask.bg == bg
                 && ask.sizes == sizes
@@ -142,7 +149,6 @@ impl Page {
             fg: fg.into(),
             bg: bg.into(),
             sizes,
-            code_size: self.code_size,
             text: SAMPLE_TEXT,
             column: self.column,
             inks: self.inks.clone(),
@@ -152,10 +158,10 @@ impl Page {
 
     /// One answer: read against its own request, and dropped unless it is the newest ask of this page.
     pub fn answered(&mut self, reply: Reply) -> bool {
-        if reply.id == 0
-            || reply.id != self.pending
-            || self.asked.as_ref().is_none_or(|ask| ask.path != self.path)
-        {
+        let Some(ask) = self.asked.as_ref() else {
+            return false;
+        };
+        if reply.id == 0 || reply.id != self.pending || ask.path != self.path {
             return false;
         }
         self.pending = 0;
@@ -167,6 +173,8 @@ impl Page {
             self.look = Some(Look {
                 path: self.path.clone(),
                 reply,
+                fg: ask.fg.clone(),
+                bg: ask.bg.clone(),
             });
         }
         true

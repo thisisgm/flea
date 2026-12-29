@@ -270,7 +270,6 @@ impl Mounting<'_> {
                     look.theme.surface,
                     look.muted,
                     &look.face,
-                    cx,
                 );
                 let mut view = FontView::new(theme, (&look.face).into(), look.mark.clone(), cx);
                 view.set_inks(look.theme.code_inks);

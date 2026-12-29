@@ -86,6 +86,26 @@ fn read_line(file: impl Read, left: &mut u64) -> Option<Decoded> {
     Some((Arc::new(RenderImage::new(vec![frame])), (width, height)))
 }
 
+pub(super) fn retint(images: &[Decoded], foreground: &str) -> Vec<Decoded> {
+    let [r, g, b] = flea::ui_logic_doc_preview::contrast::parse(foreground)
+        .expect("the theme encodes the foreground as sRGB")
+        .map(|value| (value * 255.).round() as u8);
+    images
+        .iter()
+        .map(|(image, (width, height))| {
+            let mut pixels = image.as_bytes(0).expect("decoded specimen frame").to_vec();
+            for pixel in pixels.as_chunks_mut::<4>().0 {
+                pixel[..3].copy_from_slice(&[b, g, r]);
+            }
+            let bgra = ImageBuffer::from_raw(*width, *height, pixels).expect("decoded frame size");
+            (
+                Arc::new(RenderImage::new(vec![image::Frame::new(bgra)])),
+                (*width, *height),
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "lines_tests.rs"]
 mod tests;

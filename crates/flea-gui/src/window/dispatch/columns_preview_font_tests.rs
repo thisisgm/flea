@@ -370,3 +370,6 @@ fn manual_and_remote_column_fonts_only_ask_on_load_and_retire_with_the_row(
         close(&shell, cx);
     }
 }
+
+#[path = "font_polish_tests.rs"]
+mod polish_tests;

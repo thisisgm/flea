@@ -341,10 +341,7 @@ impl Sources {
         let snapshot = Snapshot {
             theme,
             parsed,
-            fonts: Fonts {
-                omarchy,
-                ..Fonts::from_sources(shell, text(USER_SHELL), family)
-            },
+            fonts: Fonts::from_sources(shell, text(USER_SHELL), family),
             buttons: Layout::from_settings(
                 [GTK_SETTINGS, GTK3_SETTINGS]
                     .into_iter()

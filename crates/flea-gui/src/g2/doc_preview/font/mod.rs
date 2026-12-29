@@ -4,8 +4,11 @@ use super::code::{KindBar, Mark};
 use super::markdown::style::hex;
 use super::selection::selectable_text::SelectableText;
 use flea::i18n::I18n;
-use flea::ui_logic_doc_preview::font::{self, Page, Reply};
 use flea::ui_logic_doc_preview::refusal::Refusal;
+use flea::ui_logic_doc_preview::{
+    code, contrast,
+    font::{self, Page, Reply},
+};
 use gpui::{
     prelude::*, size, Context, Font, GlyphRun, Hsla, Pixels, Render, RenderImage, Task, Window,
 };
@@ -28,9 +31,8 @@ pub struct Theme {
     pub foreground: String,
     pub surface: String,
     pub muted: Hsla,
-    /// Omarchy's text size over the stock size, which scales the board's sample sizes and spacing.
+    /// The effective Flea text size relative to the specimen's nominal body size.
     pub size_ratio: f64,
-    pub terminal_px: Option<f64>,
 }
 
 /// The caption face of the facts line.
@@ -46,22 +48,13 @@ impl Theme {
         surface: Hsla,
         muted: Hsla,
         face: &crate::list::Typeface,
-        cx: &gpui::App,
     ) -> Self {
-        let size_ratio = cx
-            .try_global::<crate::presentation::Fonts>()
-            .filter(|fonts| fonts.base > 0)
-            .map_or(1., |fonts| {
-                f64::from(f32::from(face.base)) / f64::from(fonts.base)
-            });
+        let ground = hex(surface);
         Self {
-            foreground: hex(foreground),
-            terminal_px: cx
-                .try_global::<crate::presentation::Fonts>()
-                .and_then(|fonts| fonts.terminal_px()),
-            surface: hex(surface),
-            muted,
-            size_ratio,
+            foreground: contrast::ensure_ratio(&hex(foreground), &ground, code::MIN_RATIO),
+            surface: ground,
+            muted: crate::palette::opaque_label(surface, muted),
+            size_ratio: f64::from(f32::from(face.base)) / font::REFERENCE_BODY,
         }
     }
 }
@@ -79,6 +72,7 @@ impl From<&crate::list::Typeface> for Metrics {
 pub struct Samples {
     pub path: String,
     pub images: Vec<Decoded>,
+    tinted: Option<Vec<Decoded>>,
 }
 
 pub struct FontView {
@@ -100,6 +94,8 @@ pub struct FontView {
     placed: Option<((u32, u32, u32), layout::Placed)>,
     pub painted: Cell<usize>,
     pub decoded: usize,
+    #[cfg(test)]
+    pub(crate) painted_code: std::cell::RefCell<Option<Arc<RenderImage>>>,
 }
 
 impl FontView {
@@ -128,6 +124,8 @@ impl FontView {
             placed: None,
             painted: Cell::new(0),
             decoded: 0,
+            #[cfg(test)]
+            painted_code: Default::default(),
         }
     }
 
@@ -142,8 +140,14 @@ impl FontView {
     pub(crate) fn set_inks(&mut self, inks: [Hsla; 6]) {
         if self.inks != Some(inks) {
             self.inks = Some(inks);
-            self.page.inks = Some(inks.map(hex));
+            self.fit_inks();
         }
+    }
+
+    fn fit_inks(&mut self) {
+        self.page.inks = self.inks.map(|inks| {
+            inks.map(|ink| contrast::ensure_ratio(&hex(ink), &self.theme.surface, code::MIN_RATIO))
+        });
     }
 
     pub(crate) fn restyle(
@@ -160,8 +164,19 @@ impl FontView {
             self.facts = None;
             self.metrics = metrics;
         }
-        self.set_inks(inks);
-        self.set_theme(theme, cx);
+        let recolor =
+            self.theme.foreground != theme.foreground || self.theme.surface != theme.surface;
+        let refit = self.theme.surface != theme.surface || self.inks != Some(inks);
+        self.theme = theme;
+        if refit {
+            self.inks = Some(inks);
+            self.fit_inks();
+        }
+        if recolor {
+            self.recolor_samples();
+        }
+        self.placed = None;
+        cx.notify();
     }
 
     pub fn set_catalog(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
@@ -184,8 +199,7 @@ impl FontView {
     fn take_images(&mut self) -> Vec<Arc<RenderImage>> {
         self.decode = None;
         if let Some(shown) = self.shown.take() {
-            self.released
-                .extend(shown.images.into_iter().map(|(image, _)| image));
+            self.retire_samples(shown);
         }
         std::mem::take(&mut self.released)
     }
@@ -216,20 +230,34 @@ impl FontView {
         }
     }
 
-    /// Keep the old samples until the new sheet lands.
-    pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        self.theme = theme;
-        self.placed = None;
-        cx.notify();
+    fn retire_samples(&mut self, samples: Samples) {
+        self.released.extend(
+            samples
+                .images
+                .into_iter()
+                .chain(samples.tinted.into_iter().flatten())
+                .map(|(image, _)| image),
+        );
+    }
+
+    // A theme change keeps the old glyph coverage visible, with the current foreground.
+    // Restore the baked colors when their palette returns or a newly colored sheet lands.
+    fn recolor_samples(&mut self) {
+        if let (Some(shown), Some(look)) = (&mut self.shown, &self.page.look) {
+            let tinted = (look.fg != self.theme.foreground || look.bg != self.theme.surface)
+                .then(|| lines::retint(&shown.images, &self.theme.foreground));
+            self.released.extend(
+                std::mem::replace(&mut shown.tinted, tinted)
+                    .into_iter()
+                    .flatten()
+                    .map(|(image, _)| image),
+            );
+        }
     }
 
     /// Sends the ask the current path, colours and sizes need, at most once per change of any of them.
     pub fn refresh(&mut self, scale: f32) {
         let sizes = font::physical(self.theme.size_ratio, f64::from(scale));
-        self.page.code_size = self
-            .theme
-            .terminal_px
-            .map(|px| (px * f64::from(scale)).round().clamp(6., 400.) as u32);
         if let Some(ask) = self
             .page
             .ask(&self.theme.foreground, &self.theme.surface, sizes)
@@ -275,10 +303,14 @@ impl FontView {
         match images {
             Some(images) => {
                 self.decoded += 1;
-                if let Some(old) = self.shown.replace(Samples { path, images }) {
-                    self.released
-                        .extend(old.images.into_iter().map(|(image, _)| image));
+                if let Some(old) = self.shown.replace(Samples {
+                    path,
+                    images,
+                    tinted: None,
+                }) {
+                    self.retire_samples(old);
                 }
+                self.recolor_samples();
             }
             None => {
                 self.page.samples_failed(&path);
