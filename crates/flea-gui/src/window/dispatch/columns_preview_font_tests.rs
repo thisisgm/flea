@@ -1,0 +1,333 @@
+use super::super::{
+    preview_tests::{close, draw},
+    previewtypes_fixture_tests::drain,
+};
+use super::host::{answer, ask, field, file, local, meta, open, open_with_preview, pump};
+use crate::{
+    backend::{Backend, Event},
+    g2::{
+        doc_preview::font::FontView,
+        quick_look_overlay::{doc::View, Body},
+    },
+    state::Shell,
+    window::{
+        dispatch::test_shell::land,
+        selection_preview::{docs::Doc, Mounted},
+        u07_tests::read,
+    },
+};
+use flea::ui_logic_doc_preview::font::{
+    next_look_id, CODE_CELLS, FIRST_SHEET_FILES, MORE_EXAMPLES, SAMPLE_SIZES, SPECIMEN_LINES,
+};
+use gpui::{Entity, TestAppContext, VisualTestContext};
+use std::time::Duration;
+
+#[path = "font_editor_corner_tests.rs"]
+mod corner_tests;
+#[path = "columns_preview_font_swap_tests.rs"]
+mod swap_tests;
+
+const SPECIMEN: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/fixtures/vf-more-app-icon.png"
+);
+
+fn font_row(name: &str) -> flea::protocol::RowFacts {
+    file(name, "font-x-generic", "OpenType font", 0o100644)
+}
+
+fn column(shell: &Entity<Shell>, cx: &VisualTestContext) -> Entity<FontView> {
+    shell.read_with(cx, |shell, cx| {
+        let preview = shell.selection_preview(0).unwrap().read(cx);
+        match &preview
+            .pending
+            .as_ref()
+            .or(preview.drawn.as_ref())
+            .unwrap()
+            .mounted
+        {
+            Mounted::Doc(Doc::Font(font)) => font.clone(),
+            _ => panic!("the column mounts a font specimen"),
+        }
+    })
+}
+
+fn route(shell: &Entity<Shell>, cx: &mut VisualTestContext, line: &str) -> bool {
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let event = Backend::test_reply_line(line);
+            assert!(matches!(event, Event::Producer(_)));
+            shell.quick_look_line(0, &event, window, cx)
+                || shell.selection_preview_event(0, &event, window, cx)
+        })
+    })
+}
+
+fn rejected(id: u64) -> String {
+    format!(r#"{{"t":"fontlooked","id":{id},"err":"bad font"}}"#)
+}
+
+fn font_reply(id: u64, files: &[&str]) -> String {
+    let specimens = files
+        .iter()
+        .map(|path| format!(r#""{}""#, flea::json::escape(path)))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        r#"{{"t":"fontlooked","id":{id},"revision":"first","family":"Inter","style":"Bold","glyphs":128,"files":[{specimens}]}}"#
+    )
+}
+
+fn fallback_reply(id: u64) -> String {
+    font_reply(id, &[SPECIMEN; SAMPLE_SIZES.len()])
+}
+
+struct PackedCode(crate::dirwake::tests::Scratch);
+
+impl PackedCode {
+    fn new() -> Self {
+        let fixture = Self(crate::dirwake::tests::scratch("column-font"));
+        let cell_height = 16;
+        image::RgbaImage::from_fn(128, CODE_CELLS as u32 * cell_height, |_, y| {
+            image::Rgba([40 + 16 * (y / cell_height) as u8, 120, 200, 255])
+        })
+        .save(fixture.path())
+        .expect("write packed code fixture");
+        fixture
+    }
+
+    fn path(&self) -> String {
+        self.0.path().join("code.png").to_str().unwrap().to_owned()
+    }
+
+    fn sheet_reply(&self, id: u64) -> String {
+        let path = self.path();
+        let mut files = [SPECIMEN; FIRST_SHEET_FILES];
+        files[SPECIMEN_LINES] = &path;
+        font_reply(id, &files)
+    }
+
+    fn code_reply(&self, id: u64) -> String {
+        font_reply(id, &[self.path().as_str(); MORE_EXAMPLES])
+    }
+}
+
+#[gpui::test]
+fn column_font_waits_for_the_specimen_and_routes_replies_beside_quick_look(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = open(cx, "/files");
+    cx.executor().allow_parking();
+    cx.update(|window, _| window.activate_window());
+    land(&shell, cx, "/files", vec![font_row("Inter.OTF")], 1);
+    let lines = local(&shell, cx, "/files");
+    let request = ask(&lines, "fontlook");
+    assert!(request.contains(r#""slot":"column""#));
+    assert!(request.contains(r#""path":"/files/Inter.OTF""#));
+    assert!(request.contains(r#""specimen":"sheet","inks":["#));
+    let id = field(request, "id");
+    meta(&shell, cx, &lines, "");
+    pump(cx);
+    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "loading");
+    let packed = PackedCode::new();
+    answer(&shell, cx, &packed.sheet_reply(id));
+    draw(cx);
+    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "font");
+    assert_eq!(read(&shell, cx, "columnFrameReady", &[]), "true");
+    assert!(
+        cx.debug_bounds("font-code-layer").is_some(),
+        "the first decoded sheet draws code before the 200 ms follow-up"
+    );
+    assert!(!drain()
+        .iter()
+        .any(|line| line.contains(r#""c":"fontlook""#)));
+    let font = column(&shell, cx);
+    cx.read(|cx| {
+        let facts = font.read(cx).facts_text().expect("shown specimen facts");
+        assert_eq!(facts, "Inter · Bold", "file size belongs to the footer");
+    });
+    // The settled specimen asks from its timer; don't force a Shell render to flush it.
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+    let lines = drain();
+    let examples = ask(&lines, "fontlook");
+    assert!(examples.contains(r#""specimen":"code","inks":["#));
+    let examples = field(examples, "id");
+    assert_ne!(examples, id);
+    assert!(route(&shell, cx, &rejected(examples)));
+    assert_eq!(read(&shell, cx, "columnFrameReady", &[]), "true");
+
+    let foreground = cx.update(|_, cx| {
+        let mut theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        theme.foreground = theme.accent;
+        cx.set_global(theme);
+        crate::g2::doc_preview::markdown::style::hex(theme.foreground)
+    });
+    let lines = pump(cx);
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains(r#""c":"fontlook""#))
+            .count(),
+        1,
+        "a live palette change asks once"
+    );
+    let changed = ask(&lines, "fontlook");
+    assert!(changed.contains(&format!(r#""fg":"{foreground}""#)));
+    let changed = field(changed, "id");
+    assert_ne!(id, changed);
+    assert_eq!(read(&shell, cx, "columnFrameReady", &[]), "true");
+
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            assert!(shell.open_quick_look(0, window, cx));
+        })
+    });
+    let lines = pump(cx);
+    let quick = field(ask(&lines, "fontlook"), "id");
+    assert_ne!(quick, changed);
+    let card = shell.read_with(cx, |shell, cx| {
+        let host = shell.quick_look.as_ref().unwrap();
+        let Body::Doc(doc) = &host.view.read(cx).subject().unwrap().body else {
+            panic!("Quick Look mounts a document");
+        };
+        let View::Font(view) = &doc.view else {
+            panic!("Quick Look mounts a font specimen");
+        };
+        view.clone()
+    });
+    assert!(!route(&shell, cx, &rejected(id)));
+    assert!(!route(&shell, cx, &rejected(examples)));
+    assert!(!route(&shell, cx, &rejected(next_look_id())));
+    assert!(route(&shell, cx, &rejected(changed)));
+    assert!(cx.read(|cx| font.read(cx).refusal().is_some()));
+    assert!(cx.read(|cx| card.read(cx).refusal().is_none()));
+    assert!(route(&shell, cx, &rejected(quick)));
+    assert!(cx.read(|cx| card.read(cx).refusal().is_some()));
+
+    cx.simulate_keystrokes("escape");
+    pump(cx);
+    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "error");
+    assert_eq!(read(&shell, cx, "columnFrameReady", &[]), "false");
+    assert!(!read(&shell, cx, "columnFailure", &[]).is_empty());
+
+    cx.simulate_keystrokes("alt-p");
+    assert!(pump(cx)
+        .iter()
+        .all(|line| !line.contains(r#""c":"fontlook""#)));
+    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "");
+    assert!(!cx.read(|cx| font.read(cx).page.active));
+    assert!(!route(&shell, cx, &packed.sheet_reply(changed)));
+
+    cx.simulate_keystrokes("alt-p");
+    let lines = pump(cx);
+    let reopened = field(ask(&lines, "fontlook"), "id");
+    assert_ne!(reopened, changed);
+    meta(&shell, cx, &lines, "");
+    answer(&shell, cx, &packed.sheet_reply(reopened));
+    pump(cx);
+    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "font");
+    assert_eq!(read(&shell, cx, "columnFrameReady", &[]), "true");
+    close(&shell, cx);
+}
+
+#[gpui::test]
+fn font_footer_honors_compact_and_full_facts_without_document_counts(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, "/files");
+    cx.executor().allow_parking();
+    land(&shell, cx, "/files", vec![font_row("Inter.ttf")], 1);
+    let lines = local(&shell, cx, "/files");
+    let id = field(ask(&lines, "fontlook"), "id");
+    meta(&shell, cx, &lines, r#","lines":0"#);
+    answer(&shell, cx, &fallback_reply(id));
+    pump(cx);
+
+    let footer = |cx: &VisualTestContext| {
+        shell.read_with(cx, |shell, cx| {
+            let preview = shell.selection_preview(0).unwrap().read(cx);
+            let frame = preview.drawn.as_ref().unwrap();
+            assert_eq!(frame.facts.as_ref().unwrap().lines, Some(0));
+            preview.compact(frame, cx)
+        })
+    };
+    assert_eq!(footer(cx), ("OpenType font".into(), " · 600 B".into()));
+    assert!(cx.debug_bounds("column-preview-fact-0").is_none());
+    let compact = cx.debug_bounds("column-preview-frame").unwrap();
+
+    cx.simulate_keystrokes("i");
+    pump(cx);
+    let facts = read(&shell, cx, "previewFacts", &[]);
+    let labels = facts
+        .split('|')
+        .map(|row| row.split_once('=').unwrap().0)
+        .collect::<Vec<_>>();
+    assert_eq!(labels, ["Kind", "Size", "Modified", "Mode"]);
+    assert!(cx.debug_bounds("column-preview-fact-3").is_some());
+    let full = cx.debug_bounds("column-preview-frame").unwrap();
+    assert!(full.size.height < compact.size.height);
+    assert!(
+        full.size.height > full.size.width,
+        "the specimen keeps a tall frame"
+    );
+
+    cx.simulate_keystrokes("i");
+    pump(cx);
+    assert_eq!(footer(cx), ("OpenType font".into(), " · 600 B".into()));
+    assert!(cx.debug_bounds("column-preview-fact-0").is_none());
+    assert_eq!(cx.debug_bounds("column-preview-frame"), Some(compact));
+    close(&shell, cx);
+}
+
+#[gpui::test]
+fn manual_and_remote_column_fonts_only_ask_on_load_and_retire_with_the_row(
+    cx: &mut TestAppContext,
+) {
+    for (mode, storage) in [("manual", "local"), ("automatic", "network")] {
+        let (shell, cx) = open_with_preview(cx, "/files", None, mode);
+        land(
+            &shell,
+            cx,
+            "/files",
+            vec![font_row("First.ttf"), font_row("Second.ttc")],
+            1,
+        );
+        answer(
+            &shell,
+            cx,
+            &format!(
+                r#"{{"t":"fsinfo","path":"/files","fs":"test","dev":1,"total":100,"free":90,"class":"{storage}"}}"#
+            ),
+        );
+        assert!(
+            !pump(cx)
+                .iter()
+                .any(|line| line.contains(r#""c":"fontlook""#)),
+            "{mode}/{storage} must hold"
+        );
+        assert_eq!(read(&shell, cx, "columnManualHold", &[]), "true");
+        cx.simulate_keystrokes("ctrl-space");
+        let lines = pump(cx);
+        let request = ask(&lines, "fontlook");
+        assert!(request.contains(r#""path":"/files/First.ttf""#));
+        let id = field(request, "id");
+        let old = column(&shell, cx);
+        cx.simulate_keystrokes("down");
+        let lines = pump(cx);
+        assert!(!lines.iter().any(|line| line.contains(r#""c":"fontlook""#)));
+        assert!(!cx.read(|cx| old.read(cx).page.active));
+        assert!(!route(
+            &shell,
+            cx,
+            &format!(r#"{{"t":"fontlooked","id":{id},"err":"stale"}}"#),
+        ));
+        cx.simulate_keystrokes("ctrl-space");
+        let lines = pump(cx);
+        let request = ask(&lines, "fontlook");
+        assert!(request.contains(r#""path":"/files/Second.ttc""#));
+        assert_ne!(field(request, "id"), id);
+        close(&shell, cx);
+    }
+}

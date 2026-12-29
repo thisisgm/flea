@@ -266,8 +266,14 @@ impl SelectionPreview {
                 return groups.into_iter().flatten().collect();
             }
         }
+        let state = self.state(frame, cx);
+        // A font's specimen can fail without changing the file's own metadata.
+        let fact_state = match (frame.kind, state) {
+            (Kind::Font, State::Error) => State::Font,
+            _ => state,
+        };
         let mut rows: Vec<_> = facts::facts(
-            self.state(frame, cx),
+            fact_state,
             &fact_row(row),
             frame.facts.as_ref(),
             &row.kind,

@@ -18,6 +18,13 @@ pub mod html;
 pub use render::reap;
 pub use view::{Bar, CopyHost, Metrics, Palette, PdfView};
 
+/// Open the same regular file whose size we checked, including for non-UTF-8 paths.
+/// Call only on a worker. Readers must also bound what they consume if the file grows.
+fn open_bounded(path: &str, limit: u64) -> Option<std::fs::File> {
+    let file = flea::backend::regfile::open_regular(&flea::bytename::view(path))?;
+    (file.metadata().ok()?.len() <= limit).then(|| file.into_inner())
+}
+
 /// The views' line pitch, as a multiple of the caption size.
 const LINE_PITCH: f32 = 1.4;
 /// The CSV table's compact pitch, as a multiple of the caption size.

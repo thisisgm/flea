@@ -338,8 +338,7 @@ pub(crate) fn on_line(
         (View::Office(view), _) => view.update(cx, |view, cx| view.reply(line, window, cx)),
         (View::Font(view), "fontlooked") => {
             let reply = font_reply(json);
-            let pending = view.read(cx).page.pending;
-            if pending == 0 || reply.id != pending {
+            if !view.read(cx).owns(reply.id) {
                 return false;
             }
             view.update(cx, |view, cx| view.answered(reply, cx));

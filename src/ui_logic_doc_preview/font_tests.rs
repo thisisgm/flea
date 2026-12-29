@@ -1,11 +1,19 @@
 use super::*;
 
 fn line(family: &str, style: &str, bytes: u64, glyphs: u64) -> String {
-    facts_line(&crate::i18n::test_catalogs::english(), family, style, bytes, glyphs)
+    facts_line(
+        &crate::i18n::test_catalogs::english(),
+        family,
+        style,
+        bytes,
+        glyphs,
+    )
 }
 
 fn size(bytes: u64) -> String {
-    crate::i18n::test_catalogs::english().locale().format_size(bytes)
+    crate::i18n::test_catalogs::english()
+        .locale()
+        .format_size(bytes)
 }
 
 // Ported from tests/js/fontfacts.js.
@@ -99,6 +107,7 @@ fn page(path: &str, size: u64) -> Page {
 fn good(id: u64, prefix: &str, family: &str) -> Reply {
     Reply {
         id,
+        revision: None,
         err: None,
         family: family.into(),
         style: "Regular".into(),
@@ -120,7 +129,9 @@ fn font_page_draws_whole_on_its_own_answer() {
         "the ask carries path, colours, sizes and the sentence"
     );
     assert!(
-        !p.drawn() && p.facts_line(&crate::i18n::test_catalogs::english()).is_empty(),
+        !p.drawn()
+            && p.facts_line(&crate::i18n::test_catalogs::english())
+                .is_empty(),
         "the page is not partly up before the answer"
     );
     assert_eq!(
@@ -252,6 +263,99 @@ fn font_inactive_or_empty_asks_nothing() {
     );
 }
 
+#[test]
+fn rich_sheet_and_code_keep_distinct_ids_and_follow_the_correct_surface() {
+    let inks = || std::array::from_fn(|i| format!("#abcde{i}"));
+    let mut p = page("/f/Mono.ttf", 64);
+    p.inks = Some(inks());
+    let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    assert!(!sheet.column && !sheet.code && sheet.inks == p.inks);
+    assert!(p.examples().is_none());
+    let rich = |id| Reply {
+        revision: Some("current".into()),
+        files: (0..FIRST_SHEET_FILES)
+            .map(|i| format!("/f/{i}.png"))
+            .collect(),
+        ..good(id, "sheet", "Mono")
+    };
+    assert!(p.answered(rich(sheet.id)));
+    assert!(
+        !p.answered(rich(sheet.id)),
+        "a duplicate cannot restart a decode"
+    );
+    let code = p.examples().expect("code follows the sheet");
+    assert!(code.code);
+    assert_ne!(sheet.id, code.id);
+    assert_eq!(code.inks, Some(inks()));
+    assert!(!p.answered(rich(code.id)));
+    assert_eq!(p.look.as_ref().unwrap().reply.id, sheet.id);
+    p.column = true;
+    let column = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    assert!(column.column);
+    assert!(p.examples().is_none(), "no code for the previous sheet");
+    assert!(p.answered(rich(column.id)));
+    assert!(p.examples().unwrap().column);
+    p.active = false;
+    assert!(p.examples().is_none());
+}
+
+#[test]
+fn terminal_size_change_refreshes_sheet_and_all_languages() {
+    let mut p = page("/f/Mono.ttf", 64);
+    p.inks = Some(std::array::from_fn(|i| format!("#abcde{i}")));
+    for size in [Some(12), Some(15), None] {
+        p.code_size = size;
+        let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+        assert_eq!(sheet.code_size, size);
+        assert!(p.answered(Reply {
+            revision: Some("current".into()),
+            files: vec!["/f/sample.png".into(); FIRST_SHEET_FILES],
+            ..good(sheet.id, "sheet", "Mono")
+        }));
+        assert_eq!(p.examples().unwrap().code_size, size);
+        assert!(p.ask("#ffffff", "#000000", SAMPLE_SIZES).is_none());
+    }
+}
+
+#[test]
+fn fallback_and_incomplete_sheets_never_request_code() {
+    // Even a full sheet cannot be paired with code if the source revision is missing.
+    for count in 0..=8 {
+        let mut p = page("/f/Script.otf", 64);
+        let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+        let mut reply = good(sheet.id, "sample", "Script");
+        reply.files.resize(count, "/f/sample.png".into());
+        assert!(p.answered(reply));
+        assert_eq!(
+            p.drawn(),
+            [SAMPLE_SIZES.len(), SPECIMEN_LINES, FIRST_SHEET_FILES].contains(&count)
+        );
+        assert!(p.examples().is_none());
+    }
+}
+
+#[test]
+fn a_replaced_font_gets_a_new_request_even_at_the_same_path() {
+    let path = "/f/Regular.otf";
+    let mut p = page(path, 30);
+    p.column = true;
+    let before = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    p.reset_subject(path, 42);
+    assert!(!p.answered(good(before.id, "old", "Old")));
+    let now = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    assert!(now.column);
+    assert_ne!(before.id, now.id);
+    let catalog = crate::i18n::test_catalogs::english();
+    assert!(p.answered(good(now.id, "new", "New")));
+    assert_eq!(p.facts_line(&catalog), "New · Regular");
+    let reply = &mut p.look.as_mut().unwrap().reply;
+    reply.family.clear();
+    reply.style.clear();
+    assert_eq!(p.facts_line(&catalog), "1,500 glyphs");
+    p.look.as_mut().unwrap().reply.glyphs = 0;
+    assert!(p.facts_line(&catalog).is_empty());
+}
+
 // The recipe: 40 px at the sides, samples 18 px apart, the block centred in the body under the bar, never closer than 24.
 #[test]
 fn font_page_layout() {
@@ -276,5 +380,9 @@ fn font_page_layout() {
 #[test]
 fn font_page_centres_in_the_body_without_adding_the_bar_again() {
     let (_, _, top, _) = layout((902., 545.), 130., 1.);
-    assert_eq!(27. + top, 235., "the board's first sample sits 235 from the card's top");
+    assert_eq!(
+        27. + top,
+        235.,
+        "the board's first sample sits 235 from the card's top"
+    );
 }

@@ -93,6 +93,8 @@ impl Reader<'_> {
                                 f.image.is_some() || player.is_some_and(|p| p.frame.is_some())
                             }
                             Kind::Pdf => pdf.is_some_and(|p| p.surface.shown_page().is_some()),
+                            Kind::Font => matches!(&f.mounted, Mounted::Doc(docs::Doc::Font(font))
+                                if font.read(self.cx).drawn()),
                             _ => !loading,
                         }
                 })

@@ -21,10 +21,7 @@ pub(super) struct Fetch {
 }
 
 pub(in crate::g2::doc_preview) fn read(path: &str, limit: u64) -> Option<String> {
-    let file = flea::backend::regfile::open_regular(&flea::bytename::view(path))?;
-    if file.metadata().ok()?.len() > limit {
-        return None;
-    }
+    let file = crate::g2::doc_preview::open_bounded(path, limit)?;
     let mut bytes = Vec::new();
     file.take(limit + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > limit {

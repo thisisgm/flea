@@ -1,15 +1,36 @@
 //! The backend lines the column's mounted views ask through, and the replies they read back.
 use super::*;
-use crate::g2::doc_preview::{
-    self,
-    markdown::{CodeAnswer, CodeSource, CodeState},
+use crate::g2::doc_preview::{self, markdown::CodeSource};
+use crate::window::quick_look::wire::font_request;
+pub(crate) use crate::window::quick_look::wire::{
+    code_reply, font_reply, html_reply, markdown_answer,
 };
-pub(crate) use crate::window::quick_look::wire::code_reply;
+use crate::window::{locale::Snapshot, pane::PaneHost};
 use flea::{
     json::escape,
     ui_logic_doc_preview::code_view::{self, Source},
 };
 pub(crate) const SLOT: &str = "column";
+
+/// A settled font can ask from a pane-only frame. Let Shell's normal sync send the other producers.
+pub(super) fn take_font_asks(outbox: &Outbox) -> Vec<String> {
+    outbox
+        .borrow_mut()
+        .extract_if(.., |line| line.starts_with(r#"{"c":"fontlook","#))
+        .collect()
+}
+
+pub(super) fn send_pending(host: &mut PaneHost, lines: Vec<String>, locale: &Snapshot) {
+    for line in lines {
+        if let Some(backend) = host.backend.as_ref().filter(|_| !host.stopped)
+            && let Err(error) = backend.line(line)
+        {
+            host.stopped = true;
+            host.record_error(error, locale);
+            break;
+        }
+    }
+}
 
 /// The backend lines every mounted view asks through: one token each, written to the pane's outbox.
 #[derive(Clone)]
@@ -96,57 +117,8 @@ impl doc_preview::office::OfficeHost for Wire {
         id
     }
 }
-
-fn number(doc: &Json, key: &str) -> usize {
-    doc.get(key).and_then(Json::as_f64).unwrap_or(0.).max(0.) as usize
-}
-
-/// A `code` reply's lines: each a flat [role, text, role, text, ...] array.
-fn runs(doc: &Json) -> Vec<Vec<(i64, String)>> {
-    let lines = doc.get("lines").and_then(Json::as_array).unwrap_or(&[]);
-    lines
-        .iter()
-        .map(|line| {
-            line.as_array()
-                .unwrap_or(&[])
-                .chunks(2)
-                .filter_map(|pair| match pair {
-                    [role, text] => Some((role.as_f64()? as i64, text.as_str()?.to_owned())),
-                    _ => None,
-                })
-                .collect()
-        })
-        .collect()
-}
-
-/// Sample input: {"t":"code","token":4,"slot":"column","state":"plain","first":1,"total":2,"lines":[[0,"# Title"],[]]}.
-pub(crate) fn markdown_answer(doc: &Json) -> CodeAnswer {
-    let state = match doc.get("state").and_then(Json::as_str).unwrap_or("") {
-        "styled" => CodeState::Styled,
-        "plain" => CodeState::Plain,
-        "binary" => CodeState::Binary,
-        "large" => CodeState::Large,
-        _ => CodeState::Failed,
-    };
-    CodeAnswer {
-        token: number(doc, "token") as u64,
-        state,
-        total: number(doc, "total"),
-        first: number(doc, "first"),
-        lines: runs(doc),
-    }
-}
-
-/// Sample input: {"t":"html","slot":"column","token":3,"state":"ready","file":"/cache/x.png","total":61,"width":984,"title":"Page"}.
-pub(crate) fn html_reply(doc: &Json) -> flea::ui_logic_doc_preview::html::Reply {
-    let text = |key| doc.get(key).and_then(Json::as_str).unwrap_or("").to_owned();
-    flea::ui_logic_doc_preview::html::Reply {
-        token: number(doc, "token") as u64,
-        slot: text("slot"),
-        state: text("state"),
-        file: text("file"),
-        total: number(doc, "total"),
-        width: number(doc, "width") as u32,
-        title: text("title"),
+impl doc_preview::font::FontHost for Wire {
+    fn font_look(&self, ask: &flea::ui_logic_doc_preview::font::Ask) {
+        self.send(font_request(ask));
     }
 }

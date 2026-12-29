@@ -17,6 +17,7 @@ impl SelectionPreview {
         self.cancel_pending(window, cx);
         self.port.cancel();
         self.stop_media(window, cx);
+        self.suspend_drawn_font(cx);
         if let Some(frame) = &mut self.drawn {
             frame.quality.clear(cx);
         }
@@ -27,6 +28,7 @@ impl SelectionPreview {
             self.refinement_mode = RefinementMode::Navigating;
             self.hold_follow(None, window, cx);
             self.stop_media(window, cx);
+            self.suspend_drawn_font(cx);
             self.gif = None;
         }
         self.reveal(cx);
@@ -94,14 +96,16 @@ impl SelectionPreview {
     }
     pub(super) fn cancel_pending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(frame) = self.pending.take() {
-            self.outbox.borrow_mut().push(format!(
-                r#"{{"c":"thumbcancel","rows":[{}]}}"#,
-                frame.subject.index
-            ));
-            self.outbox.borrow_mut().push(format!(
-                r#"{{"c":"code","slot":"column","token":{},"text":"","count":1}}"#,
-                token()
-            ));
+            if frame.kind != Kind::Font {
+                self.outbox.borrow_mut().push(format!(
+                    r#"{{"c":"thumbcancel","rows":[{}]}}"#,
+                    frame.subject.index
+                ));
+                self.outbox.borrow_mut().push(format!(
+                    r#"{{"c":"code","slot":"column","token":{},"text":"","count":1}}"#,
+                    token()
+                ));
+            }
             self.dispose_with(frame, false, window, cx);
         }
     }

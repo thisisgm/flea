@@ -123,18 +123,35 @@ impl doc_preview::office::OfficeHost for Wire {
 }
 impl doc_preview::font::FontHost for Wire {
     fn font_look(&self, ask: &flea::ui_logic_doc_preview::font::Ask) {
-        let sizes: Vec<String> = ask.sizes.iter().map(u32::to_string).collect();
-        self.send(format!(
-            r#"{{"c":"fontlook","id":{},"path":"{}","fg":"{}","bg":"{}","sizes":[{}],"text":"{}"}}"#,
-            ask.id,
-            escape(&ask.path),
-            escape(&ask.fg),
-            escape(&ask.bg),
-            sizes.join(","),
-            escape(ask.text)
-        ));
+        self.send(font_request(ask));
     }
 }
+
+/// Both surfaces share the specimen protocol and a single sequence of reply IDs.
+pub(crate) fn font_request(ask: &flea::ui_logic_doc_preview::font::Ask) -> String {
+    let slot = if ask.column { "column" } else { SLOT };
+    let kind = if ask.code { "code" } else { "sheet" };
+    let specimen = match &ask.inks {
+        None => r#""specimen":"sheet""#.to_string(),
+        Some(inks) => {
+            let inks = inks.each_ref().map(|ink| format!(r#""{}""#, escape(ink)));
+            let size = ask
+                .code_size
+                .map_or_else(String::new, |px| format!(r#","codeSize":{px}"#));
+            format!(r#""specimen":"{kind}","inks":[{}]{size}"#, inks.join(","))
+        }
+    };
+    let [large, medium, small] = ask.sizes;
+    format!(
+        r#"{{"c":"fontlook","id":{},"slot":"{slot}",{specimen},"path":"{}","fg":"{}","bg":"{}","sizes":[{large},{medium},{small}],"text":"{}"}}"#,
+        ask.id,
+        escape(&ask.path),
+        escape(&ask.fg),
+        escape(&ask.bg),
+        escape(ask.text),
+    )
+}
+
 impl doc_preview::view::CopyHost for Wire {
     fn pdf_copy(&self, path: &str, slot: &str) -> u64 {
         let id = token();
@@ -228,6 +245,10 @@ pub(crate) fn html_reply(doc: &Json) -> flea::ui_logic_doc_preview::html::Reply 
 pub(crate) fn font_reply(doc: &Json) -> flea::ui_logic_doc_preview::font::Reply {
     flea::ui_logic_doc_preview::font::Reply {
         id: number(doc, "id") as u64,
+        revision: doc
+            .get("revision")
+            .and_then(Json::as_str)
+            .map(str::to_owned),
         err: doc.get("err").and_then(Json::as_str).map(str::to_owned),
         family: text(doc, "family"),
         style: text(doc, "style"),

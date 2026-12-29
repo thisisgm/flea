@@ -314,9 +314,9 @@ fn focal_of(i18n: &I18n, p: Photo) -> String { photo::photo_facts(Some(&p), i18n
     assert_eq!(compact(&i18n, State::Code, 4100, Some(&with_lines(2)), "", none.clone()), "|4.1 kB \u{b7} 2 lines");
     // a missing row states nothing
     assert_eq!(compact_line(State::Code, None, None, "Rust source code", &none, &i18n), (String::new(), String::new()));
-    // TallPreviews: text, code, an archive list and a PDF are tall; every other kind is not
+    assert_eq!(compact(&i18n, State::Font, 4100, Some(&with_lines(0)), "TrueType font", none.clone()), "TrueType font| \u{b7} 4.1 kB");
     let kinds_tall = [(State::Text, true), (State::Code, true), (State::Archive, true), (State::Image, false), (State::Video, false), (State::Audio, false),
-        (State::Pdf, true), (State::Symlink, false), (State::Multi, false), (State::Loading, false), (State::Error, false), (State::Unsupported, false)];
+        (State::Pdf, true), (State::Font, true), (State::Symlink, false), (State::Multi, false), (State::Loading, false), (State::Error, false), (State::Unsupported, false)];
     for (st, want) in kinds_tall { assert_eq!(tall(st), want); }
     // the tall frame is the column less its margins, the name, the facts and the two gaps
     assert_eq!(tall_height(700.0, 12.0, 20.0, 18.0, 9.0), 620.0);

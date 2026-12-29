@@ -148,8 +148,8 @@ pub fn archive_more(meta: Option<&Meta>, shown: Option<usize>) -> u64 {
     }
 }
 
-// TallPreviews: text, code, an archive list and a PDF fill the column down to the name.
-pub fn tall(state: State) -> bool { matches!(state, State::Text | State::Code | State::Archive | State::Pdf) }
+// Tall document previews fill the column down to the file name.
+pub fn tall(state: State) -> bool { matches!(state, State::Text | State::Code | State::Archive | State::Pdf | State::Font) }
 
 pub fn tall_height(column: f64, margin: f64, name: f64, facts: f64, gap: f64) -> f64 {
     (column - 2.0 * margin - name - facts - 2.0 * gap).max(0.0)
@@ -166,11 +166,12 @@ pub fn compact_count(state: State, meta: Option<&Meta>, extra: &Extra, i18n: &I1
             Some(entries) => i18n.trn("preview.entries", entries as i64),
             None => String::new(),
         },
-        _ => match meta.filter(|m| !m.lines_failed).and_then(|m| m.lines.map(|l| (m, l))) {
+        State::Text | State::Code => match meta.filter(|m| !m.lines_failed).and_then(|m| m.lines.map(|l| (m, l))) {
             Some((m, lines)) if m.partial => floor(i18n, &i18n.trn("preview.lines", lines as i64)),
             Some((_, lines)) => i18n.trn("preview.lines", lines as i64),
             None => String::new(),
         },
+        _ => String::new(),
     }
 }
 

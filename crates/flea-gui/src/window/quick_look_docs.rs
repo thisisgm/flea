@@ -10,7 +10,7 @@ use crate::g2::{
         csv::{CsvView, TableFace, TablePalette},
         font::FontView,
         html::HtmlView,
-        markdown::{style::hex, Faces, MarkdownView, Tokens},
+        markdown::{Faces, MarkdownView, Tokens},
         office::OfficeView,
         PdfView,
     },
@@ -265,24 +265,15 @@ impl Mounting<'_> {
                 pdf
             })),
             Mount::Font => View::Font(cx.new(|cx| {
-                let size_ratio = cx
-                    .try_global::<crate::presentation::Fonts>()
-                    .filter(|fonts| fonts.base > 0)
-                    .map_or(1., |fonts| {
-                        f64::from(f32::from(look.face.base)) / f64::from(fonts.base)
-                    });
-                let ground = card::Look::of_text(&window.text_style(), look.theme).surface;
-                let theme = doc_preview::font::Theme {
-                    foreground: hex(look.theme.foreground),
-                    surface: hex(ground),
-                    muted: look.muted,
-                    size_ratio,
-                };
-                let metrics = doc_preview::font::Metrics {
-                    font: look.face.font.clone(),
-                    caption: look.face.caption,
-                };
-                let mut view = FontView::new(theme, metrics, look.mark.clone(), cx);
+                let theme = doc_preview::font::Theme::for_face(
+                    look.theme.foreground,
+                    look.theme.surface,
+                    look.muted,
+                    &look.face,
+                    cx,
+                );
+                let mut view = FontView::new(theme, (&look.face).into(), look.mark.clone(), cx);
+                view.set_inks(look.theme.code_inks);
                 view.set_host(Some(Box::new(wire.clone())));
                 view.set_catalog(catalog.clone(), cx);
                 view.set_active(true, cx);

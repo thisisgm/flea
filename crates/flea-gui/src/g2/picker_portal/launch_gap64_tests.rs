@@ -99,6 +99,7 @@ fn picker_open_applies_settings_during_window_build(cx: &mut TestAppContext) {
 #[test]
 fn picker_reload_reads_the_new_text_size_and_falls_back_on_error() {
     let fonts = crate::presentation::Fonts {
+        omarchy: false,
         family: "JetBrainsMono Nerd Font".into(),
         base: 12,
         body: 12,

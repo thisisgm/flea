@@ -1,11 +1,12 @@
 //! The per-type views the preview column mounts (PreviewColumn.qml): code and text, Markdown, CSV, HTML, archives and office documents.
-use super::wire::{code_reply, html_reply, markdown_answer, Wire, SLOT};
+use super::wire::{Wire, SLOT};
 use super::*;
 use crate::g2::doc_preview::{
     self,
     archive::ArchiveView,
     code::{CodeView, Mark},
     csv::{CsvView, TableFace, TablePalette},
+    font::FontView,
     html::HtmlView,
     markdown::{Faces, MarkdownView, Tokens},
     office::OfficeView,
@@ -20,6 +21,7 @@ pub enum Doc {
     Html(Entity<HtmlView>),
     Archive(Entity<ArchiveView>),
     Office(Entity<OfficeView>),
+    Font(Entity<FontView>),
 }
 
 /// An empty text or code preview shows the document glyph.
@@ -260,6 +262,9 @@ impl Doc {
                 view.set_path(&path, window, cx);
                 view
             })),
+            Kind::Font => Doc::Font(super::font::mount(
+                &path, size, look, wire, catalog, window, cx,
+            )),
             _ => return None,
         };
         if remote {
@@ -276,64 +281,7 @@ impl Doc {
             Doc::Html(view) => cx.observe(view, |_, _, cx| cx.notify()),
             Doc::Archive(view) => cx.observe(view, |_, _, cx| cx.notify()),
             Doc::Office(view) => cx.observe(view, |_, _, cx| cx.notify()),
-        }
-    }
-
-    /// One backend line for this view; true when it took it.
-    pub(crate) fn on_line(
-        &self,
-        doc: &Json,
-        line: &str,
-        path: &str,
-        window: &mut Window,
-        cx: &mut Context<SelectionPreview>,
-    ) -> bool {
-        let kind = doc.get("t").and_then(Json::as_str).unwrap_or("");
-        let slot = doc.get("slot").and_then(Json::as_str).unwrap_or("");
-        match (self, kind) {
-            (_, "code") if slot.split(':').next() != Some(SLOT) => false,
-            (Doc::Code(view), "code") => {
-                let reply = code_reply(doc);
-                let mine = view.read(cx).owns_reply(reply.token);
-                view.update(cx, |view, cx| view.reply(reply, cx));
-                mine
-            }
-            (Doc::Markdown(view), "code") => {
-                view.update(cx, |view, cx| view.code_answered(markdown_answer(doc), cx));
-                true
-            }
-            (Doc::Table(view), "code") => view.update(cx, |view, cx| view.answered(line, cx)),
-            (Doc::Html(view), "code") => {
-                let Some(source) = view.read(cx).source.clone() else {
-                    return false;
-                };
-                source.update(cx, |code, cx| code.reply(code_reply(doc), cx));
-                true
-            }
-            (Doc::Office(view), "code") => view
-                .read(cx)
-                .table
-                .clone()
-                .update(cx, |table, cx| table.answered(line, cx)),
-            (Doc::Html(view), "html") if slot == SLOT => {
-                view.update(cx, |view, cx| view.reply(html_reply(doc), cx));
-                true
-            }
-            (Doc::Office(view), _) => view.update(cx, |view, cx| view.reply(line, window, cx)),
-            (Doc::Archive(view), "meta") => {
-                let Some(meta) = flea::ui_logic_preview_core::meta::parse(line) else {
-                    return false;
-                };
-                let names = meta.names.into_iter().map(|e| (e.name, e.is_dir)).collect();
-                let archive = flea::ui_logic_doc_preview::archive::Meta {
-                    entries: meta.entries.unwrap_or(0),
-                    unpacked: meta.unpacked,
-                    failed: meta.archive_failed,
-                    names,
-                };
-                view.update(cx, |view, cx| view.answered(path, archive, cx))
-            }
-            _ => false,
+            Doc::Font(view) => cx.observe(view, |_, _, cx| cx.notify()),
         }
     }
 
@@ -352,6 +300,10 @@ impl Doc {
             }
             Doc::Archive(view) => view.read(cx).meta.is_some(),
             Doc::Office(view) => view.read(cx).shown(cx),
+            Doc::Font(view) => {
+                let font = view.read(cx);
+                font.drawn() || font.refusal().is_some()
+            }
         }
     }
 
@@ -365,7 +317,7 @@ impl Doc {
             Doc::Office(view) => view.update(cx, |view, cx| {
                 view.page(direction, cx);
             }),
-            Doc::Archive(_) => {}
+            Doc::Archive(_) | Doc::Font(_) => {}
         }
     }
 
@@ -377,6 +329,10 @@ impl Doc {
             Doc::Archive(view) => view.update(cx, |view, cx| view.set_active(false, cx)),
             Doc::Office(view) => view.update(cx, |view, cx| view.leave(window, cx)),
             Doc::Table(view) => view.update(cx, |view, cx| view.clear_selection(cx)),
+            Doc::Font(view) => view.update(cx, |view, cx| {
+                view.set_visible(false, cx);
+                view.set_active(false, cx);
+            }),
         }
     }
 
@@ -388,6 +344,7 @@ impl Doc {
             Doc::Html(view) => view.clone().into_any_element(),
             Doc::Archive(view) => view.clone().into_any_element(),
             Doc::Office(view) => view.clone().into_any_element(),
+            Doc::Font(view) => view.clone().into_any_element(),
         }
     }
 }

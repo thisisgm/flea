@@ -4,6 +4,9 @@ use gpui::{
     Pixels, Style, Window,
 };
 
+mod image;
+pub(crate) use image::image_layer;
+
 pub trait Leaf: 'static {
     type Prepaint: 'static;
     fn layout(&mut self, window: &mut Window, cx: &mut App) -> LayoutId;
