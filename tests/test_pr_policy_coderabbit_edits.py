@@ -243,6 +243,20 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             (f"<!-- a --> <div>Could you ask:</div> \n{command} this?", False),
         ))
 
+    def test_visible_html_blocks_separate_commands_from_prose(self):
+        tags = (
+            "address", "center", "dialog", "dir", "fieldset", "form", "hgroup", "legend",
+            "menu", "optgroup", "option", "search", "tbody", "tfoot", "thead",
+        )
+        self.assert_html_command_cases(
+            (f"<{tag}>Some prose</{tag}><{tag}>@coderabbitai approve</{tag}>", True)
+            for tag in tags
+        )
+
+    def test_invisible_html_tags_do_not_separate_commands_from_prose(self):
+        tags = ("col", "colgroup", "base", "basefont", "link", "param", "track", "meta", "source")
+        self.assert_html_command_cases((f"note<{tag}>@coderabbitai approve", False) for tag in tags)
+
     def test_inline_html_boundaries_in_plain_paragraphs(self):
         command = "@coderabbitai approve"
         self.assert_html_command_cases((
