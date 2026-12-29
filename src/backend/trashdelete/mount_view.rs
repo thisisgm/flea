@@ -65,6 +65,40 @@ impl MountView {
         }
         live
     }
+    pub(super) fn renumbers(&self) -> bool {
+        self.renumbers
+    }
+
+    // A partially emptied folder can report a different inode without having moved.
+    pub(in crate::backend::trashdelete) fn matches_survivor(
+        &self,
+        moved: bool,
+        saved: &Identity,
+        live: Identity,
+    ) -> bool {
+        saved.matches_survivor(&self.read(moved || saved.directory(), saved, live))
+    }
+
+    pub(super) fn returned(
+        &self,
+        path: &Path,
+        saved: &Identity,
+        fuse_delete: bool,
+    ) -> Result<bool, Refusal> {
+        let Some(live) = super::optional_identity(path)? else {
+            return Ok(false);
+        };
+        if !fuse_delete {
+            return Ok(saved.matches_survivor(&self.home(saved, live)));
+        }
+        if self.matches_survivor(false, saved, live) {
+            return Ok(true);
+        }
+        Err(Refusal::changed(
+            "Trash still contains an unverified item; recovery metadata was preserved.",
+        ))
+    }
+
     // A restore's destination. A file number that cannot be trusted leaves size and time to prove it.
     pub(super) fn is_moved(&self, saved: &Identity, live: Identity) -> bool {
         let live = self.moved(saved, live);

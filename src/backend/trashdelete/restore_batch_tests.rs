@@ -217,6 +217,7 @@ fn restore_batch_crash_before_and_during_claims_replays_existing_records() {
                         &d.join("recovery"),
                         Some(original),
                         Some(batch.ticket(index)),
+                        file_claim::retains,
                     )
                     .unwrap();
                 batch.include(&prepared.journal, &prepared.files).unwrap();
@@ -299,6 +300,7 @@ fn restore_batch_rechecks_claimed_identity_after_batch_preparation() {
             &d.join("recovery"),
             Some(original),
             Some(batch.ticket(0)),
+            file_claim::retains,
         )
         .unwrap();
     batch.include(&prepared.journal, &prepared.files).unwrap();
@@ -326,6 +328,7 @@ fn restore_batch_keeps_a_changed_quarantine_at_deferred_cleanup() {
                     &d.join("recovery"),
                     Some(original),
                     Some(batch.ticket(index)),
+                    file_claim::retains,
                 )
                 .unwrap();
             batch.include(&prepared.journal, &prepared.files).unwrap();

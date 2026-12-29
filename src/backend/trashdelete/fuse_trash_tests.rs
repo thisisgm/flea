@@ -368,3 +368,6 @@ fn fuse_trash_replaced_folder_is_refused_during_review() {
 
 #[path = "fuse_trash_replay_tests.rs"]
 mod replay;
+
+#[path = "fuse_trash_r2_tests.rs"]
+mod r2;

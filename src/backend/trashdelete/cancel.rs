@@ -1,5 +1,5 @@
 // Trash reviews and cancellable removal share the same tree checks.
-use super::file_claim::Claimed;
+use super::claims::Claimed;
 use super::*;
 
 #[cfg(test)]

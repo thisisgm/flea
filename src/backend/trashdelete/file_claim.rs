@@ -177,22 +177,19 @@ impl FileClaim {
         })
     }
 
-    pub(super) fn trash_source_matches(&self, parent: &File, name: &OsStr) -> bool {
-        self.source_matches(parent, name).unwrap_or(false)
-            && (self.expected.directory()
-                || self
-                    .same_kernel_inode(&fd_path(parent, name))
-                    .unwrap_or(false))
+    pub(super) fn trash_source_matches(&self, parent: &File, name: &OsStr) -> Result<bool, Refusal> {
+        self.source_matches_with(parent, name, true)
     }
 
     pub(super) fn matches_claim(&self, dir: &File, name: &OsStr) -> Result<bool, Refusal> {
         let path = fd_path(dir, name);
-        let landed = staged_identity(&path).map_err(|_| changed())?;
+        let landed = staged_identity(&path).map_err(hold_failed)?;
         let held = Identity::of(&self.held.metadata().map_err(hold_failed)?);
         Ok(self.metadata_matches(&landed)
             && self.metadata_matches(&held)
             && self.moved_into(dir, name)?
-            && self.same_kernel_inode(&path)?)
+            && ((!self.expected.directory() && landed == self.expected)
+                || self.same_kernel_inode(&path)?))
     }
 
     pub(super) fn matches_reader(&self, reader: &File) -> Result<bool, Refusal> {
@@ -219,16 +216,30 @@ impl FileClaim {
     }
 
     pub(super) fn source_matches(&self, parent: &File, name: &OsStr) -> Result<bool, Refusal> {
+        self.source_matches_with(parent, name, false)
+    }
+
+    fn source_matches_with(
+        &self,
+        parent: &File,
+        name: &OsStr,
+        renumbers: bool,
+    ) -> Result<bool, Refusal> {
         if !self.unchanged() {
             return Ok(false);
         }
         let path = fd_path(parent, name);
-        let current = identity(&path).map_err(|_| changed())?;
-        if self.expected.directory() {
-            Ok(self.metadata_matches(&current) && self.same_kernel_inode(&path)?)
-        } else {
-            Ok(current == self.expected)
+        let current = identity(&path).map_err(hold_failed)?;
+        if current == self.expected && !self.expected.directory() {
+            return Ok(true);
         }
+        Ok((self.expected.directory() || renumbers)
+            && self.metadata_matches(&current)
+            && self.same_kernel_inode(&path)?)
+    }
+
+    pub(super) fn held_directory(&self) -> Result<File, Refusal> {
+        open_dir(&fd_path(&self.held, OsStr::new(".")))
     }
 
     pub(super) fn unchanged(&self) -> bool {
@@ -355,43 +366,4 @@ fn staged_identity(path: &Path) -> std::io::Result<Identity> {
 
 fn location(file: &File) -> Result<PathBuf, Refusal> {
     std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).map_err(|_| changed())
-}
-
-pub(super) struct Claimed<'a> {
-    pub(super) quarantine: &'a File,
-    pub(super) files: &'a File,
-    pub(super) in_place: bool,
-    pub(super) payload_hold: Option<&'a FileClaim>,
-    pub(super) metadata_hold: Option<&'a FileClaim>,
-}
-
-impl Claimed<'_> {
-    pub(super) fn matches_payload(&self, expected: &Identity) -> Result<bool, Refusal> {
-        Self::matches(self.quarantine, "payload", self.payload_hold, expected)
-    }
-
-    pub(super) fn matches_metadata(&self, expected: &Identity) -> Result<bool, Refusal> {
-        Self::matches(self.quarantine, "metadata", self.metadata_hold, expected)
-    }
-
-    fn matches(
-        dir: &File,
-        name: &str,
-        hold: Option<&FileClaim>,
-        expected: &Identity,
-    ) -> Result<bool, Refusal> {
-        let name = OsStr::new(name);
-        match hold {
-            Some(held) => held.matches_claim(dir, name),
-            None => Ok(identity(&fd_path(dir, name)).ok().as_ref() == Some(expected)),
-        }
-    }
-
-    pub(super) fn matches_reader(&self, reader: &File, expected: &Identity) -> Result<bool, Refusal> {
-        if let Some(held) = self.metadata_hold {
-            return held.matches_reader(reader);
-        }
-        let metadata = reader.metadata().changed("Claimed Trash metadata unreadable")?;
-        Ok(Identity::of(&metadata) == *expected)
-    }
 }

@@ -222,25 +222,15 @@ impl Recovery {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
             Err(error) => return Err(Refusal::changed(error.to_string())),
         };
-        let metadata = match metadata_path.symlink_metadata() {
-            Ok(metadata) => Some(metadata),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => {
-                return Err(Refusal::changed(format!(
-                    "Could not inspect interrupted Trash metadata: {}",
-                    error
-                )))
-            }
-        };
+        let metadata = optional_identity(&metadata_path)?;
+        let fuse_delete = destination.is_empty() && view.renumbers();
+        let returned = (metadata.is_some() || fuse_delete)
+            && (had_payload || view.returned(&fd_path(&parent, name), &payload, fuse_delete)?);
         if let Some(metadata) = metadata {
-            if view.moved(&expected("metadata")?, Identity::of(&metadata)) != expected("metadata")? {
+            if view.moved(&expected("metadata")?, metadata) != expected("metadata")? {
                 return Err(Refusal::changed("Recovery Trash metadata changed."));
             }
-            if had_payload
-                || identity(&fd_path(&parent, name))
-                    .map(|current| payload.matches_survivor(&view.home(&payload, current)))
-                    .unwrap_or(false)
-            {
+            if returned {
                 let info = path("info")?;
                 let infos = open_dir(info.parent().changed("Missing Trash metadata parent.")?)?;
                 let saved_infos = expected("infoParent")?;

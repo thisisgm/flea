@@ -126,9 +126,11 @@ impl Node {
         let claimed_q = OsString::from(format!("entry-{}", record_offset));
         #[cfg(test)]
         super::directory_tests::before_node_claim(parent, name);
-        let reviewed = held.as_ref().map_or(&self.identity, |held| held.expected());
-        let mut locked =
-            Locked::item(parent, name, reviewed, record_offset, quarantine).within(holder);
+        let mut locked = match held.as_ref().filter(|_| self.directory()) {
+            Some(held) => Locked::held_item(held, record_offset, quarantine),
+            None => Locked::item(parent, name, &self.identity, record_offset, quarantine),
+        }
+        .within(holder);
         let claim_err = |err| match err {
             super::gvfs_claim::ClaimError::NotApplied(reason) => {
                 Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed").because(reason)

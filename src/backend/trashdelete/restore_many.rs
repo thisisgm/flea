@@ -43,6 +43,7 @@ pub fn restore_many(
             chunk.iter().map(|(item, _)| item.path.parent()),
         );
         let mut batch = recovery::batch::Batch::for_restore(use_syncfs);
+        let mut retaining = BTreeMap::new();
         let prepared: Vec<_> = chunk
             .iter()
             .enumerate()
@@ -52,6 +53,9 @@ pub fn restore_many(
                     recovery_root,
                     Some(original),
                     Some(batch.ticket(index)),
+                    |parent| {
+                        *retaining.entry(parent).or_insert_with(|| file_claim::retains(parent))
+                    },
                 )?;
                 match batch.include(&prepared.journal, &prepared.files) {
                     Ok(()) => Ok(prepared),

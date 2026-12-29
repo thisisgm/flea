@@ -48,7 +48,7 @@ fn take_back(
     if born(&now).as_deref() != Some(marked) {
         return Ok(());
     }
-    if lent.matches_survivor(&view.read(moved, &lent, Identity::of(&now))) {
+    if view.matches_survivor(moved, &lent, Identity::of(&now)) {
         chmod(dir, reviewed.mode).changed("Could not put a Trash folder's mode back")?;
     }
     // An earlier try may have put the mode back without reaching the disk, so the sync does not depend on the chmod.
