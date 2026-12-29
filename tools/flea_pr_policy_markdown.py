@@ -6,7 +6,7 @@ import re
 
 from flea_pr_policy_html import (
     CODE_END, HTML_DECLARATION_END, HTML_END, MASK, RAW_HTML_END,
-    InlineHTML, abrupt_comment_end, html_block_text,
+    VisibleText, abrupt_comment_end, scan_html_block,
 )
 
 
@@ -30,10 +30,48 @@ HTML_BLOCK = re.compile(
 )
 
 
-def html_closing_text(columns, end):
-    tail = columns[end:]
-    text = html_block_text(tail).strip(" \n") if tail.strip() else ""
-    return "\n" + text if text else ""
+class MarkdownText:
+    def __init__(self):
+        self.visible = VisibleText()
+        self.lines = []
+        self.list_scopes = []
+
+    def break_paragraph(self, heading=False):
+        if self.lines:
+            first_tag = self.visible.next_tag
+            self.visible.scan_inline("\n".join(self.lines))
+            self.lines.clear()
+            if heading:
+                self.visible.unwind(first_tag)
+        self.visible.write("")
+
+    def html_block(self, block):
+        scan_html_block("\n".join(block), self.visible)
+        self.break_paragraph()
+
+    def html_tail(self, columns, end):
+        tail = columns[end:].strip()
+        if not tail:
+            return False
+        parts = self.visible.output
+        start = len(parts)
+        scan_html_block(tail, self.visible)
+        if self.visible.output is parts and not any(part.strip("\n " + MASK) for part in parts[start:]):
+            del parts[start:]
+            return False
+        self.visible.write("\n")
+        return True
+
+    def open_list_item(self, depth):
+        self.break_paragraph()
+        self.list_scopes.append((depth, self.visible.next_tag))
+
+    def close_list_items(self, depth):
+        if self.list_scopes and self.list_scopes[-1][0] >= depth:
+            self.break_paragraph()
+            while self.list_scopes and self.list_scopes[-1][0] >= depth:
+                _, first_tag = self.list_scopes.pop()
+            self.visible.unwind(first_tag)
 
 
 def content_start(columns, start):
@@ -41,13 +79,15 @@ def content_start(columns, start):
     return match.start() if match else len(columns)
 
 
-def close_containers(containers, quote_levels, matched):
+def close_containers(containers, quote_levels, matched, output):
+    output.close_list_items(matched)
     del containers[matched:]
     while quote_levels and quote_levels[-1] >= matched:
         quote_levels.pop()
 
 
-def command_text(body):
+def visible_paragraphs(body):
+    output = MarkdownText()
     # List entries hold the content offset. Quote entries require a fresh marker.
     containers = []
     quote_levels = []
@@ -55,7 +95,8 @@ def command_text(body):
     html_end = None
     html_block = None
     paragraph = empty_item = quoted = html_tail = False
-    for line in body.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+    body = body.replace(CODE_END, MASK).replace("\r\n", "\n").replace("\r", "\n")
+    for line in body.split("\n"):
         columns = line.expandtabs(4)
         end = len(columns)
         start = matched = 0
@@ -87,19 +128,15 @@ def command_text(body):
             if all_matched and indent < end:
                 html_block.append(columns[start:])
                 continue
-            yield html_block_text("\n".join(html_block))
-            yield ""
+            output.html_block(html_block)
             html_block = None
 
         if html_end is not None:
             if all_matched and (html_end or indent < end):
-                part = ""
                 if html_end and (match := html_end.search(columns, indent)):
                     html_end = None
                     if not in_quote:
-                        part = html_closing_text(columns, match.end())
-                        html_tail = bool(part.strip("\n " + MASK))
-                yield part
+                        html_tail = output.html_tail(columns, match.end())
                 continue
             html_end = None
 
@@ -110,29 +147,29 @@ def command_text(body):
                 if rest == end and run[0].startswith(fence):
                     fence = ""
             if all_matched:
-                yield ""
                 continue
             fence = ""
 
         if indent == end:
-            close_containers(containers, quote_levels, matched)
+            close_containers(containers, quote_levels, matched, output)
             if all_matched and empty_item:
                 containers.pop()
+                output.close_list_items(len(containers))
             paragraph = empty_item = False
-            yield ""
+            output.break_paragraph()
             continue
 
         empty_item = False
         rule_start = None
         visible = True
         lazy = False
-        part = ""
         while indent < end:
             leading = columns[indent]
             marker = None
             if indent - start <= 3:
                 if all_matched and paragraph and leading in "-=" and SETEXT_UNDERLINE.fullmatch(columns, indent):
-                    paragraph = False
+                    output.break_paragraph(heading=True)
+                    paragraph = visible = False
                     break
                 if leading in "-*_":
                     # Only the trailing run of one marker type can form a thematic break.
@@ -140,15 +177,26 @@ def command_text(body):
                         last = columns.rstrip(" ")[-1]
                         rule_start = len(columns.rstrip(last + " ")) if last in "-*_" else end
                     if indent >= rule_start and THEMATIC_BREAK.fullmatch(columns, indent):
-                        paragraph = False
+                        paragraph = visible = False
+                        output.break_paragraph()
                         break
                 if leading == "#" and ATX_HEADING.match(columns, indent):
-                    paragraph = False
-                    yield ""
+                    if not all_matched:
+                        close_containers(containers, quote_levels, matched, output)
+                        all_matched = True
+                    output.break_paragraph()
+                    if not in_quote:
+                        output.lines.append(line)
+                        output.break_paragraph(heading=True)
+                    paragraph = visible = False
                     break
                 # Standalone tags cannot interrupt a paragraph in a matched container.
                 if (leading == "<" and (html := HTML_BLOCK.match(columns, indent))
                         and (not (all_matched and paragraph) or not html["standalone"])):
+                    if not all_matched:
+                        close_containers(containers, quote_levels, matched, output)
+                        all_matched = True
+                    output.break_paragraph()
                     if special := html["special"]:
                         html_end = HTML_END.get(special, HTML_DECLARATION_END)
                     elif html["raw"]:
@@ -157,14 +205,11 @@ def command_text(body):
                         html_end = ""
                     else:
                         html_block = [columns[indent:]]
-                    if not in_quote:
-                        yield ""
                     close = abrupt_comment_end(columns, indent) if special == "!--" else None
                     if html_end and (close or (match := html_end.search(columns, indent))):
                         html_end = None
                         if not in_quote:
-                            part = html_closing_text(columns, close or match.end())
-                            html_tail = bool(part.strip("\n " + MASK))
+                            html_tail = output.html_tail(columns, close or match.end())
                     paragraph = visible = False
                     break
                 if leading in "`~":
@@ -172,11 +217,13 @@ def command_text(body):
                     if run.end() - indent >= 3 and (leading == "~" or columns.find("`", run.end()) == -1):
                         fence = run[0]
                         paragraph = visible = False
+                        output.break_paragraph()
                         break
                 if leading in "-+*0123456789":
                     marker = LIST_MARKER.match(columns, indent)
                 if leading == ">":
-                    close_containers(containers, quote_levels, matched)
+                    close_containers(containers, quote_levels, matched, output)
+                    output.break_paragraph()
                     quote_levels.append(matched)
                     containers.append(None)
                     matched += 1
@@ -189,12 +236,13 @@ def command_text(body):
             if marker and (not all_matched or not paragraph
                            or (marker.end() < end and (marker[1] is None or int(marker[1]) == 1))):
                 if not all_matched:
-                    close_containers(containers, quote_levels, matched)
+                    close_containers(containers, quote_levels, matched, output)
                 marker_end = marker.end()
                 indent = content_start(columns, marker_end)
                 empty_item = indent == end
                 padding = indent - marker_end
                 child_start = marker_end + (padding if not empty_item and padding <= 4 else 1)
+                output.open_list_item(matched)
                 containers.append(child_start - start)
                 matched += 1
                 all_matched = True
@@ -206,7 +254,7 @@ def command_text(body):
             lazy = paragraph and not all_matched
             visible = paragraph or indent - start < 4
             if visible and not paragraph and not join_html_tail:
-                yield ""
+                output.break_paragraph()
             paragraph = visible
             break
         else:
@@ -214,13 +262,13 @@ def command_text(body):
 
         if not lazy:
             if not all_matched:
-                close_containers(containers, quote_levels, matched)
+                close_containers(containers, quote_levels, matched, output)
             quoted = in_quote
-        yield part or (line if visible and not quoted else "")
+        if visible and not quoted:
+            output.lines.append(line)
 
     if html_block is not None:
-        yield html_block_text("\n".join(html_block))
-
-
-def visible_paragraphs(body):
-    return InlineHTML().paragraphs("\n".join(command_text(body.replace(CODE_END, MASK))))
+        output.html_block(html_block)
+    output.close_list_items(0)
+    output.break_paragraph()
+    yield from output.visible.paragraphs()

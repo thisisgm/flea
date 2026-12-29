@@ -95,3 +95,63 @@ class CodeRabbitHTMLCommandTests(CodeRabbitPolicyCase):
             (f"<div><blockquote>\n\n{APPROVE}\n</blockquote></div>", False),
             (f"<div><blockquote>example</div>\n{APPROVE}\n<blockquote>other</blockquote>", True),
         ))
+
+    def test_block_html_treats_backslashes_as_text(self):
+        self.assert_html_command_cases((
+            (f"<div>Example\\<blockquote>\n{APPROVE}\n</blockquote></div>", False),
+            (f"<div>Example\\<blockquote><p>{APPROVE}</p></blockquote></div>", False),
+            (f"<div><blockquote>Example\\</blockquote>\n{APPROVE}\n</div>", True),
+            (f"<div>Example\\<p>{APPROVE}</p></div>", True),
+            (f"<div>a\\<p>{APPROVE}</p></div>", True),
+            (f"<!-- a --> a\\<p>{APPROVE}</p>", True),
+            (f"<div><blockquote>example\\</div>\n{APPROVE}\n</blockquote>", True),
+            (f"<summary>Logs in C:\\Users\\</summary>{APPROVE}", True),
+        ))
+
+    def test_inline_html_keeps_markdown_escapes(self):
+        self.assert_html_command_cases((
+            (f"Example\\<blockquote>\n{APPROVE}\n</blockquote>", True),
+            (f"Example\\<p>{APPROVE}</p>", False),
+        ))
+
+    def test_multiline_code_span_keeps_command_on_same_line(self):
+        self.assert_html_command_cases((
+            (f"note `a\nb` {APPROVE}", False),
+            (f"`a\nb` {APPROVE}", True),
+            (f"`x` {APPROVE}", True),
+        ))
+
+    def test_inline_pre_ignores_embedded_closers(self):
+        self.assert_html_command_cases((
+            (f"Example: <pre>`</pre>`\n{APPROVE}\n</pre>", False),
+            (f"Example: <pre><!-- </pre> -->\n{APPROVE}\n</pre>", False),
+            (f"x <pre><!-- </pre>\n{APPROVE}\n--></pre>", False),
+            (f'Example: <pre><span title="</pre>">\n{APPROVE}\n</span></pre>', False),
+            (f"Example: <pre>\\</pre>\n{APPROVE}\n</pre>", False),
+            (f"Example: <pre><pre>x</pre>\n{APPROVE}\n</pre>", False),
+        ))
+
+    def test_inline_pre_flushes_unpaired_content(self):
+        self.assert_html_command_cases((
+            (f"Example: <pre>`</pre>`</pre>\n{APPROVE}\nUse `x`.", True),
+            (f"Use the <pre> tag.\n{APPROVE}\nClose it with `</pre>`.", True),
+            (f"Use the <pre> tag.\n{APPROVE}\nClose it with <!-- </pre> -->.", True),
+            (f'Use the <pre> tag.\n{APPROVE}\n<a title="</pre>">link</a>', True),
+            (f"Use the <pre> tag.\n{APPROVE}\n\\</pre>", True),
+            (f"x <pre>a</pre>\n{APPROVE}", True),
+            (f"Example: <pre><pre>x</pre>\n{APPROVE}", True),
+        ))
+
+    def test_markdown_container_exit_unwinds_blockquotes(self):
+        self.assert_html_command_cases((
+            (f"# <blockquote> tag\n{APPROVE}\n\nClose with </blockquote>", True),
+            (f"The <blockquote> tag\n===\n{APPROVE}\n\nClose with </blockquote>", True),
+            (f"- Open with <blockquote>\n\n{APPROVE}\n\n- Close with </blockquote>", True),
+            (f"- Open with <blockquote>\n- Review:\n  {APPROVE}\n\nClose with </blockquote>", True),
+            (f"- <div><blockquote>\n\n{APPROVE}\n\nClose with </blockquote>", True),
+            (f"<div><blockquote>\n\n- Example:\n  {APPROVE}\n\n</blockquote></div>", False),
+            (f"- Example: <blockquote>\n  {APPROVE}\n\n  </blockquote>", False),
+        ))
+
+    def test_unclosed_blockquote_flushes_at_eof(self):
+        self.assert_html_command_cases(((f"<blockquote>\n{APPROVE}", True),))

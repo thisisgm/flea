@@ -4,8 +4,7 @@ from io import StringIO
 from itertools import product
 
 from tests.pr_policy_fixture import REPORT, CodeRabbitPolicyCase, score
-from flea_pr_policy_html import html_block_text
-from flea_pr_policy_markdown import command_text
+from flea_pr_policy_markdown import visible_paragraphs
 
 
 class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
@@ -298,9 +297,10 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             ("<!-- a --> <!-- b -->", False),
         ))
         with self.subTest("comment-only tail does not join the next paragraph"):
-            self.assertEqual(list(command_text("<!-- a --> <!-- b -->\nnext")), ["", "", "", "next"])
+            self.assertEqual(list(visible_paragraphs("<!-- a --> <!-- b -->\nnext")), ["next"])
         with self.subTest("no bytes are emitted for closed inert markup"):
-            self.assertEqual(html_block_text("a<!-- x\ny --><?pi?><![CDATA[x]]><!DOCTYPE html>b"), "ab")
+            body = "<span>\na<!-- x\ny --><?pi?><![CDATA[x]]><!DOCTYPE html>b</span>"
+            self.assertEqual(list(visible_paragraphs(body)), ["\nab"])
 
     def test_block_raw_tags_leave_breaks_around_hidden_content(self):
         command = "@coderabbitai approve"
