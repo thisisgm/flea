@@ -39,6 +39,7 @@ struct Request<'a> {
     foreground: Colour,
     sizes: [u16; 3],
     code_size: Option<u16>,
+    scale: f32,
     text: &'a str,
 }
 
@@ -68,10 +69,21 @@ impl<'a> Request<'a> {
             "column" => Slot::Column,
             _ => return None,
         };
-        let sizes = csv(sizes, physical_size)?;
+        let (rest, scale) = match rest.split_last() {
+            Some((last, rest)) if last.starts_with("scale=") && matches!(kind, Kind::Sheet(_)) => (
+                rest,
+                flea::ui_logic_doc_preview::font::raster_scale(&last[6..])?,
+            ),
+            _ => (rest, 1.),
+        };
+        let logical = |value: &str| {
+            let physical = f32::from(physical_size(value)?);
+            Some((physical / scale).round() as u16)
+        };
+        let sizes = csv(sizes, logical)?;
         let code_size = match rest {
             [] => None,
-            [px] if matches!(kind, Kind::Sheet(Some(_))) => Some(physical_size(px)?),
+            [px] if matches!(kind, Kind::Sheet(Some(_))) => Some(logical(px)?),
             _ => return None,
         };
         Some(Self {
@@ -82,6 +94,7 @@ impl<'a> Request<'a> {
             foreground: colour(fg)?,
             sizes,
             code_size,
+            scale,
             text,
         })
     }
@@ -103,6 +116,7 @@ impl<'a> Request<'a> {
         let bytes = read_font(file, metadata.len())?;
         let mut painter = raster::Painter::new(&bytes)?;
         let mut files = outputs.into_iter();
+        painter.density = self.scale;
         match self.kind {
             Kind::Sheet(inks) => self.draw_sheet(&mut painter, &mut files, inks),
             Kind::Sample => {

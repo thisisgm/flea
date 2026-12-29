@@ -40,10 +40,13 @@ pub(super) fn argv(ask: &Ask, options: &Options, text: &str, batch: Batch) -> Ve
         inks,
         text.to_owned(),
     ];
-    if !matches!(batch, Batch::Sample)
-        && let Some(px) = options.code_size
-    {
-        args.push(px.to_string());
+    if !matches!(batch, Batch::Sample) {
+        if let Some(px) = options.code_size {
+            args.push(px.to_string());
+        }
+        if let Some(scale) = options.raster_scale {
+            args.push(format!("scale={scale}"));
+        }
     }
     args
 }

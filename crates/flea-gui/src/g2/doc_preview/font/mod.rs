@@ -73,6 +73,7 @@ pub struct Samples {
     pub path: String,
     pub images: Vec<Decoded>,
     raster_scale: f32,
+    padded: bool,
     tinted: Option<Vec<Decoded>>,
 }
 
@@ -260,10 +261,11 @@ impl FontView {
 
     /// Sends the ask the current path, colours and sizes need, at most once per change of any of them.
     pub fn refresh(&mut self, scale: f32) {
+        let scale = scale.clamp(1., font::MAX_RASTER_SCALE);
         let sizes = font::physical(self.theme.size_ratio, f64::from(scale));
         if let Some(ask) = self
             .page
-            .ask(&self.theme.foreground, &self.theme.surface, sizes)
+            .ask(&self.theme.foreground, &self.theme.surface, sizes, scale)
         {
             self.decode = None;
             self.requested_raster_scale = scale;
@@ -307,10 +309,16 @@ impl FontView {
         match images {
             Some(images) => {
                 self.decoded += 1;
+                // A native sample has a transparent border. Legacy labels have an opaque ground.
+                let padded = images.len() >= font::SPECIMEN_LINES
+                    || images.first().is_some_and(|(image, _)| {
+                        image.as_bytes(0).and_then(|bytes| bytes.get(3)) == Some(&0)
+                    });
                 if let Some(old) = self.shown.replace(Samples {
                     path,
                     images,
                     raster_scale: self.requested_raster_scale,
+                    padded,
                     tinted: None,
                 }) {
                     self.retire_samples(old);

@@ -138,8 +138,9 @@ pub(crate) fn font_request(ask: &flea::ui_logic_doc_preview::font::Ask) -> Strin
         }
     };
     let [large, medium, small] = ask.sizes;
+    let scale = ask.raster_scale;
     format!(
-        r#"{{"c":"fontlook","id":{},"slot":"{slot}",{specimen},"path":"{}","fg":"{}","bg":"{}","sizes":[{large},{medium},{small}],"text":"{}"}}"#,
+        r#"{{"c":"fontlook","id":{},"slot":"{slot}",{specimen},"path":"{}","fg":"{}","bg":"{}","sizes":[{large},{medium},{small}],"rasterScale":{scale},"text":"{}"}}"#,
         ask.id,
         escape(&ask.path),
         escape(&ask.fg),

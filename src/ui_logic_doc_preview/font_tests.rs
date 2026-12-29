@@ -122,7 +122,7 @@ fn good(id: u64, prefix: &str, family: &str) -> Reply {
 fn font_page_draws_whole_on_its_own_answer() {
     let mut p = page("/f/Inter-Bold.ttf", 312_000);
     let ask = p
-        .ask("#c0caf5", "#1a1b26", [22, 15, 12])
+        .ask("#c0caf5", "#1a1b26", [22, 15, 12], 1.)
         .expect("the page asks");
     assert_eq!(
         (ask.path.as_str(), ask.text, ask.sizes),
@@ -136,7 +136,7 @@ fn font_page_draws_whole_on_its_own_answer() {
         "the page is not partly up before the answer"
     );
     assert_eq!(
-        p.ask("#c0caf5", "#1a1b26", [22, 15, 12]),
+        p.ask("#c0caf5", "#1a1b26", [22, 15, 12], 1.),
         None,
         "the same key asks once"
     );
@@ -151,10 +151,10 @@ fn font_page_draws_whole_on_its_own_answer() {
 #[test]
 fn font_theme_change_keeps_the_old_page_until_the_new_lands() {
     let mut p = page("/f/a.ttf", 1);
-    let first = p.ask("#ffffff", "#000000", [22, 15, 12]).unwrap();
+    let first = p.ask("#ffffff", "#000000", [22, 15, 12], 1.).unwrap();
     p.answered(good(first.id, "r0", "A"));
     let second = p
-        .ask("#000000", "#ffffff", [22, 15, 12])
+        .ask("#000000", "#ffffff", [22, 15, 12], 1.)
         .expect("a theme change asks again");
     assert!(
         p.drawn(),
@@ -172,10 +172,10 @@ fn font_theme_change_keeps_the_old_page_until_the_new_lands() {
 #[test]
 fn font_stale_answers_are_dropped() {
     let mut p = page("/f/b.ttf", 2000);
-    let slow = p.ask("#fff", "#000", [22, 15, 12]).unwrap();
+    let slow = p.ask("#fff", "#000", [22, 15, 12], 1.).unwrap();
     p.path = "/f/c.otf".into();
     p.size = 3000;
-    let quick = p.ask("#fff", "#000", [22, 15, 12]).unwrap();
+    let quick = p.ask("#fff", "#000", [22, 15, 12], 1.).unwrap();
     assert!(
         !p.drawn(),
         "a font whose answer is pending does not show the last font's page"
@@ -194,7 +194,7 @@ fn font_stale_answers_are_dropped() {
         "a stale answer never replaces the page on screen"
     );
     let mut next = page("/f/c.otf", 3000);
-    let own = next.ask("#fff", "#000", [22, 15, 12]).unwrap();
+    let own = next.ask("#fff", "#000", [22, 15, 12], 1.).unwrap();
     assert!(
         own.id > quick.id,
         "ids come from one count shared by every page"
@@ -209,7 +209,7 @@ fn font_stale_answers_are_dropped() {
 #[test]
 fn font_refusal_leaves_only_the_sentence() {
     let mut p = page("/f/broken.ttf", 100);
-    let ask = p.ask("#fff", "#000", [22, 15, 12]).unwrap();
+    let ask = p.ask("#fff", "#000", [22, 15, 12], 1.).unwrap();
     assert!(p.answered(Reply {
         id: ask.id,
         err: Some("the font tool exited with status 1".into()),
@@ -222,9 +222,9 @@ fn font_refusal_leaves_only_the_sentence() {
         "it draws the unsupported state"
     );
     let mut drawn = page("/f/a.ttf", 1);
-    let first = drawn.ask("#fff", "#000", [22, 15, 12]).unwrap();
+    let first = drawn.ask("#fff", "#000", [22, 15, 12], 1.).unwrap();
     drawn.answered(good(first.id, "r0", "A"));
-    let again = drawn.ask("#000", "#fff", [22, 15, 12]).unwrap();
+    let again = drawn.ask("#000", "#fff", [22, 15, 12], 1.).unwrap();
     drawn.answered(Reply {
         id: again.id,
         err: Some("x".into()),
@@ -235,7 +235,7 @@ fn font_refusal_leaves_only_the_sentence() {
         "a refusal after a drawn page leaves only the unsupported state"
     );
     let mut short = page("/f/a.ttf", 1);
-    let ask = short.ask("#fff", "#000", [22, 15, 12]).unwrap();
+    let ask = short.ask("#fff", "#000", [22, 15, 12], 1.).unwrap();
     short.answered(Reply {
         id: ask.id,
         files: vec!["/c/only.png".into()],
@@ -252,13 +252,13 @@ fn font_inactive_or_empty_asks_nothing() {
     let mut off = page("/f/a.ttf", 1);
     off.active = false;
     assert_eq!(
-        off.ask("#fff", "#000", [22, 15, 12]),
+        off.ask("#fff", "#000", [22, 15, 12], 1.),
         None,
         "a closed Quick Look sends no fontlook"
     );
     let mut empty = page("", 1);
     assert_eq!(
-        empty.ask("#fff", "#000", [22, 15, 12]),
+        empty.ask("#fff", "#000", [22, 15, 12], 1.),
         None,
         "no path asks nothing"
     );
@@ -272,14 +272,14 @@ fn inked_sheet_keeps_its_slot_and_never_asks_twice() {
         files: vec!["/f/sample.png".into(); INKED_SHEET_FILES],
         ..good(id, "sheet", "Mono")
     };
-    let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES, 1.).unwrap();
     assert!(!sheet.column);
     assert_eq!(sheet.inks, p.inks);
     assert!(p.answered(rich(sheet.id)));
     assert!(!p.answered(rich(sheet.id)));
-    assert!(p.ask("#ffffff", "#000000", SAMPLE_SIZES).is_none());
+    assert!(p.ask("#ffffff", "#000000", SAMPLE_SIZES, 1.).is_none());
     p.column = true;
-    let column = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    let column = p.ask("#ffffff", "#000000", SAMPLE_SIZES, 1.).unwrap();
     assert!(column.column);
     assert_ne!(column.id, sheet.id);
     assert!(p.answered(rich(column.id)));
@@ -291,13 +291,13 @@ fn medium_size_change_refreshes_the_single_sheet() {
     p.inks = Some(std::array::from_fn(|i| format!("#abcde{i}")));
     for [large, medium, small] in [[22, 15, 12], [26, 18, 14], [37, 25, 20]] {
         let sizes = [large, medium, small];
-        let sheet = p.ask("#ffffff", "#000000", sizes).unwrap();
+        let sheet = p.ask("#ffffff", "#000000", sizes, 1.).unwrap();
         assert_eq!(sheet.sizes, sizes);
         assert!(p.answered(Reply {
             files: vec!["/f/sample.png".into(); INKED_SHEET_FILES],
             ..good(sheet.id, "sheet", "Mono")
         }));
-        assert!(p.ask("#ffffff", "#000000", sizes).is_none());
+        assert!(p.ask("#ffffff", "#000000", sizes, 1.).is_none());
     }
 }
 
@@ -305,7 +305,7 @@ fn medium_size_change_refreshes_the_single_sheet() {
 fn only_complete_sheet_and_fallback_shapes_are_drawn() {
     for count in 0..=8 {
         let mut p = page("/f/Script.otf", 64);
-        let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+        let sheet = p.ask("#ffffff", "#000000", SAMPLE_SIZES, 1.).unwrap();
         let mut reply = good(sheet.id, "sample", "Script");
         reply.files.resize(count, "/f/sample.png".into());
         assert!(p.answered(reply));
@@ -321,10 +321,10 @@ fn a_replaced_font_gets_a_new_request_even_at_the_same_path() {
     let path = "/f/Regular.otf";
     let mut p = page(path, 30);
     p.column = true;
-    let before = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    let before = p.ask("#ffffff", "#000000", SAMPLE_SIZES, 1.).unwrap();
     p.reset_subject(path, 42);
     assert!(!p.answered(good(before.id, "old", "Old")));
-    let now = p.ask("#ffffff", "#000000", SAMPLE_SIZES).unwrap();
+    let now = p.ask("#ffffff", "#000000", SAMPLE_SIZES, 1.).unwrap();
     assert!(now.column);
     assert_ne!(before.id, now.id);
     let catalog = crate::i18n::test_catalogs::english();

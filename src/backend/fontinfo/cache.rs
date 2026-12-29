@@ -36,7 +36,7 @@ pub(super) fn root() -> PathBuf {
     crate::userfile::cache_home().join(CACHE_LEAF)
 }
 
-const KEY_VERSION: &str = "font-specimens-static-v2\n";
+const KEY_VERSION: &str = "font-specimens-static-v3\n";
 const LEGACY_KEY_VERSION: &str = "font-specimens-v3\n";
 
 // Use the requested text as the key so hits need no cmap scan.
@@ -66,8 +66,11 @@ pub(super) fn stamp(font: &Path, meta: &std::fs::Metadata, ask: &Ask) -> String 
     let code_size = options
         .and_then(|options| options.code_size)
         .map_or_else(String::new, |px| format!("\ncodeSize:{px}"));
+    let scale = options
+        .and_then(|options| options.raster_scale)
+        .map_or_else(String::new, |scale| format!("\nrasterScale:{scale}"));
     format!(
-        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}{code_size}",
+        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}{code_size}{scale}",
         uri_for(font),
         identity(meta),
         ask.fg,

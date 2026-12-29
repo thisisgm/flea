@@ -76,6 +76,7 @@ pub(crate) struct Options {
     pub(in crate::backend::fontinfo) slot: Slot,
     pub(in crate::backend::fontinfo) specimen: Specimen,
     pub(in crate::backend::fontinfo) code_size: Option<u16>,
+    pub(in crate::backend::fontinfo) raster_scale: Option<f32>,
 }
 
 #[derive(Clone, Debug)]
@@ -181,10 +182,19 @@ fn parse_options(doc: &Json) -> Result<Options, &'static str> {
         }
         Some(_) => return Err("codeSize is only used by inked sheet specimens"),
     };
+    let raster_scale = doc
+        .get("rasterScale")
+        .map(|value| match value {
+            Json::Num(digits) => font::raster_scale(digits),
+            _ => None,
+        })
+        .map(|scale| scale.ok_or("rasterScale must be a number from 1 to 8"))
+        .transpose()?;
     Ok(Options {
         slot,
         specimen,
         code_size,
+        raster_scale,
     })
 }
 

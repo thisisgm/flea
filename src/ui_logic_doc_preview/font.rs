@@ -18,6 +18,8 @@ pub const CODE_LINES: usize = 3;
 /// Physical size bounds accepted by the fontlook worker.
 pub const MIN_RASTER_PX: u16 = 6;
 pub const MAX_RASTER_PX: u16 = 400;
+/// Native specimen density is bounded independently of the window's pixel ratio.
+pub const MAX_RASTER_SCALE: f32 = 8.;
 /// Limits shared by the renderer, its cache and the GUI decoder.
 pub const MAX_PNG_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_BATCH_PIXELS: usize = 8 * 1024 * 1024;
@@ -41,6 +43,12 @@ pub fn physical(size_ratio: f64, pixel_ratio: f64) -> [u32; 3] {
     })
 }
 
+/// Parse a bounded native specimen density shared by the backend and worker.
+pub fn raster_scale(text: &str) -> Option<f32> {
+    let scale = text.parse().ok()?;
+    (1. ..=MAX_RASTER_SCALE).contains(&scale).then_some(scale)
+}
+
 /// The `fontlook` request.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ask {
@@ -49,6 +57,7 @@ pub struct Ask {
     pub fg: String,
     pub bg: String,
     pub sizes: [u32; 3],
+    pub raster_scale: f32,
     pub text: &'static str,
     pub column: bool,
     /// The optional code sample uses Flea's code palette order.
@@ -126,7 +135,7 @@ impl Page {
     }
 
     /// Keep the previous sheet visible while updating its colours or scale.
-    pub fn ask(&mut self, fg: &str, bg: &str, sizes: [u32; 3]) -> Option<Ask> {
+    pub fn ask(&mut self, fg: &str, bg: &str, sizes: [u32; 3], raster_scale: f32) -> Option<Ask> {
         if !self.active || self.path.is_empty() {
             return None;
         }
@@ -137,6 +146,7 @@ impl Page {
                 && ask.fg == fg
                 && ask.bg == bg
                 && ask.sizes == sizes
+                && ask.raster_scale == raster_scale
         });
         if same {
             return None;
@@ -149,6 +159,7 @@ impl Page {
             fg: fg.into(),
             bg: bg.into(),
             sizes,
+            raster_scale,
             text: SAMPLE_TEXT,
             column: self.column,
             inks: self.inks.clone(),

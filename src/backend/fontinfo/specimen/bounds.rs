@@ -46,6 +46,19 @@ impl Rect {
         self.top = self.top.max(other.top);
     }
 
+    /// Scale the logical box and add one transparent device pixel per edge.
+    pub(super) fn raster(self, scale: f32) -> Self {
+        let device = |edge| (edge as f32 * scale).round() as i32;
+        let left = device(self.left) - 1;
+        let top = device(self.top) + 1;
+        Self {
+            left,
+            top,
+            right: left + device(self.right - self.left) + 2,
+            bottom: top - device(self.top - self.bottom) - 2,
+        }
+    }
+
     pub(super) fn size(self, area_limit: usize) -> Result<[u32; 2], DrawError> {
         let width = self.right - self.left;
         let height = self.top - self.bottom;

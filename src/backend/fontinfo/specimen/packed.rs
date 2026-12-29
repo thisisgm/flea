@@ -33,10 +33,10 @@ impl Painter<'_> {
                 rows.push(None);
                 continue;
             }
-            let (image, bounds) = self.draw_at(line, px, Surface::Code, CODE_PIXELS)?;
-            if let Some(ink) = ink_extent(&image, bounds) {
-                extent.include(ink);
-                rows.push(Some((image, bounds, ink)));
+            let (image, logical, bounds) = self.draw_at(line, px, Surface::Code, CODE_PIXELS)?;
+            if image.rgba.iter().any(|pixel| pixel[3] != 0) {
+                extent.include(logical);
+                rows.push(Some((image, bounds)));
             } else {
                 rows.push(None);
             }
@@ -48,28 +48,34 @@ impl Painter<'_> {
         let px = i32::from(px);
         let leading = ((px * LEADING_PERCENT + 99) / 100).max(2);
         let cell = content_height.max(px) + leading;
+        let device = |value| (value as f32 * self.density).round() as i32;
         let layout = Rect {
-            left: extent.left - 1,
-            right: extent.right + 1,
             top: cell * CODE_LINES as i32,
             bottom: 0,
+            ..extent
+        }
+        .raster(self.density);
+        // The cells already have leading. Only the horizontal edges need padding.
+        let layout = Rect {
+            top: layout.top - 1,
+            bottom: layout.bottom + 1,
+            ..layout
         };
         let [width, height] = layout.size(CODE_PIXELS)?;
         let mut rgba = vec![[0; 4]; width as usize * height as usize];
         let padding_top = (cell - content_height) / 2;
         for (cell_index, row) in rows.into_iter().enumerate() {
-            let Some((image, bounds, ink)) = row else {
+            let Some((image, bounds)) = row else {
                 continue;
             };
-            let left = (ink.left - layout.left) as usize;
-            let top = cell_index * cell as usize + (extent.top - ink.top + padding_top) as usize;
-            let source_left = (ink.left - bounds.left) as usize;
-            let source_top = (bounds.top - ink.top) as usize;
-            let span = (ink.right - ink.left) as usize;
-            for y in 0..(ink.top - ink.bottom) as usize {
-                let source = (source_top + y) * image.width as usize + source_left;
+            let left = (bounds.left - layout.left) as usize;
+            let top = (device(cell_index as i32 * cell + padding_top) + device(extent.top)
+                - bounds.top) as usize;
+            let span = (image.width as usize).min(width as usize - left);
+            for (y, source) in image.rgba.chunks_exact(image.width as usize).enumerate() {
                 let dest = (top + y) * width as usize + left;
-                rgba[dest..dest + span].copy_from_slice(&image.rgba[source..source + span]);
+                let target = rgba.get_mut(dest..dest + span).ok_or(DrawError::Invalid)?;
+                target.copy_from_slice(&source[..span]);
             }
         }
         Ok(Image {
@@ -78,23 +84,4 @@ impl Painter<'_> {
             rgba,
         })
     }
-}
-
-fn ink_extent(image: &Image, bounds: Rect) -> Option<Rect> {
-    let mut extent: Option<Rect> = None;
-    for (y, row) in image.rgba.chunks_exact(image.width as usize).enumerate() {
-        let Some(left) = row.iter().position(|pixel| pixel[3] != 0) else {
-            continue;
-        };
-        let right = row.iter().rposition(|pixel| pixel[3] != 0)?;
-        let top = bounds.top - y as i32;
-        let ink = Rect {
-            left: bounds.left + left as i32,
-            right: bounds.left + right as i32 + 1,
-            top,
-            bottom: top - 1,
-        };
-        extent.get_or_insert(ink).include(ink);
-    }
-    extent
 }

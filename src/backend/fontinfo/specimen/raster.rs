@@ -2,7 +2,7 @@ use super::{lines::Line, Colour, MAX_BATCH_PIXELS, MIN_PX, ROWS};
 use harfrust::{ShapeOptions, Shaper, ShaperData, UnicodeBuffer};
 use std::io::Write;
 use swash::scale::{outline::Outline, ScaleContext, Scaler};
-use swash::zeno::{Mask, Origin, Scratch};
+use swash::zeno::{Mask, Origin, Scratch, Transform};
 use swash::{tag_from_bytes, FontRef, Metrics};
 
 #[cfg(test)]
@@ -38,6 +38,7 @@ pub(super) struct Painter<'a> {
     shaping_data: ShaperData,
     metrics: Metrics,
     scale: ScaleContext,
+    pub(super) density: f32,
     scratch: Scratch,
 }
 
@@ -53,6 +54,7 @@ impl<'a> Painter<'a> {
             shaping_data,
             metrics,
             scale: ScaleContext::new(),
+            density: 1.,
             scratch: Scratch::new(),
         })
     }
@@ -78,7 +80,7 @@ impl<'a> Painter<'a> {
         let mut px = line.px;
         loop {
             match self.draw_at(line, px, surface, area_limit) {
-                Ok((image, _)) => {
+                Ok((image, _, _)) => {
                     return image
                         .rgba
                         .iter()
@@ -97,7 +99,7 @@ impl<'a> Painter<'a> {
         px: u16,
         surface: Surface,
         area_limit: usize,
-    ) -> Result<(Image, Rect), DrawError> {
+    ) -> Result<(Image, Rect, Rect), DrawError> {
         // HarfRust limits substitutions and shaping operations internally. Checking the
         // public buffer length also caps how many outlines we ask Swash to scale.
         let shaper = self.shaping_data.shaper(&self.shaping_font).build();
@@ -112,6 +114,8 @@ impl<'a> Painter<'a> {
             [metrics.descent.max(0.0), metrics.ascent.max(0.0)]
         };
         let mut bounds = Rect::from_edges(0.0, -descent, 0.0, ascent)?;
+        let density = self.density;
+        let transform = Transform::scale(density, density);
         let mut masks = Vec::new();
         // Even heavily overlapping masks share the per-line allocation budget.
         let mut remaining = MAX_AREA;
@@ -127,17 +131,30 @@ impl<'a> Painter<'a> {
             let y = pen_y + from_subpixels(position.y_offset);
             let id = glyph.glyph_id as u16;
             let colour = line.ink(glyph.cluster);
-            if let Some(ink) = glyph_mask(&mut scaler, &mut outline, id, x, y)? {
+            if let Some([left, bottom, right, top]) =
+                glyph_edges(&mut scaler, &mut outline, id, x, y)?
+            {
+                let logical = Rect::from_edges(left, bottom, right, top)?;
+                let ink = Rect::from_edges(
+                    left * density,
+                    bottom * density,
+                    right * density,
+                    top * density,
+                )?;
                 let [width, height] = ink.size(MAX_AREA)?;
                 let pixels = width as usize * height as usize;
                 remaining = remaining.checked_sub(pixels).ok_or(DrawError::TooLarge)?;
                 let mut alpha = vec![0; pixels];
                 Mask::with_scratch(outline.path(), &mut self.scratch)
                     .origin(Origin::BottomLeft)
-                    .offset((x - ink.left as f32, y - ink.bottom as f32))
+                    .transform(Some(transform))
+                    .offset((
+                        x * density - ink.left as f32,
+                        y * density - ink.bottom as f32,
+                    ))
                     .size(width, height)
                     .render_into(&mut alpha, None);
-                bounds.include(ink);
+                bounds.include(logical);
                 masks.push((ink, width as usize, GlyphPixels::Mask(alpha, colour)));
             } else if id != 0
                 && let Some(strikes) = &mut strikes
@@ -150,18 +167,17 @@ impl<'a> Painter<'a> {
             }
             pen_x += from_subpixels(position.x_advance);
             pen_y += from_subpixels(position.y_advance);
-            bounds.include(Rect::from_edges(pen_x, pen_y, pen_x, pen_y)?);
+            if surface != Surface::Code {
+                bounds.include(Rect::from_edges(pen_x, pen_y, pen_x, pen_y)?);
+            }
         }
-        bounds.left -= 1;
-        bounds.right += 1;
-        bounds.top += 1;
-        bounds.bottom -= 1;
-        let [width, height] = bounds.size(area_limit)?;
+        let pixels = bounds.raster(density);
+        let [width, height] = pixels.size(area_limit)?;
         let mut rgba = vec![[0; 4]; width as usize * height as usize];
-        for (ink, mask_width, pixels) in masks {
-            let left = (ink.left - bounds.left) as usize;
-            let top = (bounds.top - ink.top) as usize;
-            let (data, stride, tint) = match pixels {
+        for (ink, mask_width, glyph) in masks {
+            let left = (ink.left - pixels.left) as usize;
+            let top = (pixels.top - ink.top) as usize;
+            let (data, stride, tint) = match glyph {
                 GlyphPixels::Mask(data, colour) => (data, mask_width, Some(colour)),
                 GlyphPixels::Rgba(data) => (data, mask_width * 4, None),
             };
@@ -189,6 +205,7 @@ impl<'a> Painter<'a> {
                 rgba,
             },
             bounds,
+            pixels,
         ))
     }
 }
@@ -230,13 +247,13 @@ fn from_subpixels(value: i32) -> f32 {
     value as f32 / 64.0
 }
 
-fn glyph_mask(
+fn glyph_edges(
     scaler: &mut Scaler<'_>,
     outline: &mut Outline,
     id: u16,
     x: f32,
     y: f32,
-) -> Result<Option<Rect>, DrawError> {
+) -> Result<Option<[f32; 4]>, DrawError> {
     if id == 0 || !scaler.scale_outline_into(id, outline) || outline.points().is_empty() {
         return Ok(None);
     }
@@ -250,13 +267,14 @@ fn glyph_mask(
     }
     // Bound the control points, not just the font's table header bbox, before allocating a mask.
     let bounds = outline.bounds();
-    let ink = Rect::from_edges(
-        bounds.min.x + x,
-        bounds.min.y + y,
-        bounds.max.x + x,
-        bounds.max.y + y,
-    )?;
-    Ok((ink.left < ink.right && ink.bottom < ink.top).then_some(ink))
+    Ok(
+        (bounds.min.x < bounds.max.x && bounds.min.y < bounds.max.y).then_some([
+            bounds.min.x + x,
+            bounds.min.y + y,
+            bounds.max.x + x,
+            bounds.max.y + y,
+        ]),
+    )
 }
 
 fn composite(pixel: &mut [u8; 4], colour: Colour, alpha: u8) {

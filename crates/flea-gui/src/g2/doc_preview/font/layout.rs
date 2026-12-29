@@ -29,9 +29,9 @@ impl Group {
 
 #[derive(Clone, Copy)]
 struct Row {
-    width: f32,
     height: f32,
-    pad: f32,
+    raster: (f32, f32),
+    pad: (f32, f32),
 }
 
 #[derive(Clone, Copy)]
@@ -91,10 +91,21 @@ impl Frame {
         sizes: impl ExactSizeIterator<Item = (u32, u32)> + Clone,
         facts_height: f32,
         raster_scale: f32,
+        padded: bool,
     ) -> Placed {
         let rich = sizes.len() >= font::SPECIMEN_LINES;
         let room = self.room();
-        let fit = |width| (room / (width as f32 / raster_scale)).min(1.);
+        let border = if padded { 2 } else { 0 };
+        let logical = |extent: u32, border| {
+            let extent = extent.saturating_sub(border) as f32 / raster_scale;
+            // Native sheets round the logical box to device pixels before adding the border.
+            if rich {
+                extent.round()
+            } else {
+                extent
+            }
+        };
+        let fit = |width| (room / logical(width, border).max(1.)).min(1.);
         let charset_fit = sizes
             .clone()
             .skip(1)
@@ -124,11 +135,19 @@ impl Frame {
                 if repeated && factor < 0.72 {
                     return None;
                 }
+                let y_border = if rich && Group::of(i) == Group::Code {
+                    0
+                } else {
+                    border
+                };
                 let device_pixel = factor / raster_scale;
                 Some(Row {
-                    width: w as f32 * device_pixel,
-                    height: h as f32 * device_pixel,
-                    pad: device_pixel,
+                    height: logical(h, y_border) * factor,
+                    raster: (w as f32 * device_pixel, h as f32 * device_pixel),
+                    pad: (
+                        border as f32 * device_pixel / 2.,
+                        y_border as f32 * device_pixel / 2.,
+                    ),
                 })
             })
             .collect();
@@ -168,13 +187,15 @@ impl Frame {
             .map(|line| {
                 let (row, gap) = line?;
                 y += gap * shrink;
-                // Align ink with the caption's spine, allowing for the raster's one-device-pixel border.
-                let x = self.snap((self.inset() - row.pad * shrink).max(0.));
-                let at = point(x, self.snap(y));
+                // Snap the logical box and then offset only the image for its raster border.
+                let at = point(
+                    (left - px(row.pad.0 * shrink)).max(px(0.)),
+                    self.snap(y) - px(row.pad.1 * shrink),
+                );
                 y += row.height * shrink;
                 Some(Bounds::new(
                     at,
-                    size(px(row.width * shrink), px(row.height * shrink)),
+                    size(px(row.raster.0 * shrink), px(row.raster.1 * shrink)),
                 ))
             })
             .collect();
@@ -235,7 +256,10 @@ impl FontView {
             });
             self.placed = self.shown.as_ref().filter(|_| self.drawn()).map(|shown| {
                 let sizes = shown.images.iter().map(|(_, size)| *size);
-                (key, frame.place(sizes, facts_height, shown.raster_scale))
+                (
+                    key,
+                    frame.place(sizes, facts_height, shown.raster_scale, shown.padded),
+                )
             });
         }
         if let (Some((_, placed)), Some((text, run))) = (&self.placed, &self.facts) {

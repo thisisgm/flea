@@ -380,3 +380,6 @@ fn installed_noto_emoji_uses_its_own_colours_and_keeps_large_requests_bounded() 
         });
     assert_eq!(normal[1..], large[1..], "emoji keep the font's own colors");
 }
+
+#[path = "density_tests.rs"]
+mod density;

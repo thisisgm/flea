@@ -52,15 +52,18 @@ impl<'a> Line<'a> {
 
 pub(super) fn specimens<'a>(request: &Request<'a>) -> [Line<'a>; ROWS] {
     let [large, medium, small] = request.sizes;
+    // These sizes are already logical, so the alphabet keeps the same integer size at every density.
+    let alphabet = (large + medium) / 2;
     let foreground = request.foreground;
     let plain = |text, px| Line::plain(text, px, foreground);
     // A display line for comparing contours; the requested sizes are preserved for body text.
-    let display = |px: u16| (px * 3).min(MAX_PX);
+    let max_display = (f32::from(MAX_PX) / request.scale) as u16;
+    let display = |px: u16| (px * 3).min(max_display);
     match request.slot {
         Slot::Look => [
             plain("Aa Bb", display(large)),
-            plain("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (large + medium) / 2),
-            plain("abcdefghijklmnopqrstuvwxyz", (large + medium) / 2),
+            plain("ABCDEFGHIJKLMNOPQRSTUVWXYZ", alphabet),
+            plain("abcdefghijklmnopqrstuvwxyz", alphabet),
             plain(
                 "0123456789 {} [] () <> -> => != :: += / * & | # $ % @",
                 medium,
@@ -149,7 +152,7 @@ fn sentence_splits_at_spaces_only_when_each_line_has_a_word() {
 fn font_r2_default_code_size_matches_the_medium_sentence_in_both_slots() {
     for body in [12., 14., 20.] {
         for scale in [1., 2.] {
-            let sizes = flea::ui_logic_doc_preview::font::physical(body / 12., scale);
+            let sizes = flea::ui_logic_doc_preview::font::physical(body / 12., 1.);
             for slot in [Slot::Look, Slot::Column] {
                 let request = Request {
                     input: Default::default(),
@@ -159,6 +162,7 @@ fn font_r2_default_code_size_matches_the_medium_sentence_in_both_slots() {
                     foreground: [0; 3],
                     sizes: sizes.map(|px| px as u16),
                     code_size: None,
+                    scale,
                     text: "The quick brown fox",
                 };
                 assert!(example(&request, [[0; 3]; INKS])
