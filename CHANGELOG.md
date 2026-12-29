@@ -156,6 +156,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ### Added
 
+- On desktops that draw no titlebar for Flea, such as GNOME on Wayland, the toolbar shows Minimize, Maximize, Fullscreen and Close buttons on the side and in the order the desktop uses, and a double click on the empty toolbar maximizes the window. Settings > Display > Window controls offers Automatic, Always and Never; Always adds Omarchy and tiling desktops, and a titlebar the desktop draws always wins. By default Omarchy, tiling desktops and every window with a titlebar look as before. `F11` toggles fullscreen, and minimize, maximize and close can be bound in Settings > Keys and run from the Command Palette (#1094, @danielaraujovas560-web).
 - Fold any titled sidebar section by clicking its title, or with Left on the keyboard: Enter, Space and Left fold it, Right opens it, and Up, Down, `j` and `k` move between titles. The Command Palette and tab icons still find the places inside a folded section (#1093, @jwkicklighter).
 
 ### Fixed

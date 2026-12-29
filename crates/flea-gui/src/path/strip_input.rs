@@ -179,6 +179,16 @@ impl PathView {
         self.strips[slot].press(hit, event.click_count, modifiers(event.modifiers))
     }
 
+    /// Whether a press on the toolbar at `at` meets no crumb.
+    pub(crate) fn ground_at(&self, at: Point<Pixels>) -> bool {
+        let paint = self.paint.borrow();
+        let Some(bounds) = paint.strips[0].filter(|bounds| bounds.contains(&at)) else {
+            return true;
+        };
+        let pad = super::paint::strip_pad(false, &paint.scale());
+        self.strips[0].hit(f32::from(at.x - bounds.origin.x) - pad) == Hit::Ground
+    }
+
     pub fn hover_strip(&mut self, slot: usize, x: Option<f32>, cx: &mut Context<Self>) {
         let hit: Option<Hit> = x.map(|x| self.strips[slot].hit(x));
         if self.strips[slot].hover(hit) {

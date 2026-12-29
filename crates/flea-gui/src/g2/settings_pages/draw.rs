@@ -128,6 +128,41 @@ impl Rows<'_> {
         px(self.s().of(board))
     }
 
+    /// The same icon slot is used for each control, including search results.
+    fn slot(&self, row: &Row) -> Div {
+        let urgent = row.role == Role::Error;
+        let ink = if urgent {
+            self.ink.error
+        } else if row.glyph == "maximize" {
+            self.ink.row_icon(self.ink.muted_frame, 4.5)
+        } else {
+            self.ink.muted_frame
+        };
+        let s = self.s();
+        let drawn = match (row.mark, super::option_icons::name(row)) {
+            ("", "") => None,
+            ("", "arrow-left")
+                if crate::locale_geometry::Direction::from_locale(
+                    self.view.panel.catalog.locale(),
+                )
+                .is_rtl() =>
+            {
+                Some(mark("arrow-right", s.of(g::ROW_MARK), ink))
+            }
+            ("", glyph) => Some(mark(glyph, s.of(g::ROW_MARK), ink)),
+            ("flea", _) => Some(mark("flea", s.of(g::ROW_MARK), ink)),
+            (brand, _) => Some(mark(brand, s.of(g::BRAND_MARK), ink)),
+        };
+        div()
+            .w(self.px(MARK_SLOT))
+            .h(self.px(g::ROW_MARK))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .children(drawn)
+    }
+
     /// The row's label in the room its row leaves, never under one letter and the ellipsis; one line elides, and a wrapped one keeps its typed run in one styled text, so the run never stops the wrap.
     fn label(&self, line: &Line<'_>, ink: Hsla, wrapped: bool) -> Div {
         let id = line.row.id.clone();
@@ -165,10 +200,18 @@ impl Rows<'_> {
             .map(|(start, length)| (at(start)..at(start + length), style))
             .into_iter()
             .collect();
-        div()
+        let rtl = crate::locale_geometry::Direction::from_locale(self.view.panel.catalog.locale())
+            .is_rtl();
+        let label = div()
             .line_height(px(self.s().line(g::WRAP_LINE)))
             .text_color(ink)
-            .child(StyledText::new(text).with_highlights(runs))
+            .child(StyledText::new(text).with_highlights(runs));
+        // Mirror the whole box so a wrapped line's trailing space cannot shift its ink into the clip.
+        if rtl {
+            div().child(crate::locale_geometry::unmirrored(label.text_right()))
+        } else {
+            label
+        }
     }
 
     pub fn draw(
@@ -224,7 +267,13 @@ impl Rows<'_> {
             Kind::Hero => self.hero(base, row),
             Kind::Favourite => self.favourite(base, line, cx),
             Kind::TagName => self.tag_name(base, line, window, cx),
-            _ => rows.control(base, line, height > self.s().control_row(row.kind), cx),
+            _ => rows.control(
+                base,
+                line,
+                height > self.s().control_row(row.kind),
+                window,
+                cx,
+            ),
         }
         .into_any_element()
     }

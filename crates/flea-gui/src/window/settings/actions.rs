@@ -13,6 +13,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.window_control_action(action, window, cx) {
+            return true;
+        }
         match action {
             "settings" => self.open_settings(window, cx),
             "keymapSheet" => self.open_sheet(window, cx),

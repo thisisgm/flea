@@ -10,10 +10,11 @@ use crate::g2::context_menus::{
     menu::{Face, Menu, Outcome},
 };
 use crate::list::Typeface;
+use crate::window::title_band;
 use flea::i18n::I18n;
-use flea::ui_logic_context_menus::{fit::Rect, Entry, Text};
+use flea::ui_logic_context_menus::{Entry, Text};
 use flea::ui_logic_plugin_settings::pages::Row;
-use gpui::{Context, Pixels, Size, Window};
+use gpui::{App, Context, Window};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// How a choice row draws its options.
@@ -76,7 +77,6 @@ struct OpenChoice {
     id: String,
     labels: Vec<String>,
     values: Vec<String>,
-    viewport: Size<Pixels>,
     face: Shared,
 }
 
@@ -140,18 +140,12 @@ impl PluginsPane {
             })
             .collect();
         let face: Shared = Rc::new((self.page.i18n.clone(), Typeface::for_window(window, cx)));
-        let size = window.viewport_size();
-        let work = Rect {
-            x: 0.,
-            y: 0.,
-            w: size.width.into(),
-            h: size.height.into(),
-        };
+        let work = title_band::menu_work(window, cx);
         let row = self.probe.bounds(&format!("row:{id}"));
         let edge = self.probe.bounds(&format!("trigger:{index}"));
         let (right, top, bottom) = match (row, edge) {
             (Some(row), Some(edge)) => (edge.right().into(), row.top().into(), row.bottom().into()),
-            _ => (work.w, 0., 0.),
+            _ => (work.x + work.w, work.y, work.y),
         };
         let env = env(&face);
         let mut menu = self.menu.menu.borrow_mut();
@@ -171,15 +165,16 @@ impl PluginsPane {
             .map_or((0., 0.), |c| (c.frame.w, c.frame.h));
         let below = bottom + ANCHOR_GAP;
         let above = top - h - ANCHOR_GAP;
-        let work_bottom = work.h - env.inset;
+        let work_top = work.y + env.inset;
+        let work_bottom = work.y + work.h - env.inset;
         let y = if below + h <= work_bottom {
             below
-        } else if above >= env.inset {
+        } else if above >= work_top {
             above
         } else if bottom + h <= work_bottom {
             (work_bottom - h).clamp(bottom, below)
-        } else if top - h >= env.inset {
-            env.inset.clamp(above, top - h)
+        } else if top - h >= work_top {
+            work_top.clamp(above, top - h)
         } else {
             bottom
         };
@@ -193,25 +188,24 @@ impl PluginsPane {
             id,
             labels,
             values,
-            viewport: size,
             face,
         });
         cx.notify();
     }
 
     /// Close if the pane loses input or the card no longer matches its row or viewport.
-    pub(super) fn settle_menu(&mut self, window: &Window) {
-        if self.menu_shows() && !self.menu_is_live(window) {
+    pub(super) fn settle_menu(&mut self, window: &Window, cx: &App) {
+        if self.menu_shows() && !self.menu_is_live(window, cx) {
             self.menu.dismiss();
         }
     }
 
-    fn menu_is_live(&self, window: &Window) -> bool {
+    fn menu_is_live(&self, window: &Window, cx: &App) -> bool {
         let Some(open) = &self.menu.open else {
             return false;
         };
         self.input_enabled
-            && open.viewport == window.viewport_size()
+            && self.menu.menu.borrow().work == title_band::menu_work(window, cx)
             && *self.page.card() == Card::None
             && self.opens_menu(open.index)
             && matches!(self.page.rows().get(open.index), Some(Row::Choice { id, values, labels, .. })
@@ -221,7 +215,7 @@ impl PluginsPane {
     /// A key while the menu shows: Up and Down move, Home and End jump, a letter finds the next option that starts
     /// with it, Enter or Space picks and Escape closes. Every key stays with the menu.
     pub(crate) fn menu_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.settle_menu(window);
+        self.settle_menu(window, cx);
         let Some(open) = &self.menu.open else {
             return;
         };
@@ -313,7 +307,7 @@ impl PluginsPane {
     }
 
     /// The open card's frame in window pixels.
-    pub(crate) fn menu_frame(&self) -> Option<Rect> {
+    pub(crate) fn menu_frame(&self) -> Option<flea::ui_logic_context_menus::fit::Rect> {
         self.menu.menu.borrow().card.as_ref().map(|card| card.frame)
     }
 }

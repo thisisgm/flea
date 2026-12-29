@@ -7,9 +7,13 @@ use crate::{
         menu::{Face, Menu, Outcome},
     },
     list::Typeface,
+    window::title_band,
 };
-use flea::ui_logic_context_menus::{fit::Rect, Entry, Text};
-use gpui::{div, prelude::*, px, Bounds, Context, Div, KeyDownEvent, MouseButton, Pixels, Window};
+use flea::ui_logic_context_menus::{Entry, Text};
+use gpui::{
+    anchored, deferred, div, point, prelude::*, px, Bounds, Context, Div, KeyDownEvent,
+    MouseButton, Pixels, Window,
+};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -29,6 +33,12 @@ impl PrinterMenu {
     pub fn close(&mut self) {
         self.menu.borrow_mut().close();
         self.generation = None;
+    }
+
+    pub fn settle(&mut self, window: &Window, cx: &gpui::App) {
+        if self.opened() && self.menu.borrow().work != title_band::menu_work(window, cx) {
+            self.close();
+        }
     }
 }
 
@@ -65,7 +75,7 @@ impl OutputView {
             .collect()
     }
 
-    pub(super) fn toggle_printers(&mut self, window: &Window) {
+    pub(super) fn toggle_printers(&mut self, window: &Window, cx: &gpui::App) {
         if self.printer_menu.opened() {
             self.printer_menu.close();
             return;
@@ -94,17 +104,11 @@ impl OutputView {
             typeface: &face,
             inset: 4.,
         };
-        let room = window.viewport_size();
         self.printer_menu.menu.borrow_mut().open(
             Face::Header,
             self.printer_entries(),
             (f32::from(bounds.origin.x), f32::from(bounds.bottom())),
-            Rect {
-                x: 0.,
-                y: 0.,
-                w: room.width.into(),
-                h: room.height.into(),
-            },
+            title_band::menu_work(window, cx),
             "",
             &env,
             window,
@@ -208,31 +212,31 @@ impl OutputView {
     }
 }
 
-// A closing card fades out without taking the pointer.
-pub(super) fn closing(view: &OutputView) -> Option<Div> {
-    view.printer_menu.menu.borrow().visible().then(|| {
-        div()
-            .absolute()
-            .size_full()
-            .text_color(view.palette.foreground)
-            .child(MenuElement::new(
-                Rc::clone(&view.printer_menu.menu),
-                px(view.palette.radius),
-            ))
-    })
-}
-
-pub(super) fn overlay(view: &OutputView, cx: &mut Context<OutputView>) -> gpui::Stateful<Div> {
-    let mut layer = div()
-        .id("op4-printer-popup")
-        .absolute()
-        .size_full()
-        .occlude()
+pub(super) fn overlay(
+    view: &OutputView,
+    window: &Window,
+    cx: &mut Context<OutputView>,
+) -> gpui::Stateful<Div> {
+    // The shield follows the card. The menu paints at the window origin used for fit and input.
+    let whole = window.viewport_size();
+    let mut menu = div()
+        .w(whole.width)
+        .h(whole.height)
         .text_color(view.palette.foreground)
         .child(MenuElement::new(
             Rc::clone(&view.printer_menu.menu),
             px(view.palette.radius),
-        ))
+        ));
+    menu.text_style().background_color = Some(view.palette.surface);
+    div()
+        .id("op4-printer-popup")
+        .absolute()
+        .size_full()
+        .occlude()
+        .child(
+            deferred(anchored().position(point(px(0.), px(0.))).child(menu))
+                .with_priority(usize::MAX),
+        )
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|view, e: &gpui::MouseDownEvent, window, cx| {
@@ -266,8 +270,5 @@ pub(super) fn overlay(view: &OutputView, cx: &mut Context<OutputView>) -> gpui::
             if view.printer_menu.menu.borrow_mut().scroll(e) != Outcome::Nothing {
                 cx.notify();
             }
-        }));
-    // MenuElement reads the inherited roles, using the same captured palette as its parent card.
-    layer.text_style().background_color = Some(view.palette.surface);
-    layer
+        }))
 }

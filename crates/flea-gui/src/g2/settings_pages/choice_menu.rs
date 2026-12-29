@@ -4,25 +4,25 @@ use super::{
     panel::{Press, Side},
     view::SettingsView,
 };
-use crate::g2::context_menus::{
-    element::MenuElement,
-    lines::Env,
-    menu::{Face, Menu, Outcome},
+use crate::{
+    g2::context_menus::{
+        element::MenuElement,
+        lines::Env,
+        menu::{Face, Menu, Outcome},
+    },
+    window::title_band,
 };
 use flea::{
-    ui_logic_context_menus::{fit::Rect, Entry, Text},
+    ui_logic_context_menus::{Entry, Text},
     ui_logic_settings_pages::rows::{focusable, Kind},
 };
-use gpui::{
-    anchored, deferred, div, point, prelude::*, px, AnyElement, Context, MouseButton, Window,
-};
+use gpui::{deferred, div, prelude::*, px, AnyElement, Context, MouseButton, Window};
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Default)]
 pub(super) struct ChoiceMenu {
     pub(super) menu: Rc<RefCell<Menu>>,
     origin: Option<(u64, usize, Option<usize>)>,
-    viewport: Option<gpui::Size<gpui::Pixels>>,
 }
 
 impl ChoiceMenu {
@@ -32,7 +32,6 @@ impl ChoiceMenu {
 
     fn close(&mut self) {
         self.origin = None;
-        self.viewport = None;
         self.menu.borrow_mut().close();
     }
 }
@@ -95,13 +94,7 @@ impl SettingsView {
             .collect::<Vec<_>>();
         let selected = entries.iter().position(|entry| entry.check == Some(true));
         let env = self.choice_env();
-        let size = window.viewport_size();
-        let work = Rect {
-            x: 0.,
-            y: 0.,
-            w: size.width.into(),
-            h: size.height.into(),
-        };
+        let work = title_band::menu_work(window, cx);
         let right = f32::from(bounds.right());
         let bottom = f32::from(bounds.bottom());
         let mut menu = self.choice_menu.menu.borrow_mut();
@@ -118,10 +111,10 @@ impl SettingsView {
             .card
             .as_ref()
             .map_or((0., 0.), |card| (card.frame.w, card.frame.h));
-        let top = if bottom + height <= work.h - env.inset {
+        let top = if bottom + height <= work.y + work.h - env.inset {
             bottom
         } else {
-            (f32::from(bounds.top()) - height).max(env.inset)
+            (f32::from(bounds.top()) - height).max(work.y + env.inset)
         };
         menu.open(
             Face::Text,
@@ -139,7 +132,6 @@ impl SettingsView {
         self.panel.leave_tag_edit();
         self.sync_editor();
         self.choice_menu.origin = Some((self.panel.generation, index, hit));
-        self.choice_menu.viewport = Some(size);
         if let Some(hit) = hit {
             self.panel.hit = hit;
         } else {
@@ -213,21 +205,16 @@ impl SettingsView {
         self.answer_choice(outcome, cx);
     }
 
-    pub(super) fn sync_choice_menu(&mut self, viewport: gpui::Size<gpui::Pixels>) {
+    pub(super) fn sync_choice_menu(&mut self, window: &Window, cx: &gpui::App) {
         if let Some((generation, index, hit)) = self.choice_menu.origin
-            && (self.choice_menu.viewport != Some(viewport)
+            && (self.choice_menu.menu.borrow().work != title_band::menu_work(window, cx)
                 || self.shown_row(generation, index, hit).is_none())
         {
             self.choice_menu.close();
         }
     }
 
-    pub(super) fn choice_overlay(
-        &mut self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        self.sync_choice_menu(window.viewport_size());
+    pub(super) fn choice_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.choice_menu.origin?;
         let menu = self.choice_menu.menu.clone();
         let (work, owner) = (menu.borrow().work, cx.entity().downgrade());
@@ -236,10 +223,8 @@ impl SettingsView {
                 let _ = owner.update(cx, |view, cx| view.choice_click(x, y, window, cx));
             },
         );
-        let layer = div()
+        let shield = div()
             .debug_selector(|| "settings-choice-menu".into())
-            .w(px(work.w))
-            .h(px(work.h))
             .occlude()
             .on_any_mouse_down(
                 cx.listener(|view, event: &gpui::MouseDownEvent, window, cx| {
@@ -271,11 +256,10 @@ impl SettingsView {
                 let outcome = view.choice_menu.menu.borrow_mut().scroll(event);
                 view.answer_choice(outcome, cx);
                 cx.stop_propagation();
-            }))
-            .child(menu);
+            }));
         Some(
-            deferred(anchored().position(point(px(0.), px(0.))).child(layer))
-                .with_priority(2)
+            deferred(title_band::menu_layer(work, shield, menu))
+                .with_priority(usize::MAX)
                 .into_any_element(),
         )
     }

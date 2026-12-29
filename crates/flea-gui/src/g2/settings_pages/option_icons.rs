@@ -147,6 +147,7 @@ pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         "trash-in" => option!("trash-in", "M4 8h16l-2 13H6z M12 2v11 M9 10l3 3 3-3"),
         "trash-x" => option!("trash-x", "M3 6h18 M6 6l1 15h10l1-15 M9 6V3h6v3 M10 11l4 5 M14 11l-4 5"),
         "usb" => option!("usb", "M12 21V3 M9 6l3-3 3 3 M12 16l-6-4V9 M12 13l6-4V7 M5 9h2 M17 6h2v2h-2z"),
+        "window-controls" => option!("window-controls", "M11 4H3v16h18v-7 M16 3l5 5 M21 3l-5 5"),
         "window-arrow" => option!("window-arrow", "M12 4H3v16h18v-8 M3 9h7 M13 12l8-8 M16 4h5v5"),
         "zoom-in" => option!("zoom-in", "M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15 15l6 6 M7 10h6 M10 7v6"),
         _ => return None,

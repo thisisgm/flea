@@ -33,8 +33,9 @@ fn corpus() -> Vec<(String, String)> {
 fn sweep() -> Vec<(String, String)> {
     let mut blocks = Vec::new();
     for row in PRESET_KEYS.iter().chain(SHARED_KEYS) {
-        // The Quick Look binding reuses the listing's i already in the legacy sweep.
-        if row.action.is_empty() || row.frontend == "tui" || row.action == "quickLookInfo" {
+        // The Quick Look binding reuses the listing's i already in the legacy sweep, and v0.4.3 left F11 free.
+        let added = matches!(row.action, "quickLookInfo" | "toggleFullscreen");
+        if row.action.is_empty() || row.frontend == "tui" || added {
             continue;
         }
         // Keep generating the original v0.4.3 bytes and line numbers after new shorthand tables land.

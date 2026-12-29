@@ -243,6 +243,15 @@ fn stock(light: bool, high_contrast: bool, tint: Option<Color>) -> Palette {
     }
 }
 
+/// The header button order a GTK settings.ini names. Sample input: "[Settings]\ngtk-decoration-layout=close:\n" gives "close:".
+pub fn decoration_layout(settings_ini: &str) -> Option<&str> {
+    // GTK keeps the last value of a repeated key.
+    entries(settings_ini)
+        .filter(|(section, key, _)| *section == "Settings" && *key == "gtk-decoration-layout")
+        .last()
+        .map(|(_, _, value)| value.trim_matches('"'))
+}
+
 #[cfg(test)]
 #[path = "desktop_theme_tests.rs"]
 mod tests;

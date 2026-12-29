@@ -11,6 +11,7 @@ use crate::presentation::fonts::{shell_value, uncomment};
 use flea::jsondoc::{self, Json};
 use std::collections::BTreeSet;
 
+pub(crate) use events::omarchy_present_for;
 pub use events::{follow, start, stop, stop_within};
 pub use lua::{lua_exit_rule, lua_owned_rule, lua_rule};
 pub use premap::Premap;

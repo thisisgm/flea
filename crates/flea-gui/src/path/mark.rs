@@ -4,6 +4,9 @@ use crate::g2::settings_pages::cover::Cover;
 use gpui::{canvas, div, prelude::*, px, Div};
 use std::{cell::RefCell, rc::Rc};
 
+#[path = "window_marks.rs"]
+mod window;
+
 /// The width paint_svg draws in device pixels: gpui's own edge snap, then the transform's scale.
 #[cfg(test)]
 fn drawn_width(window: &gpui::Window, bounds: gpui::Bounds<gpui::Pixels>, scale: f32) -> f32 {
@@ -53,7 +56,7 @@ pub fn divider(ink: gpui::Hsla, mark: f32, cover: Cover) -> Div {
 /// Theme.chromeMarkSize at text size 14.
 pub const MARK: f32 = 16.;
 /// Theme.chromeMarkSize at Omarchy's default text size 12.
-const OMARCHY_MARK: f32 = 14.;
+pub(super) const OMARCHY_MARK: f32 = 14.;
 
 pub fn mark(name: &str, ink: gpui::Hsla, frame: Rc<RefCell<Frame>>, index: usize) -> Div {
     mark_sized(name, MARK, ink, frame, index)
@@ -74,7 +77,7 @@ pub(crate) fn own_svg(name: &str, side: f32) -> Option<(gpui::SharedString, &'st
         "preview-on" => Some(("flea-chrome:preview-on".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2 2h20v20H2zM4 4h10v16H4z"/></svg>"#.as_slice())),
         "arrow-left" => Some(("flea-chrome:arrow-left".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg>"#.as_slice())),
         "filter" => Some(("flea-chrome:filter".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg>"#.as_slice())),
-        _ => crate::g2::settings_pages::glyphs::svg(name),
+        _ => window::svg(name, side).or_else(|| crate::g2::settings_pages::glyphs::svg(name)),
     }
 }
 

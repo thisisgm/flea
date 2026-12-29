@@ -144,6 +144,8 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         }
         let expected = if w <= HAIRLINE || h <= HAIRLINE {
             0.
+        } else if name == "chrome-focus-ring" {
+            crate::controls::control_radius(corner, crate::controls::Radius::Standard)
         } else if (w - h).abs() < 0.5
             && check_inks
                 .iter()
