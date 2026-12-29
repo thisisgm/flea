@@ -42,6 +42,13 @@ pub(super) struct FileClaim {
     _review_hold: Option<ReviewHold>,
 }
 
+#[derive(PartialEq, Eq)]
+enum StagedDentry {
+    Live,
+    Invalidated,
+    Other,
+}
+
 pub(super) fn changed() -> Refusal {
     Refusal::new(
         Outcome::ItemChanged,
@@ -184,12 +191,35 @@ impl FileClaim {
     pub(super) fn matches_claim(&self, dir: &File, name: &OsStr) -> Result<bool, Refusal> {
         let path = fd_path(dir, name);
         let landed = staged_identity(&path).map_err(hold_failed)?;
+        self.matches_staged(dir, name, &path, &landed, true)
+    }
+
+    fn matches_staged(
+        &self,
+        dir: &File,
+        name: &OsStr,
+        path: &Path,
+        landed: &Identity,
+        stable_read: bool,
+    ) -> Result<bool, Refusal> {
         let held = Identity::of(&self.held.metadata().map_err(hold_failed)?);
-        Ok(self.metadata_matches(&landed)
-            && self.metadata_matches(&held)
-            && self.moved_into(dir, name)?
-            && ((!self.expected.directory() && landed == self.expected)
-                || self.same_kernel_inode(&path)?))
+        if !self.metadata_matches(landed) || !self.metadata_matches(&held) {
+            return Ok(false);
+        }
+        let moved = self.moved_into(dir, name)?;
+        if moved == StagedDentry::Other {
+            return Ok(false);
+        }
+        // Only a live dentry with exact identities can bypass the kernel inode check.
+        if moved == StagedDentry::Live
+            && !self.expected.directory()
+            && stable_read
+            && *landed == self.expected
+            && held == self.expected
+        {
+            return Ok(true);
+        }
+        self.same_kernel_inode(path)
     }
 
     pub(super) fn matches_reader(&self, reader: &File) -> Result<bool, Refusal> {
@@ -258,24 +288,8 @@ impl FileClaim {
         if !self.metadata_matches(&landed) {
             return Err(changed());
         }
-        if (self.original.is_some() || landed != self.expected)
-            && !self.moved_into(quarantine, name)?
-        {
-            return Err(changed());
-        }
-        // Mounts that renumber on rename keep the kernel inode, so a changed number always needs that proof.
-        let renumbered = landed != self.expected;
-        if renumbered && !self.expected.directory() {
-            let held_metadata = Identity::of(&self.held.metadata().map_err(|_| changed())?);
-            if !self.metadata_matches(&held_metadata) {
-                return Err(changed());
-            }
-        }
-        let needs_inode_proof = self.expected.directory() || renumbered;
         let current = staged_identity(&path).map_err(|_| changed())?;
-        if (needs_inode_proof || current != landed)
-            && (!self.metadata_matches(&current) || !self.same_kernel_inode(&path)?)
-        {
+        if !self.matches_staged(quarantine, name, &path, &current, current == landed)? {
             return Err(changed());
         }
         // Only this operation populates its private quarantine; no second staging rename is needed.
@@ -288,17 +302,21 @@ impl FileClaim {
         }
     }
 
-    fn moved_into(&self, quarantine: &File, name: &OsStr) -> Result<bool, Refusal> {
+    fn moved_into(&self, quarantine: &File, name: &OsStr) -> Result<StagedDentry, Refusal> {
         let held = location(&self.held)?;
         let folder = location(quarantine)?;
         let expected = folder.join(name);
         if held == expected {
-            return Ok(true);
+            return Ok(StagedDentry::Live);
         }
-        // FUSE invalidates the renamed dentry; proc still identifies its last location.
+        // The invalidated path records the dentry's last location.
         let mut invalidated = expected.into_os_string();
         invalidated.push(" (deleted)");
-        Ok(held.as_os_str() == invalidated)
+        Ok(if held.as_os_str() == invalidated {
+            StagedDentry::Invalidated
+        } else {
+            StagedDentry::Other
+        })
     }
 
     // Watch descriptors compare kernel inode objects, even if FUSE changes their reported numbers.

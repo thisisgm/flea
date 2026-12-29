@@ -18,7 +18,13 @@ pub(super) fn simulated_fuse() -> bool {
     ALIAS.with(Cell::get)
 }
 
-struct Alias;
+pub(super) struct Alias;
+impl Alias {
+    pub(super) fn on() -> Self {
+        ALIAS.set(true);
+        Self
+    }
+}
 impl Drop for Alias {
     fn drop(&mut self) {
         ALIAS.with(|enabled| enabled.set(false));
@@ -189,8 +195,7 @@ fn permanent_delete_accepts_the_selected_inode_through_an_invalidated_dentry() {
 fn permanent_delete_rejects_same_metadata_replacement_on_a_renumbering_mount() {
     let d = TestDir::new("path-delete-renumber-swap");
     let path = d.file("chosen", "selected payload");
-    ALIAS.with(|enabled| enabled.set(true));
-    let _alias = Alias;
+    let _alias = Alias::on();
     let reviewed = review(&d, &path);
     assert!(reviewed.held.is_some());
     let replacement = d.file("replacement", "different bytes!");
@@ -226,8 +231,7 @@ fn permanent_delete_keeps_a_replacement_with_the_reviewed_pathname_inode() {
     let d = TestDir::new("path-delete-pathname-inode");
     let path = d.file("chosen", "selected payload");
     let selected_metadata = path.metadata().unwrap();
-    ALIAS.with(|enabled| enabled.set(true));
-    let _alias = Alias;
+    let _alias = Alias::on();
     let _renumber = Renumber::start();
     let reviewed = review(&d, &path);
     std::fs::rename(&path, d.join("chosen-saved")).unwrap();

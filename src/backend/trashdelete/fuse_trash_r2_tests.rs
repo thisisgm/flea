@@ -1,50 +1,6 @@
 use super::*;
 
 #[test]
-fn r2_replay_pairs_surviving_directory_with_alternate_inode() {
-    for changed_mode in [false, true] {
-        let d = TestDir::new("trash-fuse-r2-replay");
-        let _mode = directory_tests::Mode::start(true, false);
-        let _stage = Stage::on();
-        let _fuse = recovery::mount_view::Fuse::on();
-        let (mut item, _) = fixture(&d, "item", "nested");
-        snapshot(&d, &mut item);
-        let root = d.join("recovery");
-        let info = std::fs::read(&item.info).unwrap();
-        let interrupted = std::panic::catch_unwind(|| {
-            item.delete_cancellable(&root, &Cancellation::default(), || {
-                panic!("interrupted after the first deletion");
-            })
-            .unwrap();
-        });
-        assert!(interrupted.is_err());
-        assert!(item.path.join("sub").is_dir() && !item.info.exists());
-        assert!(!item.path.join("sub/a.txt").exists());
-        if changed_mode {
-            std::fs::set_permissions(&item.path, std::fs::Permissions::from_mode(0o700)).unwrap();
-        }
-        ALTERNATE.set(Some((item.payload.ino, changed_mode)));
-        let report = recover(&root).unwrap();
-        assert!(item.path.join("sub").is_dir());
-        if changed_mode {
-            assert_eq!(report.recovered, 0);
-            assert_eq!(report.failures.len(), 1);
-            assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
-            let quarantine = std::fs::read_dir(d.join("files"))
-                .unwrap()
-                .map(|entry| entry.unwrap().path())
-                .find(|path| path != &item.path)
-                .unwrap();
-            assert_eq!(std::fs::read(quarantine.join("metadata")).unwrap(), info);
-        } else {
-            assert_eq!((report.recovered, report.failures), (1, Vec::new()));
-            assert_eq!(std::fs::read(&item.info).unwrap(), info);
-            assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
-        }
-    }
-}
-
-#[test]
 fn r2_locked_alternating_fuse_folder_can_be_emptied_and_gives_back_its_mode() {
     // SAFETY: geteuid takes no arguments and cannot fail.
     if unsafe { libc::geteuid() } == 0 {

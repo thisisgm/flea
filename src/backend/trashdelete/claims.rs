@@ -377,3 +377,7 @@ mod tests;
 #[cfg(test)]
 #[path = "restore_small_batch_tests.rs"]
 mod small_batch_tests;
+
+#[cfg(test)]
+#[path = "fuse_trash_r3_batch_tests.rs"]
+mod fuse_batch_tests;

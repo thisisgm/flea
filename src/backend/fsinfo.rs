@@ -82,7 +82,12 @@ fn statfs_raw(path: &Path) -> Option<StatFs> {
     // Every field is written by the call, so the zeroed value is never read as a result.
     let mut buf: StatFs = unsafe { std::mem::zeroed() };
     #[cfg(test)]
-    STATFS_CALLS.with(|n| n.set(n.get() + 1));
+    {
+        STATFS_CALLS.with(|n| n.set(n.get() + 1));
+        if FAIL_STATFS.get() {
+            return None;
+        }
+    }
     if unsafe { statfs(c.as_ptr(), &mut buf) } != 0 {
         return None;
     }
@@ -110,6 +115,7 @@ pub fn read_usage_blocks(path: &Path) -> Option<(u64, u64)> {
 #[cfg(test)]
 thread_local! {
     static STATFS_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static FAIL_STATFS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAKE_MAGIC: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
 }
 
@@ -117,6 +123,22 @@ thread_local! {
 #[cfg(test)]
 pub fn test_magic(magic: Option<i64>) {
     FAKE_MAGIC.set(magic);
+}
+
+#[cfg(test)]
+pub(crate) struct FailStatfs;
+#[cfg(test)]
+impl FailStatfs {
+    pub(crate) fn on() -> Self {
+        FAIL_STATFS.set(true);
+        Self
+    }
+}
+#[cfg(test)]
+impl Drop for FailStatfs {
+    fn drop(&mut self) {
+        FAIL_STATFS.set(false);
+    }
 }
 
 // A test counts statfs calls on its own thread; production never reads this.

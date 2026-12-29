@@ -222,14 +222,12 @@ impl Recovery {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
             Err(error) => return Err(Refusal::changed(error.to_string())),
         };
-        let metadata = optional_identity(&metadata_path)?;
-        let fuse_delete = destination.is_empty() && view.renumbers();
-        let returned = (metadata.is_some() || fuse_delete)
-            && (had_payload || view.returned(&fd_path(&parent, name), &payload, fuse_delete)?);
-        if let Some(metadata) = metadata {
+        if let Some(metadata) = optional_identity(&metadata_path)? {
             if view.moved(&expected("metadata")?, metadata) != expected("metadata")? {
                 return Err(Refusal::changed("Recovery Trash metadata changed."));
             }
+            let returned = had_payload
+                || view.returned(&fd_path(&parent, name), &payload, destination.is_empty())?;
             if returned {
                 let info = path("info")?;
                 let infos = open_dir(info.parent().changed("Missing Trash metadata parent.")?)?;

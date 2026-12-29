@@ -17,6 +17,7 @@ struct Swap {
     name: &'static str,
     replacement: PathBuf,
     saved: PathBuf,
+    skip_reads: usize,
 }
 
 pub(super) fn directory_stat(mut value: Identity) -> Identity {
@@ -44,7 +45,8 @@ pub(super) fn directory_stat(mut value: Identity) -> Identity {
 }
 
 pub(super) fn staged(path: &Path, result: std::io::Result<Identity>) -> std::io::Result<Identity> {
-    if !RENUMBER.with(Cell::get) {
+    let renumber = RENUMBER.get();
+    if !renumber && !claim_tests::simulated_fuse() {
         return result;
     }
     let Ok(mut value) = result else {
@@ -67,25 +69,31 @@ pub(super) fn staged(path: &Path, result: std::io::Result<Identity>) -> std::io:
     }
     let target = SWAP.with(|slot| {
         let mut slot = slot.borrow_mut();
-        if slot
-            .as_ref()
-            .is_some_and(|swap| absolute.file_name() == Some(OsStr::new(swap.name)))
-        {
-            slot.take()
-        } else {
-            None
+        let swap = slot.as_mut()?;
+        if absolute.file_name() != Some(OsStr::new(swap.name)) {
+            return None;
         }
+        if swap.skip_reads == 0 {
+            return slot.take();
+        }
+        swap.skip_reads -= 1;
+        None
     });
     if let Some(swap) = target {
         let root = swap.saved.parent().unwrap();
         assert!(root.join(".flea-test-sandbox").is_file() && absolute.starts_with(root));
         std::fs::hard_link(&absolute, swap.saved).unwrap();
         std::fs::rename(swap.replacement, &absolute).unwrap();
-        value = Identity::of(&absolute.symlink_metadata().unwrap());
+        let replacement = Identity::of(&absolute.symlink_metadata().unwrap());
+        if claim_tests::simulated_fuse() {
+            assert_eq!(replacement, value);
+        }
+        value = replacement;
     }
-    if absolute
-        .file_name()
-        .is_some_and(|name| !name.as_bytes().starts_with(b".flea-delete-"))
+    if renumber
+        && absolute
+            .file_name()
+            .is_some_and(|name| !name.as_bytes().starts_with(b".flea-delete-"))
     {
         value.ino ^= 1 << 63;
     }
@@ -109,7 +117,7 @@ impl Drop for Stage {
     }
 }
 
-fn fixture(d: &TestDir, name: &str, shape: &str) -> (Reviewed, PathBuf) {
+pub(super) fn fixture(d: &TestDir, name: &str, shape: &str) -> (Reviewed, PathBuf) {
     let original = d.join(&format!("original/{name}"));
     d.dir("files");
     d.dir("info");
@@ -130,8 +138,8 @@ fn fixture(d: &TestDir, name: &str, shape: &str) -> (Reviewed, PathBuf) {
             original.display()
         ),
     );
-    let meta = path.symlink_metadata().unwrap();
-    let item = Reviewed::inspect(path, &format!("l{}:{}", meta.dev(), meta.ino())).unwrap();
+    let id = identity(&path).unwrap();
+    let item = Reviewed::inspect(path, &format!("l{}:{}", id.dev, id.ino)).unwrap();
     (item, original)
 }
 
@@ -251,7 +259,7 @@ fn fuse_trash_cancel_nested_delete_keeps_survivors_paired() {
     assert_eq!(std::fs::read_dir(d.join("recovery")).unwrap().count(), 0);
 }
 
-fn replace_bytes(d: &TestDir, source: &Path) -> (PathBuf, Vec<u8>) {
+pub(super) fn replace_bytes(d: &TestDir, source: &Path) -> (PathBuf, Vec<u8>) {
     let saved = source.symlink_metadata().unwrap();
     let original = std::fs::read_to_string(source).unwrap();
     let content = if source.extension() == Some(OsStr::new("trashinfo")) {
@@ -269,7 +277,7 @@ fn replace_bytes(d: &TestDir, source: &Path) -> (PathBuf, Vec<u8>) {
     handle.set_modified(saved.modified().unwrap()).unwrap();
     let fake = identity(&replacement).unwrap();
     let real = Identity::of(&saved);
-    assert_ne!(fake.ino, real.ino);
+    assert_ne!(handle.metadata().unwrap().ino(), saved.ino());
     assert_eq!(Identity { ino: real.ino, ..fake }, real);
     (replacement, content.into_bytes())
 }
@@ -290,6 +298,7 @@ fn fuse_trash_same_metadata_replacements_are_refused() {
                     name: target,
                     replacement,
                     saved: saved.clone(),
+                    skip_reads: 0,
                 }));
                 assert!(item.restore(&original, &d.join("recovery")).is_err());
                 assert!(SWAP.with(|slot| slot.borrow().is_none()));
@@ -371,3 +380,6 @@ mod replay;
 
 #[path = "fuse_trash_r2_tests.rs"]
 mod r2;
+
+#[path = "fuse_trash_r3_tests.rs"]
+mod r3;
