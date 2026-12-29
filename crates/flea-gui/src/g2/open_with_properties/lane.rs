@@ -151,8 +151,7 @@ fn scratch_dir(base: &str) -> Option<String> {
         let mut db = DirBuilder::new();
         #[cfg(unix)]
         db.mode(0o700);
-        (is_scratch_dir(base, &dir) && db.create(&dir).is_ok())
-            .then_some(dir)
+        (is_scratch_dir(base, &dir) && db.create(&dir).is_ok()).then_some(dir)
     })
 }
 

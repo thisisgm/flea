@@ -1,5 +1,7 @@
 //! The existing backend owns sandboxed external thumbnailers and RAW extraction.
 use super::Request;
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 use std::{
     io::Read,
     path::Path,
@@ -10,8 +12,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-#[cfg(unix)]
-use std::os::unix::process::CommandExt;
 
 use flea::backend::rastertemp::{discard_in, preview_dir, MAX_OUTPUT_BYTES};
 

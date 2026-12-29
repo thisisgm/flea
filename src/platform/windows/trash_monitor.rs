@@ -21,29 +21,17 @@ use windows_sys::Win32::Storage::FileSystem::{
 use windows_sys::Win32::System::Threading::{
     CreateEventW, SetEvent, WaitForMultipleObjects, INFINITE,
 };
-
-#[repr(C)]
-struct ShQueryRbInfo {
-    cb_size: u32,
-    i64_size: i64,
-    i64_num_items: i64,
-}
-
-#[link(name = "shell32")]
-unsafe extern "system" {
-    fn SHQueryRecycleBinW(psz_root_path: *const u16, p_sh_query_rb_info: *mut ShQueryRbInfo)
-        -> i32;
-}
+use windows_sys::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
 
 fn query_recycle_bin_count() -> u64 {
-    let mut info = ShQueryRbInfo {
-        cb_size: std::mem::size_of::<ShQueryRbInfo>() as u32,
-        i64_size: 0,
-        i64_num_items: 0,
+    let mut info = SHQUERYRBINFO {
+        cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
+        i64Size: 0,
+        i64NumItems: 0,
     };
     let hr = unsafe { SHQueryRecycleBinW(std::ptr::null(), &mut info) };
-    if hr == 0 && info.i64_num_items >= 0 {
-        info.i64_num_items as u64
+    if hr == 0 && info.i64NumItems >= 0 {
+        info.i64NumItems as u64
     } else {
         0
     }

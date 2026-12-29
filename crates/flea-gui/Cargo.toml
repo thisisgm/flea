@@ -26,8 +26,6 @@ unicode-bidi = "=0.3.18"
 raw-window-handle = "=0.6.2"
 
 [target.'cfg(unix)'.dependencies]
-gpui = { workspace = true, features = ["wayland", "x11"] }
-gpui_platform = { workspace = true, features = ["multithreaded", "x11", "wayland"] }
 wayland-client = "=0.31.15"
 wayland-protocols = { version = "=0.32.13", features = ["client", "unstable"] }
 zbus = { version = "=5.19.1", default-features = false }

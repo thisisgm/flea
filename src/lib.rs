@@ -1,10 +1,6 @@
 //! Shared, dependency-free protocol primitives for Flea frontends.
 extern crate self as flea;
 
-#[cfg(unix)]
-pub mod app_scope;
-#[cfg(not(unix))]
-#[path = "platform/windows/app_scope.rs"]
 pub mod app_scope;
 pub mod argbudget;
 pub mod backend_lines;

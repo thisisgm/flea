@@ -31,17 +31,17 @@ impl WakeKind {
     pub(crate) const DEVICES: Self = Self(1);
     pub(crate) const MOUNTS: Self = Self(2);
     pub(crate) const ALL: Self = Self(3);
-    pub(crate) fn devices(self) -> bool {
-        self.0 & 1 != 0
-    }
-    pub(crate) fn mounts(self) -> bool {
-        self.0 & 2 != 0
+    pub(crate) fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
     }
     pub(crate) fn is_empty(self) -> bool {
         self.0 == 0
     }
-    pub(crate) fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
+    pub(crate) fn devices(self) -> bool {
+        (self.0 & 1) != 0
+    }
+    pub(crate) fn mounts(self) -> bool {
+        (self.0 & 2) != 0
     }
 }
 

@@ -179,30 +179,12 @@ pub trait HostProc {
 
 /// Full compile-time OS delegate combining every per-concern trait.
 pub trait Platform:
-    OsMeta
-    + PathFs
-    + DirEnum
-    + DirWatch
-    + FileOps
-    + TrashBin
-    + DesktopShell
-    + Clipboard
-    + Thumbs
-    + HostProc
+    OsMeta + PathFs + DirEnum + DirWatch + FileOps + TrashBin + DesktopShell + Clipboard + Thumbs + HostProc
 {
 }
 
-impl<T> Platform for T where
-    T: OsMeta
-        + PathFs
-        + DirEnum
-        + DirWatch
-        + FileOps
-        + TrashBin
-        + DesktopShell
-        + Clipboard
-        + Thumbs
-        + HostProc
+impl<T: OsMeta + PathFs + DirEnum + DirWatch + FileOps + TrashBin + DesktopShell + Clipboard + Thumbs + HostProc>
+    Platform for T
 {
 }
 

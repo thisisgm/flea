@@ -73,46 +73,54 @@ pub(crate) struct DirWatch {
     pub filter: Option<OsString>,
 }
 
-impl DirWatch {
-    pub(crate) fn file(path: &Path) -> Option<Self> {
-        Some(Self {
-            dir: path.parent()?.to_path_buf(),
-            filter: Some(path.file_name()?.to_os_string()),
-        })
-    }
-}
-
 impl From<PathBuf> for DirWatch {
     fn from(dir: PathBuf) -> Self {
         Self { dir, filter: None }
     }
 }
 
-pub(crate) fn start(
+impl DirWatch {
+    pub(crate) fn file(path: &Path) -> Option<Self> {
+        let dir = path.parent()?.to_path_buf();
+        let filter = Some(path.file_name()?.to_os_string());
+        Some(Self { dir, filter })
+    }
+}
+
+pub(crate) fn start<F>(
     name: &'static str,
     dirs: Vec<DirWatch>,
     tick: Duration,
-    wake: impl FnMut() -> bool + Send + 'static,
-) -> io::Result<DirWake> {
+    wake: F,
+) -> io::Result<DirWake>
+where
+    F: FnMut() -> bool + Send + 'static,
+{
     start_mounts(name, dirs, tick, wake, MountEvents::Off)
 }
 
-pub(crate) fn start_events(
+pub(crate) fn start_events<F>(
     name: &'static str,
     dirs: Vec<DirWatch>,
     tick: Duration,
-    wake: impl FnMut(bool) -> bool + Send + 'static,
-) -> io::Result<DirWake> {
+    wake: F,
+) -> io::Result<DirWake>
+where
+    F: FnMut(bool) -> bool + Send + 'static,
+{
     start_inner(name, dirs, tick, wake, MountEvents::Off)
 }
 
-pub(crate) fn start_mounts(
+pub(crate) fn start_mounts<F>(
     name: &'static str,
     dirs: Vec<DirWatch>,
     tick: Duration,
-    mut wake: impl FnMut() -> bool + Send + 'static,
+    mut wake: F,
     mounts: MountEvents,
-) -> io::Result<DirWake> {
+) -> io::Result<DirWake>
+where
+    F: FnMut() -> bool + Send + 'static,
+{
     start_inner(name, dirs, tick, move |_| wake(), mounts)
 }
 

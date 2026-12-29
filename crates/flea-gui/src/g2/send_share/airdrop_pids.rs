@@ -109,28 +109,28 @@ pub(super) fn started(run: &Held, pid: u32) {
     }
     #[cfg(unix)]
     {
-    let mut run = run.lock().unwrap_or_else(PoisonError::into_inner);
-    // SAFETY: pidfd_open takes a pid and no flags and returns a new descriptor or -1.
-    let fd = unsafe { syscall(SYS_PIDFD_OPEN, i64::from(pid), 0i64) };
-    if fd < 0 {
-        let error = std::io::Error::last_os_error();
-        eprintln!("flea: AirDrop holds CLI process {pid} by its pid alone: {error}");
-        run.pid = Some(pid);
-        if run.stopped {
-            terminate_pid(pid);
+        let mut run = run.lock().unwrap_or_else(PoisonError::into_inner);
+        // SAFETY: pidfd_open takes a pid and no flags and returns a new descriptor or -1.
+        let fd = unsafe { syscall(SYS_PIDFD_OPEN, i64::from(pid), 0i64) };
+        if fd < 0 {
+            let error = std::io::Error::last_os_error();
+            eprintln!("flea: AirDrop holds CLI process {pid} by its pid alone: {error}");
+            run.pid = Some(pid);
+            if run.stopped {
+                terminate_pid(pid);
+            }
+            return;
         }
-        return;
-    }
-    let fd = fd as i32;
-    run.pidfd = Some(fd);
-    let tracked = track(&LIVE, fd);
-    if !tracked {
-        eprintln!("flea: AirDrop ends CLI process {pid}: {SLOTS} runs are already live");
-    }
-    arm();
-    if run.stopped || !tracked {
-        terminate(fd);
-    }
+        let fd = fd as i32;
+        run.pidfd = Some(fd);
+        let tracked = track(&LIVE, fd);
+        if !tracked {
+            eprintln!("flea: AirDrop ends CLI process {pid}: {SLOTS} runs are already live");
+        }
+        arm();
+        if run.stopped || !tracked {
+            terminate(fd);
+        }
     }
 }
 
@@ -166,7 +166,9 @@ fn forget(fd: i32) {
     }
     #[cfg(unix)]
     // SAFETY: the descriptor is this run's own pidfd, closed once.
-    unsafe { close(fd) };
+    unsafe {
+        close(fd)
+    };
 }
 
 // SIGTERM lets `flea-airdrop radio up` give Wi-Fi back; a pidfd never names a reused pid, and a process already gone answers ESRCH.
@@ -218,36 +220,36 @@ fn wait_all(fds: &[i32; SLOTS], within: Duration) {
     }
     #[cfg(unix)]
     {
-    let deadline = Instant::now() + within;
-    let mut set = [const {
-        PollFd {
-            fd: -1,
-            events: POLLIN,
-            revents: 0,
+        let deadline = Instant::now() + within;
+        let mut set = [const {
+            PollFd {
+                fd: -1,
+                events: POLLIN,
+                revents: 0,
+            }
+        }; SLOTS];
+        for (entry, fd) in set.iter_mut().zip(fds) {
+            entry.fd = *fd;
         }
-    }; SLOTS];
-    for (entry, fd) in set.iter_mut().zip(fds) {
-        entry.fd = *fd;
-    }
-    loop {
-        // An exited run stays readable until reaped, and a closed descriptor answers POLLNVAL: either is done.
-        if set.iter().all(|entry| entry.fd < 0) {
-            return;
-        }
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return;
-        }
-        let slice = (left.as_millis() as i32).clamp(1, SLICE_MS);
-        // SAFETY: set is SLOTS live entries; poll skips negative descriptors.
-        unsafe { poll(set.as_mut_ptr(), SLOTS, slice) };
-        for entry in &mut set {
-            if entry.revents != 0 {
-                entry.fd = -1;
-                entry.revents = 0;
+        loop {
+            // An exited run stays readable until reaped, and a closed descriptor answers POLLNVAL: either is done.
+            if set.iter().all(|entry| entry.fd < 0) {
+                return;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            let slice = (left.as_millis() as i32).clamp(1, SLICE_MS);
+            // SAFETY: set is SLOTS live entries; poll skips negative descriptors.
+            unsafe { poll(set.as_mut_ptr(), SLOTS, slice) };
+            for entry in &mut set {
+                if entry.revents != 0 {
+                    entry.fd = -1;
+                    entry.revents = 0;
+                }
             }
         }
-    }
     }
 }
 

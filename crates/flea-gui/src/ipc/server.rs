@@ -9,12 +9,12 @@ use flea::jsondoc::Json;
 use std::io::{self, BufReader};
 #[cfg(unix)]
 use std::net::Shutdown;
+#[cfg(not(unix))]
+use std::net::TcpStream as UnixStream;
 #[cfg(unix)]
 use std::os::fd::OwnedFd;
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
-#[cfg(not(unix))]
-use std::net::TcpStream as UnixStream;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},

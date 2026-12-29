@@ -1,12 +1,12 @@
 // The local wall clock a .trashinfo DeletionDate is stamped from, split out of hometrash.rs.
 #[repr(C)]
 pub struct WallClock {
-    sec: i32,
-    min: i32,
-    hour: i32,
-    mday: i32,
-    mon: i32,
-    year: i32,
+    pub(crate) sec: i32,
+    pub(crate) min: i32,
+    pub(crate) hour: i32,
+    pub(crate) mday: i32,
+    pub(crate) mon: i32,
+    pub(crate) year: i32,
     wday: i32,
     yday: i32,
     isdst: i32,

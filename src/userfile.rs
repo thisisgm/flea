@@ -26,17 +26,10 @@ pub fn home() -> Result<PathBuf, String> {
 }
 
 fn home_from(get: Get) -> Result<PathBuf, String> {
-    env_dir_from(get, "HOME")
-        .or_else(|| {
-            #[cfg(windows)]
-            {
-                env_dir_from(get, "USERPROFILE")
-            }
-            #[cfg(not(windows))]
-            {
-                None
-            }
-        })
+    let found = env_dir_from(get, "HOME");
+    #[cfg(windows)]
+    let found = found.or_else(|| env_dir_from(get, "USERPROFILE"));
+    found
         .ok_or_else(|| "HOME is not set, so no per-user preference file can be found".to_string())
 }
 

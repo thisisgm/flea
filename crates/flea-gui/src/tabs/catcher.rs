@@ -4,11 +4,9 @@ use crate::state::Shell;
 #[cfg(unix)]
 use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui::{
-    div,
-    prelude::*,
-    px, size, AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Pixels, Point, Render,
-    Task, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions,
+    div, prelude::*, px, size, AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId,
+    Pixels, Point, Render, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle,
+    WindowKind, WindowOptions,
 };
 use std::{cell::RefCell, rc::Rc};
 

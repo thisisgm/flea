@@ -1,21 +1,31 @@
 //! Detached application launches can leave Flea's cgroup on systemd hosts.
 use std::borrow::Cow;
 use std::ffi::OsStr;
+#[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::process::Command;
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(unix)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(unix)]
 mod probe;
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn geteuid() -> u32;
 }
 
+#[cfg(unix)]
 const MAX_SLUG_LEN: usize = 48;
+#[cfg(unix)]
 static NEXT_SCOPE: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(unix)]
 struct Config<'a> {
     opt_out: Option<&'a OsStr>,
     system: &'a Path,
@@ -56,6 +66,7 @@ where
 /// A failed manager probe is shared only by launches from the same operation.
 #[derive(Default)]
 pub struct Batch {
+    #[cfg(unix)]
     manager_unavailable: bool,
 }
 
@@ -79,21 +90,32 @@ impl Batch {
         I: IntoIterator + Clone,
         I::Item: AsRef<OsStr>,
     {
-        let opt_out = std::env::var_os("FLEA_NO_SYSTEMD_SCOPE");
-        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR");
-        let config = Config {
-            opt_out: opt_out.as_deref(),
-            system: Path::new("/run/systemd/system"),
-            runtime_dir: runtime_dir.as_deref(),
-            path,
-            // SAFETY: geteuid takes no arguments and cannot fail.
-            euid: unsafe { geteuid() },
-            probe_budget: probe::PROBE_BUDGET,
-        };
-        command_with_args_in(program.as_ref(), label, args, &config, self)
+        #[cfg(unix)]
+        {
+            let opt_out = std::env::var_os("FLEA_NO_SYSTEMD_SCOPE");
+            let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR");
+            let config = Config {
+                opt_out: opt_out.as_deref(),
+                system: Path::new("/run/systemd/system"),
+                runtime_dir: runtime_dir.as_deref(),
+                path,
+                // SAFETY: geteuid takes no arguments and cannot fail.
+                euid: unsafe { geteuid() },
+                probe_budget: probe::PROBE_BUDGET,
+            };
+            command_with_args_in(program.as_ref(), label, args, &config, self)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (label, path);
+            let mut child = Command::new(program.as_ref());
+            child.args(args);
+            child
+        }
     }
 }
 
+#[cfg(unix)]
 fn command_with_args_in<I>(
     program: &OsStr,
     label: &str,
@@ -120,6 +142,7 @@ pub fn label_from_path(path: &Path) -> Cow<'_, str> {
         .map_or(Cow::Borrowed("app"), OsStr::to_string_lossy)
 }
 
+#[cfg(unix)]
 fn command_in(program: &OsStr, label: &str, config: &Config<'_>, batch: &mut Batch) -> Command {
     let Some(runner) = scope_runner(program, config, batch) else {
         return Command::new(program);
@@ -141,6 +164,7 @@ fn command_in(program: &OsStr, label: &str, config: &Config<'_>, batch: &mut Bat
     child
 }
 
+#[cfg(unix)]
 fn scope_runner(program: &OsStr, config: &Config<'_>, batch: &mut Batch) -> Option<PathBuf> {
     let path = config.path?;
     if config.opt_out.is_some_and(|value| {
@@ -175,6 +199,7 @@ fn scope_runner(program: &OsStr, config: &Config<'_>, batch: &mut Batch) -> Opti
     (!batch.manager_unavailable).then_some(runner)
 }
 
+#[cfg(unix)]
 fn can_launch(program: &OsStr, path: &OsStr) -> bool {
     if program.as_encoded_bytes().contains(&b'/') {
         return crate::runtime_program::executable(Path::new(program));
@@ -186,10 +211,12 @@ fn can_launch(program: &OsStr, path: &OsStr) -> bool {
             .any(|directory| crate::runtime_program::executable(&directory.join(program)))
 }
 
+#[cfg(unix)]
 fn has_dollar(value: &OsStr) -> bool {
     value.as_encoded_bytes().contains(&b'$')
 }
 
+#[cfg(unix)]
 fn unit_name(label: &str) -> String {
     let pid = std::process::id();
     let seq = NEXT_SCOPE.fetch_add(1, Ordering::Relaxed);
@@ -203,6 +230,7 @@ fn unit_name(label: &str) -> String {
     )
 }
 
+#[cfg(unix)]
 fn slug(label: &str) -> String {
     let label = label.strip_suffix(".desktop").unwrap_or(label);
     let mut slug = String::new();
@@ -226,6 +254,6 @@ fn slug(label: &str) -> String {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "app_scope_tests.rs"]
 mod tests;

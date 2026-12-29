@@ -1,9 +1,9 @@
 //! The settings read used to draw frame one, with a stamp to cover watcher installation.
 use super::store::{Landed, Worker};
 use flea::{jsondoc::Json, uistore::Store};
-use std::path::Path;
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Stamp {

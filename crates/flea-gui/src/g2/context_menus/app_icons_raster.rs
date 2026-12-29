@@ -4,13 +4,13 @@ use crate::g2::{
 };
 use flea::ui_logic_open_with_properties::openwith::icons::Icons;
 use gpui::{RenderImage, SvgRenderer};
+#[cfg(unix)]
+use std::os::fd::AsRawFd;
 use std::{
     fs::File,
     path::{Path, PathBuf},
     sync::Arc,
 };
-#[cfg(unix)]
-use std::os::fd::AsRawFd;
 
 pub(super) fn render(
     key: &str,

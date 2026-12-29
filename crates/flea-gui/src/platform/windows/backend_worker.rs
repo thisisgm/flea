@@ -9,26 +9,13 @@ use std::sync::{mpsc::Receiver, Arc, Mutex, PoisonError};
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const PIPE_READ_BUFFER: usize = 64 * 1024;
 
-fn encode_control(bytes: &mut Vec<u8>, control: Control) -> bool {
+fn encode_control(bytes: &mut Vec<u8>, control: Control) -> std::io::Result<bool> {
     bytes.clear();
     let mut quit = false;
     match control {
-        Control::List {
-            path,
-            select,
-            first,
-        } => Request::List {
-            path: &path,
-            select: select.as_deref(),
-            first,
-        }
-        .write_to(bytes)
-        .expect("writing a Vec"),
-        Control::Window { start, count } => Request::Window { start, count }
-            .write_to(bytes)
-            .expect("writing a Vec"),
-        Control::Rows { command, action } => {
-            transport::write_rows(bytes, command, &action).expect("writing a Vec")
+        Control::Quit => {
+            quit = true;
+            Request::Quit.write_to(bytes)?;
         }
         Control::Line(line) => {
             bytes.extend_from_slice(line.as_bytes());
@@ -36,12 +23,20 @@ fn encode_control(bytes: &mut Vec<u8>, control: Control) -> bool {
                 bytes.push(b'\n');
             }
         }
-        Control::Quit => {
-            quit = true;
-            Request::Quit.write_to(bytes).expect("writing a Vec")
+        Control::Rows { command, action } => transport::write_rows(bytes, command, &action)?,
+        Control::Window { start, count } => Request::Window { start, count }.write_to(bytes)?,
+        Control::List {
+            first,
+            path,
+            select,
+        } => Request::List {
+            first,
+            path: &path,
+            select: select.as_deref(),
         }
+        .write_to(bytes)?,
     }
-    quit
+    Ok(quit)
 }
 
 pub(super) struct Worker<'a> {
@@ -52,20 +47,22 @@ pub(super) struct Worker<'a> {
     output: &'a async_channel::Sender<Event>,
 }
 
+type SharedState = (
+    Arc<Mutex<super::Writable>>,
+    Arc<Mutex<super::transfers::Transfers>>,
+);
+
 impl<'a> Worker<'a> {
     pub(super) fn new(
         requests: Receiver<Control>,
         _wake: (),
-        closing: Arc<Mutex<Closing>>,
-        (folders, transfers): (
-            Arc<Mutex<super::Writable>>,
-            Arc<Mutex<super::transfers::Transfers>>,
-        ),
+        _closing: Arc<Mutex<Closing>>,
+        (folders, transfers): SharedState,
         output: &'a async_channel::Sender<Event>,
     ) -> Self {
         Self {
             requests,
-            _closing: closing,
+            _closing,
             folders,
             transfers,
             output,
@@ -102,7 +99,9 @@ impl<'a> Worker<'a> {
             .spawn(move || {
                 let mut buf = Vec::with_capacity(256);
                 while let Ok(ctrl) = requests.recv() {
-                    let quit = encode_control(&mut buf, ctrl);
+                    let Ok(quit) = encode_control(&mut buf, ctrl) else {
+                        break;
+                    };
                     if stdin.write_all(&buf).is_err() || stdin.flush().is_err() || quit {
                         break;
                     }
@@ -111,43 +110,14 @@ impl<'a> Worker<'a> {
 
         let mut reader = BufReader::with_capacity(PIPE_READ_BUFFER, stdout);
         let mut line = String::new();
-        loop {
-            line.clear();
-            match reader.read_line(&mut line) {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {
-                    let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
-                    if trimmed.is_empty() {
-                        continue;
-                    }
-                    if self
-                        .transfers
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .answered(trimmed)
-                    {
-                        continue;
-                    }
-                    let parsed = transport::wire_line(trimmed);
-                    if let Some((folder, writable)) = parsed.listed_folder {
-                        self.folders
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .record(folder, writable);
-                    }
-                    if let Some(changed) = parsed.reload_changed {
-                        let request = match &parsed.event {
-                            Event::Numbered { request, .. } => Some(*request),
-                            _ => None,
-                        };
-                        let changed = Event::ReloadChanged(changed).numbered(request);
-                        let _ = self.output.send_blocking(changed);
-                    }
-                    if self.output.send_blocking(parsed.event).is_err() {
-                        break;
-                    }
-                }
+        while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
+            let trimmed = line.trim_end_matches(['\r', '\n']);
+            if !trimmed.is_empty()
+                && !dispatch_reply(&self.transfers, &self.folders, self.output, trimmed)
+            {
+                break;
             }
+            line.clear();
         }
         let _ = child.kill();
         let _ = child.wait();
@@ -156,4 +126,34 @@ impl<'a> Worker<'a> {
         }
         Ok(())
     }
+}
+
+fn dispatch_reply(
+    transfers: &Mutex<super::transfers::Transfers>,
+    folders: &Mutex<super::Writable>,
+    output: &async_channel::Sender<Event>,
+    trimmed: &str,
+) -> bool {
+    if transfers
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .answered(trimmed)
+    {
+        return true;
+    }
+    let parsed = transport::wire_line(trimmed);
+    if let Some((folder, writable)) = parsed.listed_folder {
+        folders
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .record(folder, writable);
+    }
+    if let Some(changed) = parsed.reload_changed {
+        let req = match &parsed.event {
+            Event::Numbered { request, .. } => Some(*request),
+            _ => None,
+        };
+        let _ = output.send_blocking(Event::ReloadChanged(changed).numbered(req));
+    }
+    output.send_blocking(parsed.event).is_ok()
 }

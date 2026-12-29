@@ -12,8 +12,6 @@ use gpui::{
 };
 #[cfg(unix)]
 use std::os::unix::fs::FileExt;
-#[cfg(windows)]
-use std::os::windows::fs::FileExt;
 use std::sync::Arc;
 
 /// The host's backend: sends `office::request_line` under an id it returns; replies come back through `reply`.
@@ -365,7 +363,7 @@ fn sniff_file(path: &str) -> (bool, usize) {
         #[cfg(unix)]
         let read = file.as_file().read_at(&mut buf, at).ok()?;
         #[cfg(windows)]
-        let read = file.as_file().seek_read(&mut buf, at).ok()?;
+        let read = std::os::windows::fs::FileExt::seek_read(file.as_file(), &mut buf, at).ok()?;
         buf.truncate(read);
         Some(buf)
     })

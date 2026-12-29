@@ -18,9 +18,21 @@ pub(super) struct Process {
     peeked: Option<Result<Vec<u8>, String>>,
 }
 
+fn parse_line(line: &[u8], limit: usize) -> Result<(Json, usize), String> {
+    if line.len() > limit {
+        return Err(format!("plugin message exceeds {limit} bytes"));
+    }
+    let msg = if line.len() > protocol::MAX_MESSAGE {
+        protocol::parse_object(line)?
+    } else {
+        protocol::parse(line)?
+    };
+    Ok((msg, line.len()))
+}
+
 impl Process {
     pub(super) fn start(config: &Config, stop: &Stop) -> Result<Self, String> {
-        let _checkout = config
+        let _guard = config
             .startup_lock
             .as_ref()
             .map(|lock| lock())
@@ -42,10 +54,7 @@ impl Process {
                             break;
                         }
                         Ok(_) => {
-                            if buf.ends_with(b"\n") {
-                                buf.pop();
-                            }
-                            if buf.ends_with(b"\r") {
+                            while matches!(buf.last(), Some(b'\n' | b'\r')) {
                                 buf.pop();
                             }
                             if tx.send(Ok(buf)).is_err() {
@@ -66,17 +75,17 @@ impl Process {
             lines: rx,
             peeked: None,
         };
-        let hello = |error: String| {
-            if error == TIMED_OUT {
-                protocol::HELLO_TIMEOUT.to_string()
+        let map_hello = |err: String| {
+            if err == TIMED_OUT {
+                protocol::HELLO_TIMEOUT.to_owned()
             } else {
-                error
+                err
             }
         };
         process
             .write(&config.hello, deadline, stop)
-            .map_err(hello)?;
-        let (ready, _) = process.read("ready", deadline, stop).map_err(hello)?;
+            .map_err(map_hello)?;
+        let (ready, _) = process.read("ready", deadline, stop).map_err(map_hello)?;
         protocol::ready(&ready)?;
         Ok(process)
     }
@@ -161,12 +170,12 @@ impl Process {
         if Instant::now() >= deadline {
             return Err(TIMED_OUT.into());
         }
-        let mut bytes = compact(value).into_bytes();
-        if bytes.len() > protocol::MAX_MESSAGE {
+        let mut payload = compact(value).into_bytes();
+        if payload.len() > protocol::MAX_MESSAGE {
             return Err("plugin request exceeds 64 KiB".into());
         }
-        bytes.push(b'\n');
-        self.input.write_all(&bytes).map_err(|e| e.to_string())?;
+        payload.push(b'\n');
+        self.input.write_all(&payload).map_err(|e| e.to_string())?;
         self.input.flush().map_err(|e| e.to_string())
     }
 
@@ -186,16 +195,7 @@ impl Process {
                 return Err("plugin stopped".into());
             }
             if let Some(item) = self.peeked.take() {
-                let line = item?;
-                if line.len() > limit {
-                    return Err(format!("plugin message exceeds {limit} bytes"));
-                }
-                let msg = if line.len() > protocol::MAX_MESSAGE {
-                    protocol::parse_object(&line)?
-                } else {
-                    protocol::parse(&line)?
-                };
-                return Ok((msg, line.len()));
+                return parse_line(&item?, limit);
             }
             let now = Instant::now();
             if now >= deadline {
@@ -205,21 +205,10 @@ impl Process {
                 .saturating_duration_since(now)
                 .min(Duration::from_millis(50));
             match self.lines.recv_timeout(slice) {
-                Ok(Ok(line)) => {
-                    if line.len() > limit {
-                        return Err(format!("plugin message exceeds {limit} bytes"));
-                    }
-                    let msg = if line.len() > protocol::MAX_MESSAGE {
-                        protocol::parse_object(&line)?
-                    } else {
-                        protocol::parse(&line)?
-                    };
-                    return Ok((msg, line.len()));
-                }
-                Ok(Err(e)) => return Err(e),
+                Ok(item) => return parse_line(&item?, limit),
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    return Err("plugin closed stdout".into())
+                    return Err("plugin closed stdout".into());
                 }
             }
         }

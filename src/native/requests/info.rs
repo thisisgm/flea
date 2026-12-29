@@ -118,14 +118,21 @@ impl Server {
             "meta" => {
                 let row = number(&doc, "row").unwrap_or(0) as usize;
                 let current = self.shared.current();
+                let kind = if current.view.rows.is_dir(row) {
+                    meta::AskKind::Dir {
+                        hidden: current.view.scope.hidden,
+                    }
+                } else {
+                    meta::AskKind::File {
+                        archive: flag(&doc, "archive").unwrap_or(false),
+                        text: flag(&doc, "text").unwrap_or(true),
+                    }
+                };
                 let ask = meta::Ask {
                     row,
                     token: number(&doc, "token").unwrap_or(0),
-                    archive: flag(&doc, "archive").unwrap_or(false),
-                    text: flag(&doc, "text").unwrap_or(true),
-                    hidden: current.view.scope.hidden,
                     path: current.view.path(row),
-                    dir: current.view.rows.is_dir(row),
+                    kind,
                     size: current.view.rows.size(row),
                 };
                 drop(current);

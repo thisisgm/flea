@@ -7,10 +7,10 @@ use flea::ipc::{
 use flea::jsondoc::Json;
 use std::ffi::c_int;
 use std::io::{self, BufReader};
-#[cfg(unix)]
-use std::os::{fd::AsRawFd, unix::net::UnixStream};
 #[cfg(not(unix))]
 use std::net::TcpStream as UnixStream;
+#[cfg(unix)]
+use std::os::{fd::AsRawFd, unix::net::UnixStream};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     mpsc::{self, RecvTimeoutError},

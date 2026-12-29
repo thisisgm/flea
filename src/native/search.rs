@@ -42,7 +42,7 @@ impl Index {
         let start = self.folded.len();
         self.folded.push_str(rel);
         self.folded[start..].make_ascii_lowercase();
-        let bits = char_bits(self.folded[start..].as_bytes());
+        let bits = char_bits(&self.folded.as_bytes()[start..]);
         self.spans.push((start as u32, base_off, len));
         self.bits.push(bits);
         self.rows.push(rel, dir, size, mtime);

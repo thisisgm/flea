@@ -6,6 +6,8 @@ use flea::{
     ui_logic_status_feedback::{errors, status::Hint},
 };
 use gpui::{Context, Task, Window};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::{
     ffi::OsStr,
     io,
@@ -16,8 +18,6 @@ use std::{
     },
     time::Duration,
 };
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
 
 type Job = Box<dyn FnOnce() + Send>;
 type Identity = (u64, u64);
@@ -338,7 +338,9 @@ fn directory_identity(path: &Path) -> io::Result<Identity> {
     {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).hash(&mut h);
+        path.canonicalize()
+            .unwrap_or_else(|_| path.to_path_buf())
+            .hash(&mut h);
         Ok((stat.len(), h.finish()))
     }
 }

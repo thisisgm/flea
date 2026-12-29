@@ -51,15 +51,21 @@ impl ThemePaths {
 
     // Run on a background thread; missing optional shell files mean Commons defaults, other errors propagate.
     pub fn load(&self, stop: Option<u32>, resolved_family: &str) -> io::Result<Theme> {
-        let colors = fs::read_to_string(self.current.join("theme/colors.toml")).or_else(|err| {
-            #[cfg(windows)]
-            if let Ok(cfg) = crate::userfile::config_home() {
-                if let Ok(text) = fs::read_to_string(cfg.join("flea").join("colors.toml")) {
-                    return Ok(text);
+        let colors = match fs::read_to_string(self.current.join("theme/colors.toml")) {
+            Ok(text) => text,
+            Err(err) => {
+                #[cfg(windows)]
+                if let Ok(cfg) = crate::userfile::config_home()
+                    && let Ok(text) = fs::read_to_string(cfg.join("flea").join("colors.toml"))
+                {
+                    text
+                } else {
+                    return Err(err);
                 }
+                #[cfg(not(windows))]
+                return Err(err);
             }
-            Err(err)
-        })?;
+        };
         let shell = optional(&self.current.join("theme/shell.toml"))?;
         let user = optional(&self.user_shell)?;
         Ok(Theme::resolve(

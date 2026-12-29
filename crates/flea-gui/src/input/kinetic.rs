@@ -185,57 +185,50 @@ impl Kinetic {
         }
     }
 
-    // Past the bound travel resists; banked travel from a swapped listing is dropped.
-    // On Windows, DirectManipulation already drives native touchpad inertia and keeps emitting
-    // Moved events until inertia ends, so hard-clamp to [min, max] (zero stuck overscroll!).
+    // Past the bound travel resists; Windows DirectManipulation owns inertia, so hard-clamp there.
     fn touch(&mut self, axis: &mut Axis, delta: f64) {
-        #[cfg(windows)]
-        {
+        if cfg!(windows) {
             self.over = 0.;
-            self.write(axis, axis.at - delta);
+            return self.write(axis, axis.at - delta);
+        }
+        if self.over != 0. && !axis.outside() {
+            self.over = 0.;
+        }
+        let length = axis.size.max(1.);
+        if self.over == 0. {
+            let want = axis.at - delta;
+            if want >= axis.limits.min && want <= axis.limits.max {
+                self.write(axis, want);
+            } else {
+                let at = self.bank_over(axis, want, length);
+                self.write_raw(axis, at);
+            }
             return;
         }
-        #[cfg(not(windows))]
-        {
-            if self.over != 0. && !axis.outside() {
-                self.over = 0.;
-            }
-            let length = axis.size.max(1.);
-            if self.over == 0. {
-                let want = axis.at - delta;
-                if want >= axis.limits.min && want <= axis.limits.max {
-                    self.write(axis, want);
-                } else {
-                    let at = self.bank_over(axis, want, length);
-                    self.write_raw(axis, at);
-                }
-                return;
-            }
-            let below = self.over < 0.;
-            let banked = if below {
-                self.over.abs() + delta
+        let below = self.over < 0.;
+        let banked = if below {
+            self.over.abs() + delta
+        } else {
+            self.over.abs() - delta
+        };
+        if banked <= 0. {
+            let inside = if below {
+                axis.limits.min - banked
             } else {
-                self.over.abs() - delta
+                axis.limits.max + banked
             };
-            if banked <= 0. {
-                let inside = if below {
-                    axis.limits.min - banked
-                } else {
-                    axis.limits.max + banked
-                };
-                self.over = 0.;
-                self.write(axis, inside);
-                return;
-            }
-            let shown = over_resist(banked, length);
-            self.over = if below { -banked } else { banked };
-            let at = if below {
-                axis.limits.min - shown
-            } else {
-                axis.limits.max + shown
-            };
-            self.write_raw(axis, at);
+            self.over = 0.;
+            self.write(axis, inside);
+            return;
         }
+        let shown = over_resist(banked, length);
+        self.over = if below { -banked } else { banked };
+        let at = if below {
+            axis.limits.min - shown
+        } else {
+            axis.limits.max + shown
+        };
+        self.write_raw(axis, at);
     }
 
     /// A past-bound lift returns on the OutCubic open duration, at once under reduced motion.
@@ -259,24 +252,16 @@ impl Kinetic {
     }
 
     fn start_tail(&mut self, now: f64) {
-        #[cfg(windows)]
-        {
-            let _ = now;
-            self.samples.clear();
-            self.velocity = 0.;
-            self.active = false;
+        if cfg!(windows) {
+            return self.stop_tail();
+        }
+        if self.over != 0. || (self.samples.is_empty() && self.active) {
             return;
         }
-        #[cfg(not(windows))]
-        {
-            if self.over != 0. || (self.samples.is_empty() && self.active) {
-                return;
-            }
-            let (_, velocity) = lift_velocity(&self.samples, now);
-            self.samples.clear();
-            self.velocity = velocity;
-            self.active = velocity != 0.;
-        }
+        let (_, velocity) = lift_velocity(&self.samples, now);
+        self.samples.clear();
+        self.velocity = velocity;
+        self.active = velocity != 0.;
     }
 
     /// Routes one event; true when it was consumed, so an edge event keeps propagating.

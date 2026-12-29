@@ -4,14 +4,14 @@ use super::{
     REQUIRED_COUNT,
 };
 use crate::presentation::wake::DirWatch;
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::{
     ffi::OsStr,
     fs::{self, Metadata},
     io::{self, Read},
     path::{Path, PathBuf},
 };
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
 
 pub(super) const FONTCONFIG_DROPIN_CAP: usize = 256;
 
@@ -158,7 +158,16 @@ fn stamp(meta: &Metadata) -> FileStamp {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .unwrap_or_default();
-        (0, 0, meta.len(), d.as_secs() as i64, d.subsec_nanos() as i64, 0, 0, 0o644)
+        (
+            0,
+            0,
+            meta.len(),
+            d.as_secs() as i64,
+            d.subsec_nanos() as i64,
+            0,
+            0,
+            0o644,
+        )
     }
 }
 

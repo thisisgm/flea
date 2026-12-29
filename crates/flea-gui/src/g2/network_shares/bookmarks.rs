@@ -1,15 +1,15 @@
 //! Legacy Network edits re-read under a file lock and publish an atomic replacement off-thread.
 use flea::{backend::regfile, ui_logic_rail_places::places};
+#[cfg(unix)]
+use std::os::unix::{
+    fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+    io::AsRawFd,
+};
 use std::{
     fs::{self, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
-};
-#[cfg(unix)]
-use std::os::unix::{
-    fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-    io::AsRawFd,
 };
 
 #[derive(Clone, Debug)]
@@ -109,10 +109,7 @@ fn write(path: &Path, edit: &Edit) -> Result<bool, Failure> {
                 let _ = meta;
                 0o600u32
             };
-            (
-                String::from_utf8(bytes).map_err(|_| read_failure(edit))?,
-                m,
-            )
+            (String::from_utf8(bytes).map_err(|_| read_failure(edit))?, m)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (String::new(), 0o600),
         Err(_) => return Err(read_failure(edit)),

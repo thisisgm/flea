@@ -9,10 +9,11 @@ use std::{
 mod rc_embed;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("crate directory"));
-    let repo_root = manifest_dir.join("../..");
-    let root = repo_root.join("ci/visual/scenes");
+    let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("crate directory"))
+        .join("../../ci/visual/scenes");
     println!("cargo:rerun-if-changed={}", root.display());
+    let repo_root =
+        PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("crate directory")).join("../..");
     let mut paths: Vec<_> = fs::read_dir(root)
         .expect("scene manifest directory")
         .map(|entry| entry.expect("scene manifest entry").path())

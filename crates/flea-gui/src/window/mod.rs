@@ -22,7 +22,6 @@ pub(crate) mod glass;
 pub mod glass_tag;
 mod gpu_report;
 pub mod icon_sync;
-pub mod win_icon;
 pub mod input;
 pub(crate) mod jump;
 pub(crate) mod key_delivery;
@@ -104,6 +103,7 @@ pub(crate) mod user_keys_tests;
 mod vf6_tests;
 #[cfg(test)]
 mod view_transition_atomicity_tests;
+pub mod win_icon;
 pub(crate) mod window_controls;
 
 #[cfg(test)]

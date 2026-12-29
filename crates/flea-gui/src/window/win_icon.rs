@@ -44,10 +44,22 @@ pub fn apply_to_current_thread_windows() {
         let sm_cy = GetSystemMetrics(SM_CYSMICON).max(16);
         let big_cx = GetSystemMetrics(SM_CXICON).max(32);
         let big_cy = GetSystemMetrics(SM_CYICON).max(32);
-        let small = LoadImageW(module, 1usize as *const u16, IMAGE_ICON, sm_cx, sm_cy, LR_SHARED)
-            as isize;
-        let big = LoadImageW(module, 1usize as *const u16, IMAGE_ICON, big_cx, big_cy, LR_SHARED)
-            as isize;
+        let small = LoadImageW(
+            module,
+            1usize as *const u16,
+            IMAGE_ICON,
+            sm_cx,
+            sm_cy,
+            LR_SHARED,
+        ) as isize;
+        let big = LoadImageW(
+            module,
+            1usize as *const u16,
+            IMAGE_ICON,
+            big_cx,
+            big_cy,
+            LR_SHARED,
+        ) as isize;
         if small == 0 && big == 0 {
             return;
         }

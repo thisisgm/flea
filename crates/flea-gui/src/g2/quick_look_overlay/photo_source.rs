@@ -1,13 +1,13 @@
 //! A JPEG's full decode serves every device size asked for while it is still wanted, so a resize never decodes twice.
 use image::{metadata::Orientation, DynamicImage};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::{
     fs::File,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, Weak},
     time::Duration,
 };
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
 
 pub(crate) type Decoded = (DynamicImage, Orientation);
 pub(crate) type Identity = (u64, u64, u64, i64, i64, i64, i64);
@@ -31,7 +31,15 @@ pub(crate) fn identity(meta: &std::fs::Metadata) -> Identity {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .unwrap_or_default();
-        (0, 0, meta.len(), d.as_secs() as i64, d.subsec_nanos() as i64, 0, 0)
+        (
+            0,
+            0,
+            meta.len(),
+            d.as_secs() as i64,
+            d.subsec_nanos() as i64,
+            0,
+            0,
+        )
     }
 }
 /// None while the first decode runs; then its pixels, or None when it failed.

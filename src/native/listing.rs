@@ -68,8 +68,7 @@ impl Listing {
     pub fn volumes() -> Self {
         let mut listing = Self::default();
         for name in Os::volumes() {
-            listing.push(&name, true, 0, 0);
-            listing.rows.last_mut().expect("just pushed").flags |= VOLUME;
+            listing.push_flags(&name, 0, 0, DIR | VOLUME);
         }
         listing
     }
@@ -97,13 +96,17 @@ impl Listing {
     }
 
     pub fn push(&mut self, name: &str, dir: bool, size: u64, mtime: i64) {
+        self.push_flags(name, size, mtime, if dir { DIR } else { 0 });
+    }
+
+    fn push_flags(&mut self, name: &str, size: u64, mtime: i64, flags: u8) {
         self.sorted = None;
         self.rows.push(Row {
             at: self.names.len() as u32,
             len: name.len() as u32,
             size,
             mtime,
-            flags: if dir { DIR } else { 0 },
+            flags,
         });
         self.names.push_str(name);
     }
@@ -169,8 +172,7 @@ impl Listing {
     /// `row` of `from`, under a name of its own.
     pub fn push_from(&mut self, from: &Self, at: usize, name: &str) {
         let row = from.rows[at];
-        self.push(name, row.flags & DIR != 0, row.size, row.mtime);
-        self.rows.last_mut().expect("just pushed").flags = row.flags;
+        self.push_flags(name, row.size, row.mtime, row.flags);
     }
 
     fn kind(&self, row: &Row) -> Kind {
@@ -234,24 +236,28 @@ impl Listing {
         for group in groups {
             let slice = &mut keys[group];
             slice.sort_unstable_by_key(|&(key, _)| key);
-            let mut i = 0;
-            while i < slice.len() {
-                let key = slice[i].0;
-                let mut j = i + 1;
-                while j < slice.len() && slice[j].0 == key {
-                    j += 1;
-                }
-                if j - i > 1 {
-                    self.refine_ties(&mut slice[i..j], tie_offset);
-                }
-                i = j;
-            }
+            self.refine_runs(slice, tie_offset);
             if order.desc {
                 slice.reverse();
             }
         }
         self.rows = keys.iter().map(|&(_, at)| self.rows[at as usize]).collect();
         self.sorted = Some(order);
+    }
+
+    fn refine_runs(&self, slice: &mut [(u64, u32)], offset: usize) {
+        let mut i = 0;
+        while i < slice.len() {
+            let key = slice[i].0;
+            let mut j = i + 1;
+            while j < slice.len() && slice[j].0 == key {
+                j += 1;
+            }
+            if j - i > 1 {
+                self.refine_ties(&mut slice[i..j], offset);
+            }
+            i = j;
+        }
     }
 
     /// Recursively resolves equal-key runs using 8-byte pure-integer chunks before touching `by_name`.
@@ -281,18 +287,7 @@ impl Listing {
             return;
         }
         slice.sort_unstable_by_key(|&(key, _)| key);
-        let mut i = 0;
-        while i < slice.len() {
-            let key = slice[i].0;
-            let mut j = i + 1;
-            while j < slice.len() && slice[j].0 == key {
-                j += 1;
-            }
-            if j - i > 1 {
-                self.refine_ties(&mut slice[i..j], offset + 8);
-            }
-            i = j;
-        }
+        self.refine_runs(slice, offset + 8);
     }
 
     /// How many bytes every name starts with alike, case aside. Stops on the first mismatch.

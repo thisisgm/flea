@@ -1,8 +1,8 @@
 //! Opens a picture a document names, only when the file it reaches is under the document's own folder.
 use flea::backend::regfile::{self, RegularFile};
-use std::path::Path;
 #[cfg(unix)]
 use std::os::fd::AsRawFd;
+use std::path::Path;
 
 /// The regular file at `path`, its links followed, when it really lives under `folder` and is no larger than `limit`.
 pub(super) fn open(path: &Path, folder: &Path, limit: u64) -> Option<RegularFile> {

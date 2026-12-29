@@ -1,12 +1,6 @@
 //! Windows counterpart for Linux `udiskierule` (`udiskie` does not exist on Windows).
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Config {
-    #[default]
-    Absent,
-    Flea,
-    User,
-}
+pub const RESTART_YOURSELF: &str = "so restart it yourself: ";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
@@ -15,7 +9,13 @@ pub struct Facts {
     pub custom_config: bool,
 }
 
-pub const RESTART_YOURSELF: &str = "so restart it yourself: ";
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Config {
+    #[default]
+    Absent,
+    Flea,
+    User,
+}
 
 pub fn inspect() -> Facts {
     Facts::default()

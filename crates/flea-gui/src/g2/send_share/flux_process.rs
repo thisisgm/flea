@@ -3,13 +3,13 @@ use super::{flux::status, join::process::exit_code, picker::STATUS_TIMEOUT_SECS}
 use crate::state::Shell;
 use flea::{child_output, ui_logic_send_share::flux};
 use gpui::{Context, Window};
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 use std::{
     io,
     process::{Command, Output, Stdio},
     time::{Duration, Instant},
 };
-#[cfg(unix)]
-use std::os::unix::process::CommandExt;
 
 pub(super) const STATUS_BYTES: usize = 4 * 1024 * 1024;
 pub(super) const SHORT_BYTES: usize = 256 * 1024;

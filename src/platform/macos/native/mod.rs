@@ -64,16 +64,16 @@ impl PathFs for MacOs {
 impl DirEnum for MacOs {
     type Buffer = enumerate::Buffer;
 
+    fn kind(path: &Path) -> io::Result<EntryKind> {
+        portable::unix_kind(path)
+    }
+
     fn read_dir(
         dir: &Path,
         buffer: &mut Self::Buffer,
         visit: impl FnMut(DirEntry<'_>) -> bool,
     ) -> io::Result<()> {
         enumerate::read_dir(dir, buffer, visit)
-    }
-
-    fn kind(path: &Path) -> io::Result<EntryKind> {
-        portable::unix_kind(path)
     }
 }
 
@@ -86,32 +86,32 @@ impl DirWatch for MacOs {
 }
 
 impl FileOps for MacOs {
-    fn copy_file(src: &Path, dst: &Path, progress: Option<Progress<'_>>) -> io::Result<()> {
-        fileops::copy_file(src, dst, progress)
-    }
-
-    fn copy_link(src: &Path, dst: &Path, to_dir: bool) -> io::Result<()> {
-        Self::symlink(&std::fs::read_link(src)?, dst, to_dir)
-    }
-
-    fn mode(path: &Path) -> io::Result<u32> {
-        Ok(path.symlink_metadata()?.permissions().mode() & 0o7777)
-    }
-
-    fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-    }
-
-    fn symlink(target: &Path, link: &Path, _to_dir: bool) -> io::Result<()> {
-        std::os::unix::fs::symlink(target, link)
+    fn remove_dir(path: &Path) -> io::Result<()> {
+        portable::unix_remove_dir(path)
     }
 
     fn remove_file(path: &Path) -> io::Result<()> {
         std::fs::remove_file(path)
     }
 
-    fn remove_dir(path: &Path) -> io::Result<()> {
-        portable::unix_remove_dir(path)
+    fn symlink(target: &Path, link: &Path, _to_dir: bool) -> io::Result<()> {
+        std::os::unix::fs::symlink(target, link)
+    }
+
+    fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+    }
+
+    fn mode(path: &Path) -> io::Result<u32> {
+        Ok(path.symlink_metadata()?.permissions().mode() & 0o7777)
+    }
+
+    fn copy_link(src: &Path, dst: &Path, to_dir: bool) -> io::Result<()> {
+        Self::symlink(&std::fs::read_link(src)?, dst, to_dir)
+    }
+
+    fn copy_file(src: &Path, dst: &Path, progress: Option<Progress<'_>>) -> io::Result<()> {
+        fileops::copy_file(src, dst, progress)
     }
 }
 
@@ -210,23 +210,19 @@ impl Thumbs for MacOs {
 }
 
 impl HostProc for MacOs {
-    fn quiet(program: impl AsRef<OsStr>) -> Command {
-        Command::new(program)
+    fn run_script(script: &Path, paths: &[PathBuf]) {
+        portable::unix_run_script(script, paths);
     }
-
-    fn find_program(name: &str) -> Option<PathBuf> {
-        portable::unix_find_program(name)
-    }
-
-    fn user_name() -> String {
-        portable::unix_user_name()
-    }
-
     fn is_script(path: &Path) -> bool {
         portable::unix_is_script(path)
     }
-
-    fn run_script(script: &Path, paths: &[PathBuf]) {
-        portable::unix_run_script(script, paths);
+    fn user_name() -> String {
+        portable::unix_user_name()
+    }
+    fn find_program(name: &str) -> Option<PathBuf> {
+        portable::unix_find_program(name)
+    }
+    fn quiet(program: impl AsRef<OsStr>) -> Command {
+        Command::new(program)
     }
 }

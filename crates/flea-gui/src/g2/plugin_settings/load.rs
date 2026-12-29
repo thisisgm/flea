@@ -1,14 +1,14 @@
 use super::view::PluginsPane;
 use flea::oflags::{O_DIRECTORY, O_NOFOLLOW};
 use gpui::Context;
+#[cfg(unix)]
+use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
 use std::{
     fs::{File, OpenOptions},
     io::Read,
     path::{Component, Path},
     sync::Arc,
 };
-#[cfg(unix)]
-use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
 
 const MARK_BYTES: u64 = 64 * 1024;
 

@@ -19,15 +19,13 @@ fn line_count(data: &[u8]) -> usize {
 }
 
 fn source_revision(source: &[u8]) -> u128 {
-    let mut hash = FNV1A_128_OFFSET;
-    for byte in source
+    source
         .iter()
         .copied()
         .chain((source.len() as u64).to_le_bytes())
-    {
-        hash = (hash ^ u128::from(byte)).wrapping_mul(FNV1A_128_PRIME);
-    }
-    hash
+        .fold(FNV1A_128_OFFSET, |hash, byte| {
+            (hash ^ u128::from(byte)).wrapping_mul(FNV1A_128_PRIME)
+        })
 }
 
 fn reply_json(

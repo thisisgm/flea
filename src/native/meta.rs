@@ -11,15 +11,17 @@ use std::path::{Path, PathBuf};
 const HEADER_SNIFF_BYTES: usize = 64 * 1024;
 const MAX_COUNTED: u64 = 512 * 1024;
 
+pub enum AskKind {
+    Dir { hidden: bool },
+    File { archive: bool, text: bool },
+}
+
 pub struct Ask {
     pub row: usize,
     pub token: u64,
-    pub archive: bool,
-    pub text: bool,
-    pub hidden: bool,
     /// The row's file, unless the listing moved on.
     pub path: Option<PathBuf>,
-    pub dir: bool,
+    pub kind: AskKind,
     pub size: u64,
 }
 
@@ -44,25 +46,30 @@ impl Ask {
             found.target = Os::to_wire(&target);
             found.target_dir = path.is_dir();
         }
-        if self.dir {
-            if let Ok(listing) = Listing::read(Some(path), self.hidden) {
-                found.entries = listing.len();
-                let first = (0..listing.len())
-                    .take(24)
-                    .filter_map(|at| Some((listing.name(at)?, listing.is_dir(at))));
-                found.names = first
-                    .map(|(name, dir)| format!(r#"{{"n":"{}","d":{dir}}}"#, escape(name)))
-                    .collect();
+        match self.kind {
+            AskKind::Dir { hidden } => {
+                if let Ok(listing) = Listing::read(Some(path), hidden) {
+                    found.entries = listing.len();
+                    let first = (0..listing.len())
+                        .take(24)
+                        .filter_map(|at| Some((listing.name(at)?, listing.is_dir(at))));
+                    found.names = first
+                        .map(|(name, dir)| format!(r#"{{"n":"{}","d":{dir}}}"#, escape(name)))
+                        .collect();
+                }
             }
-        } else if let Some(size) = dimensions(path) {
-            found.size = size;
-        } else if self.archive && archive::is_archive(&path.to_string_lossy()) {
-            match archive::entries(path) {
-                Some((count, names)) => (found.entries, found.names) = (count, names),
-                None => found.failed = true,
+            AskKind::File { archive, text } => {
+                if let Some(size) = dimensions(path) {
+                    found.size = size;
+                } else if archive && archive::is_archive(&path.to_string_lossy()) {
+                    match archive::entries(path) {
+                        Some((count, names)) => (found.entries, found.names) = (count, names),
+                        None => found.failed = true,
+                    }
+                } else if text && self.size <= MAX_COUNTED {
+                    found.lines = fs::read_to_string(path).map_or(0, |s| s.lines().count());
+                }
             }
-        } else if self.text && self.size <= MAX_COUNTED {
-            found.lines = fs::read_to_string(path).map_or(0, |text| text.lines().count());
         }
         found
     }

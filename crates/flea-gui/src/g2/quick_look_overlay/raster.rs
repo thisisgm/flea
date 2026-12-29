@@ -5,6 +5,8 @@ use flea::ui_logic_preview_core::pixels::{
     svg_within_byte_bound, within_decode_bound, MAX_RASTER_EDGE, MAX_SVG_BYTES,
 };
 use gpui::{size, DevicePixels, RenderImage, SvgRenderer, SvgSize};
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::{
     io::Read,
     path::{Path, PathBuf},
@@ -13,8 +15,6 @@ use std::{
         Arc,
     },
 };
-#[cfg(unix)]
-use std::os::unix::fs::OpenOptionsExt;
 
 pub(super) fn decode_for_card(job: &Job, interim: bool) -> (RasterOutcome, bool) {
     let host = job

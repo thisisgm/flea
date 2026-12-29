@@ -53,30 +53,9 @@ impl Arguments {
 
     pub fn absolutize(&mut self, cwd: &Path) {
         for value in [&mut self.path, &mut self.select].into_iter().flatten() {
-            #[cfg(windows)]
-            {
-                let slash = value.replace('\\', "/");
-                if slash.len() >= 2 && slash.as_bytes()[1] == b':' {
-                    *value = format!("/{slash}");
-                    continue;
-                }
-            }
             if !value.is_empty() && !value.starts_with('/') && !value.contains("://") {
-                let joined = flea::bytename::path_text(&cwd.join(flea::bytename::view(&*value)))
+                *value = flea::bytename::path_text(&cwd.join(flea::bytename::view(&*value)))
                     .into_owned();
-                #[cfg(windows)]
-                {
-                    let slash = joined.replace('\\', "/");
-                    *value = if slash.len() >= 2 && slash.as_bytes()[1] == b':' {
-                        format!("/{slash}")
-                    } else {
-                        slash
-                    };
-                }
-                #[cfg(not(windows))]
-                {
-                    *value = joined;
-                }
             }
         }
         if self.path.is_none() {
@@ -286,16 +265,7 @@ pub fn load_settings() -> Result<Settings, String> {
     let store = flea::uistore::Store::user()?;
     let (data, initial) = super::settings::initial::Initial::read(&store);
     let home = std::env::var_os("HOME")
-        .or_else(|| {
-            #[cfg(windows)]
-            {
-                std::env::var_os("USERPROFILE")
-            }
-            #[cfg(not(windows))]
-            {
-                None
-            }
-        })
+        .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_default();
     let mut settings = Settings::from_json(data);

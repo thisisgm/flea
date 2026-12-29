@@ -1,13 +1,13 @@
 //! Publish presentation caches with an exclusive temporary file and one atomic rename.
 
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::{
     fs::{self, DirBuilder, OpenOptions},
     io::{self, Write},
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
 };
-#[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
 pub(super) fn store(path: &Path, text: &str) -> io::Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);

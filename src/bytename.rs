@@ -20,23 +20,16 @@ pub fn name_text(raw: &[u8]) -> Cow<'_, str> {
     }
 }
 
+#[cfg(windows)]
+#[path = "platform/windows/bytename.rs"]
+mod win_bytename;
+
 // The text of a whole path, each component as name_text writes it; replaces to_string_lossy wherever the text names a file.
 pub fn path_text(path: &Path) -> Cow<'_, str> {
     #[cfg(windows)]
-    {
-        let raw = path.to_string_lossy();
-        let bytes = raw.as_bytes();
-        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-            let normalized = raw.replace('\\', "/");
-            let trimmed = normalized.trim_end_matches('/');
-            return Cow::Owned(format!("/{trimmed}"));
-        }
-        return raw;
-    }
+    return win_bytename::path_text(path);
     #[cfg(all(not(unix), not(windows)))]
-    {
-        return path.to_string_lossy();
-    }
+    return path.to_string_lossy();
     #[cfg(unix)]
     {
         let raw = path.as_os_str().as_bytes();
@@ -58,25 +51,9 @@ pub fn path_text(path: &Path) -> Cow<'_, str> {
 // Sample input: "/d/col\u{fffd}\u{0}636f6cff" answers the path /d/col<0xff>; "/d/a.txt" answers itself, borrowed.
 pub fn text_path(text: &str) -> Cow<'_, Path> {
     #[cfg(windows)]
-    {
-        let bytes = text.as_bytes();
-        if bytes.len() >= 3
-            && bytes[0] == b'/'
-            && bytes[1].is_ascii_alphabetic()
-            && bytes[2] == b':'
-        {
-            let mut win = text[1..].replace('/', "\\");
-            if win.len() == 2 {
-                win.push('\\');
-            }
-            return Cow::Owned(PathBuf::from(win));
-        }
-        return Cow::Borrowed(Path::new(text));
-    }
+    return win_bytename::text_path(text);
     #[cfg(all(not(unix), not(windows)))]
-    {
-        return Cow::Borrowed(Path::new(text));
-    }
+    return Cow::Borrowed(Path::new(text));
     #[cfg(unix)]
     {
         if !text.as_bytes().contains(&MARK) {
@@ -217,37 +194,29 @@ impl ExactText for OsStr {
 // True when the text names no path: a NUL survives decoding, as a forged tail or a stray NUL leaves.
 pub fn is_refused(text: &str) -> bool {
     #[cfg(unix)]
-    {
-        text_path(text).as_os_str().as_bytes().contains(&MARK)
-    }
+    return text_path(text).as_os_str().as_bytes().contains(&MARK);
     #[cfg(not(unix))]
-    {
-        text.as_bytes().contains(&MARK)
-    }
+    return text.as_bytes().contains(&MARK);
 }
 
 // Cross-platform byte view of an OsStr (exact raw bytes on Unix, UTF-8 bytes on Windows).
 pub fn os_bytes(s: &OsStr) -> Cow<'_, [u8]> {
     #[cfg(unix)]
-    {
-        Cow::Borrowed(s.as_bytes())
-    }
-    #[cfg(not(unix))]
-    {
-        Cow::Owned(s.to_string_lossy().into_owned().into_bytes())
-    }
+    return Cow::Borrowed(s.as_bytes());
+    #[cfg(windows)]
+    return win_bytename::os_bytes(s);
+    #[cfg(all(not(unix), not(windows)))]
+    return Cow::Owned(s.to_string_lossy().into_owned().into_bytes());
 }
 
 // Cross-platform OsString from bytes (exact raw bytes on Unix, UTF-8 on Windows).
 pub fn os_from_bytes(raw: &[u8]) -> std::ffi::OsString {
     #[cfg(unix)]
-    {
-        std::ffi::OsString::from_vec(raw.to_vec())
-    }
-    #[cfg(not(unix))]
-    {
-        std::ffi::OsString::from(String::from_utf8_lossy(raw).into_owned())
-    }
+    return std::ffi::OsString::from_vec(raw.to_vec());
+    #[cfg(windows)]
+    return win_bytename::os_from_bytes(raw);
+    #[cfg(all(not(unix), not(windows)))]
+    return std::ffi::OsString::from(String::from_utf8_lossy(raw).into_owned());
 }
 
 // True when the text carries a name that is not UTF-8.

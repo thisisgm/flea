@@ -1,6 +1,10 @@
 //! Hyprland rounding and animations:enabled are read off the UI thread at startup and on config reloads.
 use flea::ipc::connect::with_timeout;
 use flea::jsondoc::{self, Json};
+#[cfg(not(unix))]
+use std::net::TcpStream as UnixStream;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
 use std::{
     ffi::OsStr,
     io::{self, BufRead, BufReader, Read, Write},
@@ -10,10 +14,6 @@ use std::{
     sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
 };
-#[cfg(unix)]
-use std::os::unix::net::UnixStream;
-#[cfg(not(unix))]
-use std::net::TcpStream as UnixStream;
 
 pub(crate) const CORNER_DEFAULT: f32 = 0.;
 // The first wait before a lost or missing socket2 subscription is retried.

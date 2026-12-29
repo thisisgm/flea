@@ -90,73 +90,17 @@ pub struct Stamp {
 // struct tm counts years from 1900.
 const TM_YEAR_BASE: i32 = 1900;
 
-// glibc's struct tm, which localtime_r fills whole; the stamp reads the six clock fields.
-#[repr(C)]
-struct Tm {
-    sec: i32,
-    min: i32,
-    hour: i32,
-    mday: i32,
-    mon: i32,
-    year: i32,
-    _wday: i32,
-    _yday: i32,
-    _isdst: i32,
-    _gmtoff: i64,
-    _zone: *const u8,
-}
-
-#[cfg(unix)]
-unsafe extern "C" {
-    fn localtime_r(time: *const i64, out: *mut Tm) -> *mut Tm;
-}
-
 // Sample input: the local wall clock at a Unix second, as the image name's stamp; None when libc cannot place it.
 pub fn stamp_at(seconds: i64) -> Option<Stamp> {
-    #[cfg(unix)]
-    {
-        let mut tm = std::mem::MaybeUninit::<Tm>::uninit();
-        // SAFETY: both pointers are valid for the call, and a non-null return means tm was written whole.
-        let tm = unsafe {
-            if localtime_r(&seconds, tm.as_mut_ptr()).is_null() {
-                return None;
-            }
-            tm.assume_init()
-        };
-        Some(Stamp {
-            year: tm.year + TM_YEAR_BASE,
-            month: (tm.mon + 1) as u32,
-            day: tm.mday as u32,
-            hour: tm.hour as u32,
-            minute: tm.min as u32,
-            second: tm.sec as u32,
-        })
-    }
-    #[cfg(not(unix))]
-    {
-        let days = seconds.div_euclid(86_400);
-        let rem = seconds.rem_euclid(86_400);
-        let z = days + 719_468;
-        let era = z.div_euclid(146_097);
-        let doe = (z - era * 146_097) as u64;
-        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-        let mut y = yoe as i64 + era * 400;
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        let mp = (5 * doy + 2) / 153;
-        let d = doy - (153 * mp + 2) / 5 + 1;
-        let m = if mp < 10 { mp + 3 } else { mp - 9 };
-        if m <= 2 {
-            y += 1;
-        }
-        Some(Stamp {
-            year: y as i32,
-            month: m as u32,
-            day: d as u32,
-            hour: (rem / 3600) as u32,
-            minute: ((rem / 60) % 60) as u32,
-            second: (rem % 60) as u32,
-        })
-    }
+    let tm = crate::backend::trashdate::local_time(seconds)?;
+    Some(Stamp {
+        year: tm.year + TM_YEAR_BASE,
+        month: (tm.mon + 1) as u32,
+        day: tm.mday as u32,
+        hour: tm.hour as u32,
+        minute: tm.min as u32,
+        second: tm.sec as u32,
+    })
 }
 
 // Sample input: 2026-09-23 at 10.14.32 reads "Pasted image 2026-09-23 at 10.14.32.png".

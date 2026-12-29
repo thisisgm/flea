@@ -1,10 +1,5 @@
 //! The machine's one AirDrop radio: the window that turned it on owns it under a lock in XDG_RUNTIME_DIR, and every other window reads it there.
 use super::airdrop::Radio;
-use std::fs::{DirBuilder, OpenOptions};
-#[cfg(unix)]
-use std::os::fd::AsRawFd;
-#[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -16,6 +11,7 @@ const LOCK_UN: i32 = 8;
 const LOCK_NB: i32 = 4;
 #[path = "airdrop_lock.rs"]
 mod lock;
+use lock::try_flock;
 pub(crate) use lock::Lock;
 const LOCK: &str = "airdrop.lock";
 // The owner's token, radio, card and audience on separate lines, then the full folder.
@@ -28,10 +24,6 @@ const SETTLE: Duration = Duration::from_secs(1);
 const SETTLE_SLICE: Duration = Duration::from_millis(10);
 // Stops asked or withdrawn in this process and not yet written.
 static UNWRITTEN: AtomicUsize = AtomicUsize::new(0);
-
-unsafe extern "C" {
-    fn flock(fd: i32, operation: i32) -> i32;
-}
 
 pub(crate) struct Shared {
     // None keeps AirDrop to this window, as unit tests and a session without XDG_RUNTIME_DIR do.
@@ -107,35 +99,7 @@ fn runtime_dir() -> Option<PathBuf> {
 }
 
 fn open_lock(dir: &Path) -> Option<Lock> {
-    let mut db = DirBuilder::new();
-    db.recursive(true);
-    #[cfg(unix)]
-    db.mode(0o700);
-    let made = db.create(dir);
-    let opened = made.and_then(|()| {
-        let mut opts = OpenOptions::new();
-        opts.read(true).write(true).create(true).truncate(false);
-        #[cfg(unix)]
-        opts.mode(0o600);
-        opts.open(dir.join(LOCK))
-    });
-    opened
-        .inspect_err(|error| eprintln!("flea: AirDrop keeps to this window: {error}"))
-        .ok()
-        .map(Lock::new)
-}
-
-fn try_flock(file: &Lock, operation: i32) -> bool {
-    #[cfg(unix)]
-    {
-        // SAFETY: flock takes the open file's descriptor and an operation; the lock lives as long as the File.
-        unsafe { flock(file.as_raw_fd(), operation | LOCK_NB) == 0 }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (file, operation);
-        true
-    }
+    lock::open(dir, LOCK)
 }
 
 // Sample input: "4242-1731100000000000000", the token of the owner another window asked to stop.

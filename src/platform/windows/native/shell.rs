@@ -4,13 +4,9 @@ use std::ffi::{OsStr, OsString};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
+use windows_sys::Win32::Graphics::Printing::GetDefaultPrinterW;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOW;
-
-#[link(name = "winspool")]
-unsafe extern "system" {
-    fn GetDefaultPrinterW(name: *mut u16, len: *mut u32) -> i32;
-}
 
 /// Answers up to 32 are errors.
 const LAST_ERROR: isize = 32;

@@ -1,41 +1,33 @@
 //! Windows Quick Look in-process image decoder (replaces Linux fork/landlock jail).
 use crate::g2::quick_look_overlay::RasterRefusal;
+use flea::ui_logic_preview_core::pixels;
 use gpui::RenderImage;
 use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
+    Picture,
     First,
     Sharp,
     Vector,
     CompressedVector,
     Heif,
-    Picture,
     Prefetch,
     Dxf,
 }
 
 impl Mode {
     pub fn host(path: &Path) -> Self {
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default();
-        use flea::ui_logic_preview_core::pixels::{
-            is_compressed_vector, is_dxf_name, is_heif_name, is_vector_name,
-        };
-        if is_compressed_vector(name) {
-            Mode::CompressedVector
-        } else if is_vector_name(name) {
-            Mode::Vector
-        } else if is_dxf_name(name) {
-            Mode::Dxf
-        } else if is_heif_name(name) {
-            Mode::Heif
-        } else {
-            Mode::Picture
+        let leaf = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        match () {
+            _ if pixels::is_compressed_vector(leaf) => Self::CompressedVector,
+            _ if pixels::is_vector_name(leaf) => Self::Vector,
+            _ if pixels::is_dxf_name(leaf) => Self::Dxf,
+            _ if pixels::is_heif_name(leaf) => Self::Heif,
+            _ => Self::Picture,
         }
     }
 }
@@ -78,11 +70,18 @@ pub(crate) fn warm_calls() -> usize {
     0
 }
 
+fn to_bgra_render_image(img: image::DynamicImage) -> Arc<RenderImage> {
+    let mut bgra = img.to_rgba8();
+    for px in bgra.chunks_exact_mut(4) {
+        px.swap(0, 2);
+    }
+    Arc::new(RenderImage::new(vec![image::Frame::new(bgra)]))
+}
+
 pub fn picture(
     file: &File,
     ask: art::Ask,
 ) -> Option<crate::g2::doc_preview::markdown::drawn::Drawn> {
-    use std::io::Read;
     let mut bytes = Vec::new();
     file.try_clone()
         .ok()?
@@ -104,15 +103,7 @@ pub fn picture(
     } else {
         img
     };
-    let mut rgba = resized.to_rgba8();
-    for px in rgba.chunks_exact_mut(4) {
-        px.swap(0, 2);
-    }
-    let frame = image::Frame::new(rgba);
-    Some((
-        Arc::new(RenderImage::new(vec![frame])),
-        (nat_w as f32, nat_h as f32),
-    ))
+    Some((to_bgra_render_image(resized), (nat_w as f32, nat_h as f32)))
 }
 
 pub fn decode(
@@ -139,11 +130,5 @@ pub fn decode(
     } else {
         img
     };
-    let mut rgba = resized.to_rgba8();
-    // GPUI RenderImage expects BGRA pixel order.
-    for px in rgba.chunks_exact_mut(4) {
-        px.swap(0, 2);
-    }
-    let frame = image::Frame::new(rgba);
-    Ok(Arc::new(RenderImage::new(vec![frame])))
+    Ok(to_bgra_render_image(resized))
 }

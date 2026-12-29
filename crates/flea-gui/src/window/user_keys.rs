@@ -7,9 +7,9 @@ use flea::{
     ui_logic_settings_pages::pages::{user_binding_refusals, UserKeyFacts},
 };
 use gpui::{Context, KeyDownEvent, Modifiers, Task, Window};
-use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 
 #[path = "user_keys_layout.rs"]
 pub(crate) mod layout;

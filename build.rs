@@ -9,8 +9,8 @@ use std::{
 mod rc_embed;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("crate directory"));
-    let output = PathBuf::from(env::var_os("OUT_DIR").expect("build output directory"));
+    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("crate directory")?);
+    let output = PathBuf::from(env::var_os("OUT_DIR").ok_or("build output directory")?);
     rc_embed::emit_build_metadata(&manifest_dir);
     rc_embed::embed_windows_resources(
         &manifest_dir,

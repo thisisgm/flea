@@ -1,11 +1,11 @@
+#[cfg(unix)]
+use std::os::{fd::AsRawFd, unix::process::CommandExt};
 use std::{
     io::{self, Read},
     process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
-#[cfg(unix)]
-use std::os::{fd::AsRawFd, unix::process::CommandExt};
 
 #[cfg(unix)]
 unsafe extern "C" {
