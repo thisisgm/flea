@@ -2,7 +2,7 @@
 use crate::json::escape;
 use crate::jsondoc::Json;
 use crate::native::listing::Listing;
-use crate::native::platform::{path_key, Os, Platform};
+use crate::native::platform::{path_key, Os};
 use crate::native::server::{order, Reply, Server};
 use crate::native::tree;
 use crate::native::view::{Scope, Source};

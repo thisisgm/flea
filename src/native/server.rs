@@ -2,7 +2,7 @@
 //! disk or a dead share never holds up the next request.
 use super::jobs::Jobs;
 use super::lanes::{Lane, Pending};
-use super::platform::{Os, Platform};
+use super::platform::{DirWatcher, Os};
 use super::search::Session;
 use super::sizes::Sizes;
 use super::undo::{Journal, Step};
@@ -33,7 +33,7 @@ pub(super) struct Current {
     pub before: super::listing::Listing,
     /// Counts listing requests, so one that finishes late can tell it was overtaken.
     asked: u64,
-    watch: Option<(PathBuf, <Os as Platform>::Watch)>,
+    watch: Option<(PathBuf, DirWatcher)>,
 }
 
 #[derive(Default)]

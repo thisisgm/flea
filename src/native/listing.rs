@@ -1,7 +1,7 @@
 //! One directory's rows: names in a single arena, fixed-size records beside it, sorted in place.
 //! A 100,000-file folder is two allocations rather than one per file.
 use super::kinds::Kind;
-use super::platform::{Os, Platform};
+use super::platform::{Os, ReadBuf};
 use crate::json::write_escaped;
 use std::cmp::Ordering;
 use std::fmt::Write as _;
@@ -80,11 +80,7 @@ impl Listing {
     }
 
     /// Reads `dir` using a caller-owned enumeration buffer so repeated reads reuse one allocation.
-    pub fn read_with(
-        dir: Option<&Path>,
-        hidden: bool,
-        buffer: &mut <Os as Platform>::Buffer,
-    ) -> io::Result<Self> {
+    pub fn read_with(dir: Option<&Path>, hidden: bool, buffer: &mut ReadBuf) -> io::Result<Self> {
         let Some(dir) = dir else {
             return Ok(Self::volumes());
         };

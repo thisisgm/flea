@@ -3,54 +3,67 @@
 Part of the [architecture index](README.md). See also the
 [seven load-bearing rules](../../AGENTS.md#the-seven-load-bearing-rules).
 
-## Platform adapters
+## Zero-cost compile-time OS delegates
 
-Linux runs `src/backend`. Every other desktop runs `src/native`, one backend written once, over a thin
-adapter for its system. `src/main.rs` makes that choice and nothing else does.
+Every desktop OS has its own fastest kernel primitives for enumeration, file cloning, watching,
+trash, heap trim, and shell integration, while everything above them (wire protocol, listing arena,
+sorting, search ranking, parallel tree walk, transfer failure tracking, undo, thumbnails queue) is
+OS-neutral Rust.
 
 ```text
-src/native/             wire protocol, listings, sort, search, sizes, transfers, undo, previews, CLI
-src/native/platform.rs  the `Platform` trait: everything a system has to supply
-src/platform/windows/native/   Win32
-src/platform/portable/         std and POSIX: the tests run on it, and macOS starts from it
+src/native/                    OS-neutral core: wire, listings, sort, search, sizes, transfers, undo, CLI
+src/native/platform.rs         Per-concern static delegate traits (OsMeta, PathFs, DirEnum, DirWatch,
+                               FileOps, TrashBin, DesktopShell, Clipboard, Thumbs, HostProc)
+src/platform/linux/native/     Linux delegate: dirfd/fstatat, FICLONE + copy_file_range, inotify + eventfd, statfs
+src/platform/windows/native/   Win32 delegate: FileFullDirectoryInfo, CopyFileExW, ReadDirectoryChangesW, Recycle Bin
+src/platform/macos/native/     macOS delegate: dirfd/fstatat, APFS clonefile, kqueue EVFILT_VNODE, statfs, ~/.Trash
+src/platform/portable/         POSIX fallback & shared dirfd/XDG helpers for other Unix targets
+src/heap/{linux,windows,macos}.rs  OS page return (malloc_trim, HeapCompact+EmptyWorkingSet, malloc_zone_pressure_relief)
 ```
 
-**The adapter is chosen at compile time.** `platform::Os` names one type, so a call into it is a direct
-call and a missing method is a compile error. There is no trait object and no runtime check.
+**Zero runtime overhead, zero dead code, zero extra idle resources.**
+- `platform::Os` names one zero-sized type (`Linux`, `Windows`, `MacOs`, or `Portable`) chosen at
+  compile time. There are no `dyn` trait objects, no vtables, and no runtime OS branches: LLVM
+  monomorphizes and inlines every delegate call directly into the caller.
+- Only the target OS's delegate module is compiled into that OS's binary.
+- All three native directory watchers block in the kernel with zero periodic timer wakeups
+  (`inotify` + `eventfd` on Linux, overlapped `ReadDirectoryChangesW` on Windows, `kqueue`
+  `EVFILT_VNODE` on macOS).
+- Idle lane and thumbnail workers retire after 30 s of inactivity (releasing thread stacks, Win32
+  COM apartments, and GDI handles with zero periodic wakeups).
 
-**A method belongs in the trait only if systems differ on it.** `copy_file` does; copying a tree does not,
-so `tree.rs` owns the walk, the pool, the failures and the cancelling, and a new system gets all of it
-from one file copy. Keep it that way: when an adapter grows a loop over files, the loop is in the wrong
-place.
+**Why Linux's `src/backend/` stays untouched beside the delegate layer.**
+Linux production runs `src/backend/` for deep Linux-only hardening (`openat`/`renameat2` `DirFd`
+TOCTOU protection, `btrfs` subvolume aliases, `bwrap` sandboxing, `gvfsd-fuse`/MTP/udisks2).
+Keeping `src/platform/linux/native/` aligned with the same per-concern traits lets Linux run and
+benchmark the full shared `flea-native-tests` suite against real kernel syscalls (`inotify`,
+`FICLONE`/`copy_file_range`, `fstatat`) while pure-Rust hot paths can be shared incrementally.
 
 ### What the core promises
 
-- **Nothing slow runs on the request loop.** `lanes.rs` holds named threads that start on first use.
-  Changes to files share one lane, so they happen in the order they were asked for; transfers,
-  archives, previews, peeks, sizes and queries each have their own. A listing gets 400 ms to answer in
-  order; past that it carries on alone, so a dead network share cannot freeze the window.
-- **Rows become paths when a request arrives.** A queued change can never act on whatever a later listing
-  put at the same row.
-- **A source goes only once its copy is whole.** `tree::Plan::run` answers per item. A move across volumes
-  deletes nothing that had a failure or a cancel, and reports it in `retryPaths`.
-- **A listing is two allocations.** Names sit in one arena beside fixed-size rows, and sorting compares an
-  eight-byte key before it reads a name.
-- **Walks are parallel only when a tree is wide.** `walk.rs` starts on the calling thread and brings in
-  helpers once four folders wait.
+- **Nothing slow runs on the request loop.** `lanes.rs` starts named threads on demand and retires
+  idle ones after 30 s. Changes to files share one lane in order; transfers, archives, previews,
+  peeks, sizes and queries each have their own.
+- **Rows become paths when a request arrives.** A queued change never acts on whatever a later
+  listing put at the same row.
+- **A source goes only once its copy is whole.** `tree::Plan::run` tracks per-item completion and
+  never deletes a source whose copy had a failure or cancel, reporting it in `retryPaths`.
+- **A listing is two allocations.** Names sit in one arena beside fixed-size rows; sorting uses
+  16-byte pure-integer keys with recursive 8-byte tie-run re-keying (immune to single-outlier
+  prefix collapse).
+- **Walks go parallel only when wide.** `walk.rs` runs on the calling thread and spawns helpers
+  only once four directories wait.
 
-### Adding a system
+### Adding or optimizing an OS capability
 
-1. Copy `src/platform/portable/mod.rs` to `src/platform/<system>/native/mod.rs` and point `platform_os`
-   at it in `src/lib.rs` and `crates/flea-native-tests/src/lib.rs`.
-2. Replace methods one at a time. The portable ones work but are not fast: `read_dir` stats every file
-   and `watch` polls. On macOS the likely replacements are `getattrlistbulk` for `read_dir`,
-   `clonefile`/`copyfile` for `copy_file`, FSEvents for `watch`, `NSFileManager` for `trash`,
-   `NSPasteboard` for the clipboard and QuickLook for `thumbnail`.
-3. `cargo test -p flea-native-tests` runs the shared suite on that system. The library's own tests need
-   Linux.
+1. Optimize inside the relevant per-concern module under `src/platform/<os>/native/` (for example,
+   upgrading macOS `DirEnum` from `fstatat` to `getattrlistbulk`, or wiring native QuickLook /
+   `NSPasteboard` into `Thumbs` / `Clipboard`).
+2. Run `cargo test -p flea-native-tests` on the target OS to verify the full shared contract.
 
-`flea` builds for macOS today on the portable adapter. The window does not: `crates/flea-gui` and the
-GPUI fork still need a macOS platform.
+`flea` builds natively for Linux, Windows (`x86_64-pc-windows-msvc`), and macOS
+(`aarch64-apple-darwin`) today. `crates/flea-gui` builds for Linux and Windows (D3D11 + DirectWrite);
+macOS GUI still awaits a macOS GPUI platform integration.
 
 ---
 

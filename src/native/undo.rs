@@ -1,6 +1,6 @@
 //! The session's undo and redo journal. Undoing a step yields the step that redoes it, so both directions
 //! run the same code.
-use super::platform::{path_key, Os, Platform};
+use super::platform::{path_key, Os};
 use super::trash;
 use super::tree;
 use crate::json::escape;

@@ -1,5 +1,6 @@
-//! The contract one desktop OS fills in. `Os` names the implementation chosen at compile time, so every
-//! call is static and a missing piece is a compile error. Anything not listed here is shared code.
+//! Compile-time OS delegate traits: each desktop OS fills in narrow, per-concern traits with its
+//! fastest native kernel calls. `Os` names one zero-sized type chosen at compile time, so every call
+//! is monomorphized and inlined with zero vtables, zero heap overhead, and zero dead OS code.
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io;
@@ -70,7 +71,8 @@ pub struct Bitmap {
 /// Progress of one file: bytes so far. Answering false stops the copy.
 pub type Progress<'a> = &'a (dyn Fn(u64) -> bool + Sync);
 
-pub trait Platform {
+/// Static identity of the compiled OS delegate.
+pub trait OsMeta {
     /// Named by `flea --version`.
     const LABEL: &'static str;
     /// Whether two names that differ only in ASCII case are one file.
@@ -79,32 +81,42 @@ pub trait Platform {
     const RELEASE: &'static str;
     /// What the system calls its own file manager.
     const FILE_MANAGER: &'static str;
+}
 
-    // Paths. The wire carries `/`-separated text; None is the virtual root that lists the volumes.
+/// Wire/native path mapping, filename validation, and mounted volume metadata.
+pub trait PathFs {
+    /// Wire carries `/`-separated text; `None` is the virtual root listing volumes.
     fn to_native(wire: &str) -> Option<PathBuf>;
     fn to_wire(path: &Path) -> String;
     fn valid_leaf(name: &str) -> bool;
+    fn volumes() -> Vec<String>;
+    fn free_bytes(dir: &Path) -> u64;
+    fn filesystem(dir: &Path) -> String;
+    fn volume_id(path: &Path) -> u64;
+}
 
-    // Enumeration. `Buffer` is reused across directories by one thread; `visit` answers false to stop.
+/// Batch directory enumeration and non-following entry kind lookup.
+pub trait DirEnum {
+    /// Reused across directories by one thread (e.g., 64 KiB kernel buffer on Win32).
     type Buffer: Default + Send;
     fn read_dir(
         dir: &Path,
         buffer: &mut Self::Buffer,
         visit: impl FnMut(DirEntry<'_>) -> bool,
     ) -> io::Result<()>;
-    fn volumes() -> Vec<String>;
-    fn free_bytes(dir: &Path) -> u64;
-    fn filesystem(dir: &Path) -> String;
-    fn volume_id(path: &Path) -> u64;
+    /// What `path` itself is, without following symlinks/junctions.
+    fn kind(path: &Path) -> io::Result<EntryKind>;
+}
 
-    // Change notification. Dropping the watch stops it; `changed` runs on the watch's own thread.
+/// Event-driven directory change notification (0% idle CPU on kernel-backed delegates).
+pub trait DirWatch {
     type Watch: Send;
     fn watch(dir: &Path, changed: impl FnMut() + Send + 'static) -> Option<Self::Watch>;
+}
 
-    // File primitives. Tree copy and delete are built on these by the core.
-    /// What `path` itself is, without following it.
-    fn kind(path: &Path) -> io::Result<EntryKind>;
-    /// Copies contents, times and attributes, and replaces `dst`.
+/// Single-file copy/clone, symlinks, permissions, and removal primitives.
+pub trait FileOps {
+    /// Copies contents, times and attributes, and replaces `dst` (using kernel clone/reflink where available).
     /// `progress` is `None` for small files so kernel-only copies skip per-chunk callback overhead.
     fn copy_file(src: &Path, dst: &Path, progress: Option<Progress<'_>>) -> io::Result<()>;
     fn copy_link(src: &Path, dst: &Path, to_dir: bool) -> io::Result<()>;
@@ -115,13 +127,17 @@ pub trait Platform {
     fn remove_file(path: &Path) -> io::Result<()>;
     /// Removes an empty directory, or a directory link without touching what it names.
     fn remove_dir(path: &Path) -> io::Result<()>;
+}
 
-    // Trash.
+/// Native Trash / Recycle Bin operations.
+pub trait TrashBin {
     fn trash(paths: &[PathBuf]) -> io::Result<()>;
     fn trash_items() -> Vec<TrashItem>;
     fn trash_empty() -> io::Result<()>;
+}
 
-    // Shell.
+/// Desktop opener, app associations, reveal, terminal, printing, and default handler.
+pub trait DesktopShell {
     fn open(path: &Path);
     fn open_url(url: &str) -> bool;
     fn apps_for(path: &Path) -> Vec<App>;
@@ -131,20 +147,26 @@ pub trait Platform {
     fn default_printer() -> Option<String>;
     fn print(path: &Path) -> bool;
     fn make_default(on: bool) -> Result<(), String>;
+}
 
-    // Clipboard: whether the files were cut, and which.
+/// Native file & image clipboard access.
+pub trait Clipboard {
     fn clip_files() -> Option<(bool, Vec<PathBuf>)>;
     fn set_clip_files(cut: bool, paths: &[PathBuf]) -> Result<(), String>;
     fn clear_clip();
     /// PNG bytes, empty when no image is offered.
     fn clip_image() -> Result<Vec<u8>, String>;
+}
 
-    // Thumbnails. `ThumbThread` is what a drawing thread holds for its life, such as a COM apartment.
+/// Native thumbnail rendering; `ThumbThread` holds per-worker state (e.g., a Win32 COM apartment).
+pub trait Thumbs {
     type ThumbThread;
     fn thumb_thread() -> Self::ThumbThread;
     fn thumbnail(thread: &Self::ThumbThread, path: &Path, edge: u32) -> Option<Bitmap>;
+}
 
-    // Processes.
+/// Host process spawning, PATH lookup, username, and user scripts.
+pub trait HostProc {
     /// A command that opens no console window.
     fn quiet(program: impl AsRef<OsStr>) -> Command;
     /// The full path of a tool this OS ships or the user has on PATH.
@@ -155,10 +177,47 @@ pub trait Platform {
     fn run_script(script: &Path, paths: &[PathBuf]);
 }
 
-#[cfg(not(windows))]
-pub use crate::platform_os::Portable as Os;
+/// Full compile-time OS delegate combining every per-concern trait.
+pub trait Platform:
+    OsMeta
+    + PathFs
+    + DirEnum
+    + DirWatch
+    + FileOps
+    + TrashBin
+    + DesktopShell
+    + Clipboard
+    + Thumbs
+    + HostProc
+{
+}
+
+impl<T> Platform for T where
+    T: OsMeta
+        + PathFs
+        + DirEnum
+        + DirWatch
+        + FileOps
+        + TrashBin
+        + DesktopShell
+        + Clipboard
+        + Thumbs
+        + HostProc
+{
+}
+
+#[cfg(target_os = "linux")]
+pub use crate::platform_os::Linux as Target;
+#[cfg(target_os = "macos")]
+pub use crate::platform_os::MacOs as Target;
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+pub use crate::platform_os::Portable as Target;
 #[cfg(windows)]
-pub use crate::platform_os::Windows as Os;
+pub use crate::platform_os::Windows as Target;
+
+#[path = "platform_dispatch.rs"]
+mod dispatch;
+pub use dispatch::{DirWatcher, Os, ReadBuf, ThumbWorker};
 
 /// A path's identity where names fold case, so two spellings of one file compare equal.
 pub fn path_key(path: &Path) -> String {

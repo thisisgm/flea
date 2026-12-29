@@ -78,13 +78,22 @@ pub mod prefetch;
 #[cfg(not(target_os = "linux"))]
 #[path = "platform/portable/prefetch.rs"]
 pub mod prefetch;
-/// The backend for desktops other than Linux, and in the tests so Linux checks it too.
+/// The compile-time OS delegate backend (Windows, macOS, Linux delegate tests, and portable fallback).
 #[cfg(any(windows, target_os = "macos", test))]
 pub mod native;
 #[cfg(windows)]
 #[path = "platform/windows/native/mod.rs"]
 mod platform_os;
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(target_os = "macos")]
+#[path = "platform/macos/native/mod.rs"]
+mod platform_os;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "platform/linux/native/mod.rs"]
+mod platform_os;
+#[cfg(all(
+    test,
+    not(any(windows, target_os = "macos", target_os = "linux"))
+))]
 #[path = "platform/portable/mod.rs"]
 mod platform_os;
 pub mod preview_model;

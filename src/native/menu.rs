@@ -1,5 +1,5 @@
 //! The context menu (`menuaction`): a snapshot of the selection, then what is asked of that snapshot.
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::tree;
 use super::wire::{flag, number, text};
 use crate::json::escape;

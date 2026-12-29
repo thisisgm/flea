@@ -1,6 +1,6 @@
 //! Renames a selection at once. Names that swap or cycle go through temporaries, and a failure part way
 //! puts back everything already renamed.
-use super::platform::{path_key, Os, Platform};
+use super::platform::{path_key, Os};
 use super::undo::Step;
 use super::wire::error_line;
 use std::collections::HashSet;

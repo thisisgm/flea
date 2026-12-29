@@ -1,5 +1,5 @@
 //! The clipboard: files cut or copied to and from other programs, and pasted pictures.
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::transfer::unique;
 use super::undo::Step;
 use super::wire::{error_line, number, quoted, text};

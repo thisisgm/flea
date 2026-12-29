@@ -1,5 +1,5 @@
 //! Archives through libarchive's `tar`, which Windows 10 and later and macOS both ship.
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::wire::Out;
 use crate::json::escape;
 use std::fs;

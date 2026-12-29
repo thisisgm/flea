@@ -1,6 +1,6 @@
 //! Git status (`gitstatus`, `gitrows`, `gitchanges`) from the user's own `git`, which only runs inside a
 //! repository.
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::wire::{flag, number, text};
 use crate::json::escape;
 use crate::jsondoc::Json;

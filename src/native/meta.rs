@@ -2,7 +2,7 @@
 //! and where a link points. Only headers are read for pictures.
 use super::archive;
 use super::listing::Listing;
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use crate::json::escape;
 use std::fs::{self, File};
 use std::io::Read;

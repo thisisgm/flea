@@ -1,6 +1,6 @@
 //! The Trash view's requests over whatever bin the OS keeps.
 use super::kinds::Kind;
-use super::platform::{path_key, Os, Platform, TrashItem};
+use super::platform::{path_key, Os, TrashItem};
 use super::transfer::unique;
 use super::tree;
 use super::wire::{flag, number, quoted, text, texts};

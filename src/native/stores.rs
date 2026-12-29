@@ -1,5 +1,5 @@
 //! `flea --ui-state` and `flea --favourites`: the window's stores, read and changed from the command line.
-use super::platform::{same_text, Os, Platform};
+use super::platform::{same_text, Os};
 use super::wire::{number, text};
 use crate::jsondoc::Json;
 use std::fs;

@@ -1,5 +1,5 @@
 //! Installed plugins: the settings page's requests and `flea plugin`.
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::wire::{number, text};
 use crate::json::escape;
 use crate::jsondoc::Json;

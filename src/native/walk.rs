@@ -1,6 +1,6 @@
 //! A parallel tree walk shared by folder sizes, search, copy and delete. It runs on the calling thread
 //! and only calls for help once a tree proves wide, so a small folder never pays for a thread.
-use super::platform::{DirEntry, EntryKind, Os, Platform};
+use super::platform::{DirEntry, EntryKind, Os, ReadBuf};
 use std::io;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -82,7 +82,7 @@ impl<T: Send> Shared<T> {
         cancelled: &dyn Fn() -> bool,
         wide: &mut dyn FnMut(),
     ) {
-        let mut buffer = <Os as Platform>::Buffer::default();
+        let mut buffer = ReadBuf::default();
         let mut children = Vec::new();
         while let Some(node) = self.next() {
             let mut stop = cancelled();

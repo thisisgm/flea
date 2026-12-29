@@ -1,5 +1,5 @@
 //! The thumbnail queue: a disk cache first, then a few drawing threads that sleep until asked.
-use super::platform::{Bitmap, Os, Platform};
+use super::platform::{Bitmap, Os};
 use super::wire::Out;
 use crate::json::escape;
 use sha2::{Digest, Sha256};

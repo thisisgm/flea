@@ -1,6 +1,6 @@
 //! Copying and deleting whole trees. Every failure is reported against the item it belongs to: a move
 //! may only delete a source whose copy is complete.
-use super::platform::{path_key, DirEntry, EntryKind, Os, Platform};
+use super::platform::{path_key, DirEntry, EntryKind, Os};
 use super::walk::{each, walk, Node, Visitor};
 use std::io;
 use std::ops::ControlFlow;

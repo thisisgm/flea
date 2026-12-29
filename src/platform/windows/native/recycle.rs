@@ -2,7 +2,7 @@
 use super::paths::wide;
 use super::{enumerate, volumes};
 use crate::native::platform::TrashItem;
-use crate::native::platform::{EntryKind, Platform};
+use crate::native::platform::{DirEnum, EntryKind};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io;

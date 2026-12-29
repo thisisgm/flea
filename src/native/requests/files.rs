@@ -1,7 +1,7 @@
 //! Changes to files, each run in order off the request loop.
 use crate::json::escape;
 use crate::jsondoc::Json;
-use crate::native::platform::{path_key, Os, Platform};
+use crate::native::platform::{path_key, Os};
 use crate::native::server::Server;
 use crate::native::undo::Step;
 use crate::native::wire::{error_line, number, numbers, quoted, text, texts};

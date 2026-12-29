@@ -1,6 +1,6 @@
 //! What the window is looking at: the folder, its order, which rows are unfolded, and the listing itself.
 use super::listing::{Listing, Order};
-use super::platform::{path_key, Os, Platform};
+use super::platform::{path_key, Os, ReadBuf};
 use super::wire::Out;
 use crate::json::write_escaped;
 use std::collections::BTreeMap;
@@ -57,7 +57,7 @@ impl Scope {
     }
 
     pub fn load(&self) -> io::Result<Loaded> {
-        let mut buffer = <Os as Platform>::Buffer::default();
+        let mut buffer = ReadBuf::default();
         let mut rows = Listing::read_with(self.dir.as_deref(), self.hidden, &mut buffer)?;
         rows.sort(self.order);
         let mut loaded = Loaded::default();
@@ -86,7 +86,7 @@ impl Scope {
         prefix: &str,
         rows: &Listing,
         depth: usize,
-        buffer: &mut <Os as Platform>::Buffer,
+        buffer: &mut ReadBuf,
     ) {
         for at in 0..rows.len() {
             let name = rows.name(at).unwrap_or_default();

@@ -3,7 +3,7 @@ mod files;
 mod order;
 
 use super::kinds::Kind;
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::server::Server;
 use super::walk::{walk, Node, Visitor};
 use super::wire::Out;

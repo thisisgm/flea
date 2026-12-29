@@ -1,5 +1,5 @@
 //! Parallel permanent deletion for whole directory trees. Links go without what they name.
-use super::super::platform::{DirEntry, EntryKind, Os, Platform};
+use super::super::platform::{DirEntry, EntryKind, Os};
 use super::super::walk::{each, walk, Node, Visitor};
 use super::Failure;
 use std::io;

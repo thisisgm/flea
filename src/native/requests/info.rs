@@ -1,7 +1,7 @@
 //! Everything read about files without changing them, and the clipboard.
 use crate::json::escape;
 use crate::jsondoc::Json;
-use crate::native::platform::{Os, Platform};
+use crate::native::platform::Os;
 use crate::native::server::Server;
 use crate::native::sizes::Size;
 use crate::native::wire::{flag, number, numbers, text, texts};

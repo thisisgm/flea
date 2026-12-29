@@ -1,5 +1,5 @@
 //! Folders to jump to: the home folders, zoxide's list and the ones opened lately.
-use super::platform::{same_text, Os, Platform};
+use super::platform::{same_text, Os};
 use super::wire::quoted;
 use crate::jsondoc::{self, Json};
 use std::fs;

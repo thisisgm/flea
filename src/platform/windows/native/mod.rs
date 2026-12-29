@@ -1,5 +1,9 @@
-//! The contract on Win32. Each file owns one part of the system; everything above them is shared code.
-use crate::native::platform::{App, Bitmap, DirEntry, EntryKind, Platform, Progress, TrashItem};
+//! Win32 compile-time OS delegate. Each submodule owns one OS concern and implements its
+//! narrow trait directly for `Windows` with zero runtime dispatch overhead.
+use crate::native::platform::{
+    App, Bitmap, Clipboard, DesktopShell, DirEntry, DirEnum, DirWatch, EntryKind, FileOps,
+    HostProc, OsMeta, PathFs, Progress, Thumbs, TrashBin, TrashItem,
+};
 use std::ffi::OsStr;
 use std::io;
 use std::os::windows::process::CommandExt;
@@ -26,12 +30,14 @@ pub struct Windows;
 /// Runs a console program without its window.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-impl Platform for Windows {
+impl OsMeta for Windows {
     const LABEL: &'static str = "windows-native, GPUI + D3D11";
     const CASE_INSENSITIVE: bool = true;
     const RELEASE: &'static str = "win-latest";
     const FILE_MANAGER: &'static str = "Explorer";
+}
 
+impl PathFs for Windows {
     fn to_native(wire: &str) -> Option<PathBuf> {
         paths::to_native(wire)
     }
@@ -42,16 +48,6 @@ impl Platform for Windows {
 
     fn valid_leaf(name: &str) -> bool {
         paths::valid_leaf(name)
-    }
-
-    type Buffer = enumerate::Buffer;
-
-    fn read_dir(
-        dir: &Path,
-        buffer: &mut Self::Buffer,
-        visit: impl FnMut(DirEntry<'_>) -> bool,
-    ) -> io::Result<()> {
-        enumerate::read_dir(dir, buffer, visit)
     }
 
     fn volumes() -> Vec<String> {
@@ -71,17 +67,33 @@ impl Platform for Windows {
     fn volume_id(path: &Path) -> u64 {
         volumes::id(path)
     }
+}
 
-    type Watch = watch::Watch;
+impl DirEnum for Windows {
+    type Buffer = enumerate::Buffer;
 
-    fn watch(dir: &Path, changed: impl FnMut() + Send + 'static) -> Option<Self::Watch> {
-        watch::Watch::start(dir, changed)
+    fn read_dir(
+        dir: &Path,
+        buffer: &mut Self::Buffer,
+        visit: impl FnMut(DirEntry<'_>) -> bool,
+    ) -> io::Result<()> {
+        enumerate::read_dir(dir, buffer, visit)
     }
 
     fn kind(path: &Path) -> io::Result<EntryKind> {
         fileops::kind(path)
     }
+}
 
+impl DirWatch for Windows {
+    type Watch = watch::Watch;
+
+    fn watch(dir: &Path, changed: impl FnMut() + Send + 'static) -> Option<Self::Watch> {
+        watch::Watch::start(dir, changed)
+    }
+}
+
+impl FileOps for Windows {
     fn copy_file(src: &Path, dst: &Path, progress: Option<Progress<'_>>) -> io::Result<()> {
         fileops::copy(src, dst, 0, progress)
     }
@@ -122,7 +134,9 @@ impl Platform for Windows {
     fn remove_dir(path: &Path) -> io::Result<()> {
         fileops::remove(path, true)
     }
+}
 
+impl TrashBin for Windows {
     fn trash(paths: &[PathBuf]) -> io::Result<()> {
         recycle::send(paths)
     }
@@ -134,7 +148,9 @@ impl Platform for Windows {
     fn trash_empty() -> io::Result<()> {
         recycle::empty()
     }
+}
 
+impl DesktopShell for Windows {
     fn open(path: &Path) {
         shell::execute("open", path.as_os_str());
     }
@@ -170,7 +186,9 @@ impl Platform for Windows {
     fn make_default(on: bool) -> Result<(), String> {
         default_handler::set(on)
     }
+}
 
+impl Clipboard for Windows {
     fn clip_files() -> Option<(bool, Vec<PathBuf>)> {
         clipboard::files()
     }
@@ -186,7 +204,9 @@ impl Platform for Windows {
     fn clip_image() -> Result<Vec<u8>, String> {
         clip_image::read_clipboard_png()
     }
+}
 
+impl Thumbs for Windows {
     type ThumbThread = thumbnail::Apartment;
 
     fn thumb_thread() -> Self::ThumbThread {
@@ -196,7 +216,9 @@ impl Platform for Windows {
     fn thumbnail(thread: &Self::ThumbThread, path: &Path, edge: u32) -> Option<Bitmap> {
         thumbnail::draw(thread, path, edge)
     }
+}
 
+impl HostProc for Windows {
     fn quiet(program: impl AsRef<OsStr>) -> Command {
         let mut command = Command::new(program);
         command.creation_flags(CREATE_NO_WINDOW);

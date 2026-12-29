@@ -1,7 +1,7 @@
 //! Work the status card follows: transfers and archives.
 use crate::jsondoc::Json;
 use crate::native::archive::Work;
-use crate::native::platform::{Os, Platform};
+use crate::native::platform::Os;
 use crate::native::server::Server;
 use crate::native::transfer::{Collide, Transfer};
 use crate::native::wire::{number, text, texts};

@@ -14,8 +14,7 @@ pub fn dev_of(path: &Path) -> u64 {
     }
     #[cfg(windows)]
     {
-        use crate::native::platform::{Os, Platform};
-        Os::volume_id(path)
+        crate::native::platform::Os::volume_id(path)
     }
     #[cfg(not(any(unix, windows)))]
     {

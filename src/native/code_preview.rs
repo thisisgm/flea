@@ -1,5 +1,5 @@
 //! Text and source previews (`code`), in the reply shape `src/backend/codereply.rs` writes on Linux.
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::wire::{number, text};
 use crate::json::{escape, write_escaped};
 use crate::jsondoc::Json;

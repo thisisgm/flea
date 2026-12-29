@@ -1,7 +1,7 @@
 //! Copy and move. One pool copies every selected item, so a thousand small files are as parallel as one
 //! big folder; a move deletes only the sources whose copy is whole.
 use super::jobs::{Job, JobState, Jobs};
-use super::platform::{path_key, Os, Platform};
+use super::platform::{path_key, Os};
 use super::tree::{self, Meter, Plan};
 use super::undo::Step;
 use super::wire::{quoted, Out};

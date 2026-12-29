@@ -1,6 +1,6 @@
 //! The command line around the backend.
 use super::listing::{Listing, Order};
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::server::Server;
 use super::wire::{self, Out};
 use super::{plugins, stores, update};

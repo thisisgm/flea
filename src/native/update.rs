@@ -1,5 +1,5 @@
 //! `flea --update`: whether the rolling release is newer than this build.
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::wire::text;
 use crate::jsondoc;
 

@@ -1,5 +1,5 @@
 //! Permissions, custom actions, printing and links.
-use super::platform::{Os, Platform};
+use super::platform::Os;
 use super::undo::Step;
 use super::wire::{error_line, number, text, texts};
 use crate::json::escape;
