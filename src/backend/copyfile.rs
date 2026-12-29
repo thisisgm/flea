@@ -381,15 +381,11 @@ fn mark_newest(p: &mut Progress, at: &Path, into: &std::fs::File) {
     }
 }
 
-// Whether the folder holds other than `entries` items, itself among them, or one changed after this look at one item. A
-// cancelled look is an error.
-fn changed_below(root: &Path, mark: &super::undo::ItemIdentity, entries: usize, cancel: Option<&AtomicBool>) -> std::io::Result<bool> {
+// Whether the folder holds other than `entries` items, itself among them, or one changed after this look at one item.
+fn changed_below(root: &Path, mark: &super::undo::ItemIdentity, entries: usize) -> std::io::Result<bool> {
     let mut found = 0;
     let walked = deep::walk(root, &mut |path, _, there| {
         found += 1;
-        if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
-            return Err(std::io::ErrorKind::Interrupted.into());
-        }
         let newer = path != root && super::undo::ItemIdentity::record(there).changed_after(mark);
         if newer || found > entries { Err(deep::changed_since()) } else { Ok(()) }
     });

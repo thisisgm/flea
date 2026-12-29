@@ -5,7 +5,7 @@ use crate::backend::copyfile::{copy_seen, move_any, Progress};
 use crate::backend::undo::{self, ItemIdentity, Step};
 use crate::error::FleaError;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::mpsc::Sender;
 
@@ -46,30 +46,34 @@ pub(super) fn one_item(
         }
         // The partial is this operation's, so it is journaled and undo removes it like any created path.
         Err(err) => {
-            if let Some(path) = p.partial.take() {
-                let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
-                if let Some(e) = loud {
-                    err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
-                }
-                let published = p.durability.as_mut().and_then(|d| d.landed.take());
-                let created = ItemIdentity::inspect(&path);
-                match (published, created) {
-                    (Some(was), Ok(now)) if !was.unchanged_for_move(&now) => {
-                        err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, "the destination changed");
-                    }
-                    (_, Ok(created)) => {
-                        let mut step = undo::copied_as(src, &path, source, created);
-                        if let Step::Copied { manifest: records, .. } = &mut step {
-                            *records = manifest;
-                        }
-                        steps.push(step);
-                    }
-                    (_, Err(record)) => err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, &record.msg),
-                }
-            }
+            steps.extend(partial_step(src, source, &mut p, err));
         }
     }
     outcome
+}
+
+// The step for a copy that a failed transfer or redo left behind, with its records. A copy that is not the one published
+// may hold another program's files, so it gets no step and the error says why.
+pub(crate) fn partial_step(src: &Path, source: ItemIdentity, p: &mut Progress, err: &mut FleaError) -> Option<Step> {
+    let path = p.partial.take()?;
+    let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
+    if let Some(e) = loud {
+        err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
+    }
+    let published = p.durability.as_mut().and_then(|d| d.landed.take());
+    let refused = match (published, ItemIdentity::inspect(&path)) {
+        (Some(was), Ok(now)) if !was.unchanged_for_move(&now) => "the destination changed".to_string(),
+        (_, Ok(created)) => {
+            let mut step = undo::copied_as(src, &path, source, created);
+            if let Step::Copied { manifest: records, .. } = &mut step {
+                *records = manifest;
+            }
+            return Some(step);
+        }
+        (_, Err(record)) => record.msg,
+    };
+    err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, &refused);
+    None
 }
 
 // A full batch closes where it stands; what it landed joins the tallies.

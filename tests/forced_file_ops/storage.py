@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import time
 
-from recovery_r3 import prepare, swap_in_one_tick
+from recovery_r3 import backlog, prepare, swap_in_one_tick
 from reversal import copy
 from safeguards import CHANGED, quiet
 from transfers import DATA, OLD, transfer_paths, tree
@@ -40,7 +40,11 @@ def full_record_store(fixture, other):
 
 
 def move_keeps_source_of_unread_copy(fixture, other):
-    """Past the record limits a move walks the landed tree, and a folder it cannot read there keeps the source."""
+    """Past the record limits a move walks the landed tree, and a folder it cannot read there keeps the source.
+
+    When the folder's own change time moved as well, it is no longer the folder the copy published, and Undo does not take
+    it. A rename does that by itself in a later clock tick, so the first round, which leaves it to the machine, allows both.
+    """
     source, dest = other / "long", fixture.root / "destination"
     dest.mkdir(mode=0o700)
     deepest = source
@@ -55,10 +59,14 @@ def move_keeps_source_of_unread_copy(fixture, other):
     os.close(folder)
     target = dest / source.name
     unread = target / deepest.relative_to(source)
-    for readable in (False, True):
+    kept, unowned = "; both kept", f"; undo cannot remove the partial copy of {source.name}: the destination changed"
+    for index, (readable, late) in enumerate(((False, False), (False, True), (True, False))):
         with fixture.backend("renamed", str(dest) + "/", "resume") as wire:
             wire.transfer("move", source, dest)
             wire.wait_stopped()
+            if late:
+                quiet()
+                target.chmod(target.stat().st_mode & 0o777)
             if not readable:
                 unread.chmod(0)
             wire.resume()
@@ -70,8 +78,9 @@ def move_keeps_source_of_unread_copy(fixture, other):
         unread.chmod(0o700)
         assert source.is_dir() and len(os.listdir(deepest)) == count, done
         item, = (row for row in seen if row["t"] == "transferitem")
-        assert (done["ok"], done["failed"]) == (0, 1) and item["err"].endswith("; both kept"), item
-        target.rename(dest / "first")
+        assert (done["ok"], done["failed"]) == (0, 1), item
+        assert item["err"].endswith((kept + unowned,) if late else (kept, kept + unowned)), item
+        target.rename(dest / f"kept-{index}")
 
 
 def record_without_attributes(fixture, other):
@@ -264,23 +273,7 @@ def held_records(claims):
 
 def recovery_workers_stay_bounded(fixture, other):
     """Undo after undo against a drive that stopped answering leaves four workers on it and the other records alone."""
-    dest, _, record, older = prepare(fixture, other)
-    claims, stash = record.parent, fixture.root / "stash"
-    stash.mkdir()
-    record.rename(stash / record.name)
-    for index in range(5):
-        source = other / f"item-{index}"
-        source.write_bytes(DATA)
-        with fixture.backend() as wire:
-            wire.transfer("copy", source, dest)
-            wire.transfer_result(source.name)
-        with fixture.backend("renamed", dest / source.name, "kill") as wire:
-            wire.send(c="undo")
-            wire.until("eof")
-        record, = claims.glob("claim-*")
-        record.rename(stash / record.name)
-    for record in list(stash.iterdir()):
-        record.rename(claims / record.name)
+    dest, _, claims, older = backlog(fixture, other, 5)
     release = fixture.root / "release-recovery"
     fixture.env["FLEA_FAULT_RELEASE"] = str(release)
     with fixture.backend("recovery-wait", str(dest) + "/", "hold") as wire:
@@ -316,53 +309,6 @@ def recovery_workers_stay_bounded(fixture, other):
     assert tree(dest) == {name: DATA for name in ("item", *(f"item-{index}" for index in range(5)))}
 
 
-def looks(wire):
-    """How many workers are out reading the recovery records."""
-    return sum(1 for name in Path(f"/proc/{wire.proc.pid}/task").glob("*/comm") if name.read_text() == "undo-records\n")
-
-
-def silent_records(fixture, other, call):
-    """The drive that keeps the recovery records stops answering. Undo gives up on it in time and nothing changes there."""
-    dest, target, record, older = prepare(fixture, other)
-    whole, release = record.read_bytes(), fixture.root / "release-recovery"
-    fixture.env["FLEA_FAULT_RELEASE"] = str(release)
-    with fixture.backend(call, record.parent if call == "records-open" else record, "hold") as wire:
-        try:
-            for attempt in range(1, 7):
-                started = time.monotonic()
-                wire.send(c="undo")
-                if attempt > 1:
-                    time.sleep(0.1)
-                    wire.send(c="transfercancel", id=attempt)
-                reply, _ = wire.until("error", "undone")
-                waited = time.monotonic() - started
-                print(f"attempt={attempt} answered after {waited:.2f} s, workers={looks(wire)}", flush=True)
-                assert waited < (2 if attempt > 1 else 5.5), (waited, reply)
-                assert reply["t"] == "error" and "interrupted copy undos" in reply["msg"], reply
-                assert reply["msg"].startswith("cancelled") if attempt > 1 else "is not responding" in reply["msg"], reply
-                assert looks(wire) == 1, "each undo left another worker on the drive"
-                assert record.read_bytes() == whole and older.exists() and not target.exists(), reply
-        finally:
-            release.touch()
-        deadline = time.monotonic() + 10
-        while looks(wire):
-            assert time.monotonic() < deadline, "the worker did not end"
-            time.sleep(0.01)
-        assert record.read_bytes() == whole and not target.exists()
-        reply = wire.undo()
-        assert reply["msg"] == "restored an item from an interrupted copy undo", reply
-        assert tree(dest) == {target.name: DATA} and not record.exists()
-        assert wire.undo()["t"] == "undone" and not older.exists()
-
-
-def undo_recovery_silent_records_folder(fixture, other):
-    silent_records(fixture, other, "records-open")
-
-
-def undo_recovery_silent_record(fixture, other):
-    silent_records(fixture, other, "records-read")
-
-
 def fuse_move_without_records_keeps_source(fixture, other):
     """Change times prove nothing on a FUSE drive, so a folder moved there with no room for its records keeps its source."""
     source, dest = transfer_paths(fixture, other, folder=True)
@@ -395,5 +341,5 @@ CASES = (
     full_record_store, move_keeps_source_of_unread_copy, record_without_attributes,
     unsaved_record_keeps_folder, unsaved_record_keeps_merge, detached_batch_keeps_records,
     recovery_stalled_rename, recovery_stalled_rename_cancelled,
-    recovery_workers_stay_bounded, undo_recovery_silent_records_folder, undo_recovery_silent_record, fuse_move_without_records_keeps_source,
+    recovery_workers_stay_bounded, fuse_move_without_records_keeps_source,
 )

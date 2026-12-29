@@ -80,6 +80,11 @@ static int fault(const char *call, int bytes) {
         raise(SIGSTOP);
         return 0;
     }
+    // "slow1000" answers after 1000 milliseconds, every time.
+    if (!strncmp(mode, "slow", 4)) {
+        usleep((useconds_t)atoi(mode + 4) * 1000);
+        return 0;
+    }
     if (!strncmp(mode, "stop-", 5)) {
         raise(SIGSTOP);
         mode += 5;
@@ -94,6 +99,20 @@ static void stall(const char *call) {
     fault(call, 0);
     for (int attempt = 0; release && access(release, F_OK) && attempt < 3000; ++attempt)
         usleep(10000);
+}
+
+// FLEA_FAULT_LOOK is one call and an errno, as in "statfs 5". That call fails once, at the first look into a held folder
+// after the fault that stopped the backend. Every other one reaches the drive.
+static int look_fails(const char *call, const char *path) {
+    static atomic_int told;
+    const char *look = getenv("FLEA_FAULT_LOOK");
+    size_t name = strlen(call), len = strlen(path);
+    if (!look || !atomic_load(&reported) || strncmp(look, call, name) || look[name] != ' '
+            || strncmp(path, "/proc/self/fd/", 14) || strcmp(path + len - 2, "/.") || atomic_exchange(&told, 1))
+        return 0;
+    dprintf(STDERR_FILENO, "failed look: %s\n", look);
+    errno = atoi(look + name);
+    return 1;
 }
 
 // The test uses distinct devices to rule out clones. Force matching range copies down the real stream path.
@@ -150,7 +169,8 @@ ssize_t read(int fd, void *buf, size_t len) {
     return next(fd, buf, len);
 }
 
-// "records-open" and "records-read" stall the drive that holds the recovery records.
+// "records-open" and "records-read" stall the drive that holds the recovery records. "open" fails or slows any open, and
+// FLEA_FAULT_MOUNTS is a file read as the mount table.
 int open64(const char *path, int flags, ...) {
     int (*next)(const char *, int, ...) = dlsym(RTLD_NEXT, "open64");
     mode_t mode = 0;
@@ -162,13 +182,20 @@ int open64(const char *path, int flags, ...) {
     }
     if (matches("records-open", path))
         stall("records-open");
-    return next(path, flags, mode);
+    if (look_fails("open64", path) || (at_matches("open", AT_FDCWD, path) && fault("open", 0)))
+        return -1;
+    const char *mounts = getenv("FLEA_FAULT_MOUNTS");
+    return next(mounts && !strcmp(path, "/proc/self/mountinfo") ? mounts : path, flags, mode);
 }
 
 // FLEA_FAULT_FUSE names one folder that answers with the FUSE magic, so its files settle after their close. FLEA_FAULT_SMB
 // does the same for the kernel's SMB client, which stages a folder and renames it.
 int statfs(const char *path, struct statfs *out) {
     int (*next)(const char *, struct statfs *) = dlsym(RTLD_NEXT, "statfs");
+    if (look_fails("statfs", path))
+        return -1;
+    if (matches("statfs", path))
+        stall("statfs");
     int result = next(path, out);
     const char *smb = getenv("FLEA_FAULT_SMB");
     const char *folder = smb ? smb : getenv("FLEA_FAULT_FUSE");

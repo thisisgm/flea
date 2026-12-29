@@ -2,6 +2,7 @@
 use super::{Freed, ItemIdentity, Refused, Share};
 use crate::backend::copyfile::{deep, stamps};
 use crate::backend::copymanifest::{self, Handle, Outcome, Tree};
+use crate::backend::iomount;
 use crate::error::{FleaError, from_io};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,12 @@ pub(super) fn remove_copied(
         return Err(left(to, "the copied item"));
     }
     // Only its records tell a folder's own items from another program's where change times prove nothing.
-    let times = !created.is_dir() || copymanifest::times_hold(to);
+    // A drive that stops answering here refuses like one that cannot tell.
+    let times = !created.is_dir() || {
+        let named = to.to_path_buf();
+        iomount::call_nofollow(to, mounts, "undo", move || copymanifest::times_hold(&named))
+            .map_err(|_| unread_records(to))?
+    };
     if manifest.is_none() && !times {
         return Err(unread_records(to));
     }

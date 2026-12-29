@@ -121,4 +121,15 @@ cases! {
     evicted_record_undo_keeps_replacement_in_shared_memory
     evicted_record_undo_keeps_replacement_on_smb
     recorded_move_accepts_closed_folder
+    unread_drive_move_keeps_source
+    unread_drive_undo_keeps_replacement
+    evicted_record_undo_keeps_replacement_of_unread_drive
+    evicted_record_undo_keeps_replacement_of_unread_folder
+    undo_silent_drive_type
+    undo_recovery_reads_past_open_file_limit
+    undo_recovery_slow_records
+    undo_recovery_slow_records_behind_taken_names
+    undo_recovery_unopened_record
+    redo_move_undo_keeps_replacement
+    redo_move_undo_clears_own_copy
 }

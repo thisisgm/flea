@@ -1,6 +1,6 @@
 // Executes one validated redo step and records what it wrote onto the step list.
 use super::super::copyfile::{copy_any, move_any, Progress};
-use super::super::opsreq::{OpMsg, PROGRESS_EVERY};
+use super::super::opsreq::{transferitem::partial_step, OpMsg, PROGRESS_EVERY};
 use super::super::undo::{self, ItemIdentity, Step};
 use super::{error, redolink, ReplayStep};
 use crate::error::{from_io, FleaError};
@@ -37,8 +37,9 @@ pub(super) fn apply(
             durability.rename_fat = matches!(saved.step, Step::Copied { rename_fat: true, .. } | Step::Moved { rename_fat: true, .. });
             let moving = matches!(saved.step, Step::Moved { .. });
             let mut progress = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: moving, copied_entries: 0 };
-            let result = if moving { move_any(from, to, &mut progress) } else { copy_any(from, to, &mut progress) };
-            let partial = progress.partial.take();
+            let mut result = if moving { move_any(from, to, &mut progress) } else { copy_any(from, to, &mut progress) };
+            // Judged by the copy as it was published, since another program can have changed it by now.
+            let partial = result.as_mut().err().and_then(|err| partial_step(from, identity.clone(), &mut progress, err));
             drop(progress);
             if result.is_ok() {
                 // The bytes landed; only the folder confirmation can still fail, so the step stays journalled either way.
@@ -52,8 +53,7 @@ pub(super) fn apply(
                 if flushed.is_err() {
                     return Err(error(to, super::super::durable::DIR_UNCONFIRMED));
                 }
-            } else if let Some(partial) = partial {
-                let mut step = undo::copied(from, &partial, identity)?;
+            } else if let Some(mut step) = partial {
                 if durability.rename_fat { super::super::fatnames::mark_step(&mut step); }
                 steps.push(step);
             }

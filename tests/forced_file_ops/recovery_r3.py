@@ -27,6 +27,31 @@ def prepare(fixture, other, *, partial=False):
     return dest, target, record, older_dest / older.name
 
 
+def backlog(fixture, other, count):
+    """The item `prepare` leaves and `count` more, each with a record of its own. The last value maps a record to its target."""
+    dest, target, record, older = prepare(fixture, other)
+    claims, stash = record.parent, fixture.root / "stash"
+    stash.mkdir()
+    targets = {}
+    for index in range(count + 1):
+        if index:
+            source = other / f"item-{index - 1}"
+            source.write_bytes(DATA)
+            target = dest / source.name
+            with fixture.backend() as wire:
+                wire.transfer("copy", source, dest)
+                wire.transfer_result(source.name)
+            with fixture.backend("renamed", target, "kill") as wire:
+                wire.send(c="undo")
+                wire.until("eof")
+            record, = claims.glob("claim-*")
+        targets[record.name] = target
+        record.rename(stash / record.name)
+    for name in targets:
+        (stash / name).rename(claims / name)
+    return dest, targets, claims, older
+
+
 def undo_older(fixture, older):
     with fixture.backend() as wire:
         reply = wire.undo()

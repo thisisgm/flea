@@ -1,6 +1,7 @@
 // The root of a copied folder as this copy left it: seen while the folder is still hidden, checked once its name is public.
 use super::{changed_below, held_path, Progress};
-use crate::backend::copymanifest::{times_hold, Writer};
+use crate::backend::copymanifest::{own_times, Writer};
+use crate::backend::fsinfo::magic_of;
 use crate::backend::undo::ItemIdentity;
 use std::fs::{File, Metadata};
 use std::io::ErrorKind;
@@ -22,7 +23,7 @@ pub(super) fn remember_published(p: &mut Progress, into: &File, settled: Option<
         let now = if staged { into.metadata().ok() } else { None };
         now.filter(|now| now.mode() == settled.mode())
             .map(|now| ItemIdentity::record(&now))
-            .filter(|now| only_renamed(p, into, &before, now))
+            .filter(|now| only_renamed(p, into, (&before, settled.mode()), now))
             .unwrap_or(before)
     });
     if let Some(durability) = p.durability.as_mut() {
@@ -33,7 +34,7 @@ pub(super) fn remember_published(p: &mut Progress, into: &File, settled: Option<
 // A rename leaves the date alone, and an entry that comes or goes moves it. A date put back shows in the entries, which are
 // all older than the settled root and as many as the copy made. Whole records do not excuse the look: the history's size cap
 // can take them, and the root is then all that Undo has to go by.
-fn only_renamed(p: &mut Progress, into: &File, before: &ItemIdentity, now: &ItemIdentity) -> bool {
+fn only_renamed(p: &mut Progress, into: &File, (before, mode): (&ItemIdentity, u32), now: &ItemIdentity) -> bool {
     if !before.unedited(now) {
         return false;
     }
@@ -42,14 +43,23 @@ fn only_renamed(p: &mut Progress, into: &File, before: &ItemIdentity, now: &Item
     }
     // The dot makes the walk start in the held folder rather than at the link that names it.
     let root = held_path(into).join(".");
-    // Change times say nothing here, so without its records neither a move nor Undo goes by the root.
-    if !times_hold(&root) {
-        return true;
+    match magic_of(&root) {
+        // A drive that did not answer may answer later, and the root would then vouch for items nobody looked at.
+        None => return false,
+        // Change times say nothing here, so without its records neither a move nor Undo goes by the root.
+        Some(magic) if own_times(magic) => return true,
+        Some(_) => {}
     }
-    match changed_below(&root, before, p.copied_entries, Some(p.cancel)) {
+    // The folder is finished and public, so a cancel no longer ends this look.
+    match changed_below(&root, before, p.copied_entries) {
         Ok(changed) => !changed,
-        // A folder its own mode closes is left to the records. Undo cannot look inside it without them, and refuses.
-        Err(e) => e.kind() == ErrorKind::PermissionDenied && p.manifest.as_mut().is_some_and(Writer::usable),
+        // A folder its own mode closes is left to the records. Undo cannot look inside it without them, and refuses. Any
+        // other refusal can be gone by then, so it proves nothing.
+        Err(e) => {
+            e.kind() == ErrorKind::PermissionDenied
+                && mode & 0o500 != 0o500
+                && p.manifest.as_mut().is_some_and(Writer::usable)
+        }
     }
 }
 
@@ -63,3 +73,7 @@ thread_local! {
 pub(crate) fn test_after_publish(hook: impl FnOnce() + 'static) {
     AFTER_PUBLISH.with(|slot| slot.set(Some(Box::new(hook))));
 }
+
+#[cfg(test)]
+#[path = "copyroot_tests.rs"]
+mod tests;

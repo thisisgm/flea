@@ -133,7 +133,7 @@ fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>, entries: usize)
         return Err(std::io::Error::other("could not verify copied items on this drive"));
     }
     let now = ItemIdentity::record(&dst.symlink_metadata()?);
-    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now, entries, None)? {
+    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now, entries)? {
         return Err(deep::changed_since());
     }
     Ok(())

@@ -334,15 +334,23 @@ impl Saved {
     }
 }
 
-fn open_record(dir: &File, path: &Path) -> Option<File> {
-    if !crate::uistore::try_lock_exclusive(dir).ok()? {
-        return None;
+// None is a record that is gone, one that another worker or process holds, or something that is no record. An error is one
+// that is there and could not be opened.
+fn open_record(dir: &File, path: &Path) -> io::Result<Option<File>> {
+    if !crate::uistore::try_lock_exclusive(dir)? {
+        return Ok(None);
     }
     let opened = OpenOptions::new().read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path);
-    let locked = opened.ok().filter(|file| crate::uistore::try_lock_exclusive(file).unwrap_or(false));
+    let locked = opened.and_then(|file| Ok(crate::uistore::try_lock_exclusive(&file)?.then_some(file)));
     let _ = crate::uistore::unlock(dir);
-    locked.filter(|file| file.metadata().is_ok_and(|meta| meta.is_file() && meta.nlink() != 0))
+    let file = match locked {
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::WouldBlock) || e.raw_os_error() == Some(libc::ELOOP) => None,
+        locked => locked?,
+    };
+    let Some(file) = file else { return Ok(None) };
+    let meta = file.metadata()?;
+    Ok((meta.is_file() && meta.nlink() != 0).then_some(file))
 }
 
 #[path = "copyclaim_scan.rs"]

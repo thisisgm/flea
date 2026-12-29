@@ -159,18 +159,32 @@ def evict(fixture, source, dest):
         return wire.undo()
 
 
-def evicted(fixture, at, away, index=0, drive=None):
+@contextmanager
+def failed_look(fixture, look):
+    """The first look into the landed folder fails with the errno in `look`, and every later one is answered."""
+    if look:
+        fixture.env["FLEA_FAULT_LOOK"] = look
+    yield
+    if look:
+        del fixture.env["FLEA_FAULT_LOOK"]
+        assert f"failed look: {look}" in (fixture.root / "backend.stderr").read_text()
+
+
+def evicted(fixture, at, away, index=0, drive=None, look=None):
     dest = landing(at, f"evicted-{index}")
     source, second = folder(away, f"first-{index}"), folder(away, f"second-{index}")
     before, target = tree(source), dest / source.name
     if drive:
         fixture.env[drive] = str(dest)
-    stopped(fixture, "copy", source, dest, "renamed", lambda to: replace_late(to, "one", True), undo=False)
+    with failed_look(fixture, look):
+        stopped(fixture, "copy", source, dest, "renamed", lambda to: replace_late(to, "one", True), undo=False)
     reply = evict(fixture, second, dest)
     assert tree(target) == {**before, "one": OLD}, (at, reply)
     assert reply["t"] == "error", reply
     if drive:
         assert reply["msg"] == UNRECORDED, reply
+        return
+    if look:
         return
     # Untouched, the folder still goes without its records.
     target.rename(dest / "kept")
@@ -195,6 +209,74 @@ def evicted_record_undo_keeps_replacement_on_smb(fixture, other):
     evicted(fixture, fixture.root, other, drive="FLEA_FAULT_SMB")
 
 
+def unread_drive(fixture, other, op):
+    """The drive's type cannot be read once, just after another file took a child's place. The next reading works."""
+    fixture.env["FLEA_FAULT_STORE"] = str(errno.ENOSPC)
+    with drives(fixture) as roots:
+        for index, root in enumerate(roots):
+            source, dest = folder(other, f"item-{index}"), landing(root, "unread")
+            before, target = tree(source), dest / source.name
+            with failed_look(fixture, f"statfs {errno.EIO}"):
+                done, reply = stopped(fixture, op, source, dest, "renamed", lambda to: replace_late(to, "one", True))
+            print(f"drive={root.parent} ok={done['ok']} undo={reply['t']}", flush=True)
+            assert tree(source) == before, (done, reply)
+            assert tree(target) == {**before, "one": OLD}, (done, reply)
+            assert (done["ok"], done["failed"], reply["t"]) == (int(op == "copy"), int(op == "move"), "error"), (done, reply)
+
+
+def unread_drive_move_keeps_source(fixture, other):
+    unread_drive(fixture, other, "move")
+
+
+def unread_drive_undo_keeps_replacement(fixture, other):
+    unread_drive(fixture, other, "copy")
+
+
+def evicted_after_failed_look(fixture, other, look):
+    with drives(fixture) as roots:
+        for index, root in enumerate(roots):
+            print(f"drive={root.parent}", flush=True)
+            evicted(fixture, root, other, index, look=look)
+
+
+def evicted_record_undo_keeps_replacement_of_unread_drive(fixture, other):
+    evicted_after_failed_look(fixture, other, f"statfs {errno.EIO}")
+
+
+def evicted_record_undo_keeps_replacement_of_unread_folder(fixture, other):
+    """A folder that anyone may read refuses one look, so its records do not stand in for that look."""
+    evicted_after_failed_look(fixture, other, f"open64 {errno.EACCES}")
+
+
+def undo_silent_drive_type(fixture, other):
+    """A remote drive answers every look but the one for its type. Undo gives up on it in time and removes nothing."""
+    dest = landing(fixture.root, "remote")
+    source = folder(other, "item")
+    before, target = tree(source), dest / source.name
+    mounts, release = fixture.root / "mounts", fixture.root / "release-statfs"
+    mounts.write_text(f"{Path('/proc/self/mountinfo').read_text()}9999 1 0:9999 / {dest} rw - nfs4 server:/export rw\n")
+    for silent in (False, True):
+        with fixture.backend() as wire:
+            wire.transfer("copy", source, dest)
+            wire.transfer_result(source.name)
+        fixture.env.update(FLEA_FAULT_MOUNTS=str(mounts), FLEA_FAULT_RELEASE=str(release))
+        with fixture.backend(*(("statfs", target, "hold") if silent else ())) as wire:
+            started = time.monotonic()
+            try:
+                reply = wire.undo()
+                waited = time.monotonic() - started
+                print(f"silent={silent} answered after {waited:.2f} s", flush=True)
+                if silent:
+                    assert waited < 5.5 and (reply["t"], reply["msg"]) == ("error", UNRECORDED), (waited, reply)
+                    assert tree(target) == before
+                else:
+                    assert reply["t"] == "undone" and tree(dest) == {}, reply
+            finally:
+                release.touch()
+        del fixture.env["FLEA_FAULT_MOUNTS"], fixture.env["FLEA_FAULT_RELEASE"]
+        release.unlink()
+
+
 def recorded_move_accepts_closed_folder(fixture, other):
     """A drive can land a folder its own mode closes. The look at its items fails there, and the records vouch for them."""
     for mode in ("000", "100"):
@@ -214,5 +296,7 @@ CASES = (
     smb_move_without_records_undo_keeps_replacement, smb_copy_without_records_undo_keeps_replacement,
     recorded_folders_undo_on_fuse_and_smb, evicted_record_undo_keeps_hidden_replacement,
     evicted_record_undo_keeps_replacement_in_shared_memory, evicted_record_undo_keeps_replacement_on_smb,
-    recorded_move_accepts_closed_folder,
+    unread_drive_move_keeps_source, unread_drive_undo_keeps_replacement,
+    evicted_record_undo_keeps_replacement_of_unread_drive, evicted_record_undo_keeps_replacement_of_unread_folder,
+    undo_silent_drive_type, recorded_move_accepts_closed_folder,
 )

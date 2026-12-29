@@ -20,7 +20,7 @@ pub(crate) const PROGRESS_EVERY: Duration = Duration::from_millis(150);
 pub(crate) mod opspace;
 use opspace::Pace;
 #[path = "transferitem.rs"]
-mod transferitem;
+pub(super) mod transferitem;
 use transferitem::{close_merged, close_open};
 #[path = "sourcereads.rs"]
 mod sourcereads;

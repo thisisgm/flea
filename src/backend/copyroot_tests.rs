@@ -1,0 +1,91 @@
+use super::test_after_publish;
+use crate::backend::collide::{tests::owned, Policy};
+use crate::backend::copyfile::test_force_exdev;
+use crate::backend::copystage::test_in_place;
+use crate::backend::opsreq::{run_transfer_listed, OpMsg, TransferChecks};
+use crate::backend::testdir::TestDir;
+use crate::backend::undo::{Entry, ItemIdentity, Journal};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc::channel, Arc};
+
+// Two folders of one drive count as two drives, until the test ends.
+struct Drives;
+
+impl Drives {
+    fn apart() -> Self {
+        test_force_exdev(true);
+        Self
+    }
+}
+
+impl Drop for Drives {
+    fn drop(&mut self) {
+        test_force_exdev(false);
+        test_in_place(false);
+    }
+}
+
+fn transfer(d: &TestDir, moving: bool, source: &Path, cancel: &Arc<AtomicBool>) -> (usize, Entry) {
+    let (tx, rx) = channel();
+    let checks = TransferChecks { selection: None, destination: None, collision: Policy::default() };
+    run_transfer_listed(1, moving, owned(&[source]), d.dir("dest"), Arc::clone(cancel), tx, checks, None);
+    rx.iter().find_map(|msg| match msg {
+        OpMsg::TransferDone { ok, entry, .. } => Some((ok, entry)),
+        _ => None,
+    }).unwrap()
+}
+
+// The rename falls in a later clock tick, so every item is looked at, and the batch is cancelled just before that look.
+#[test]
+fn a_cancel_during_the_look_at_a_landed_folder_leaves_it_finished() {
+    for moving in [false, true] {
+        let d = TestDir::new("rootcancel");
+        let (source, landed) = (d.dir("source/item"), d.join("dest/item"));
+        fs::write(source.join("a"), "a").unwrap();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (at, late) = (landed.clone(), Arc::clone(&cancel));
+        test_after_publish(move || {
+            let was = ItemIdentity::inspect(&at).unwrap();
+            while !ItemIdentity::inspect(&at).unwrap().changed_after(&was) {
+                fs::set_permissions(&at, at.metadata().unwrap().permissions()).unwrap();
+            }
+            late.store(true, Ordering::Release);
+        });
+        let _drives = Drives::apart();
+        let (ok, entry) = transfer(&d, moving, &source, &cancel);
+        assert!(cancel.load(Ordering::Acquire), "the cancel came while the folder was looked at");
+        assert_eq!((ok, source.exists()), (1, !moving), "moving {moving}");
+        let mut journal = Journal::new();
+        journal.push(entry);
+        journal.undo().unwrap();
+        assert_eq!((source.join("a").exists(), landed.exists()), (true, false), "moving {moving}");
+    }
+}
+
+// The source gained a file, so the redone move is refused and its copy is whole. In place, the folder takes its mode under
+// its public name.
+#[test]
+fn undo_takes_back_the_copy_of_a_refused_redo() {
+    for in_place in [false, true] {
+        let d = TestDir::new("rootredo");
+        let (source, landed) = (d.dir("source/item"), d.join("dest/item"));
+        fs::write(source.join("a"), "a").unwrap();
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o750)).unwrap();
+        let _drives = Drives::apart();
+        test_in_place(in_place);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut journal = Journal::new();
+        journal.push(transfer(&d, true, &source, &cancel).1);
+        journal.undo().unwrap();
+        let gained = source.join("gained");
+        test_after_publish(move || fs::write(gained, "gained").unwrap());
+        let error = journal.redo(1, &cancel, &channel().0).unwrap_err();
+        assert!(error.msg.ends_with("; both kept"), "{}", error.msg);
+        assert_eq!(landed.metadata().unwrap().permissions().mode() & 0o777, 0o750);
+        journal.undo().unwrap();
+        assert_eq!((source.join("a").exists(), source.join("gained").exists(), landed.exists()), (true, true, false));
+    }
+}

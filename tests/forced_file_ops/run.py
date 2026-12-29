@@ -6,7 +6,9 @@ import tempfile
 
 import ownership
 import publication
+import records
 import recovery_r3
+import redone
 import renames
 import reversal
 import safeguards
@@ -107,6 +109,8 @@ CASES = {
         *storage.CASES,
         *publication.CASES,
         *ownership.CASES,
+        *records.CASES,
+        *redone.CASES,
     )
 }
 

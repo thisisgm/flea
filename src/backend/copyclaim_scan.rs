@@ -180,31 +180,46 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
     let mounts = mount_table().ok();
     let mount_of = |at: &Path| mounts.as_ref().map_or_else(|| PathBuf::from("/"), |table| mount_key_plain_in(at, table));
     let refusal = |at: &Path, msg: String| Some(FleaError { where_: "undo".into(), path: at.exact_text().to_string(), msg });
-    let Records { dir, entries } = match look(root, cancel) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-        Ok(Looked::Read(records)) => records,
-        // The history is on this drive as well, so going on to it would wait for the drive without end.
-        Ok(Looked::Silent) => {
-            let mount = mount_of(root);
-            found.stopped = refusal(root, format!("{} is not responding, so undo could not look for interrupted copy undos", mount.display()));
-            return Ok(());
-        }
-        Ok(Looked::Cancelled) => {
-            found.stopped = refusal(root, "cancelled while looking for interrupted copy undos".into());
-            return Ok(());
-        }
-        Ok(Looked::Busy) => {
-            eprintln!("flea: copy undo recovery left the records at {} for a later undo, every worker is out", root.display());
-            return Ok(());
-        }
-    };
+    let failed = |at: &Path, what: &str, error: &io::Error| refusal(at, format!("{what}: {}", from_io("undo", "", error).msg));
     let mut silent: Vec<PathBuf> = Vec::new();
-    for Entry { name, file, saved } in entries {
-        let saved = match saved {
+    let (mut look, mut left) = (Look::new(root), 0);
+    loop {
+        let entry = match look.next(cancel) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(e) if not_ours(&e) => return Err(e),
+            // Records may be there, so an older entry has to wait for them.
+            Err(e) => {
+                found.stopped = failed(root, "could not look for interrupted copy undos", &e);
+                break;
+            }
+            Ok(Looked::End) => break,
+            Ok(Looked::Read(entry)) => *entry,
+            Ok(Looked::Unopened(name, error)) => {
+                found.stopped = failed(&root.join(name), "could not open the record of an interrupted copy undo", &error);
+                continue;
+            }
+            // The history is on this drive as well, so going on to it would wait for the drive without end.
+            Ok(Looked::Silent) => {
+                let mount = mount_of(root);
+                found.stopped = refusal(root, format!("{} is not responding, so undo could not finish looking for interrupted copy undos", mount.display()));
+                found.silent += left;
+                break;
+            }
+            Ok(Looked::Cancelled) => {
+                found.stopped = refusal(root, "cancelled while looking for interrupted copy undos".into());
+                break;
+            }
+            Ok(Looked::Busy) => {
+                eprintln!("flea: copy undo recovery left the records at {} for a later undo, every worker is out", root.display());
+                found.silent += left;
+                break;
+            }
+        };
+        left = entry.left;
+        let saved = match entry.saved {
             Ok(saved) => saved,
             Err(error) => {
-                kept(&root.join(name), &error);
+                kept(&root.join(&entry.held.name), &error);
                 continue;
             }
         };
@@ -214,13 +229,12 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
             found.silent += 1;
             continue;
         }
-        let Some(slot) = Slot::take() else {
-            found.silent += 1;
-            continue;
-        };
-        let record = Held { dir: Arc::clone(&dir), name, _lock: file, _slot: slot };
-        match settle_within(saved, record, cancel, late) {
+        match settle_within(saved, entry.held, cancel, late) {
             Waited::Done(Ok(restored)) => found.restored.extend(restored),
+            // This process has no room to put it back now, and the next undo may have it.
+            Waited::Done(Err(error)) if exhausted(&error) => {
+                found.stopped = failed(&at, "could not put back an item from an interrupted copy undo", &error);
+            }
             Waited::Done(Err(error)) => kept(&at, &error),
             Waited::Silent(begun) => {
                 let what = if begun {
@@ -247,9 +261,21 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
     Ok(())
 }
 
+// A folder that others can write to, or something else at its name, holds no record to trust. It costs no undo.
+fn not_ours(error: &io::Error) -> bool {
+    match error.raw_os_error() {
+        None => error.kind() == ErrorKind::PermissionDenied,
+        Some(code) => matches!(code, libc::ENOTDIR | libc::ELOOP),
+    }
+}
+
+fn exhausted(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(libc::EMFILE | libc::ENFILE | libc::ENOMEM))
+}
+
 #[path = "copyclaim_look.rs"]
 mod look;
-use look::{look, Entry, Looked, Records};
+use look::{Look, Looked};
 
 #[cfg(test)]
 #[path = "copyclaim_scan_tests.rs"]
