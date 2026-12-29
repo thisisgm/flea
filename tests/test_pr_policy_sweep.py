@@ -1,12 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
-import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    HEAD, OLD, NOW, REPORT, READY_LABEL, Fixture, check, labeled_event, pull, ready_event, reopened_event,
-    review, score, thread, workflow_run,
+    HEAD, NOW, OLD, READY_LABEL, REPORT, Fixture, GreptilePolicyTests, check,
+    labeled_event, pull, ready_event, reopened_event, review, score, thread, workflow_run,
 )
 
 
@@ -15,7 +14,7 @@ PRE_CUTOFF = datetime(2026, 12, 9, 21, 14, 25, tzinfo=timezone.utc)
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "pr-policy.yml"
 
 
-class SweepPolicyTests(unittest.TestCase):
+class SweepPolicyTests(GreptilePolicyTests):
     def test_owner_login_alone_exempt_in_sweep(self):
         fixture = Fixture(draft=False, number=10)
         fixture.pr.update(

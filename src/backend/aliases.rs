@@ -1,8 +1,9 @@
+use flea::packedmap::PackedMap;
 use foldhash::quality::RandomState;
 use std::collections::{HashMap, HashSet};
 
 pub struct Aliases {
-    to_canonical: HashMap<String, String, RandomState>,
+    to_canonical: PackedMap,
     raw_mimes: HashSet<String, RandomState>,
     raw_image_only: bool,
 }
@@ -22,7 +23,8 @@ impl Aliases {
     // Sample input, /usr/share/mime/aliases: "image/heic image/heif", the alias first, then its canonical name.
     // Sources arrive lowest-to-highest priority so a higher-priority alias overrides a colliding lower entry.
     pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Aliases {
-        let mut to_canonical = HashMap::with_hasher(RandomState::default());
+        let mut to_canonical: HashMap<&'a str, &'a str, RandomState> =
+            HashMap::with_hasher(RandomState::default());
         // corner: a blank, comment or spaceless line is skipped; see AGENTS.md "MIME aliases".
         for text in sources {
             for line in text.lines() {
@@ -34,15 +36,16 @@ impl Aliases {
                     let alias = alias.trim();
                     let canonical = canonical.trim();
                     if !alias.is_empty() && !canonical.is_empty() {
-                        to_canonical.insert(alias.to_string(), canonical.to_string());
+                        to_canonical.insert(alias, canonical);
                     }
                 }
             }
         }
+        let to_canonical = PackedMap::from_pairs(to_canonical);
         let mut raw_mimes = HashSet::with_hasher(RandomState::default());
         let mut raw_image_only = true;
         for (_, mime) in flea::rawname::FORMATS {
-            let canonical = to_canonical.get(mime).map_or(mime, String::as_str);
+            let canonical = to_canonical.get(mime).unwrap_or(mime);
             if !canonical.starts_with("image/") {
                 raw_image_only = false;
             }
@@ -112,7 +115,10 @@ mod tests {
     fn the_two_sides_of_a_pair_compare_equal_through_canonical() {
         let a = a();
         assert_eq!(a.canonical("image/heic"), a.canonical("image/heif"));
-        assert_eq!(a.canonical("video/x-matroska"), a.canonical("video/matroska"));
+        assert_eq!(
+            a.canonical("video/x-matroska"),
+            a.canonical("video/matroska")
+        );
     }
 
     #[test]
@@ -132,7 +138,12 @@ mod tests {
     #[test]
     fn the_live_table_resolves_in_one_hop() {
         let a = Aliases::load();
-        for mime in ["image/heic", "video/x-matroska", "image/jpeg", "nonsense/nothing"] {
+        for mime in [
+            "image/heic",
+            "video/x-matroska",
+            "image/jpeg",
+            "nonsense/nothing",
+        ] {
             let once = a.canonical(mime).to_string();
             assert_eq!(a.canonical(&once), once, "{mime} needs a second hop");
         }
@@ -158,5 +169,20 @@ mod tests {
         let remapped = Aliases::from_str("image/x-canon-cr2 application/x-custom-raw\n");
         assert!(remapped.is_camera_raw("application/x-custom-raw"));
         assert!(!remapped.is_camera_raw("image/x-canon-cr2"));
+    }
+
+    #[test]
+    fn raw_aliases_keep_long_canonical_overrides() {
+        let raw = "image/x-canon-cr2";
+        for len in [65535, 65536] {
+            let prefix = "application/";
+            let canonical = format!("{prefix}{}", "x".repeat(len - prefix.len()));
+            let user = format!("{raw} {canonical}\n");
+            let aliases = Aliases::from_sources(["image/x-canon-cr2 image/x-old\n", &user]);
+            let resolved = aliases.canonical(raw);
+            assert!(aliases.is_camera_raw(resolved), "RAW target of {len} bytes");
+            assert!(resolved == canonical, "canonical target of {len} bytes");
+            assert!(!aliases.is_camera_raw("image/x-old"));
+        }
     }
 }
