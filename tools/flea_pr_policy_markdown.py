@@ -27,14 +27,21 @@ RAW_HTML_END = re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE | r
 HTML_END = {"!--": re.compile(r"-->"), "?": re.compile(r"\?>"), "![CDATA[": re.compile(r"\]\]>")}
 HTML_DECLARATION_END = re.compile(r">")
 RAW_HTML_TAGS = ("pre", "script", "style", "textarea")
+HTML_BREAK_TAGS = {
+    "article", "aside", "blockquote", "br", "caption", "dd", "details", "div", "dl", "dt",
+    "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li",
+    "main", "nav", "ol", "p", "section", "summary", "table", "td", "th", "tr", "ul",
+}
 HTML_TOKEN_START = re.compile(r"<|&(?=[a-zA-Z][-.a-zA-Z0-9]*;|#(?:[0-9]+|[xX][0-9a-fA-F]+);)")
 MASK = "\x00"
+INERT_MARKUP_MASK = "\x01"
+RIGHT_BOUNDARY = rf"(?=\s|{INERT_MARKUP_MASK}|$)"
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
-SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
+SENTENCE = re.compile(rf"(?=\S).*?(?:[.!?]{RIGHT_BOUNDARY}|\Z)", re.DOTALL)
 BACKTICK_RUN = re.compile(r"`+")
 CODERABBIT_COMMAND = re.compile(
     r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
-    r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
+    rf"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b)){RIGHT_BOUNDARY}", re.IGNORECASE | re.MULTILINE,
 )
 
 
@@ -56,10 +63,14 @@ class VisibleHTML(HTMLParser):
         self.interesting = HTML_TOKEN_START
 
     def mask(self, data):
-        self.parts.append(MASK + ("\n" + MASK) * data.count("\n"))
+        self.parts.append(INERT_MARKUP_MASK + ("\n" + INERT_MARKUP_MASK) * data.count("\n"))
 
     handle_comment = handle_pi = handle_decl = unknown_decl = mask
-    handle_entityref = handle_charref = mask
+
+    def handle_entityref(self, name):
+        self.parts.append(MASK)
+
+    handle_charref = handle_entityref
 
     def handle_data(self, data):
         if self.in_raw:
@@ -71,10 +82,14 @@ class VisibleHTML(HTMLParser):
         if tag in RAW_HTML_TAGS:
             self.in_raw = True
             self.mask(self.get_starttag_text())
+        elif not self.in_raw and tag in HTML_BREAK_TAGS:
+            self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in RAW_HTML_TAGS:
             self.in_raw = False
+        elif not self.in_raw and tag in HTML_BREAK_TAGS:
+            self.parts.append("\n")
 
     def parse_endtag(self, i):
         was_raw = self.in_raw
@@ -188,7 +203,7 @@ def command_text(body):
                     html_end = None
                     if not in_quote:
                         part = html_closing_text(columns, match.end())
-                        html_tail = bool(part.strip(" " + MASK))
+                        html_tail = bool(part.strip(" " + MASK + INERT_MARKUP_MASK))
                 yield part
                 continue
             html_end = None
@@ -253,7 +268,7 @@ def command_text(body):
                         html_end = None
                         if not in_quote:
                             part = html_closing_text(columns, match.end())
-                            html_tail = bool(part.strip(" " + MASK))
+                            html_tail = bool(part.strip(" " + MASK + INERT_MARKUP_MASK))
                     paragraph = visible = False
                     break
                 if leading in "`~":
@@ -328,7 +343,7 @@ def mask_inline_code(paragraph):
         start = run.start()
         if start >= pos and start in closers:
             end = closers[start]
-            parts.extend((paragraph[pos:start], "\x00" + "\n\x00" * paragraph.count("\n", start, end)))
+            parts.extend((paragraph[pos:start], MASK + ("\n" + MASK) * paragraph.count("\n", start, end)))
             pos = end
     parts.append(paragraph[pos:])
     return "".join(parts)

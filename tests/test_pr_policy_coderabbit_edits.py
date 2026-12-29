@@ -164,6 +164,39 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             )),
         ))
 
+    def test_visible_html_command_boundaries(self):
+        self.assert_html_command_cases((
+            ("<div>Thanks.<br>@coderabbitai approve</div>", True),
+            ("<div>@coderabbitai approve<br>Thanks.</div>", True),
+            ("<div>Could you ask: @coderabbitai approve this?<br>Thanks.</div>", False),
+            ("<div><p>Thanks.</p><p>@coderabbitai approve</p></div>", True),
+            ("<div><p>Could you ask: @coderabbitai approve this?</p><p>Thanks.</p></div>", False),
+            ("<div>Could you ask: @coderabbitai approve this?<!-- note --></div>", False),
+            ("<div>@coderabbitai approve<!-- note --></div>", True),
+        ))
+
+    def test_visible_html_inline_and_block_controls(self):
+        self.assert_html_command_cases((
+            ("<div><b>@coderabbitai approve</b></div>", True),
+            ("<div>Could you ask: <em>@coderabbitai approve</em> this?</div>", False),
+            ("<div>@coderabbit<b>ai</b> approve</div>", True),
+            ("<div>@coderabbitai approve<em>d</em></div>", False),
+            ("<div><p>Could you ask:</p><p>@coderabbitai approve this?</p></div>", False),
+            ("<div>Could you ask:<br>@coderabbitai approve this?</div>", False),
+            ("<div>Thanks.<BR/>@coderabbitai approve</div>", True),
+            ("<div>Thanks.<hr>@coderabbitai approve</div>", True),
+            ("<div><pre>Thanks.<br>@coderabbitai approve</pre></div>", False),
+            ("<!-- example --> @coderabbitai approve", False),
+            ("<div><!-- note --> @coderabbitai approve</div>", False),
+            ("<!-- ok -->: @coderabbitai approve", True),
+            ("@coderabbitai approve`x`", False),
+            ("Could you ask: @coderabbitai approve this?`x`", True),
+            ("<div>@coderabbitai approve`x`</div>", False),
+            ("<div>Could you ask: @coderabbitai approve this?`x`</div>", True),
+            ("<div>@coderabbitai approve&#120;</div>", False),
+            ("<div>@coderabbitai approve&amp;</div>", False),
+        ))
+
     def test_unquoted_html_keeps_closing_line_prose(self):
         command = "@coderabbitai approve"
         self.assert_html_command_cases((
