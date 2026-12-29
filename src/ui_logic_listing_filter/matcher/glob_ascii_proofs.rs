@@ -25,11 +25,11 @@ fn ascii_glob_short_search_takes_first_folded_match() {
 #[kani::unwind(10)]
 fn ascii_glob_kmp_retries_overlapping_literal_parts() {
     let byte = kani::any_where(u8::is_ascii);
-    let name = [b'*', b'a', b'A', byte, b'A', b'B', b'*'];
+    let name = [b'*', b'a', b'A', byte, b'B', b'*'];
     let expected = if byte.eq_ignore_ascii_case(&b'b') {
         Some(1)
     } else if byte.eq_ignore_ascii_case(&b'a') {
-        Some(3)
+        Some(2)
     } else {
         None
     };

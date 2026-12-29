@@ -13,6 +13,8 @@ Kani checks the real Rust functions. The harnesses state their input bounds.
 The placement proof supplies symbolic answers for destination review and the
 replacement guard. The short ASCII search and quote scanner use the
 byte-search contracts of their memchr calls to avoid hardware detection.
+One Trash match proof replaces the stamp parser with arbitrary readable times
+and a refused stamp. Two others run the real parser.
 Kani also checks the ASCII KMP loop and the packed '?' matcher directly.
 
 The Verus proof checks soundness, completeness, shortest-prefix selection,
