@@ -167,6 +167,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - A successful file open clears the terminal footer error that was visible when the open started. Failures reported during the open stay visible.
 - The folder filter keeps matching files whose names contain `*`, so `a*.txt` shows `a*b.txt`.
 - The sidebar keeps watching for network mounts when their runtime folders appear during startup.
+- Interrupted Trash deletes and restores on rclone and other FUSE drives recover after the drive was mounted again or gave the moved items new file numbers, and read-only folders get their permissions back (#1095, @MDrueke).
 
 ## [0.6.1] - 2026-12-24
 

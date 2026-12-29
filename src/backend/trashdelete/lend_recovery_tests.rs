@@ -234,6 +234,48 @@ fn a_mode_changed_while_recovery_returns_a_child_is_not_lent_to() {
     assert!(root.join("sub/leaf").is_file());
 }
 
+#[test]
+fn a_lend_is_taken_back_after_the_device_number_changes() {
+    let d = TestDir::new("lend-remounted");
+    let root = locked_item(&d);
+    let (reviewed, recovery) = (prepare(&d).unwrap(), d.join("recovery"));
+    directory_tests::interrupt_at("leaf");
+    assert!(catch_unwind(AssertUnwindSafe(|| reviewed.delete(&recovery))).is_err());
+    assert_eq!(mode(&quarantine(&d).join("payload/sub")), WRITABLE);
+    let journal = std::fs::read_dir(&recovery).unwrap().next().unwrap().unwrap().path();
+    super::super::recovery::mount_view::remount_record(d.path(), &journal);
+    assert_recovered(&d);
+    assert_eq!(mode(&root), READ_ONLY);
+    assert_eq!(mode(&root.join("sub")), READ_ONLY);
+}
+
+#[test]
+fn a_renumbered_read_only_folder_is_lent_to_again_after_a_remount() {
+    use super::super::recovery::mount_view::{edit_record, remount_record, Fuse};
+    // The folder that takes its child back, then also the item itself, which is lent to as it moves.
+    for renumbered in [&["sub"][..], &["sub", "payload", ""]] {
+        let d = TestDir::new("lend-renumbered");
+        let root = locked_item(&d);
+        let (reviewed, recovery) = (prepare(&d).unwrap(), d.join("recovery"));
+        directory_tests::interrupt_at("leaf");
+        assert!(catch_unwind(AssertUnwindSafe(|| reviewed.delete(&recovery))).is_err());
+        let claimed = quarantine(&d);
+        assert_eq!(mode(&claimed.join("payload/sub")), WRITABLE);
+        assert!(lent_marker(&claimed).is_file());
+        let journal = std::fs::read_dir(&recovery).unwrap().next().unwrap().unwrap().path();
+        remount_record(d.path(), &journal);
+        edit_record(&journal, |name, identity| {
+            if renumbered.contains(&name) {
+                identity.ino += 1;
+            }
+        });
+        let _fuse = Fuse::on();
+        assert_recovered(&d);
+        assert!(root.join("sub/leaf").is_file() && !claimed.exists());
+        assert_eq!((mode(&root), mode(&root.join("sub"))), (READ_ONLY, READ_ONLY));
+    }
+}
+
 fn lent_marker(claimed: &Path) -> PathBuf {
     std::fs::read_dir(claimed)
         .unwrap()

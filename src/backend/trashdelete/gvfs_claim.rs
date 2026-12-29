@@ -221,6 +221,7 @@ pub(super) fn recover_same_dir(
         ctx.name,
         &node.relative,
         ctx.payload,
+        (&super::recovery::mount_view::MountView::as_saved(), false),
     ) {
         Ok(found) => found,
         Err(err) => {
