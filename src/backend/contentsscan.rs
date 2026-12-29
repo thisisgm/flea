@@ -1,6 +1,10 @@
 //! Zero-DOM streaming JSON scanner for ripgrep `--json` lines.
 use std::borrow::Cow;
 
+#[cfg(test)]
+#[path = "contentsscan_tests.rs"]
+mod tests;
+
 const MAX_JSON_DEPTH: u8 = 64;
 
 pub(super) struct Scanner<'a> {
@@ -58,6 +62,14 @@ impl<'a> Scanner<'a> {
                 return Ok(Cow::Borrowed(&self.text[start..i]));
             }
             if b == b'\\' {
+                // Ripgrep normally ends lines.text with an escaped newline.
+                if self.bytes.get(i + 1..i + 3) == Some(b"n\"") {
+                    let mut value = String::with_capacity(i - start + 1);
+                    value.push_str(&self.text[start..i]);
+                    value.push('\n');
+                    self.at = i + 3;
+                    return Ok(Cow::Owned(value));
+                }
                 return crate::jsonstring::parse_string(self.bytes, &mut self.at).map(Cow::Owned);
             }
             if b < 0x20 {

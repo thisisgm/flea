@@ -3,6 +3,10 @@ use flea::bytename::ExactText as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+#[cfg(test)]
+#[path = "contentsorder_tests.rs"]
+mod tests;
+
 // CHANGES.md search-ranked: nearest the searched folder first, then by the file's own name, then by its folders.
 // Precomputes slash depth and basename offset once per hit so sorting avoids rescanning paths on every comparison.
 pub(in crate::backend) fn sort_ranked<T>(items: &mut Vec<T>, path: impl Fn(&T) -> &[u8]) {

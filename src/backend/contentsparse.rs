@@ -8,6 +8,10 @@ use scan::Scanner;
 mod stream;
 pub(super) use stream::Records;
 
+#[cfg(test)]
+#[path = "contentsparse_tests.rs"]
+mod tests;
+
 /// The longest matching line reported whole; a longer one is reported as the text around its match.
 pub(super) const LINE_LIMIT: usize = 4096;
 
@@ -100,6 +104,29 @@ fn validate_relative(raw: &[u8]) -> Result<&[u8], String> {
     Ok(path)
 }
 
+const MISSING_SEARCHES: &str = "missing ripgrep search count";
+
+fn read_searches(s: &mut Scanner<'_>) -> Result<Result<usize, &'static str>, String> {
+    let mut searches = Err(MISSING_SEARCHES);
+    s.skip_ws();
+    if s.peek() != Some(b'{') {
+        s.skip_value(1)?;
+        return Ok(searches);
+    }
+    s.for_each_member(|s, key| {
+        if key == "searches" {
+            s.skip_ws();
+            if matches!(s.peek(), Some(b'-' | b'0'..=b'9')) {
+                searches = s.read_uint()?.ok_or("invalid ripgrep search count");
+                return Ok(());
+            }
+            searches = Err(MISSING_SEARCHES);
+        }
+        s.skip_value(2)
+    })?;
+    Ok(searches)
+}
+
 fn parse_data(kind: &str, s: &mut Scanner<'_>) -> Result<Record, String> {
     match kind {
         "begin" => {
@@ -107,20 +134,19 @@ fn parse_data(kind: &str, s: &mut Scanner<'_>) -> Result<Record, String> {
             Ok(Record::Begin)
         }
         "summary" => {
-            let mut searches: Option<usize> = None;
+            let mut searches = Err(MISSING_SEARCHES);
+            s.skip_ws();
+            if s.peek() != Some(b'{') {
+                return Err(MISSING_SEARCHES.into());
+            }
             s.for_each_member(|s, key| match key {
-                "stats" => s.for_each_member(|s, k| match k {
-                    "searches" => {
-                        searches = s.read_uint()?;
-                        Ok(())
-                    }
-                    _ => s.skip_value(2),
-                }),
+                "stats" => {
+                    searches = read_searches(s)?;
+                    Ok(())
+                }
                 _ => s.skip_value(1),
             })?;
-            searches
-                .map(Record::Summary)
-                .ok_or_else(|| "missing ripgrep search count".into())
+            Ok(Record::Summary(searches?))
         }
         "end" => {
             let mut path: Option<Cow<'_, [u8]>> = None;
@@ -215,22 +241,29 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, String> {
     let text = std::str::from_utf8(line).map_err(|_| "ripgrep JSON was not UTF-8")?;
     let mut scanner = Scanner::new(text);
     let mut kind: Option<Cow<'_, str>> = None;
-    let mut parsed: Option<Record> = None;
-    let mut deferred_data: Option<(usize, usize)> = None;
+    let mut parsed = None;
+    let mut data_span = None;
     scanner.for_each_member(|s, key| match key {
         "type" => {
-            kind = Some(s.read_str()?);
+            parsed = None;
+            s.skip_ws();
+            kind = if s.peek() == Some(b'"') {
+                Some(s.read_str()?)
+            } else {
+                s.skip_value(0)?;
+                None
+            };
             Ok(())
         }
         "data" => {
-            if let Some(ref k) = kind {
-                parsed = Some(parse_data(k, s)?);
-            } else {
-                s.skip_ws();
-                let start = s.at;
+            let start = s.at;
+            parsed = kind.as_deref().map(|kind| parse_data(kind, s));
+            // A later type or data can replace this answer, including a record error.
+            if !matches!(parsed, Some(Ok(_))) {
+                s.at = start;
                 s.skip_value(0)?;
-                deferred_data = Some((start, s.at));
             }
+            data_span = Some((start, s.at));
             Ok(())
         }
         _ => s.skip_value(0),
@@ -240,10 +273,14 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, String> {
         return Err("trailing tokens in ripgrep JSON".into());
     }
     let kind = kind.ok_or("missing ripgrep record type")?;
-    if let Some(record) = parsed {
-        return Ok(record);
+    if let Some(result) = parsed {
+        return result;
     }
-    let (start, end) = deferred_data.ok_or("missing ripgrep record data")?;
+    let (start, end) = data_span.ok_or(if kind == "summary" {
+        MISSING_SEARCHES
+    } else {
+        "missing ripgrep record data"
+    })?;
     let mut sub = Scanner::new(&text[start..end]);
     parse_data(&kind, &mut sub)
 }
