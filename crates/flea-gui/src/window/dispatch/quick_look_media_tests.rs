@@ -1,8 +1,9 @@
 //! Media kinds mount a player through the real Shell, and a click on a video's picture toggles it as p does (#424).
-use super::preview_tests::{close, context, draw, file};
+use super::preview_tests::{body, close, context, draw, file};
 use super::previewtypes_tests as column;
 use super::quick_look_body_tests::{mounted, open_kind, Fake, Script};
 use super::test_shell::{land, set_cursor};
+use crate::g2::quick_look_overlay::{doc::View, Body};
 use crate::state::Shell;
 use crate::window::u07_tests::read;
 use flea::keys::Context;
@@ -113,6 +114,16 @@ fn a_click_on_the_quick_look_picture_plays_and_pauses_as_p_does(cx: &mut TestApp
     script.frame();
     draw(cx);
     assert_eq!(read(&shell, cx, "previewState", &[]), "playing");
+    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+        panic!("Quick Look mounts the video");
+    };
+    let View::Media(media) = doc.view else {
+        panic!("Quick Look mounts a media player");
+    };
+    let mpris_active = media
+        .player
+        .read_with(cx, |player, _| player.mpris_active());
+    assert!(!mpris_active, "Quick Look playback started MPRIS");
     toggles(&script);
     let picture = cx
         .debug_bounds("pv1-media")

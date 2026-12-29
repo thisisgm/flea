@@ -1,14 +1,18 @@
 //! One player's MPRIS bridge: the flea-mpris helper, started on the first play and ended with the player.
 use flea::ui_logic_media_preview::session::Remote;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
+#[cfg(not(test))]
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
 /// Override for the shipped helper.
+#[cfg(not(test))]
 pub const HELPER_ENV: &str = "FLEA_MPRIS";
 
+#[cfg(not(test))]
 pub fn program(value: Option<OsString>) -> PathBuf {
     program_for(std::env::current_exe().ok().as_deref(), value.as_deref())
 }
@@ -20,6 +24,8 @@ fn program_for(exe: Option<&Path>, manual: Option<&OsStr>) -> PathBuf {
 /// The UI's end: state lines go out, remote commands come back; dropping it kills the helper.
 pub struct Mpris {
     lines: mpsc::Sender<String>,
+    #[cfg(test)]
+    pub(super) worker: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Mpris {
@@ -27,10 +33,16 @@ impl Mpris {
     pub fn start(program: PathBuf, first: String, remote: async_channel::Sender<Remote>) -> Self {
         let (lines, received) = mpsc::channel::<String>();
         let _ = lines.send(first);
-        let _ = std::thread::Builder::new()
+        let worker = std::thread::Builder::new()
             .name("flea-mpris".into())
             .spawn(move || run(program, &received, remote));
-        Self { lines }
+        #[cfg(not(test))]
+        drop(worker);
+        Self {
+            lines,
+            #[cfg(test)]
+            worker: worker.ok(),
+        }
     }
 
     pub fn send(&self, line: String) {

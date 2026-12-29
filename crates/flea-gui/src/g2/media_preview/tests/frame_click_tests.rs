@@ -55,7 +55,7 @@ fn card(
     let backend = Rc::new(Fake(script.clone()));
     let player = cx.new(|cx| {
         let mut player = MediaPlayer::new(backend, None, cx);
-        player.mpris_program = "/nonexistent/flea-mpris".into();
+        player.mpris_program = None;
         player
     });
     let name = if video { "clip.mp4" } else { "song.ogg" };

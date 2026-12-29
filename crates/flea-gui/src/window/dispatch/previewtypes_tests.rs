@@ -167,6 +167,14 @@ fn p_the_play_mark_and_m_play_and_mute_a_column_clip(cx: &mut TestAppContext) {
         "p builds the player and starts it"
     );
     assert_eq!(read(&shell, cx, "columnMediaPlaying", &[]), "true");
+    shell.read_with(cx, |shell, cx| {
+        let preview = shell.selection_preview(0).expect("the column is mounted");
+        let frame = preview.read(cx).drawn.as_ref().expect("the video is drawn");
+        let Mounted::Media(Some(player)) = &frame.mounted else {
+            panic!("the column mounts a media player");
+        };
+        assert!(!player.read(cx).mpris_active(), "MPRIS is active");
+    });
     decoder.at(700);
     pump(cx);
     assert_eq!(position(&shell, cx), 700, "the clock moves while it plays");

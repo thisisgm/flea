@@ -1,6 +1,8 @@
 //! One media subject's player: it drives a decoder through the backend seam and projects status, frame and strip.
 use super::engine::{Backend, FrameSlot, Incoming, Playback as Decoder, Request};
-use super::mpris::{self, Mpris};
+#[cfg(not(test))]
+use super::mpris;
+use super::mpris::Mpris;
 use super::sound::MediaSound;
 use super::view::Shown;
 use flea::ui_logic_media_preview::frame::{Command, Event, Failure};
@@ -66,8 +68,8 @@ pub struct MediaPlayer {
     scrub: Scrub,
     level: Level,
     feed: Option<Task<()>>,
-    /// Path of the MPRIS helper, the environment's unless a test names one.
-    pub mpris_program: PathBuf,
+    /// Path of the MPRIS helper. Tests exercising the bridge supply a path.
+    pub mpris_program: Option<PathBuf>,
 }
 
 impl MediaPlayer {
@@ -107,7 +109,10 @@ impl MediaPlayer {
             scrub: Scrub::default(),
             level: Level::default(),
             feed: None,
-            mpris_program: mpris::program(std::env::var_os(mpris::HELPER_ENV)),
+            #[cfg(not(test))]
+            mpris_program: Some(mpris::program(std::env::var_os(mpris::HELPER_ENV))),
+            #[cfg(test)]
+            mpris_program: None,
         }
     }
 

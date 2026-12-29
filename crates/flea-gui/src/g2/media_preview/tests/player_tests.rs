@@ -5,7 +5,7 @@ use crate::g2::media_preview::strip::StripInput;
 use crate::g2::media_preview::surface::{picture as shown, Facts};
 use crate::g2::media_preview::view::Picture;
 use flea::ui_logic_media_preview::frame::{Command, Event, Failure};
-use flea::ui_logic_media_preview::player::{MediaKey, Status};
+use flea::ui_logic_media_preview::player::{Media, MediaKey, Status};
 use gpui::{AppContext, Entity, TestAppContext};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -34,7 +34,7 @@ pub(super) fn player(
     let backend = Rc::new(Fake(script.clone()));
     let player = cx.new(|cx| {
         let mut player = MediaPlayer::new(backend, Some(inhibit), cx);
-        player.mpris_program = program.unwrap_or_else(|| "/nonexistent/flea-mpris".into());
+        player.mpris_program = program;
         player
     });
     (player, awake)
@@ -43,6 +43,36 @@ pub(super) fn player(
 pub(super) fn send(cx: &mut TestAppContext, script: &Script, event: Event) {
     script.sender().event(event);
     cx.run_until_parked();
+}
+
+#[gpui::test]
+fn pv3_play_end_and_close_without_mpris(cx: &mut TestAppContext) {
+    let script = Rc::new(Script::default());
+    let (player, _) = player(cx, &script, None);
+    for cycle in 1..=5 {
+        player.update(cx, |player, cx| player.open(subject("clip.mp4", true), cx));
+        send(
+            cx,
+            &script,
+            Event::Loaded {
+                video: true,
+                duration_ms: 2_000,
+            },
+        );
+        send(cx, &script, Event::Playing);
+        player.read_with(cx, |player, _| {
+            assert_eq!(player.status(), Status::Playing);
+            assert!(!player.mpris_active());
+        });
+        send(cx, &script, Event::Ended);
+        player.read_with(cx, |player, _| {
+            assert_eq!(player.state.media, Media::Ended);
+            assert!(!player.mpris_active());
+        });
+        player.update(cx, |player, cx| player.close(cx));
+        cx.run_until_parked();
+        assert_eq!(script.dropped.get(), cycle);
+    }
 }
 
 #[gpui::test]
