@@ -95,9 +95,9 @@ impl ChromeView {
         );
         let mode = MODES.iter().find(|(slot, _)| *slot == index);
         let mode = mode.map(|(_, mode)| self.inputs.view == *mode);
-        // The view in effect keeps the button family's resting plate; hover, press and focus step up from it.
+        // The active view uses icon ink at rest. Only interaction lifts a plate.
         let lifted = live && (focused || control.pointer_over || control.pressed);
-        let fill = (lifted || mode == Some(true)).then_some(paint.ground);
+        let fill = lifted.then_some(paint.ground);
         let ink = if focused { paint.label } else { ink };
         let plate = || {
             let inset = (sizes.slot - sizes.ring) / 2.;
