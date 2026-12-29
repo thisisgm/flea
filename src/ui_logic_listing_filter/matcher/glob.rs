@@ -1,10 +1,12 @@
 //! The * and ? pattern test, the shortest stretch from the front of a name that satisfies it.
 
+use super::super::steps;
+
 // A pattern matched against the front of hay, the shortest stretch that satisfies it; * takes any run and ? one char.
 pub(super) fn glob_prefix(hay: &[char], pattern: &[char]) -> Option<usize> {
     let (mut h, mut p, mut star) = (0, 0, None::<(usize, usize)>);
     loop {
-        super::super::steps(1);
+        steps(1);
         if p == pattern.len() {
             return Some(h);
         }
@@ -24,74 +26,10 @@ pub(super) fn glob_prefix(hay: &[char], pattern: &[char]) -> Option<usize> {
     }
 }
 
-pub(super) struct AsciiGlob {
-    parts: Vec<Part>,
-    leading_star: bool,
-}
-
-struct Part {
-    bytes: Vec<u8>,
-    question: bool,
-}
-
-impl Part {
-    fn find(&self, hay: &[u8]) -> Option<usize> {
-        if self.question {
-            hay.windows(self.bytes.len()).position(|window| {
-                window.iter().zip(&self.bytes).all(|(a, b)| *b == b'?' || a.eq_ignore_ascii_case(b))
-            })
-        } else {
-            super::find_ascii(hay, &self.bytes)
-        }
-    }
-}
-
-impl AsciiGlob {
-    pub(super) fn new(query: &str) -> Self {
-        let parts = query.split('*').filter(|part| !part.is_empty()).map(|part| Part {
-            bytes: part.to_ascii_lowercase().into_bytes(),
-            question: part.contains('?'),
-        }).collect();
-        Self { parts, leading_star: query.starts_with('*') }
-    }
-
-    pub(super) fn holds(&self, hay: &[u8]) -> bool {
-        if let [part] = self.parts.as_slice()
-            && !part.question
-            && hay
-                .get(hay.len().saturating_sub(part.bytes.len())..)
-                .is_some_and(|tail| tail.eq_ignore_ascii_case(&part.bytes))
-        {
-            return true;
-        }
-        self.exact(hay).is_some()
-    }
-
-    pub(super) fn exact(&self, hay: &[u8]) -> Option<super::Run> {
-        let Some((first, rest)) = self.parts.split_first() else {
-            return Some(super::Run { start: 0, len: 0 });
-        };
-        let at = first.find(hay)?;
-        let end = at + first.bytes.len();
-        let end = end + glob_prefix_ascii(&hay[end..], rest)?;
-        let start = if self.leading_star { 0 } else { at };
-        Some(super::Run { start, len: end - start })
-    }
-}
-
-// Each part follows a star. Completing it at the earliest byte leaves every later match available.
-fn glob_prefix_ascii(mut hay: &[u8], parts: &[Part]) -> Option<usize> {
-    let len = hay.len();
-    for part in parts {
-        let at = part.find(hay)?;
-        hay = &hay[at + part.bytes.len()..];
-    }
-    Some(len - hay.len())
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{glob_prefix, AsciiGlob};
+    use super::super::glob_ascii::AsciiGlob;
+    use super::glob_prefix;
 
     #[test]
     fn glob_prefix_returns_shortest_matching_prefix() {
@@ -159,7 +97,10 @@ mod tests {
         let names: Vec<_> = short_words(5)
             .into_iter()
             .map(|name| {
-                let bytes: Vec<_> = name.iter().map(|&c| (c as u8).to_ascii_uppercase()).collect();
+                let bytes: Vec<_> = name
+                    .iter()
+                    .map(|&c| (c as u8).to_ascii_uppercase())
+                    .collect();
                 (name, bytes)
             })
             .collect();
@@ -171,8 +112,7 @@ mod tests {
                 let expected = shortest_prefix_by_table(name, pattern);
                 let actual = glob_prefix(name, pattern);
                 let exact = (0..=name.len()).find_map(|start| {
-                    glob_prefix(&name[start..], pattern)
-                        .map(|len| super::super::Run { start, len })
+                    glob_prefix(&name[start..], pattern).map(|len| super::super::Run { start, len })
                 });
                 assert_eq!(ascii.exact(bytes), exact, "{pattern:?} against {name:?}");
                 assert_eq!(ascii.holds(bytes), exact.is_some());
@@ -203,5 +143,4 @@ mod tests {
             assert_eq!(matcher.exact(name), Some(Run { start: 0, len }));
         }
     }
-
 }

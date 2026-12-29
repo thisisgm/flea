@@ -1,13 +1,15 @@
 //! Filter040's matcher: a substring, a * and ? pattern, and close matches asked for only when nothing matched exactly.
 use super::narrow::runs_of;
 use super::{pass, Name};
-use glob::{glob_prefix, AsciiGlob};
+use glob::glob_prefix;
+use glob_ascii::AsciiGlob;
 pub use screen::Fit;
 
 mod align;
 mod bound;
 mod fold;
 mod glob;
+mod glob_ascii;
 mod screen;
 mod typo;
 
