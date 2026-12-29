@@ -93,16 +93,21 @@ static int fault(const char *call, int bytes) {
     return -1;
 }
 
-// Holds the call the way a drive that stopped answering does, until the test lets it go.
-static void stall(const char *call) {
+// Waits until the test makes the file FLEA_FAULT_RELEASE names.
+static void hold(void) {
     const char *release = getenv("FLEA_FAULT_RELEASE");
-    fault(call, 0);
     for (int attempt = 0; release && access(release, F_OK) && attempt < 3000; ++attempt)
         usleep(10000);
 }
 
+// Holds the call the way a drive that stopped answering does, until the test lets it go.
+static void stall(const char *call) {
+    fault(call, 0);
+    hold();
+}
+
 // FLEA_FAULT_LOOK is one call and an errno, as in "statfs 5". That call fails once, at the first look into a held folder
-// after the fault that stopped the backend. Every other one reaches the drive.
+// after the fault that stopped the backend. Every other one reaches the drive. "statfs hold" answers late instead.
 static int look_fails(const char *call, const char *path) {
     static atomic_int told;
     const char *look = getenv("FLEA_FAULT_LOOK");
@@ -111,6 +116,10 @@ static int look_fails(const char *call, const char *path) {
             || strncmp(path, "/proc/self/fd/", 14) || strcmp(path + len - 2, "/.") || atomic_exchange(&told, 1))
         return 0;
     dprintf(STDERR_FILENO, "failed look: %s\n", look);
+    if (!strcmp(look + name, " hold")) {
+        hold();
+        return 0;
+    }
     errno = atoi(look + name);
     return 1;
 }

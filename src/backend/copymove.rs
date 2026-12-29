@@ -98,6 +98,9 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         }
         return Err(e);
     }
+    if let Some(durability) = p.durability.as_mut() {
+        durability.landed = published;
+    }
     if let Some(parent) = src.parent() {
         touch(p, parent);
     }

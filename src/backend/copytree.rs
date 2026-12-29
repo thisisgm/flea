@@ -171,14 +171,11 @@ pub(super) fn copy_dir_at(
         }
         if cancelled(p) {
             // A half-copied tree goes with the cancel, gated on the flag not the message.
-            p.partial = match remove_tree(dst.at) {
-                Ok(()) => None,
-                // Still there, so the journal is told where it is rather than that nothing was left.
-                Err(()) => Some(dst.named.to_path_buf()),
-            };
-            if p.partial.is_none()
-                && let Some(durability) = p.durability.as_mut()
-            {
+            p.partial = remove_tree(dst.at).err().map(|()| dst.named.to_path_buf());
+            if p.partial.is_some() {
+                // Still there, so the journal is told which folder it is and where.
+                super::remember_root(p, &into);
+            } else if let Some(durability) = p.durability.as_mut() {
                 durability.forget_tree(dst.named);
             }
         } else {
@@ -195,7 +192,7 @@ pub(super) fn copy_dir_at(
         let refused = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
         return Err(drop_folder(p, dst, &folder, &into, refused));
     }
-    super::root::remember_published(p, &into, settled, folder.staged());
+    super::root::remember_published(p, (&into, dst.named), settled, folder.staged());
     touch(p, dst.named);
     if let Some(parent) = dst.named.parent() {
         touch(p, parent);

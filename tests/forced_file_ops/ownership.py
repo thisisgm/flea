@@ -248,18 +248,55 @@ def evicted_record_undo_keeps_replacement_of_unread_folder(fixture, other):
     evicted_after_failed_look(fixture, other, f"open64 {errno.EACCES}")
 
 
+def mounted(fixture, dest):
+    """A mount table in which `dest` is a remote drive. The kernel writes these four characters in a path in octal."""
+    point = "".join(f"\\{ord(char):03o}" if char in " \t\n\\" else char for char in str(dest))
+    table = fixture.root / "mounts"
+    table.write_text(f"{Path('/proc/self/mountinfo').read_text()}9999 1 0:9999 / {point} rw - nfs4 server:/export rw\n")
+    return str(table)
+
+
+def silent_look_keeps_first_reading(fixture, other):
+    """The drive stops answering when it is asked for its type, just after another file took a child's place. The copy goes
+    on in time, a move keeps its source, and Undo removes nothing."""
+    fixture.env["FLEA_FAULT_STORE"] = str(errno.ENOSPC)
+    for op in ("move", "copy"):
+        source, dest = folder(other, op), landing(fixture.root, f"remote-{op}")
+        before, target, started = tree(source), dest / source.name, []
+        release = fixture.root / f"release-{op}"
+        fixture.env.update(FLEA_FAULT_MOUNTS=mounted(fixture, dest), FLEA_FAULT_RELEASE=str(release))
+
+        def change(to):
+            replace_late(to, "one", True)
+            started.append(time.monotonic())
+
+        try:
+            with failed_look(fixture, "statfs hold"):
+                done, _ = stopped(fixture, op, source, dest, "renamed", change, undo=False)
+                waited = time.monotonic() - started[0]
+        finally:
+            release.touch()
+        print(f"{op} answered after {waited:.2f} s", flush=True)
+        assert 4.5 < waited < 7, (op, waited, done)
+        del fixture.env["FLEA_FAULT_MOUNTS"], fixture.env["FLEA_FAULT_RELEASE"]
+        with fixture.backend() as wire:
+            reply = wire.undo()
+        assert tree(source) == before and tree(target) == {**before, "one": OLD}, (op, done, reply)
+        assert (done["ok"], done["failed"], reply["t"]) == (int(op == "copy"), int(op == "move"), "error"), (done, reply)
+
+
 def undo_silent_drive_type(fixture, other):
-    """A remote drive answers every look but the one for its type. Undo gives up on it in time and removes nothing."""
-    dest = landing(fixture.root, "remote")
+    """A remote drive answers every look but the one for its type. Undo gives up on it in time and removes nothing. Its path
+    has the characters that a mount table escapes."""
+    dest = landing(fixture.root, "remote drive\twith\na \\040")
     source = folder(other, "item")
     before, target = tree(source), dest / source.name
-    mounts, release = fixture.root / "mounts", fixture.root / "release-statfs"
-    mounts.write_text(f"{Path('/proc/self/mountinfo').read_text()}9999 1 0:9999 / {dest} rw - nfs4 server:/export rw\n")
+    mounts, release = mounted(fixture, dest), fixture.root / "release-statfs"
     for silent in (False, True):
         with fixture.backend() as wire:
             wire.transfer("copy", source, dest)
             wire.transfer_result(source.name)
-        fixture.env.update(FLEA_FAULT_MOUNTS=str(mounts), FLEA_FAULT_RELEASE=str(release))
+        fixture.env.update(FLEA_FAULT_MOUNTS=mounts, FLEA_FAULT_RELEASE=str(release))
         with fixture.backend(*(("statfs", target, "hold") if silent else ())) as wire:
             started = time.monotonic()
             try:
@@ -298,5 +335,5 @@ CASES = (
     evicted_record_undo_keeps_replacement_in_shared_memory, evicted_record_undo_keeps_replacement_on_smb,
     unread_drive_move_keeps_source, unread_drive_undo_keeps_replacement,
     evicted_record_undo_keeps_replacement_of_unread_drive, evicted_record_undo_keeps_replacement_of_unread_folder,
-    undo_silent_drive_type, recorded_move_accepts_closed_folder,
+    silent_look_keeps_first_reading, undo_silent_drive_type, recorded_move_accepts_closed_folder,
 )

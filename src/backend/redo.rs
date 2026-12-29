@@ -32,6 +32,8 @@ pub(crate) struct Ran {
     pub changes: Vec<(ItemIdentity, ItemIdentity)>,
     pub result: Result<String, FleaError>,
     pub left: String,
+    // Where the redone folders' records are, until the history keeps them.
+    pub records: super::copymanifest::Batch,
 }
 
 pub(crate) struct Replay {
@@ -331,7 +333,7 @@ impl Replay {
             e.msg = std::mem::take(&mut state.notes).join("; ");
             e
         });
-        Ran { entry: Entry { op: self.op, steps: state.steps }, changes: state.changes, result, left: state.notes.join("; ") }
+        Ran { entry: Entry { op: self.op, steps: state.steps }, changes: state.changes, result, left: state.notes.join("; "), records: state.records }
     }
 }
 
@@ -341,7 +343,7 @@ fn land(
     cancel: &AtomicBool, tx: &Sender<OpMsg>, state: &mut RunState,
 ) -> Result<(), FleaError> {
     let (saved, before) = (pair.0, state.steps.len());
-    let outcome = apply(pair, id, index, cancel, tx, &mut state.steps, &mut state.notes);
+    let outcome = apply(pair, id, index, cancel, tx, state);
     if let Some(step) = state.steps.get(before..).and_then(<[Step]>::last) {
         match (&saved.step, step) {
             (Step::Copied { created: old, .. }, Step::Copied { created: new, .. }) => state.changes.push((old.clone(), new.clone())),
@@ -383,6 +385,10 @@ mod swap_tests;
 #[cfg(test)]
 #[path = "redo_hardlink_cancel_tests.rs"]
 mod hardlink_cancel_tests;
+
+#[cfg(test)]
+#[path = "redo_landed_tests.rs"]
+mod landed_tests;
 
 #[cfg(test)]
 #[path = "redo_sshfs_tests.rs"]

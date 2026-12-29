@@ -125,6 +125,7 @@ cases! {
     unread_drive_undo_keeps_replacement
     evicted_record_undo_keeps_replacement_of_unread_drive
     evicted_record_undo_keeps_replacement_of_unread_folder
+    silent_look_keeps_first_reading
     undo_silent_drive_type
     undo_recovery_reads_past_open_file_limit
     undo_recovery_slow_records
@@ -132,4 +133,6 @@ cases! {
     undo_recovery_unopened_record
     redo_move_undo_keeps_replacement
     redo_move_undo_clears_own_copy
+    redo_move_undo_keeps_same_tick_replacement
+    redo_copy_undo_keeps_replacement
 }

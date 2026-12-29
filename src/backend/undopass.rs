@@ -373,6 +373,7 @@ impl Journal {
             changes,
             result,
             left,
+            ..
         } = replay.run(id, cancel, tx);
         for (old, new) in changes {
             self.rebase(&old, &new);

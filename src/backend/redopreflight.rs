@@ -151,6 +151,7 @@ pub(super) struct RunState {
     pub(super) chain: MoveChain,
     pub(super) changes: Vec<(ItemIdentity, ItemIdentity)>,
     pub(super) notes: Vec<String>,
+    pub(super) records: crate::backend::copymanifest::Batch,
 }
 
 pub(super) fn is_bulk_temp(path: &Path) -> bool {

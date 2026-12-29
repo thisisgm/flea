@@ -431,7 +431,8 @@ pub(crate) fn redo_newest(slot: &mut Option<Shared>, id: usize, cancel: &std::sy
         Some(StoredRedo::Err(error)) => return (Err(error), Default::default()),
         None => return (Err(redo_error("there is nothing to redo")), Default::default()),
     };
-    let Ran { entry, changes, result, left } = replay.run(id, cancel, tx);
+    let Ran { mut entry, changes, result, left, mut records } = replay.run(id, cancel, tx);
+    records.persist(Some(&shared.dir), &mut entry.steps);
     let failed = result.is_err();
     // The entry moves into the shared doc, so its paths are read before the finish takes it.
     let touched = super::undo::Reached { left, ..super::undo::Reached::of(&entry.steps) };

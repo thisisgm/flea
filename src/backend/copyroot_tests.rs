@@ -1,8 +1,9 @@
 use super::test_after_publish;
 use crate::backend::collide::{tests::owned, Policy};
-use crate::backend::copyfile::test_force_exdev;
+use crate::backend::copyfile::{move_cross_device, test_force_exdev, Progress};
 use crate::backend::copystage::test_in_place;
-use crate::backend::opsreq::{run_transfer_listed, OpMsg, TransferChecks};
+use crate::backend::durable::Durability;
+use crate::backend::opsreq::{run_transfer_listed, transferitem::partial_step, OpMsg, TransferChecks};
 use crate::backend::testdir::TestDir;
 use crate::backend::undo::{Entry, ItemIdentity, Journal};
 use std::fs;
@@ -88,4 +89,35 @@ fn undo_takes_back_the_copy_of_a_refused_redo() {
         journal.undo().unwrap();
         assert_eq!((source.join("a").exists(), source.join("gained").exists(), landed.exists()), (true, true, false));
     }
+}
+
+// A move goes in place and is cancelled after some of its files landed, and the folder around the copy does not give it up.
+#[test]
+fn undo_takes_back_a_cancelled_copy_that_would_not_go() {
+    let d = TestDir::new("rootkept");
+    let (source, dest) = (d.dir("source/item"), d.dir("dest"));
+    let landed = dest.join("item");
+    for name in 0..10 {
+        fs::write(source.join(name.to_string()), "ours").unwrap();
+    }
+    let _drives = Drives::apart();
+    test_in_place(true);
+    let (cancel, mut reports) = (AtomicBool::new(false), 0);
+    let mut sink = |_, _| {
+        reports += 1;
+        if reports == 5 {
+            fs::set_permissions(&dest, fs::Permissions::from_mode(0o500)).unwrap();
+            cancel.store(true, Ordering::Release);
+        }
+    };
+    let mut durability = Durability::begin(&dest);
+    let mut p = Progress { cancel: &cancel, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: true, copied_entries: 0 };
+    let mut error = move_cross_device(&source, &landed, &mut p).unwrap_err();
+    let step = partial_step(&source, ItemIdentity::inspect(&source).unwrap(), &mut p, &mut error);
+    fs::set_permissions(&dest, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(landed.is_dir(), "the folder around the copy kept it");
+    let mut journal = Journal::new();
+    journal.push(Entry { op: "move".into(), steps: vec![step.unwrap_or_else(|| panic!("{}", error.msg))] });
+    journal.undo().unwrap();
+    assert_eq!((source.read_dir().unwrap().count(), landed.exists()), (10, false));
 }

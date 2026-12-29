@@ -339,8 +339,16 @@ fn wait_ctime_tick(dir: &TestDir, refs: &[&Path]) {
     panic!("filesystem ctime did not advance past {baseline:?}");
 }
 
+// The copy of a move across drives remembers the item it landed, so that redo reads nothing back and Undo returns both
+// files. A plain rename has to read its item, so its error is returned and the second file stays.
 #[test]
-fn an_unreadable_identity_after_a_cross_drive_move_returns_error_and_preserves_undo() {
+fn a_move_that_landed_across_drives_needs_no_second_read() {
+    for across in [false, true] {
+        landed_unread(across);
+    }
+}
+
+fn landed_unread(across: bool) {
     struct ExdevGuard;
     impl Drop for ExdevGuard {
         fn drop(&mut self) {
@@ -372,18 +380,18 @@ fn an_unreadable_identity_after_a_cross_drive_move_returns_error_and_preserves_u
     assert_eq!((read(&src_a), read(&src_b)), ("aaa".into(), "bbb".into()));
     assert!(!dst_a.exists() && !dst_b.exists());
 
-    crate::backend::copyfile::test_force_exdev(true);
+    crate::backend::copyfile::test_force_exdev(across);
     let exdev = ExdevGuard;
     let (stall, guard) = read_fails_after(1, true, dir.path());
     let redone = redo(&mut journal);
     drop((stall.borrow_mut().take(), guard, exdev));
 
-    assert!(redone.is_err(), "cross-drive move must return the post-move read error");
+    assert_eq!(redone.is_ok(), across);
     assert_eq!((read(&dst_a), read(&dst_b)), ("aaa".into(), "bbb".into()));
     assert!(!src_a.exists() && !src_b.exists());
     assert_eq!(journal.undo().unwrap(), "move");
     assert_eq!(read(&src_a), "aaa");
     assert!(!dst_a.exists());
-    assert_eq!(read(&dst_b), "bbb");
-    assert!(!src_b.exists());
+    assert_eq!((src_b.exists(), dst_b.exists()), (across, !across));
+    assert_eq!(read(if across { &src_b } else { &dst_b }), "bbb");
 }

@@ -171,5 +171,5 @@ fn an_operation_with_no_recorded_source_says_it_cannot_be_redone() {
     assert_eq!(Replay::capture(Entry { op: "mkdir".into(), steps: vec![created()] }, Vec::new()).unwrap().err().unwrap().msg, "this operation cannot be redone");
     let (tx, _rx) = channel();
     let saved = ReplayStep { step: created(), input: None, parent: None, folder: None };
-    assert_eq!(apply((&saved, None), 1, 0, &AtomicBool::new(false), &tx, &mut Vec::new(), &mut Vec::new()).unwrap_err().msg, "this operation cannot be redone");
+    assert_eq!(apply((&saved, None), 1, 0, &AtomicBool::new(false), &tx, &mut RunState::default()).unwrap_err().msg, "this operation cannot be redone");
 }
