@@ -36,7 +36,7 @@ pub(super) fn apply(
             let mut durability = super::super::durable::Durability::begin(to.parent().unwrap_or(to));
             durability.rename_fat = matches!(saved.step, Step::Copied { rename_fat: true, .. } | Step::Moved { rename_fat: true, .. });
             let moving = matches!(saved.step, Step::Moved { .. });
-            let mut progress = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: moving };
+            let mut progress = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: moving, copied_entries: 0 };
             let result = if moving { move_any(from, to, &mut progress) } else { copy_any(from, to, &mut progress) };
             let partial = progress.partial.take();
             drop(progress);

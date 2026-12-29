@@ -272,6 +272,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                     manifest: None,
                     durability: None,
                     for_move: false,
+                    copied_entries: 0,
                 };
                 copy_any(src, &dst, &mut p).unwrap();
             }
@@ -306,6 +307,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                     manifest: None,
                     durability: None,
                     for_move: false,
+                    copied_entries: 0,
                 };
                 copy_any(&big_src, &remote_dst, &mut p).unwrap();
             }
@@ -332,6 +334,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                     manifest: None,
                     durability: None,
                     for_move: false,
+                    copied_entries: 0,
                 };
                 copy_any(&remote_dst, &dl_dst, &mut p).unwrap();
             }

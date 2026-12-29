@@ -46,6 +46,8 @@ pub struct Progress<'a> {
     pub durability: Option<&'a mut super::durable::Durability>,
     // True when the copy is a move's first half, so the sentence naming what a drive refused says moved.
     pub for_move: bool,
+    // How many items a folder copy made, its root among them. An item gone from the copy leaves no newer time behind.
+    pub copied_entries: usize,
 }
 
 pub fn cancelled(p: &Progress) -> bool {
@@ -267,6 +269,7 @@ pub(crate) fn copy_seen(
         durability.unverified_remnant = false;
         durability.landed = None;
     }
+    p.copied_entries = 0;
     // A move whose source its folder will not give up fails before the first byte, with the source whole.
     if p.for_move {
         movable(src)?;
@@ -378,18 +381,21 @@ fn mark_newest(p: &mut Progress, at: &Path, into: &std::fs::File) {
     }
 }
 
-// Whether anything inside the folder changed after this look at one item. A cancelled look is an error.
-fn changed_below(root: &Path, mark: &super::undo::ItemIdentity, cancel: Option<&AtomicBool>) -> std::io::Result<bool> {
+// Whether the folder holds other than `entries` items, itself among them, or one changed after this look at one item. A
+// cancelled look is an error.
+fn changed_below(root: &Path, mark: &super::undo::ItemIdentity, entries: usize, cancel: Option<&AtomicBool>) -> std::io::Result<bool> {
+    let mut found = 0;
     let walked = deep::walk(root, &mut |path, _, there| {
+        found += 1;
         if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
             return Err(std::io::ErrorKind::Interrupted.into());
         }
         let newer = path != root && super::undo::ItemIdentity::record(there).changed_after(mark);
-        if newer { Err(deep::changed_since()) } else { Ok(()) }
+        if newer || found > entries { Err(deep::changed_since()) } else { Ok(()) }
     });
     match walked {
         Err(e) if deep::is_changed(&e) => Ok(true),
-        walked => walked.map(|_| false),
+        walked => walked.map(|()| found != entries),
     }
 }
 

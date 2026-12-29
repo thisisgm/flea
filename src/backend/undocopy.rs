@@ -19,13 +19,18 @@ pub(super) fn remove_copied(
         path: path.display().to_string(),
         msg: format!("{what} changed since this operation, so undo left it in place"),
     };
-    // The size cap on saved records takes the oldest, and the whole-tree check stands in for those.
+    // The size cap on saved records takes the oldest, and the whole-tree check stands in for those where it can.
     let manifest = manifest.filter(|handle| !handle.gone());
     let current = created.asked_in(to, mounts)?;
     let manifest_root =
         manifest.is_some_and(|handle| !handle.complete()) && created.same_item(&current);
     if !manifest_root && !created.unchanged_for_move(&current) {
         return Err(left(to, "the copied item"));
+    }
+    // Only its records tell a folder's own items from another program's where change times prove nothing.
+    let times = !created.is_dir() || copymanifest::times_hold(to);
+    if manifest.is_none() && !times {
+        return Err(unread_records(to));
     }
     let share = created.share(mounts);
     let current = current
@@ -78,7 +83,7 @@ pub(super) fn remove_copied(
                         detail = Some(copymanifest::undo_err(to, copymanifest::summarize(&report)));
                         return Ok(false);
                     }
-                    Outcome::Fallback if handle.requires_records() => {
+                    Outcome::Fallback if handle.requires_records() || !times => {
                         detail = Some(unread_records(to));
                         return Ok(false);
                     }

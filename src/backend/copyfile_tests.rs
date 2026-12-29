@@ -4,7 +4,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::sync::atomic::AtomicBool;
 
 fn quiet<'a>(flag: &'a AtomicBool, sink: &'a mut dyn FnMut(u64, u64)) -> Progress<'a> {
-    Progress { cancel: flag, on_bytes: sink, partial: None, tree: None, manifest: None, durability: None, for_move: false }
+    Progress { cancel: flag, on_bytes: sink, partial: None, tree: None, manifest: None, durability: None, for_move: false, copied_entries: 0 }
 }
 
 // copy_any sends a symlink to copy_symlink, so a symlink reaching copy_file was swapped in after
@@ -120,7 +120,7 @@ fn a_linkless_folder_copy_names_the_link_and_keeps_the_folder_mtime() {
     let flag = AtomicBool::new(false);
     let mut sink = |_: u64, _: u64| {};
     crate::backend::unheld::test_force_linkless(true);
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     let outcome = copy_any(&src, &d.join("clone"), &mut p);
     let refused = crate::backend::unheld::take();
     crate::backend::unheld::test_force_linkless(false);
@@ -142,13 +142,13 @@ fn a_precheck_with_unknown_room_lets_copy_any_through() {
     let flag = AtomicBool::new(false);
     let mut sink = |_: u64, _: u64| {};
     test_set_precheck(Some(0), Some(0), None);
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     let outcome = copy_any(&src, &d.join("dst.txt"), &mut p);
     test_set_precheck(None, None, None);
     outcome.expect("unknown room never refuses");
     assert_eq!(std::fs::read_to_string(d.join("dst.txt")).unwrap(), "abc");
     test_set_precheck(Some(2), Some(100), None);
-    let mut q = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false };
+    let mut q = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     let error = copy_any(&src, &d.join("dst2.txt"), &mut q).expect_err("no room still refuses");
     test_set_precheck(None, None, None);
     assert_eq!(error.msg, "dst2.txt needs 3 B, and the drive has 2 B free.", "the room refusal names the file and both sizes");
@@ -395,7 +395,7 @@ fn a_cross_device_move_confirms_the_destination_before_removing_the_source() {
     let mut sink = |_: u64, _: u64| {};
     let mut durability = crate::backend::durable::Durability::begin(&dst);
     assert!(durability.durable, "the marked sandbox is a durable destination");
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false, copied_entries: 0 };
     crate::backend::durable::test_set_fail_dirs(true);
     let error = move_cross_device(&src, &dst, &mut p).expect_err("a failed folder confirm must not remove the source");
     assert_eq!(error.msg, crate::backend::durable::DIR_UNCONFIRMED);
@@ -507,7 +507,7 @@ fn a_batch_cross_device_move_settles_before_removing_its_source() {
     let mut sink = |_: u64, _: u64| {};
     let mut durability = crate::backend::durable::Durability::begin(&dst);
     durability.batch_syncfs = true;
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false, copied_entries: 0 };
     move_cross_device(&src, &dst, &mut p).expect("a batch move confirms");
     let order = crate::backend::durable::test_order();
     let syncfs_at = order.iter().position(|s| s == "syncfs").expect("one syncfs in the order");
@@ -531,7 +531,7 @@ fn a_batch_cross_device_move_keeps_its_source_when_syncfs_fails() {
     let mut sink = |_: u64, _: u64| {};
     let mut durability = crate::backend::durable::Durability::begin(&dst);
     durability.batch_syncfs = true;
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false, copied_entries: 0 };
     crate::backend::durable::test_set_syncfs_errno(crate::backend::durable::EIO);
     let error = move_cross_device(&src, &dst, &mut p).expect_err("an unconfirmed batch move keeps its source");
     crate::backend::durable::test_set_syncfs_errno(0);

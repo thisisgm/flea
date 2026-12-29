@@ -3,6 +3,7 @@ use super::{changed_below, held_path, Progress};
 use crate::backend::copymanifest::{times_hold, Writer};
 use crate::backend::undo::ItemIdentity;
 use std::fs::{File, Metadata};
+use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
 
 // The rename to the public name moves the root's change time, so the root is read again after it. Another writer can reach
@@ -30,18 +31,26 @@ pub(super) fn remember_published(p: &mut Progress, into: &File, settled: Option<
 }
 
 // A rename leaves the date alone, and an entry that comes or goes moves it. A date put back shows in the entries, which are
-// all older than the settled root. Whole records name every entry, so only a copy without them is walked, and only on a
-// drive whose change times hold.
+// all older than the settled root and as many as the copy made. Whole records do not excuse the look: the history's size cap
+// can take them, and the root is then all that Undo has to go by.
 fn only_renamed(p: &mut Progress, into: &File, before: &ItemIdentity, now: &ItemIdentity) -> bool {
     if !before.unedited(now) {
         return false;
     }
-    if !now.changed_after(before) || p.manifest.as_mut().is_some_and(Writer::usable) {
+    if !now.changed_after(before) {
         return true;
     }
     // The dot makes the walk start in the held folder rather than at the link that names it.
     let root = held_path(into).join(".");
-    !times_hold(&root) || matches!(changed_below(&root, before, Some(p.cancel)), Ok(false))
+    // Change times say nothing here, so without its records neither a move nor Undo goes by the root.
+    if !times_hold(&root) {
+        return true;
+    }
+    match changed_below(&root, before, p.copied_entries, Some(p.cancel)) {
+        Ok(changed) => !changed,
+        // A folder its own mode closes is left to the records. Undo cannot look inside it without them, and refuses.
+        Err(e) => e.kind() == ErrorKind::PermissionDenied && p.manifest.as_mut().is_some_and(Writer::usable),
+    }
 }
 
 #[cfg(test)]

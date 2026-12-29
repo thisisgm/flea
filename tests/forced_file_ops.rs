@@ -108,5 +108,17 @@ cases! {
     full_store_move_accepts_late_publish
     full_store_undo_accepts_late_publish
     recovery_workers_stay_bounded
+    undo_recovery_silent_records_folder
+    undo_recovery_silent_record
     fuse_move_without_records_keeps_source
+    full_store_move_keeps_source_of_missing_child
+    fuse_move_without_records_undo_keeps_replacement
+    fuse_copy_without_records_undo_keeps_replacement
+    smb_move_without_records_undo_keeps_replacement
+    smb_copy_without_records_undo_keeps_replacement
+    recorded_folders_undo_on_fuse_and_smb
+    evicted_record_undo_keeps_hidden_replacement
+    evicted_record_undo_keeps_replacement_in_shared_memory
+    evicted_record_undo_keeps_replacement_on_smb
+    recorded_move_accepts_closed_folder
 }

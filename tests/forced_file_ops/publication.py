@@ -30,21 +30,26 @@ def replace_late(target, child, hide):
     raise AssertionError("fixture could not make the folder as new as its replaced child")
 
 
-def published(fixture, other, op, call, change):
-    """Stops the backend at the folder's rename to its public name, lets `change` run there, and returns the reply."""
-    source, dest = transfer_paths(fixture, other, folder=True)
-    before = tree(source)
-    target = dest / source.name
-    fixture.env.update(FLEA_FAULT_STORE=str(errno.ENOSPC), FLEA_FAULT_ONCE="1")
-    with fixture.backend(call, str(dest) + "/", "resume") as wire:
+def stopped(fixture, op, source, dest, call, change, at=None, undo=True):
+    """Stops the backend at `call`, lets `change` run on the landing folder there, and returns the outcome and Undo's reply."""
+    fixture.env["FLEA_FAULT_ONCE"] = "1"
+    with fixture.backend(call, at or f"{dest}/", "resume") as wire:
         wire.transfer(op, source, dest)
         wire.wait_stopped()
-        change(target)
+        change(dest / source.name)
         wire.resume()
         done, _ = wire.until("transferdone")
-        assert "forced fault: record-store" in (fixture.root / "backend.stderr").read_text()
-        reply = wire.undo()
-    return source, target, before, done, reply
+        return done, wire.undo() if undo else None
+
+
+def published(fixture, other, op, call, change):
+    """The same with no room for the folder's records."""
+    source, dest = transfer_paths(fixture, other, folder=True)
+    before = tree(source)
+    fixture.env["FLEA_FAULT_STORE"] = str(errno.ENOSPC)
+    done, reply = stopped(fixture, op, source, dest, call, change)
+    assert "forced fault: record-store" in (fixture.root / "backend.stderr").read_text()
+    return source, dest / source.name, before, done, reply
 
 
 def replaced(fixture, other, op, child, hide):

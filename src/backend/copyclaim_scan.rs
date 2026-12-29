@@ -1,5 +1,5 @@
 // Reads the saved records before an undo and puts back what each one names, waiting a bounded time on every mount.
-use super::{open_record, owner_dir, root, Gate, Saved, PREFIX};
+use super::{root, Gate, Saved};
 use crate::backend::copyfile::held_path;
 use crate::backend::iomount::{mount_key_plain_in, mount_table, CALL_DEADLINE};
 use crate::error::{from_io, FleaError};
@@ -7,7 +7,6 @@ use flea::bytename::ExactText as _;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc::RecvTimeoutError, Arc};
@@ -178,33 +177,39 @@ pub(crate) fn recover(cancel: &AtomicBool, late: &Late) -> Recovered {
 }
 
 fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) -> io::Result<()> {
-    let dir = match owner_dir(root) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
-        result => Arc::new(result?),
-    };
-    let held = held_path(&dir);
     let mounts = mount_table().ok();
-    let mut silent: Vec<PathBuf> = Vec::new();
-    for entry in fs::read_dir(&held)?.flatten() {
-        if !entry.file_name().as_bytes().starts_with(PREFIX.as_bytes()) {
-            continue;
+    let mount_of = |at: &Path| mounts.as_ref().map_or_else(|| PathBuf::from("/"), |table| mount_key_plain_in(at, table));
+    let refusal = |at: &Path, msg: String| Some(FleaError { where_: "undo".into(), path: at.exact_text().to_string(), msg });
+    let Records { dir, entries } = match look(root, cancel) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+        Ok(Looked::Read(records)) => records,
+        // The history is on this drive as well, so going on to it would wait for the drive without end.
+        Ok(Looked::Silent) => {
+            let mount = mount_of(root);
+            found.stopped = refusal(root, format!("{} is not responding, so undo could not look for interrupted copy undos", mount.display()));
+            return Ok(());
         }
-        let path = held.join(entry.file_name());
-        let Some(file) = open_record(&dir, &path) else {
-            continue;
-        };
-        let saved = match Saved::read(&file) {
+        Ok(Looked::Cancelled) => {
+            found.stopped = refusal(root, "cancelled while looking for interrupted copy undos".into());
+            return Ok(());
+        }
+        Ok(Looked::Busy) => {
+            eprintln!("flea: copy undo recovery left the records at {} for a later undo, every worker is out", root.display());
+            return Ok(());
+        }
+    };
+    let mut silent: Vec<PathBuf> = Vec::new();
+    for Entry { name, file, saved } in entries {
+        let saved = match saved {
             Ok(saved) => saved,
             Err(error) => {
-                kept(&root.join(entry.file_name()), &error);
+                kept(&root.join(name), &error);
                 continue;
             }
         };
         let at = saved.at().to_path_buf();
-        let mount = mounts.as_ref().map_or_else(
-            || PathBuf::from("/"),
-            |table| mount_key_plain_in(&at, table),
-        );
+        let mount = mount_of(&at);
         if silent.contains(&mount) {
             found.silent += 1;
             continue;
@@ -213,14 +218,7 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
             found.silent += 1;
             continue;
         };
-        let stopped = |msg: String| {
-            Some(FleaError {
-                where_: "undo".into(),
-                path: at.exact_text().to_string(),
-                msg,
-            })
-        };
-        let record = Held { dir: Arc::clone(&dir), name: entry.file_name(), _lock: file, _slot: slot };
+        let record = Held { dir: Arc::clone(&dir), name, _lock: file, _slot: slot };
         match settle_within(saved, record, cancel, late) {
             Waited::Done(Ok(restored)) => found.restored.extend(restored),
             Waited::Done(Err(error)) => kept(&at, &error),
@@ -230,7 +228,7 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
                 } else {
                     "stays in its private folder"
                 };
-                found.stopped = stopped(format!(
+                found.stopped = refusal(&at, format!(
                     "{} is not responding, so an item from an interrupted copy undo {what}",
                     mount.display()
                 ));
@@ -238,7 +236,7 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
             }
             Waited::Cancelled(begun) => {
                 let what = if begun { "is still being put back" } else { "was still to be put back" };
-                found.stopped = stopped(format!("cancelled while an item from an interrupted copy undo {what}"));
+                found.stopped = refusal(&at, format!("cancelled while an item from an interrupted copy undo {what}"));
                 break;
             }
         }
@@ -248,6 +246,10 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
     }
     Ok(())
 }
+
+#[path = "copyclaim_look.rs"]
+mod look;
+use look::{look, Entry, Looked, Records};
 
 #[cfg(test)]
 #[path = "copyclaim_scan_tests.rs"]

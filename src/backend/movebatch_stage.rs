@@ -101,6 +101,7 @@ pub(crate) fn stage_copy_file(
         manifest: None,
         durability: Some(durability),
         for_move: true,
+        copied_entries: 0,
     };
     let outcome = copy_any(src, dst, &mut p);
     if let Some(total) = carried {

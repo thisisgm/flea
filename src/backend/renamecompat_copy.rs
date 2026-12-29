@@ -35,6 +35,7 @@ pub(super) fn copy_then_remove_with(
         manifest: None,
         durability: Some(&mut durability),
         for_move: source == Source::Item,
+        copied_entries: 0,
     };
     if let Err(error) = copy_any(from, to, &mut progress) {
         *retry_safe &= !progress.unverified_remnant();

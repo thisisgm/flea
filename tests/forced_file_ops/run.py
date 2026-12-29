@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 
+import ownership
 import publication
 import recovery_r3
 import renames
@@ -105,6 +106,7 @@ CASES = {
         *safeguards.CASES,
         *storage.CASES,
         *publication.CASES,
+        *ownership.CASES,
     )
 }
 

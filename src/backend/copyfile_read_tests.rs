@@ -9,7 +9,7 @@ const CANCEL_DEADLINE: Duration = Duration::from_secs(5);
 const SETUP_BOUND: Duration = Duration::from_secs(5);
 
 fn quiet<'a>(flag: &'a AtomicBool, sink: &'a mut dyn FnMut(u64, u64)) -> Progress<'a> {
-    Progress { cancel: flag, on_bytes: sink, partial: None, tree: None, manifest: None, durability: None, for_move: false }
+    Progress { cancel: flag, on_bytes: sink, partial: None, tree: None, manifest: None, durability: None, for_move: false, copied_entries: 0 }
 }
 
 // Mid-copy the bytes are in the destination's hidden sibling, the one file in the folder with that prefix.

@@ -22,6 +22,7 @@ fn moved(src: &Path, dst: &Path) -> Result<(), FleaError> {
         manifest: None,
         durability: Some(&mut durability),
         for_move: true,
+        copied_entries: 0,
     };
     test_force_exdev(true);
     let outcome = move_any(src, dst, &mut p);

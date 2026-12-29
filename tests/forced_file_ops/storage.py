@@ -11,6 +11,7 @@ from safeguards import CHANGED, quiet
 from transfers import DATA, OLD, transfer_paths, tree
 
 UNSAVED = "its recovery record could not be saved"
+UNRECORDED = "the record of this copied folder could not be read"
 
 
 def full_record_store(fixture, other):
@@ -205,7 +206,7 @@ def detached_batch_keeps_records(fixture, other):
     swapped = target / "nested/one"
     assert swapped.is_file() and swapped.read_bytes() == OLD, reply
     assert saved.read_bytes() == DATA
-    assert reply["t"] == "error" and reply["msg"] == CHANGED, reply
+    assert reply["t"] == "error" and "changed since this operation" in reply["msg"], reply
     assert len(lists) == 1 and fds < 16, (lists, fds)
 
 
@@ -315,6 +316,53 @@ def recovery_workers_stay_bounded(fixture, other):
     assert tree(dest) == {name: DATA for name in ("item", *(f"item-{index}" for index in range(5)))}
 
 
+def looks(wire):
+    """How many workers are out reading the recovery records."""
+    return sum(1 for name in Path(f"/proc/{wire.proc.pid}/task").glob("*/comm") if name.read_text() == "undo-records\n")
+
+
+def silent_records(fixture, other, call):
+    """The drive that keeps the recovery records stops answering. Undo gives up on it in time and nothing changes there."""
+    dest, target, record, older = prepare(fixture, other)
+    whole, release = record.read_bytes(), fixture.root / "release-recovery"
+    fixture.env["FLEA_FAULT_RELEASE"] = str(release)
+    with fixture.backend(call, record.parent if call == "records-open" else record, "hold") as wire:
+        try:
+            for attempt in range(1, 7):
+                started = time.monotonic()
+                wire.send(c="undo")
+                if attempt > 1:
+                    time.sleep(0.1)
+                    wire.send(c="transfercancel", id=attempt)
+                reply, _ = wire.until("error", "undone")
+                waited = time.monotonic() - started
+                print(f"attempt={attempt} answered after {waited:.2f} s, workers={looks(wire)}", flush=True)
+                assert waited < (2 if attempt > 1 else 5.5), (waited, reply)
+                assert reply["t"] == "error" and "interrupted copy undos" in reply["msg"], reply
+                assert reply["msg"].startswith("cancelled") if attempt > 1 else "is not responding" in reply["msg"], reply
+                assert looks(wire) == 1, "each undo left another worker on the drive"
+                assert record.read_bytes() == whole and older.exists() and not target.exists(), reply
+        finally:
+            release.touch()
+        deadline = time.monotonic() + 10
+        while looks(wire):
+            assert time.monotonic() < deadline, "the worker did not end"
+            time.sleep(0.01)
+        assert record.read_bytes() == whole and not target.exists()
+        reply = wire.undo()
+        assert reply["msg"] == "restored an item from an interrupted copy undo", reply
+        assert tree(dest) == {target.name: DATA} and not record.exists()
+        assert wire.undo()["t"] == "undone" and not older.exists()
+
+
+def undo_recovery_silent_records_folder(fixture, other):
+    silent_records(fixture, other, "records-open")
+
+
+def undo_recovery_silent_record(fixture, other):
+    silent_records(fixture, other, "records-read")
+
+
 def fuse_move_without_records_keeps_source(fixture, other):
     """Change times prove nothing on a FUSE drive, so a folder moved there with no room for its records keeps its source."""
     source, dest = transfer_paths(fixture, other, folder=True)
@@ -328,9 +376,11 @@ def fuse_move_without_records_keeps_source(fixture, other):
         assert item["err"].startswith("could not verify copied items on this drive; both kept"), item
         assert "forced fault: record-store" in (fixture.root / "backend.stderr").read_text()
         assert tree(source) == before and tree(target) == before
-        # The copy that stayed is the move's own, so Undo clears it.
+        # Nothing tells the copy that stayed from another program's files either, so Undo leaves it.
         reply = wire.undo()
-        assert reply["t"] == "undone" and tree(source) == before and tree(dest) == {}, reply
+        assert reply["t"] == "error" and reply["msg"] == UNRECORDED, reply
+        assert tree(source) == before and tree(target) == before, reply
+    target.rename(dest / "first")
     # With its records the same move goes through, and so does its undo.
     del fixture.env["FLEA_FAULT_STORE"]
     with fixture.backend() as wire:
@@ -345,5 +395,5 @@ CASES = (
     full_record_store, move_keeps_source_of_unread_copy, record_without_attributes,
     unsaved_record_keeps_folder, unsaved_record_keeps_merge, detached_batch_keeps_records,
     recovery_stalled_rename, recovery_stalled_rename_cancelled,
-    recovery_workers_stay_bounded, fuse_move_without_records_keeps_source,
+    recovery_workers_stay_bounded, undo_recovery_silent_records_folder, undo_recovery_silent_record, fuse_move_without_records_keeps_source,
 )

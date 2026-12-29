@@ -1,0 +1,218 @@
+"""Copied folders whose records are missing, evicted or on a drive whose change times prove nothing."""
+from contextlib import contextmanager
+import errno
+import os
+from pathlib import Path
+import tempfile
+import time
+
+from publication import LATE, replace_late, stopped
+from storage import UNRECORDED
+from transfers import DATA, OLD, tree
+from wire import MARKER
+
+HISTORY_CAP = 128 * 1024 * 1024
+
+
+def folder(parent, name):
+    source = parent / name
+    (source / "nested").mkdir(parents=True)
+    (source / "one").write_bytes(DATA)
+    (source / "nested/two").write_bytes(DATA[::-1])
+    return source
+
+
+def landing(parent, name):
+    dest = parent / name
+    dest.mkdir(mode=0o700)
+    return dest
+
+
+@contextmanager
+def drives(fixture):
+    """The fixture's own drive, and /var/tmp where that is another one a test may write to."""
+    roots = [fixture.root]
+    try:
+        held = tempfile.TemporaryDirectory(prefix="flea-forced-", dir="/var/tmp")
+    except OSError:
+        yield roots
+        return
+    with held as directory:
+        root = Path(directory).resolve()
+        assert root.is_absolute() and not root.is_relative_to(Path.home())
+        (root / MARKER).touch(exist_ok=False)
+        if root.stat().st_dev != fixture.root.stat().st_dev:
+            roots.append(root)
+        yield roots
+        assert not list(root.rglob(".flea-private-*"))
+
+
+def lose(target, child):
+    """Another program removes a child and puts the folder's date back. Says whether the folder kept its length."""
+    before = target.stat()
+    time.sleep(LATE)
+    (target / child).unlink()
+    os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = target.stat()
+    assert after.st_mtime_ns == before.st_mtime_ns and after.st_ctime_ns > before.st_ctime_ns
+    return after.st_size == before.st_size
+
+
+def full_store_move_keeps_source_of_missing_child(fixture, other):
+    """ext4 keeps a folder's length when an entry goes, so only the number of items shows the loss there."""
+    fixture.env["FLEA_FAULT_STORE"] = str(errno.ENOSPC)
+    with drives(fixture) as roots:
+        for index, root in enumerate(roots):
+            source, dest = folder(other, f"item-{index}"), landing(root, "missing")
+            before, target, kept = tree(source), dest / source.name, []
+            done, reply = stopped(fixture, "move", source, dest, "renamed", lambda at: kept.append(lose(at, "one")))
+            print(f"drive={root.parent} length_kept={kept[0]}", flush=True)
+            assert tree(source) == before, (done, reply)
+            assert (done["ok"], done["failed"]) == (0, 1), done
+            assert reply["msg"] == "there is nothing to undo", reply
+            assert tree(target) == {name: data for name, data in before.items() if name != "one"}
+            # Untouched, the same folder goes through on the same drive, and comes back.
+            target.rename(dest / "first")
+            done, reply = stopped(fixture, "move", source, dest, "undo-claim", lambda _: time.sleep(LATE))
+            assert (done["ok"], done["failed"]) == (1, 0), done
+            assert reply["t"] == "undone" and tree(source) == before and not target.exists(), reply
+
+
+def replaced(fixture, drive, op, source, dest, whole=True):
+    """Another file takes a public child's place: during the copy on FUSE, which writes in place, after the rename on SMB."""
+    fixture.env[drive] = str(dest)
+    before, target = tree(source), dest / source.name
+    call, child, at = "renamed", "one", None
+    if drive == "FLEA_FAULT_FUSE":
+        # The copy reads the folder in this order, so the first child is whole when the last one closes.
+        names = [{"nested": "nested/two"}.get(name, name) for name in os.listdir(source)]
+        call, child, at = "closed", names[0], target / names[-1]
+    done, reply = stopped(fixture, op, source, dest, call, lambda to: replace_late(to, child, True), at)
+    del fixture.env[drive]
+    left = tree(target)
+    assert left == {**before, child: OLD} if whole else left[child] == OLD, (done, reply, sorted(left))
+    assert tree(source) == before, (done, reply)
+    assert (done["ok"], done["failed"]) == ((0, 1) if op == "move" else (1, 0)), done
+    assert reply["t"] == "error", reply
+    return reply
+
+
+def unrecorded(fixture, other, drive, op):
+    fixture.env["FLEA_FAULT_STORE"] = str(errno.ENOSPC)
+    reply = replaced(fixture, drive, op, folder(other, "item"), landing(fixture.root, "original"))
+    assert "forced fault: record-store" in (fixture.root / "backend.stderr").read_text()
+    assert reply["msg"] == UNRECORDED, reply
+
+
+def fuse_move_without_records_undo_keeps_replacement(fixture, other):
+    unrecorded(fixture, other, "FLEA_FAULT_FUSE", "move")
+
+
+def fuse_copy_without_records_undo_keeps_replacement(fixture, other):
+    unrecorded(fixture, other, "FLEA_FAULT_FUSE", "copy")
+
+
+def smb_move_without_records_undo_keeps_replacement(fixture, other):
+    unrecorded(fixture, other, "FLEA_FAULT_SMB", "move")
+
+
+def smb_copy_without_records_undo_keeps_replacement(fixture, other):
+    unrecorded(fixture, other, "FLEA_FAULT_SMB", "copy")
+
+
+def recorded_folders_undo_on_fuse_and_smb(fixture, other):
+    """With its records a folder on these drives still goes and comes back, and a replaced child still keeps it there."""
+    for drive in ("FLEA_FAULT_FUSE", "FLEA_FAULT_SMB"):
+        for op in ("copy", "move"):
+            source, dest = folder(other, f"{drive}-{op}"), landing(fixture.root, f"{drive}-{op}")
+            before = tree(source)
+            fixture.env[drive] = str(dest)
+            with fixture.backend() as wire:
+                wire.transfer(op, source, dest)
+                wire.transfer_result(source.name)
+                assert source.exists() == (op == "copy") and tree(dest / source.name) == before
+                reply = wire.undo()
+            assert reply["t"] == "undone" and tree(source) == before and tree(dest) == {}, (drive, op, reply)
+            # A refused move is a partial copy, so Undo takes back the items its records name and keeps the other file.
+            reply = replaced(fixture, drive, op, source, dest, whole=op == "copy")
+            assert ("changed since this operation" if op == "copy" else "it was replaced after the copy") in reply["msg"], reply
+
+
+def records(fixture):
+    return {path for path in Path(fixture.env["FLEA_UNDO_DIR"]).glob("undo-lists/*") if path.is_file()}
+
+
+def evict(fixture, source, dest):
+    """A second folder copy whose records grow to the history's cap, so the next start drops the records of the first."""
+    older = records(fixture)
+    assert older
+    with fixture.backend() as wire:
+        wire.transfer("copy", source, dest)
+        wire.transfer_result(source.name)
+    newest, = records(fixture) - older
+    os.truncate(newest, HISTORY_CAP)
+    with fixture.backend() as wire:
+        assert not older & records(fixture) or wire.request("devs", c="devs", paths=[str(dest)], id=78)
+        assert not older & records(fixture), "the history kept the older records"
+        reply = wire.undo()
+        assert reply["t"] == "undone" and not (dest / source.name).exists(), reply
+        return wire.undo()
+
+
+def evicted(fixture, at, away, index=0, drive=None):
+    dest = landing(at, f"evicted-{index}")
+    source, second = folder(away, f"first-{index}"), folder(away, f"second-{index}")
+    before, target = tree(source), dest / source.name
+    if drive:
+        fixture.env[drive] = str(dest)
+    stopped(fixture, "copy", source, dest, "renamed", lambda to: replace_late(to, "one", True), undo=False)
+    reply = evict(fixture, second, dest)
+    assert tree(target) == {**before, "one": OLD}, (at, reply)
+    assert reply["t"] == "error", reply
+    if drive:
+        assert reply["msg"] == UNRECORDED, reply
+        return
+    # Untouched, the folder still goes without its records.
+    target.rename(dest / "kept")
+    stopped(fixture, "copy", source, dest, "undo-claim", lambda _: time.sleep(LATE), undo=False)
+    reply = evict(fixture, second, dest)
+    assert reply["t"] == "undone" and not target.exists(), (at, reply)
+
+
+def evicted_record_undo_keeps_hidden_replacement(fixture, other):
+    """A replacement hidden while the records were whole still shows once the history's size cap has taken them."""
+    with drives(fixture) as roots:
+        for index, root in enumerate(roots):
+            print(f"drive={root.parent}", flush=True)
+            evicted(fixture, root, other, index)
+
+
+def evicted_record_undo_keeps_replacement_in_shared_memory(fixture, other):
+    evicted(fixture, other, fixture.root)
+
+
+def evicted_record_undo_keeps_replacement_on_smb(fixture, other):
+    evicted(fixture, fixture.root, other, drive="FLEA_FAULT_SMB")
+
+
+def recorded_move_accepts_closed_folder(fixture, other):
+    """A drive can land a folder its own mode closes. The look at its items fails there, and the records vouch for them."""
+    for mode in ("000", "100"):
+        source, dest = folder(other, f"item-{mode}"), landing(fixture.root, f"closed-{mode}")
+        before, target = tree(source), dest / source.name
+        fixture.env.update(FLEA_FAULT_FOLDER=f"{dest}/", FLEA_FAULT_FOLDER_MODE=mode)
+        done, _ = stopped(fixture, "move", source, dest, "undo-claim", lambda _: time.sleep(LATE), undo=False)
+        assert target.stat().st_mode & 0o777 == int(mode, 8)
+        target.chmod(0o700)
+        assert (done["ok"], done["failed"]) == (1, 0), (mode, done)
+        assert not source.exists() and tree(target) == before
+
+
+CASES = (
+    full_store_move_keeps_source_of_missing_child,
+    fuse_move_without_records_undo_keeps_replacement, fuse_copy_without_records_undo_keeps_replacement,
+    smb_move_without_records_undo_keeps_replacement, smb_copy_without_records_undo_keeps_replacement,
+    recorded_folders_undo_on_fuse_and_smb, evicted_record_undo_keeps_hidden_replacement,
+    evicted_record_undo_keeps_replacement_in_shared_memory, evicted_record_undo_keeps_replacement_on_smb,
+    recorded_move_accepts_closed_folder,
+)

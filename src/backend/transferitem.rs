@@ -30,7 +30,7 @@ pub(super) fn one_item(
     // The request's own look at the source answers for a file; a folder's list still takes its own.
     let file = source.is_file().then(|| source.len());
     let manifest = source.is_dir().then(|| durability.manifests.writer(src, dst)).flatten();
-    let mut p = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest, durability: Some(durability), for_move: moving };
+    let mut p = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest, durability: Some(durability), for_move: moving, copied_entries: 0 };
     let mut outcome = if moving { move_any(src, dst, &mut p) } else { copy_seen(src, dst, &mut p, file) };
     pace.ended(index, name);
     match &mut outcome {

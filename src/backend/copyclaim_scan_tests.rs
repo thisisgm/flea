@@ -23,7 +23,7 @@ fn records_wait_while_every_worker_is_out_and_go_once_one_returns() {
     let mut out: Vec<Slot> = std::iter::from_fn(Slot::take).collect();
     assert_eq!(out.len(), MAX_IN_FLIGHT);
     let found = look(&root);
-    assert_eq!((found.silent, records.iter().filter(|record| record.exists()).count()), (2, 2), "nothing was started");
+    assert_eq!((found.restored.len(), records.iter().filter(|record| record.exists()).count()), (0, 2), "nothing was started");
     assert!(found.report().is_none(), "records that only wait do not refuse the undo");
     out.pop();
     let found = look(&root);

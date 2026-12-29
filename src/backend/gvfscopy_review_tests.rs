@@ -181,6 +181,7 @@ pub(super) fn plain_progress<'a>(
         manifest: None,
         durability: None,
         for_move: false,
+        copied_entries: 0,
     }
 }
 
@@ -301,6 +302,7 @@ fn b3_large_download_to_batch_usb_stick_fsyncs_before_publish_and_reports_progre
                 manifest: None,
                 durability: Some(&mut dur),
                 for_move: false,
+                copied_entries: 0,
             };
             copy_any(&src, &dst, &mut p).unwrap();
         }
@@ -335,6 +337,7 @@ fn b3_large_download_to_batch_usb_stick_fsyncs_before_publish_and_reports_progre
                 manifest: None,
                 durability: Some(&mut dur2),
                 for_move: false,
+                copied_entries: 0,
             };
             assert!(copy_any(&src, &dst2, &mut p).is_err());
         }

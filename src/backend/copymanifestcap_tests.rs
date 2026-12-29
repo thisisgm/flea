@@ -183,6 +183,7 @@ fn a_move_with_no_records_refuses_a_landing_changed_since_its_root() {
         manifest: None,
         durability: None,
         for_move: true,
+        copied_entries: 4,
     };
     // The root goes last, as a copy leaves it.
     std::fs::set_permissions(&landed, landed.metadata().unwrap().permissions()).unwrap();
@@ -191,6 +192,31 @@ fn a_move_with_no_records_refuses_a_landing_changed_since_its_root() {
     edit(&landed.join("a"), &landed);
     copyfile::verify_copied_tree(&mut progress, &landed, &mut published)
         .expect_err("the edit is newer than the root");
+}
+
+// The root as it is now is the one published, so nothing but the number of items tells the loss.
+#[test]
+fn a_move_with_no_records_refuses_a_landing_that_lost_or_gained_an_item() {
+    use std::sync::atomic::AtomicBool;
+    for (made, whole) in [(4, true), (5, false), (3, false)] {
+        let d = TestDir::new("capcount");
+        let landed = folder(&d);
+        let (cancel, mut sink) = (AtomicBool::new(false), |_: u64, _: u64| {});
+        let mut progress = copyfile::Progress {
+            cancel: &cancel,
+            on_bytes: &mut sink,
+            tree: Some(0),
+            partial: None,
+            manifest: None,
+            durability: None,
+            for_move: true,
+            copied_entries: made,
+        };
+        std::fs::set_permissions(&landed, landed.metadata().unwrap().permissions()).unwrap();
+        let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
+        let checked = copyfile::verify_copied_tree(&mut progress, &landed, &mut published);
+        assert_eq!(checked.is_ok(), whole, "{made} made, 4 there: {checked:?}");
+    }
 }
 
 #[test]
@@ -212,6 +238,7 @@ fn a_move_with_no_records_keeps_its_source_when_the_landing_cannot_be_read() {
         manifest: None,
         durability: None,
         for_move: true,
+        copied_entries: 5,
     };
     let mode = |path: &Path, bits: u32| std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap();
     for bits in [0o700, 0o000] {
@@ -284,6 +311,13 @@ fn an_untouched_folder_published_a_tick_late_moves_and_undoes_with_no_records() 
             let _room = Room::hold(entries);
             let d = TestDir::new("caplatequiet");
             let source = folder(&d);
+            // One of each kind, so the count of items made has to match the walk's, below the levels held open as well.
+            std::fs::create_dir_all(source.join("deep").join(["d"; 20].join("/"))).unwrap();
+            std::fs::write(source.join("deep/d/file"), "deep").unwrap();
+            std::fs::create_dir(source.join("empty")).unwrap();
+            std::os::unix::fs::symlink("a", source.join("link")).unwrap();
+            std::os::unix::fs::symlink("nowhere", source.join("broken")).unwrap();
+            crate::backend::fifotest::mkfifo(&source.join("pipe"));
             let landed = d.join("dest/item");
             let at = landed.clone();
             // The same change a rename in a later tick leaves: a new change time and nothing else.
@@ -294,7 +328,7 @@ fn an_untouched_folder_published_a_tick_late_moves_and_undoes_with_no_records() 
             let (ok, entry) = transfer(&d, moving, &source);
             assert_eq!((ok, source.exists()), (1, !moving), "room for {entries:?}");
             undo(entry).unwrap();
-            assert_eq!((names(&source).len(), landed.exists()), (3, false));
+            assert_eq!((names(&source).len(), landed.exists()), (8, false));
         }
     }
 }
@@ -316,21 +350,21 @@ impl Drop for Drive {
 }
 
 #[test]
-fn a_move_to_a_drive_whose_change_times_prove_nothing_needs_its_records() {
+fn a_folder_on_a_drive_whose_change_times_prove_nothing_needs_its_records() {
     // FUSE, then SMB as the kernel's cifs answers.
     for magic in [0x6573_5546, 0xFF53_4D42] {
-        for entries in [NO_STORE, PAST_THE_CAP, None] {
+        for (entries, moving) in [NO_STORE, PAST_THE_CAP, None].into_iter().flat_map(|room| [(room, true), (room, false)]) {
             let _room = Room::hold(entries);
             let _drive = Drive::fake(magic);
             let d = TestDir::new("capdrive");
             let source = folder(&d);
-            let (ok, _) = transfer(&d, true, &source);
-            let what = format!("room for {entries:?} on {magic:#x}");
-            assert_eq!((ok, source.exists()), (usize::from(entries.is_none()), entries.is_some()), "{what}");
+            let (ok, entry) = transfer(&d, moving, &source);
+            let (what, whole) = (format!("room for {entries:?} on {magic:#x}, moving {moving}"), entries.is_none());
+            assert_eq!((ok, source.exists()), (usize::from(whole || !moving), !(whole && moving)), "{what}");
             assert_eq!(names(&d.join("dest/item")), ["a", "b", "c"], "{what}");
-            if entries.is_some() {
-                assert_eq!(names(&source), ["a", "b", "c"], "{what}");
-            }
+            let undone = undo(entry);
+            assert_eq!((undone.is_ok(), d.join("dest/item").exists()), (whole, !whole), "{what}: {undone:?}");
+            assert_eq!(names(&source), ["a", "b", "c"], "{what}");
         }
     }
 }
@@ -349,6 +383,7 @@ fn a_landed_folder_on_an_unknown_drive_is_refused_without_records() {
         manifest: None,
         durability: None,
         for_move: true,
+        copied_entries: 4,
     };
     let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
     let _unread = FailStatfs::on();

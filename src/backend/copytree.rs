@@ -260,7 +260,7 @@ impl Walk {
             match outcome {
                 Err(e) if e.where_ == unheld::UNHELD => unheld::note(e),
                 Err(e) => return Err(e),
-                Ok(()) => {}
+                Ok(()) => p.copied_entries += 1,
             }
         }
     }
@@ -384,6 +384,7 @@ fn settle(from: &File, into: &File, keep: Option<u32>) {
 }
 
 fn record_folder(p: &mut Progress, named: &Path, into: &File) {
+    p.copied_entries += 1;
     if let Some(writer) = p.manifest.as_mut() {
         match into.metadata() {
             Ok(meta) => writer.record(named, &meta),

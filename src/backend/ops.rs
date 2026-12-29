@@ -109,7 +109,7 @@ pub fn duplicate(path: &Path) -> (Result<PathBuf, FleaError>, Vec<Step>) {
     let mut sink = |_: u64, _: u64| {};
     let mut durability = crate::backend::durable::Durability::begin(dst.parent().unwrap_or(path));
     let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None,
-        manifest: crate::backend::copymanifest::writer_for(path, &dst), durability: Some(&mut durability), for_move: false };
+        manifest: crate::backend::copymanifest::writer_for(path, &dst), durability: Some(&mut durability), for_move: false, copied_entries: 0 };
     match copy_any(path, &dst, &mut p) {
         Ok(()) => {
             drop(p);

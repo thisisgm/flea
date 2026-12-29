@@ -52,6 +52,7 @@ fn copy(from: &Path, to: &Path, manifest: bool) -> Option<copymanifest::Handle> 
         manifest: manifest.then(|| copymanifest::writer_for(from, to).unwrap()),
         durability: None,
         for_move: false,
+        copied_entries: 0,
     };
     copy_any(from, to, &mut p).unwrap();
     p.manifest.map(|writer| writer.finish().unwrap().unwrap())

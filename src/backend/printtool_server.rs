@@ -151,7 +151,7 @@ fn put_up(staged: &Path, parent: &Path, cancel: &AtomicBool, durability: &mut Du
         let part = parent.join(copystage::next_leaf());
         let mut progress = copyfile::Progress {
             cancel, on_bytes: &mut |_, _| {}, partial: None, tree: None, manifest: None,
-            durability: Some(&mut *durability), for_move: false,
+            durability: Some(&mut *durability), for_move: false, copied_entries: 0,
         };
         let Err(error) = copyfile::copy_any(staged, &part, &mut progress) else { return Ok(part) };
         // partial names only what this copy made, so an entry that was there before is never removed.

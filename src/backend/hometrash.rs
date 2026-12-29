@@ -279,7 +279,7 @@ pub(crate) fn sync_folders(unsynced: &mut std::collections::BTreeSet<PathBuf>) {
 fn place_copy(original: &Path, files_path: &Path, room: &Path, cancel: &AtomicBool) -> Result<(), String> {
     let mut sink = |_: u64, _: u64| {};
     let mut progress = crate::backend::copyfile::Progress { cancel, on_bytes: &mut sink, tree: None,
-        partial: None, manifest: None, durability: None, for_move: false };
+        partial: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     match crate::backend::copyfile::copy_any(original, files_path, &mut progress) {
         Ok(()) => Ok(()),
         // A cancel keeps its own word, which is what the transfer counts it by; copy_any already removed the partial.

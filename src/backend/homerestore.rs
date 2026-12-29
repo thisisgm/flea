@@ -75,7 +75,7 @@ fn move_back(kept: &Path, original: &Path) -> Result<(), crate::backend::copyfil
     let (never, mut sink) = (std::sync::atomic::AtomicBool::new(false), |_: u64, _: u64| {});
     let mut durability = crate::backend::durable::Durability::begin(original.parent().unwrap_or(original));
     let mut progress = crate::backend::copyfile::Progress { cancel: &never, on_bytes: &mut sink, tree: None,
-        partial: None, manifest: None, durability: Some(&mut durability), for_move: true };
+        partial: None, manifest: None, durability: Some(&mut durability), for_move: true, copied_entries: 0 };
     crate::backend::copyfile::move_cross_device_checked(kept, original, &mut progress)
 }
 

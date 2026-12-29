@@ -7,6 +7,7 @@
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -87,6 +88,14 @@ static int fault(const char *call, int bytes) {
     return -1;
 }
 
+// Holds the call the way a drive that stopped answering does, until the test lets it go.
+static void stall(const char *call) {
+    const char *release = getenv("FLEA_FAULT_RELEASE");
+    fault(call, 0);
+    for (int attempt = 0; release && access(release, F_OK) && attempt < 3000; ++attempt)
+        usleep(10000);
+}
+
 // The test uses distinct devices to rule out clones. Force matching range copies down the real stream path.
 ssize_t copy_file_range(int from, off64_t *from_off, int to, off64_t *to_off, size_t len, unsigned flags) {
     char path[PATH_MAX];
@@ -136,17 +145,36 @@ ssize_t read(int fd, void *buf, size_t len) {
     const char *kind = getenv("FLEA_FAULT_CALL");
     if (kind && !strcmp(kind, "record-read") && fd_path(fd, path) && matches("record-read", path))
         return fault("record-read", 0);
+    if (kind && !strcmp(kind, "records-read") && fd_path(fd, path) && matches("records-read", path))
+        stall("records-read");
     return next(fd, buf, len);
 }
 
-// FLEA_FAULT_FUSE names one folder that answers with the FUSE magic, so its files settle after their close.
+// "records-open" and "records-read" stall the drive that holds the recovery records.
+int open64(const char *path, int flags, ...) {
+    int (*next)(const char *, int, ...) = dlsym(RTLD_NEXT, "open64");
+    mode_t mode = 0;
+    if (flags & (O_CREAT | __O_TMPFILE)) {
+        va_list rest;
+        va_start(rest, flags);
+        mode = va_arg(rest, mode_t);
+        va_end(rest);
+    }
+    if (matches("records-open", path))
+        stall("records-open");
+    return next(path, flags, mode);
+}
+
+// FLEA_FAULT_FUSE names one folder that answers with the FUSE magic, so its files settle after their close. FLEA_FAULT_SMB
+// does the same for the kernel's SMB client, which stages a folder and renames it.
 int statfs(const char *path, struct statfs *out) {
     int (*next)(const char *, struct statfs *) = dlsym(RTLD_NEXT, "statfs");
     int result = next(path, out);
-    const char *folder = getenv("FLEA_FAULT_FUSE");
+    const char *smb = getenv("FLEA_FAULT_SMB");
+    const char *folder = smb ? smb : getenv("FLEA_FAULT_FUSE");
     char *real = !result && folder ? realpath(path, NULL) : NULL;
     if (real && !strncmp(real, folder, strlen(folder)))
-        out->f_type = 0x65735546;
+        out->f_type = smb ? 0xFF534D42 : 0x65735546;
     free(real);
     return result;
 }
@@ -182,16 +210,13 @@ int close(int fd) {
     return found ? fault("closed", 0) : result;
 }
 
-// Holds one look at a path the way a mount that stopped answering does, until the test lets it go.
+// One look at a path on a drive that stopped answering.
 int statx(int fd, const char *restrict path, int flags, unsigned mask, struct statx *restrict out) {
     int (*next)(int, const char *, int, unsigned, struct statx *) = dlsym(RTLD_NEXT, "statx");
     // Rust probes for statx with a null path. glibc 2.34 declares it nonnull, so the check reads it through a volatile.
     const char *volatile name = path;
     if (name && *name && at_matches("silent-mount", fd, path)) {
-        const char *release = getenv("FLEA_FAULT_RELEASE");
-        fault("silent-mount", 0);
-        for (int attempt = 0; release && access(release, F_OK) && attempt < 3000; ++attempt)
-            usleep(10000);
+        stall("silent-mount");
     }
     return next(fd, path, flags, mask, out);
 }

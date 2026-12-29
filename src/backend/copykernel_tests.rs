@@ -116,6 +116,7 @@ fn run(
             manifest: None,
             durability: None,
             for_move: false,
+            copied_entries: 0,
         },
     )
 }

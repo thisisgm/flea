@@ -43,6 +43,7 @@ fn download_flushes_durable_dest_and_handles_special_names() {
                 manifest: None,
                 durability: Some(&mut dur),
                 for_move: false,
+                copied_entries: 0,
             };
             copy_any(&src, &dst, &mut p).unwrap();
             assert_eq!(fs::read(&dst).unwrap(), b"special-payload");
@@ -86,6 +87,7 @@ fn concurrent_destination_is_never_overwritten_and_temp_is_removed() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             assert_eq!(err.msg, "already exists");
@@ -107,6 +109,7 @@ fn concurrent_destination_is_never_overwritten_and_temp_is_removed() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&dst, &dl, &mut p).unwrap_err();
             assert_eq!(err.msg, "already exists");
@@ -144,6 +147,7 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             assert!(
@@ -161,6 +165,7 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             assert!(err.path.ends_with("big.bin"), "{err:?}");
@@ -178,6 +183,7 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             assert_eq!(err.msg, "changed during the copy");
@@ -221,6 +227,7 @@ fn cancel_mid_copy_kills_gio_and_leaves_no_temp_file() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             waiter.join().unwrap();
@@ -261,6 +268,7 @@ fn tree_copy_and_post_list_change_through_mount_work_both_ways() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             copy_any(&src_tree, &remote_tree, &mut p).unwrap();
             assert_eq!(
@@ -286,6 +294,7 @@ fn tree_copy_and_post_list_change_through_mount_work_both_ways() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             copy_any(&remote_tree, &dl_tree, &mut p).unwrap();
             assert_eq!(
@@ -345,6 +354,7 @@ fn downloads_of_every_size_keep_their_mode_in_a_folder_with_a_default_acl() {
                     manifest: None,
                     durability: None,
                     for_move: false,
+                    copied_entries: 0,
                 };
                 copy_any(&src, &dst, &mut p).unwrap();
                 assert_eq!(test_take_spawns(), spawns, "{len}");

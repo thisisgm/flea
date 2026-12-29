@@ -14,6 +14,7 @@ fn moving<'a>(flag: &'a AtomicBool, sink: &'a mut dyn FnMut(u64, u64)) -> Progre
         manifest: None,
         durability: None,
         for_move: true,
+        copied_entries: 0,
     }
 }
 

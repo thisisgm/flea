@@ -185,6 +185,7 @@ pub(super) fn move_off(magic: i64, from: &Path, to: &Path) -> Result<(), crate::
         manifest: None,
         durability: None,
         for_move: true,
+        copied_entries: 0,
     };
     crate::backend::fsinfo::test_magic(Some(magic));
     test_force_exdev(true);

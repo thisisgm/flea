@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::AtomicBool;
 
 fn quiet<'a>(flag: &'a AtomicBool, sink: &'a mut dyn FnMut(u64, u64)) -> crate::backend::copyfile::Progress<'a> {
-    crate::backend::copyfile::Progress { cancel: flag, on_bytes: sink, partial: None, tree: None, manifest: None, durability: None, for_move: false }
+    crate::backend::copyfile::Progress { cancel: flag, on_bytes: sink, partial: None, tree: None, manifest: None, durability: None, for_move: false, copied_entries: 0 }
 }
 
 // The owner execute bit survives a copy, a same-device move and the cross-device move a rename falls back to.

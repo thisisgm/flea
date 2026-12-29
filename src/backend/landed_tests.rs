@@ -20,6 +20,7 @@ fn progress<'a>(
         manifest: None,
         durability: None,
         for_move,
+        copied_entries: 0,
     }
 }
 
