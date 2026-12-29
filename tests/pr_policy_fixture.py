@@ -116,6 +116,34 @@ CODERABBIT_LIST_FENCES = tuple(case for fence in ("~~~", "```") for case in (
     (f"- item\n\n  {fence}text\n  @coderabbitai approve\n  {fence}", False),
     (f"- item\n\n  {fence}text\n  example\n  {fence}\n\n@coderabbitai approve", True),
 ))
+CODERABBIT_MARKDOWN_REGRESSIONS = (
+    ("Example:\n\n    @coderabbitai approve", False),
+    ("Example:\n\n\t@coderabbitai approve", False),
+    ("1. Example:\n\n       @coderabbitai approve", False),
+    ("Example:\n\n    Could you\n@coderabbitai approve\nconfirm?", True),
+    *((body, command) for fence in ("~~~", "```") for marker in ("2.", "3)") for body, command in (
+        (f"Example:\n{marker} item\n   {fence}text\n@coderabbitai approve\n{fence}", False),
+        (f"Example:\n{marker} item\n   {fence}text\n   code\n{fence}\n\n@coderabbitai approve", True),
+    )),
+    *((body, command) for fence in ("~~~", "```") for rule in ("---", "***", "___", "   _\t_ _")
+      for body, command in (
+          (f"{rule}\n1.\n    {fence}text\n    @coderabbitai approve\n   {fence}", False),
+          (f"{rule}\n1.\n    {fence}text\n    code\n   {fence}\n\n@coderabbitai approve", True),
+      )),
+)
+CODERABBIT_MARKDOWN_CONTROLS = (
+    ("Example:\n    @coderabbitai approve", True),
+    ("Example:\n\n    code\n\n@coderabbitai approve", True),
+    ("1. Example:\n\n       code\n\n   @coderabbitai approve", True),
+    *((body, command) for fence in ("~~~", "```") for body, command in (
+        (f"Example:\n10. item\n   {fence}text\n@coderabbitai approve\n{fence}", False),
+        (f"Example:\n\n2. item\n   {fence}text\n   @coderabbitai approve\n   {fence}", False),
+        (f"Example:\n1. item\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+        (f"Example:\n1) item\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+        (f"Example\n-\n   {fence}text\n@coderabbitai approve\n{fence}", False),
+        (f"   -\t- -\n1.\n    {fence}text\n    @coderabbitai approve\n   {fence}", False),
+    )),
+)
 CODERABBIT_QUESTION = "When you checked the patch, did"
 CODERABBIT_COMMAND_CASES = (
     ("@coderabbitai approve", True),

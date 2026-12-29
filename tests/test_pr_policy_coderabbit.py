@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    CODERABBIT, CODERABBIT_COMMAND_CASES, HEAD, NOW, OLD, READY_LABEL, REPORT,
+    CODERABBIT, CODERABBIT_COMMAND_CASES, CODERABBIT_MARKDOWN_CONTROLS,
+    CODERABBIT_MARKDOWN_REGRESSIONS, HEAD, NOW, OLD, READY_LABEL, REPORT,
     Fixture, check, policy, ready_event, review, score, thread,
 )
 
@@ -180,14 +181,21 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                     self.assert_closed(fixture, reason)
 
     def test_third_party_commands_disqualify_coderabbit_approval(self):
+        self.assert_command_cases(CODERABBIT_COMMAND_CASES, REPORT)
+
+    def test_markdown_command_boundaries(self):
+        cases = (*CODERABBIT_MARKDOWN_REGRESSIONS, *CODERABBIT_MARKDOWN_CONTROLS)
+        self.assert_command_cases(cases, REPORT - timedelta(minutes=1))
+
+    def assert_command_cases(self, cases, at):
         third_party = {"login": "other-contributor", "type": "User"}
         for lane in ("comments", "inline", "reviews"):
             for association in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "OWNER", "MEMBER", "COLLABORATOR"):
-                for body, command in CODERABBIT_COMMAND_CASES:
+                for body, command in cases:
                     with self.subTest(lane=lane, association=association, body=body):
                         fixture = self.fixture()
-                        item = (review("COMMENTED", body, user=third_party) if lane == "reviews"
-                                else score(body, user=third_party))
+                        item = (review("COMMENTED", body, at, user=third_party) if lane == "reviews"
+                                else score(body, user=third_party, at=at))
                         getattr(fixture, lane).append(dict(item, id=2, author_association=association))
                         if command and association in {"NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR"}:
                             self.assert_closed(fixture, BOT_COMMAND_REASON)

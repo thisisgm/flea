@@ -4,7 +4,8 @@ import re
 
 
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-LIST_MARKER = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:( {1,4})(?=[^ ])|(?= *$))")
+LIST_MARKER = re.compile(r" {0,3}(?:[-+*]|([0-9]{1,9})[.)])(?:( {1,4})(?=[^ ])|(?= *$))")
+THEMATIC_BREAK = re.compile(r" {0,3}(?:-(?: *-){2,}|\*(?: *\*){2,}|_(?: *_){2,}) *")
 ATX_HEADING = re.compile(r" {0,3}#{1,6}(?: |$)")
 SETEXT_UNDERLINE = re.compile(r" {0,3}(?:-+|=+) *$")
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
@@ -44,10 +45,17 @@ def command_text(body):
             yield ""
             continue
 
-        while marker := LIST_MARKER.match(columns, start):
-            if paragraph and marker[1] is None:
+        # A thematic break can only start within the trailing run of one marker type.
+        last = content.rstrip(" ")[-1]
+        rule_start = len(columns.rstrip(last + " ")) if last in "-*_" else len(columns)
+        while not (thematic := start >= rule_start and THEMATIC_BREAK.fullmatch(columns, start)):
+            marker = LIST_MARKER.match(columns, start)
+            if not marker:
                 break
-            empty_item = marker[1] is None
+            number, padding = marker.groups()
+            if paragraph and (padding is None or (number is not None and int(number) != 1)):
+                break
+            empty_item = padding is None
             start = marker.end() + (1 if empty_item else 0)
             list_indents.append(start)
             paragraph = False
@@ -56,10 +64,12 @@ def command_text(body):
             fence = match[1]
             paragraph = False
             yield ""
+        elif not paragraph and columns.startswith("    ", start):
+            yield ""
         else:
             content = columns[start:].lstrip(" ")
             quoted = content.startswith(">")
-            paragraph = (bool(content) and not quoted and (paragraph or indent <= start + 3)
+            paragraph = (bool(content) and not quoted and not thematic
                          and not ATX_HEADING.match(columns, start)
                          and not (paragraph and SETEXT_UNDERLINE.match(columns, start)))
             yield "" if quoted else line
