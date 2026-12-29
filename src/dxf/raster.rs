@@ -238,9 +238,7 @@ pub(super) fn render(
         }
     }
     if matches!(order, ChannelOrder::Bgra) {
-        for px in pixels.as_chunks_mut::<4>().0 {
-            px.swap(0, 2);
-        }
+        crate::pixel_simd::rgba_to_bgra_in_place(&mut pixels);
     }
     Ok(pixels)
 }

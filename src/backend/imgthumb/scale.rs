@@ -19,6 +19,11 @@ pub(crate) fn fit_box(w: u32, h: u32, max_size: u32) -> (u32, u32) {
     }
 }
 
+#[path = "scale_simd.rs"]
+mod simd;
+
+use simd::Kernel;
+
 struct Span {
     start: usize,
     end: usize,
@@ -102,15 +107,16 @@ pub(crate) fn downscale(
     if tw > sw || th > sh {
         return None;
     }
+    let kernel = Kernel::detect();
     if channels == 3 {
-        downscale_rgb(&pixels, sw, sh, tw, th)
+        downscale_rgb(&pixels, sw, sh, tw, th, kernel)
     } else {
-        downscale_rgba(&pixels, sw, sh, tw, th)
+        downscale_rgba(&pixels, sw, sh, tw, th, kernel)
     }
 }
 
 #[inline]
-fn accumulate_row(acc: &mut [f32], horiz: &[f32], weight: f32) {
+fn accumulate_scalar(acc: &mut [f32], horiz: &[f32], weight: f32) {
     if weight == 1.0 {
         for (a, &h) in acc.iter_mut().zip(horiz) {
             *a += h;
@@ -122,26 +128,28 @@ fn accumulate_row(acc: &mut [f32], horiz: &[f32], weight: f32) {
     }
 }
 
-fn downsample_row_rgb(src_row: &[u8], x_spans: &[Span], dst: &mut [f32]) {
+#[inline(always)]
+fn downsample_row_rgb(
+    src_row: &[u8],
+    x_spans: &[Span],
+    dst: &mut [f32],
+    sum: impl Fn(&[u8]) -> [u32; 3],
+) {
+    let pixels = src_row.as_chunks::<3>().0;
     for (dst_px, span) in dst.as_chunks_mut::<3>().0.iter_mut().zip(x_spans) {
-        let start = span.start;
-        let end = span.end;
-        if start + 1 == end {
-            let p = start * 3;
-            let px = &src_row[p..p + 3];
+        let pixels = &pixels[span.start..span.end];
+        let (first, rest) = pixels.split_first().expect("area span has a first pixel");
+        if rest.is_empty() {
+            let px = first;
             dst_px[0] = f32::from(px[0]);
             dst_px[1] = f32::from(px[1]);
             dst_px[2] = f32::from(px[2]);
             continue;
         }
-        let first = &src_row[start * 3..start * 3 + 3];
-        let last = &src_row[(end - 1) * 3..end * 3];
-        let (mut mr, mut mg, mut mb) = (0u32, 0u32, 0u32);
-        for px in src_row[(start + 1) * 3..(end - 1) * 3].as_chunks::<3>().0 {
-            mr += u32::from(px[0]);
-            mg += u32::from(px[1]);
-            mb += u32::from(px[2]);
-        }
+        let (last, middle) = rest
+            .split_last()
+            .expect("multi-pixel span has a last pixel");
+        let [mr, mg, mb] = sum(middle.as_flattened());
         let inv = span.inv_total;
         dst_px[0] =
             (f32::from(first[0]) * span.first_w + mr as f32 + f32::from(last[0]) * span.last_w)
@@ -155,7 +163,14 @@ fn downsample_row_rgb(src_row: &[u8], x_spans: &[Span], dst: &mut [f32]) {
     }
 }
 
-fn downscale_rgb(src: &[u8], sw: u32, sh: u32, tw: u32, th: u32) -> Option<Vec<u8>> {
+fn downscale_rgb(
+    src: &[u8],
+    sw: u32,
+    sh: u32,
+    tw: u32,
+    th: u32,
+    kernel: Kernel,
+) -> Option<Vec<u8>> {
     let x_spans = build_spans(sw, tw);
     let y_spans = build_spans(sh, th);
     let (sw_u, tw_u, th_u) = (sw as usize, tw as usize, th as usize);
@@ -170,10 +185,10 @@ fn downscale_rgb(src: &[u8], sw: u32, sh: u32, tw: u32, th: u32) -> Option<Vec<u
         for sy in span.start..span.end {
             if cached_sy != Some(sy) {
                 let row = &src[sy * src_stride..(sy + 1) * src_stride];
-                downsample_row_rgb(row, &x_spans, &mut horiz);
+                kernel.rgb(row, &x_spans, &mut horiz);
                 cached_sy = Some(sy);
             }
-            accumulate_row(&mut acc, &horiz, span_weight(span, sy));
+            kernel.accumulate(&mut acc, &horiz, span_weight(span, sy));
         }
         let inv = span.inv_total;
         for (dst_px, acc_px) in out_row
@@ -190,7 +205,13 @@ fn downscale_rgb(src: &[u8], sw: u32, sh: u32, tw: u32, th: u32) -> Option<Vec<u
     Some(out)
 }
 
-fn downsample_row_rgba(src_row: &[u8], x_spans: &[Span], dst: &mut [f32]) {
+#[inline(always)]
+fn downsample_row_rgba(
+    src_row: &[u8],
+    x_spans: &[Span],
+    dst: &mut [f32],
+    sum: impl Fn(&[u8]) -> [u64; 4],
+) {
     for (dst_px, span) in dst.as_chunks_mut::<4>().0.iter_mut().zip(x_spans) {
         let start = span.start;
         let end = span.end;
@@ -208,14 +229,7 @@ fn downsample_row_rgba(src_row: &[u8], x_spans: &[Span], dst: &mut [f32]) {
         let last = &src_row[(end - 1) * 4..end * 4];
         let fa = f32::from(first[3]) * span.first_w;
         let la = f32::from(last[3]) * span.last_w;
-        let (mut mr, mut mg, mut mb, mut ma) = (0u64, 0u64, 0u64, 0u64);
-        for px in src_row[(start + 1) * 4..(end - 1) * 4].as_chunks::<4>().0 {
-            let a = u64::from(px[3]);
-            mr += u64::from(px[0]) * a;
-            mg += u64::from(px[1]) * a;
-            mb += u64::from(px[2]) * a;
-            ma += a;
-        }
+        let [mr, mg, mb, ma] = sum(&src_row[(start + 1) * 4..(end - 1) * 4]);
         let inv = span.inv_total;
         dst_px[0] = (f32::from(first[0]) * fa + mr as f32 + f32::from(last[0]) * la) * inv;
         dst_px[1] = (f32::from(first[1]) * fa + mg as f32 + f32::from(last[1]) * la) * inv;
@@ -225,7 +239,14 @@ fn downsample_row_rgba(src_row: &[u8], x_spans: &[Span], dst: &mut [f32]) {
 }
 
 // Premultiplied-alpha area averaging avoids dark fringes where opaque edges meet transparent pixels.
-fn downscale_rgba(src: &[u8], sw: u32, sh: u32, tw: u32, th: u32) -> Option<Vec<u8>> {
+fn downscale_rgba(
+    src: &[u8],
+    sw: u32,
+    sh: u32,
+    tw: u32,
+    th: u32,
+    kernel: Kernel,
+) -> Option<Vec<u8>> {
     let x_spans = build_spans(sw, tw);
     let y_spans = build_spans(sh, th);
     let (sw_u, tw_u, th_u) = (sw as usize, tw as usize, th as usize);
@@ -240,10 +261,10 @@ fn downscale_rgba(src: &[u8], sw: u32, sh: u32, tw: u32, th: u32) -> Option<Vec<
         for sy in span.start..span.end {
             if cached_sy != Some(sy) {
                 let row = &src[sy * src_stride..(sy + 1) * src_stride];
-                downsample_row_rgba(row, &x_spans, &mut horiz);
+                kernel.rgba(row, &x_spans, &mut horiz);
                 cached_sy = Some(sy);
             }
-            accumulate_row(&mut acc, &horiz, span_weight(span, sy));
+            kernel.accumulate(&mut acc, &horiz, span_weight(span, sy));
         }
         let inv = span.inv_total;
         for (dst_px, acc_px) in out_row
@@ -272,89 +293,5 @@ fn downscale_rgba(src: &[u8], sw: u32, sh: u32, tw: u32, th: u32) -> Option<Vec<
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    // For 5 -> 3, each axis has rational weights [3/5, 2/5], [1/5, 3/5, 1/5], [2/5, 3/5].
-    // Denominator 25 is odd, so exact RGB and alpha averages never land on a .5 rounding tie.
-    #[test]
-    fn downscale_rgb_fractional_5x5_to_3x3_matches_exact_area_average() {
-        let spans = build_spans(5, 3);
-        assert_eq!(
-            spans.iter().map(|s| (s.start, s.end)).collect::<Vec<_>>(),
-            [(0, 2), (1, 4), (3, 5)]
-        );
-
-        let mut src = Vec::with_capacity(5 * 5 * 3);
-        for y in 0..5u8 {
-            for x in 0..5u8 {
-                let r = 10 + x * 47 + y * 13;
-                let g = 240 - x * 11 - y * 43;
-                let b = 19 + ((x * 3 + y * 5) % 13) * 17 + y * 7;
-                src.extend_from_slice(&[r, g, b]);
-            }
-        }
-
-        let out = downscale(src, 5, 5, 3, 3, 3).expect("5x5 -> 3x3 rgb downscale");
-        let expected: [[u8; 3]; 9] = [
-            [34, 218, 76],
-            [109, 201, 140],
-            [184, 183, 151],
-            [55, 150, 126],
-            [130, 132, 119],
-            [205, 114, 139],
-            [76, 81, 150],
-            [151, 63, 125],
-            [226, 46, 127],
-        ];
-        assert_eq!(out.as_chunks::<3>().0, &expected);
-    }
-
-    #[test]
-    fn downscale_rgba_fractional_5x5_to_3x3_matches_exact_premultiplied_area_average() {
-        let alphas: [[u8; 5]; 5] = [
-            [0, 37, 89, 149, 211],
-            [23, 71, 131, 193, 241],
-            [53, 107, 167, 227, 17],
-            [79, 139, 199, 251, 43],
-            [113, 173, 233, 61, 181],
-        ];
-
-        let mut src = Vec::with_capacity(5 * 5 * 4);
-        for (y, row_alphas) in alphas.iter().enumerate() {
-            for (x, &a) in row_alphas.iter().enumerate() {
-                let (r, g, b) = if (x, y) == (0, 0) {
-                    // Transparent pixel with bright RGB must not bleed into neighbor color channels.
-                    (250, 12, 240)
-                } else {
-                    let (xu, yu) = (x as u8, y as u8);
-                    (
-                        15 + xu * 41 + yu * 19,
-                        235 - xu * 17 - yu * 37,
-                        25 + ((xu * 7 + yu * 2) % 11) * 19 + xu * 5,
-                    )
-                };
-                src.extend_from_slice(&[r, g, b, a]);
-            }
-        }
-
-        let out = downscale(src, 5, 5, 3, 3, 4).expect("5x5 -> 3x3 rgba downscale");
-        let expected: [[u8; 4]; 9] = [
-            [60, 197, 158, 26],
-            [115, 179, 130, 107],
-            [174, 156, 167, 200],
-            [80, 145, 82, 74],
-            [142, 122, 138, 166],
-            [186, 110, 126, 130],
-            [106, 91, 128, 123],
-            [164, 69, 103, 191],
-            [230, 40, 117, 130],
-        ];
-        assert_eq!(out.as_chunks::<4>().0, &expected);
-
-        // Fully transparent source pixels with non-zero RGB must zero-fill output without NaN.
-        let transparent = [240u8, 180, 90, 0].repeat(5 * 5);
-        let cleared = downscale(transparent, 5, 5, 3, 3, 4).expect("transparent rgba downscale");
-        assert_eq!(cleared, vec![0u8; 3 * 3 * 4]);
-    }
-}
+#[path = "scale_tests.rs"]
+mod tests;

@@ -15,7 +15,21 @@ const MTIME_KEY: &str = "Thumb::MTime";
 // Every writer Flea has met puts its text chunks ahead of the image, inside the first page.
 const HEAD_BYTES: usize = 4096;
 // The bytes GLib leaves literal in a file URI, measured here across every printable ASCII byte, plus the "/" that separates components and is structure; see AGENTS.md "Thumbnail cache".
-const URI_LITERAL_BYTES: &[u8] = b"!$&'()*+,-./:=@_~";
+const URI_LITERAL: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut b = 0;
+    while b < table.len() {
+        table[b] = (b as u8).is_ascii_alphanumeric();
+        b += 1;
+    }
+    let punctuation = b"!$&'()*+,-./:=@_~";
+    let mut i = 0;
+    while i < punctuation.len() {
+        table[punctuation[i] as usize] = true;
+        i += 1;
+    }
+    table
+};
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 const CHUNK_LENGTH_BYTES: usize = 4;
 const CHUNK_TYPE_BYTES: usize = 4;
@@ -139,7 +153,7 @@ pub fn uri_for(path: &Path) -> String {
     let mut out = String::with_capacity(7 + bytes.len());
     out.push_str("file://");
     for &b in bytes {
-        if b.is_ascii_alphanumeric() || URI_LITERAL_BYTES.contains(&b) {
+        if URI_LITERAL[usize::from(b)] {
             out.push(b as char);
         } else {
             out.push('%');

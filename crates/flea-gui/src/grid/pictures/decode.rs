@@ -240,22 +240,14 @@ fn decode_png_file(path: &Path, max_edge: Option<u32>) -> PngOutcome {
             Some(edge),
             reduce::<3>(&raw, (sw, sh), (tw, th), [2, 1, 0, 3]),
         ),
-        (png::ColorType::Rgb, None) => {
-            let mut out = Vec::with_capacity(sw as usize * sh as usize * 4);
-            for px in raw.as_chunks::<3>().0 {
-                out.extend_from_slice(&[px[2], px[1], px[0], 255]);
-            }
-            ((sw, sh), None, out)
-        }
+        (png::ColorType::Rgb, None) => ((sw, sh), None, flea::pixel_simd::rgb_to_bgra(&raw)),
         (png::ColorType::Rgba, Some((edge, (tw, th)))) => (
             (tw, th),
             Some(edge),
             reduce_straight(&raw, (sw, sh), (tw, th), [2, 1, 0, 3]),
         ),
         (png::ColorType::Rgba, None) => {
-            for px in raw.as_chunks_mut::<4>().0 {
-                px.swap(0, 2);
-            }
+            flea::pixel_simd::rgba_to_bgra_in_place(&mut raw);
             ((sw, sh), None, raw)
         }
         (png::ColorType::Grayscale, Some((edge, (tw, th)))) => (
