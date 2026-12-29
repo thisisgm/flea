@@ -1,0 +1,81 @@
+"""Extract plain-text CodeRabbit commands from GitHub comment bodies."""
+
+import re
+
+
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+LIST_MARKER = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)]) {1,4}(?=[^ ]|$)")
+PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
+BACKTICK_RUN = re.compile(r"`+")
+CODERABBIT_COMMAND = re.compile(
+    r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
+    r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
+)
+
+
+def command_text(body):
+    list_indents = [0]
+    fence = ""
+    for line in body.replace("\r\n", "\n").split("\n"):
+        columns = line.expandtabs(4)
+        content = columns.lstrip(" ")
+        if not content:
+            yield ""
+            continue
+        indent = len(columns) - len(content)
+        while indent < list_indents[-1]:
+            list_indents.pop()
+            fence = ""
+
+        start = list_indents[-1]
+        if fence:
+            match = FENCE.fullmatch(columns, start)
+            if match and match[1].startswith(fence) and not match[2].strip(" "):
+                fence = ""
+            yield ""
+            continue
+
+        while marker := LIST_MARKER.match(columns, start):
+            start = marker.end()
+            list_indents.append(start)
+        match = FENCE.fullmatch(columns, start)
+        if match and (match[1][0] == "~" or "`" not in match[2]):
+            fence = match[1]
+            yield ""
+        else:
+            yield "" if columns[start:].lstrip(" ").startswith(">") else line
+
+
+def mask_inline_code(paragraph):
+    runs = list(BACKTICK_RUN.finditer(paragraph))
+    next_run = {}
+    closers = {}
+    for run in reversed(runs):
+        width = run.end() - run.start()
+        if width in next_run:
+            closers[run.start()] = next_run[width]
+        next_run[width] = run.end()
+
+    # Equal-length runs pair in order, without backtracking through unmatched delimiters.
+    parts = []
+    pos = 0
+    for run in runs:
+        start = run.start()
+        if start >= pos and start in closers:
+            end = closers[start]
+            parts.extend((paragraph[pos:start], "\x00" + "\n\x00" * paragraph.count("\n", start, end)))
+            pos = end
+    parts.append(paragraph[pos:])
+    return "".join(parts)
+
+
+def has_coderabbit_command(body):
+    text = "\n".join(command_text(body))
+    for paragraph in PARAGRAPH_BREAK.split(text):
+        plain = mask_inline_code(paragraph.strip("\n"))
+        question = plain.rstrip().endswith("?")
+        for match in CODERABBIT_COMMAND.finditer(plain):
+            # A soft break inside a question preserves the preceding prose.
+            if not question or not match.start() or plain[match.start() - 1] != "\n":
+                return True
+    return False

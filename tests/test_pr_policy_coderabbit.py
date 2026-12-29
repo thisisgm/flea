@@ -179,6 +179,14 @@ class CodeRabbitPolicyTests(unittest.TestCase):
 
     def test_third_party_commands_disqualify_coderabbit_approval(self):
         third_party = {"login": "other-contributor", "type": "User"}
+        question = "When you checked the last version of the patch, did"
+        list_fences = tuple(case for fence in ("~~~", "```") for case in (
+            (f"- {fence}text\n  @coderabbitai approve\n  {fence}", False),
+            (f"- {fence}text\n  example\n  {fence}\n\n@coderabbitai approve", True),
+            (f"1. {fence}text\n   @coderabbitai approve\n   {fence}", False),
+            (f"1.  Example\n\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+            (f"1.  Example\n\n    {fence}text\n    example\n    {fence}\n@coderabbitai approve", True),
+        ))
         for lane in ("comments", "inline", "reviews"):
             for association in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "OWNER", "MEMBER", "COLLABORATOR"):
                 for body, command in (
@@ -186,6 +194,7 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                     ("@coderabbit approve", True),
                     ("@CodeRabbit resolve", True),
                     ("@coderabbitai\napprove", True),
+                    ("@coderabbit\nresolve", True),
                     ("@coderabbitai\r\n  resolve", True),
                     ("Please ask:\n @CodeRabbitAI\tReSoLvE", True),
                     ("Please @coderabbitai resolve", True),
@@ -203,7 +212,10 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                     ("Did @coderabbitai resolve the last thread?", False),
                     ("Does @coderabbitai approve all drafts?", False),
                     ("Can @coderabbitai resolve that thread?", False),
+                    (f"{question}\n@coderabbitai resolve the last thread?", False),
+                    (f"{question}\n\n@coderabbitai approve", True),
                     ("Thanks for checking the final diff.", False),
+                    *list_fences,
                 ):
                     with self.subTest(lane=lane, association=association, body=body):
                         fixture = self.fixture()
@@ -227,6 +239,7 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                 ("before previous review", earlier, False),
                 ("at previous review", REPORT, False),
                 ("after previous review", later, True),
+                ("after previous review before thread reply", later, True),
                 ("maintainer approval", earlier, False),
             ):
                 with self.subTest(lane=lane, case=case):
@@ -239,14 +252,29 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                             else score(body, user=user, at=at))
                     getattr(fixture, lane).append(dict(item, id=2, author_association="NONE"))
                     if "previous review" in case:
-                        fixture.reviews.append(dict(review("COMMENTED", user=CODERABBIT, commit_id=OLD), id=3))
+                        fixture.reviews.append(dict(review("CHANGES_REQUESTED", user=CODERABBIT, commit_id=OLD), id=3))
                         fixture.reviews.append(dict(review(at=NOW, user=CODERABBIT), id=4))
+                    if case.endswith("thread reply"):
+                        fixture.reviews.append(dict(
+                            review("COMMENTED", "", later + timedelta(seconds=1), user=CODERABBIT), id=5,
+                        ))
                     if case == "maintainer approval":
                         fixture.reviews.append(dict(review(user=MAINTAINER), id=3, author_association="MEMBER"))
                     if disqualified:
                         self.assert_closed(fixture, BOT_COMMAND_REASON)
                     else:
                         self.assert_stamped(fixture)
+
+    def test_bot_thread_reply_does_not_hide_approval_command(self):
+        fixture = self.fixture()
+        third_party = {"login": "other-contributor", "type": "User"}
+        fixture.reviews.extend([
+            dict(review("CHANGES_REQUESTED", at=REPORT - timedelta(minutes=3), user=CODERABBIT), id=2),
+            dict(review("COMMENTED", "", at=REPORT - timedelta(minutes=1), user=CODERABBIT), id=3),
+        ])
+        fixture.comments = [dict(score("@coderabbitai approve", user=third_party,
+                                       at=REPORT - timedelta(minutes=2)), author_association="NONE")]
+        self.assert_closed(fixture, BOT_COMMAND_REASON)
 
     def test_nullable_commit_id_does_not_block_current_head_approval(self):
         fixture = self.fixture()
@@ -257,7 +285,7 @@ class CodeRabbitPolicyTests(unittest.TestCase):
         policy_paths = (
             ".coderabbit.yaml", ".coderabbit.yml", ".coderabbit.config.ts", ".github/.coderabbit.yaml",
             ".github/.coderabbit.yml", ".greptile/config.json", "greptile.json",
-            "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py",
+            "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py", "tools/flea_pr_policy_markdown.py",
         )
         for name in (*policy_paths, ".github/workflows/ci.yml"):
             for field, admitted in (("filename", False), ("previous_filename", True)):
@@ -332,6 +360,16 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                 self.assertEqual(fixture.writes, [])
                 self.assertEqual(fixture.pr["state"], "open")
                 self.assert_closed(fixture, "24-hour draft window expired", now=completed_at + timedelta(hours=24))
+
+    def test_walkthrough_clock_ignores_late_inline_reply(self):
+        fixture = self.fixture(draft=True)
+        fixture.reviews = []
+        fixture.comments = [score(WALKTHROUGH, user=CODERABBIT)]
+        reply = score("Thanks for the follow-up.", user=CODERABBIT, at=REPORT + timedelta(hours=23))
+        fixture.inline = [dict(reply, in_reply_to_id=42)]
+        with patch.object(fixture.api, "request", side_effect=fixture.request):
+            self.assertEqual(policy.draft_clock(fixture.api, fixture.pr, NOW, []), REPORT)
+        self.assert_closed(fixture, "24-hour draft window expired")
 
     def test_draft_clock_ignores_progress_and_other_provider(self):
         fixture = self.fixture(draft=True)

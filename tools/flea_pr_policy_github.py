@@ -6,6 +6,8 @@ import json
 import re
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from flea_pr_policy_markdown import has_coderabbit_command
+
 
 CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
 # Sample input: {"isResolved":false,"comments":{"nodes":[{"createdAt":"2026-12-10T20:00:04Z"}]}}.
@@ -26,12 +28,6 @@ DECISIVE_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED"}
 SUBMITTED_REVIEW_STATES = DECISIVE_REVIEW_STATES | {"COMMENTED", "DISMISSED"}
 MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
 REVIEW_REQUIREMENTS = {"coderabbit": "CodeRabbit approval or maintainer approval", "greptile": "Greptile 5/5"}
-MARKDOWN_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-MARKDOWN_INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.DOTALL)
-CODERABBIT_COMMAND = re.compile(
-    r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
-    r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
-)
 
 
 def typed(value, kind):
@@ -127,24 +123,6 @@ def latest_decisive_verdict(head, reviews):
     return max(verdicts, default=(None, 0, False))
 
 
-def command_text(body):
-    fence = ""
-    lines = []
-    for line in body.replace("\r\n", "\n").split("\n"):
-        match = MARKDOWN_FENCE.fullmatch(line)
-        if fence:
-            if match and match[1].startswith(fence) and not match[2].strip(" \t"):
-                fence = ""
-        elif match and (match[1][0] == "~" or "`" not in match[2]):
-            fence = match[1]
-        elif not line.lstrip(" \t").startswith(">"):
-            lines.append(line)
-            continue
-        lines.append("")
-    # Mask spans without joining tokens or turning trailing prose into a new line's first text.
-    return MARKDOWN_INLINE_CODE.sub(lambda span: "\x00" + "\n\x00" * span[0].count("\n"), "\n".join(lines))
-
-
 def untrusted_command_times(items, time_key, pr_author):
     for item in items:
         if item.get("author_association") in MAINTAINER_ASSOCIATIONS or is_coderabbit(item):
@@ -152,7 +130,7 @@ def untrusted_command_times(items, time_key, pr_author):
         user = item["user"]
         if user is not None and login(user) == pr_author:
             continue
-        if CODERABBIT_COMMAND.search(command_text(optional_text(item.get("body")))):
+        if has_coderabbit_command(optional_text(item.get("body"))):
             yield timestamp(item[time_key])
 
 
@@ -162,7 +140,9 @@ def missing_coderabbit_review(head, reviews, comments, pr_author):
     approved_at, approval_id, approved = latest_decisive_verdict(head, bot_reviews)
     if not approved:
         return REVIEW_REQUIREMENTS["coderabbit"]
-    submissions = ((timestamp(review["submitted_at"]), number(review["id"])) for review in bot_reviews)
+    # GitHub also emits COMMENTED reviews for replies inside a thread.
+    submissions = ((timestamp(review["submitted_at"]), number(review["id"])) for review in bot_reviews
+                   if review["state"] != "COMMENTED")
     previous_at = max((at for at, ident in submissions if (at, ident) < (approved_at, approval_id)), default=None)
     commands = chain(untrusted_command_times(comments, "created_at", pr_author),
                      untrusted_command_times(submitted, "submitted_at", pr_author))
@@ -206,9 +186,12 @@ def review_reports(provider, api, pr_number):
                 reported = True
                 yield timestamp(review["submitted_at"])
     for comment in api.pages(f"{pull}/comments"):
-        if is_reviewer(comment) and (not coderabbit or optional_text(comment["body"]).strip()):
-            reported = True
-            yield timestamp(comment["created_at"])
+        if not is_reviewer(comment):
+            continue
+        if coderabbit and (comment.get("in_reply_to_id") is not None or not optional_text(comment["body"]).strip()):
+            continue
+        reported = True
+        yield timestamp(comment["created_at"])
     if coderabbit and reported:
         return
     for comment in api.pages(f"/issues/{pr_number}/comments"):
