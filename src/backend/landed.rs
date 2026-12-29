@@ -92,16 +92,17 @@ pub(crate) fn await_landed(at: &Path, len: u64, cancel: &AtomicBool) -> Result<M
 }
 
 // The moved item's kind and, for a file, its size, as the destination shows them now; anything else keeps the source.
-pub(crate) fn same_as_source(src: &Path, dst: &Path) -> Result<(), Unlanded> {
+pub(crate) fn same_as_source(src: &Path, dst: &Path) -> Result<Metadata, Unlanded> {
     let source = src.symlink_metadata().map_err(Unlanded::Failed)?;
     let landed = dst.symlink_metadata().map_err(Unlanded::Failed)?;
     if source.file_type() != landed.file_type() {
         return Err(Unlanded::Short);
     }
-    if source.is_file() && fresh_len(dst).map_err(Unlanded::Failed)?.1 != Some(source.len()) {
-        return Err(Unlanded::Short);
+    if source.is_file() {
+        let (landed, size) = fresh_len(dst).map_err(Unlanded::Failed)?;
+        return (size == Some(source.len())).then_some(landed).ok_or(Unlanded::Short);
     }
-    Ok(())
+    Ok(landed)
 }
 
 // The look and the length it showed, None for anything but a regular file.

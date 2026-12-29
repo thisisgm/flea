@@ -1,5 +1,5 @@
 // Adaptive, progress-bounded gio trash chunking and bounded remote stat checks.
-use super::{gio, list, trash_reason, uris_at, Entry, ItemIdentity, NewEntries, TRASH_CHUNK};
+use super::{failure_reason, gio, list, uris_at, Entry, ItemIdentity, NewEntries, TRASH_CHUNK};
 use flea::bytename::ExactText as _;
 use std::io::ErrorKind;
 use std::os::unix::process::ExitStatusExt;
@@ -251,6 +251,25 @@ where
         changed,
         stamps,
         output,
+    }
+}
+
+// The one sentence a batch's failures share, so the early announce and the final result never word it differently.
+fn trash_reason(
+    failed: usize,
+    gio_failed: bool,
+    still_here: usize,
+    output: &Option<std::process::Output>,
+    moved: bool,
+) -> String {
+    if failed == 0 {
+        String::new()
+    } else if gio_failed {
+        failure_reason(output, moved)
+    } else if still_here > 0 {
+        "those items are still there".to_string()
+    } else {
+        "those items are already gone".to_string()
     }
 }
 

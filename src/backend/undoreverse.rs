@@ -182,8 +182,21 @@ fn remove_copied(to: &PathBuf, created: &ItemIdentity, mounts: &str) -> Result<(
     if !created.unchanged_for_move(&created.asked_in(to, mounts)?) {
         return Err(left(to, "the copied item"));
     }
+    if !created.is_dir() {
+        return leafclaim::remove(to, |there| created.unedited(there))
+            .map(drop)
+            .map_err(|refused| match refused {
+                Refused::Replaced => left(to, "the copied item"),
+                Refused::Io(e) => from_io("undo", &to.to_string_lossy(), &e),
+                kept => FleaError {
+                    where_: "undo".into(),
+                    path: to.to_string_lossy().into_owned(),
+                    msg: kept.to_string(),
+                },
+            });
+    }
     let share = created.share(mounts);
-    if created.is_dir() && share != Share::Other {
+    if share != Share::Other {
         // What the walk below notes is asked for again right before each item goes.
         stamps::begin();
         stamps::on(true, || share);

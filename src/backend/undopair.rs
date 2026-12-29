@@ -56,7 +56,12 @@ impl Freed {
                 name.folder
             }
             (None, Some(folder)) => self.reopen(path, folder)?,
-            (None, None) => return trash::restore(entry),
+            (None, None) => return trash::restore(entry).map_err(|mut error| {
+                if error.path.is_empty() {
+                    error.path = path.exact_text().into();
+                }
+                error
+            }),
         };
         let folder = &self.folders[folder];
         let mut held = entry.clone();

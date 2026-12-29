@@ -234,7 +234,13 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
     let (files, info) = trash_dirs(&root).ok()?;
     // A drive Flea confirms syncs each record before its item moves; a fixed disk writes it as gio does, unsynced.
     let confirm = *durable.get_or_insert_with(|| original.parent().is_some_and(crate::backend::durable::dest_is_durable));
-    let (candidate, info_path) = reserve(Some(&files), &info, original, name, 1, confirm, &|| {}).ok()?;
+    let (candidate, info_path) = match reserve(Some(&files), &info, original, name, 1, confirm, &|| {}) {
+        Ok(reserved) => reserved,
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::FileTooLarge) => {
+            return Some(Err(format!("{}: {}", crate::error::path_in_message(original), crate::error::io_message(&e))));
+        }
+        Err(_) => return None,
+    };
     if let Err(e) = crate::backend::renamecompat::rename_noreplace(original, &files.join(&candidate)) {
         let _ = std::fs::remove_file(&info_path);
         // An item gone before its move is the Issue 88 refusal; any other failure (EXDEV, EBUSY, a taken name) keeps gio.

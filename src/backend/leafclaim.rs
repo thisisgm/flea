@@ -32,6 +32,14 @@ pub(crate) fn remove(
     path: &Path,
     ours: impl Fn(&ItemIdentity) -> bool,
 ) -> Result<(File, ItemIdentity), Refused> {
+    remove_with(path, |private| private.unlink_if(|there| ours(&ItemIdentity::record(there))))
+}
+
+// Claims a path before deciding what can safely be removed through that private name.
+pub(crate) fn remove_with(
+    path: &Path,
+    remove: impl FnOnce(&PrivateDir) -> io::Result<bool>,
+) -> Result<(File, ItemIdentity), Refused> {
     let (Some(parent), Some(leaf)) = (path.parent(), path.file_name()) else {
         return Err(Refused::Io(ErrorKind::InvalidInput.into()));
     };
@@ -51,7 +59,7 @@ pub(crate) fn remove(
     let (from, claimed) = (private.beside(), private.item());
     #[cfg(test)]
     privatedir::faults::claimed(&claimed);
-    let refused = match private.unlink_if(|there| ours(&ItemIdentity::record(there))) {
+    let refused = match remove(&private) {
         Ok(true) => return Ok(folder),
         Ok(false) => Refused::Replaced,
         Err(error) => Refused::Io(error),

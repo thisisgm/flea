@@ -2,9 +2,12 @@ use super::stamps::{self, Stamps};
 use super::{copy_any, deep, landed, sync, touch, Progress};
 use crate::backend::{
     durable,
-    renamecompat::{try_rename_noreplace, RenameFail},
+    renamecompat::{RenameFail, try_rename_noreplace},
+    undo::{ItemIdentity, leafclaim},
 };
 use crate::error::{from_io, FleaError};
+use std::fs::Metadata;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 // Test builds only: move_any's rename answers EXDEV, so a folder takes the cross-device half on one filesystem.
@@ -115,13 +118,11 @@ pub(crate) fn finish_move(
     durability: Option<&mut durable::Durability>,
 ) -> Result<(), Unmoved> {
     // The source goes only while the destination shows the same kind and, for a file, every byte.
-    if let Err(e) = landed::same_as_source(src, dst) {
-        return Err(Unmoved {
-            error: e.error("move", dst),
-            copy_to_undo: true,
-            retry_safe: false,
-        });
-    }
+    let copied = landed::same_as_source(src, dst).map_err(|e| Unmoved {
+        error: e.error("move", dst),
+        copy_to_undo: true,
+        retry_safe: false,
+    })?;
     // Anything added or edited since the copy read it has no other home, so both names stay.
     if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(src)) {
         return Err(Unmoved {
@@ -137,18 +138,65 @@ pub(crate) fn finish_move(
             copy_to_undo: false,
             retry_safe: false,
         }),
-        Err(Unremoved::Whole(error)) => {
-            let copy_to_undo = deep::remove_deep(dst, true).is_err();
-            if let (false, Some(durability)) = (copy_to_undo, durability) {
-                durability.forget_tree(dst);
-            }
+        Err(Unremoved::Whole(mut error)) => {
+            let retry_safe = match take_back_copy(dst, &copied) {
+                Ok(()) => {
+                    if let Some(durability) = durability {
+                        durability.forget_tree(dst);
+                    }
+                    true
+                }
+                Err(leafclaim::Refused::Replaced) => {
+                    error.msg.push_str("; the destination changed, so it was left alone");
+                    false
+                }
+                Err(cleanup) => {
+                    error.msg.push_str(&format!("; the copy could not be removed: {cleanup}"));
+                    false
+                }
+            };
+            // A name we could not take back may now belong to someone else. Do not journal it for deletion.
             Err(Unmoved {
                 error,
-                copy_to_undo,
-                retry_safe: !copy_to_undo,
+                copy_to_undo: false,
+                retry_safe,
             })
         }
     }
+}
+
+fn take_back_copy(dst: &Path, copied: &Metadata) -> Result<(), leafclaim::Refused> {
+    let copied_id = ItemIdentity::record(copied);
+    let current = dst.symlink_metadata().map_err(leafclaim::Refused::Io)?;
+    if !copied_id.unchanged_for_move(&ItemIdentity::record(&current)) {
+        return Err(leafclaim::Refused::Replaced);
+    }
+    if !copied.is_dir() {
+        return leafclaim::remove(dst, |there| copied_id.unedited(there)).map(drop);
+    }
+
+    // Claim the directory before walking it. Take back only the children still matching that walk.
+    leafclaim::remove_with(dst, |private| {
+        let at = private.item();
+        if !copied_id.unedited(&ItemIdentity::record(&at.symlink_metadata()?)) {
+            return Ok(false);
+        }
+        let changed = (copied.ctime(), copied.ctime_nsec());
+        stamps::begin();
+        let checked = deep::walk(&at, &mut |name, _, meta| {
+            if name != at && (meta.ctime(), meta.ctime_nsec()) > changed {
+                return Err(deep::changed_since());
+            }
+            stamps::note(name, meta);
+            Ok(())
+        });
+        let seen = stamps::take();
+        if let Err(e) = checked {
+            return if deep::is_changed(&e) { Ok(false) } else { Err(e) };
+        }
+        deep::remove_counting(&at, true, &mut 0, seen.as_ref()).map(|()| true)
+    })
+    .map(drop)
 }
 
 // The sentence for a source that stays because it no longer matches its copy, or could not be read to tell.

@@ -1,0 +1,100 @@
+"""Run a named failure scenario with a marked root and a distinct filesystem."""
+import errno
+from pathlib import Path
+import sys
+import tempfile
+
+import renames
+import transfers
+import trashes
+from transfers import DATA, DENIED, FULL, OLD, tree
+from wire import Fixture, MARKER, error
+
+
+def undo_move_halfway_and_killed(fixture, other):
+    source = fixture.root / "source"
+    source.mkdir()
+    dest = fixture.root / "destination"
+    dest.mkdir()
+    paths = [source / name for name in ("first", "second", "third")]
+    contents = [DATA, OLD, b"third item"]
+    for path, content in zip(paths, contents):
+        path.write_bytes(content)
+    with fixture.backend() as wire:
+        wire.send(c="transfer", op="move", paths=list(map(str, paths)), dest=str(dest))
+        done, _ = wire.until("transferdone")
+        assert (done["ok"], done["failed"]) == (3, 0), done
+    assert tree(source) == {}
+    with fixture.backend("rename", paths[1], errno.EACCES) as wire:
+        reply = wire.undo()
+        error(reply, "rename", paths[1], DENIED)
+        assert reply["undo"] == {"retry": True, "completed": 1, "total": 3}, reply
+    assert tree(source) == {"third": contents[2]}
+    assert tree(dest) == dict(zip(("first", "second"), contents[:2]))
+    with fixture.backend("renamed", dest / "second", "kill") as wire:
+        wire.send(c="undo")
+        _, seen = wire.until("eof")
+        assert not any(row["t"] == "undone" for row in seen), seen
+    assert tree(source) == {"second": OLD, "third": contents[2]}
+    assert tree(dest) == {"first": DATA}
+    with fixture.backend() as wire:
+        reply = wire.undo()
+        error(reply, "undo", "", "there is nothing to undo")
+        wire.transfer("move", dest / "first", source)
+        wire.transfer_result("first")
+    assert tree(source) == dict(zip(("first", "second", "third"), contents))
+    assert tree(dest) == {}
+
+
+def undo_cross_device_enospc(fixture, other):
+    source, dest = transfers.transfer_paths(fixture, other)
+    target = dest / source.name
+    with fixture.backend() as wire:
+        wire.transfer("move", source, dest)
+        wire.transfer_result(source.name)
+    assert not source.exists() and target.read_bytes() == DATA
+    with fixture.backend("write", str(other) + "/", errno.ENOSPC) as wire:
+        reply = wire.undo()
+        error(reply, "rename", source, FULL)
+        assert reply["undo"] == {"retry": True, "completed": 0, "total": 1}, reply
+    assert not source.exists() and tree(other) == {MARKER: b""}
+    assert tree(dest) == {"item": DATA}
+    with fixture.backend() as wire:
+        reply = wire.undo()
+        assert (reply["op"], reply["ok"]) == ("move", True), reply
+    assert source.read_bytes() == DATA and tree(dest) == {}
+
+
+CASES = {
+    case.__name__: case for case in (
+        transfers.copy_write_failure, transfers.copy_killed_in_tree, transfers.replace_killed_in_tree,
+        transfers.move_rename_failure, transfers.move_cross_device_failure,
+        transfers.move_killed_in_tree, transfers.move_rollback_keeps_newer_destination, renames.rename_collision_and_partial_batch,
+        trashes.trash_metadata_failure, trashes.trash_killed_in_batch, trashes.trash_delete_failure,
+        renames.undo_newer_copy_and_rename, renames.undo_copy_keeps_concurrent_replacement,
+        undo_move_halfway_and_killed, undo_cross_device_enospc,
+        trashes.undo_trash_collision_and_denied,
+    )
+}
+
+
+def marked(directory):
+    root = Path(directory).resolve()
+    assert root.is_absolute() and not root.is_relative_to(Path.home())
+    (root / MARKER).touch(exist_ok=False)
+    return root
+
+
+def main(binary, case):
+    with tempfile.TemporaryDirectory(prefix="flea-forced-") as directory:
+        root = marked(directory)
+        with tempfile.TemporaryDirectory(prefix="flea-forced-", dir="/dev/shm") as shm:
+            shared = marked(shm)
+            CASES[case](Fixture(binary, root), shared)
+        assert not shared.exists()
+    assert not root.exists()
+    print(f"PASS {case}")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
