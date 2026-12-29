@@ -46,11 +46,23 @@ pub(in crate::backend) fn order_named<'a>(
     name: impl Fn(usize) -> &'a [u8] + Sync,
     key: impl Fn(usize) -> (u64, u64) + Sync,
 ) -> Vec<u32> {
-    let tie = |a: usize, b: usize| super::directed(super::name_order(name(a), name(b)), desc);
+    order_directed(rows, |_| desc, initial_shared, name, key)
+}
+
+// Like `order_named`, when each key partition chooses its own tie direction (such as ascending folders before descending files).
+pub(in crate::backend) fn order_directed<'a>(
+    rows: usize,
+    desc: impl Fn(usize) -> bool + Sync,
+    initial_shared: Option<usize>,
+    name: impl Fn(usize) -> &'a [u8] + Sync,
+    key: impl Fn(usize) -> (u64, u64) + Sync,
+) -> Vec<u32> {
+    let tie = |a: usize, b: usize| super::directed(super::name_order(name(a), name(b)), desc(a));
     let mut out = Vec::with_capacity(rows);
     let large = sort_into(rows, |i| i as u32, key, &tie, &mut out);
     refine_runs(&mut out, large, |run| {
-        refine_run(run, desc, initial_shared, 0, &name, &tie);
+        let run_desc = desc(run[0] as usize);
+        refine_run(run, run_desc, initial_shared, 0, &name, &tie);
     });
     out
 }
