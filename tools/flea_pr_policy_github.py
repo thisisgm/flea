@@ -25,8 +25,13 @@ GREPTILE_SCORE = re.compile(
 DECISIVE_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED"}
 SUBMITTED_REVIEW_STATES = DECISIVE_REVIEW_STATES | {"COMMENTED", "DISMISSED"}
 MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
-# Sample input: "@coderabbitai approve" or "@coderabbitai resolve".
-CODERABBIT_COMMAND = re.compile(r"(?<!\S)@coderabbitai[ \t]+(?:approve|resolve)(?=\s|$)", re.IGNORECASE)
+REVIEW_REQUIREMENTS = {"coderabbit": "CodeRabbit approval or maintainer approval", "greptile": "Greptile 5/5"}
+MARKDOWN_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+MARKDOWN_INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.DOTALL)
+CODERABBIT_COMMAND = re.compile(
+    r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
+    r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
+)
 
 
 def typed(value, kind):
@@ -85,7 +90,7 @@ def greptile_passes(head, reviews, comments):
         if not is_greptile(review):
             continue
         state = typed(review["state"], str)
-        if state == "PENDING" or sha(review["commit_id"]) != head:
+        if state == "PENDING" or review["commit_id"] is None or sha(review["commit_id"]) != head:
             continue
         score = GREPTILE_SCORE.search(optional_text(review["body"]))
         if score is None and state == "COMMENTED":
@@ -100,7 +105,8 @@ def greptile_passes(head, reviews, comments):
         body = optional_text(comment["body"])
         score = GREPTILE_SCORE.search(body)
         if score and head[:7] in body:
-            at = timestamp(comment.get("updated_at", comment["created_at"]))
+            updated = comment.get("updated_at")
+            at = timestamp(comment["created_at"] if updated is None else updated)
             verdicts.append((at, False, number(comment["id"]), (score[1] or score[2]) == "5"))
     # At equal timestamps, use the review tied to GitHub's full commit ID.
     return max(verdicts, default=(None, False, 0, False))[-1]
@@ -111,27 +117,58 @@ def is_coderabbit(item):
     return user is not None and login(user) == "coderabbitai[bot]" and user.get("type") == "Bot"
 
 
-def latest_review_passes(head, reviews):
+def latest_decisive_verdict(head, reviews):
     verdicts = (
         (timestamp(review["submitted_at"]), number(review["id"]), review["state"] == "APPROVED")
         for review in reviews
         if typed(review["state"], str) in DECISIVE_REVIEW_STATES and review.get("commit_id") is not None
         and sha(review["commit_id"]) == head
     )
-    return max(verdicts, default=(None, 0, False))[-1]
+    return max(verdicts, default=(None, 0, False))
 
 
-def untrusted_approval_command(item):
-    if item.get("author_association") in MAINTAINER_ASSOCIATIONS:
-        return False
-    return any(CODERABBIT_COMMAND.search(line) for line in optional_text(item.get("body")).splitlines()
-               if not line.lstrip().startswith(">"))
+def command_text(body):
+    fence = ""
+    lines = []
+    for line in body.replace("\r\n", "\n").split("\n"):
+        match = MARKDOWN_FENCE.fullmatch(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip(" \t"):
+                fence = ""
+        elif match and (match[1][0] == "~" or "`" not in match[2]):
+            fence = match[1]
+        elif not line.lstrip(" \t").startswith(">"):
+            lines.append(line)
+            continue
+        lines.append("")
+    # Mask spans without joining tokens or turning trailing prose into a new line's first text.
+    return MARKDOWN_INLINE_CODE.sub(lambda span: "\x00" + "\n\x00" * span[0].count("\n"), "\n".join(lines))
 
 
-def coderabbit_passes(head, reviews, comments):
-    if not latest_review_passes(head, (review for review in reviews if is_coderabbit(review))):
-        return False
-    return not any(untrusted_approval_command(item) for item in chain(reviews, comments))
+def untrusted_command_times(items, time_key, pr_author):
+    for item in items:
+        if item.get("author_association") in MAINTAINER_ASSOCIATIONS or is_coderabbit(item):
+            continue
+        user = item["user"]
+        if user is not None and login(user) == pr_author:
+            continue
+        if CODERABBIT_COMMAND.search(command_text(optional_text(item.get("body")))):
+            yield timestamp(item[time_key])
+
+
+def missing_coderabbit_review(head, reviews, comments, pr_author):
+    submitted = [review for review in reviews if typed(review["state"], str) in SUBMITTED_REVIEW_STATES]
+    bot_reviews = [review for review in submitted if is_coderabbit(review)]
+    approved_at, approval_id, approved = latest_decisive_verdict(head, bot_reviews)
+    if not approved:
+        return REVIEW_REQUIREMENTS["coderabbit"]
+    submissions = ((timestamp(review["submitted_at"]), number(review["id"])) for review in bot_reviews)
+    previous_at = max((at for at, ident in submissions if (at, ident) < (approved_at, approval_id)), default=None)
+    commands = chain(untrusted_command_times(comments, "created_at", pr_author),
+                     untrusted_command_times(submitted, "submitted_at", pr_author))
+    if any((previous_at is None or previous_at < at) and at <= approved_at for at in commands):
+        return "CodeRabbit approval disqualified by non-maintainer bot command"
+    return None
 
 
 def maintainer_review(review, pr_author):
@@ -140,7 +177,7 @@ def maintainer_review(review, pr_author):
             and user is not None and user.get("type") == "User" and login(user) != pr_author)
 
 
-def review_passes(provider, api, pr):
+def missing_review(provider, api, pr):
     pr_number = pr["number"]
     head = pr["head"]["sha"]
     pull = f"/pulls/{pr_number}"
@@ -149,21 +186,31 @@ def review_passes(provider, api, pr):
     if provider == "coderabbit":
         reviews = list(reviews)
         pr_author = author(pr)
-        if latest_review_passes(head, (review for review in reviews if maintainer_review(review, pr_author))):
-            return True
-        return coderabbit_passes(head, reviews, chain(comments, api.pages(f"{pull}/comments")))
-    return greptile_passes(head, reviews, comments)
+        maintainer_reviews = (review for review in reviews if maintainer_review(review, pr_author))
+        _, _, approved = latest_decisive_verdict(head, maintainer_reviews)
+        if approved:
+            return None
+        return missing_coderabbit_review(head, reviews, chain(comments, api.pages(f"{pull}/comments")), pr_author)
+    return None if greptile_passes(head, reviews, comments) else REVIEW_REQUIREMENTS["greptile"]
 
 
 def review_reports(provider, api, pr_number):
     coderabbit = provider == "coderabbit"
     is_reviewer = is_coderabbit if coderabbit else is_greptile
     pull = f"/pulls/{pr_number}"
+    reported = False
     for review in api.pages(f"{pull}/reviews"):
         if is_reviewer(review):
             state = typed(review["state"], str)
             if state in SUBMITTED_REVIEW_STATES or (not coderabbit and state != "PENDING"):
+                reported = True
                 yield timestamp(review["submitted_at"])
+    for comment in api.pages(f"{pull}/comments"):
+        if is_reviewer(comment) and (not coderabbit or optional_text(comment["body"]).strip()):
+            reported = True
+            yield timestamp(comment["created_at"])
+    if coderabbit and reported:
+        return
     for comment in api.pages(f"/issues/{pr_number}/comments"):
         if not is_reviewer(comment):
             continue
@@ -175,9 +222,6 @@ def review_reports(provider, api, pr_number):
                 # Once completed, anchor the walkthrough to its original comment.
                 yield timestamp(comment["created_at"])
         else:
-            yield timestamp(comment["created_at"])
-    for comment in api.pages(f"{pull}/comments"):
-        if is_reviewer(comment) and (not coderabbit or optional_text(comment["body"]).strip()):
             yield timestamp(comment["created_at"])
 
 

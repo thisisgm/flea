@@ -10,6 +10,7 @@ from tests.pr_policy_fixture import (
 
 MAINTAINER = {"login": "maintainer", "type": "User"}
 WALKTHROUGH = "<!-- walkthrough_start -->Summary<!-- walkthrough_end -->"
+BOT_COMMAND_REASON = "CodeRabbit approval disqualified by non-maintainer bot command"
 
 
 class ReviewProviderDefaultTests(unittest.TestCase):
@@ -179,15 +180,29 @@ class CodeRabbitPolicyTests(unittest.TestCase):
     def test_third_party_commands_disqualify_coderabbit_approval(self):
         third_party = {"login": "other-contributor", "type": "User"}
         for lane in ("comments", "inline", "reviews"):
-            for association in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "OWNER"):
+            for association in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "OWNER", "MEMBER", "COLLABORATOR"):
                 for body, command in (
                     ("@coderabbitai approve", True),
+                    ("@coderabbit approve", True),
+                    ("@CodeRabbit resolve", True),
+                    ("@coderabbitai\napprove", True),
+                    ("@coderabbitai\r\n  resolve", True),
                     ("Please ask:\n @CodeRabbitAI\tReSoLvE", True),
                     ("Please @coderabbitai resolve", True),
                     ("@coderabbitai approved the earlier diff", False),
                     ("@coderabbitai resolve-all", False),
+                    ("@coderabbitai resolve merge conflict", False),
+                    ("@coderabbitai\n\napprove", False),
                     ("> @coderabbitai approve\nReview this in context.", False),
+                    ("> @coderabbitai\napprove", False),
                     ("Discuss `@coderabbitai resolve` in the guide.", False),
+                    ("``Example:\n@coderabbitai approve\nend``", False),
+                    ("```text\n@coderabbitai approve\n```", False),
+                    ("~~~~text\n~~~\n@coderabbitai approve\n~~~~", False),
+                    ("```\nExample\n```\n@coderabbit approve", True),
+                    ("Did @coderabbitai resolve the last thread?", False),
+                    ("Does @coderabbitai approve all drafts?", False),
+                    ("Can @coderabbitai resolve that thread?", False),
                     ("Thanks for checking the final diff.", False),
                 ):
                     with self.subTest(lane=lane, association=association, body=body):
@@ -195,10 +210,43 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                         item = (review("COMMENTED", body, user=third_party) if lane == "reviews"
                                 else score(body, user=third_party))
                         getattr(fixture, lane).append(dict(item, id=2, author_association=association))
-                        if command and association != "OWNER":
-                            self.assert_closed(fixture, "Outstanding: CodeRabbit approval")
+                        if command and association in {"NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR"}:
+                            self.assert_closed(fixture, BOT_COMMAND_REASON)
                         else:
                             self.assert_stamped(fixture)
+
+    def test_third_party_command_only_disqualifies_approval_in_its_review_window(self):
+        earlier = REPORT - timedelta(minutes=1)
+        later = REPORT + timedelta(minutes=1)
+        for lane in ("comments", "inline", "reviews"):
+            for case, at, disqualified in (
+                ("before first review", earlier, True),
+                ("at first approval", REPORT, True),
+                ("after approval", later, False),
+                ("author reply", earlier, False),
+                ("before previous review", earlier, False),
+                ("at previous review", REPORT, False),
+                ("after previous review", later, True),
+                ("maintainer approval", earlier, False),
+            ):
+                with self.subTest(lane=lane, case=case):
+                    fixture = self.fixture()
+                    user = {"login": "other-contributor", "type": "User"}
+                    if case == "author reply":
+                        user = {**fixture.pr["user"], "login": fixture.pr["user"]["login"].upper()}
+                    body = "@coderabbitai resolve"
+                    item = (review("COMMENTED", body, at, user=user) if lane == "reviews"
+                            else score(body, user=user, at=at))
+                    getattr(fixture, lane).append(dict(item, id=2, author_association="NONE"))
+                    if "previous review" in case:
+                        fixture.reviews.append(dict(review("COMMENTED", user=CODERABBIT, commit_id=OLD), id=3))
+                        fixture.reviews.append(dict(review(at=NOW, user=CODERABBIT), id=4))
+                    if case == "maintainer approval":
+                        fixture.reviews.append(dict(review(user=MAINTAINER), id=3, author_association="MEMBER"))
+                    if disqualified:
+                        self.assert_closed(fixture, BOT_COMMAND_REASON)
+                    else:
+                        self.assert_stamped(fixture)
 
     def test_nullable_commit_id_does_not_block_current_head_approval(self):
         fixture = self.fixture()
@@ -264,6 +312,26 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                 self.assertEqual(fixture.writes, [])
                 comment.update(body=WALKTHROUGH + "\nFollow-up.", updated_at=updated_at)
                 self.assert_closed(fixture, "24-hour draft window expired")
+
+    def test_late_review_evidence_takes_precedence_over_edited_walkthrough(self):
+        completed_at = REPORT + timedelta(hours=23)
+        for source in ("submitted review", "inline finding"):
+            with self.subTest(source=source):
+                fixture = self.fixture(draft=True)
+                fixture.reviews = []
+                comment = score("Rate-limited", user=CODERABBIT)
+                fixture.comments = [comment]
+                self.assertEqual(fixture.run(now=completed_at), 0)
+                self.assertEqual(fixture.writes, [])
+                comment.update(body=WALKTHROUGH, updated_at=completed_at.isoformat())
+                if source == "submitted review":
+                    fixture.reviews = [review("CHANGES_REQUESTED", at=completed_at, user=CODERABBIT)]
+                else:
+                    fixture.inline = [score("This loses the selected row.", user=CODERABBIT, at=completed_at)]
+                self.assertEqual(fixture.run(), 0)
+                self.assertEqual(fixture.writes, [])
+                self.assertEqual(fixture.pr["state"], "open")
+                self.assert_closed(fixture, "24-hour draft window expired", now=completed_at + timedelta(hours=24))
 
     def test_draft_clock_ignores_progress_and_other_provider(self):
         fixture = self.fixture(draft=True)

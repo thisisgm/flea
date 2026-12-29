@@ -8,8 +8,8 @@ import sys
 from urllib.parse import quote, urlencode
 
 from flea_pr_policy_github import (
-    COMMITS, MAINTAINER_ASSOCIATIONS, THREADS, GitHub, author, check_runs, completed, last_opened_at, login, number,
-    optional_text, review_passes, review_reports, same_snapshot, sha, thread_created_at,
+    COMMITS, MAINTAINER_ASSOCIATIONS, REVIEW_REQUIREMENTS, THREADS, GitHub, author, check_runs, completed,
+    last_opened_at, login, missing_review, number, optional_text, review_reports, same_snapshot, sha, thread_created_at,
     timeline_info, timestamp, typed,
 )
 
@@ -36,7 +36,6 @@ REVIEW_POLICY_FILES = {
     ".coderabbit.yaml", ".coderabbit.yml", ".coderabbit.config.ts", ".github/.coderabbit.yaml",
     ".github/.coderabbit.yml", "greptile.json", "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py",
 }
-REVIEW_REQUIREMENTS = {"coderabbit": "CodeRabbit approval or maintainer approval", "greptile": "Greptile 5/5"}
 MAX_LISTED_FILES = 3000
 NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")
 
@@ -132,8 +131,8 @@ def missing_requirements(api, pr, ready_at=None):
     missing = []
     if not ci_ok_passes(api, pr_number, head):
         missing.append("CI ci-ok")
-    if not review_passes(ACTIVE_REVIEW_PROVIDER, api, pr):
-        missing.append(REVIEW_REQUIREMENTS[ACTIVE_REVIEW_PROVIDER])
+    if reason := missing_review(ACTIVE_REVIEW_PROVIDER, api, pr):
+        missing.append(reason)
     threads = api.pr_nodes(pr, "reviewThreads", THREADS)
     if unresolved_count(threads, ready_at):
         missing.append("unresolved review threads")
