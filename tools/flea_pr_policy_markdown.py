@@ -192,11 +192,11 @@ def has_coderabbit_command(body):
         sentence = None
         for match in CODERABBIT_COMMAND.finditer(plain):
             start = match.start()
-            if start == 0 or plain[start - 1] != "\n":
+            if start == 0:
                 return True
             while sentence is None or sentence.end() <= start:
                 sentence = next(sentences)
-            # A soft break preserves preceding prose in the same question.
+            # A colon or soft break can leave the command inside a question.
             if sentence.start() >= start or plain[sentence.end() - 1] != "?":
                 return True
     return False

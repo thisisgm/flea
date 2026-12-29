@@ -131,7 +131,12 @@ def untrusted_command_times(items, time_key, pr_author):
         if user is not None and login(user) == pr_author:
             continue
         if has_coderabbit_command(optional_text(item.get("body"))):
-            yield timestamp(item[time_key])
+            posted_at = timestamp(item[time_key])
+            # Validate the current body's edit time before the window check can short-circuit.
+            updated = item.get("updated_at")
+            if updated is not None:
+                yield timestamp(updated)
+            yield posted_at
 
 
 def missing_coderabbit_review(head, reviews, comments, pr_author):

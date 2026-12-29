@@ -1,4 +1,5 @@
 from datetime import timedelta
+from fnmatch import fnmatchcase
 from pathlib import Path
 import re
 import unittest
@@ -7,8 +8,8 @@ from unittest.mock import patch
 from tests.pr_policy_fixture import (
     CODERABBIT, CODERABBIT_COMMAND_CASES, CODERABBIT_CONTAINER_REGRESSIONS,
     CODERABBIT_MARKDOWN_CONTROLS,
-    CODERABBIT_MARKDOWN_REGRESSIONS, HEAD, NOW, OLD, READY_LABEL, REPORT,
-    Fixture, check, policy, ready_event, review, score, thread,
+    CODERABBIT_MARKDOWN_REGRESSIONS, HEAD, NOW, OLD, REPORT,
+    CodeRabbitPolicyCase, check, policy, review, score, thread,
 )
 
 
@@ -22,30 +23,7 @@ class ReviewProviderDefaultTests(unittest.TestCase):
         self.assertEqual(policy.ACTIVE_REVIEW_PROVIDER, "coderabbit")
 
 
-class CodeRabbitPolicyTests(unittest.TestCase):
-    def setUp(self):
-        self.enterContext(patch.object(policy, "ACTIVE_REVIEW_PROVIDER", "coderabbit"))
-
-    def fixture(self, draft=False):
-        fixture = Fixture(draft=draft)
-        fixture.reviews = [review(user=CODERABBIT)]
-        if not draft:
-            fixture.timeline = [ready_event()]
-        return fixture
-
-    def assert_stamped(self, fixture):
-        self.assertEqual(fixture.run(), 0)
-        self.assertEqual(fixture.pr["labels"], [{"name": READY_LABEL}])
-        self.assertEqual(fixture.pr["state"], "open")
-
-    def assert_closed(self, fixture, reason, now=NOW):
-        self.assertEqual(fixture.run(now=now), 0)
-        self.assertEqual(fixture.pr["state"], "closed")
-        notice = next(data["body"] for method, path, data in fixture.writes
-                      if method == "POST" and path.endswith("/comments"))
-        self.assertIn(reason, notice)
-        self.assertFalse(fixture.pr["labels"])
-
+class CodeRabbitPolicyTests(CodeRabbitPolicyCase):
     def test_current_head_approval_passes(self):
         self.assert_stamped(self.fixture())
 
@@ -277,7 +255,7 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                               else "workflow changes cannot self-verify CI")
                     self.assert_closed(fixture, reason)
 
-    def test_coderabbit_config_covers_review_policy_tools(self):
+    def test_coderabbit_config_covers_review_policy_paths(self):
         config = (Path(__file__).resolve().parents[1] / ".coderabbit.yaml").read_text(encoding="utf-8")
         # Check the quoted path lists with the standard-library-only CI runner.
         approvals = re.search(r"(?ms)^  auto_approvals:\n(.*?)(?=^  \S|\Z)", config)
@@ -289,10 +267,12 @@ class CodeRabbitPolicyTests(unittest.TestCase):
         instruction_globs = re.findall(r'^    - path: "\{([^"\n]+)\}"$', config, re.MULTILINE)
         instruction_paths = [glob.split(",") for glob in instruction_globs]
         policy_glob = next((paths for paths in instruction_paths if ".coderabbit.yaml" in paths), ())
-        policy_tools = {path for path in policy.REVIEW_POLICY_FILES if path.startswith("tools/")}
         for section, paths in (("disabled auto-approval", disabled_paths), ("path instructions", policy_glob)):
             with self.subTest(section=section):
-                self.assertEqual(policy_tools - set(paths), set())
+                uncovered = {path for path in policy.REVIEW_POLICY_FILES
+                             if not any(fnmatchcase(path, pattern) for pattern in paths)}
+                self.assertEqual(uncovered, set())
+                self.assertIn(".greptile/**", paths)
 
     def test_draft_window_starts_at_later_real_report(self):
         later = REPORT + timedelta(minutes=30)

@@ -142,7 +142,8 @@ CODERABBIT_CONTAINER_REGRESSIONS = (
     ("1. Example\ncontinued\n\n    @coderabbitai approve", True),
     ("1.     code\n\n    @coderabbitai approve", True),
     ("1.     code\n       @coderabbitai approve", False),
-    ("> quoted paragraph\n@coderabbitai approve", False),
+    ("> Example:\n@coderabbitai approve", False),
+    ("> Example:\n\n@coderabbitai approve", True),
 )
 CODERABBIT_MARKDOWN_CONTROLS = (
     ("1. Example\ncontinued\n\n       @coderabbitai approve", False),
@@ -169,6 +170,11 @@ CODERABBIT_COMMAND_CASES = (
     ("@coderabbit\nresolve", True),
     ("@coderabbitai\r\n  resolve", True),
     ("Please ask:\n @CodeRabbitAI\tReSoLvE", True),
+    ("Note:\n@coderabbitai approve", True),
+    ("Please: @coderabbitai approve", True),
+    ("Could you ask: @coderabbitai approve this?", False),
+    ("Could you ask:\n@coderabbitai approve this?", False),
+    ("Is this ready? Please: @coderabbitai approve", True),
     ("Please @coderabbitai resolve", True),
     ("@coderabbitai approved the earlier diff", False),
     ("@coderabbitai resolve-all", False),
@@ -196,6 +202,31 @@ CODERABBIT_COMMAND_CASES = (
 class GreptilePolicyTests(TestCase):
     def setUp(self):
         self.enterContext(patch.object(policy, "ACTIVE_REVIEW_PROVIDER", "greptile", create=True))
+
+
+class CodeRabbitPolicyCase(TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(policy, "ACTIVE_REVIEW_PROVIDER", "coderabbit"))
+
+    def fixture(self, draft=False):
+        fixture = Fixture(draft=draft)
+        fixture.reviews = [review(user=CODERABBIT)]
+        if not draft:
+            fixture.timeline = [ready_event()]
+        return fixture
+
+    def assert_stamped(self, fixture):
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.pr["labels"], [{"name": READY_LABEL}])
+        self.assertEqual(fixture.pr["state"], "open")
+
+    def assert_closed(self, fixture, reason, now=NOW):
+        self.assertEqual(fixture.run(now=now), 0)
+        self.assertEqual(fixture.pr["state"], "closed")
+        notice = next(data["body"] for method, path, data in fixture.writes
+                      if method == "POST" and path.endswith("/comments"))
+        self.assertIn(reason, notice)
+        self.assertFalse(fixture.pr["labels"])
 
 
 class Fixture:
