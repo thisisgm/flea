@@ -101,6 +101,19 @@ fn direct_remove(path: &Path, expected: &ItemIdentity, remove: impl FnOnce(&Path
     remove(path, false).map_err(Refused::Io)?.then_some(()).ok_or(Refused::Replaced)
 }
 
+// Without a private folder the unlink follows a look at the name, so a folder others can write to refuses instead.
+fn unclaimed(path: &Path, why: io::Error, expected: &ItemIdentity, remove: impl FnOnce(&Path, bool) -> io::Result<bool>) -> Result<(), Refused> {
+    if path.parent().is_none_or(privatedir::place::others_can_swap) {
+        return Err(Refused::Io(match why.kind() {
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => why,
+            _ => io::Error::other(NO_PLACE),
+        }));
+    }
+    direct_remove(path, expected, remove)
+}
+
+const NO_PLACE: &str = "others can write to this folder and its drive has no private place to undo the copy from";
+
 impl CopyClaims {
     pub(crate) fn forget_below(&mut self, folder: &Path) {
         self.parents.retain(|(key, _)| !key.starts_with(folder));
@@ -148,7 +161,7 @@ impl CopyClaims {
             &mut self.parents[index].1
         };
         let Some(private) = slot else {
-            return direct_remove(path, expected, remove);
+            return unclaimed(path, ErrorKind::Unsupported.into(), expected, remove);
         };
         if !private.serves_parent(parent).map_err(Refused::Io)? {
             return Err(Refused::Replaced);
@@ -159,20 +172,15 @@ impl CopyClaims {
         if !expected.unchanged_for_move(&ItemIdentity::record(&before)) {
             return Err(Refused::Replaced);
         }
-        let mut record = match recovery::Record::prepare(&mut self.records, private, expected) {
-            Ok(record) => record,
-            Err(error) if unavailable(&error) => {
-                *slot = None;
-                return direct_remove(path, expected, remove);
-            }
-            Err(error) => return Err(Refused::Io(error)),
-        };
+        // No record means no claim: the item keeps its public name, and nothing is unlinked there unguarded.
+        let mut record = recovery::Record::prepare(&mut self.records, private, expected)
+            .map_err(|error| Refused::Io(io::Error::other(format!("its recovery record could not be saved: {}", io_message(&error)))))?;
         #[cfg(test)]
         crate::backend::opsreq::destdir::test_hook::passed(path);
         if let Err(error) = exclusive(&from, &claimed) {
             if unavailable(&error) {
                 *slot = None;
-                return direct_remove(path, expected, remove);
+                return unclaimed(path, error, expected, remove);
             }
             return Err(Refused::Io(error));
         }

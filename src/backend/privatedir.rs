@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 #[path = "inherited.rs"]
 mod inherited;
 #[path = "privateplace.rs"]
-mod place;
+pub(crate) mod place;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 // How many names an earlier crash may already hold before the folder gives up.
@@ -385,7 +385,7 @@ impl Drop for PrivateDir {
             return;
         }
         let at = held_path(self.stands_in()).join(&self.name);
-        if self.stands_in().metadata().is_ok_and(|m| owner_only(&m)) && self.is_at(&at) {
+        if self.stands_in().metadata().is_ok_and(|m| place::keeps_names(&m)) && self.is_at(&at) {
             let _ = std::fs::remove_dir(&at);
         }
     }

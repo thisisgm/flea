@@ -77,9 +77,41 @@ fn close_with(file: std::fs::File, fault: Option<i32>) -> std::io::Result<()> {
     Ok(())
 }
 
+// What the open file was before its close. A FUSE upload can set its length and date after that, and only its inode holds.
+#[derive(Clone, Copy)]
+pub(super) enum Written<'a> {
+    Unread,
+    Whole(&'a Metadata),
+    Settling(&'a Metadata),
+    // The open file could not be read, so nothing at the name can be told from another writer's file.
+    Unknown,
+}
+
+impl<'a> Written<'a> {
+    pub(super) fn of(seen: Option<&'a std::io::Result<Metadata>>, settling: bool) -> Self {
+        match seen {
+            Some(Ok(meta)) if settling => Written::Settling(meta),
+            Some(Ok(meta)) => Written::Whole(meta),
+            Some(Err(_)) => Written::Unknown,
+            None => Written::Unread,
+        }
+    }
+
+    fn is(self, landed: &Metadata) -> bool {
+        let inode = |meta: &Metadata| (meta.dev(), meta.ino());
+        let bytes = |meta: &Metadata| (inode(meta), meta.len(), meta.mtime(), meta.mtime_nsec());
+        match self {
+            Written::Unread => true,
+            Written::Whole(was) => bytes(was) == bytes(landed),
+            Written::Settling(was) => inode(was) == inode(landed),
+            Written::Unknown => false,
+        }
+    }
+}
+
 // GVFS can finish an upload after close, so count it only after a fresh stat sees the requested length.
 pub(super) fn confirm(
-    p: &mut super::Progress, len: u64, dst: super::At<'_>, w: Option<std::fs::File>, written: Option<&Metadata>,
+    p: &mut super::Progress, len: u64, dst: super::At<'_>, w: Option<std::fs::File>, written: Written<'_>,
 ) -> Result<Metadata, FleaError> {
     let result = w.map_or(Ok(()), close_file).map_err(Unlanded::Failed)
         .and_then(|()| await_landed(dst.at, len, p.cancel))
@@ -90,25 +122,24 @@ pub(super) fn confirm(
 }
 
 // The staged inode must be the one the final name shows, even when another file has the requested length.
-pub(super) fn matches_written(written: Option<&Metadata>, landed: Metadata) -> Result<Metadata, Unlanded> {
-    if written.is_some_and(|was| {
-        (was.dev(), was.ino(), was.len(), was.mtime(), was.mtime_nsec())
-            != (landed.dev(), landed.ino(), landed.len(), landed.mtime(), landed.mtime_nsec())
-    }) {
-        return Err(Unlanded::Replaced);
-    }
-    Ok(landed)
+pub(super) fn matches_written(written: Written<'_>, landed: Metadata) -> Result<Metadata, Unlanded> {
+    if written.is(&landed) { Ok(landed) } else { Err(Unlanded::Replaced) }
 }
 
-pub(super) fn land_failed(p: &mut super::Progress, dst: super::At, written: Option<&Metadata>, error: Unlanded) -> FleaError {
-    if matches!(error, Unlanded::Replaced) {
+// What the name shows after a landing that failed, while it is still the file this copy wrote.
+pub(super) fn still_written(written: Written<'_>, at: &Path) -> Option<Metadata> {
+    let meta = at.symlink_metadata().ok()?;
+    (!matches!(written, Written::Unread) && written.is(&meta)).then_some(meta)
+}
+
+pub(super) fn land_failed(p: &mut super::Progress, dst: super::At, written: Written<'_>, error: Unlanded) -> FleaError {
+    let there = still_written(written, dst.at);
+    // A name that shows another file is not this copy's to take back, whatever ended the landing.
+    if matches!(error, Unlanded::Replaced) || !matches!(written, Written::Unread) && there.is_none() {
         p.note_unverified_remnant();
         return error.error("copy", dst.named);
     }
-    if let Some(written) = written
-        && let Ok(meta) = dst.at.symlink_metadata()
-        && let Ok(meta) = matches_written(Some(written), meta)
-    {
+    if let Some(meta) = there {
         super::remember_landed(p, &meta);
     }
     super::left_partial(p, dst.named, error.error("copy", dst.named))

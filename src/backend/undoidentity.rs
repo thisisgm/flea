@@ -123,6 +123,10 @@ impl ItemIdentity {
     pub(crate) fn unedited(&self, current: &Self) -> bool {
         self.same_item(current) && self.len == current.len && self.mtime == current.mtime
     }
+    // Any write or mode change moves the ctime, and no call can set it back.
+    pub(crate) fn changed_after(&self, was: &Self) -> bool {
+        self.changed > was.changed
+    }
     // sshfs numbers a hard-linked name anew, so an item read again under its new name is judged without its inode.
     pub(crate) fn same_content(&self, landed: &Self) -> bool {
         self.kind == landed.kind && self.len == landed.len && self.mtime == landed.mtime

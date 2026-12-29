@@ -11,6 +11,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 
 static atomic_int written;
 static atomic_int reported;
@@ -103,6 +104,49 @@ ssize_t write(int fd, const void *buf, size_t len) {
         return done;
     }
     return fault("write", 0);
+}
+
+ssize_t read(int fd, void *buf, size_t len) {
+    ssize_t (*next)(int, void *, size_t) = dlsym(RTLD_NEXT, "read");
+    char path[PATH_MAX];
+    const char *kind = getenv("FLEA_FAULT_CALL");
+    if (kind && !strcmp(kind, "record-read") && fd_path(fd, path) && matches("record-read", path))
+        return fault("record-read", 0);
+    return next(fd, buf, len);
+}
+
+// FLEA_FAULT_FUSE names one folder that answers with the FUSE magic, so its files settle after their close.
+int statfs(const char *path, struct statfs *out) {
+    int (*next)(const char *, struct statfs *) = dlsym(RTLD_NEXT, "statfs");
+    int result = next(path, out);
+    const char *folder = getenv("FLEA_FAULT_FUSE");
+    char *real = !result && folder ? realpath(path, NULL) : NULL;
+    if (real && !strncmp(real, folder, strlen(folder)))
+        out->f_type = 0x65735546;
+    free(real);
+    return result;
+}
+
+int close(int fd) {
+    int (*next)(int) = dlsym(RTLD_NEXT, "close");
+    char path[PATH_MAX];
+    const char *kind = getenv("FLEA_FAULT_CALL");
+    int found = kind && !strcmp(kind, "closed") && fd_path(fd, path) && matches("closed", path)
+        && (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDONLY;
+    int result = next(fd);
+    return found ? fault("closed", 0) : result;
+}
+
+// Holds one look at a path the way a mount that stopped answering does, until the test lets it go.
+int statx(int fd, const char *restrict path, int flags, unsigned mask, struct statx *restrict out) {
+    int (*next)(int, const char *, int, unsigned, struct statx *) = dlsym(RTLD_NEXT, "statx");
+    if (path && *path && at_matches("silent-mount", fd, path)) {
+        const char *release = getenv("FLEA_FAULT_RELEASE");
+        fault("silent-mount", 0);
+        for (int attempt = 0; release && access(release, F_OK) && attempt < 3000; ++attempt)
+            usleep(10000);
+    }
+    return next(fd, path, flags, mask, out);
 }
 
 int chmod(const char *path, mode_t mode) {

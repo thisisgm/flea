@@ -235,3 +235,83 @@ fn folder_batch_low_limit() {
 fn merge_undo_reuses_stage() {
     run("merge_undo_reuses_stage");
 }
+
+#[test]
+fn undo_folder_keeps_edited_siblings() {
+    run("undo_folder_keeps_edited_siblings");
+}
+
+#[test]
+fn undo_folder_keeps_added_siblings() {
+    run("undo_folder_keeps_added_siblings");
+}
+
+#[test]
+fn undo_folder_keeps_chmodded_siblings() {
+    run("undo_folder_keeps_chmodded_siblings");
+}
+
+#[test]
+fn undo_folder_keeps_hidden_edit() {
+    run("undo_folder_keeps_hidden_edit");
+}
+
+#[test]
+fn move_folder_keeps_hidden_edit() {
+    run("move_folder_keeps_hidden_edit");
+}
+
+#[test]
+fn undo_shared_parent_race() {
+    run("undo_shared_parent_race");
+}
+
+#[test]
+fn undo_shared_parent_without_stage() {
+    run("undo_shared_parent_without_stage");
+}
+
+#[test]
+fn undo_unsaved_claim() {
+    run("undo_unsaved_claim");
+}
+
+#[test]
+fn fuse_move_keeps_replacement() {
+    run("fuse_move_keeps_replacement");
+}
+
+#[test]
+fn undo_recovery_unread_record() {
+    run("undo_recovery_unread_record");
+}
+
+#[test]
+fn undo_recovery_torn_record_keeps_item() {
+    run("undo_recovery_torn_record_keeps_item");
+}
+
+#[test]
+fn undo_recovery_stage_moved() {
+    run("undo_recovery_stage_moved");
+}
+
+#[test]
+fn undo_recovery_restores_all() {
+    run("undo_recovery_restores_all");
+}
+
+#[test]
+fn undo_recovery_silent_mount() {
+    run("undo_recovery_silent_mount");
+}
+
+#[test]
+fn undo_recovery_cancelled() {
+    run("undo_recovery_cancelled");
+}
+
+#[test]
+fn detached_history_releases_records() {
+    run("detached_history_releases_records");
+}

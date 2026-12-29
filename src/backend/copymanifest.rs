@@ -8,17 +8,20 @@ use std::sync::{Arc, Mutex};
 
 #[path = "copymanifest_verify.rs"]
 mod verify;
+pub(crate) use verify::{check_owned, own_times, times_hold, Tree};
 
 #[path = "copymanifest_store.rs"]
 mod store;
 pub(crate) use store::Batch;
+#[cfg(test)]
+pub(crate) use store::test_room;
 
 // Twice the largest tree this product is benched against; past it the copy still runs, but undo falls back to the whole-tree check rather than recording more.
 const MAX_ENTRIES: usize = 200_000;
 // About 32 bytes of header plus short names times the entry cap, rounded up.
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
-// Device, inode, kind, length, mtime, and optional birth time.
-const HEADER: usize = 57;
+// Device, inode, kind, length, mtime, optional birth time, and ctime.
+const HEADER: usize = 73;
 // The two length words Manifest::append writes around each record.
 const FRAMING: u64 = 16;
 
@@ -70,6 +73,7 @@ impl Handle {
         self.saved.is_some()
     }
 
+    // A copy whose records could not be written or read back: Undo refuses it rather than guess.
     pub(crate) fn unrecorded(root: &Path) -> Self {
         Self { records: None, saved: Some(store::Saved::default()), root: root.to_path_buf(), count: 0, coverage: Coverage::Partial }
     }
@@ -111,18 +115,17 @@ pub fn writer_for(src: &Path, dst: &Path) -> Option<Writer> {
     Batch::default().writer(src, dst)
 }
 
-// Finish a failed copy loud: Ok manifest or None, plus a loud error when the append itself failed.
-pub(crate) fn finish_complete(writer: Option<Writer>) -> Option<Handle> {
-    let (mut handle, error) = finish_loud(writer);
-    if let Some(handle) = handle.as_mut() {
-        handle.coverage = Coverage::Complete;
-    }
+// None past the caps or with no store: Undo then checks the whole tree. A failed append answers a handle Undo refuses.
+pub(crate) fn finish_complete(writer: Option<Writer>, root: &Path) -> Option<Handle> {
+    let (handle, error) = finish_loud(writer);
     if let Some(error) = error {
         eprintln!("flea: {error}");
+        return Some(Handle::unrecorded(root));
     }
-    handle
+    handle.map(|handle| Handle { coverage: Coverage::Complete, ..handle })
 }
 
+// Finish a failed copy loud: Ok manifest or None, plus a loud error when the append itself failed.
 pub fn finish_loud(writer: Option<Writer>) -> (Option<Handle>, Option<String>) {
     match writer {
         Some(writer) => match writer.finish() {
@@ -158,7 +161,7 @@ impl Writer {
 
     // Identity arrives with the path from the caller's own descriptor (fstat, no lookup), so a rename between create and record cannot substitute another file.
     pub fn record(&mut self, named: &Path, meta: &std::fs::Metadata) {
-        if self.failed.is_some() || self.overflow || self.count >= MAX_ENTRIES {
+        if self.failed.is_some() || self.overflow || self.count >= store::max_entries() {
             self.overflow = true;
             return;
         }
@@ -271,6 +274,8 @@ fn encode_into(out: &mut Vec<u8>, meta: &std::fs::Metadata, rel: &[u8]) {
     let (seconds, nanos) = born.unwrap_or_default();
     out.extend_from_slice(&seconds.to_le_bytes());
     out.extend_from_slice(&nanos.to_le_bytes());
+    out.extend_from_slice(&meta.ctime().to_le_bytes());
+    out.extend_from_slice(&meta.ctime_nsec().to_le_bytes());
     out.extend_from_slice(rel);
 }
 
@@ -281,6 +286,7 @@ struct Decoded {
     len: u64,
     mtime: (i64, i64),
     born: Option<(u64, u32)>,
+    changed: (i64, i64),
     rel: PathBuf,
 }
 
@@ -300,6 +306,7 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
             u64::from_le_bytes(num(45..53)?),
             u32::from_le_bytes(bytes[53..57].try_into().ok()?),
         )),
+        changed: (i64::from_le_bytes(num(57..65)?), i64::from_le_bytes(num(65..73)?)),
         rel: PathBuf::from(rel),
     })
 }
@@ -307,8 +314,14 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
 impl Decoded {
     fn identity(&self) -> crate::backend::undo::ItemIdentity {
         crate::backend::undo::ItemIdentity::from_parts(
-            self.dev, self.ino, self.kind, self.len, self.mtime, (0, 0), self.born,
+            self.dev, self.ino, self.kind, self.len, self.mtime, self.changed, self.born,
         )
+    }
+
+    // The item the copy left, with its bytes. A later ctime is an edit, even where the old mtime was put back.
+    fn untouched(&self, now: &crate::backend::undo::ItemIdentity, times: bool) -> bool {
+        let was = self.identity();
+        was.same_item(now) && (was.is_dir() || was.unedited(now) && !(times && now.changed_after(&was)))
     }
 }
 
@@ -350,3 +363,7 @@ pub fn undo_err(to: &Path, msg: String) -> FleaError {
 #[cfg(test)]
 #[path = "copymanifest_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "copymanifestcap_tests.rs"]
+mod cap_tests;

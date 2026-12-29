@@ -965,8 +965,8 @@ pub(crate) fn report_op(out: &mut impl Write, ops: &mut Ops, mut msg: OpMsg) {
                 Err(error) => writeln!(out, "{}", error_line(&error)).ok(),
             };
         }
-        OpMsg::UndoRecovered { id, token, restored } =>
-            undowork::recovered(out, ops, id, token, restored),
+        OpMsg::UndoRecovered { id, token, found } =>
+            undowork::recovered(out, ops, id, token, found),
         OpMsg::UndoDone { id, journal, result, invalidate_jobs, .. } => {
             undowork::land(out, ops, id, *journal, result, invalidate_jobs);
         }

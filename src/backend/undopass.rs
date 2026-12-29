@@ -246,7 +246,8 @@ impl Journal {
         })
     }
 
-    pub(crate) fn reverse_claimed(&mut self, claimed: ClaimedUndo) -> Result<String, UndoFailure> {
+    // undolistlocal.rs's reverse_claimed wraps this, for the lists only this process names.
+    pub(super) fn reverse(&mut self, claimed: ClaimedUndo) -> Result<String, UndoFailure> {
         // One mount table serves the whole pass, so a thousand steps never read it a thousand times.
         let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
         let ClaimedUndo {
@@ -377,12 +378,14 @@ impl Journal {
             left,
             ..Reached::of(&entry.steps)
         };
+        let made = super::list::nonces(&entry.steps);
         if !entry.steps.is_empty() {
             self.entries.push(entry);
         }
         if result.is_err() {
             self.redo.clear();
         }
+        self.release_lists(&made);
         result
     }
 }

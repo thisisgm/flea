@@ -5,12 +5,15 @@ mod scope;
 use scope::Active;
 pub(crate) use scope::{defer_if_needed, names_rows, writes_by_path, Scope, State};
 
+use crate::backend::iomount::internal_failure;
 use crate::backend::opsreq::{op_err, renamed_line, undone_line, OpMsg};
 use crate::backend::proto::error_line;
 use crate::backend::renamework::Publication;
+use crate::backend::undo::leafclaim::recovery;
 use crate::backend::undo::{ClaimedUndo, Entry, Journal, UndoFailure, UndoToken};
 use flea::bytename::ExactText as _;
 use std::io::Write;
+use std::path::Path;
 use std::thread;
 
 use super::{forget_pending, pending_busy, Ops};
@@ -52,7 +55,7 @@ pub(crate) fn start(out: &mut impl Write, ops: &mut Ops, token: Option<UndoToken
     if !ready(out, ops) {
         return false;
     }
-    let (id, _cancel) = ops.claim_transfer();
+    let (id, cancel) = ops.claim_transfer();
     if cfg!(test) {
         return start_reverse(out, ops, id, token);
     }
@@ -60,8 +63,9 @@ pub(crate) fn start(out: &mut impl Write, ops: &mut Ops, token: Option<UndoToken
     ops.undo.active = Some(Active { id, scope: Scope::default() });
     let tx = ops.tx.clone();
     thread::spawn(move || {
-        let restored = crate::backend::undo::leafclaim::recovery::recover();
-        let _ = tx.send(OpMsg::UndoRecovered { id, token, restored });
+        let found = std::panic::catch_unwind(|| recovery::recover(&cancel))
+            .unwrap_or_else(|_| recovery::Recovered::stopped(internal_failure("undo", Path::new(""))));
+        let _ = tx.send(OpMsg::UndoRecovered { id, token, found });
     });
     true
 }
@@ -71,10 +75,9 @@ pub(crate) fn recovered(
     ops: &mut Ops,
     id: usize,
     token: Option<UndoToken>,
-    restored: Option<std::path::PathBuf>,
+    found: recovery::Recovered,
 ) {
-    if let Some(path) = restored {
-        let error = op_err("undo", &path.exact_text(), "restored an item from an interrupted copy undo");
+    if let Some(error) = found.report() {
         writeln!(out, "{}", error_line(&error)).ok();
         ops.live.finished_if(id);
         ops.undo.finish(id);
@@ -109,10 +112,7 @@ fn start_reverse(out: &mut impl Write, ops: &mut Ops, id: usize, token: Option<U
             journal.reverse_claimed(claimed)
         }))
         .unwrap_or_else(|_| {
-            Err(crate::backend::iomount::internal_failure(
-                "undo",
-                std::path::Path::new(""),
-            ).into())
+            Err(internal_failure("undo", Path::new("")).into())
         });
         let touched = journal.take_last_touched();
         let _ = tx.send(OpMsg::UndoDone {

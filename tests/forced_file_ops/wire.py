@@ -50,10 +50,10 @@ class Fixture:
             proc = subprocess.Popen([self.binary, "--backend"], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=stderr, text=True,
                                     env=env, cwd=self.root, start_new_session=True)
-            if nofile is not None:
-                resource.prlimit(proc.pid, resource.RLIMIT_NOFILE, (nofile, nofile))
             wire = Wire(proc)
             try:
+                if nofile is not None:
+                    resource.prlimit(proc.pid, resource.RLIMIT_NOFILE, (nofile, nofile))
                 yield wire
                 if mode != "kill" and proc.poll() is None:
                     with suppress(BrokenPipeError):

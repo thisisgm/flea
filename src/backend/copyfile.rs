@@ -366,6 +366,33 @@ pub(super) fn remember_landed(p: &mut Progress, meta: &std::fs::Metadata) {
     }
 }
 
+// A tree that stopped partway has a root older than its last file, by a clock tick or more, and a rollback refuses whatever
+// is newer than the root. The root takes a fresh change time only while the tree holds nothing but this copy's own items.
+fn mark_newest(p: &mut Progress, at: &Path, into: &std::fs::File) {
+    let Ok(meta) = into.metadata() else { return };
+    if matches!(changed_below(at, &super::undo::ItemIdentity::record(&meta)), Ok(false)) {
+        return;
+    }
+    let last = p.durability.as_ref().and_then(|durability| durability.landed.as_ref()).filter(|last| !last.is_dir());
+    // Without records nothing in the tree may be newer than the last file this copy wrote.
+    let own = p.manifest.as_mut().and_then(|writer| writer.holds_only(at)).unwrap_or_else(|| last.is_some_and(|last| matches!(changed_below(at, last), Ok(false))));
+    if own {
+        let _ = std::fs::set_permissions(held_path(into), meta.permissions());
+    }
+}
+
+// Whether anything inside the folder changed after this look at one item.
+fn changed_below(root: &Path, mark: &super::undo::ItemIdentity) -> std::io::Result<bool> {
+    let walked = deep::walk(root, &mut |path, _, there| {
+        let newer = path != root && super::undo::ItemIdentity::record(there).changed_after(mark);
+        if newer { Err(deep::changed_since()) } else { Ok(()) }
+    });
+    match walked {
+        Err(e) if deep::is_changed(&e) => Ok(true),
+        walked => walked.map(|_| false),
+    }
+}
+
 fn remember_root(p: &mut Progress, into: &std::fs::File) {
     if let Some(durability) = p.durability.as_mut() {
         durability.landed = into.metadata().ok().as_ref().map(crate::backend::undo::ItemIdentity::record);

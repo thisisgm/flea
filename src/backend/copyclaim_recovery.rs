@@ -1,17 +1,15 @@
 // A recovery record is locked before its item moves, and survives if the process dies while holding it.
 use super::super::ItemIdentity;
-use super::super::privatedir::{PrivateDir, exclusive, owner_only};
+use super::super::privatedir::{exclusive, owner_only, place::keeps_names, PrivateDir};
 use crate::backend::copyfile::{held_path, open_dir};
 use crate::backend::undocodec::{checked_path, decode_identity, identity, obj, s};
-use crate::error::from_io;
 use crate::jsondoc;
 use flea::bytename::ExactText as _;
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 const PREFIX: &str = "claim-";
@@ -153,10 +151,8 @@ impl Claim {
         ]))
     }
 
-    fn decode(file: &File) -> Option<Self> {
-        let mut text = String::new();
-        file.take(MAX_RECORD).read_to_string(&mut text).ok()?;
-        let doc = jsondoc::parse(&text).ok()?;
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let doc = jsondoc::parse(std::str::from_utf8(bytes).ok()?).ok()?;
         Some(Self {
             source: checked_path(doc.get("source")?)?,
             staged: checked_path(doc.get("staged")?)?,
@@ -166,41 +162,50 @@ impl Claim {
         })
     }
 
-    fn restore(self) -> io::Result<Option<PathBuf>> {
-        let from_parent = self.source.parent().ok_or(ErrorKind::InvalidInput)?;
+    fn is_item(&self, there: &Metadata) -> bool {
+        let there = ItemIdentity::record(there);
+        self.item.unedited(&there) || self.item.is_dir() && self.item.same_item(&there)
+    }
+
+    fn source_folder(&self) -> io::Result<File> {
+        let dir = open_dir(self.source.parent().ok_or(ErrorKind::InvalidInput)?)?;
+        if !self.source_dir.same_item(&ItemIdentity::record(&dir.metadata()?)) {
+            return Err(io::Error::other("a recovery folder changed"));
+        }
+        Ok(dir)
+    }
+
+    // The item that went back, or None when nothing was left to put back. An error keeps the record.
+    fn restore(self, gate: &Gate) -> io::Result<Option<PathBuf>> {
         let stage_at = self.staged.parent().ok_or(ErrorKind::InvalidInput)?;
-        let stage_dir = match owner_dir(stage_at) {
+        let leaf = self.source.file_name().ok_or(ErrorKind::InvalidInput)?;
+        let stage = match open_stage(stage_at, &self.staged_dir) {
+            // A missing folder may have been moved with the item in it, so only the item back at its name settles this.
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                // Missing inside the original parent means cleaned. A missing/replaced parent could have moved with the payload.
-                if !self.source_dir.same_item(&ItemIdentity::record(&open_dir(from_parent)?.metadata()?))
-                    || stage_at.parent() != Some(from_parent)
-                {
-                    return Err(io::Error::other("a recovery folder changed"));
-                }
-                return Ok(None);
+                let folder = self.source_folder()?;
+                let public = held_path(&folder).join(leaf);
+                return match public.symlink_metadata() {
+                    Ok(there) if self.is_item(&there) => gate.enter().map(|()| None),
+                    _ => Err(io::Error::other("the private folder that holds the item is missing")),
+                };
             }
             result => result?,
         };
-        if !self.staged_dir.same_item(&ItemIdentity::record(&stage_dir.metadata()?)) {
-            return Err(io::Error::other("a recovery folder changed"));
-        }
-        let leaf = self.staged.file_name().ok_or(ErrorKind::InvalidInput)?;
-        let at = held_path(&stage_dir).join(leaf);
+        let at = held_path(&stage).join(self.staged.file_name().ok_or(ErrorKind::InvalidInput)?);
         let restored = match at.symlink_metadata() {
-            Ok(meta) => {
-                let current = ItemIdentity::record(&meta);
-                if !(self.item.unedited(&current) || self.item.is_dir() && self.item.same_item(&current)) {
-                    return Err(io::Error::other("the claimed item changed"));
-                }
-                let from_dir = open_dir(from_parent)?;
-                if !self.source_dir.same_item(&ItemIdentity::record(&from_dir.metadata()?)) {
-                    return Err(io::Error::other("a recovery folder changed"));
-                }
-                let public = held_path(&from_dir).join(self.source.file_name().ok_or(ErrorKind::InvalidInput)?);
+            Ok(there) if !self.is_item(&there) => return Err(io::Error::other("the claimed item changed")),
+            Ok(_) => {
+                let folder = self.source_folder()?;
+                let public = held_path(&folder).join(leaf);
+                gate.enter()?;
                 exclusive(&at, &public)?;
                 true
             }
-            Err(e) if e.kind() == ErrorKind::NotFound => false,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                empty(&stage)?;
+                gate.enter()?;
+                false
+            }
             Err(e) => return Err(e),
         };
         clean_stage(stage_at, &self.staged_dir);
@@ -208,9 +213,46 @@ impl Claim {
     }
 }
 
+// One decision shared by a worker and the request waiting for it: whichever comes first, the worker's first change or
+// the end of the wait, shuts the other out. A mount that answers late therefore changes nothing.
+#[derive(Default)]
+struct Gate(AtomicU8);
+
+impl Gate {
+    const ENTERED: u8 = 1;
+    const GIVEN_UP: u8 = 2;
+
+    fn enter(&self) -> io::Result<()> {
+        self.0.compare_exchange(0, Self::ENTERED, Ordering::AcqRel, Ordering::Acquire).map(drop)
+            .map_err(|_| ErrorKind::TimedOut.into())
+    }
+
+    fn give_up(&self) -> bool {
+        self.0.compare_exchange(0, Self::GIVEN_UP, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    }
+}
+
+fn open_stage(stage: &Path, expected: &ItemIdentity) -> io::Result<File> {
+    let dir = owner_dir(stage)?;
+    if !expected.same_item(&ItemIdentity::record(&dir.metadata()?)) {
+        return Err(io::Error::other("a recovery folder changed"));
+    }
+    Ok(dir)
+}
+
+fn empty(stage: &File) -> io::Result<()> {
+    match fs::read_dir(held_path(stage))?.next() {
+        None => Ok(()),
+        Some(Err(e)) => Err(e),
+        Some(Ok(_)) => Err(io::Error::other("the private folder still holds an item")),
+    }
+}
+
 fn clean_stage(stage: &Path, expected: &ItemIdentity) {
     let Some((parent, name)) = stage.parent().zip(stage.file_name()) else { return };
-    if let Ok(parent) = owner_dir(parent) {
+    if let Ok(parent) = open_dir(parent)
+        && parent.metadata().is_ok_and(|meta| keeps_names(&meta))
+    {
         let at = held_path(&parent).join(name);
         if at.symlink_metadata().is_ok_and(|meta| expected.same_item(&ItemIdentity::record(&meta))) {
             let _ = fs::remove_dir(at);
@@ -218,18 +260,55 @@ fn clean_stage(stage: &Path, expected: &ItemIdentity) {
     }
 }
 
-fn clean_partial(file: &File) {
-    let read = || {
-        let mut bytes = Vec::with_capacity(8192);
-        let (hint, _) = rustix::fs::fgetxattr(file, STAGE_HINT, bytes.spare_capacity_mut()).ok()?;
-        let doc = jsondoc::parse(std::str::from_utf8(hint).ok()?).ok()?;
-        Some((checked_path(doc.get("staged")?)?, decode_identity(doc.get("staged_dir")?)?))
-    };
-    if let Some((item, identity)) = read()
-        && let Some(stage) = item.parent()
-    {
-        // A torn record was never used to claim a name. Remove only the recorded empty directory.
-        clean_stage(stage, &identity);
+enum Saved {
+    Whole(Claim),
+    // The process died while it wrote the record, which is before the item moves. The hint names the folder made for it.
+    Torn(PathBuf, ItemIdentity),
+    // It died before the hint, too.
+    Blank,
+}
+
+impl Saved {
+    // An error is never read as a torn record, because the item may already be in the private folder.
+    fn read(file: &File) -> io::Result<Self> {
+        let mut bytes = Vec::new();
+        file.take(MAX_RECORD).read_to_end(&mut bytes)?;
+        if let Some(claim) = Claim::decode(&bytes) {
+            return Ok(Self::Whole(claim));
+        }
+        let mut hint = Vec::with_capacity(8192);
+        let (hint, _) = match rustix::fs::fgetxattr(file, STAGE_HINT, hint.spare_capacity_mut()) {
+            Err(rustix::io::Errno::NODATA) if bytes.is_empty() => return Ok(Self::Blank),
+            result => result?,
+        };
+        let torn = || {
+            let doc = jsondoc::parse(std::str::from_utf8(hint).ok()?).ok()?;
+            let staged = checked_path(doc.get("staged")?)?;
+            Some(Self::Torn(staged.parent()?.to_path_buf(), decode_identity(doc.get("staged_dir")?)?))
+        };
+        torn().ok_or_else(|| io::Error::other("the recovery record cannot be read"))
+    }
+
+    // A path on the mount this record needs, for the message and for skipping a mount that already went silent.
+    fn at(&self) -> &Path {
+        match self {
+            Self::Whole(claim) => &claim.staged,
+            Self::Torn(stage, _) => stage,
+            Self::Blank => Path::new(""),
+        }
+    }
+
+    fn settle(self, gate: &Gate) -> io::Result<Option<PathBuf>> {
+        match self {
+            Self::Whole(claim) => claim.restore(gate),
+            Self::Torn(stage, identity) => {
+                empty(&open_stage(&stage, &identity)?)?;
+                gate.enter()?;
+                clean_stage(&stage, &identity);
+                Ok(None)
+            }
+            Self::Blank => gate.enter().map(|()| None),
+        }
     }
 }
 
@@ -244,43 +323,6 @@ fn open_record(dir: &File, path: &Path) -> Option<File> {
     locked.filter(|file| file.metadata().is_ok_and(|meta| meta.is_file() && meta.nlink() != 0))
 }
 
-pub(crate) fn recover() -> Option<PathBuf> {
-    if cfg!(test) {
-        return None;
-    }
-    let root = root()?;
-    let scan = || -> io::Result<Option<PathBuf>> {
-        let dir = match owner_dir(&root) {
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-            result => result?,
-        };
-        let held = held_path(&dir);
-        let mut recovered = None;
-        for entry in fs::read_dir(&held)?.flatten() {
-            if !entry.file_name().as_bytes().starts_with(PREFIX.as_bytes()) {
-                continue;
-            }
-            let path = held.join(entry.file_name());
-            let Some(file) = open_record(&dir, &path) else { continue };
-            if let Some(claim) = Claim::decode(&file) {
-                let staged = claim.staged.clone();
-                match claim.restore() {
-                    Ok(restored) => recovered = recovered.or(restored),
-                    Err(error) => {
-                        let error = from_io("undo", &staged.exact_text(), &error);
-                        eprintln!("flea: copy undo recovery kept {}: {}", error.path, error.msg);
-                        continue;
-                    }
-                }
-            } else {
-                clean_partial(&file);
-            }
-            let _ = fs::remove_file(path);
-        }
-        Ok(recovered)
-    };
-    scan().unwrap_or_else(|error| {
-        eprintln!("flea: could not scan copy undo recovery at {}: {error}", root.display());
-        None
-    })
-}
+#[path = "copyclaim_scan.rs"]
+mod scan;
+pub(crate) use scan::{recover, Recovered};

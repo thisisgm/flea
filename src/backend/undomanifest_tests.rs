@@ -356,12 +356,15 @@ fn a_foreign_claim_of_a_manifest_entry_falls_back_to_the_tree() {
     let partial2 = e.join("clone");
     let handle2 = partial_with_manifest(&src2, &partial2, &mut fail_after_three);
     check_root(&e, &partial2);
-    // The shorter rewrite changes the size, which the walk detects without waiting.
+    // The walk goes by change times, so the rewrite has to land after the clock moved past the copy's last one.
     let touched = std::fs::read_dir(&partial2).unwrap().flatten().find_map(|entry| {
         let p = entry.path();
         (p.extension().and_then(|x| x.to_str()) == Some("bin")).then_some(p)
     }).expect("a copied file to touch");
-    std::fs::write(&touched, "changed after").unwrap();
+    let copied = ItemIdentity::inspect(&partial2).unwrap();
+    while !ItemIdentity::inspect(&touched).unwrap().changed_after(&copied) {
+        std::fs::write(&touched, "changed after").unwrap();
+    }
     let step2 = copied_partial(&src2, &partial2, ItemIdentity::inspect(&src2).unwrap(), Some(handle2)).unwrap();
     let _rec = shared_journal_nonces(&e, step2);
     let runtime2 = e.path().join("runtime");

@@ -302,13 +302,12 @@ pub(crate) fn run_transfer_checked(
     run_transfer_listed(id, moving, paths, dest, cancel, tx, checks, None);
 }
 
-// history is the folder of the undo history a many-file copy keeps its list beside; without one every file is a step.
+// history is the folder of the undo history a copy keeps its list and its folder records beside; without one every file is a step.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_transfer_listed(
     id: usize, moving: bool, paths: Vec<String>, dest: PathBuf,
     cancel: Arc<AtomicBool>, tx: Sender<OpMsg>, checks: TransferChecks<Policy>, history: Option<PathBuf>,
 ) {
-    let history = history.filter(|_| !moving);
     // A shown destination is held open here, once its turn comes, and every write below it goes through that handle.
     match checks.destination.clone().filter(|shown| shown.path == dest).map(DestDir::open) {
         Some(Ok(folder)) => folder.relay(&tx, |folder, tx| run_transfer_into(id, moving, paths, folder.at().to_path_buf(), cancel, tx, checks, Some(folder), history)),
@@ -349,7 +348,7 @@ fn run_transfer_into(
     }
     let pace = Pace::new();
     let mut steps: Vec<Step> = Vec::new();
-    let mut run = super::undo::list::Run::new(history, &dest, 0);
+    let mut run = super::undo::list::Run::new(history.clone().filter(|_| !moving), &dest, 0);
     // One deferred trash session for every Replace in the batch, begun only by the first one.
     let mut deferred: Option<super::mergeapply::Deferred> = None;
     let mut retry = Vec::new();
@@ -566,7 +565,7 @@ fn run_transfer_into(
         slot.settle(&mut steps);
     }
     run.finish(&mut steps);
-    durability.manifests.persist(&mut steps);
+    durability.manifests.persist(history.as_deref(), &mut steps);
     // Entries that waited on a batch join the counts where they land, copy or move alike.
     if durability.rename_fat { steps.iter_mut().for_each(super::fatnames::mark_step); }
     let entry = Entry { op: if merging && !moving { "merge".to_string() } else if moving { "move".to_string() } else { "copy".to_string() }, steps };

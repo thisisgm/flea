@@ -38,19 +38,18 @@ pub(super) fn one_item(
         Ok(()) => {
             let landed = p.durability.as_mut().and_then(|d| d.landed.take());
             let created = landed.map_or_else(|| identity_in(dst, table), Ok)?;
-            let folder = source.is_dir();
             let mut step = undo::copied_as(src, dst, source, created);
             if let Step::Copied { manifest, .. } = &mut step {
-                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take())
-                    .or_else(|| folder.then(|| crate::backend::copymanifest::Handle::unrecorded(dst)));
+                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take(), dst);
             }
             steps.push(step);
         }
         // The partial is this operation's, so it is journaled and undo removes it like any created path.
         Err(err) => {
             if let Some(path) = p.partial.take() {
-                let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
+                let (mut manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
                 if let Some(e) = loud {
+                    manifest = Some(crate::backend::copymanifest::Handle::unrecorded(&path));
                     err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
                 }
                 let published = p.durability.as_mut().and_then(|d| d.landed.take());
@@ -60,10 +59,9 @@ pub(super) fn one_item(
                         err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, "the destination changed");
                     }
                     (_, Ok(created)) => {
-                        let folder = created.is_dir();
                         let mut step = undo::copied_as(src, &path, source, created);
                         if let Step::Copied { manifest: records, .. } = &mut step {
-                            *records = manifest.or_else(|| folder.then(|| crate::backend::copymanifest::Handle::unrecorded(&path)));
+                            *records = manifest;
                         }
                         steps.push(step);
                     }

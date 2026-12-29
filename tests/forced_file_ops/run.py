@@ -7,6 +7,7 @@ import tempfile
 import recovery_r3
 import renames
 import reversal
+import safeguards
 import transfers
 import trashes
 from transfers import DATA, DENIED, FULL, OLD, tree
@@ -99,6 +100,7 @@ CASES = {
         recovery_r3.publish_copy_child_replaced,
         recovery_r3.folder_batch_low_limit,
         recovery_r3.merge_undo_reuses_stage,
+        *safeguards.CASES,
     )
 }
 

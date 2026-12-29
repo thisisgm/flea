@@ -1,0 +1,193 @@
+//! A folder past the record caps, or one with no drive to keep its records on, still moves and undoes by the whole-tree check.
+use crate::backend::collide::tests::owned;
+use crate::backend::collide::Policy;
+use crate::backend::copyfile::{self, test_force_exdev};
+use crate::backend::copymanifest::test_room;
+use crate::backend::opsreq::{run_transfer_listed, OpMsg, TransferChecks};
+use crate::backend::testdir::TestDir;
+use crate::backend::undo::{Entry, ItemIdentity, Journal, Step};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
+
+// Puts the thread's test-only settings back however a test ends.
+struct Room;
+
+impl Room {
+    fn hold(entries: Option<usize>) -> Self {
+        test_room(entries);
+        test_force_exdev(true);
+        Room
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        test_room(None);
+        test_force_exdev(false);
+    }
+}
+
+const NO_STORE: Option<usize> = Some(0);
+const PAST_THE_CAP: Option<usize> = Some(2);
+
+fn folder(d: &TestDir) -> PathBuf {
+    let source = d.dir("source/item");
+    for name in ["a", "b", "c"] {
+        std::fs::write(source.join(name), name).unwrap();
+    }
+    source
+}
+
+fn transfer(d: &TestDir, moving: bool, source: &Path) -> (usize, Entry) {
+    let (tx, rx) = channel();
+    let checks = TransferChecks {
+        selection: None,
+        destination: None,
+        collision: Policy::default(),
+    };
+    let history = d.dir("history");
+    // Records are only ever saved in a folder closed to everyone else.
+    std::fs::set_permissions(&history, std::fs::Permissions::from_mode(0o700)).unwrap();
+    run_transfer_listed(
+        1,
+        moving,
+        owned(&[source]),
+        d.dir("dest"),
+        Default::default(),
+        tx,
+        checks,
+        Some(history),
+    );
+    let done = rx.iter().find_map(|msg| match msg {
+        OpMsg::TransferDone { ok, entry, .. } => Some((ok, entry)),
+        _ => None,
+    });
+    done.unwrap()
+}
+
+fn undo(entry: Entry) -> Result<String, crate::error::FleaError> {
+    let mut journal = Journal::new();
+    journal.push(entry);
+    journal.undo()
+}
+
+fn recorded(entry: &Entry) -> bool {
+    matches!(
+        &entry.steps[..],
+        [Step::Copied {
+            manifest_nonce: Some(_),
+            ..
+        }]
+    )
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+// The kernel clock moves in ticks, so an edit counts as later only once the change time shows it.
+fn edit(path: &Path, root: &Path) {
+    let was = ItemIdentity::inspect(root).unwrap();
+    while !ItemIdentity::inspect(path).unwrap().changed_after(&was) {
+        std::fs::write(path, "edited").unwrap();
+    }
+}
+
+#[test]
+fn a_move_with_no_records_lands_and_goes_back() {
+    for entries in [NO_STORE, PAST_THE_CAP] {
+        let _room = Room::hold(entries);
+        let d = TestDir::new("capmove");
+        let source = folder(&d);
+        let (ok, entry) = transfer(&d, true, &source);
+        assert_eq!((ok, source.exists()), (1, false), "room for {entries:?}");
+        assert_eq!(names(&d.join("dest/item")), ["a", "b", "c"]);
+        assert_eq!(undo(entry).unwrap(), "move");
+        assert_eq!(
+            (names(&source).len(), d.join("dest/item").exists()),
+            (3, false)
+        );
+    }
+}
+
+#[test]
+fn a_copy_with_no_records_undoes_whole_or_not_at_all() {
+    for entries in [NO_STORE, PAST_THE_CAP] {
+        let _room = Room::hold(entries);
+        let d = TestDir::new("capcopy");
+        let source = folder(&d);
+        let landed = d.join("dest/item");
+        let (ok, entry) = transfer(&d, false, &source);
+        assert_eq!((ok, recorded(&entry)), (1, false), "room for {entries:?}");
+        assert_eq!(undo(entry).unwrap(), "copy");
+        assert!(!landed.exists());
+        let (_, entry) = transfer(&d, false, &source);
+        edit(&landed.join("b"), &landed);
+        let error = undo(entry).unwrap_err();
+        assert!(
+            error.msg.contains("inside the copied folder changed"),
+            "{}",
+            error.msg
+        );
+        assert_eq!(names(&landed), ["a", "b", "c"], "one edit keeps every item");
+    }
+}
+
+#[test]
+fn a_folder_under_the_cap_keeps_its_records_and_needs_them_whole() {
+    let _room = Room::hold(Some(4));
+    let d = TestDir::new("capunder");
+    let source = folder(&d);
+    let landed = d.join("dest/item");
+    let (_, entry) = transfer(&d, false, &source);
+    assert!(recorded(&entry), "four items fit");
+    assert_eq!(undo(entry).unwrap(), "copy");
+    assert!(!landed.exists());
+    let (_, entry) = transfer(&d, false, &source);
+    let list = std::fs::read_dir(d.join("history/undo-lists"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    d.assert_contains(&list);
+    let len = list.metadata().unwrap().len();
+    std::fs::write(&list, vec![0xFF; len as usize]).unwrap();
+    let error = undo(entry).unwrap_err();
+    assert!(error.msg.contains("could not be read"), "{}", error.msg);
+    assert_eq!(
+        names(&landed),
+        ["a", "b", "c"],
+        "damaged records remove nothing"
+    );
+}
+
+#[test]
+fn a_move_with_no_records_refuses_a_landing_changed_since_its_root() {
+    use std::sync::atomic::AtomicBool;
+    let d = TestDir::new("capverify");
+    let landed = folder(&d);
+    let (cancel, mut sink) = (AtomicBool::new(false), |_: u64, _: u64| {});
+    let mut progress = copyfile::Progress {
+        cancel: &cancel,
+        on_bytes: &mut sink,
+        tree: Some(0),
+        partial: None,
+        manifest: None,
+        durability: None,
+        for_move: true,
+    };
+    // The root goes last, as a copy leaves it.
+    std::fs::set_permissions(&landed, landed.metadata().unwrap().permissions()).unwrap();
+    let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
+    copyfile::verify_copied_tree(&mut progress, &landed, &mut published).expect("nothing changed");
+    edit(&landed.join("a"), &landed);
+    copyfile::verify_copied_tree(&mut progress, &landed, &mut published)
+        .expect_err("the edit is newer than the root");
+}

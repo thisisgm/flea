@@ -2,7 +2,7 @@
 // folder only this user can write to, so its name is this user's alone and the emptied folder can go.
 use super::owner_only;
 use crate::backend::copyfile::{held_path, open_dir};
-use std::fs::{DirBuilder, File};
+use std::fs::{DirBuilder, File, Metadata};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::os::unix::io::AsRawFd;
@@ -52,6 +52,35 @@ fn mount_of(folder: &File) -> Option<Mount> {
     })
 }
 
+// Whether a name this user makes in here stays theirs: nobody else can write to the folder, or it is sticky and its owner
+// is root or this user, as /tmp and /dev/shm are.
+pub(crate) fn keeps_names(folder: &Metadata) -> bool {
+    const STICKY: u32 = 0o1000;
+    let trusted = |uid| uid == crate::runid::caller_uid() || uid == 0 || uid == UNMAPPED && root_is_unmapped();
+    owner_only(folder) || folder.mode() & STICKY != 0 && trusted(folder.uid())
+}
+
+// The number a user namespace shows for every owner it does not map, root among them.
+const UNMAPPED: u32 = 65534;
+
+// Sample input: "0 0 4294967295" maps every user, and "1000 1000 1" maps one user and not root.
+fn root_is_unmapped() -> bool {
+    std::fs::read_to_string("/proc/self/uid_map")
+        .is_ok_and(|map| !map.lines().any(|line| line.split_whitespace().next() == Some("0")))
+}
+
+// Whether someone else could swap an item in this folder between a look at it and its unlink. A FUSE, SMB, FAT, exFAT or
+// NTFS mount shows modes of its own making, so nothing can be read from them there.
+pub(crate) fn others_can_swap(folder: &std::path::Path) -> bool {
+    const FAT: [i64; 4] = [0x4D44, 0x2011_BAB0, 0x7366_746E, 0x5346_544E];
+    let made_up = || {
+        crate::backend::fsinfo::magic_of(folder).is_some_and(|magic| {
+            FAT.contains(&magic) || crate::backend::copymanifest::own_times(magic)
+        })
+    };
+    !folder.metadata().is_ok_and(|meta| keeps_names(&meta)) && !made_up()
+}
+
 fn is_own(folder: &File, mount: Mount) -> bool {
     mount_of(folder) == Some(mount) && folder.metadata().is_ok_and(|meta| owner_only(&meta))
 }
@@ -92,6 +121,14 @@ pub(super) fn outside(beside: &File) -> impl Iterator<Item = File> {
     own.chain(up.filter(move |at| mount.is_some_and(|mount| is_own(at, mount))))
 }
 
+// The nearest folder above that keeps this user's names though others write there. Only an item passing through may
+// stand in one, because the folder made for it goes again.
+fn sticky(beside: &File) -> Option<File> {
+    let mount = mount_of(beside)?;
+    std::iter::successors(above(beside, mount), |at| above(at, mount))
+        .find(|at| at.metadata().is_ok_and(|meta| keeps_names(&meta)))
+}
+
 impl super::PrivateDir {
     // A removal may stage only where the directory can be reclaimed safely.
     pub(crate) fn reclaimable(beside: &std::path::Path, leaf: &std::ffi::OsStr) -> std::io::Result<Self> {
@@ -99,18 +136,16 @@ impl super::PrivateDir {
         if super::gvfs_modes_are_real(&super::shown(&beside)) == Some(false) {
             return Err(ErrorKind::Unsupported.into());
         }
-        if owner_only(&beside.metadata()?) {
+        if keeps_names(&beside.metadata()?) {
             return Self::make_in(beside, None, leaf, true);
         }
-        for outside in outside(&beside) {
-            match Self::make_in(beside.try_clone()?, Some(outside), leaf, true) {
-                Err(e) if matches!(e.kind(), ErrorKind::Unsupported | ErrorKind::PermissionDenied) => {}
-                made => return made,
+        for outside in outside(&beside).chain(sticky(&beside)) {
+            if let Ok(made) = Self::make_in(beside.try_clone()?, Some(outside), leaf, true) {
+                return Ok(made);
             }
         }
         Err(ErrorKind::Unsupported.into())
     }
-
 }
 
 #[cfg(test)]

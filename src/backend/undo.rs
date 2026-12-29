@@ -195,6 +195,7 @@ pub struct Journal {
     // Where this history's lists are, and whether an undo or redo may have left one unnamed; see undolist.rs.
     lists: Option<PathBuf>,
     stale_lists: bool,
+    local: list::Local,
 }
 
 impl Journal {
@@ -243,6 +244,7 @@ impl Journal {
             nonce_high: nonce_high_once(),
             lists: None,
             stale_lists: false,
+            local: Default::default(),
         }
     }
 

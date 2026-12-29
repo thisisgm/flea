@@ -40,7 +40,8 @@ pub(crate) fn remove_owned_at(
         removed: 0,
         kept: Vec::new(),
     };
-    let Some(records) = handle.records() else { return Outcome::Fallback };
+    let Ok(Some(records)) = handle.records() else { return Outcome::Fallback };
+    let times = super::verify::times_hold(root);
     let mut offset = records.end();
     let mut processed = 0usize;
     loop {
@@ -53,7 +54,7 @@ pub(crate) fn remove_owned_at(
         let Some(record) = decode(&bytes) else {
             return unfinished(handle, report, processed - 1);
         };
-        remove_one(handle, root, &record, mounts, (claimed, isolate_leaves), copies, &mut report);
+        remove_one(handle, root, &record, mounts, (claimed, isolate_leaves, times), copies, &mut report);
         if report.kept.first().is_some_and(|kept| kept.reason == LEFT) {
             break;
         }
@@ -97,7 +98,7 @@ fn remove_one(
     root: &Path,
     record: &Decoded,
     mounts: &str,
-    (claimed, isolate_leaves): (bool, bool),
+    (claimed, isolate_leaves, times): (bool, bool, bool),
     copies: &mut CopyClaims,
     report: &mut Report,
 ) {
@@ -144,7 +145,7 @@ fn remove_one(
             reason: "it was replaced after the copy",
         });
     }
-    if !meta.is_dir() && !was.unedited(&now) {
+    if !record.untouched(&now, times) {
         return report.kept.push(Kept {
             path: shown,
             reason: "it was modified after the copy",

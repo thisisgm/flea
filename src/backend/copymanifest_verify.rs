@@ -1,20 +1,92 @@
-// Confirm the known landing before a folder move starts removing any of its source.
-use super::{Writer, decode, remove::held_entry};
-use crate::backend::copyfile::{deep::changed_since, held_path};
+// Confirm a copied folder is still what the copy left, before a move removes its source or Undo removes any of it.
+use super::{Handle, Writer, decode, remove::held_entry};
+use crate::backend::copyfile::{deep::{changed_since, walk}, held_path};
+use crate::backend::copyread::FUSE_MAGIC;
+use crate::backend::statx::fresh::Share;
+use crate::backend::trashmanifest::Records;
 use crate::backend::undo::ItemIdentity;
 use std::fs::{File, OpenOptions, Permissions};
 use std::io;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+// A FUSE or SMB mount can report a change time of its own making after the close, so it proves no edit there.
+pub(crate) fn times_hold(root: &Path) -> bool {
+    crate::backend::fsinfo::magic_of(root).is_some_and(|magic| !own_times(magic))
+}
+
+pub(crate) fn own_times(magic: i64) -> bool {
+    const SMB: [i64; 3] = [0xFF53_4D42, 0xFE53_4D42, 0x517B];
+    magic == FUSE_MAGIC || SMB.contains(&magic)
+}
+
+pub(crate) enum Tree {
+    Untouched,
+    // The first item that is not what the copy left, by its path below the root.
+    Changed(PathBuf),
+    Unreadable,
+}
+
+// Every record is read and compared before the caller removes the first item. `found` is how many items the tree holds.
+pub(crate) fn check_owned(handle: &Handle, root: &Path, share: Share, found: usize) -> Tree {
+    let Ok(Some(records)) = handle.records() else { return Tree::Unreadable };
+    if share == Share::Other && found > handle.count {
+        return Tree::Changed(PathBuf::new());
+    }
+    // An sshfs look leaves a second name for a moment, so each file there is asked for only as it goes.
+    let share = if share == Share::Sshfs { Share::Other } else { share };
+    first_changed(&records, root, share)
+}
+
+fn first_changed(records: &Records, root: &Path, share: Share) -> Tree {
+    let times = times_hold(root);
+    let mut offset = records.start();
+    loop {
+        let bytes = match records.next(&mut offset) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return Tree::Untouched,
+            Err(_) => return Tree::Unreadable,
+        };
+        let Some(record) = decode(&bytes) else {
+            return Tree::Unreadable;
+        };
+        let same = held_entry(root, &record.rel)
+            .and_then(|(path, _parent)| share.look(&path, record.identity().is_dir()))
+            .is_ok_and(|(meta, ino)| record.untouched(&ItemIdentity::looked(&meta, ino), times));
+        if !same {
+            return Tree::Changed(record.rel);
+        }
+    }
+}
 
 impl Writer {
-    pub(crate) fn verify(&mut self, root: &Path) -> io::Result<Option<ItemIdentity>> {
+    // Whether the tree holds every recorded item as it was left and nothing else. None without usable records.
+    pub(crate) fn holds_only(&mut self, root: &Path) -> Option<bool> {
         self.flush();
         if self.overflow || self.failed.is_some() || self.count == 0 {
+            return None;
+        }
+        let records = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end).ok()?;
+        let mut found = 0;
+        let walked = walk(root, &mut |_, _, _| {
+            found += 1;
+            Ok(())
+        });
+        Some(walked.is_ok() && found == self.count && matches!(first_changed(&records, root, Share::Other), Tree::Untouched))
+    }
+
+    // Past the caps there are no records, and the root's own identity has to do.
+    pub(crate) fn verify(&mut self, root: &Path) -> io::Result<Option<ItemIdentity>> {
+        self.flush();
+        if self.failed.is_some() {
             return Err(io::Error::other(
                 "the copied folder records could not be read",
             ));
         }
+        if self.overflow || self.count == 0 {
+            return Ok(None);
+        }
+        let times = times_hold(root);
         let records = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             inner
@@ -27,13 +99,11 @@ impl Writer {
             let record = decode(&bytes).ok_or_else(changed_since)?;
             let (path, _parent) = held_entry(root, &record.rel)?;
             let meta = path.symlink_metadata()?;
-            let current = ItemIdentity::record(&meta);
-            let expected = record.identity();
-            if !expected.same_item(&current) || !expected.is_dir() && !expected.unedited(&current) {
+            if !record.untouched(&ItemIdentity::record(&meta), times) {
                 return Err(changed_since());
             }
             if record.rel.as_os_str().is_empty() && self.count > 1 && meta.mode() & 0o100 == 0 {
-                root_mode = Some(SearchMode::lend(root, &expected)?);
+                root_mode = Some(SearchMode::lend(root, &record.identity())?);
             }
         }
         root_mode.map(SearchMode::restore).transpose()

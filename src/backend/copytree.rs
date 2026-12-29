@@ -182,6 +182,7 @@ pub(super) fn copy_dir_at(
                 durability.forget_tree(dst.named);
             }
         } else {
+            super::mark_newest(p, dst.at, &into);
             super::remember_root(p, &into);
             // Any other failure may be transient, so what was copied stays and the journal records the tree as its one partial.
             p.partial = Some(dst.named.to_path_buf());

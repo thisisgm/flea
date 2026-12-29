@@ -9,6 +9,27 @@ use std::sync::{Arc, Mutex};
 
 pub(super) const MAX_BATCH_BYTES: u64 = 128 * 1024 * 1024;
 
+#[cfg(not(test))]
+pub(super) fn max_entries() -> usize {
+    MAX_ENTRIES
+}
+
+#[cfg(test)]
+pub(super) fn max_entries() -> usize {
+    ROOM.get().unwrap_or(MAX_ENTRIES)
+}
+
+#[cfg(test)]
+thread_local! {
+    static ROOM: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+// Sample input: Some(2) ends every manifest of this thread after two entries, Some(0) leaves no store, None restores both.
+#[cfg(test)]
+pub(crate) fn test_room(entries: Option<usize>) {
+    ROOM.set(entries);
+}
+
 #[derive(Default)]
 pub(crate) struct Batch {
     inner: Option<Arc<Mutex<Manifest>>>,
@@ -42,12 +63,9 @@ impl Batch {
         })
     }
 
-    // Transfer history lives in the session directory. Copy the batch there once, before filing any of its slices.
-    pub(crate) fn persist(&mut self, steps: &mut [Step]) {
-        if cfg!(test) {
-            return;
-        }
-        let Some(inner) = self.inner.take() else {
+    // Copy the batch once into the folder the history lives in, before filing any of its slices.
+    pub(crate) fn persist(&mut self, history: Option<&Path>, steps: &mut [Step]) {
+        let (Some(inner), Some(history)) = (self.inner.take(), history) else {
             return;
         };
         let inner = inner.lock().unwrap_or_else(|error| error.into_inner());
@@ -71,26 +89,23 @@ impl Batch {
         if trees.peek().is_none() {
             return;
         }
-        let stored = list::store_manifest(|mut file| {
+        let stored = list::store_manifest(history, |mut file| {
             if io::copy(&mut inner.file().take(inner.len()), &mut file)? != inner.len() {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
             file.sync_data()
         })
         .inspect_err(|error| eprintln!("flea: could not keep copy records: {error}"));
+        // Unsaved records stay open in this process, and any other window checks the whole tree instead.
+        let Ok(id) = stored else { return };
         for (handle, nonce) in trees {
-            match &stored {
-                Ok(id) => {
-                    if let Some(records) = handle.records.take() {
-                        handle.saved = Some(Saved {
-                            nonce: Some(*id),
-                            start: records.start(),
-                            end: records.end(),
-                        });
-                        *nonce = Some(*id);
-                    }
-                }
-                Err(_) => handle.saved = Some(Saved::default()),
+            if let Some(records) = handle.records.take() {
+                handle.saved = Some(Saved {
+                    nonce: Some(id),
+                    start: records.start(),
+                    end: records.end(),
+                });
+                *nonce = Some(id);
             }
         }
     }
@@ -98,6 +113,10 @@ impl Batch {
 
 fn open_batch(src: &Path, dst: &Path) -> Option<Manifest> {
     use crate::backend::manifestdir::{candidate_dirs, current_uid, forbid_for, qualifying_dirs};
+    #[cfg(test)]
+    if ROOM.get() == Some(0) {
+        return None;
+    }
     let uid = current_uid();
     for dir in qualifying_dirs(&candidate_dirs(uid), &forbid_for(src, dst), uid) {
         if let Ok(manifest) = Manifest::new_on_filesystem(&dir) {
@@ -119,14 +138,25 @@ pub(super) struct Saved {
 }
 
 impl Handle {
-    pub(super) fn records(&self) -> Option<Records> {
+    pub(crate) fn gone(&self) -> bool {
+        self.saved.is_some() && matches!(self.records(), Ok(None))
+    }
+
+    // None is a saved file the size cap took away; an error is one that is there and cannot be used.
+    pub(super) fn records(&self) -> io::Result<Option<Records>> {
         if let Some(records) = &self.records {
-            return Some(records.clone());
+            return Ok(Some(records.clone()));
         }
-        let saved = self.saved.as_ref()?;
-        let file = list::open_manifest(saved.nonce?)?;
-        let len = file.metadata().ok()?.len();
-        Manifest::over(file, len).range(saved.start, saved.end).ok()
+        let damaged = || io::Error::from(io::ErrorKind::InvalidData);
+        let saved = self.saved.as_ref().ok_or_else(damaged)?;
+        let Some(file) = list::open_manifest(saved.nonce.ok_or_else(damaged)?)? else {
+            return Ok(None);
+        };
+        let len = file.metadata()?.len();
+        Manifest::over(file, len)
+            .range(saved.start, saved.end)
+            .map(Some)
+            .map_err(io::Error::other)
     }
 
     pub(crate) fn saved_tree(&self) -> Option<Json> {

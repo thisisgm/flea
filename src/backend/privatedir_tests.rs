@@ -152,7 +152,8 @@ fn a_folder_swapped_in_before_it_is_checked_is_refused_and_stays() {
     assert_eq!(names(&dir), [theirs, "aside".into()]);
 }
 
-// Where others can write, the name can change hands between any look at it and rmdir, so the empty folder stays.
+// Where others can write, the name can change hands between any look at it and rmdir, so the empty folder stays. A sticky
+// folder lets only the owner of a name or of the folder take it, so there it goes.
 #[test]
 fn a_folder_in_a_shared_parent_stays_and_one_in_an_owned_parent_goes() {
     for (mode, stays) in [
@@ -160,7 +161,7 @@ fn a_folder_in_a_shared_parent_stays_and_one_in_an_owned_parent_goes() {
         (0o755, false),
         (0o775, true),
         (0o757, true),
-        (0o1777, true),
+        (0o1777, false),
     ] {
         let d = TestDir::new("privatedir-shared");
         let dir = d.dir("in");

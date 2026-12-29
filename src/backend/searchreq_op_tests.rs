@@ -158,3 +158,18 @@ fn a_merge_a_paste_and_a_bulk_rename_patch_the_session_like_a_transfer() {
         "a batch that failed part way patches what landed"
     );
 }
+
+#[test]
+fn a_recovered_undo_patches_every_item_it_put_back() {
+    use crate::backend::undo::leafclaim::recovery::Recovered;
+    let restored = vec![PathBuf::from("/scope/a.txt"), PathBuf::from("/scope/sub/b.txt")];
+    let found = Recovered { restored: restored.clone(), stopped: None };
+    let said = found.report().unwrap();
+    assert_eq!((said.path.as_str(), said.msg.as_str()), ("/scope/a.txt", "restored 2 items from interrupted copy undos"));
+    let silent = crate::backend::iomount::not_responding("undo", std::path::Path::new("/scope"), std::path::Path::new("/net"));
+    let both = Recovered { restored: restored.clone(), stopped: Some(silent) };
+    assert!(both.report().unwrap().msg.ends_with("undos; /net is not responding."), "one line says both");
+    assert!(Recovered::default().report().is_none(), "nothing found lets the undo go on");
+    let msg = OpMsg::UndoRecovered { id: 1, token: None, found };
+    assert_eq!(op_write_paths(&msg), restored);
+}

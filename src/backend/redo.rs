@@ -88,6 +88,11 @@ fn same_folder(recorded: &ItemIdentity, current: &ItemIdentity, magic: impl FnOn
 }
 
 impl Replay {
+    // The lists of copied files a redo still reads its steps from.
+    pub(crate) fn lists(&self) -> impl Iterator<Item = u64> + '_ {
+        self.steps.iter().filter_map(|saved| list::nonce_of(&saved.step))
+    }
+
     // None when nothing is left to do again: an item a failed link or redo left in the Trash is only ever brought back.
     pub fn capture(mut entry: Entry, folders: Folders) -> Option<Result<Self, FleaError>> {
         entry.steps.retain(|step| !matches!(step, Step::Trashed(trashed) if trashed.folder.is_some()));

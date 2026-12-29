@@ -107,18 +107,32 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
     if p.tree.is_none() || published.as_ref().is_some_and(|item| !item.is_dir()) {
         return Ok(());
     }
-    p.manifest.as_mut().ok_or_else(|| std::io::Error::other("the copied folder records could not be read"))
-        .and_then(|writer| writer.verify(dst))
-        .map(|refreshed| {
-            if let Some(refreshed) = refreshed {
-                *published = Some(refreshed);
+    p.manifest.as_mut().map_or(Ok(None), |writer| writer.verify(dst))
+        .and_then(|refreshed| {
+            if refreshed.is_none() {
+                return unrecorded_tree(dst, published.as_ref());
             }
+            *published = refreshed;
+            Ok(())
         })
         .map_err(|error| {
             let mut reported = from_io("move", &flea::bytename::path_text(dst), &error);
             reported.msg.push_str("; both kept");
             reported
         })
+}
+
+// Past the caps or without a store for the records, the root has to be the one published and newer than all it holds.
+fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>) -> std::io::Result<()> {
+    if !crate::backend::copymanifest::times_hold(dst) {
+        return Ok(());
+    }
+    let now = ItemIdentity::record(&dst.symlink_metadata()?);
+    // A folder that cannot be walked is left to the checks of the source, as it always was.
+    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || matches!(super::changed_below(dst, &now), Ok(true)) {
+        return Err(deep::changed_since());
+    }
+    Ok(())
 }
 
 fn retain_copy(p: &mut Progress, dst: &Path, published: Option<ItemIdentity>) -> bool {
