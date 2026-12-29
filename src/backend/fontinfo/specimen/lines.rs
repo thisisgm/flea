@@ -73,7 +73,7 @@ pub(super) fn specimens<'a>(request: &Request<'a>) -> [Line<'a>; ROWS] {
             plain(request.text, small),
         ],
         Slot::Column => {
-            let [first, second, third] = split_sentence(request.text);
+            let [first, second] = split_two(request.text);
             [
                 plain("Aa Bb", display(medium)),
                 plain("ABCDEFGHIJKLMNOPQRSTUVWXYZ", small),
@@ -81,7 +81,7 @@ pub(super) fn specimens<'a>(request: &Request<'a>) -> [Line<'a>; ROWS] {
                 plain("0123456789 {} [] -> => !=", small),
                 plain(first, medium),
                 plain(second, medium),
-                plain(third, medium),
+                plain("", medium),
             ]
         }
     }
@@ -92,32 +92,19 @@ pub(super) fn example(request: &Request<'_>, inks: [Colour; INKS]) -> [Line<'sta
     code::SAMPLE.map(|tokens| Line::code(tokens, medium, request.foreground, inks))
 }
 
-fn split_sentence(text: &str) -> [&str; 3] {
-    let mut balanced = [text; 3];
-    let text = text.trim();
-    let cuts: Vec<_> = text
+fn split_two(text: &str) -> [&str; 2] {
+    let trimmed = text.trim();
+    trimmed
         .match_indices(char::is_whitespace)
-        .map(|(index, _)| index)
-        .collect();
-    let mut best = usize::MAX;
-    for (index, &first) in cuts.iter().enumerate() {
-        for &second in &cuts[index + 1..] {
-            let parts = [
-                text[..first].trim_end(),
-                text[first..second].trim(),
-                text[second..].trim_start(),
-            ];
-            if !parts.iter().all(|part| has_word(part)) {
-                continue;
-            }
-            let cost = parts.iter().map(|part| part.chars().count().pow(2)).sum();
-            if cost < best {
-                best = cost;
-                balanced = parts;
-            }
-        }
-    }
-    balanced
+        .map(|(index, _)| [trimmed[..index].trim_end(), trimmed[index..].trim_start()])
+        .filter(|parts| parts.iter().all(|part| has_word(part)))
+        .min_by_key(|[first, second]| {
+            let first = first.split_whitespace().count();
+            let second = second.split_whitespace().count();
+            // Keep the extra word on the first line when both breaks are equally balanced.
+            (first.abs_diff(second), second)
+        })
+        .unwrap_or([text; 2])
 }
 
 fn has_word(text: &str) -> bool {
@@ -138,13 +125,13 @@ fn has_word(text: &str) -> bool {
 #[test]
 fn sentence_splits_at_spaces_only_when_each_line_has_a_word() {
     let short = " Cafe\u{301} \u{200d} \u{200b} ";
-    assert_eq!(split_sentence(short), [short; 3]);
+    assert_eq!(split_two(short), [short; 2]);
     let words = "Cafe\u{301} \u{200d} near home";
-    let parts = split_sentence(words);
+    let parts = split_two(words);
     assert_eq!(parts.join(" "), words);
     assert!(parts.iter().all(|part| has_word(part)));
     let stray_mark = "one \u{301}two three";
-    assert_eq!(split_sentence(stray_mark), [stray_mark; 3]);
+    assert_eq!(split_two(stray_mark), ["one \u{301}two", "three"]);
 }
 
 #[cfg(test)]

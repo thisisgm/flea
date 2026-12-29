@@ -83,6 +83,35 @@ fn code_cells_keep_indentation_and_one_baseline_without_spilling_into_neighbors(
 }
 
 #[test]
+fn font_r5_minimum_code_size_keeps_ink_at_fractional_density() {
+    let mut painter = Painter::new(FONT).unwrap();
+    let mut missing = Vec::new();
+    for (scale, head, tail) in [(1.25, "$", "!"), (1.5, "!", ":")] {
+        painter.density = scale;
+        let tail_ink = [17; 3];
+        let lines = [
+            Line::plain(head, MIN_PX, [255; 3]),
+            Line::plain(head, MIN_PX, [255; 3]),
+            Line::plain(tail, MIN_PX, tail_ink),
+        ];
+        let Some(packed) = painter.draw_code(&lines, Some(MIN_PX)) else {
+            missing.push(scale);
+            continue;
+        };
+        let (tail, _, _) = painter
+            .draw_at(&lines[2], MIN_PX, Surface::Code, MAX_AREA)
+            .unwrap();
+        let has_tail_ink = |pixel: &&[u8; 4]| pixel[3] != 0 && pixel[..3] == tail_ink;
+        assert_eq!(
+            packed.rgba.iter().filter(has_tail_ink).count(),
+            tail.rgba.iter().filter(has_tail_ink).count(),
+            "last code cell at {scale}x",
+        );
+    }
+    assert!(missing.is_empty(), "dropped code at {missing:?}");
+}
+
+#[test]
 fn mask_dimensions_and_total_pixel_area_are_bounded() {
     assert!(matches!(
         Rect::from_edges(f32::NAN, 0.0, 2.0, 2.0),

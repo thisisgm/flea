@@ -17,9 +17,9 @@ const COLUMN: [(u32, u32); font::INKED_SHEET_FILES] = [
     (190, 19),
     (190, 19),
     (182, 19),
-    (137, 23),
-    (137, 23),
-    (110, 23),
+    (227, 23),
+    (155, 23),
+    (1, 1),
     (168, 48),
 ];
 
@@ -31,6 +31,37 @@ fn frame(width: f32, height: f32, column: bool) -> Frame {
         ratio: 1.,
         column,
     }
+}
+
+#[test]
+fn font_r5_column_facts_follow_document_insets() {
+    let pane = frame(1048., 680., false);
+    let look = pane.place(LOOK.into_iter(), 14., 1., true);
+    assert_eq!(look.facts.x, px(font::SIDE as f32));
+    assert_eq!(look.facts.y, px(148.));
+
+    for (body, left, top) in [(12., 20., 17.), (14., 23., 20.), (20., 33., 29.)] {
+        let mut pane = frame(418., 654., true);
+        pane.ratio = body / 14.;
+        let full = pane.place(COLUMN.into_iter(), 14., 1., true);
+        assert_eq!(full.facts, point(px(left), px(top)), "body {body}");
+        pane.width = 137.;
+        pane.height = 127.;
+        let narrow = pane.place(COLUMN.into_iter(), 14., 1., true);
+        assert_eq!(narrow.facts, point(px(13.), px(10.)), "body {body}");
+    }
+}
+
+#[test]
+fn font_r5_column_sentence_rows_fit_together() {
+    let placed = frame(190., 510., true).place(COLUMN.into_iter(), 14., 1., true);
+    let first = placed.lines[4].unwrap();
+    let second = placed.lines[5].unwrap();
+    assert!(first.size.height < px(23.));
+    assert_eq!(first.size.height, second.size.height);
+    assert!(second.right() < first.right());
+    assert!(placed.lines[6].is_none());
+    assert!(placed.lines[font::SPECIMEN_LINES].is_some());
 }
 
 #[test]
@@ -48,7 +79,8 @@ fn font_sheet_preserves_character_groups_and_fits_narrow_panes() {
     assert!(placed.lines[font::SPECIMEN_LINES].is_some());
     let column = frame(190., 510., true);
     let compact = column.place(COLUMN.into_iter(), 14., 1., true);
-    assert!(compact.lines.iter().all(Option::is_some));
+    assert!(compact.lines[..6].iter().all(Option::is_some));
+    assert!(compact.lines[6].is_none());
     assert!(compact.lines[font::SPECIMEN_LINES].is_some());
     let cramped = frame(100., 92., true).place(COLUMN.into_iter(), 14., 1., true);
     assert!(cramped.lines[font::SPECIMEN_LINES].is_none());
@@ -70,7 +102,13 @@ fn font_resize_keeps_samples_and_code_in_order_without_overlapping_facts() {
                         column,
                     };
                     let physical = |v| (v as f32 * ratio * scale).round() as u32;
-                    let sizes = sheet.into_iter().map(|(w, h)| (physical(w), physical(h)));
+                    let sizes = sheet.into_iter().map(|(w, h)| {
+                        if (w, h) == (1, 1) {
+                            (w, h)
+                        } else {
+                            (physical(w), physical(h))
+                        }
+                    });
                     let caption = 14. * ratio;
                     let placed = frame.place(sizes, caption, scale, true);
                     let mut bottom = placed.facts.y + px(caption);
@@ -84,9 +122,8 @@ fn font_resize_keeps_samples_and_code_in_order_without_overlapping_facts() {
                     assert!(bottom <= px(height));
                     assert_eq!(placed.lines[1].is_some(), placed.lines[2].is_some());
                     if column {
-                        assert!(placed.lines[4..font::SPECIMEN_LINES]
-                            .iter()
-                            .all(|line| line.is_some() == placed.lines[4].is_some()));
+                        assert_eq!(placed.lines[4].is_some(), placed.lines[5].is_some());
+                        assert!(placed.lines[6].is_none());
                     }
                 }
             }
@@ -115,14 +152,13 @@ fn code_is_one_plain_band_after_the_samples() {
     let code = sheet.lines[font::SPECIMEN_LINES].unwrap();
     assert_eq!(code.size, size(px(168.), px(48.)));
     assert_eq!(code.left(), sheet.facts.x - px(1.));
-    assert_eq!(code.top() - sheet.lines[6].unwrap().bottom(), px(13.));
+    assert_eq!(code.top() - sheet.lines[5].unwrap().bottom(), px(13.));
 
     let mut skipped_code = COLUMN;
     skipped_code[font::SPECIMEN_LINES] = (1, 1);
     let skipped = frame(360., 510., true).place(skipped_code.into_iter(), 14., 1., true);
-    assert!(skipped.lines[..font::SPECIMEN_LINES]
-        .iter()
-        .all(Option::is_some));
+    assert!(skipped.lines[..6].iter().all(Option::is_some));
+    assert!(skipped.lines[6].is_none());
     assert!(skipped.lines[font::SPECIMEN_LINES].is_none());
 }
 

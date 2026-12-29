@@ -45,7 +45,7 @@ struct Frame {
 
 impl Frame {
     fn inset(self) -> f32 {
-        let pad = if self.column { 12. } else { font::SIDE as f32 };
+        let pad = if self.column { 23. } else { font::SIDE as f32 };
         (pad * self.ratio).round().min((self.width * 0.1).floor())
     }
 
@@ -106,19 +106,28 @@ impl Frame {
             }
         };
         let fit = |width| (room / logical(width, border).max(1.)).min(1.);
-        let charset_fit = sizes
-            .clone()
-            .skip(1)
-            .take(3)
-            .map(|(width, _)| width)
-            .max()
-            .map_or(1., fit);
-        let margin = if self.column {
-            12.
+        let group_fit = |start| {
+            sizes
+                .clone()
+                .skip(start)
+                .take(3)
+                .filter(|&size| size != (1, 1))
+                .map(|(width, _)| width)
+                .max()
+                .map_or(1., fit)
+        };
+        let charset_fit = group_fit(1);
+        let sentence_fit = if rich && self.column {
+            group_fit(4)
         } else {
-            font::MIN_TOP as f32
-        } * self.ratio;
-        let available = (self.height - 2. * margin.min(self.height * 0.08) - facts_height).max(0.);
+            1.
+        };
+        let top_pad = if self.column {
+            (20. * self.ratio).round().min((self.height * 0.08).floor())
+        } else {
+            (font::MIN_TOP as f32 * self.ratio).min(self.height * 0.08)
+        };
+        let available = (self.height - 2. * top_pad - facts_height).max(0.);
         let mut lines: Vec<_> = sizes
             .enumerate()
             .map(|(i, (w, h))| {
@@ -126,10 +135,10 @@ impl Frame {
                 if (w, h) == (1, 1) {
                     return None;
                 }
-                let factor = if rich && Group::of(i) == Group::Charset {
-                    charset_fit
-                } else {
-                    fit(w)
+                let factor = match Group::of(i) {
+                    Group::Charset if rich => charset_fit,
+                    Group::Sentences if rich && self.column => sentence_fit,
+                    _ => fit(w),
                 };
                 let repeated = rich && !self.column && (4..6).contains(&i);
                 if repeated && factor < 0.72 {
@@ -178,7 +187,11 @@ impl Frame {
         }
         let natural = total(&lines);
         let shrink = (available / natural.max(1.)).min(1.);
-        let mut y = ((self.height - facts_height - natural * shrink) * 0.5).max(0.);
+        let mut y = if self.column {
+            top_pad
+        } else {
+            ((self.height - facts_height - natural * shrink) * 0.5).max(0.)
+        };
         let left = self.snap(self.inset());
         let facts = point(left, self.snap(y));
         y += facts_height;

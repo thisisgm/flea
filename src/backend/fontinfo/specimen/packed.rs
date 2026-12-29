@@ -69,8 +69,11 @@ impl Painter<'_> {
                 continue;
             };
             let left = (bounds.left - layout.left) as usize;
+            // Fractional density can round the last cell's border a pixel past the sheet.
+            let max_top = height.checked_sub(image.height).ok_or(DrawError::Invalid)? as i32;
             let top = (device(cell_index as i32 * cell + padding_top) + device(extent.top)
-                - bounds.top) as usize;
+                - bounds.top)
+                .clamp(0, max_top) as usize;
             let span = (image.width as usize).min(width as usize - left);
             for (y, source) in image.rgba.chunks_exact(image.width as usize).enumerate() {
                 let dest = (top + y) * width as usize + left;

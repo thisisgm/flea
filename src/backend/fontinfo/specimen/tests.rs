@@ -67,6 +67,23 @@ fn draw_rows(font: &Path, out: &Path, kind: &str, slot: &str) -> Vec<(u32, u32, 
     read_rows(out, ROWS)
 }
 
+#[test]
+fn font_r5_column_pangram_uses_two_rows_and_a_transparent_slot() {
+    let sandbox = TestDir::new("font-specimen-two-lines");
+    let font = sandbox.path().join("font.ttf");
+    fs::write(&font, FONT).unwrap();
+    let out = sandbox.dir("out");
+    let arguments = args(&font, &out, "sheet", "column");
+    let request = Request::parse(&arguments).unwrap();
+    let lines = lines::specimens(&request);
+    assert_eq!(lines[4].text, "The quick brown fox jumps");
+    assert_eq!(lines[5].text, "over the lazy dog");
+    assert_eq!(lines[6].text, "");
+    assert_eq!(run(&arguments), 0);
+    let skipped = decode(Cursor::new(fs::read(out.join("6.png")).unwrap()));
+    assert_eq!(skipped, (1, 1, vec![0; 4]));
+}
+
 fn read_rows(out: &Path, count: usize) -> Vec<(u32, u32, Vec<u8>)> {
     assert_eq!(fs::read_dir(out).unwrap().count(), count);
     (0..count)
@@ -76,7 +93,11 @@ fn read_rows(out: &Path, count: usize) -> Vec<(u32, u32, Vec<u8>)> {
             let (width, height, pixels) = decode(BufReader::new(file));
             let mask = pixels.as_chunks::<4>().0.iter().map(|pixel| pixel[3]);
             assert!(mask.clone().any(|alpha| alpha == 0));
-            assert!(mask.clone().any(|alpha| (1..255).contains(&alpha)));
+            if (width, height) == (1, 1) {
+                assert_eq!(pixels, [0; 4]);
+            } else {
+                assert!(mask.clone().any(|alpha| (1..255).contains(&alpha)));
+            }
             (width, height, pixels)
         })
         .collect()
@@ -97,12 +118,13 @@ fn sheet_writes_seven_transparent_rows_at_the_requested_sizes_and_exact_paths() 
     let column = draw_rows(&font, &column_dir, "sheet", "column");
     assert!(look
         .iter()
-        .chain(&column)
+        .chain(&column[..6])
         .all(|(_, _, rgba)| ink(rgba) == [FOREGROUND].into()));
     assert!(look[4..]
         .windows(2)
         .all(|pair| pair[0].0 > pair[1].0 && pair[0].1 > pair[1].1));
-    assert!(column[4..].windows(2).all(|pair| pair[0].1 == pair[1].1));
+    assert_eq!(column[4].1, column[5].1);
+    assert_eq!(column[6], (1, 1, vec![0; 4]));
     assert!(look[0].0 > column[0].0);
     let ink_height = |(width, _, rgba): &(u32, u32, Vec<u8>)| {
         rgba.chunks_exact(*width as usize * 4)
@@ -119,18 +141,6 @@ fn sheet_writes_seven_transparent_rows_at_the_requested_sizes_and_exact_paths() 
         "the display row does not reserve an empty descender band"
     );
     assert!(look[1].0 > column[1].0);
-    let args = args(&font, &column_dir, "sheet", "column");
-    let request = Request::parse(&args).unwrap();
-    let lines = lines::specimens(&request);
-    assert_eq!(
-        lines[4..]
-            .iter()
-            .map(|line| line.text.as_ref())
-            .collect::<Vec<_>>()
-            .join(" "),
-        TEXT
-    );
-    assert!(lines[4..].iter().all(|line| line.text.len() < 20));
 }
 
 #[test]
@@ -319,7 +329,8 @@ fn short_custom_column_text_renders_the_intact_grapheme_on_each_line() {
     args[7] = "e\u{301} \u{200d} \u{200b}".into();
     assert_eq!(run(&args), 0);
     let rows = read_rows(&out, ROWS);
-    assert!(rows[4..].windows(2).all(|pair| pair[0] == pair[1]));
+    assert_eq!(rows[4], rows[5]);
+    assert_eq!(rows[6], (1, 1, vec![0; 4]));
 }
 
 #[test]

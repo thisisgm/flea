@@ -21,6 +21,9 @@ fn jetbrains_sheet_keeps_its_logical_boxes_at_each_raster_density() {
                 .into_iter()
                 .enumerate()
                 .map(|(i, (w, h, _))| {
+                    if (w, h) == (1, 1) {
+                        return (w, h);
+                    }
                     let y_border = if i == ROWS { 0 } else { 2 };
                     (logical(w - 2), logical(h - y_border))
                 })

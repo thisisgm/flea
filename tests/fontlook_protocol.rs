@@ -232,6 +232,11 @@ fn images(line: &str, cache: &Path, shape: Shape, all: &mut BTreeSet<PathBuf>) -
                 (png::ColorType::Rgba, png::BitDepth::Eight)
             );
             let pixels = bytes.as_chunks::<4>().0;
+            if (info.width, info.height) == (1, 1) {
+                assert_eq!(i, SPECIMEN_LINES - 1, "{line}");
+                assert_eq!(pixels, &[[0; 4]], "{line}");
+                return (1, 1);
+            }
             assert!(pixels.iter().any(|p| p[3] == 0));
             assert!(pixels.iter().any(|p| (1..255).contains(&p[3])));
             let code = i >= packed_from;
@@ -301,9 +306,8 @@ fn fontlook_protocol_matches_both_surfaces_and_refuses_unsafe_requests() {
         assert!(look[4..SPECIMEN_LINES]
             .windows(2)
             .all(|pair| pair[0].0 > pair[1].0));
-        assert!(column[4..SPECIMEN_LINES]
-            .windows(2)
-            .all(|pair| pair[0].1 == pair[1].1));
+        assert_eq!(column[4].1, column[5].1);
+        assert_eq!(column[6], (1, 1));
         assert!(look[4].0 > column[4].0);
         assert_eq!(look[SPECIMEN_LINES], column[SPECIMEN_LINES]);
         // Replacing a font at the same path must invalidate the cached images.

@@ -9,7 +9,7 @@ pub const SAMPLE_TEXT: &str = "The quick brown fox jumps over the lazy dog";
 pub const REFERENCE_BODY: f64 = 14.;
 /// The board's three sizes in logical pixels before the text-size ratio.
 pub const SAMPLE_SIZES: [u32; 3] = [22, 15, 12];
-/// Four character lines and three text lines.
+/// Four character lines and three text slots, with the last slot skipped in Columns.
 pub const SPECIMEN_LINES: usize = 7;
 /// An inked sheet adds one syntax-highlighted sample.
 pub const INKED_SHEET_FILES: usize = SPECIMEN_LINES + 1;
