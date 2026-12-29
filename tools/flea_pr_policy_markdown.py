@@ -50,7 +50,7 @@ def command_text(body):
     quote_levels = []
     fence = ""
     html_end = None
-    paragraph = empty_item = quoted = False
+    paragraph = empty_item = quoted = html_prose = False
     for line in body.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         columns = line.expandtabs(4)
         end = len(columns)
@@ -77,6 +77,8 @@ def command_text(body):
             matched += 1
 
         all_matched = matched == len(containers)
+        if not all_matched or indent == end:
+            html_prose = False
         if html_end is not None:
             if all_matched and (html_end or indent < end):
                 if html_end and html_end.search(columns, indent):
@@ -127,13 +129,18 @@ def command_text(body):
                     paragraph = False
                     yield ""
                     break
-                # Standalone tags can start HTML only outside a paragraph.
-                if (leading == "<" and in_quote and (html := HTML_BLOCK.match(columns, indent))
-                        and (not paragraph or not html["standalone"])):
+                # Standalone tags cannot interrupt a paragraph in a matched container.
+                if (leading == "<" and (html := HTML_BLOCK.match(columns, indent))
+                        and (not (all_matched and paragraph) or not html["standalone"])):
                     if special := html["special"]:
                         html_end = HTML_END.get(special.lower(), HTML_DECLARATION_END)
+                    elif html["raw"]:
+                        html_end = RAW_HTML_END
+                    elif in_quote:
+                        html_end = ""
                     else:
-                        html_end = RAW_HTML_END if html["raw"] else ""
+                        # Type 6 and 7 blocks can contain visible prose until a blank line.
+                        html_prose = True
                     if html_end and html_end.search(columns, indent):
                         html_end = None
                     paragraph = visible = False
@@ -142,7 +149,7 @@ def command_text(body):
                     run = FENCE_RUN.match(columns, indent)
                     if run.end() - indent >= 3 and (leading == "~" or columns.find("`", run.end()) == -1):
                         fence = run[0]
-                        paragraph = visible = False
+                        paragraph = visible = html_prose = False
                         break
                 if leading in "-+*0123456789":
                     marker = LIST_MARKER.match(columns, indent)
@@ -152,7 +159,7 @@ def command_text(body):
                     containers.append(None)
                     matched += 1
                     in_quote = all_matched = True
-                    paragraph = False
+                    paragraph = html_prose = False
                     start = indent + 1 + columns.startswith(" ", indent + 1)
                     indent = content_start(columns, start)
                     continue
@@ -169,13 +176,13 @@ def command_text(body):
                 containers.append(child_start - start)
                 matched += 1
                 all_matched = True
-                paragraph = False
+                paragraph = html_prose = False
                 start = child_start
                 continue
 
             # Lazy continuation can omit a quote or indentation, but cannot start a block.
             lazy = paragraph and not all_matched
-            visible = paragraph or indent - start < 4
+            visible = paragraph or html_prose or indent - start < 4
             if visible and not paragraph:
                 yield ""
             paragraph = visible

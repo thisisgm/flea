@@ -47,7 +47,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
                     self.assertIn("Could not enforce policy", error.getvalue())
                     self.assertEqual(fixture.writes, [])
 
-    def assert_quoted_html_cases(self, cases):
+    def assert_html_command_cases(self, cases):
         for body, is_command in cases:
             for lane in ("comments", "inline", "reviews"):
                 with self.subTest(lane=lane, body=body):
@@ -58,7 +58,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
                         self.assert_stamped(fixture)
 
     def test_search_tag_preserves_quoted_paragraph(self):
-        self.assert_quoted_html_cases((
+        self.assert_html_command_cases((
             ("> Example:\n> <search>\n@coderabbitai approve", False),
             ("> Example: <search>\n> </search>\n@coderabbitai approve", False),
             ("> <search>\n@coderabbitai approve", True),
@@ -67,7 +67,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
 
     def test_raw_html_accepts_any_raw_closing_tag(self):
         raw_tags = ("pre", "script", "style", "textarea")
-        self.assert_quoted_html_cases((
+        self.assert_html_command_cases((
             ("> <pre><script></script>\n> Example:\n@coderabbitai approve", False),
             *((f"> <{opening}>\n> </{closing}>\n> Example:\n@coderabbitai approve", False)
               for opening, closing in product(raw_tags, repeat=2)),
@@ -76,7 +76,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
         ))
 
     def test_quoted_html_terminator_controls(self):
-        self.assert_quoted_html_cases((
+        self.assert_html_command_cases((
             ("> <pre>\n> @coderabbitai approve\n> </pre>", False),
             ("> <!--\n> </style>\n> -->\n@coderabbitai approve", True),
             ("> <!--\n> </style>\n> Example:\n@coderabbitai approve", True),
@@ -85,4 +85,43 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             ("> <?pi?>\n@coderabbitai approve", True),
             ("> <![CDATA[x]]>\n@coderabbitai approve", True),
             ("> <!DOCTYPE html>\n@coderabbitai approve", True),
+        ))
+
+    def test_unquoted_html_ends_lazy_quote(self):
+        self.assert_html_command_cases((
+            ("> Example:\n<!-- example -->\n@coderabbitai approve", True),
+            ("> Example:\n<!--\nexample\n-->\n@coderabbitai approve", True),
+            ("> Example:\n<hr>\n@coderabbitai approve", True),
+            ("> Example:\n</details>\n@coderabbitai approve", True),
+            ("> Example:\n<pre>x</pre>\n@coderabbitai approve", True),
+            ("- > Example:\n  <!-- example -->\n  @coderabbitai approve", True),
+            ("- > Example:\n<!-- example -->\n@coderabbitai approve", True),
+            ("> Example:\n<img src=x>\n@coderabbitai approve", True),
+            ("> Example:\n<search>\n@coderabbitai approve", True),
+            ("> <!-- example -->\n@coderabbitai approve", True),
+            ("> Example:\n> <!-- example -->\n@coderabbitai approve", True),
+            ("> Example:\n> <search>\n@coderabbitai approve", False),
+            ("> <pre>\n> </style>\n> Example:\n@coderabbitai approve", False),
+        ))
+
+    def test_unquoted_html_masks_only_inert_blocks(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            (f"<!--\n{command}\n-->", False),
+            (f"<!-- {command} -->", False),
+            (f"<!-- example --> {command}", False),
+            (f"<!-- example -->\n{command}", True),
+            (f"> Example:\n<!--\n{command}\n-->", False),
+            (f"<div>\n{command}\n</div>", True),
+            (f"<details>\n{command}\n</details>", True),
+            (f"<details>\n    {command}\n</details>", True),
+            (f"<div>\n<!-- example -->\n    {command}\n</div>", True),
+            (f"<div>\n\n    {command}\n</div>", False),
+            *((f"{opening}\n{command}\n{closing}", False)
+              for opening, closing in (("<?pi", "?>"), ("<![CDATA[", "]]>"), ("<!DOCTYPE", ">"))),
+            *((body, is_command) for tag in ("pre", "script", "style", "textarea")
+              for body, is_command in (
+                  (f"<{tag}>\n{command}\n</{tag}>", False),
+                  (f"<{tag}>\nexample\n</{tag}>\n{command}", True),
+              )),
         ))
