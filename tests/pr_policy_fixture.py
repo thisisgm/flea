@@ -3,6 +3,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
+from unittest import TestCase
 from unittest.mock import patch
 from urllib.parse import unquote
 
@@ -20,6 +21,7 @@ OLD = "b" * 40
 NOW = datetime(2026, 12, 12, 20, tzinfo=timezone.utc)
 REPORT = NOW - timedelta(hours=25)
 GREPTILE = {"login": "greptile-apps[bot]", "type": "Bot"}
+CODERABBIT = {"login": "coderabbitai[bot]", "type": "Bot"}
 BOT = {"login": "github-actions[bot]", "type": "Bot"}
 CI_SUITE = 42
 READY_LABEL = policy.READY_PASSED_LABEL
@@ -59,8 +61,8 @@ def score(text=None, user=GREPTILE, at=REPORT):
     return dict(id=1, user=user, body=text, created_at=at.isoformat())
 
 
-def review(state="APPROVED", text=None, at=REPORT, commit_id=HEAD):
-    return dict(id=1, user=GREPTILE, state=state, body=text, commit_id=commit_id,
+def review(state="APPROVED", text=None, at=REPORT, commit_id=HEAD, user=GREPTILE):
+    return dict(id=1, user=user, state=state, body=text, commit_id=commit_id,
                 submitted_at=at.isoformat().replace("+00:00", "Z"))
 
 
@@ -86,6 +88,172 @@ def force_push_event(before=OLD, after=HEAD):
         "beforeCommit": None if before is None else {"oid": before},
         "afterCommit": None if after is None else {"oid": after},
     }
+
+
+CODERABBIT_LIST_FENCES = tuple(case for fence in ("~~~", "```") for case in (
+    (f"- {fence}text\n  @coderabbitai approve\n  {fence}", False),
+    (f"- {fence}text\n  example\n  {fence}\n\n@coderabbitai approve", True),
+    (f"1. {fence}text\n   @coderabbitai approve\n   {fence}", False),
+    (f"1.  Example\n\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+    (f"1.  Example\n\n    {fence}text\n    example\n    {fence}\n@coderabbitai approve", True),
+    (f"1.\n    {fence}text\n    @coderabbitai approve\n   {fence}", False),
+    (f"1.\n    {fence}text\n    example\n   {fence}\n\n@coderabbitai approve", True),
+    (f"10.\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+    (f"1. Example\n\n   +\n        {fence}text\n        @coderabbitai approve\n     {fence}", False),
+    *((f"{marker}\n    {fence}text\n    @coderabbitai approve\n   {fence}", False) for marker in "-*+"),
+    *((body, command)
+      for prefix in ("1.\n", "-\n", "*\n", "+\n", "Example\n-", "Example\n1.")
+      for body, command in (
+          (f"{prefix}\n   {fence}text\n@coderabbitai approve\n{fence}", False),
+          (f"{prefix}\n   {fence}text\nexample\n{fence}\n\n@coderabbitai approve", True),
+      )),
+    *((body, command) for padding in ("  ", "\t", "   ", "     ") for body, command in (
+        (f"1.{padding}\n    {fence}text\n   @coderabbitai approve\n   {fence}", False),
+        (f"1.{padding}\n    {fence}text\n   example\n   {fence}\n\n@coderabbitai approve", True),
+    )),
+    (f"1. item\n\n   +\n\n      {fence}text\n   @coderabbitai approve\n   {fence}", False),
+    (f"1. item\n\n   +\n\n      {fence}text\n   example\n   {fence}\n\n   @coderabbitai approve", True),
+    (f"- item\n\n  {fence}text\n  @coderabbitai approve\n  {fence}", False),
+    (f"- item\n\n  {fence}text\n  example\n  {fence}\n\n@coderabbitai approve", True),
+))
+CODERABBIT_FENCE_EXITS = tuple(case for fence in ("~~~", "```") for marker in ("-", ">") for case in (
+    (f"{marker} {fence}\n{fence}\n@coderabbitai approve\n{fence}", False),
+    (f"{marker} {fence}\n{fence}\nexample\n{fence}\n\n@coderabbitai approve", True),
+))
+CODERABBIT_MARKDOWN_REGRESSIONS = (
+    ("Example:\n\n    @coderabbitai approve", False),
+    ("Example:\n\n\t@coderabbitai approve", False),
+    ("1. Example:\n\n       @coderabbitai approve", False),
+    ("Example:\n\n    Could you\n@coderabbitai approve\nconfirm?", True),
+    *((body, command) for fence in ("~~~", "```") for marker in ("2.", "3)") for body, command in (
+        (f"Example:\n{marker} item\n   {fence}text\n@coderabbitai approve\n{fence}", False),
+        (f"Example:\n{marker} item\n   {fence}text\n   code\n{fence}\n\n@coderabbitai approve", True),
+    )),
+    *((body, command) for fence in ("~~~", "```") for rule in ("---", "***", "___", "   _\t_ _")
+      for body, command in (
+          (f"{rule}\n1.\n    {fence}text\n    @coderabbitai approve\n   {fence}", False),
+          (f"{rule}\n1.\n    {fence}text\n    code\n   {fence}\n\n@coderabbitai approve", True),
+      )),
+)
+CODERABBIT_CONTAINER_REGRESSIONS = (
+    ("10.  Looks good\n    @coderabbitai approve", True),
+    ("-    Looks good\n    @coderabbitai approve", True),
+    ("1.   Looks good\n    @coderabbitai approve", True),
+    (" 10. Looks good\n    @coderabbitai approve", True),
+    ("- a\n\n  10.  b\n      @coderabbitai approve", True),
+    ("- Looks good\nthanks\n\n    @coderabbitai approve", True),
+    ("text\n    > text\n    @coderabbitai approve", True),
+    ("1. Example\ncontinued\n\n    @coderabbitai approve", True),
+    ("1.     code\n\n    @coderabbitai approve", True),
+    ("1.     code\n       @coderabbitai approve", False),
+    ("> Example:\n@coderabbitai approve", False),
+    ("> Example:\n\n@coderabbitai approve", True),
+)
+CODERABBIT_MARKDOWN_CONTROLS = (
+    ("1. Example\ncontinued\n\n       @coderabbitai approve", False),
+    ("1.     @coderabbitai approve", False),
+    ("1.     code\n\n@coderabbitai approve", True),
+    ("Example:\n    @coderabbitai approve", True),
+    ("Example:\n\n    code\n\n@coderabbitai approve", True),
+    ("1. Example:\n\n       code\n\n   @coderabbitai approve", True),
+    *((body, command) for fence in ("~~~", "```") for body, command in (
+        (f"Example:\n10. item\n   {fence}text\n@coderabbitai approve\n{fence}", False),
+        (f"Example:\n\n2. item\n   {fence}text\n   @coderabbitai approve\n   {fence}", False),
+        (f"Example:\n1. item\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+        (f"Example:\n1) item\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+        (f"Example\n-\n   {fence}text\n@coderabbitai approve\n{fence}", False),
+        (f"   -\t- -\n1.\n    {fence}text\n    @coderabbitai approve\n   {fence}", False),
+    )),
+)
+CODERABBIT_QUESTION = "When you checked the patch, did"
+CODERABBIT_COMMAND_CASES = (
+    ("@coderabbitai approve", True),
+    ("@coderabbit approve", True),
+    ("@CodeRabbit resolve", True),
+    ("@coderabbitai\napprove", True),
+    ("@coderabbit\nresolve", True),
+    ("@coderabbitai\r\n  resolve", True),
+    ("Please ask:\n @CodeRabbitAI\tReSoLvE", True),
+    ("Note:\n@coderabbitai approve", True),
+    ("Please: @coderabbitai approve", True),
+    ("Could you ask: @coderabbitai approve this?", False),
+    ("Could you ask:\n@coderabbitai approve this?", False),
+    ("Is this ready? Please: @coderabbitai approve", True),
+    ("Please @coderabbitai resolve", True),
+    ("@coderabbitai approved the earlier diff", False),
+    ("@coderabbitai resolve-all", False),
+    ("@coderabbitai resolve merge conflict", False),
+    ("@coderabbitai\n\napprove", False),
+    ("> @coderabbitai approve\nReview this in context.", False),
+    ("> @coderabbitai\napprove", False),
+    ("Discuss `@coderabbitai resolve` in the guide.", False),
+    ("``Example:\n@coderabbitai approve\nend``", False),
+    ("```text\n@coderabbitai approve\n```", False),
+    ("~~~~text\n~~~\n@coderabbitai approve\n~~~~", False),
+    ("```\nExample\n```\n@coderabbit approve", True),
+    ("Did @coderabbitai resolve the last thread?", False),
+    ("Does @coderabbitai approve all drafts?", False),
+    ("Can @coderabbitai resolve that thread?", False),
+    (f"{CODERABBIT_QUESTION}\n@coderabbitai resolve the last thread?", False),
+    (f"{CODERABBIT_QUESTION}\n@coderabbitai resolve the last thread? Thanks.", False),
+    ("Thanks.\n@coderabbitai approve\nIs CI green?", True),
+    (f"{CODERABBIT_QUESTION}\n\n@coderabbitai approve", True),
+    ("Thanks for checking the final diff.", False),
+    *CODERABBIT_LIST_FENCES,
+    *CODERABBIT_FENCE_EXITS,
+)
+
+
+class GreptilePolicyTests(TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(policy, "ACTIVE_REVIEW_PROVIDER", "greptile", create=True))
+
+
+class CodeRabbitPolicyCase(TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(policy, "ACTIVE_REVIEW_PROVIDER", "coderabbit"))
+
+    def fixture(self, draft=False):
+        fixture = Fixture(draft=draft)
+        fixture.reviews = [review(user=CODERABBIT)]
+        if not draft:
+            fixture.timeline = [ready_event()]
+        return fixture
+
+    def command_fixture(self, lane, posted, updated=None, body="@coderabbitai approve"):
+        fixture = self.fixture()
+        previous = REPORT - timedelta(minutes=1)
+        fixture.reviews.insert(0, dict(
+            review("CHANGES_REQUESTED", at=previous, commit_id=OLD, user=CODERABBIT), id=2,
+        ))
+        user = {"login": "other-contributor", "type": "User"}
+        item = (review("COMMENTED", body, posted, user=user) if lane == "reviews"
+                else score(body, user=user, at=posted))
+        getattr(fixture, lane).append(dict(item, id=3, author_association="NONE", updated_at=updated))
+        return fixture
+
+    def assert_html_command_cases(self, cases):
+        for body, is_command in cases:
+            for lane in ("comments", "inline", "reviews"):
+                with self.subTest(lane=lane, body=body):
+                    fixture = self.command_fixture(lane, REPORT, body=body)
+                    if is_command:
+                        self.assert_closed(fixture, "CodeRabbit approval disqualified by non-maintainer bot command")
+                    else:
+                        self.assert_stamped(fixture)
+
+    def assert_stamped(self, fixture):
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.pr["labels"], [{"name": READY_LABEL}])
+        self.assertEqual(fixture.pr["state"], "open")
+
+    def assert_closed(self, fixture, reason, now=NOW):
+        self.assertEqual(fixture.run(now=now), 0)
+        self.assertEqual(fixture.pr["state"], "closed")
+        notice = next(data["body"] for method, path, data in fixture.writes
+                      if method == "POST" and path.endswith("/comments"))
+        self.assertIn(reason, notice)
+        self.assertFalse(fixture.pr["labels"])
 
 
 class Fixture:
@@ -200,7 +368,7 @@ class Fixture:
                 }[route]
         return deepcopy(payload), {}
 
-    def run(self, event="schedule", payload=None):
+    def run(self, event="schedule", payload=None, now=NOW):
         body = {} if payload is None else payload
         with patch.object(self.api, "request", side_effect=self.request), patch("sys.stdout"):
-            return policy.run(self.api, event, body, NOW)
+            return policy.run(self.api, event, body, now)
