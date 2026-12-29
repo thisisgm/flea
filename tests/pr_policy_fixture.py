@@ -116,6 +116,10 @@ CODERABBIT_LIST_FENCES = tuple(case for fence in ("~~~", "```") for case in (
     (f"- item\n\n  {fence}text\n  @coderabbitai approve\n  {fence}", False),
     (f"- item\n\n  {fence}text\n  example\n  {fence}\n\n@coderabbitai approve", True),
 ))
+CODERABBIT_FENCE_EXITS = tuple(case for fence in ("~~~", "```") for marker in ("-", ">") for case in (
+    (f"{marker} {fence}\n{fence}\n@coderabbitai approve\n{fence}", False),
+    (f"{marker} {fence}\n{fence}\nexample\n{fence}\n\n@coderabbitai approve", True),
+))
 CODERABBIT_MARKDOWN_REGRESSIONS = (
     ("Example:\n\n    @coderabbitai approve", False),
     ("Example:\n\n\t@coderabbitai approve", False),
@@ -196,6 +200,7 @@ CODERABBIT_COMMAND_CASES = (
     (f"{CODERABBIT_QUESTION}\n\n@coderabbitai approve", True),
     ("Thanks for checking the final diff.", False),
     *CODERABBIT_LIST_FENCES,
+    *CODERABBIT_FENCE_EXITS,
 )
 
 

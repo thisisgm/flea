@@ -84,18 +84,11 @@ def command_text(body):
             html_end = None
 
         if fence:
-            if indent - start <= 3 and columns.startswith(fence[0], indent):
+            if all_matched and indent - start <= 3 and columns.startswith(fence[0], indent):
                 run = FENCE_RUN.match(columns, indent)
                 rest = content_start(columns, run.end())
                 if rest == end and run[0].startswith(fence):
-                    close_containers(containers, quote_levels, matched)
                     fence = ""
-                    yield ""
-                    continue
-                if not all_matched:
-                    # The reference consumes the delimiter run when leaving a fenced container.
-                    start = rest - (indent - start)
-                    indent = rest
             if all_matched:
                 yield ""
                 continue
