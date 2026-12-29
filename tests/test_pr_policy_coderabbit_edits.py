@@ -4,7 +4,8 @@ from io import StringIO
 from itertools import product
 
 from tests.pr_policy_fixture import REPORT, CodeRabbitPolicyCase, score
-from flea_pr_policy_markdown import command_text, html_block_text
+from flea_pr_policy_html import html_block_text
+from flea_pr_policy_markdown import command_text
 
 
 class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):

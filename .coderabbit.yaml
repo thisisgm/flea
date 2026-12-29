@@ -47,6 +47,7 @@ reviews:
           - ".github/**"
           - "tools/flea-pr-policy.py"
           - "tools/flea_pr_policy_github.py"
+          - "tools/flea_pr_policy_html.py"
           - "tools/flea_pr_policy_markdown.py"
           - "crates/flea-airdrop/src/daemon/**"
           - "crates/flea-airdrop/src/radio/**"
@@ -245,7 +246,7 @@ reviews:
       instructions: |
         Preserve script entry points, arguments and exit status for callers in CI, packaging
         and local tooling. Flag dependencies on a developer's machine and lost error output.
-    - path: "{.coderabbit.yaml,.coderabbit.yml,.coderabbit.config.ts,.github/.coderabbit.yaml,.github/.coderabbit.yml,.greptile/**,greptile.json,tools/flea-pr-policy.py,tools/flea_pr_policy_github.py,tools/flea_pr_policy_markdown.py,tests/test_pr_policy*.py,tests/pr_policy_fixture.py}"
+    - path: "{.coderabbit.yaml,.coderabbit.yml,.coderabbit.config.ts,.github/.coderabbit.yaml,.github/.coderabbit.yml,.greptile/**,greptile.json,tools/flea-pr-policy.py,tools/flea_pr_policy_github.py,tools/flea_pr_policy_html.py,tools/flea_pr_policy_markdown.py,tests/test_pr_policy*.py,tests/pr_policy_fixture.py}"
       instructions: |
         Preserve fail-closed review and CI admission. Require the selected provider's
         authenticated current-head verdict or, under CodeRabbit, a submitted approval

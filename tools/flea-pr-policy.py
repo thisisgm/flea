@@ -35,7 +35,7 @@ WORKFLOW_DIR = ".github/workflows"
 REVIEW_POLICY_FILES = {
     ".coderabbit.yaml", ".coderabbit.yml", ".coderabbit.config.ts", ".github/.coderabbit.yaml",
     ".github/.coderabbit.yml", "greptile.json", "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py",
-    "tools/flea_pr_policy_markdown.py",
+    "tools/flea_pr_policy_html.py", "tools/flea_pr_policy_markdown.py",
 }
 MAX_LISTED_FILES = 3000
 NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")

@@ -6,6 +6,7 @@ import json
 import re
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from flea_pr_policy_html import CODE_END
 from flea_pr_policy_markdown import visible_paragraphs
 
 
@@ -29,8 +30,9 @@ SUBMITTED_REVIEW_STATES = DECISIVE_REVIEW_STATES | {"COMMENTED", "DISMISSED"}
 MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
 REVIEW_REQUIREMENTS = {"coderabbit": "CodeRabbit approval or maintainer approval", "greptile": "Greptile 5/5"}
 SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
+# Whitespace after a closed code span can introduce a visible command.
 CODERABBIT_COMMAND = re.compile(
-    r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
+    rf"(?:^|[:;])[ \t]*(?:{CODE_END}[ \t]+)*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
     r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
 )
 

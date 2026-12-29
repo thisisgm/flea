@@ -261,6 +261,7 @@ class CodeRabbitPolicyTests(CodeRabbitPolicyCase):
             ".coderabbit.yaml", ".coderabbit.yml", ".coderabbit.config.ts", ".github/.coderabbit.yaml",
             ".github/.coderabbit.yml", ".greptile/config.json", "greptile.json",
             "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py", "tools/flea_pr_policy_markdown.py",
+            "tools/flea_pr_policy_html.py",
         )
         for name in (*policy_paths, ".github/workflows/ci.yml"):
             for field, admitted in (("filename", False), ("previous_filename", True)):

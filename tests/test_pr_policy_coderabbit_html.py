@@ -53,3 +53,45 @@ class CodeRabbitHTMLCommandTests(CodeRabbitPolicyCase):
             (f"<blockquote>\nold\n</blockquote>\n<div>Use <blockquote> tag</div>\n{APPROVE}", True),
             (f"<blockquote>{APPROVE}</blockquote>\n\nUse a <blockquote> tag.", False),
         ))
+
+    def test_nonvoid_slash_does_not_end_blockquote(self):
+        self.assert_html_command_cases((
+            (f"<div><blockquote/>\n{APPROVE}\n</blockquote></div>", False),
+            (f"note <blockquote />\n{APPROVE}\n</blockquote>", False),
+        ))
+
+    def test_abrupt_comments_leave_following_commands_visible(self):
+        self.assert_html_command_cases((
+            *((f"<div>\n{opener}\n{APPROVE}\n</div>", True) for opener in ("<!-->", "<!--->")),
+            *((f"note {opener}\n{APPROVE}\n-->", True) for opener in ("<!-->", "<!--->")),
+        ))
+
+    def test_html_tokens_open_before_backtick_runs(self):
+        self.assert_html_command_cases((
+            *((f"note {token}\n{APPROVE}\nnote {token}", True)
+              for token in ('<!-- ` -->', '<a title="`">', '<?pi ` ?>', '<![CDATA[`]]>', '<!EXAMPLE `>')),
+            (f"`<!--` {APPROVE} `-->`", True),
+        ))
+
+    def test_ancestor_close_unwinds_nested_blockquotes(self):
+        self.assert_html_command_cases((
+            *((f"<{tag}><blockquote>example</{tag}>\n<blockquote>\n{APPROVE}\n</blockquote>", False)
+              for tag in ("div", "h3", "li", "summary", "details")),
+            (f"note <div><blockquote>example</div>\n{APPROVE}\n</blockquote>", True),
+            (f"<div><blockquote>example\n\n</div>\n{APPROVE}\n</blockquote>", True),
+            (f"<div><blockquote></span>\n{APPROVE}\n</div>", False),
+        ))
+
+    def test_html_precedence_and_blockquote_controls(self):
+        self.assert_html_command_cases((
+            (f"<div>note<br/>{APPROVE}</div>", True),
+            (f"<div>note<hr/>{APPROVE}</div>", True),
+            (f"<div>\n<!-- x\n{APPROVE}\n-->\n</div>", False),
+            (f"note <!-- x\n{APPROVE}\n-->", False),
+            (f"`<!--`\n{APPROVE}\nnote `-->`", True),
+            (f"`<div>{APPROVE}</div>`", False),
+            (f"`<!-- {APPROVE} -->`", False),
+            (f"`{APPROVE}`", False),
+            (f"<div><blockquote>\n\n{APPROVE}\n</blockquote></div>", False),
+            (f"<div><blockquote>example</div>\n{APPROVE}\n<blockquote>other</blockquote>", True),
+        ))
