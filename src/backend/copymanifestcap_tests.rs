@@ -3,6 +3,7 @@ use crate::backend::collide::tests::owned;
 use crate::backend::collide::Policy;
 use crate::backend::copyfile::{self, test_after_publish, test_force_exdev};
 use crate::backend::copymanifest::test_room;
+use crate::backend::fsinfo::{test_magic, FailStatfs};
 use crate::backend::opsreq::{run_transfer_listed, OpMsg, TransferChecks};
 use crate::backend::testdir::TestDir;
 use crate::backend::undo::{Entry, ItemIdentity, Journal, Step};
@@ -296,4 +297,61 @@ fn an_untouched_folder_published_a_tick_late_moves_and_undoes_with_no_records() 
             assert_eq!((names(&source).len(), landed.exists()), (3, false));
         }
     }
+}
+
+// Puts the thread's own drives back however a test ends.
+struct Drive;
+
+impl Drive {
+    fn fake(magic: i64) -> Self {
+        test_magic(Some(magic));
+        Drive
+    }
+}
+
+impl Drop for Drive {
+    fn drop(&mut self) {
+        test_magic(None);
+    }
+}
+
+#[test]
+fn a_move_to_a_drive_whose_change_times_prove_nothing_needs_its_records() {
+    // FUSE, then SMB as the kernel's cifs answers.
+    for magic in [0x6573_5546, 0xFF53_4D42] {
+        for entries in [NO_STORE, PAST_THE_CAP, None] {
+            let _room = Room::hold(entries);
+            let _drive = Drive::fake(magic);
+            let d = TestDir::new("capdrive");
+            let source = folder(&d);
+            let (ok, _) = transfer(&d, true, &source);
+            let what = format!("room for {entries:?} on {magic:#x}");
+            assert_eq!((ok, source.exists()), (usize::from(entries.is_none()), entries.is_some()), "{what}");
+            assert_eq!(names(&d.join("dest/item")), ["a", "b", "c"], "{what}");
+            if entries.is_some() {
+                assert_eq!(names(&source), ["a", "b", "c"], "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_landed_folder_on_an_unknown_drive_is_refused_without_records() {
+    use std::sync::atomic::AtomicBool;
+    let d = TestDir::new("capunknown");
+    let landed = folder(&d);
+    let (cancel, mut sink) = (AtomicBool::new(false), |_: u64, _: u64| {});
+    let mut progress = copyfile::Progress {
+        cancel: &cancel,
+        on_bytes: &mut sink,
+        tree: Some(0),
+        partial: None,
+        manifest: None,
+        durability: None,
+        for_move: true,
+    };
+    let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
+    let _unread = FailStatfs::on();
+    let refused = copyfile::verify_copied_tree(&mut progress, &landed, &mut published).unwrap_err();
+    assert_eq!(refused.msg, "could not verify copied items on this drive; both kept");
 }

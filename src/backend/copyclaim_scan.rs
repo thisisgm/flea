@@ -9,18 +9,42 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc::RecvTimeoutError, Arc};
 use std::time::{Duration, Instant};
 
 // How often a wait looks at its cancel flag.
 const POLL: Duration = Duration::from_millis(25);
 
+// How many workers may be out at once, over every undo of this process.
+const MAX_IN_FLIGHT: usize = 4;
+static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+
+// A worker holds its slot until it ends, so undo after undo cannot pile up threads on a drive that stopped answering.
+struct Slot;
+
+impl Slot {
+    fn take() -> Option<Self> {
+        IN_FLIGHT
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |out| (out < MAX_IN_FLIGHT).then_some(out + 1))
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 // What one look at the saved records did: every item that is back, and why the look ended early.
 #[derive(Debug, Default)]
 pub(crate) struct Recovered {
     pub(crate) restored: Vec<PathBuf>,
     pub(crate) stopped: Option<FleaError>,
+    // Records left as they are for a later undo, because the drive they need is silent or every worker is out.
+    pub(crate) silent: usize,
     // An item that went back after its undo had already answered, so only the search index still has to hear of it.
     pub(crate) late: bool,
 }
@@ -39,7 +63,9 @@ impl Recovered {
     // The one line this undo answers with instead of reversing the newest entry, or None when there was nothing to say.
     pub(crate) fn report(&self) -> Option<FleaError> {
         let Some(first) = self.restored.first() else {
-            return self.stopped.clone();
+            let mut stopped = self.stopped.clone()?;
+            stopped.msg.push_str(&self.waiting());
+            return Some(stopped);
         };
         let mut msg = match self.restored.len() {
             1 => "restored an item from an interrupted copy undo".to_string(),
@@ -48,11 +74,21 @@ impl Recovered {
         if let Some(stopped) = &self.stopped {
             msg = format!("{msg}; {}", stopped.msg);
         }
+        msg.push_str(&self.waiting());
         Some(FleaError {
             where_: "undo".into(),
             path: first.exact_text().to_string(),
             msg,
         })
+    }
+
+    // Records that only wait are no reason to refuse an undo, so alone they reach the log and not the reply.
+    fn waiting(&self) -> String {
+        match self.silent {
+            0 => String::new(),
+            1 => "; 1 more item waits for a later undo".into(),
+            n => format!("; {n} more items wait for a later undo"),
+        }
     }
 }
 
@@ -63,11 +99,13 @@ enum Waited {
     Cancelled(bool),
 }
 
-// One saved record and all its worker needs once nobody waits for it: its own hold on the folder, and the locked file.
+// One saved record and all its worker needs once nobody waits for it: its own hold on the folder, and the locked file,
+// and its slot among the workers.
 struct Held {
     dir: Arc<File>,
     name: OsString,
     _lock: File,
+    _slot: Slot,
 }
 
 fn kept(at: &Path, error: &io::Error) {
@@ -168,8 +206,13 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
             |table| mount_key_plain_in(&at, table),
         );
         if silent.contains(&mount) {
+            found.silent += 1;
             continue;
         }
+        let Some(slot) = Slot::take() else {
+            found.silent += 1;
+            continue;
+        };
         let stopped = |msg: String| {
             Some(FleaError {
                 where_: "undo".into(),
@@ -177,7 +220,7 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
                 msg,
             })
         };
-        let record = Held { dir: Arc::clone(&dir), name: entry.file_name(), _lock: file };
+        let record = Held { dir: Arc::clone(&dir), name: entry.file_name(), _lock: file, _slot: slot };
         match settle_within(saved, record, cancel, late) {
             Waited::Done(Ok(restored)) => found.restored.extend(restored),
             Waited::Done(Err(error)) => kept(&at, &error),
@@ -200,5 +243,12 @@ fn scan(root: &Path, cancel: &AtomicBool, late: &Late, found: &mut Recovered) ->
             }
         }
     }
+    if found.silent > 0 {
+        eprintln!("flea: copy undo recovery left {} records at {} for a later undo", found.silent, root.display());
+    }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "copyclaim_scan_tests.rs"]
+mod tests;

@@ -167,7 +167,7 @@ fn a_recovered_undo_patches_every_item_it_put_back() {
     let said = found.report().unwrap();
     assert_eq!((said.path.as_str(), said.msg.as_str()), ("/scope/a.txt", "restored 2 items from interrupted copy undos"));
     let silent = crate::backend::iomount::not_responding("undo", std::path::Path::new("/scope"), std::path::Path::new("/net"));
-    let both = Recovered { restored: restored.clone(), stopped: Some(silent), late: false };
+    let both = Recovered { restored: restored.clone(), stopped: Some(silent), ..Default::default() };
     assert!(both.report().unwrap().msg.ends_with("undos; /net is not responding."), "one line says both");
     assert!(Recovered::default().report().is_none(), "nothing found lets the undo go on");
     // An item that went back after its undo had answered reaches the index the same way.

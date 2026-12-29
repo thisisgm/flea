@@ -1,6 +1,6 @@
 // The private folder a tree-copy manifest lives in: another filesystem first, never inside the copy.
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 unsafe extern "C" {
     fn getuid() -> u32;
@@ -39,7 +39,8 @@ pub(crate) fn stores<'a>(candidates: &'a [PathBuf], src: &Path, dst: &Path, uid:
     let (src, dst, forbid) = (resolved(src), resolved(dst), forbid_for(src, dst));
     let outside: Vec<&PathBuf> = candidates
         .iter()
-        .filter(|dir| dir.is_absolute())
+        // Past a folder that does not exist yet, a ".." hides where the path ends, which could be inside the source.
+        .filter(|dir| dir.is_absolute() && !dir.components().any(|part| part == Component::ParentDir))
         .filter(|dir| {
             let dir = resolved(dir);
             !dir.starts_with(&src) && !dir.starts_with(&dst)

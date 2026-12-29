@@ -74,10 +74,16 @@ def move_keeps_source_of_unread_copy(fixture, other):
 
 
 def record_without_attributes(fixture, other):
-    """The folder of recovery records is on a drive with no extended attributes, as an NFSv3 home folder is."""
+    """The folder of recovery records is on a drive with no extended attributes, as an NFSv3 home folder is.
+
+    Every system refuses the attribute calls through a filter. One that lets a test mount a drive uses a real ramfs, too.
+    """
     claims = Path(fixture.env["FLEA_UNDO_DIR"]) / "copy-claims"
     claims.mkdir(mode=0o700)
-    for name, folder in (("file", False), ("folder", True)):
+    drives = ("filter", "ramfs") if may_mount(claims) else ("filter",)
+    print(f"drives={','.join(drives)}", flush=True)
+    for drive, folder in ((drive, folder) for drive in drives for folder in (False, True)):
+        name = f"{drive}-{'folder' if folder else 'file'}"
         base = fixture.root / name
         base.mkdir()
         source, dest = other / name, base / "dest"
@@ -90,9 +96,29 @@ def record_without_attributes(fixture, other):
         with fixture.backend() as wire:
             wire.transfer("copy", source, dest)
             wire.transfer_result(source.name)
-        with fixture.backend(before=lambda: plain_mount(claims)) as wire:
+        if drive == "filter":
+            fixture.env["FLEA_FAULT_NOXATTR"] = str(claims)
+        with fixture.backend(before=(lambda: plain_mount(claims)) if drive == "ramfs" else None) as wire:
             reply = wire.undo()
+        fixture.env.pop("FLEA_FAULT_NOXATTR", None)
         assert reply["t"] == "undone" and tree(dest) == {}, (name, reply)
+
+
+def may_mount(at):
+    """Tries the mount in a child of its own. Some systems and containers refuse it to an ordinary user."""
+    child = os.fork()
+    if not child:
+        code = 255
+        try:
+            plain_mount(at)
+            code = 0
+        except OSError as error:
+            code = error.errno
+        finally:
+            os._exit(code)
+    code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+    assert code in (0, errno.EPERM, errno.EACCES), f"private mount: {os.strerror(code)}"
+    return code == 0
 
 
 def plain_mount(at):
@@ -227,8 +253,97 @@ def recovery_stalled_rename_cancelled(fixture, other):
     stalled_rename(fixture, other, cancel=True)
 
 
+def held_records(claims):
+    """The records whose lock a recovery worker holds. It keeps the lock for as long as it runs."""
+    ours = {record.stat().st_ino for record in claims.glob("claim-*")}
+    locked = {int(line.split()[-3].rpartition(":")[2]) for line in Path("/proc/locks").read_text().splitlines()
+              if " FLOCK " in line and "->" not in line}
+    return len(ours & locked)
+
+
+def recovery_workers_stay_bounded(fixture, other):
+    """Undo after undo against a drive that stopped answering leaves four workers on it and the other records alone."""
+    dest, _, record, older = prepare(fixture, other)
+    claims, stash = record.parent, fixture.root / "stash"
+    stash.mkdir()
+    record.rename(stash / record.name)
+    for index in range(5):
+        source = other / f"item-{index}"
+        source.write_bytes(DATA)
+        with fixture.backend() as wire:
+            wire.transfer("copy", source, dest)
+            wire.transfer_result(source.name)
+        with fixture.backend("renamed", dest / source.name, "kill") as wire:
+            wire.send(c="undo")
+            wire.until("eof")
+        record, = claims.glob("claim-*")
+        record.rename(stash / record.name)
+    for record in list(stash.iterdir()):
+        record.rename(claims / record.name)
+    release = fixture.root / "release-recovery"
+    fixture.env["FLEA_FAULT_RELEASE"] = str(release)
+    with fixture.backend("recovery-wait", str(dest) + "/", "hold") as wire:
+        try:
+            for attempt in range(1, 30):
+                before = held_records(claims)
+                wire.send(c="undo")
+                deadline = time.monotonic() + 4
+                while held_records(claims) == before and wire.queue.empty():
+                    assert time.monotonic() < deadline, "the undo neither started a worker nor answered"
+                    time.sleep(0.01)
+                if wire.queue.empty():
+                    # A cancel that comes before the worker reaches the rename turns it away, and the next undo tries again.
+                    time.sleep(0.1)
+                    wire.send(c="transfercancel", id=attempt)
+                reply, _ = wire.until("error", "undone")
+                if reply["t"] == "undone":
+                    break
+                assert "put back" in reply["msg"], reply
+            held = held_records(claims)
+            print(f"undos={attempt} workers={held}", flush=True)
+            assert held == 4, (held, reply)
+            assert reply["t"] == "undone" and not older.exists(), reply
+            assert len(list(claims.glob("claim-*"))) == 6 and not list(dest.glob("item*")), list(dest.iterdir())
+        finally:
+            release.touch()
+        deadline = time.monotonic() + 10
+        while len(list(claims.glob("claim-*"))) > 2 or held_records(claims):
+            assert time.monotonic() < deadline, ("a worker did not end", list(claims.iterdir()))
+            time.sleep(0.01)
+        reply = wire.undo()
+        assert reply["msg"] == "restored 2 items from interrupted copy undos", reply
+    assert tree(dest) == {name: DATA for name in ("item", *(f"item-{index}" for index in range(5)))}
+
+
+def fuse_move_without_records_keeps_source(fixture, other):
+    """Change times prove nothing on a FUSE drive, so a folder moved there with no room for its records keeps its source."""
+    source, dest = transfer_paths(fixture, other, folder=True)
+    before, target = tree(source), dest / source.name
+    fixture.env.update(FLEA_FAULT_FUSE=str(dest), FLEA_FAULT_STORE=str(errno.ENOSPC))
+    with fixture.backend() as wire:
+        wire.transfer("move", source, dest)
+        done, seen = wire.until("transferdone")
+        item, = (row for row in seen if row["t"] == "transferitem")
+        assert (done["ok"], done["failed"]) == (0, 1), done
+        assert item["err"].startswith("could not verify copied items on this drive; both kept"), item
+        assert "forced fault: record-store" in (fixture.root / "backend.stderr").read_text()
+        assert tree(source) == before and tree(target) == before
+        # The copy that stayed is the move's own, so Undo clears it.
+        reply = wire.undo()
+        assert reply["t"] == "undone" and tree(source) == before and tree(dest) == {}, reply
+    # With its records the same move goes through, and so does its undo.
+    del fixture.env["FLEA_FAULT_STORE"]
+    with fixture.backend() as wire:
+        wire.transfer("move", source, dest)
+        wire.transfer_result(source.name)
+        assert not source.exists() and tree(target) == before
+        assert wire.undo()["t"] == "undone"
+    assert tree(source) == before and not target.exists()
+
+
 CASES = (
     full_record_store, move_keeps_source_of_unread_copy, record_without_attributes,
     unsaved_record_keeps_folder, unsaved_record_keeps_merge, detached_batch_keeps_records,
     recovery_stalled_rename, recovery_stalled_rename_cancelled,
+    recovery_workers_stay_bounded, fuse_move_without_records_keeps_source,
 )

@@ -4,14 +4,20 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
 #include <signal.h>
 #include <stdatomic.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/syscall.h>
+#include <sys/xattr.h>
 
 static atomic_int written;
 static atomic_int reported;
@@ -143,6 +149,27 @@ int statfs(const char *path, struct statfs *out) {
         out->f_type = 0x65735546;
     free(real);
     return result;
+}
+
+// FLEA_FAULT_NOXATTR names a folder on a drive that keeps no attributes. The backend sets its own with direct system calls,
+// which no library call here can stand in for, so a filter answers for the drive.
+__attribute__((constructor)) static void refuse_attributes(void) {
+    const char *folder = getenv("FLEA_FAULT_NOXATTR");
+    if (!folder)
+        return;
+    struct sock_filter rules[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_setxattr, 2, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_lsetxattr, 1, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_fsetxattr, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EOPNOTSUPP),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog program = {.len = sizeof rules / sizeof rules[0], .filter = rules};
+    // The filter has to be in force before the backend starts, or the test would prove nothing.
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program)
+            || !setxattr(folder, "user.flea.test", "", 0, 0) || errno != EOPNOTSUPP)
+        _exit(125);
 }
 
 int close(int fd) {

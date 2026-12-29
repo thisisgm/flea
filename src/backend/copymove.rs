@@ -126,10 +126,10 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
 }
 
 // Without usable records the root has to be the one published and as new as all it holds. A folder that cannot be walked
-// proves nothing, so its error keeps the source.
+// proves nothing, so its error keeps the source. Nor does a FUSE, SMB or unknown drive, whose change times say nothing.
 fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>) -> std::io::Result<()> {
     if !crate::backend::copymanifest::times_hold(dst) {
-        return Ok(());
+        return Err(std::io::Error::other("could not verify copied items on this drive"));
     }
     let now = ItemIdentity::record(&dst.symlink_metadata()?);
     if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now, None)? {

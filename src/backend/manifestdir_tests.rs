@@ -103,12 +103,25 @@ fn a_machine_with_one_drive_keeps_records_beside_the_copy_and_never_inside_it() 
 #[test]
 fn a_store_on_neither_drive_goes_before_one_beside_the_copy() {
     let d = TestDir::new("manifestdirorder");
-    let shared = PathBuf::from("/dev/shm");
-    if existing_dev(&shared) == existing_dev(d.path()) {
+    let shared = Path::new("/dev/shm");
+    if existing_dev(shared) == existing_dev(d.path()) {
         return;
     }
-    let apart = shared.join(format!("flea-{}", current_uid()));
+    // A folder of its own there, which goes with the test, so the one a running Flea uses is never read or made.
+    let other = TestDir::new_in("manifestdirapart", shared);
+    let apart = other.dir("records");
+    owned_seven_hundred(&apart);
     let (src, dst) = (d.dir("source"), d.join("copy"));
     let candidates = [d.join("beside"), apart.clone()];
     assert_eq!(stores(&candidates, &src, &dst, current_uid()).next(), Some(apart));
+}
+
+#[test]
+fn a_store_path_that_climbs_out_of_a_missing_folder_is_never_made() {
+    let d = TestDir::new("manifestdirclimb");
+    let (src, dst) = (d.dir("source"), d.join("copy"));
+    let candidates = [d.join("missing/../source/records"), d.join("missing/../copy/records"), d.join("beside")];
+    let found: Vec<_> = stores(&candidates, &src, &dst, current_uid()).take(1).collect();
+    assert_eq!(found, [d.join("beside")]);
+    assert!(!src.join("records").exists() && !dst.exists() && !d.join("missing").exists());
 }
