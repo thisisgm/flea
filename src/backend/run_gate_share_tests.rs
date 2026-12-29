@@ -209,4 +209,7 @@ fn a_list_of_a_local_folder_passes_a_plain_search_of_a_share() {
     land_rows(&mut l);
     let said = l.said();
     assert!(said.starts_with(r#"{"t":"listed","n":0"#) && l.st.search.is_some(), "{said}");
+    let reserved = crate::backend::listing::Listing::new();
+    assert_eq!(l.st.listing.names.capacity(), reserved.names.capacity());
+    assert_eq!(l.st.listing.spans.capacity(), reserved.spans.capacity());
 }

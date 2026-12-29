@@ -34,7 +34,7 @@ pub(in crate::backend) fn expand(done: &mut ListOut, base: &Path, ask: &Arc<Ask>
     if !ask.open.parents.contains(base) {
         return;
     }
-    let own = std::mem::replace(&mut done.listing, Listing::empty());
+    let own = std::mem::replace(&mut done.listing, Listing::new());
     let sizes = std::mem::take(&mut done.sized);
     done.listing.keep_base(&own);
     let mut drawing = Drawing {

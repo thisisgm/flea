@@ -6,6 +6,19 @@ fn a_span_is_eight_bytes_with_both_flags() {
 }
 
 #[test]
+fn empty_listing_has_no_arena_and_can_grow_and_trim() {
+    let mut listing = Listing::empty();
+    assert_eq!((listing.names.capacity(), listing.spans.capacity()), (0, 0));
+    assert_eq!(listing.push_entry("folder", true, false), Some(0));
+
+    listing.trim();
+
+    assert_eq!((listing.names.capacity(), listing.spans.capacity()), (6, 1));
+    assert_eq!(listing.name(0), "folder");
+    assert!(listing.is_dir(0));
+}
+
+#[test]
 fn oversized_ascii_name_leaves_the_listing_intact() {
     assert_oversized_name_is_skipped("a".repeat(70_000));
 }
