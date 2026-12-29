@@ -14,7 +14,7 @@ pub(super) enum Change {
     Dirty(Vec<PathBuf>),
     Lost,
 }
-use super::searchrowcache::{word, DRAIN_READ_LIMIT, LEN_AT, MASK_AT, PATH_OVERHEAD_BYTES, READ_BUFFER_BYTES, WD_AT};
+use super::searchrowcache::{word, DRAIN_READ_LIMIT, LEN_AT, MASK_AT, PATH_OVERHEAD_BYTES, READ_BUFFER_BYTES, ROW_CAP, WD_AT};
 
 // The inode watch names the link itself, so it is the row mask plus IN_DONT_FOLLOW.
 const MASK: u32 = IN_DONT_FOLLOW | super::searchrowcache::MASK;
@@ -84,6 +84,7 @@ impl Inodes {
             remove_watch(fd.as_raw_fd(), wd, &mut self.refs, &mut self.retired, #[cfg(test)] &self.counts);
             false
         });
+        self.enforce_retired_limit();
     }
 
     pub(crate) fn clear(&mut self) {
@@ -92,32 +93,55 @@ impl Inodes {
                 remove_watch(fd.as_raw_fd(), wd, &mut self.refs, &mut self.retired, #[cfg(test)] &self.counts);
             }
         }
+        self.enforce_retired_limit();
+    }
+
+    // Pending acknowledgments share the row limit, so a queue that never quiets cannot grow them.
+    fn enforce_retired_limit(&mut self) {
+        if self.retired.len() > ROW_CAP {
+            self.discard_descriptor();
+        }
+    }
+
+    // Closing the descriptor drops its watches and queued events, so no acknowledgment stays pending.
+    fn discard_descriptor(&mut self) {
+        self.paths = HashMap::new();
+        self.refs.clear();
+        self.retired = HashSet::new();
+        close_later(self.fd.take(), #[cfg(test)] &self.counts);
     }
 
     // Own removals are bookkeeping; content/attribute writes on a known wd dirty only its path(s); lost/foreign events fail closed.
     fn burst_change(&mut self, bytes: &[u8]) -> Change {
         let mut at = 0;
         let mut dirty = Vec::new();
+        let mut lost = false;
         while at + super::inotifyburst::EVENT_HEADER <= bytes.len() {
             let wd = i32::from_ne_bytes(word(bytes, at, WD_AT));
             let mask = u32::from_ne_bytes(word(bytes, at, MASK_AT));
             let len = u32::from_ne_bytes(word(bytes, at, LEN_AT)) as usize;
             if len > bytes.len() - at - super::inotifyburst::EVENT_HEADER { self.clear(); return Change::Lost; }
             at += super::inotifyburst::EVENT_HEADER + len;
-            // Events already queued for a retired watch no longer describe any covered path.
-            if self.retired.contains(&wd) && !self.refs.contains_key(&wd) && mask & (IN_Q_OVERFLOW | IN_UNMOUNT) == 0 {
+            // Even after loss, acknowledge removals in the bytes already dequeued.
+            if lost || (self.retired.contains(&wd) && !self.refs.contains_key(&wd) && mask & (IN_Q_OVERFLOW | IN_UNMOUNT) == 0) {
                 if mask == IN_IGNORED { self.retired.remove(&wd); }
                 continue;
             }
             if mask & SELF_OR_LOST != 0 || !self.refs.contains_key(&wd) {
                 self.clear();
-                return Change::Lost;
+                if mask == IN_IGNORED { self.retired.remove(&wd); }
+                lost = true;
+                continue;
             }
             for (path, &watch) in &self.paths {
                 if watch == wd { dirty.push(path.clone()); }
             }
         }
         if at != bytes.len() { self.clear(); return Change::Lost; }
+        if lost {
+            if self.retired.is_empty() { self.retired = HashSet::new(); }
+            return Change::Lost;
+        }
         if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) }
     }
 
@@ -135,16 +159,11 @@ impl Inodes {
             if count < 0 {
                 match std::io::Error::last_os_error().kind() {
                     std::io::ErrorKind::WouldBlock => {
-                        self.retired.clear();
+                        self.retired = HashSet::new();
                         return if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) };
                     }
                     std::io::ErrorKind::Interrupted => continue,
-                    _ => {
-                        self.clear();
-                        close_later(self.fd.take(), #[cfg(test)] &self.counts);
-                        self.retired.clear();
-                        return Change::Lost;
-                    }
+                    _ => break,
                 }
             }
             if count == 0 { break; }
@@ -154,7 +173,7 @@ impl Inodes {
                 Change::Lost => return Change::Lost,
             }
         }
-        self.clear();
+        self.discard_descriptor();
         Change::Lost
     }
 
@@ -167,7 +186,7 @@ impl Inodes {
     pub(super) fn cover_change(&mut self, paths: &HashSet<PathBuf>) -> Change {
         let first = self.unchanged_change();
         if self.paths.len() == paths.len() && self.paths.keys().all(|path| paths.contains(path)) { return first; }
-        if paths.len() > super::searchrowcache::ROW_CAP { self.clear(); return Change::Lost; }
+        if paths.len() > ROW_CAP { self.clear(); return Change::Lost; }
         if paths.is_empty() { self.clear(); return first; }
         if self.fd.is_none() {
             #[cfg(test)]
@@ -192,6 +211,7 @@ impl Inodes {
             remove_watch(fd, wd, &mut self.refs, &mut self.retired, #[cfg(test)] &self.counts);
             false
         });
+        self.enforce_retired_limit();
         let second = self.unchanged_change();
         match (first, second) {
             (Change::Lost, _) | (_, Change::Lost) => Change::Lost,
