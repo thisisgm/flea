@@ -13,7 +13,8 @@ THEMATIC_BREAK = re.compile(r"(?:-(?: *-){2,}|\*(?: *\*){2,}|_(?: *_){2,}) *")
 ATX_HEADING = re.compile(r"#{1,6}(?: |$)")
 SETEXT_UNDERLINE = re.compile(r"(?:-+|=+) *")
 HTML_BLOCK = re.compile(
-    r"<(?:(?P<special>!--|\?|!\[CDATA\[|(?-i:![A-Z]))|(?P<raw>pre|script|style|textarea)(?=[ >]|$)|"
+    r"<(?:(?P<special>!--|\?|(?-i:!\[CDATA\[)|(?-i:![A-Z]))|"
+    r"(?P<raw>pre|script|style|textarea)(?=[ >]|$)|"
     r"/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|"
     r"dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|"
     r"hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|"
@@ -23,7 +24,7 @@ HTML_BLOCK = re.compile(
     re.IGNORECASE | re.ASCII,
 )
 RAW_HTML_END = re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE | re.ASCII)
-HTML_END = {"!--": re.compile(r"-->"), "?": re.compile(r"\?>"), "![cdata[": re.compile(r"\]\]>")}
+HTML_END = {"!--": re.compile(r"-->"), "?": re.compile(r"\?>"), "![CDATA[": re.compile(r"\]\]>")}
 HTML_DECLARATION_END = re.compile(r">")
 RAW_HTML_TAGS = ("pre", "script", "style", "textarea")
 HTML_TOKEN_START = re.compile(r"<|&(?=[a-zA-Z][-.a-zA-Z0-9]*;|#(?:[0-9]+|[xX][0-9a-fA-F]+);)")
@@ -98,8 +99,8 @@ class VisibleHTML(HTMLParser):
         return self.parse_inert(i + 2, HTML_END["?"], self.handle_pi)
 
     def parse_html_declaration(self, i):
-        if self.rawdata[i:i + 9].lower() == "<![cdata[":
-            return self.parse_inert(i + 9, HTML_END["![cdata["], self.unknown_decl)
+        if self.rawdata[i:i + 9] == "<![CDATA[":
+            return self.parse_inert(i + 9, HTML_END["![CDATA["], self.unknown_decl)
         return self.parse_inert(i + 2, HTML_DECLARATION_END, self.handle_decl)
 
 
@@ -239,7 +240,7 @@ def command_text(body):
                 if (leading == "<" and (html := HTML_BLOCK.match(columns, indent))
                         and (not (all_matched and paragraph) or not html["standalone"])):
                     if special := html["special"]:
-                        html_end = HTML_END.get(special.lower(), HTML_DECLARATION_END)
+                        html_end = HTML_END.get(special, HTML_DECLARATION_END)
                     elif html["raw"]:
                         html_end = RAW_HTML_END
                     elif in_quote:

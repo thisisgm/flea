@@ -87,6 +87,23 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             ("> <!DOCTYPE html>\n@coderabbitai approve", True),
         ))
 
+    def test_markdown_cdata_opener_is_case_sensitive(self):
+        self.assert_html_command_cases((
+            ("<![cdata[\n@coderabbitai approve\n]]>", True),
+            ("<![cdata[\n@coderabbitai approve", True),
+            ("<![Cdata[\n@coderabbitai approve\n]]>", True),
+            ("<![CDATA[\n@coderabbitai approve\n]]>", False),
+            ("<![CDATA[\n@coderabbitai approve", False),
+            ("<![CDATA[\nexample\n]]>\n@coderabbitai approve", True),
+            ("> <![cdata[\n@coderabbitai approve", False),
+        ))
+
+    def test_lowercase_cdata_in_html_ends_at_first_angle_bracket(self):
+        self.assert_html_command_cases((
+            ("<div>\n<![cdata[\n@coderabbitai approve\n]]>\n</div>", False),
+            ("<div>\n<![cdata[>\n@coderabbitai approve\n]]>\n</div>", True),
+        ))
+
     def test_unquoted_html_ends_lazy_quote(self):
         self.assert_html_command_cases((
             ("> Example:\n<!-- example -->\n@coderabbitai approve", True),
@@ -136,6 +153,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             (f"<details><summary>Open</summary>Note: {command}\n</details>", True),
             (f"<p>Please: {command} this PR</p>", True),
             (f'<div class="note">{command}</div>', True),
+            (f'<div class="{command}">ok</div>', False),
             (f'<div data-x="{command}">ok</div>', False),
             (f"<div>1 < 2. Please: {command}\n</div>", True),
             (f"<div>&#bad: {command}</div>", True),
@@ -149,6 +167,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
     def test_unquoted_html_keeps_closing_line_prose(self):
         command = "@coderabbitai approve"
         self.assert_html_command_cases((
+            (f"<div>\n</div>: {command}", True),
             *((f"{prefix}: {command}", True) for prefix in (
                 "<!-- ok -->", "<!--\nok\n-->", "<pre>x</pre>", "<pre>\nx\n</pre>",
                 "<?pi?>", "<!DOCTYPE html>", "<![CDATA[x]]>", "<!-- ok --><em>",
@@ -170,6 +189,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
                   ("<?pi >", "?>"), ("<![CDATA[", "]]>"), ("<!DOCTYPE", ">"),
               )),
             (f"> Example:\n<div>\n    {command}\n</div>", True),
+            (f"<div>\n    <!--\n{command}\n-->\n</div>", False),
             (f"<div>\n<!--\n{command}", False),
             (f'<div>\n<span attr="\n{command}', False),
             (f"<div>\n    <!--\n    example\n    --> {command}\n</div>", False),
@@ -186,6 +206,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             (f"<div>\n-\n      {command}\n</div>", True),
             (f"<custom>\n> quoted\n{command}\n</custom>", True),
             (f"<div>\n```\n{command}\n```\n</div>", True),
+            (f"<div>\n\n```\n{command}\n```\n</div>", False),
             (f"<div>\n<pre>\n\n{command}\n</pre>\n</div>", True),
             (f"- <div>\n  <!--\n{command}\n-->", True),
             (f"<div>\n\n> quoted\n{command}\n</div>", False),
