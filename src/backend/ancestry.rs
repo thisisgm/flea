@@ -165,12 +165,41 @@ fn pump(fd: c_int, wake: mpsc::Sender<Ask>) {
     }
 }
 
-// Sample: "/w/a" answers its device and inode while it is a folder, None once nothing or a file answers there.
-pub(crate) fn identity(dir: &Path) -> Option<(u64, u64)> {
+#[cfg(test)]
+thread_local! {
+    static NEXT_METADATA_ERROR: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+}
+
+fn metadata(dir: &Path) -> io::Result<std::fs::Metadata> {
+    #[cfg(test)]
+    if let Some(errno) = NEXT_METADATA_ERROR.take() {
+        return Err(io::Error::from_raw_os_error(errno));
+    }
     std::fs::metadata(dir)
-        .ok()
-        .filter(|meta| meta.is_dir())
-        .map(|meta| (meta.dev(), meta.ino()))
+}
+
+enum DirLookup {
+    Dir((u64, u64)),
+    Absent,
+    Inconclusive,
+}
+
+fn lookup_dir(dir: &Path) -> DirLookup {
+    match metadata(dir) {
+        Ok(meta) if meta.is_dir() => DirLookup::Dir((meta.dev(), meta.ino())),
+        Ok(_) => DirLookup::Absent,
+        Err(err) => match err.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => DirLookup::Absent,
+            _ => DirLookup::Inconclusive,
+        },
+    }
+}
+
+pub(crate) fn identity(dir: &Path) -> Option<(u64, u64)> {
+    match lookup_dir(dir) {
+        DirLookup::Dir(id) => Some(id),
+        DirLookup::Absent | DirLookup::Inconclusive => None,
+    }
 }
 
 // What a check finds at a followed path: nothing new, another folder under the same name, or nothing there.
@@ -184,11 +213,14 @@ pub(crate) enum Verdict {
 // Sample: "/w/p/open-me" recorded, then `mv /w/p /x` answers Gone("/w").
 // A listed folder nothing could stat (a gvfs path gio reads past a disconnected FUSE mount) is left to its own re-list.
 pub(crate) fn verdict(base: &Path, recorded: Option<(u64, u64)>) -> Verdict {
-    match (identity(base), recorded) {
-        (Some(now), Some(was)) if now == was => Verdict::Same,
-        (Some(_), _) => Verdict::Replaced,
-        (None, None) => Verdict::Same,
-        (None, Some(_)) => Verdict::Gone(nearest_parent(base, |p| p.is_dir())),
+    match (lookup_dir(base), recorded) {
+        (DirLookup::Dir(now), Some(was)) if now == was => Verdict::Same,
+        (DirLookup::Dir(_), _) => Verdict::Replaced,
+        (DirLookup::Absent, None) | (DirLookup::Inconclusive, _) => Verdict::Same,
+        // Start above the departed path in case it reappears during the parent lookup.
+        (DirLookup::Absent, Some(_)) => base.parent().map_or(Verdict::Same, |parent| {
+            Verdict::Gone(nearest_parent(parent, Path::is_dir))
+        }),
     }
 }
 

@@ -287,6 +287,37 @@ fn a_known_folder_moved_before_follow_reports_gone() {
     );
 }
 
+#[test]
+fn a_transient_metadata_error_keeps_the_known_folder_armed() {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    let dir = TestDir::new("ancestry-transient-stat");
+    let open = dir.dir("open-me");
+    let id = identity(&open).unwrap();
+    let fd = unsafe { inotify_init1(IN_CLOEXEC) };
+    assert!(fd >= 0, "this box has no inotify to test with");
+    let _owned = unsafe { OwnedFd::from_raw_fd(fd) };
+    let mut follower = Follower {
+        fd,
+        clients: HashMap::new(),
+        refs: HashMap::new(),
+    };
+    let (tx, rx) = crate::backend::events::channel();
+    NEXT_METADATA_ERROR.set(Some(libc::EIO));
+    follower.follow(1, tx, open.clone(), Some(id));
+    let wds = follower.clients[&1].wds.clone();
+    assert!(!wds.is_empty());
+    follower.settle(1, false);
+    assert_eq!(NEXT_METADATA_ERROR.get(), None);
+    assert!(rx.try_recv().is_err(), "transient EIO reported departure");
+    assert_eq!(follower.clients[&1].id, Some(id));
+    assert_eq!(follower.clients[&1].wds, wds);
+
+    std::fs::rename(&open, dir.join("moved")).unwrap();
+    follower.settle(1, false);
+    assert!(matches!(rx.try_recv(), Ok(Event::Gone(gone))
+            if gone.path == open && gone.parent == dir.path()));
+}
+
 // Each folder's watch is counted per client, and the last client leaving takes it out of the kernel.
 #[test]
 fn a_shared_folder_watch_goes_when_the_last_client_leaves() {
