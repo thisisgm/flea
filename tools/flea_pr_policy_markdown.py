@@ -1,7 +1,8 @@
-"""Extract plain-text CodeRabbit commands from GitHub comment bodies."""
+"""Extract visible paragraphs from GitHub comment bodies."""
 
 from bisect import bisect_left
 from html.parser import HTMLParser
+from itertools import chain, groupby
 import re
 
 
@@ -24,6 +25,7 @@ HTML_BLOCK = re.compile(
     re.IGNORECASE | re.ASCII,
 )
 RAW_HTML_END = re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE | re.ASCII)
+INLINE_PRE_END = re.compile(r"</pre\s*>", re.IGNORECASE | re.ASCII)
 HTML_END = {"!--": re.compile(r"-->"), "?": re.compile(r"\?>"), "![CDATA[": re.compile(r"\]\]>")}
 HTML_DECLARATION_END = re.compile(r">")
 RAW_HTML_TAGS = ("pre", "script", "style", "textarea")
@@ -31,7 +33,7 @@ HTML_BREAK_TAGS = {
     "address", "article", "aside", "blockquote", "br", "caption", "center", "dd", "details",
     "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
     "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "legend", "li", "main",
-    "menu", "nav", "ol", "optgroup", "option", "p", "search", "section", "summary", "table",
+    "menu", "nav", "ol", "optgroup", "option", "p", "pre", "search", "section", "summary", "table",
     "tbody", "td", "tfoot", "th", "thead", "tr", "ul",
 }
 HTML_REFERENCE = r"&(?=[a-zA-Z][-.a-zA-Z0-9]*;|#(?:[0-9]+|[xX][0-9a-fA-F]+);)"
@@ -46,12 +48,7 @@ INLINE_HTML_TOKEN_START = re.compile(
 ESCAPED_ANGLE = re.compile(r"\\\\|\\<")
 MASK = "\x00"
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
-SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
 BACKTICK_RUN = re.compile(r"`+")
-CODERABBIT_COMMAND = re.compile(
-    r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
-    r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
-)
 
 
 class VisibleHTML(HTMLParser):
@@ -59,6 +56,9 @@ class VisibleHTML(HTMLParser):
 
     def __init__(self, *, inline=False):
         self.inline = inline
+        self.output = self.parts = []
+        self.quoted = []
+        self.quote_depth = 0
         if inline:
             self.CDATA_CONTENT_ELEMENTS = self.RCDATA_CONTENT_ELEMENTS = ()
         self.token_start = INLINE_HTML_TOKEN_START if inline else HTML_TOKEN_START
@@ -66,9 +66,7 @@ class VisibleHTML(HTMLParser):
 
     def reset(self):
         super().reset()
-        self.parts = []
         self.in_raw = False
-        self.quote_depth = 0
         self.missing_inert_ends = set()
         self.interesting = self.token_start
 
@@ -78,43 +76,68 @@ class VisibleHTML(HTMLParser):
         self.interesting = self.token_start
 
     def handle_entityref(self, name):
-        if not self.in_raw and not self.quote_depth:
-            self.parts.append(MASK)
+        self.handle_data(MASK)
 
     handle_charref = handle_entityref
 
     def handle_data(self, data):
-        if not self.in_raw and not self.quote_depth:
-            self.parts.append(data)
+        if data and not self.in_raw:
+            self.output.append(data if self.inline else data.replace("`", MASK).replace("<", MASK))
 
     def handle_starttag(self, tag, attrs):
         if self.in_raw:
             return
         self.in_raw = tag in self.CDATA_CONTENT_ELEMENTS
-        if not self.quote_depth and (self.in_raw or tag in HTML_BREAK_TAGS):
-            self.parts.append("\n")
         if tag == "blockquote":
-            self.quote_depth += 1
+            self.handle_blockquote(closing=False)
+        elif self.in_raw or tag in HTML_BREAK_TAGS:
+            self.output.append("\n")
 
     def handle_endtag(self, tag):
         if self.in_raw:
             if tag not in self.CDATA_CONTENT_ELEMENTS:
                 return
             self.in_raw = False
-        elif tag == "blockquote" and self.quote_depth:
-            self.quote_depth -= 1
+        elif tag == "blockquote":
+            self.handle_blockquote(closing=True)
+            return
         elif tag not in HTML_BREAK_TAGS:
             return
-        if not self.quote_depth:
-            self.parts.append("\n")
+        self.output.append("\n")
 
-    def parse_inert(self, i, opener_length, end_pattern):
+    def handle_blockquote(self, *, closing):
+        # Pass raw HTML quote tags through to the paragraph scanner in source order.
+        if not self.inline:
+            self.parts.append("\n</blockquote>" if closing else "\n<blockquote>")
+            return
+        if closing:
+            self.quote_depth = max(0, self.quote_depth - 1)
+            if not self.quote_depth:
+                self.quoted.clear()
+                self.output = self.parts
+        self.output.append("\n")
+        if not closing:
+            self.quote_depth += 1
+            self.output = self.quoted
+
+    def parse_starttag(self, i):
+        end = super().parse_starttag(i)
+        if self.inline and end > i and self.lasttag == "pre" and self.rawdata[end - 2:end] != "/>":
+            if match := self.inert_end(end, INLINE_PRE_END):
+                self.output.append("\n")
+                return match.end()
+        return end
+
+    def inert_end(self, start, end_pattern):
         # Each parser receives one complete block or paragraph in a single feed.
         if end_pattern not in self.missing_inert_ends:
-            match = end_pattern.search(self.rawdata, i + opener_length)
-            if match:
-                return match.end()
+            if match := end_pattern.search(self.rawdata, start):
+                return match
             self.missing_inert_ends.add(end_pattern)
+
+    def parse_inert(self, i, opener_length, end_pattern):
+        if match := self.inert_end(i + opener_length, end_pattern):
+            return match.end()
         if not self.inline:
             return -1
         self.handle_data("<")
@@ -131,21 +154,18 @@ class VisibleHTML(HTMLParser):
             return self.parse_inert(i, 9, HTML_END["![CDATA["])
         return self.parse_inert(i, 2, HTML_DECLARATION_END)
 
-
-def extract_html_text(block, *, inline=False):
-    parser = VisibleHTML(inline=inline)
-    parser.feed(block)
-    # The parser can leave incomplete markup buffered after the single feed.
-    if inline or parser.rawdata == "<":
-        parser.handle_data(parser.rawdata)
-    return "".join(parser.parts)
+    def scan(self, block):
+        self.reset()
+        self.feed(block)
+        # The parser can leave incomplete markup buffered after the single feed.
+        if self.inline or self.rawdata == "<":
+            self.handle_data(self.rawdata)
 
 
 def html_block_text(block):
-    # Tag-only lines do not split the prose. Protect literal angles and backticks
-    # from inline Markdown parsing after HTML extraction.
-    text = PARAGRAPH_BREAK.sub("\n", extract_html_text(block))
-    return text.replace("`", MASK).replace("<", MASK)
+    parser = VisibleHTML()
+    parser.scan(block)
+    return PARAGRAPH_BREAK.sub("\n", "".join(parser.parts))
 
 
 def html_closing_text(columns, end):
@@ -362,23 +382,18 @@ def mask_inline_code(paragraph):
     return "".join(parts)
 
 
-def has_coderabbit_command(body):
-    text = "\n".join(command_text(body))
-    for paragraph in PARAGRAPH_BREAK.split(text):
+def visible_paragraphs(body):
+    parser = VisibleHTML(inline=True)
+    for paragraph in PARAGRAPH_BREAK.split("\n".join(command_text(body))):
         plain = mask_inline_code(paragraph.strip("\n"))
         if "<" in plain:
             if "\\<" in plain:
                 plain = ESCAPED_ANGLE.sub(lambda match: match[0].replace("<", MASK), plain)
-            plain = PARAGRAPH_BREAK.sub("\n", extract_html_text(plain, inline=True))
-        sentences = SENTENCE.finditer(plain)
-        sentence = None
-        for match in CODERABBIT_COMMAND.finditer(plain):
-            start = match.start()
-            if start == 0:
-                return True
-            while sentence is None or sentence.end() <= start:
-                sentence = next(sentences)
-            # A colon or soft break can leave the command inside a question.
-            if sentence.start() >= start or plain[sentence.end() - 1] != "?":
-                return True
-    return False
+            parser.scan(plain)
+        else:
+            parser.handle_data(plain)
+        # An empty part separates paragraphs, even when a quote spans them.
+        parser.output.append("")
+    for visible, parts in groupby(chain(parser.parts, parser.quoted), key=bool):
+        if visible:
+            yield PARAGRAPH_BREAK.sub("\n", "".join(parts))

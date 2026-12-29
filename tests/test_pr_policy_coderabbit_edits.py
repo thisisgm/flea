@@ -3,23 +3,11 @@ from datetime import timedelta
 from io import StringIO
 from itertools import product
 
-from tests.pr_policy_fixture import CODERABBIT, OLD, REPORT, CodeRabbitPolicyCase, review, score
-from flea_pr_policy_markdown import command_text, extract_html_text
+from tests.pr_policy_fixture import REPORT, CodeRabbitPolicyCase, score
+from flea_pr_policy_markdown import command_text, html_block_text
 
 
 class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
-    def command_fixture(self, lane, posted, updated=None, body="@coderabbitai approve"):
-        fixture = self.fixture()
-        previous = REPORT - timedelta(minutes=1)
-        fixture.reviews.insert(0, dict(
-            review("CHANGES_REQUESTED", at=previous, commit_id=OLD, user=CODERABBIT), id=2,
-        ))
-        user = {"login": "other-contributor", "type": "User"}
-        item = (review("COMMENTED", body, posted, user=user) if lane == "reviews"
-                else score(body, user=user, at=posted))
-        getattr(fixture, lane).append(dict(item, id=3, author_association="NONE", updated_at=updated))
-        return fixture
-
     def test_either_command_timestamp_can_fall_in_approval_window(self):
         before = REPORT - timedelta(minutes=2)
         previous = REPORT - timedelta(minutes=1)
@@ -47,16 +35,6 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
                         self.assertEqual(fixture.run(), 1)
                     self.assertIn("Could not enforce policy", error.getvalue())
                     self.assertEqual(fixture.writes, [])
-
-    def assert_html_command_cases(self, cases):
-        for body, is_command in cases:
-            for lane in ("comments", "inline", "reviews"):
-                with self.subTest(lane=lane, body=body):
-                    fixture = self.command_fixture(lane, REPORT, body=body)
-                    if is_command:
-                        self.assert_closed(fixture, "CodeRabbit approval disqualified by non-maintainer bot command")
-                    else:
-                        self.assert_stamped(fixture)
 
     def test_search_tag_preserves_quoted_paragraph(self):
         self.assert_html_command_cases((
@@ -321,7 +299,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
         with self.subTest("comment-only tail does not join the next paragraph"):
             self.assertEqual(list(command_text("<!-- a --> <!-- b -->\nnext")), ["", "", "", "next"])
         with self.subTest("no bytes are emitted for closed inert markup"):
-            self.assertEqual(extract_html_text("a<!-- x\ny --><?pi?><![CDATA[x]]><!DOCTYPE html>b"), "ab")
+            self.assertEqual(html_block_text("a<!-- x\ny --><?pi?><![CDATA[x]]><!DOCTYPE html>b"), "ab")
 
     def test_block_raw_tags_leave_breaks_around_hidden_content(self):
         command = "@coderabbitai approve"

@@ -220,6 +220,28 @@ class CodeRabbitPolicyCase(TestCase):
             fixture.timeline = [ready_event()]
         return fixture
 
+    def command_fixture(self, lane, posted, updated=None, body="@coderabbitai approve"):
+        fixture = self.fixture()
+        previous = REPORT - timedelta(minutes=1)
+        fixture.reviews.insert(0, dict(
+            review("CHANGES_REQUESTED", at=previous, commit_id=OLD, user=CODERABBIT), id=2,
+        ))
+        user = {"login": "other-contributor", "type": "User"}
+        item = (review("COMMENTED", body, posted, user=user) if lane == "reviews"
+                else score(body, user=user, at=posted))
+        getattr(fixture, lane).append(dict(item, id=3, author_association="NONE", updated_at=updated))
+        return fixture
+
+    def assert_html_command_cases(self, cases):
+        for body, is_command in cases:
+            for lane in ("comments", "inline", "reviews"):
+                with self.subTest(lane=lane, body=body):
+                    fixture = self.command_fixture(lane, REPORT, body=body)
+                    if is_command:
+                        self.assert_closed(fixture, "CodeRabbit approval disqualified by non-maintainer bot command")
+                    else:
+                        self.assert_stamped(fixture)
+
     def assert_stamped(self, fixture):
         self.assertEqual(fixture.run(), 0)
         self.assertEqual(fixture.pr["labels"], [{"name": READY_LABEL}])

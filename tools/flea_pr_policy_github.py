@@ -6,7 +6,7 @@ import json
 import re
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from flea_pr_policy_markdown import has_coderabbit_command
+from flea_pr_policy_markdown import visible_paragraphs
 
 
 CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
@@ -28,6 +28,11 @@ DECISIVE_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED"}
 SUBMITTED_REVIEW_STATES = DECISIVE_REVIEW_STATES | {"COMMENTED", "DISMISSED"}
 MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
 REVIEW_REQUIREMENTS = {"coderabbit": "CodeRabbit approval or maintainer approval", "greptile": "Greptile 5/5"}
+SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
+CODERABBIT_COMMAND = re.compile(
+    r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
+    r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
+)
 
 
 def typed(value, kind):
@@ -121,6 +126,22 @@ def latest_decisive_verdict(head, reviews):
         and sha(review["commit_id"]) == head
     )
     return max(verdicts, default=(None, 0, False))
+
+
+def has_coderabbit_command(body):
+    for plain in visible_paragraphs(body):
+        sentences = SENTENCE.finditer(plain)
+        sentence = None
+        for match in CODERABBIT_COMMAND.finditer(plain):
+            start = match.start()
+            if start == 0:
+                return True
+            while sentence is None or sentence.end() <= start:
+                sentence = next(sentences)
+            # A colon or soft break can leave the command inside a question.
+            if sentence.start() >= start or plain[sentence.end() - 1] != "?":
+                return True
+    return False
 
 
 def untrusted_command_times(items, time_key, pr_author):
