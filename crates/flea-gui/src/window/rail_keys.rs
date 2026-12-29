@@ -19,6 +19,7 @@ pub(crate) fn window_action(action: &str) -> bool {
             | "copydirpath"
     ) || action.starts_with("tab")
         || action.starts_with("textSize")
+        || flea::keys::actions::is_window_command(action)
 }
 
 fn rail_owns(action: &str) -> bool {
@@ -67,11 +68,9 @@ impl Shell {
             !(stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform);
         let mirrored = window.layout_mirrored();
         if producer.update(cx, |producer, cx| {
-            producer.mark_key(
-                crate::window::input::reading(&stroke.key, mirrored),
-                plain,
-                cx,
-            )
+            let key = crate::window::input::reading(&stroke.key, mirrored);
+            producer.mark_key(key, plain, cx)
+                || (plain && !stroke.modifiers.shift && producer.heading_key(key, cx))
         }) {
             join.focus_on_open = None;
             join.ranks.keep_keyboard();
@@ -102,6 +101,7 @@ impl Shell {
         };
         let custom = custom.filter(|bound| match action {
             Match::Action("sidebar" | "addNetwork") => true,
+            Match::Action(action) if flea::keys::actions::is_window_command(action) => true,
             Match::Action(_) => matches!(bound, Some(Bound::Builtin("sidebar"))),
             Match::Unbound => matches!(bound, Some(Bound::Builtin("sidebar" | "addNetwork"))),
             Match::Suppressed => false,

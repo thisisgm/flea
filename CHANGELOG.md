@@ -6,6 +6,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 ## [Unreleased]
 
 - MIME type, file icon and alias tables use less memory, and common file names match their types faster (#1098, @Jordan-Hall).
+- Content search processes ripgrep results faster by reading the fields it needs directly and computing each path's ranking keys once (#1100, @Jordan-Hall).
 - Trash, permanent delete, Duplicate, Paste as links and permission changes on several files work beside a running copy, move, archive or send job when they touch none of its files, instead of being refused until it ends. One of them runs at a time, and Undo and Redo still wait for the job (#1080, @filip-spaldon).
 - Press `i` in Quick Look to show the filename, size, modified time, and available dimensions, duration, page count, or kind. Left and Right step through ordinary file previews in the window and terminal. In terminal Quick Look, Up, Down, `j`, `k`, and the wheel scroll text. Space activates the focused PDF control or plays and pauses media (#1078, @muellan).
 - Escape leaves running jobs alone. Cancel in the Jobs card and Stop running operation in the Command Palette ask before stopping an operation, with Keep running selected by default (#496, @filip-spaldon).
@@ -104,6 +105,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Add the Commander keybinding preset beside Default, Vim, Mac, and Windows in Settings > Keys (Default plus `F5` Copy to other pane, `F6` Move to other pane, `F7` New folder, and `F8` Move to Trash, while keeping `F3` Dual pane, `F4` Autofit columns, `Space` Quick Look, and `Ctrl+R` Reload), along with bindable `copyToOther` and `moveToOther` actions that open the Copy To / Move To card pre-filled with the opposite pane's path in Dual Pane or the current folder otherwise (#532, @Woogy7).
 - Sending many files to a cloud or SFTP remote through rclone is much faster: 50 small files to a server at 40 ms take 11 seconds instead of 93. Progress, retry and error lines still name each file.
 - Sorting a large folder by kind or extension, grouping it by kind, or listing it with folders among the files is several times faster, with the same order as before.
+- Large folders sort faster by name, kind, size, or date when many entries share a sort key (#1099, @Jordan-Hall).
 - Local folders still open when a server stops answering, even if another mount has a name that is not valid UTF-8.
 - Pasting or merging many files onto an sshfs, SFTP or SMB share checks the target folder once instead of asking the server about every file, and a server that stops answering no longer hangs the conflict check.
 - Show file and folder status emblem overlays from `user.sync.status` extended attributes and the new viewport-batched `emblems` plugin kind (`synced`, `syncing`, `partial`, `conflict`, `excluded`, `shared`, `error`, `locked`) across List, Grid, and Columns, with plugin-over-xattr precedence, live invalidation events, and Settings > View > Layout controls for badge corner placement (`emblemCorner`) and max badges per item (`emblemMaxCount`) (#275, @gameticharles, @javagaba).
@@ -153,6 +155,11 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - A new file, new folder, permission change, bulk rename, tag change, paste or link on a server that stopped answering no longer freezes local folders.
 - Stop the listing watch reader thread and close its inotify descriptor when a backend watch drops, preventing inotify instance leaks across backend lifetimes.
 - The file dialog filters a large folder faster when the filter has many patterns: 100,000 files against 67 patterns take about 20 ms instead of 100.
+
+### Added
+
+- On desktops that draw no titlebar for Flea, such as GNOME on Wayland, the toolbar shows Minimize, Maximize, Fullscreen and Close buttons on the side and in the order the desktop uses, and a double click on the empty toolbar maximizes the window. Settings > Display > Window controls offers Automatic, Always and Never; Always adds Omarchy and tiling desktops, and a titlebar the desktop draws always wins. By default Omarchy, tiling desktops and every window with a titlebar look as before. `F11` toggles fullscreen, and minimize, maximize and close can be bound in Settings > Keys and run from the Command Palette (#1094, @danielaraujovas560-web).
+- Fold any titled sidebar section by clicking its title, or with Left on the keyboard: Enter, Space and Left fold it, Right opens it, and Up, Down, `j` and `k` move between titles. The Command Palette and tab icons still find the places inside a folded section (#1093, @jwkicklighter).
 
 ### Fixed
 

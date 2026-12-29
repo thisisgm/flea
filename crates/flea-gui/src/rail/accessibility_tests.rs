@@ -13,7 +13,7 @@ impl Target {
     fn row_index(&self) -> usize {
         match self {
             Self::Row { index, .. } => *index,
-            Self::AddShare => panic!("expected a place"),
+            Self::AddShare | Self::Heading(..) => panic!("expected a place"),
         }
     }
 }

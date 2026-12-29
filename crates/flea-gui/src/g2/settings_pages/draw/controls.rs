@@ -26,47 +26,13 @@ impl Rows<'_> {
             )
     }
 
-    /// The same icon slot is used for each control, including search results.
-    fn slot(&self, row: &Row) -> Div {
-        let urgent = row.role == Role::Error;
-        let ink = if urgent {
-            self.ink.error
-        } else if row.glyph == "maximize" {
-            self.ink.row_icon(self.ink.muted_frame, 4.5)
-        } else {
-            self.ink.muted_frame
-        };
-        let s = self.s();
-        let drawn = match (row.mark, super::super::option_icons::name(row)) {
-            ("", "") => None,
-            ("", "arrow-left")
-                if crate::locale_geometry::Direction::from_locale(
-                    self.view.panel.catalog.locale(),
-                )
-                .is_rtl() =>
-            {
-                Some(mark("arrow-right", s.of(g::ROW_MARK), ink))
-            }
-            ("", glyph) => Some(mark(glyph, s.of(g::ROW_MARK), ink)),
-            ("flea", _) => Some(mark("flea", s.of(g::ROW_MARK), ink)),
-            (brand, _) => Some(mark(brand, s.of(g::BRAND_MARK), ink)),
-        };
-        div()
-            .w(self.px(MARK_SLOT))
-            .h(self.px(g::ROW_MARK))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .children(drawn)
-    }
-
     /// A label and its control: value, caption, segment or chevron, lock, box, in SettingsRow.qml's order.
     pub(super) fn control(
         &self,
         base: gpui::Stateful<Div>,
         line: &Line<'_>,
         wrapped: bool,
+        window: &gpui::Window,
         cx: &mut Context<SettingsView>,
     ) -> gpui::Stateful<Div> {
         let row = line.row;
@@ -106,9 +72,21 @@ impl Rows<'_> {
             label: 0.,
             value: width * g::VALUE_SHARE,
             caption: (width * g::CAPTION_SHARE).round(),
+            stacked: false,
         });
-        let value = if line.summary.is_empty() {
-            div()
+        let value_box = || {
+            let id = row.id.clone();
+            div().debug_selector(move || format!("settings-value-{id}"))
+        };
+        let value = if room.stacked {
+            value_box()
+                .w(px(room.value))
+                .whitespace_normal()
+                .line_height(px(self.s().line(g::WRAP_LINE)))
+                .text_color(value_ink)
+                .child(SharedString::from(row.value.resolve(catalog)))
+        } else if line.summary.is_empty() {
+            value_box()
                 .max_w(px(room.value))
                 .whitespace_nowrap()
                 .text_color(value_ink)
@@ -137,54 +115,76 @@ impl Rows<'_> {
                         .map(|text| div().child(SharedString::from(text.clone()))),
                 )
         };
-        base.flex()
+        let wrapped = if room.stacked {
+            self.view
+                .label_lines_in(row, line.bold_run(), room.label, window)
+                > 1
+        } else {
+            wrapped
+        };
+        let label = self.label(line, label_ink, wrapped);
+        let base = base
+            .flex()
             .items_center()
             .gap(self.px(GAP))
             .px(self.px(PAD_X))
-            .child(self.slot(row))
-            .child(self.label(line, label_ink, wrapped))
-            .when(shows_value, |line| line.child(value))
-            .when(!row.caption.is_empty(), |line| {
-                line.child(
-                    div()
-                        .max_w(px(room.caption))
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_size(self.view.typeface.caption)
-                        .text_color(ink.muted)
-                        .child(SharedString::from(row.caption.resolve(catalog))),
-                )
-            })
-            .when(segment, |base| base.child(self.segment(line, cx)))
-            .when(steps || action_chevron, |base| {
-                base.child(
-                    self.view
-                        .probe
-                        .attach(div(), format!("step:{}", row.id))
-                        .id(("settings-chevron", index.unwrap_or(0)))
-                        .children(crate::g2::plugin_settings::mark::Mark::trailing_chevron(
-                            crate::locale_geometry::trailing_chevron(
-                                crate::locale_geometry::Direction::from_locale(catalog.locale())
-                                    .is_rtl(),
-                            ),
-                            self.s().of(MARK_SLOT),
-                            ink.muted_frame,
-                        )),
-                )
-            })
-            .when(row.kind == Kind::Lock, |line| {
-                line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
-            })
-            .when(column_grip(row), |base| base.child(self.grip(line, cx)))
-            .when_some(line.checkbox_state(), |line, state| {
-                line.child(super::super::marks::check_enabled(
-                    state,
-                    ink,
-                    self.corner(),
-                    self.s(),
-                    row.available && !row.inert,
-                ))
-            })
+            .child(self.slot(row));
+        let base = if room.stacked {
+            base.child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .child(label)
+                    .child(value),
+            )
+        } else {
+            base.child(label)
+                .when(shows_value, |line| line.child(value))
+        };
+        base.when(!row.caption.is_empty(), |line| {
+            line.child(
+                div()
+                    .max_w(px(room.caption))
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(self.view.typeface.caption)
+                    .text_color(ink.muted)
+                    .child(SharedString::from(row.caption.resolve(catalog))),
+            )
+        })
+        .when(segment, |base| base.child(self.segment(line, cx)))
+        .when(steps || action_chevron, |base| {
+            base.child(
+                self.view
+                    .probe
+                    .attach(div(), format!("step:{}", row.id))
+                    .id(("settings-chevron", index.unwrap_or(0)))
+                    .when(room.stacked, |chevron| chevron.flex_none())
+                    .children(crate::g2::plugin_settings::mark::Mark::trailing_chevron(
+                        crate::locale_geometry::trailing_chevron(
+                            crate::locale_geometry::Direction::from_locale(catalog.locale())
+                                .is_rtl(),
+                        ),
+                        self.s().of(MARK_SLOT),
+                        ink.muted_frame,
+                    )),
+            )
+        })
+        .when(row.kind == Kind::Lock, |line| {
+            line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
+        })
+        .when(column_grip(row), |base| base.child(self.grip(line, cx)))
+        .when_some(line.checkbox_state(), |line, state| {
+            line.child(super::super::marks::check_enabled(
+                state,
+                ink,
+                self.corner(),
+                self.s(),
+                row.available && !row.inert,
+            ))
+        })
     }
 
     /// Selection stays inside the existing choice bounds.

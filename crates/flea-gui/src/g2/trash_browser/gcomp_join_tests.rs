@@ -10,6 +10,7 @@ fn feedback_remainder_ey21_trash_text_size_chords_paint_each_notice() {
         let (theme, parsed) = crate::palette::Theme::from_text_observed("");
         shell.apply_presentation(
             crate::presentation::Snapshot {
+                buttons: Default::default(),
                 theme,
                 parsed,
                 fonts: crate::presentation::Fonts::from_sources(

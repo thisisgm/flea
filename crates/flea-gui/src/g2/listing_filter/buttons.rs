@@ -6,7 +6,11 @@ use super::{
     StripView,
 };
 use crate::{
-    accessibility, controls, list::Palette, palette::Theme, path::chrome::tip_plate, state::Shell,
+    accessibility, controls,
+    list::Palette,
+    palette::Theme,
+    path::chrome::{tip_plate, TIP_GAP},
+    state::Shell,
 };
 use flea::ui_logic_file_ops::card::ButtonState;
 use gpui::{
@@ -66,9 +70,6 @@ enum Press {
 
 /// Which of the strip's words name a button.
 type Words = fn(&StripText) -> Option<SharedString>;
-
-/// The space between the strip's edge and a button's tooltip.
-const TIP_GAP: f32 = 2.;
 
 struct Spec {
     id: &'static str,

@@ -25,7 +25,7 @@ pub(super) struct Layout {
 
 impl SheetView {
     pub(super) fn palette_layout(&self, window: &Window) -> Layout {
-        let viewport = window.viewport_size();
+        let viewport = self.room(window);
         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
         let caption = f32::from(self.typeface.caption);
         let heading_scale = fit::text_scale(&self.typeface).max(1.);
@@ -101,12 +101,17 @@ mod tests {
     #[test]
     fn palette_scroll_keyboard_pages_start_at_the_search_inset() {
         for (height, base, first, end) in [
-            (720., 14, "palette-action-carry", "palette-action-sort"),
+            (
+                720.,
+                14,
+                "palette-action-carry",
+                "palette-action-sortCreated",
+            ),
             (
                 510.,
                 20,
                 "palette-action-windowNew",
-                "palette-action-sortDefault",
+                "palette-action-sortKind",
             ),
         ] {
             let mut app = test_app();

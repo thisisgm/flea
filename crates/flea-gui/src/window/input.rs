@@ -154,6 +154,10 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
+        if self.window_control_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.settings_dismiss(event, cx) {
             return;
         }

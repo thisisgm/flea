@@ -1,4 +1,5 @@
 //! pl4's places producer in the live rail: saved places become the drawn rows, and activation, menus and renaming leave as requests.
+pub(crate) mod disclosure;
 #[path = "producer_choice.rs"]
 mod producer_choice;
 #[path = "producer_eject.rs"]
@@ -83,6 +84,7 @@ pub struct Producer {
     ime_focus: Option<gpui::FocusHandle>,
     pub directory_reads: u64,
     tail: Vec<RailSection>,
+    folded: disclosure::Folded,
     pub sections: Vec<RailSection>,
     pub provider: Provider,
     pub theme: ThemeRoles,
@@ -179,6 +181,7 @@ impl Producer {
             ime_focus: None,
             directory_reads: 0,
             tail: Vec::new(),
+            folded: Default::default(),
             sections,
             provider,
             theme,
@@ -330,8 +333,12 @@ impl Producer {
     fn press(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
         let Some(index) = self.row_at(event.position) else {
             self.cancel_rename(cx);
+            if event.button == MouseButton::Left && self.press_heading(event.position, cx) {
+                cx.stop_propagation();
+            }
             return;
         };
+        self.model.borrow_mut().heading_cursor = None;
         // Settings can rebuild the entries between the last prepaint and this press.
         let Some(entry) = self.entry(index) else {
             self.cancel_rename(cx);

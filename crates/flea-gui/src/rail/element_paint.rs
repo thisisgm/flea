@@ -1,6 +1,10 @@
 //! Draws the prepared rail rows.
 use super::*;
 
+#[cfg(test)]
+#[path = "heading_plate_tests.rs"]
+pub(super) mod heading_plate_tests;
+
 impl RailElement {
     pub(super) fn paint_rows(
         &self,
@@ -44,28 +48,90 @@ impl RailElement {
             window,
             cx,
         );
+        let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (header, text) in laid.headers.iter().zip(&ready.headers) {
-                text.paint(
-                    header.rect.x,
-                    header.rect.y + header.top_padding,
-                    header.text_height,
-                    heading_ink(&palette),
-                    window,
-                );
+                if !header.visible {
+                    continue;
+                }
+                let expandable = self.producer.read(cx).expandable(header.section);
+                let focused =
+                    expandable && keyboard && model.heading_cursor == Some(header.section);
+                // The cursor's wash would leave the quiet ink too faint, as on a focused row.
+                let ink = if focused {
+                    palette.controls.bright
+                } else {
+                    heading_ink(&palette)
+                };
+                if expandable {
+                    let plate = header.plate(laid.width);
+                    let plate = super::paint::beside_divider(plate, hairline, window);
+                    if focused {
+                        crate::controls::paint_cursor(
+                            plate,
+                            grounds.background,
+                            grounds.controls.fg.opacity(crate::controls::CURSOR),
+                            grounds.controls,
+                            true,
+                            model.corner,
+                            window,
+                        );
+                    } else if hover_wash
+                        && !model.focus_blocked
+                        && !model.menu_open
+                        && model.heading_hovered == Some(header.section)
+                        && box_of(header.hit).contains(&window.mouse_position())
+                        && !cx.has_active_drag()
+                    {
+                        window.paint_quad(fill(
+                            plate,
+                            grounds.controls.fg.opacity(crate::list::HOVER),
+                        ));
+                    }
+                    let fold = model.folds.at(header.section);
+                    let slot = box_of(header.chevron(&metrics));
+                    if !model.cover.hides(slot)
+                        && let Some((key, data)) =
+                            crate::g2::settings_pages::glyphs::svg(header.glyph)
+                    {
+                        #[cfg(test)]
+                        heading_plate_tests::inked(ink);
+                        let _ = window.paint_svg(
+                            slot,
+                            key,
+                            Some(data),
+                            fold.map_or_else(TransformationMatrix::unit, |f| {
+                                folds::chevron_rotation(slot, f.open, window)
+                            }),
+                            ink,
+                            cx,
+                        );
+                    }
+                }
+                let bounds = box_of(header.text_slot(&metrics));
+                #[cfg(test)]
+                heading_plate_tests::inked(ink);
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    text.paint(
+                        header.rect.x,
+                        header.rect.y + header.top_padding,
+                        header.text_height,
+                        ink,
+                        window,
+                    );
+                });
                 if let Some(add) = header.add {
                     if !model.cover.hides(box_of(add)) {
-                        super::add::paint_add(add, palette.muted, window);
+                        super::add::paint_add(add, ink, window);
                     }
                     self.listen_add(add, window);
                 }
             }
-            let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
-            for (at, row) in laid.rows.iter().enumerate() {
+            let mut paint_row = |at: usize, row: &LaidRow, window: &mut Window| {
                 if row.rect.y + row.rect.height <= f32::from(bounds.top())
                     || row.rect.y >= f32::from(bounds.bottom())
                 {
-                    continue;
+                    return;
                 }
                 // SidebarRow.qml held: the favourite under its reorder drag ghosts at the disabled opacity.
                 let held = model
@@ -218,6 +284,18 @@ impl RailElement {
                         cx,
                     );
                 }
+            };
+            for (at, row) in laid.rows.iter().enumerate() {
+                paint_row(at, row, window);
+            }
+            for (at, (row, height)) in laid.transient.iter().enumerate() {
+                let bounds = box_of(Rect {
+                    height: *height,
+                    ..row.rect
+                });
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    paint_row(laid.rows.len() + at, row, window);
+                });
             }
             // Sidebar.qml's reorder bar: Theme.accentEdge hairlines over the boundary, one in the row above.
             if let Some((at, below)) = model.reorder.and_then(|held| held.boundary())

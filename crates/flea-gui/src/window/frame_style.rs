@@ -53,6 +53,10 @@ impl Shell {
                 self.corner,
             ),
         );
-        host.view.update(cx, |view, cx| view.set_look(look, cx));
+        let band = crate::window::title_band::band(window, cx);
+        host.view.update(cx, |view, cx| {
+            view.band = band;
+            view.set_look(look, cx);
+        });
     }
 }

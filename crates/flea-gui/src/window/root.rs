@@ -14,7 +14,7 @@ impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         super::frame_feedback::perf_tests::root_built();
-        self.shell.update(cx, |shell, cx| {
+        let title_band_changed = self.shell.update(cx, |shell, cx| {
             // Root renders first in every frame, so the whole frame paints in one direction.
             window.set_layout_mirrored(shell.mirrored());
             shell.presentation.activity.draws += 1;
@@ -22,6 +22,7 @@ impl Render for Root {
             crate::g2::plugins::custom_icons::sync(&shell.launch.settings.data, cx);
             crate::g2::plugins::emblems::apply_settings(&shell.launch.settings.data, cx);
             shell.sync_icon_pack_settings(cx);
+            let title_band_changed = shell.sync_title_band(window, cx);
             shell.observe_operations(window, cx);
             shell.observe_output(window, cx);
             shell.focus_operation_mount(window, cx);
@@ -36,9 +37,12 @@ impl Render for Root {
                 shell.retire_menu(window, cx);
             }
             shell.menu_frame(window, cx);
+            title_band_changed
         });
+        let below = |cx: &App| self.shell.read(cx).card_layer();
         let (motion, panes_only) = self.shell.update(cx, |shell, cx| shell.mount_motion(cx));
-        let body = if panes_only {
+        // Settings and its nested menus must see a changed work area before this frame paints.
+        let body = if panes_only || title_band_changed {
             self.shell.clone().into_any_element()
         } else {
             self.shell
@@ -64,8 +68,7 @@ impl Render for Root {
             } else {
                 0
             };
-            deferred(div().absolute().top_0().left_0().size_full().child(view))
-                .with_priority(priority)
+            deferred(below(cx).child(view)).with_priority(priority)
         });
         // Quick Look draws over the panes and menus, under the operations card; a closed card mounts nothing.
         let look = self
@@ -84,50 +87,32 @@ impl Render for Root {
             .view
             .clone()
             .filter(|view| view.read(cx).model.card.is_some())
-            .map(|view| {
-                deferred(div().absolute().top_0().left_0().size_full().child(view))
-                    .with_priority(usize::MAX)
-            });
+            .map(|view| deferred(below(cx).child(view)).with_priority(usize::MAX));
         // The bulk rename card takes the same highest layer while it shows.
         let bulk = self
             .shell
             .update(cx, |shell, cx| shell.bulk_rename_layer(window, cx))
-            .map(|layer| {
-                deferred(div().absolute().top_0().left_0().size_full().child(layer))
-                    .with_priority(usize::MAX)
-            });
+            .map(|layer| deferred(below(cx).child(layer)).with_priority(usize::MAX));
         // A plugin action's input card takes the same highest layer while it shows.
         let plugin_input = self
             .shell
             .update(cx, |shell, cx| shell.plugin_input_layer(window, cx))
-            .map(|layer| {
-                deferred(div().absolute().top_0().left_0().size_full().child(layer))
-                    .with_priority(usize::MAX)
-            });
+            .map(|layer| deferred(below(cx).child(layer)).with_priority(usize::MAX));
         // The Properties card takes the same highest layer while it shows.
         let properties = self
             .shell
             .update(cx, |shell, cx| shell.properties_layer(window, cx))
-            .map(|layer| {
-                deferred(div().absolute().top_0().left_0().size_full().child(layer))
-                    .with_priority(usize::MAX)
-            });
+            .map(|layer| deferred(below(cx).child(layer)).with_priority(usize::MAX));
         // The run card takes the same highest layer while it shows.
         let run = self
             .shell
             .update(cx, |shell, cx| shell.run_card_layer(window, cx))
-            .map(|layer| {
-                deferred(div().absolute().top_0().left_0().size_full().child(layer))
-                    .with_priority(usize::MAX)
-            });
+            .map(|layer| deferred(below(cx).child(layer)).with_priority(usize::MAX));
         // The Open With card takes the same highest layer while it shows.
         let open_with = self
             .shell
             .update(cx, |shell, cx| shell.open_with_layer(window, cx))
-            .map(|layer| {
-                deferred(div().absolute().top_0().left_0().size_full().child(layer))
-                    .with_priority(usize::MAX)
-            });
+            .map(|layer| deferred(below(cx).child(layer)).with_priority(usize::MAX));
         // The Permissions card takes the same highest layer while it shows.
         let permissions = self
             .shell
@@ -141,24 +126,25 @@ impl Render for Root {
                     view.corner = self.shell.read(cx).corner;
                     view.catalog = self.shell.read(cx).locale.catalog.clone();
                 });
-                deferred(div().absolute().top_0().left_0().size_full().child(view))
-                    .with_priority(usize::MAX)
+                deferred(below(cx).child(view)).with_priority(usize::MAX)
             });
         // The compress and extract cards take the same highest layer while one shows.
         let archive = self
             .shell
             .update(cx, |shell, cx| shell.archive_layer(window, cx))
-            .map(|layer| {
-                deferred(div().absolute().top_0().left_0().size_full().child(layer))
-                    .with_priority(usize::MAX)
-            });
+            .map(|layer| deferred(below(cx).child(layer)).with_priority(usize::MAX));
         #[cfg(test)]
         let audit = crate::theme_gate::frame::probe(self.shell.clone(), cx);
         #[cfg(not(test))]
         let audit: Option<gpui::AnyElement> = None;
-        let shell = self.shell.clone();
+        let (shell, keys) = (self.shell.clone(), self.shell.clone());
         div()
             .size_full()
+            .capture_key_down(move |event, window, cx| {
+                if keys.update(cx, |shell, cx| shell.window_function_key(event, window, cx)) {
+                    cx.stop_propagation();
+                }
+            })
             .capture_any_mouse_down(move |event, window, cx| {
                 if event.button == gpui::MouseButton::Right {
                     shell.update(cx, |shell, cx| {

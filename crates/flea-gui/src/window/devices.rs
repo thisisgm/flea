@@ -22,20 +22,15 @@ impl Shell {
         let system_volume = system_volume
             || (self.surfaces[side].filesystem.path == path
                 && self.surfaces[side].filesystem.system);
+        if self.keyboard.context != flea::keys::Context::Rail {
+            self.resolve_release_device(side, path, system_volume, cx);
+            return;
+        }
         let Some(join) = &self.rail else {
             return;
         };
-        let from_rail = self.keyboard.context == flea::keys::Context::Rail;
-        let entries = join.places.read(cx).entries();
-        let cursor = join
-            .places
-            .read(cx)
-            .cursor()
-            .and_then(|index| entries.get(index).cloned());
-        if !from_rail {
-            self.resolve_release_device(side, path, system_volume, entries, cx);
-            return;
-        }
+        let places = join.places.read(cx);
+        let cursor = places.cursor().and_then(|index| places.entry(index));
         if let Some(share) = cursor.clone().filter(|row| row.group == Group::Network) {
             self.release_share(side, &share, cx);
             return;

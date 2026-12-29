@@ -23,6 +23,7 @@ pub fn current(action: &RowAction, held: &Held, busy: bool) -> bool {
 
 pub fn swallows(busy: bool, action: &str) -> bool {
     busy && !action.is_empty()
+        && !flea::keys::actions::is_window_command(action)
         && !matches!(
             action,
             "open"

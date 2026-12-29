@@ -293,3 +293,72 @@ fn losing_pane_input_dismisses_the_open_menu(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("plugins-choice-menu").is_none());
     assert_eq!(sent(&wire), before);
 }
+
+#[gpui::test]
+fn live_title_band_change_closes_plugin_dropdown_in_one_frame(cx: &mut TestAppContext) {
+    use crate::window::{
+        dispatch::test_shell::land,
+        title_band::band,
+        window_controls::tests::{decorate, mounted, CLIENT},
+    };
+    use gpui::{size, AppContext, Decorations, TextStyle};
+
+    let (shell, cx) = mounted(
+        cx,
+        r#""windowControls":"always","textSize":{"mode":14}"#,
+        "list",
+    );
+    land(&shell, cx, "/files", Vec::new(), 1);
+    let viewport = size(px(1100.), px(700.));
+    cx.simulate_resize(viewport);
+    decorate(cx, Decorations::Server);
+    let wire = Rc::new(Recorder::default());
+    let pane = shell.update_in(cx, |shell, window, cx| {
+        shell.open_settings(window, cx);
+        let pane = cx.new(|cx| {
+            let theme = crate::palette::Theme::default();
+            let palette = crate::list::Palette::inherited(&TextStyle::default(), theme);
+            let tokens = super::seam::Tokens::on_surface(&palette, theme);
+            PluginsPane::new(super::page_tests::english(), wire.clone(), tokens, 0., cx)
+        });
+        pane.update(cx, |pane, cx| {
+            pane.receive(
+                &super::page_tests::listing(wire.last_id(), vec![saved("papirus")]),
+                cx,
+            );
+            pane.open_at("example.file-icons", PRESET, cx);
+        });
+        shell.settings.plugins.pane = Some(pane.clone());
+        let settings = shell.settings.panel.as_ref().unwrap();
+        settings.update(cx, |view, cx| {
+            view.panel.show_section("plugins");
+            view.panel.side = crate::g2::settings_pages::Side::Pane;
+            view.plugins = Some(pane.clone());
+            cx.notify();
+        });
+        window.focus(&pane.read(cx).focus_handle().clone(), cx);
+        pane
+    });
+    draw(cx);
+    let trigger = index_of(&pane, cx, PRESET);
+    let requests = sent(&wire);
+    for (decorations, height) in [(CLIENT, px(30.)), (Decorations::Server, px(0.))] {
+        keys(cx, "enter");
+        assert_eq!(cursor(&pane, cx), Some(9), "opens on the saved option");
+        assert!(cx.debug_bounds("plugins-choice-menu").is_some());
+        let handle = cx.update(|window, _| window.window_handle());
+        cx.simulate_window_decorations_change(handle, decorations);
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert_eq!(window.viewport_size(), viewport);
+            assert_eq!(band(window, cx), height);
+            let pane = pane.read(cx);
+            assert!(!pane.menu_shows(), "stale dropdown after {decorations:?}");
+            assert_eq!(pane.page().cursor(), Some(trigger));
+            assert!(pane.focus_handle().is_focused(window));
+        });
+        assert!(cx.debug_bounds("plugins-choice-menu").is_none());
+        assert_eq!(sent(&wire), requests);
+    }
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}

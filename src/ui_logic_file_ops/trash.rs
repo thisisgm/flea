@@ -169,6 +169,7 @@ pub fn delete_route(has_trash: bool, writable: bool) -> Route {
 pub fn view_route(action: &str) -> &'static str {
     if matches!(action, "keymapSheet" | "commandPalette" | "pathBar")
         || action.starts_with("textSize")
+        || crate::keys::actions::is_window_command(action)
     {
         "direct"
     } else if action == "settings" || action == "sidebar" || action.starts_with("tab") {

@@ -2,7 +2,7 @@ use super::*;
 use crate::g2::{device_rail::source::SETTLE_MS, plugins::tailnet_fixture::MACHINES};
 use flea::ui_logic_plugin_settings::builtin::{plugins, TAILSCALE};
 
-fn publish_tailnet(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+pub(super) fn publish_tailnet(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.follow_plugins(window, cx);

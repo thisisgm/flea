@@ -1,5 +1,7 @@
 //! The orders whose key is more than a name: each row's fields are read once, then packed into one sortkeys key.
-use super::{directed, extension, finder_cmp, name_order, sortkeys};
+use super::{extension, finder_cmp, sortkeys};
+#[cfg(test)]
+use super::{directed, name_order};
 use crate::backend::listing::Listing;
 use crate::backend::mime::{Db, HashMap};
 use crate::backend::mimelookups::Lookups;
@@ -141,8 +143,11 @@ pub fn order(
     let figure_bits = u128::BITS - high.saturating_sub(low).leading_zeros();
     let extension_bits = u32::BITS - last.leading_zeros();
     let used = PART_BITS + figure_bits + extension_bits;
-    sortkeys::order(
+    sortkeys::order_named(
         l.len(),
+        desc,
+        None,
+        bytes,
         |row| {
             let extension = extensions.map_or(0, |extensions| {
                 if l.is_dir(row) {
@@ -159,12 +164,15 @@ pub fn order(
             let fields = (((u128::from(part(row)) << figure_bits) | figure) << extension_bits)
                 | u128::from(extension);
             // The name key leads with a zero byte; without it the name fills the bits the fields leave, and a cut key still orders.
-            let (head, tail) = name(row, desc);
-            let name = ((u128::from(head) << 64) | u128::from(tail)) << 8;
-            let key = (fields << (u128::BITS - used)) | (name >> used);
+            let key = if used < u128::BITS {
+                let (head, tail) = name(row, desc);
+                let name = ((u128::from(head) << 64) | u128::from(tail)) << 8;
+                (fields << (u128::BITS - used)) | (name >> used)
+            } else {
+                fields
+            };
             ((key >> 64) as u64, key as u64)
         },
-        |a, b| directed(name_order(bytes(a), bytes(b)), desc),
     )
 }
 

@@ -3,20 +3,43 @@ use flea::bytename::ExactText as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-// CHANGES.md search-ranked: nearest the searched folder first, then by the file's own name, then by its folders.
-pub(in crate::backend) fn ranked(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
-    use crate::backend::sort::name_order;
+#[cfg(test)]
+#[path = "contentsorder_tests.rs"]
+mod tests;
 
-    fn depth(path: &[u8]) -> usize {
-        path.iter().filter(|&&byte| byte == b'/').count()
+// CHANGES.md search-ranked: nearest the searched folder first, then by the file's own name, then by its folders.
+// Precomputes slash depth and basename offset once per hit so sorting avoids rescanning paths on every comparison.
+pub(in crate::backend) fn sort_ranked<T>(items: &mut Vec<T>, path: impl Fn(&T) -> &[u8]) {
+    use crate::backend::sort::name_order;
+    if items.len() <= 1 {
+        return;
     }
-    fn name(path: &[u8]) -> &[u8] {
-        path.rsplit(|&byte| byte == b'/').next().unwrap_or(path)
+    let mut keys: Vec<(u32, u32, u32)> = items
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            let bytes = path(item);
+            let mut depth = 0u32;
+            let mut base = 0u32;
+            for at in memchr::memchr_iter(b'/', bytes) {
+                depth += 1;
+                base = (at + 1) as u32;
+            }
+            (depth, base, idx as u32)
+        })
+        .collect();
+    keys.sort_by(|&(da, ba, ia), &(db, bb, ib)| {
+        let (pa, pb) = (path(&items[ia as usize]), path(&items[ib as usize]));
+        da.cmp(&db)
+            .then_with(|| name_order(&pa[ba as usize..], &pb[bb as usize..]))
+            .then_with(|| name_order(pa, pb))
+    });
+    let mut old: Vec<Option<T>> = items.drain(..).map(Some).collect();
+    for (_, _, idx) in keys {
+        if let Some(item) = old[idx as usize].take() {
+            items.push(item);
+        }
     }
-    depth(a)
-        .cmp(&depth(b))
-        .then_with(|| name_order(name(a), name(b)))
-        .then_with(|| name_order(a, b))
 }
 
 type Sorted = (

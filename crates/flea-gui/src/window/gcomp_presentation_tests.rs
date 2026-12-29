@@ -19,7 +19,7 @@ fn gcomp_atomic_font_theme_reaches_both_headers_footer_and_modal(cx: &mut TestAp
         edit(cx, handle, |shell, window, cx| {
             let family = shell.active_typeface().font.family.to_string();
             let fonts = Fonts::from_sources(&format!("[font]\nbase-size={base}\nbody=20\nbody-small={small}\ncaption={caption}"), "", family);
-            shell.apply_presentation(Snapshot { theme, parsed, fonts }, window, cx);
+            shell.apply_presentation(Snapshot { theme, parsed, fonts, buttons: Default::default() }, window, cx);
         });
         frame(cx, handle);
         edit(cx, handle, |shell, window, cx| {

@@ -370,3 +370,6 @@ mod physical;
 
 #[path = "rail_devices_plugin_tests.rs"]
 mod plugins;
+
+#[path = "rail_fold_tests.rs"]
+mod folds;

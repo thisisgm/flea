@@ -82,6 +82,107 @@ fn preview_marks_land_on_whole_pixels_at_sizes_14_and_16() {
     }
 }
 
+/// The box an absolute or relative path of straight lines covers, without its stroke.
+fn path_box(path: &str) -> [f32; 4] {
+    let (mut at, mut start, mut covered) = ((0., 0.), (0., 0.), [f32::MAX, f32::MAX, 0., 0.]);
+    let mut rest = path;
+    while let Some(first) = rest.find(|c: char| c.is_ascii_alphabetic()) {
+        let command = rest.as_bytes()[first] as char;
+        rest = &rest[first + 1..];
+        let end = rest.find(|c: char| c.is_ascii_alphabetic());
+        let numbers = rest[..end.unwrap_or(rest.len())].replace('-', " -");
+        let numbers: Vec<f32> = numbers
+            .split_whitespace()
+            .map(|text| text.parse().unwrap())
+            .collect();
+        match command {
+            'H' => at.0 = numbers[0],
+            'V' => at.1 = numbers[0],
+            'h' => at.0 += numbers[0],
+            'v' => at.1 += numbers[0],
+            'z' => at = start,
+            'M' | 'm' | 'L' | 'l' => {
+                for pair in numbers.chunks(2) {
+                    let from = if command.is_lowercase() { at } else { (0., 0.) };
+                    at = (from.0 + pair[0], from.1 + pair[1]);
+                }
+                if command.eq_ignore_ascii_case(&'m') {
+                    start = at;
+                }
+            }
+            other => panic!("{other} in {path}"),
+        }
+        covered = [
+            covered[0].min(at.0),
+            covered[1].min(at.1),
+            covered[2].max(at.0),
+            covered[3].max(at.1),
+        ];
+    }
+    covered
+}
+
+#[test]
+fn the_window_marks_share_one_box_and_one_stroke_at_every_size() {
+    let part = |svg: &str, name: &str| {
+        let (_, rest) = svg.split_once(&format!(r#"{name}=""#))?;
+        Some(rest.split_once('"')?.0.to_owned())
+    };
+    for (side, near, far, stroke) in [
+        (OMARCHY_MARK, 2., 12., 1.),
+        (MARK, 3., 13., 1.5),
+        (23., 4., 20., 2.),
+    ] {
+        let mut keys = std::collections::HashSet::new();
+        for name in [
+            "minimize",
+            "maximize",
+            "restore",
+            "fullscreen",
+            "unfullscreen",
+            "close",
+        ] {
+            let (key, data) = own_svg(&format!("window-{name}"), side).unwrap();
+            let svg = std::str::from_utf8(data).unwrap();
+            assert!(keys.insert(key.clone()), "{key} is drawn twice");
+            let mut covered = path_box(&part(svg, "d").unwrap());
+            match part(svg, "stroke-width") {
+                Some(width) => {
+                    assert_eq!(width.parse::<f32>().unwrap(), stroke, "{key}");
+                    // A square cap on a diagonal reaches past its end by the stroke's own half diagonal.
+                    let diagonal = if name == "close" { 2_f32.sqrt() } else { 1. };
+                    let reach = stroke / 2. * diagonal;
+                    covered = [
+                        covered[0] - reach,
+                        covered[1] - reach,
+                        covered[2] + reach,
+                        covered[3] + reach,
+                    ];
+                }
+                None => {
+                    let numbers = path_numbers(svg);
+                    // Whole device pixels at scale 2, and a wall as thick as every other mark's.
+                    assert!(numbers.iter().all(|n| (n * 2.).fract() == 0.), "{key}");
+                    assert!(
+                        numbers.contains(&stroke) || numbers.contains(&-stroke) || {
+                            let wall = near + stroke;
+                            numbers.contains(&wall) || numbers.contains(&(far - stroke))
+                        }
+                    );
+                }
+            }
+            let top = if name == "minimize" {
+                far - stroke
+            } else {
+                near
+            };
+            for (got, want) in covered.into_iter().zip([near, top, far, far]) {
+                assert!((got - want).abs() < 0.03, "{key}: {covered:?}");
+            }
+        }
+    }
+}
+
 #[gpui::test]
 fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
     cx: &mut gpui::TestAppContext,
@@ -107,12 +208,14 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
                 preview: Some(true),
                 sidebar: None,
                 live: true,
+                shaded: false,
                 back: false,
                 up: true,
                 filter: false,
                 sort: false,
                 covered: false,
                 corner: 0.,
+                window: None,
             },
             cx,
         )
@@ -150,19 +253,19 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
 fn toolbar_shrinks_gaps_and_pads_below_edge_at_narrow_widths() {
     use crate::{
         list::{Metrics, Typeface},
-        path::chrome::Sizes,
+        path::chrome::{Extra, Sizes},
     };
     use gpui::px;
 
     let face = Typeface::omarchy_default();
     let edge = Metrics::for_typeface(&face).edge;
-    let wide = Sizes::toolbar(&face, px(1200.), false);
+    let wide = Sizes::toolbar(&face, px(1200.), false, Extra::default());
     assert_eq!(wide, Sizes::at(&face));
-    let tight = Sizes::toolbar(&face, px(380.), false);
+    let tight = Sizes::toolbar(&face, px(380.), false, Extra::default());
     assert_eq!((tight.gap, tight.pad), (edge, 6.));
-    let narrow = Sizes::toolbar(&face, px(356.), false);
+    let narrow = Sizes::toolbar(&face, px(356.), false, Extra::default());
     assert_eq!((narrow.gap, narrow.pad), (1., 1.));
     assert!(narrow.gap < edge && narrow.pad < edge);
-    let cramped = Sizes::toolbar(&face, px(100.), false);
+    let cramped = Sizes::toolbar(&face, px(100.), false, Extra::default());
     assert_eq!((cramped.gap, cramped.pad), (0., 0.));
 }

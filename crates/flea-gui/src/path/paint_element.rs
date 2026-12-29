@@ -100,6 +100,7 @@ impl Element for CrumbElement {
                 &paint.typeface,
                 window.viewport_size().width,
                 inputs.sidebar_mark,
+                inputs.window_extra,
             );
             sizes.gap + sizes.slot
         } else {

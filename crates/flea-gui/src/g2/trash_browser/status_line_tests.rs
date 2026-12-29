@@ -62,6 +62,7 @@ fn font_set(
             crate::presentation::Fonts::from_sources("[font]\nbase-size=14", "", family.into());
         shell.apply_presentation(
             crate::presentation::Snapshot {
+                buttons: Default::default(),
                 theme,
                 parsed,
                 fonts,

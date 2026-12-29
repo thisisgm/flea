@@ -90,6 +90,7 @@ mod tailnet_menu;
 pub(crate) mod text_input;
 #[cfg(test)]
 mod tight_window_tests;
+pub(crate) mod title_band;
 mod transitions;
 mod unlock;
 pub(crate) mod user_key_goto;
@@ -102,6 +103,7 @@ pub(crate) mod user_keys_tests;
 mod vf6_tests;
 #[cfg(test)]
 mod view_transition_atomicity_tests;
+pub(crate) mod window_controls;
 
 #[cfg(test)]
 pub(crate) mod fixchrome_tests;

@@ -110,6 +110,7 @@ impl Geometry {
 }
 
 impl QuickLook {
+    /// The card in window coordinates, for a window of this whole size.
     pub fn card(&self, window: gpui::Size<Pixels>) -> Bounds<Pixels> {
         let shape = self
             .subject
@@ -117,12 +118,10 @@ impl QuickLook {
             .map_or(Shape::unknown(State::Unsupported), |s| s.shape);
         let body = self.subject.as_ref().map(|s| &s.body);
         let refused = self.svg.as_ref().and_then(|s| s.refusal).is_some();
-        self.card_geometry(window, self.device_scale).card_for(
-            &shape,
-            body,
-            refused,
-            self.zoom > 1.,
-        )
+        let geometry = self.card_geometry(window, self.device_scale);
+        let mut card = geometry.card_for(&shape, body, refused, self.zoom > 1.);
+        card.origin.y += self.band;
+        card
     }
 
     pub(super) fn picture_inset(&self) -> f64 {
@@ -163,7 +162,7 @@ impl QuickLook {
 
     pub(super) fn card_geometry(&self, window: gpui::Size<Pixels>, device: f64) -> Geometry {
         Geometry {
-            window,
+            window: size(window.width, (window.height - self.band).max(px(0.))),
             expanded: self.expanded,
             tokens: rect::Tokens {
                 bar: f64::from(super::look::bar_height(self.scale)),

@@ -74,6 +74,8 @@ pub struct SheetView {
     /// The scrolled body and its content as the latest frame laid them out.
     pub probe: Probe,
     result_row_height: Option<f32>,
+    /// The title bar the window draws itself, as the latest frame had it.
+    band: gpui::Pixels,
     #[cfg(test)]
     palette_label_layout: std::cell::RefCell<Option<gpui::TextLayout>>,
     key_col: f32,
@@ -102,6 +104,7 @@ impl SheetView {
             corner: super::seams::COMPOSITOR_CORNER_DEFAULT,
             probe: Probe::default(),
             result_row_height: None,
+            band: px(0.),
             #[cfg(test)]
             palette_label_layout: Default::default(),
             key_col: KEY_COL,
@@ -267,6 +270,7 @@ impl Render for SheetView {
             .copied()
             .unwrap_or_default();
         let ink = self.sheet_ink(Ink::inherited(&window.text_style(), theme));
+        self.band = crate::window::title_band::band(window, cx);
         let searching = self.searching();
         self.key_col = self.key_column(window);
         if self.sheet.editable() {

@@ -73,7 +73,7 @@ pub(super) fn print(
                 ),
             p.controls,
             p.radius,
-            ready && view.paints_focus(Focus::Printer),
+            ready && !view.printer_menu.opened() && view.paints_focus(Focus::Printer),
         ),
         cx,
     );

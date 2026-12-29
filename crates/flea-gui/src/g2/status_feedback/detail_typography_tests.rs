@@ -106,6 +106,7 @@ pub(in crate::g2::status_feedback) fn watch(div: Div, text: SharedString, cx: &A
 fn snapshot(base: u32, family: &str) -> Snapshot {
     let (theme, parsed) = crate::palette::Theme::from_text_observed("");
     Snapshot {
+        buttons: Default::default(),
         theme,
         parsed,
         fonts: Fonts::from_sources(&format!("[font]\nbase-size={base}"), "", family.into()),

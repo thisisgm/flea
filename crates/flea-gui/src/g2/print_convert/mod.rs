@@ -28,6 +28,8 @@ mod preview;
 mod printer_menu;
 #[cfg(test)]
 mod printer_menu_tests;
+#[cfg(test)]
+mod printer_title_band_tests;
 pub mod printing;
 mod readers;
 mod replies;

@@ -113,6 +113,12 @@ pub(crate) fn i18n_fit_widths(face: &Typeface) -> (f32, f32) {
 /// One heading as painted: the caption's capitals, its box, its lead and its type size.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LaidHeader {
+    pub section: usize,
+    pub hit: Rect,
+    /// Whether any of the press box is in the viewport.
+    pub visible: bool,
+    pub glyph: &'static str,
+    pub available: f32,
     pub text: String,
     pub rect: Rect,
     pub top_padding: f32,
@@ -171,6 +177,9 @@ impl LaidRow {
 /// Everything one paint put on the rail: the loaded boxes, never an expected rectangle.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Laid {
+    // Closing and partly revealed rows are paint only, never input or accessibility targets.
+    transient: Vec<(LaidRow, f32)>,
+    spacing: layout::Spacing,
     #[cfg(test)]
     pub palette: Option<Palette>,
     pub painted: bool,
@@ -193,6 +202,9 @@ impl Laid {
 /// The producer's rail cursor, the place it lights and the one row whose label is a field.
 #[derive(Default)]
 pub struct RowsModel {
+    pub(crate) folds: folds::Folds,
+    pub heading_cursor: Option<usize>,
+    pub heading_hovered: Option<usize>,
     pub sections: Rc<Vec<DrawnSection>>,
     pub cursor: Option<usize>,
     pub lit: Option<usize>,
@@ -359,6 +371,8 @@ fn indicator_slot(
 
 #[path = "add.rs"]
 mod add;
+#[path = "folds.rs"]
+mod folds;
 pub use add::add_hit;
 #[path = "accessibility.rs"]
 mod accessibility;

@@ -110,10 +110,12 @@ fn finder_cmp(a: &[u8], b: &[u8]) -> Ordering {
             j = b_end;
             continue;
         }
-        let ca = a[i].to_ascii_lowercase();
-        let cb = b[j].to_ascii_lowercase();
-        if ca != cb {
-            return ca.cmp(&cb);
+        if a[i] != b[j] {
+            let ca = a[i].to_ascii_lowercase();
+            let cb = b[j].to_ascii_lowercase();
+            if ca != cb {
+                return ca.cmp(&cb);
+            }
         }
         i += 1;
         j += 1;
@@ -194,14 +196,10 @@ pub fn sort_by_name(l: &mut Listing, desc: bool, hidden_last: bool) -> f64 {
     } else {
         let bytes = |row: usize| l.name(row).as_bytes();
         let shared = sortkeys::shared_prefix((0..l.len()).map(bytes));
-        let order = sortkeys::order(
-            l.len(),
-            |row| {
-                let rank = sortkeys::rank(l.name(row), l.is_dir(row), hidden_last);
-                sortkeys::name_key(&bytes(row)[shared..], rank, desc)
-            },
-            |a, b| directed(name_order(bytes(a), bytes(b)), desc),
-        );
+        let order = sortkeys::order_named(l.len(), desc, Some(shared), bytes, |row| {
+            let rank = sortkeys::rank(l.name(row), l.is_dir(row), hidden_last);
+            sortkeys::name_key(&bytes(row)[shared..], rank, desc)
+        });
         l.spans = order.iter().map(|&row| l.spans[row as usize]).collect();
     }
     t.elapsed().as_secs_f64() * 1000.0

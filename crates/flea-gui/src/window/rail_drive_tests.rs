@@ -347,6 +347,7 @@ fn raildrive_rail_icon_size_answers_the_token(cx: &mut TestAppContext) {
         crate::palette::Theme::from_text_observed("background='#101315'\nforeground='#eeeeee'");
     assert!(parsed.0);
     let snapshot = crate::presentation::Snapshot {
+        buttons: Default::default(),
         theme,
         parsed,
         fonts: crate::presentation::Fonts::from_sources("", "", "monospace".into()),

@@ -25,6 +25,7 @@ pub struct Chrome {
     pub history: crate::window::path_host::Stamp,
     /// History reads not answered yet, each a frame still to come.
     pub waiting: usize,
+    pub(crate) window_controls: crate::window::window_controls::Host,
     /// Each side's jump asks not answered yet; a lost backend owes none.
     pub jumps: [usize; 2],
     home: gpui::SharedString,
@@ -62,18 +63,21 @@ impl Shell {
 
     pub(crate) fn sync_chrome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let side = self.focus_side;
-        let Some(host) = self.panes[side].as_ref() else {
+        if self.panes[side].is_none() {
             return;
-        };
+        }
         // The buttons answer to the page that has the keys, as their actions do; the title names the page drawn.
         let covered = self.held_cover(side, cx).is_some();
+        let sidebar = self.rail_hidden(cx).then_some(false);
+        let buttons = self.window_buttons(sidebar.is_some(), window, cx);
+        let live = !self.modal_card_holds_keyboard(cx);
+        let titled = buttons.is_some();
+        let shaded = titled && (!live || self.quick_look_open(cx));
+        let host = self.panes[side].as_ref().expect("focused pane");
         let inputs = Inputs {
             view: self.view,
             preview: self.launch.settings.render().preview(self.view),
-            sidebar: self
-                .rail
-                .as_ref()
-                .and_then(|join| (!join.host.read(cx).rail.shown()).then_some(false)),
+            sidebar,
             // Back and Up close Recent onto the folder it opened over, so both stand at full ink there, as v0.3.12 draws them.
             // A cover has one way out, Back, and nothing in it to filter or sort.
             back: covered || !host.nav.history.back.is_empty() || host.recent.on,
@@ -81,8 +85,10 @@ impl Shell {
             filter: !covered && !host.search.owner.active() && !host.pane.state.search,
             sort: !covered && !host.search.owner.active() && !host.pane.state.search,
             covered,
-            live: !self.modal_card_holds_keyboard(cx),
+            live,
+            shaded,
             corner: self.corner,
+            window: buttons,
         };
         if self.chrome.view.is_none() {
             self.chrome.home = std::env::var("HOME").unwrap_or_default().into();
@@ -109,9 +115,13 @@ impl Shell {
             self.chrome.view = Some(view);
         }
         let chrome = self.chrome.view.clone().expect("mounted chrome");
-        if inputs.sidebar.is_none()
-            && chrome.read(cx).focus[super::chrome::SIDEBAR].is_focused(window)
-        {
+        let left = chrome
+            .read(cx)
+            .focus
+            .iter()
+            .enumerate()
+            .any(|(index, focus)| !inputs.holds(index) && focus.is_focused(window));
+        if left {
             window.focus(&self.overlay_return_focus(cx), cx);
             self.keyboard.context = flea::keys::Context::Listing;
         }
@@ -121,6 +131,7 @@ impl Shell {
         let host = self.panes[side].as_ref().expect("focused pane");
         let face = self.active_typeface();
         let shown = path.read(cx);
+        let window_extra = inputs.window_extra();
         let address_path = self.launch.settings.render().address_path;
         let dual = self.view == View::Dual;
         let titled = self.cover(side).is_some();
@@ -145,6 +156,7 @@ impl Shell {
             || before.elide_start
             || before.copy_mark != copy_mark
             || before.sidebar_mark != inputs.sidebar.is_some()
+            || before.window_extra != window_extra
             || before.first != first;
         let clearance = self.geometry(window).status.height;
         if changed
@@ -167,6 +179,7 @@ impl Shell {
                 elide_start: false,
                 copy_mark,
                 sidebar_mark: inputs.sidebar.is_some(),
+                window_extra,
                 first,
             };
             path.update(cx, |view, cx| {

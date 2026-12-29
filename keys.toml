@@ -791,6 +791,17 @@ label = "Command palette"
 context = "listing,rail"
 frontend = "gui"
 
+# #1094: F11 enters and leaves fullscreen in every preset, as desktop browsers and GNOME apps do.
+[[preset]]
+name = "all"
+mods = "none"
+key = "F11"
+keys = "f11"
+action = "toggleFullscreen"
+label = "Toggle fullscreen"
+context = "listing,rail"
+frontend = "gui"
+
 # #412: > and < act on every marked folder in all four presets; the sheet board draws the Ctrl pair alone.
 [[preset]]
 name = "all"
@@ -829,7 +840,7 @@ move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "page
         "carry"]
 look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "quickLookInfo", "previewPageForward", "previewPageBack",
         "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown",
-        "textSizeReset", "keymapSheet", "commandPalette"]
+        "textSizeReset", "keymapSheet", "commandPalette", "toggleFullscreen"]
 find = ["filter", "search", "searchContents", "jumpTo", "nextJumpMatch", "prevJumpMatch", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"]
 change = ["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash",
           "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent",
@@ -1108,6 +1119,10 @@ textSizeDown = "Smaller text"
 textSizeReset = "Reset text size"
 keymapSheet = "Keyboard Shortcuts"
 commandPalette = "Command palette"
+toggleFullscreen = "Toggle fullscreen"
+minimizeWindow = "Minimize window"
+toggleMaximize = "Maximize or restore window"
+closeWindow = "Close window"
 filter = "Filter"
 search = "Find"
 searchContents = "Search contents"
@@ -4505,3 +4520,15 @@ group = "change"
 action = "updateFlea"
 label = "menu.row.update_flea"
 group = "change"
+
+[[unbound]]
+action = "minimizeWindow"
+group = "look"
+
+[[unbound]]
+action = "toggleMaximize"
+group = "look"
+
+[[unbound]]
+action = "closeWindow"
+group = "look"

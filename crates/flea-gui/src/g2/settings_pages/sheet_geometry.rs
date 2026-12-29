@@ -87,6 +87,7 @@ pub fn for_sheet(
     sheet: &Sheet,
     face: &Typeface,
     key_col: f32,
+    room: gpui::Size<gpui::Pixels>,
     window: &Window,
 ) -> (f32, f32, f32, f32) {
     let longest = sheet
@@ -97,10 +98,9 @@ pub fn for_sheet(
             longest.max(shaped(&row.label, face, window))
         });
     let growth = (f32::from(face.caption) / BOARD_CAPTION).max(1.);
-    let viewport = window.viewport_size();
     rect(
-        f32::from(viewport.width),
-        f32::from(viewport.height),
+        f32::from(room.width),
+        f32::from(room.height),
         wanted_width_at(longest, key_col, (MAX_SHEET_W * growth).ceil()),
     )
 }

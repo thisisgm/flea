@@ -2,8 +2,8 @@
 use crate::leaf::{Leaf, Painted};
 use flea::ui_logic_preview_core::ground::{Button, Pointer};
 use gpui::{
-    fill, relative, size, App, Bounds, DispatchPhase, Hitbox, HitboxBehavior, Hsla, IntoElement,
-    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point,
+    fill, App, Bounds, DispatchPhase, Hitbox, HitboxBehavior, Hsla, IntoElement, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point,
     ScrollDelta, ScrollEvent, Style, TouchPhase, Window,
 };
 use std::rc::Rc;
@@ -31,16 +31,18 @@ pub type OnPointer = Rc<dyn Fn(Hand, &mut Window, &mut App)>;
 /// Painted first inside the overlay, so the card's own controls answer before it and everything behind it never does.
 pub struct Shield {
     card: Bounds<Pixels>,
+    band: Pixels,
     ground: Hsla,
     on_pointer: OnPointer,
     dragging: bool,
 }
 
 impl Shield {
-    /// card is in window coordinates; ground is the dim drawn under the card.
-    pub fn new(card: Bounds<Pixels>, ground: Hsla, on_pointer: OnPointer) -> Self {
+    /// card is in window coordinates; ground is the dim drawn under the card, from band down.
+    pub fn new(card: Bounds<Pixels>, band: Pixels, ground: Hsla, on_pointer: OnPointer) -> Self {
         Self {
             card,
+            band,
             ground,
             on_pointer,
             dragging: false,
@@ -75,10 +77,11 @@ impl Leaf for Shield {
 
     fn layout(&mut self, window: &mut Window, cx: &mut App) -> LayoutId {
         let mut style = Style {
-            size: size(relative(1.).into(), relative(1.).into()),
+            position: gpui::Position::Absolute,
             ..Style::default()
         };
-        style.position = gpui::Position::Absolute;
+        style.inset = gpui::Edges::all(gpui::px(0.).into());
+        style.inset.top = self.band.into();
         window.request_layout(style, None, cx)
     }
 

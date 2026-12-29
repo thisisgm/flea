@@ -24,7 +24,7 @@ pub(super) const COLUMNS: [&str; 2] = ["column-0", "column-1"];
 impl SheetView {
     /// The results' height inside a card fitted to this window.
     fn viewport(&self, window: &Window) -> f32 {
-        let viewport = window.viewport_size();
+        let viewport = self.room(window);
         let (_, _, _, height) = card_rect(f32::from(viewport.width), f32::from(viewport.height));
         height - 2. - 2. * PAD - TITLE_H - 1. - FIELD_H - 3. * STACK_GAP
     }

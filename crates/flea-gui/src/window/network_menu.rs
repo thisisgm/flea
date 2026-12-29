@@ -265,7 +265,7 @@ impl Shell {
         let mut layers = Vec::new();
         if network.card.read(cx).visible() {
             layers.push(
-                gpui::deferred(div().absolute().inset_0().child(network.card.clone()))
+                gpui::deferred(self.card_layer().child(network.card.clone()))
                     .with_priority(2)
                     .into_any_element(),
             );

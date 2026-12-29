@@ -1,6 +1,15 @@
 //! Rail row grounds and marks painted from the monochrome atlas and theme roles.
 use super::*;
 
+/// A plate ends on the device pixel where the divider starts, so its wash never shows through it.
+pub(super) fn beside_divider(rect: Rect, hairline: f32, window: &Window) -> Bounds<Pixels> {
+    let mut ground = box_of(rect);
+    let scale = window.scale_factor();
+    let right = ((f32::from(ground.right()) - hairline) * scale).round() / scale;
+    ground.size.width = px((right - f32::from(ground.left())).max(0.));
+    ground
+}
+
 pub(super) fn paint_ground(
     row: &LaidRow,
     model: &RowsModel,
@@ -13,10 +22,7 @@ pub(super) fn paint_ground(
         paint_cue(row, palette, window);
         return;
     }
-    let mut ground = box_of(row.rect);
-    let scale = window.scale_factor();
-    let right = ((f32::from(ground.right()) - hairline) * scale).round() / scale;
-    ground.size.width = px((right - f32::from(ground.left())).max(0.));
+    let ground = beside_divider(row.rect, hairline, window);
     let current = model.lit == Some(row.index);
     let cursor = keyboard && model.cursor == Some(row.index) && row.editor.is_none();
     let colors = palette.controls;

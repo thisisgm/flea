@@ -1,9 +1,12 @@
-//! The toolbar button owns pointer capture, its sized mark and its focus frame.
-use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES, PREVIEW, SIDEBAR};
+//! The toolbar button owns pointer capture, its sized mark and its focus plate.
+use super::{
+    action_label, ChromeView, Inputs, Sizes, ACTIONS, CLOSE, FULLSCREEN, GLYPHS, MAXIMIZE,
+    MINIMIZE, MODES, PREVIEW, SIDEBAR,
+};
 use crate::path::mark::{mark_ink, mark_sized};
 use gpui::{
-    accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, MouseButton, Render,
-    SharedString, Window,
+    accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, MouseButton, Pixels,
+    Render, SharedString, Window,
 };
 use std::sync::{Arc, Weak};
 
@@ -11,6 +14,8 @@ use std::sync::{Arc, Weak};
 pub(super) struct Labels {
     catalog: Weak<flea::i18n::I18n>,
     words: [SharedString; ACTIONS.len()],
+    /// Maximize and Fullscreen name what the next press does, at rest and once toggled.
+    window: [[SharedString; 2]; 2],
 }
 
 impl Labels {
@@ -19,15 +24,35 @@ impl Labels {
         if !self.catalog.ptr_eq(&identity) {
             self.catalog = identity;
             self.words = ACTIONS.map(|action| action_label(catalog, action).into());
+            self.window = [
+                [catalog.tr("window.maximize"), catalog.tr("window.restore")],
+                [
+                    catalog.tr("window.enter_fullscreen"),
+                    catalog.tr("window.exit_fullscreen"),
+                ],
+            ]
+            .map(|pair| pair.map(SharedString::from));
         }
+    }
+
+    fn of(&self, index: usize, inputs: &Inputs) -> SharedString {
+        let toggled = usize::from(inputs.window_toggled(index));
+        match index {
+            MAXIMIZE => &self.window[0][toggled],
+            FULLSCREEN => &self.window[1][toggled],
+            _ => &self.words[index],
+        }
+        .clone()
     }
 }
 
-/// The mark a button draws: the preview toggle shows its state, every other button its control glyph.
-pub(super) fn drawn_glyph(index: usize, preview: Option<bool>) -> &'static str {
-    match (index, preview) {
-        (PREVIEW, Some(true)) => "preview-on",
-        (PREVIEW, _) => "preview-off",
+/// The mark a button draws: the preview and window toggles show their state, every other button its control glyph.
+pub(super) fn drawn_glyph(index: usize, inputs: &Inputs) -> &'static str {
+    match index {
+        PREVIEW if inputs.preview == Some(true) => "preview-on",
+        PREVIEW => "preview-off",
+        MAXIMIZE if inputs.window_toggled(index) => "window-restore",
+        FULLSCREEN if inputs.window_toggled(index) => "window-unfullscreen",
         _ => GLYPHS[index],
     }
 }
@@ -49,7 +74,8 @@ impl ChromeView {
             frame.controls[index].reachable = true;
             frame.controls[index].enabled = enabled;
         }
-        let live = enabled && self.inputs.live;
+        let live = enabled && self.inputs.usable(index);
+        let [before, after] = self.inputs.reach(index, sizes.pad);
         let control = frame.borrow().controls[index];
         let focused = control.focused && live && frame.borrow().active;
         let ink = mark_ink(enabled, focused, resting, foreground);
@@ -74,9 +100,16 @@ impl ChromeView {
         let fill = (lifted || mode == Some(true)).then_some(paint.ground);
         let ink = if focused { paint.label } else { ink };
         let plate = || {
+            let inset = (sizes.slot - sizes.ring) / 2.;
+            // A window mark's plate shares its mark's centre even on the half pixel text size 20 gives them.
+            let inset = if index >= MINIMIZE {
+                before + inset
+            } else {
+                inset.round()
+            };
             div()
                 .absolute()
-                .left(px(((sizes.slot - sizes.ring) / 2.).round()))
+                .left(px(inset))
                 .top(px(((sizes.inner() - sizes.ring) / 2.).round()))
                 .size(px(sizes.ring))
                 .rounded(px(crate::controls::control_radius(
@@ -87,26 +120,37 @@ impl ChromeView {
         let selected = mode
             .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten())
             .or_else(|| (index == SIDEBAR).then_some(self.inputs.sidebar).flatten());
-        let label = self.labels.words[index].clone();
-        let tip = (index == PREVIEW && live).then(|| label.clone());
+        let label = self.labels.of(index, &self.inputs);
+        let tip = (index >= MINIMIZE || index == PREVIEW).then(|| label.clone());
+        let tip = tip.filter(|_| live);
         crate::accessibility::button(
             div()
                 .id(("chrome-button", index))
                 .when_some(tip, |button, tip| {
-                    button.tooltip(move |_, cx| cx.new(|_| PreviewTip(tip.clone())).into())
+                    let frame = self.frame.clone();
+                    button.tooltip(move |window, cx| {
+                        // GPUI hangs a tooltip one pixel under the pointer; the rest of the way clears the toolbar.
+                        let button = frame.borrow().controls[index].bounds;
+                        let bottom = button.map_or(px(0.), |button| button.bottom());
+                        let drop = bottom + px(TIP_GAP - 1.) - window.mouse_position().y;
+                        let (words, drop) = (tip.clone(), drop.max(px(0.)));
+                        cx.new(|_| ButtonTip { words, drop }).into()
+                    })
                 }),
             label,
             selected,
             live,
         )
-        .w(px(sizes.slot))
+        .w(px(before + sizes.slot + after))
+        .pl(px(before))
+        .pr(px(after))
         .h(px(sizes.band))
         .flex_none()
         .relative()
         .flex()
         .justify_center()
         // Keep a disabled former focus owner mounted until key navigation rehomes it.
-        .when(live || control.focused, |button| {
+        .when((live && self.inputs.live) || control.focused, |button| {
             button.track_focus(&self.focus[index])
         })
         .when(live, |button| {
@@ -121,7 +165,7 @@ impl ChromeView {
             let control = &mut frame.controls[index];
             let was_hovered = control.hovered;
             control.pointer_over = *hovered;
-            control.hovered = control.pointer_over && control.enabled && view.inputs.live;
+            control.hovered = control.pointer_over && control.enabled && view.inputs.usable(index);
             let down = control.pointer_down && control.hovered && control.enabled;
             if control.pressed != down || control.hovered != was_hovered {
                 control.set_pressed(down);
@@ -131,7 +175,7 @@ impl ChromeView {
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |view, event: &gpui::MouseDownEvent, _, cx| {
-                if live && view.inputs.live {
+                if live && view.inputs.usable(index) {
                     let mut frame = view.frame.borrow_mut();
                     let control = &mut frame.controls[index];
                     control.pointer_down = true;
@@ -150,7 +194,7 @@ impl ChromeView {
                 let mut frame = view.frame.borrow_mut();
                 let control = &mut frame.controls[index];
                 let activate = live
-                    && view.inputs.live
+                    && view.inputs.usable(index)
                     && control.pointer_down
                     && super::super::tap::within_threshold(control.press_origin, event.position)
                     && super::super::tap::short_press(
@@ -190,7 +234,7 @@ impl ChromeView {
                 .flex()
                 .items_center()
                 .child(mark_sized(
-                    drawn_glyph(index, self.inputs.preview),
+                    drawn_glyph(index, &self.inputs),
                     sizes.mark,
                     ink,
                     self.frame.clone(),
@@ -203,13 +247,15 @@ impl ChromeView {
                 |_, _, _, _| {},
             )
             .absolute()
+            .top_0()
+            .left_0()
             .size_full(),
         )
     }
 
     fn activate_button(&self, index: usize, cx: &mut Context<Self>) {
         let control = self.frame.borrow().controls[index];
-        if !self.inputs.live || !control.enabled || !control.reachable {
+        if !self.inputs.usable(index) || !control.enabled || !control.reachable {
             return;
         }
         // A saved accessibility action can arrive between an input change and layout.
@@ -219,7 +265,7 @@ impl ChromeView {
             3 => self.inputs.view == super::View::Grid && self.inputs.filter,
             4 => self.inputs.view == super::View::Grid && self.inputs.sort,
             PREVIEW => self.inputs.preview.is_some(),
-            SIDEBAR => self.inputs.sidebar.is_some(),
+            SIDEBAR | MINIMIZE..=CLOSE => self.inputs.holds(index),
             super::COPY => self.inputs.view != super::View::Dual && !self.path.read(cx).editing(),
             _ => true,
         };
@@ -229,11 +275,21 @@ impl ChromeView {
     }
 }
 
-struct PreviewTip(SharedString);
+/// The space between a band and the tooltip hanging under it.
+pub(crate) const TIP_GAP: f32 = 2.;
 
-impl Render for PreviewTip {
+/// A toolbar button's name, hung below the whole toolbar so it never covers a mark.
+struct ButtonTip {
+    words: SharedString,
+    drop: Pixels,
+}
+
+impl Render for ButtonTip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        tip_plate(self.0.clone(), window, cx)
+        let plate = tip_plate(self.words.clone(), window, cx);
+        div()
+            .pt(self.drop)
+            .child(plate.debug_selector(|| "chrome-tip".into()))
     }
 }
 

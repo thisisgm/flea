@@ -121,6 +121,20 @@ pub fn display_rows(state: &State<'_>) -> Vec<Row> {
         });
     }
     out.extend(animation_rows(state));
+    out.push(choice(
+        "display.windowControls",
+        "settings.row.window_controls",
+        "window-controls",
+        &["auto", "always", "never"],
+        &[
+            "settings.choice.automatic",
+            "settings.choice.always",
+            "settings.choice.never",
+        ],
+        at(state.data, &["display", "windowControls"])
+            .and_then(Json::as_str)
+            .unwrap_or("auto"),
+    ));
     out.push(Row::check(
         "highlightHover",
         "settings.row.highlight_hover",

@@ -26,6 +26,17 @@ impl Shell {
         self.trash.as_mut().expect("mounted").message_watches = vec![arm, drawn];
     }
 
+    /// Ends the open Trash's half-typed delete pair, for a window command that never reaches the Trash view.
+    pub(crate) fn trash_disarm(&mut self, cx: &mut Context<Self>) {
+        let Some(pane) = self.trash.as_ref().map(|host| host.pane.clone()) else {
+            return;
+        };
+        if pane.read(cx).view().arm.armed() {
+            pane.update(cx, |pane, _| pane.host.view.arm.clear());
+            self.sync_trash_message(cx);
+        }
+    }
+
     pub(crate) fn trash_say(&mut self, text: &str, error: bool, cx: &mut Context<Self>) {
         self.trash_say_detail(text, "", error, cx);
     }

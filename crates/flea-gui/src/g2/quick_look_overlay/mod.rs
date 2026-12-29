@@ -112,6 +112,8 @@ pub struct QuickLook {
     pub(crate) i18n: Arc<I18n>,
     pub(crate) look: Option<Look>,
     scale: super::type_scale::TypeScale,
+    /// The title bar the window draws itself; the card and its dim stay below it.
+    pub(crate) band: Pixels,
     pub(crate) device_scale: f64,
     pub(crate) subject: Option<Subject>,
     chrome_generation: u64,
@@ -202,6 +204,7 @@ impl QuickLook {
             prefetch_latest: Arc::new(AtomicU64::new(0)),
             window: None,
             waiting_due: false,
+            band: px(0.),
             waiting_hold: None,
             waiting_since: None,
             retired: Vec::new(),

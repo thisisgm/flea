@@ -7,11 +7,25 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 #[test]
 fn the_preview_button_draws_its_state_and_keeps_its_control_name() {
     assert_eq!(GLYPHS[PREVIEW], "eye");
-    assert_eq!(drawn_glyph(PREVIEW, None), "preview-off");
-    assert_eq!(drawn_glyph(PREVIEW, Some(false)), "preview-off");
-    assert_eq!(drawn_glyph(PREVIEW, Some(true)), "preview-on");
+    let inputs = |preview| Inputs {
+        view: View::List,
+        preview,
+        sidebar: None,
+        live: true,
+        shaded: false,
+        back: true,
+        up: true,
+        filter: true,
+        sort: true,
+        covered: false,
+        corner: 0.,
+        window: None,
+    };
+    assert_eq!(drawn_glyph(PREVIEW, &inputs(None)), "preview-off");
+    assert_eq!(drawn_glyph(PREVIEW, &inputs(Some(false))), "preview-off");
+    assert_eq!(drawn_glyph(PREVIEW, &inputs(Some(true))), "preview-on");
     for index in (0..GLYPHS.len()).filter(|&index| index != PREVIEW) {
-        assert_eq!(drawn_glyph(index, Some(true)), GLYPHS[index]);
+        assert_eq!(drawn_glyph(index, &inputs(Some(true))), GLYPHS[index]);
     }
 }
 
@@ -27,12 +41,14 @@ fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(cx: &m
                 preview: None,
                 sidebar: None,
                 live: true,
+                shaded: false,
                 back: false,
                 up: true,
                 filter: true,
                 sort: true,
                 covered: false,
                 corner: 0.,
+                window: None,
             },
             cx,
         )
@@ -74,6 +90,8 @@ fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(cx: &m
         view.activate_button(10, cx);
         view.inputs.live = false;
         view.activate_button(7, cx);
+        (view.inputs.live, view.inputs.shaded) = (true, true);
+        view.activate_button(7, cx);
     });
     cx.run_until_parked();
     assert_eq!(*events.borrow(), ["viewList"]);
@@ -89,12 +107,14 @@ fn sidebar_toggle_announces_the_hidden_rail_and_refuses_stale_activation(cx: &mu
             preview: None,
             sidebar: Some(false),
             live: true,
+            shaded: false,
             back: false,
             up: true,
             filter: true,
             sort: true,
             covered: false,
             corner: 0.,
+            window: None,
         };
         ChromeView::new(path, inputs, cx)
     });
@@ -134,7 +154,7 @@ fn sidebar_toggle_keeps_the_address_reserve_in_a_narrow_toolbar() {
     let width = gpui::px(440.);
     let reserve = super::super::MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
     for (sidebar, buttons, dividers, gaps) in [(false, 11., 3., 14.), (true, 12., 4., 16.)] {
-        let sizes = Sizes::toolbar(&face, width, sidebar);
+        let sizes = Sizes::toolbar(&face, width, sidebar, super::super::Extra::default());
         let used = buttons * sizes.slot + dividers + gaps * sizes.gap + 2. * sizes.pad;
         assert!(
             f32::from(width) - used >= reserve,
@@ -154,12 +174,14 @@ fn painted(
         preview: Some(true),
         sidebar: None,
         live: true,
+        shaded: false,
         back: true,
         up: true,
         filter: true,
         sort: true,
         covered: false,
         corner: 0.,
+        window: None,
     };
     cx.add_window_view(|_, cx| ChromeView::new(path, inputs, cx))
 }

@@ -14,10 +14,8 @@ impl Render for NetworkView {
                 }
             })
         });
-        let dimensions = (
-            f32::from(window.viewport_size().width),
-            f32::from(window.viewport_size().height),
-        );
+        let room = crate::window::title_band::room(window, cx);
+        let dimensions = (f32::from(room.width), f32::from(room.height));
         // A standalone card without an installed Flea face uses the 14 px board.
         let scale = cx.try_global::<crate::list::Typeface>().map_or(1., |_| {
             f32::from(crate::list::Typeface::for_window(window, cx).body) / 14.
@@ -263,8 +261,8 @@ impl NetworkView {
                     let drawn = self.drawn.borrow();
                     if let Some((_, rect)) = drawn.hits.iter().find(|(key, _)| *key == focus) {
                         field = field
-                            .left(px(drawn.origin.0 + rect.x))
-                            .top(px(drawn.origin.1 + rect.y))
+                            .left(px(drawn.origin.0 - drawn.offset.0 + rect.x))
+                            .top(px(drawn.origin.1 - drawn.offset.1 + rect.y))
                             .w(px(rect.w))
                             .h(px(rect.h));
                     }

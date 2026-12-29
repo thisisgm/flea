@@ -19,14 +19,16 @@ impl Producer {
     }
 
     pub fn activate(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(entry) = self.entry(index) else {
+        let Some(entry) = self.entry(index).filter(|entry| !entry.invalid_record()) else {
             return;
         };
-        if entry.invalid_record() {
-            return;
-        }
-        self.retry_availability(&entry, cx);
+        self.model.borrow_mut().heading_cursor = None;
         self.model.borrow_mut().cursor = Some(index);
+        self.open_entry(entry, cx);
+    }
+
+    pub(super) fn open_entry(&mut self, entry: RailEntry, cx: &mut Context<Self>) {
+        self.retry_availability(&entry, cx);
         if !entry.cannot_unlock {
             self.choose(entry.kind == Kind::Recent, cx);
         }
@@ -62,6 +64,7 @@ impl Producer {
         };
         let mut model = self.model.borrow_mut();
         model.cursor = Some(index);
+        model.heading_cursor = None;
         model.reveal_cursor = true;
         model.renaming = Some(index);
         model.editor.begin(&initial);
@@ -301,12 +304,17 @@ impl Producer {
     }
 
     pub fn key_action(&mut self, action: &str, cx: &mut Context<Self>) {
-        let cursor = self.cursor();
+        // A row that is no longer drawn holds nothing.
+        let cursor = self.cursor().filter(|index| *index < self.count());
         let index = cursor.unwrap_or(0);
         let last = self.count().saturating_sub(1);
         self.model.borrow_mut().pointer_focus = false;
         // A cursor key leaves the mark for the rows, even where the cursor cannot move.
         if action.starts_with("cursor") {
+            if self.heading_step(action, cx) {
+                return;
+            }
+            self.model.borrow_mut().heading_cursor = None;
             self.model.borrow_mut().mark_focused = false;
         }
         match action {
@@ -334,6 +342,7 @@ impl Producer {
 
     /// The unlock host lands the cursor on the unlocked row, as Sidebar.cursorIndex.
     pub fn set_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.model.borrow_mut().heading_cursor = None;
         self.model.borrow_mut().cursor = Some(index);
         cx.notify();
     }

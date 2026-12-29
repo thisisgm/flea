@@ -117,7 +117,7 @@ impl Shell {
     }
 
     pub(crate) fn settings_surface(&self) -> Option<gpui::AnyElement> {
-        use gpui::{div, prelude::*};
+        use gpui::prelude::*;
         let view: gpui::AnyView = if let Some(view) = &self.settings.sheet {
             view.clone().into()
         } else if self.settings.opened {
@@ -126,7 +126,7 @@ impl Shell {
             return None;
         };
         Some(
-            gpui::deferred(div().absolute().inset_0().child(view))
+            gpui::deferred(self.card_layer().child(view))
                 .with_priority(2)
                 .into_any_element(),
         )
