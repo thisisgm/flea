@@ -112,7 +112,10 @@ impl Cache {
             if count < 0 {
                 match std::io::Error::last_os_error().kind() {
                     std::io::ErrorKind::Interrupted => continue,
-                    std::io::ErrorKind::WouldBlock => return,
+                    std::io::ErrorKind::WouldBlock => {
+                        self.retired.clear();
+                        return;
+                    }
                     _ => {
                         self.clear();
                         super::searchrowinodes::close_later(self.fd.take(), #[cfg(test)] &self.counts);
@@ -150,6 +153,9 @@ impl Cache {
             for (parent, &watch) in &self.watches {
                 if watch == wd {
                     let changed = parent.join(std::ffi::OsStr::from_bytes(&name[..end]));
+                    if mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO) != 0 {
+                        self.inodes.invalidate(&changed);
+                    }
                     self.entries.retain(|path, entry| !path.starts_with(&changed) && !(entry.directory && path == parent));
                 }
             }
