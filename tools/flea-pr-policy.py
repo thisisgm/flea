@@ -4,20 +4,18 @@
 from datetime import datetime, timedelta, timezone
 import json
 import os
-import re
 import sys
 from urllib.parse import quote, urlencode
 
 from flea_pr_policy_github import (
-    COMMITS, THREADS, GitHub, author, check_runs, completed, last_opened_at, login, number,
-    optional_text, same_snapshot, sha, thread_created_at, timeline_info, timestamp, typed,
+    COMMITS, MAINTAINER_ASSOCIATIONS, REVIEW_REQUIREMENTS, THREADS, GitHub, author, check_runs, completed,
+    last_opened_at, login, missing_review, number, optional_text, review_reports, same_snapshot, sha, thread_created_at,
+    timeline_info, timestamp, typed,
 )
 
 
-# Sample input: "<!-- greptile_confidence_score:5 -->" or "Confidence Score: 5/5".
-GREPTILE_SCORE = re.compile(
-    r"Confidence Score:[ \t]*(\d+)/5\b|<!--\s*greptile_confidence_score:\s*(\d+)\s*-->"
-)
+# Restore "greptile" and update CONTRIBUTING.md, the PR template and the default smoke test at handback.
+ACTIVE_REVIEW_PROVIDER = "coderabbit"
 MAX_OPEN_PRS = 3
 DRAFT_HOURS = 24
 READY_PENDING_HOURS = 2
@@ -26,13 +24,19 @@ READY_PASSED_LABEL = "policy:ready-passed"
 WORKFLOW_RUN_STATUSES = {"completed", "in_progress", "queued", "waiting", "requested", "pending", "action_required"}
 ACTIVE_RUN_STATUSES = {"in_progress", "queued", "waiting", "requested", "pending"}
 POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
-READY_NOTICE = "Keep PRs in Draft until CI, review score, and review threads pass. Outstanding: "
-EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
-ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
+READY_NOTICE = (
+    "Keep PRs in Draft until CI and review pass and review threads are resolved. Outstanding: "
+)
+ASSOCIATIONS = MAINTAINER_ASSOCIATIONS | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
 CI_WORKFLOW = ".github/workflows/ci.yml"
 # Only pull_request runs ci.yml as PR CI for the head SHA.
 CI_EVENTS = {"pull_request"}
 WORKFLOW_DIR = ".github/workflows"
+REVIEW_POLICY_FILES = {
+    ".coderabbit.yaml", ".coderabbit.yml", ".coderabbit.config.ts", ".github/.coderabbit.yaml",
+    ".github/.coderabbit.yml", "greptile.json", "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py",
+    "tools/flea_pr_policy_html.py", "tools/flea_pr_policy_markdown.py",
+}
 MAX_LISTED_FILES = 3000
 NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")
 
@@ -47,45 +51,11 @@ def exempt(pr, owner):
     if association not in ASSOCIATIONS or kind not in {"User", "Bot"}:
         raise ValueError("invalid PR author metadata")
     handle = author(pr)
-    return handle == owner.lower() or association in EXEMPT or kind == "Bot" or handle.endswith("[bot]")
+    return (handle == owner.lower() or association in MAINTAINER_ASSOCIATIONS
+            or kind == "Bot" or handle.endswith("[bot]"))
 
 
-def is_greptile(item):
-    user = item["user"]
-    if user is None:
-        return False
-    handle = login(user)
-    return handle == "greptile-apps[bot]" or (handle == "greptile-apps" and user.get("type") == "Bot")
-
-
-def greptile_passes(head, reviews, comments):
-    verdicts = []
-    for review in reviews:
-        if not is_greptile(review):
-            continue
-        state = typed(review["state"], str)
-        if state == "PENDING" or sha(review["commit_id"]) != head:
-            continue
-        score = GREPTILE_SCORE.search(optional_text(review["body"]))
-        if score is None and state == "COMMENTED":
-            continue
-        passes = state in {"APPROVED", "COMMENTED"} and (
-            (score[1] or score[2]) == "5" if score else state == "APPROVED"
-        )
-        verdicts.append((timestamp(review["submitted_at"]), True, number(review["id"]), passes))
-    for comment in comments:
-        if not is_greptile(comment):
-            continue
-        body = optional_text(comment["body"])
-        score = GREPTILE_SCORE.search(body)
-        if score and head[:7] in body:
-            at = timestamp(comment.get("updated_at", comment["created_at"]))
-            verdicts.append((at, False, number(comment["id"]), (score[1] or score[2]) == "5"))
-    # At equal timestamps, use the review tied to GitHub's full commit ID.
-    return max(verdicts, default=(None, False, 0, False))[-1]
-
-
-def workflow_safety_issue(api, pr):
+def self_verification_issue(api, pr):
     expected = typed(pr["changed_files"], int)
     if expected > MAX_LISTED_FILES:
         return "PR exceeds 3,000 changed files so workflow safety cannot be verified"
@@ -96,13 +66,16 @@ def workflow_safety_issue(api, pr):
         # pull_request runs ci.yml from the PR merge commit, where edited workflows could fabricate ci-ok.
         if any(name == WORKFLOW_DIR or name.startswith(WORKFLOW_DIR + "/") for name in filenames):
             return "workflow changes cannot self-verify CI (remove .github/workflows edits)"
+        if any(name in REVIEW_POLICY_FILES or name == ".greptile" or name.startswith(".greptile/")
+               for name in filenames):
+            return "review policy changes cannot self-verify approval (remove the review policy edits)"
     if count != expected:
         raise PolicyError("PR file list does not match changed_files")
     return None
 
 
 def ci_ok_passes(api, pr_number, head):
-    candidates = [check for check in check_runs(api, pr_number, head) if check["name"] == "ci-ok"]
+    candidates = list(check_runs(api, pr_number, head, {"ci-ok"}))
     if not candidates:
         return False
     query = urlencode({"head_sha": sha(head)})
@@ -152,19 +125,19 @@ def ci_in_progress(api, head):
 
 def missing_requirements(api, pr, ready_at=None):
     pr_number = pr["number"]
-    workflow_issue = workflow_safety_issue(api, pr)
-    ci_issue = workflow_issue or (None if ci_ok_passes(api, pr_number, pr["head"]["sha"]) else "CI ci-ok")
-    reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
-    comments = list(api.pages(f"/issues/{pr_number}/comments"))
-    threads = list(api.pr_nodes(pr, "reviewThreads", THREADS))
+    safety_issue = self_verification_issue(api, pr)
+    if safety_issue:
+        return [safety_issue], False
+    head = pr["head"]["sha"]
     missing = []
-    if ci_issue:
-        missing.append(ci_issue)
-    if not greptile_passes(pr["head"]["sha"], reviews, comments):
-        missing.append("Greptile 5/5")
+    if not ci_ok_passes(api, pr_number, head):
+        missing.append("CI ci-ok")
+    if reason := missing_review(ACTIVE_REVIEW_PROVIDER, api, pr):
+        missing.append(reason)
+    threads = api.pr_nodes(pr, "reviewThreads", THREADS)
     if unresolved_count(threads, ready_at):
         missing.append("unresolved review threads")
-    return missing, workflow_issue is None
+    return missing, True
 
 
 def ci_workflow_reports(api, pr, heads, created):
@@ -203,29 +176,26 @@ def draft_clock(api, pr, deadline, force_pushes):
                 heads.add(sha(event[field]["oid"]))
 
     ci_reports = []
-    greptile_reports = []
+    provider_reports = []
+    names = {"ci-ok", "CI"}
+    if ACTIVE_REVIEW_PROVIDER == "greptile":
+        names.add("Greptile Review")
     for commit in sorted(heads):
-        for check in check_runs(api, pr_number, commit):
+        for check in check_runs(api, pr_number, commit, names):
             if not completed(check) or check["conclusion"] in NON_REPORT_CONCLUSIONS:
                 continue
             at = timestamp(check["completed_at"])
             if at >= created:
-                reports = greptile_reports if check["name"] == "Greptile Review" else ci_reports
+                reports = provider_reports if check["name"] == "Greptile Review" else ci_reports
                 reports.append(at)
 
-    greptile_reports.extend(
-        timestamp(r["submitted_at"]) for r in api.pages(f"/pulls/{pr_number}/reviews")
-        if is_greptile(r) and typed(r["state"], str) != "PENDING"
-    )
-    for path in (f"/issues/{pr_number}/comments", f"/pulls/{pr_number}/comments"):
-        greptile_reports.extend(
-            timestamp(item["created_at"]) for item in api.pages(path) if is_greptile(item)
-        )
-    if not greptile_reports or min(greptile_reports) > deadline:
+    provider_reports.extend(review_reports(ACTIVE_REVIEW_PROVIDER, api, pr_number))
+    first_review = min(provider_reports, default=None)
+    if first_review is None or first_review > deadline:
         return None
     if not ci_reports or min(ci_reports) > deadline:
         ci_reports.extend(ci_workflow_reports(api, pr, heads, created))
-    return max(min(ci_reports), min(greptile_reports)) if ci_reports else None
+    return max(min(ci_reports), first_review) if ci_reports else None
 
 
 def has_ready_label(pr):
@@ -319,19 +289,19 @@ def enforce_pr(api, pr, now, open_prs, opened_cache):
         return False
     label_times = [at for at, name in labeled if name == READY_PASSED_LABEL]
     if labeled_now and label_times and max(label_times) >= ready_at:
-        workflow_issue = workflow_safety_issue(api, pr)
-        if workflow_issue is None:
+        safety_issue = self_verification_issue(api, pr)
+        if safety_issue is None:
             return False
         clear_ready_label(api, pr)
-        close(api, pr, f"{READY_NOTICE}{workflow_issue}.")
+        close(api, pr, f"{READY_NOTICE}{safety_issue}.")
         return True
     # Opened-as-Ready PRs have no threads before created_at; pass None so unresolved threads count.
-    missing, safe_workflow = missing_requirements(api, pr, max(ready_events) if ready_events else None)
+    missing, safe_to_verify = missing_requirements(api, pr, max(ready_events) if ready_events else None)
     if not missing:
         stamp_ready_label(api, pr, labeled_now)
         return False
     if (
-        safe_workflow
+        safe_to_verify
         and now - ready_at < timedelta(hours=READY_PENDING_HOURS)
         and ci_in_progress(api, pr["head"]["sha"])
     ):
@@ -347,6 +317,8 @@ def run(api, event, payload, now):
     # Sample input: {} from GITHUB_EVENT_PATH on schedule or workflow_dispatch.
     del payload
     try:
+        if ACTIVE_REVIEW_PROVIDER not in REVIEW_REQUIREMENTS:
+            raise PolicyError("unknown automated review provider")
         if event not in {"schedule", "workflow_dispatch"}:
             raise ValueError("unexpected workflow event")
         open_prs = {number(pr["number"]): pr for pr in api.pages("/pulls?state=open")}
