@@ -56,6 +56,7 @@ pub mod update_local;
 // The library's state store checks only the ui shape; the binary reads every other document.
 #[allow(dead_code)]
 mod persistdoc;
+pub mod pixel_simd;
 pub mod plugin_runtime;
 pub mod prefetch;
 pub mod preview_model;

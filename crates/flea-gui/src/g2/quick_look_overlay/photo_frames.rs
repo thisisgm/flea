@@ -175,7 +175,7 @@ pub(crate) fn reduce_straight(
     target: (u32, u32),
     order: [usize; 4],
 ) -> Vec<u8> {
-    if pixels.as_chunks::<4>().0.iter().any(|px| px[3] < 255) {
+    if flea::pixel_simd::has_transparency_rgba(pixels) {
         super::resize::reduce_alpha(pixels, size, target, order)
     } else {
         super::resize::reduce::<4>(pixels, size, target, order)
@@ -192,9 +192,7 @@ pub(crate) fn resized_bgra(mut pixels: image::RgbaImage, target: (u32, u32)) -> 
     if size != target {
         pixels = enlarged(pixels, target);
     }
-    for pixel in pixels.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
+    flea::pixel_simd::rgba_to_bgra_in_place(pixels.as_mut());
     pixels
 }
 

@@ -64,9 +64,7 @@ pub(crate) fn slot_rect(slot: Bounds<Pixels>, pixels: (u32, u32), scale: f32) ->
 fn fade(image: &RenderImage, level: f32) -> Option<Arc<RenderImage>> {
     let size = image.size(0);
     let mut bytes = image.as_bytes(0)?.to_vec();
-    for texel in bytes.as_chunks_mut::<4>().0 {
-        texel[3] = (f32::from(texel[3]) * level).round() as u8;
-    }
+    flea::pixel_simd::fade_alpha_in_place(&mut bytes, level);
     let buffer = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes)?;
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
@@ -74,14 +72,9 @@ fn fade(image: &RenderImage, level: f32) -> Option<Arc<RenderImage>> {
 // The GPU samples a texture linearly with no mipmaps, so a picture several times its slot steps; a Catmull-Rom reduction draws it smooth, as v0.3.12 does.
 fn reduce(image: &RenderImage, width: u32, height: u32) -> Option<Arc<RenderImage>> {
     let size = image.size(0);
-    let bytes = image.as_bytes(0)?.to_vec();
-    let buffer = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes)?;
-    let reduced = image::imageops::resize(
-        &buffer,
-        width,
-        height,
-        image::imageops::FilterType::CatmullRom,
-    );
+    let source = (size.width.0 as u32, size.height.0 as u32);
+    let bytes = flea::preview_resize::reduce_exact(image.as_bytes(0)?, source, (width, height));
+    let reduced = image::RgbaImage::from_raw(width, height, bytes)?;
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(reduced)])))
 }
 
@@ -339,5 +332,28 @@ impl Decor for Pictures {
 
     fn pictures(&self) -> Option<&Pictures> {
         Some(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reduced_and_faded_grid_mark_matches_straight_bgra_bytes() {
+        let source = image::RgbaImage::from_fn(257, 63, |x, y| {
+            image::Rgba([(x * 37) as u8, (x + y) as u8, (y * 9) as u8, (x * y) as u8])
+        });
+        let mut expected =
+            image::imageops::resize(&source, 31, 7, image::imageops::FilterType::CatmullRom);
+        let level = 0.33;
+        for pixel in expected.pixels_mut() {
+            pixel.0[3] = (f32::from(pixel.0[3]) * level).round() as u8;
+        }
+
+        let frame = RenderImage::new(vec![image::Frame::new(source)]);
+        let resized = reduce(&frame, 31, 7).unwrap();
+        let mark = fade(&resized, level).unwrap();
+        assert_eq!(mark.as_bytes(0).unwrap(), expected.as_raw());
     }
 }

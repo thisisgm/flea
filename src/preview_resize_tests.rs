@@ -228,3 +228,75 @@ fn alpha_reduction_keeps_straight_colour_in_every_kernel() {
         assert_eq!(&actual[..4], &[0, 0, 255, 177], "{name}");
     }
 }
+
+#[test]
+fn straight_grid_marks_match_the_previous_catmull_rom_bytes() {
+    let widths = [
+        1, 3, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 255, 256, 257, 1920,
+    ];
+    for sw in widths {
+        for sh in [1, 3, 17, 33] {
+            for seed in 0..3 {
+                let mut src = noise(sw, sh, seed);
+                if seed != 0 {
+                    for p in src.pixels_mut() {
+                        p.0[3] = if seed == 1 { 255 } else { 0 };
+                    }
+                }
+                for tw in [1, (sw / 3).max(1), sw.saturating_sub(1).max(1)] {
+                    let th = (sh / 2).max(1);
+                    let expected = imageops::resize(&src, tw, th, imageops::FilterType::CatmullRom);
+                    let actual = super::reduce_exact(src.as_raw(), (sw, sh), (tw, th));
+                    assert_eq!(
+                        actual,
+                        *expected.as_raw(),
+                        "{sw}x{sh} to {tw}x{th}, seed={seed}"
+                    );
+                    for (name, kernel) in Kernel::available() {
+                        let got = reduce_with::<4>(
+                            src.as_raw(),
+                            (sw, sh),
+                            (tw, th),
+                            [0, 1, 2, 3],
+                            1,
+                            kernel,
+                        );
+                        assert_matches(name, &got, expected.as_raw(), ((sw, sh), (tw, th)));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn straight_alpha_resize_matches_scalar_across_tails_and_fractional_taps() {
+    let widths = [
+        1, 3, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 255, 256, 257, 1920,
+    ];
+    for sw in widths {
+        for sh in [3, 7, 17] {
+            let src = noise(sw, sh, sw * 31 + sh);
+            let size = (sw, sh);
+            let targets = [(1, 1), ((sw / 3).max(1), sh - 1), (sw, sh - 2)];
+            let order = [2, 1, 0, 3];
+            let kernels = Kernel::available();
+            for target in targets {
+                let expected = reduce_with_alpha::<4, true>(
+                    src.as_raw(),
+                    size,
+                    target,
+                    order,
+                    1,
+                    kernels[0].1,
+                );
+                for &(name, kernel) in &kernels[1..] {
+                    let actual =
+                        reduce_with_alpha::<4, true>(src.as_raw(), size, target, order, 1, kernel);
+                    assert_matches(name, &actual, &expected, (size, target));
+                }
+            }
+        }
+    }
+}

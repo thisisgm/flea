@@ -9,7 +9,6 @@ const ROUND_GROUP: usize = 16;
 const BITS_PER_BYTE: u64 = 8;
 const PAD_FIRST_BYTE: u8 = 0x80;
 const BIT_LENGTH_BYTES: usize = 8;
-const LENGTH_OFFSET: usize = BLOCK_BYTES - BIT_LENGTH_BYTES;
 
 const S: [u32; ROUNDS] = [
     7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
@@ -31,22 +30,30 @@ const K: [u32; ROUNDS] = [
 ];
 
 pub fn hex(bytes: &[u8]) -> String {
-    let digest = digest(bytes);
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut s = String::with_capacity(DIGEST_BYTES * 2);
-    for b in digest.iter() {
-        s.push_str(&format!("{:02x}", b));
+    for b in digest(bytes) {
+        s.push(HEX[usize::from(b >> 4)] as char);
+        s.push(HEX[usize::from(b & 0x0f)] as char);
     }
     s
 }
 
 fn digest(bytes: &[u8]) -> [u8; DIGEST_BYTES] {
-    let mut msg = bytes.to_vec();
+    const STACK_INPUT_BYTES: usize = 256;
+    let len = (bytes.len() + 1 + BIT_LENGTH_BYTES).next_multiple_of(BLOCK_BYTES);
+    let mut stack = [0; STACK_INPUT_BYTES + BLOCK_BYTES];
+    let mut heap;
+    let msg = if bytes.len() <= STACK_INPUT_BYTES {
+        &mut stack[..len]
+    } else {
+        heap = vec![0; len];
+        &mut heap
+    };
+    msg[..bytes.len()].copy_from_slice(bytes);
+    msg[bytes.len()] = PAD_FIRST_BYTE;
     let bit_len = (bytes.len() as u64).wrapping_mul(BITS_PER_BYTE);
-    msg.push(PAD_FIRST_BYTE);
-    while msg.len() % BLOCK_BYTES != LENGTH_OFFSET {
-        msg.push(0);
-    }
-    msg.extend_from_slice(&bit_len.to_le_bytes());
+    msg[len - BIT_LENGTH_BYTES..].copy_from_slice(&bit_len.to_le_bytes());
 
     // The four initial state words are RFC 1321 section 3.3's own.
     let mut a0: u32 = 0x67452301;
@@ -115,5 +122,21 @@ mod tests {
         assert_eq!(hex(&[b'x'; 55]), "04364420e25c512fd958a70738aa8f72");
         assert_eq!(hex(&[b'x'; 56]), "668a72d5ba17f08e62dabcafad6db14b");
         assert_eq!(hex(&[b'x'; 64]), "c1bb4f81d892b2d57947682aeb252456");
+    }
+
+    #[test]
+    fn short_and_long_uri_padding_is_unchanged() {
+        assert_eq!(hex(&[b'x'; 119]), "ab347a5f68c8a443cfcddc633f12c24f");
+        assert_eq!(hex(&[b'x'; 120]), "fb98667f98096de92620b64f46e1c5b5");
+        assert_eq!(hex(&[b'x'; 127]), "a0b28c1da68705c2ff883fe279b72753");
+        assert_eq!(hex(&[b'x'; 128]), "d69cb61a6ee87200676eb0d4b90edbcb");
+        assert_eq!(hex(&[b'x'; 247]), "1d428f97b365e13cfdd732792dbd7b2a");
+        assert_eq!(hex(&[b'x'; 248]), "6ea7a10266e1ebccc64da3356d547b15");
+        assert_eq!(hex(&[b'x'; 255]), "cb3ead3ffb3d928128c57a88ddc023c9");
+        assert_eq!(hex(&[b'x'; 256]), "c7a139a2b8e92164276f778917ba10b9");
+        assert_eq!(hex(&[b'x'; 257]), "d36a37136d406826a19f8d222217fcf2");
+        assert_eq!(hex(&[b'x'; 511]), "dc1c50246bf0c9d112ae426500a49ccd");
+        assert_eq!(hex(&[b'x'; 512]), "9147bc1f0f20e8ae1932e616b51240fb");
+        assert_eq!(hex(&[b'x'; 4096]), "20439f79e4e9dc95be34b21029221f80");
     }
 }
