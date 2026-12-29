@@ -126,10 +126,10 @@ pub fn test_magic(magic: Option<i64>) {
 }
 
 #[cfg(test)]
-pub(crate) struct FailStatfs;
+pub struct FailStatfs;
 #[cfg(test)]
 impl FailStatfs {
-    pub(crate) fn on() -> Self {
+    pub fn on() -> Self {
         FAIL_STATFS.set(true);
         Self
     }

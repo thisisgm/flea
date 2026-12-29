@@ -46,6 +46,8 @@ pub(super) struct FileClaim {
 enum StagedDentry {
     Live,
     Invalidated,
+    // Its staged path is too long for the kernel to report.
+    Unnamed,
     Other,
 }
 
@@ -303,9 +305,13 @@ impl FileClaim {
     }
 
     fn moved_into(&self, quarantine: &File, name: &OsStr) -> Result<StagedDentry, Refusal> {
-        let held = location(&self.held)?;
-        let folder = location(quarantine)?;
-        let expected = folder.join(name);
+        let held = match proc_link(&self.held) {
+            Err(error) if error.kind() == ErrorKind::InvalidFilename => {
+                return Ok(StagedDentry::Unnamed);
+            }
+            link => link.map_err(|_| changed())?,
+        };
+        let expected = location(quarantine)?.join(name);
         if held == expected {
             return Ok(StagedDentry::Live);
         }
@@ -383,5 +389,9 @@ fn staged_identity(path: &Path) -> std::io::Result<Identity> {
 }
 
 fn location(file: &File) -> Result<PathBuf, Refusal> {
-    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).map_err(|_| changed())
+    proc_link(file).map_err(|_| changed())
+}
+
+fn proc_link(file: &File) -> std::io::Result<PathBuf> {
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }

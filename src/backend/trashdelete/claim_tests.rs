@@ -165,6 +165,23 @@ fn permanent_delete_accepts_a_rename_that_renumbers_the_staged_inode() {
     assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 2);
 }
 
+// The staged path passes PATH_MAX, so the kernel cannot name the held file there.
+#[test]
+fn permanent_delete_accepts_a_file_whose_staged_path_is_too_long_to_read() {
+    let d = TestDir::new("path-delete-long-stage");
+    let mut folder = d.path().to_path_buf();
+    while folder.as_os_str().len() < 4080 {
+        let room = 4085 - folder.as_os_str().len();
+        folder.push("d".repeat(room.min(200)));
+    }
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("chosen");
+    assert!((4070..4096).contains(&path.as_os_str().len()));
+    std::fs::write(&path, "selected payload").unwrap();
+    review(&d, &path).delete(&d.dir("recovery")).unwrap();
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+}
+
 #[test]
 fn permanent_delete_accepts_the_selected_inode_through_an_invalidated_dentry() {
     let d = TestDir::new("path-delete-invalidated");
