@@ -37,7 +37,7 @@ fn player(cx: &mut TestAppContext, script: &Rc<Script>) -> (Entity<MediaPlayer>,
     let backend = Rc::new(Fake(script.clone()));
     let player = cx.new(|cx| {
         let mut player = MediaPlayer::new(backend, Some(inhibit), cx);
-        player.mpris_program = "/nonexistent/flea-mpris".into();
+        player.mpris_program = None;
         player
     });
     (player, awake)

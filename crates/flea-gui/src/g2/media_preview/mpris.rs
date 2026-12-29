@@ -20,6 +20,8 @@ fn program_for(exe: Option<&Path>, manual: Option<&OsStr>) -> PathBuf {
 /// The UI's end: state lines go out, remote commands come back; dropping it kills the helper.
 pub struct Mpris {
     lines: mpsc::Sender<String>,
+    #[cfg(test)]
+    pub(super) worker: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Mpris {
@@ -27,10 +29,16 @@ impl Mpris {
     pub fn start(program: PathBuf, first: String, remote: async_channel::Sender<Remote>) -> Self {
         let (lines, received) = mpsc::channel::<String>();
         let _ = lines.send(first);
-        let _ = std::thread::Builder::new()
+        let worker = std::thread::Builder::new()
             .name("flea-mpris".into())
             .spawn(move || run(program, &received, remote));
-        Self { lines }
+        #[cfg(not(test))]
+        drop(worker);
+        Self {
+            lines,
+            #[cfg(test)]
+            worker: worker.ok(),
+        }
     }
 
     pub fn send(&self, line: String) {

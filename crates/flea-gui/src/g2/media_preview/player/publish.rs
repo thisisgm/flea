@@ -5,6 +5,21 @@ use flea::ui_logic_media_preview::session::{LineState, Remote};
 use gpui::Context;
 
 impl MediaPlayer {
+    #[cfg(test)]
+    pub(in crate::g2::media_preview) fn mpris_active(&self) -> bool {
+        self.mpris.is_some() || self.remote.is_some()
+    }
+
+    #[cfg(test)]
+    pub(in crate::g2::media_preview) fn take_mpris_worker(
+        &mut self,
+    ) -> std::thread::JoinHandle<()> {
+        self.mpris
+            .as_mut()
+            .and_then(|mpris| mpris.worker.take())
+            .expect("MPRIS worker started")
+    }
+
     pub(super) fn set_awake(&mut self, awake: bool, cx: &mut Context<Self>) {
         if awake != self.awake {
             self.awake = awake;
@@ -16,6 +31,9 @@ impl MediaPlayer {
 
     /// Sends the MPRIS state line, starting the helper on the first play; ticks of the clock send nothing.
     pub(super) fn publish(&mut self, cx: &mut Context<Self>) {
+        let Some(program) = self.mpris_program.as_ref() else {
+            return;
+        };
         let Some(subject) = self.subject.as_ref() else {
             return;
         };
@@ -43,11 +61,7 @@ impl MediaPlayer {
                         });
                     }
                 });
-                self.mpris = Some(Mpris::start(
-                    self.mpris_program.clone(),
-                    line,
-                    sender.clone(),
-                ));
+                self.mpris = Some(Mpris::start(program.clone(), line, sender.clone()));
                 self.remote = Some((sender, task));
             }
         }

@@ -1,9 +1,10 @@
 //! The MPRIS session: its helper starts on the first play, speaks only on changes and obeys its remote.
 use super::fake::{Root, Script};
 use super::player_tests::{player, send, subject};
+use crate::g2::media_preview::player::MediaPlayer;
 use flea::ui_logic_media_preview::frame::{Command, Event};
 use flea::ui_logic_media_preview::session::Remote;
-use gpui::TestAppContext;
+use gpui::{Entity, TestAppContext};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -28,6 +29,16 @@ fn eventually(cx: &mut TestAppContext, mut done: impl FnMut(&mut TestAppContext)
         std::thread::sleep(Duration::from_millis(5));
     }
     false
+}
+
+fn close_and_join(cx: &mut TestAppContext, player: &Entity<MediaPlayer>) {
+    let worker = player.update(cx, |player, cx| {
+        let worker = player.take_mpris_worker();
+        player.close(cx);
+        worker
+    });
+    worker.join().expect("MPRIS worker shut down cleanly");
+    cx.run_until_parked();
 }
 
 // tests/mediasession.qml: no helper before the first play, one line per state or seek, none per clock tick, and its commands obeyed.
@@ -83,7 +94,7 @@ fn pv3_the_mpris_helper_starts_on_the_first_play_and_speaks_only_on_changes(
             .ends_with(r#""position":1500,"seeked":true}"#),
         "{last}"
     );
-    player.update(cx, |player, cx| player.close(cx));
+    close_and_join(cx, &player);
 }
 
 // tests/mediasession.qml: a pause is one more line, the helper's commands are obeyed, and every player starts its own helper.
@@ -160,6 +171,6 @@ fn pv3_the_session_obeys_its_remote_and_each_player_has_its_own_helper(cx: &mut 
     assert!(eventually(cx, |_| std::fs::read_to_string(&lines)
         .unwrap_or_default()
         .contains(r#"{"status":"Playing","title":"tone.ogg""#)));
-    video.update(cx, |player, cx| player.close(cx));
-    audio.update(cx, |player, cx| player.close(cx));
+    close_and_join(cx, &video);
+    close_and_join(cx, &audio);
 }

@@ -66,8 +66,8 @@ pub struct MediaPlayer {
     scrub: Scrub,
     level: Level,
     feed: Option<Task<()>>,
-    /// Path of the MPRIS helper, the environment's unless a test names one.
-    pub mpris_program: PathBuf,
+    /// Path of the MPRIS helper. Tests can disable the bridge with `None`.
+    pub mpris_program: Option<PathBuf>,
 }
 
 impl MediaPlayer {
@@ -107,7 +107,7 @@ impl MediaPlayer {
             scrub: Scrub::default(),
             level: Level::default(),
             feed: None,
-            mpris_program: mpris::program(std::env::var_os(mpris::HELPER_ENV)),
+            mpris_program: Some(mpris::program(std::env::var_os(mpris::HELPER_ENV))),
         }
     }
 
