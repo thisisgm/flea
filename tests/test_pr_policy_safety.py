@@ -1,14 +1,14 @@
 from datetime import timedelta
 from io import StringIO
-import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    HEAD, OLD, NOW, READY_LABEL, Fixture, check, pull, reopened_event, review, score, thread, workflow_run,
+    HEAD, NOW, OLD, READY_LABEL, Fixture, GreptilePolicyTests, check, pull,
+    reopened_event, review, score, thread, workflow_run,
 )
 
 
-class DraftSweepTests(unittest.TestCase):
+class DraftSweepTests(GreptilePolicyTests):
     def test_expired_draft_uses_readiness_refreshed_after_clock(self):
         for field, initial, fresh in (
             ("checks", {HEAD: [check(conclusion="failure")]}, {HEAD: [check(at=NOW)]}),
@@ -35,7 +35,7 @@ class DraftSweepTests(unittest.TestCase):
                 self.assertEqual(fixture.writes, [])
 
 
-class SnapshotTests(unittest.TestCase):
+class SnapshotTests(GreptilePolicyTests):
     def test_head_change_before_notice_fails_without_writing(self):
         fixture = Fixture()
         fixture.reviews = []
@@ -96,7 +96,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(fixture.pr["state"], "open")
 
 
-class CIProvenanceTests(unittest.TestCase):
+class CIProvenanceTests(GreptilePolicyTests):
     def assert_missing_ci(self, fixture, reason="CI ci-ok"):
         self.assertEqual(fixture.run(), 0)
         self.assertEqual([method for method, _, _ in fixture.writes], ["POST", "PATCH"])

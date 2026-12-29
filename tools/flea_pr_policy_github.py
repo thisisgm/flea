@@ -1,9 +1,13 @@
-"""GitHub API transport and field validation for the PR policy."""
+"""GitHub API transport and review evidence for the PR policy."""
 
 from datetime import datetime
+from itertools import chain
 import json
 import re
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from flea_pr_policy_html import CODE_END
+from flea_pr_policy_markdown import visible_paragraphs
 
 
 CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
@@ -15,6 +19,22 @@ TIMELINE = """timelineItems(first:100, after:$cursor, itemTypes:[READY_FOR_REVIE
   nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on ReopenedEvent { createdAt }
     ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } }
     ... on LabeledEvent { createdAt label { name } } }"""
+
+
+# Sample input: "<!-- greptile_confidence_score:5 -->" or "Confidence Score: 5/5".
+GREPTILE_SCORE = re.compile(
+    r"Confidence Score:[ \t]*(\d+)/5\b|<!--\s*greptile_confidence_score:\s*(\d+)\s*-->"
+)
+DECISIVE_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED"}
+SUBMITTED_REVIEW_STATES = DECISIVE_REVIEW_STATES | {"COMMENTED", "DISMISSED"}
+MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
+REVIEW_REQUIREMENTS = {"coderabbit": "CodeRabbit approval or maintainer approval", "greptile": "Greptile 5/5"}
+SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
+# Whitespace after a closed code span can introduce a visible command.
+CODERABBIT_COMMAND = re.compile(
+    rf"(?:^|[:;])[ \t]*(?:{CODE_END}[ \t]+)*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
+    r"(?:approve|resolve(?![ \t]+merge[ \t]+conflict\b))(?=\s|$)", re.IGNORECASE | re.MULTILINE,
+)
 
 
 def typed(value, kind):
@@ -59,6 +79,170 @@ def optional_text(value):
     return "" if value is None else typed(value, str)
 
 
+def is_greptile(item):
+    user = item["user"]
+    if user is None:
+        return False
+    handle = login(user)
+    return handle == "greptile-apps[bot]" or (handle == "greptile-apps" and user.get("type") == "Bot")
+
+
+def greptile_passes(head, reviews, comments):
+    verdicts = []
+    for review in reviews:
+        if not is_greptile(review):
+            continue
+        state = typed(review["state"], str)
+        if state == "PENDING" or review["commit_id"] is None or sha(review["commit_id"]) != head:
+            continue
+        score = GREPTILE_SCORE.search(optional_text(review["body"]))
+        if score is None and state == "COMMENTED":
+            continue
+        passes = state in {"APPROVED", "COMMENTED"} and (
+            (score[1] or score[2]) == "5" if score else state == "APPROVED"
+        )
+        verdicts.append((timestamp(review["submitted_at"]), True, number(review["id"]), passes))
+    for comment in comments:
+        if not is_greptile(comment):
+            continue
+        body = optional_text(comment["body"])
+        score = GREPTILE_SCORE.search(body)
+        if score and head[:7] in body:
+            updated = comment.get("updated_at")
+            at = timestamp(comment["created_at"] if updated is None else updated)
+            verdicts.append((at, False, number(comment["id"]), (score[1] or score[2]) == "5"))
+    # At equal timestamps, use the review tied to GitHub's full commit ID.
+    return max(verdicts, default=(None, False, 0, False))[-1]
+
+
+def is_coderabbit(item):
+    user = item["user"]
+    return user is not None and login(user) == "coderabbitai[bot]" and user.get("type") == "Bot"
+
+
+def latest_decisive_verdict(head, reviews):
+    verdicts = (
+        (timestamp(review["submitted_at"]), number(review["id"]), review["state"] == "APPROVED")
+        for review in reviews
+        if typed(review["state"], str) in DECISIVE_REVIEW_STATES and review.get("commit_id") is not None
+        and sha(review["commit_id"]) == head
+    )
+    return max(verdicts, default=(None, 0, False))
+
+
+def has_coderabbit_command(body):
+    for plain in visible_paragraphs(body):
+        sentences = SENTENCE.finditer(plain)
+        sentence = None
+        for match in CODERABBIT_COMMAND.finditer(plain):
+            start = match.start()
+            if start == 0:
+                return True
+            while sentence is None or sentence.end() <= start:
+                sentence = next(sentences)
+            # A colon or soft break can leave the command inside a question.
+            if sentence.start() >= start or plain[sentence.end() - 1] != "?":
+                return True
+    return False
+
+
+def untrusted_command_times(items, time_key, pr_author):
+    for item in items:
+        if item.get("author_association") in MAINTAINER_ASSOCIATIONS or is_coderabbit(item):
+            continue
+        user = item["user"]
+        if user is not None and login(user) == pr_author:
+            continue
+        if has_coderabbit_command(optional_text(item.get("body"))):
+            posted_at = timestamp(item[time_key])
+            # Validate the current body's edit time before the window check can short-circuit.
+            updated = item.get("updated_at")
+            if updated is not None:
+                yield timestamp(updated)
+            yield posted_at
+
+
+def missing_coderabbit_review(head, reviews, comments, pr_author):
+    submitted = [review for review in reviews if typed(review["state"], str) in SUBMITTED_REVIEW_STATES]
+    bot_reviews = [review for review in submitted if is_coderabbit(review)]
+    approved_at, approval_id, approved = latest_decisive_verdict(head, bot_reviews)
+    if not approved:
+        return REVIEW_REQUIREMENTS["coderabbit"]
+    # GitHub also emits COMMENTED reviews for replies inside a thread.
+    submissions = ((timestamp(review["submitted_at"]), number(review["id"])) for review in bot_reviews
+                   if review["state"] != "COMMENTED")
+    previous_at = max((at for at, ident in submissions if (at, ident) < (approved_at, approval_id)), default=None)
+    commands = chain(untrusted_command_times(comments, "created_at", pr_author),
+                     untrusted_command_times(submitted, "submitted_at", pr_author))
+    if any((previous_at is None or previous_at < at) and at <= approved_at for at in commands):
+        return "CodeRabbit approval disqualified by non-maintainer bot command"
+    return None
+
+
+def maintainer_review(review, pr_author):
+    user = review["user"]
+    return (review.get("author_association") in MAINTAINER_ASSOCIATIONS
+            and user is not None and user.get("type") == "User" and login(user) != pr_author)
+
+
+def missing_review(provider, api, pr):
+    pr_number = pr["number"]
+    head = pr["head"]["sha"]
+    pull = f"/pulls/{pr_number}"
+    reviews = api.pages(f"{pull}/reviews")
+    comments = api.pages(f"/issues/{pr_number}/comments")
+    if provider == "coderabbit":
+        reviews = list(reviews)
+        pr_author = author(pr)
+        maintainer_reviews = (review for review in reviews if maintainer_review(review, pr_author))
+        _, _, approved = latest_decisive_verdict(head, maintainer_reviews)
+        if approved:
+            return None
+        return missing_coderabbit_review(head, reviews, chain(comments, api.pages(f"{pull}/comments")), pr_author)
+    return None if greptile_passes(head, reviews, comments) else REVIEW_REQUIREMENTS["greptile"]
+
+
+def review_reports(provider, api, pr_number):
+    coderabbit = provider == "coderabbit"
+    is_reviewer = is_coderabbit if coderabbit else is_greptile
+    pull = f"/pulls/{pr_number}"
+    reported = False
+    empty_reviews = {}
+    for review in api.pages(f"{pull}/reviews"):
+        if is_reviewer(review):
+            state = typed(review["state"], str)
+            if coderabbit and state == "COMMENTED" and not optional_text(review.get("body")).strip():
+                # Count an empty review only when a top-level finding refers to it.
+                empty_reviews[number(review["id"])] = review
+                continue
+            if state in SUBMITTED_REVIEW_STATES or (not coderabbit and state != "PENDING"):
+                reported = True
+                yield timestamp(review["submitted_at"])
+    for comment in api.pages(f"{pull}/comments"):
+        if not is_reviewer(comment):
+            continue
+        if coderabbit and (comment.get("in_reply_to_id") is not None or not optional_text(comment["body"]).strip()):
+            continue
+        reported = True
+        if empty_reviews and (linked_review := empty_reviews.pop(comment.get("pull_request_review_id"), None)):
+            yield timestamp(linked_review["submitted_at"])
+        yield timestamp(comment["created_at"])
+    if coderabbit and reported:
+        return
+    for comment in api.pages(f"/issues/{pr_number}/comments"):
+        if not is_reviewer(comment):
+            continue
+        if coderabbit:
+            body = optional_text(comment["body"])
+            _, start, rest = body.partition("<!-- walkthrough_start -->")
+            walkthrough, end, _ = rest.partition("<!-- walkthrough_end -->")
+            if start and end and walkthrough.strip():
+                # Once completed, anchor the walkthrough to its original comment.
+                yield timestamp(comment["created_at"])
+        else:
+            yield timestamp(comment["created_at"])
+
+
 def completed(check):
     status = typed(check["status"], str)
     if status not in {"completed", "in_progress", "queued", "waiting", "requested", "pending"}:
@@ -66,11 +250,11 @@ def completed(check):
     return status == "completed"
 
 
-def check_runs(api, pr_number, head):
+def check_runs(api, pr_number, head, names):
     # Sample input: {"name":"ci-ok","app":{"slug":"github-actions"},"head_sha":"..."}.
     for check in api.pages(f"/commits/{sha(head)}/check-runs?filter=all", "check_runs"):
         name = typed(check["name"], str)
-        if name not in CHECK_APPS:
+        if name not in names:
             continue
         if typed(check["app"]["slug"], str) != CHECK_APPS[name]:
             continue
