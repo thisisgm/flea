@@ -9,6 +9,49 @@ mod locking;
 
 const TEST_KEY: &str = "0123456789abcdef0123456789abcdef";
 
+#[test]
+fn a_recent_flat_fallback_hit_survives_pruning() {
+    let d = TestDir::new("font-flat-hit");
+    let root = d.dir("cache");
+    let old = SystemTime::now() - READER_GRACE * 3;
+    let png = native_png();
+    for i in 0..SAMPLES {
+        write_flat(&entry(&root, TEST_KEY, i), &png, old - READER_GRACE);
+    }
+    for i in 0..CACHE_MAX_FILES - SAMPLES {
+        write_flat(&entry(&root, &format!("{i:032x}"), 0), &PNG_SIGNATURE, old);
+    }
+    let (_, hit) = lookup(&root, TEST_KEY, &Specimen::Sheet(None), &|| false, || {
+        Ok(Facts::default())
+    })
+    .unwrap()
+    .expect("flat fallback hit");
+    let other = entry(&root, &format!("{CACHE_MAX_FILES:032x}"), 0);
+    fs::write(other, &png).unwrap();
+    prune(&root);
+    assert_eq!(hit.len(), SAMPLES);
+    for path in hit {
+        assert_eq!(fs::read(path).expect("recent fallback PNG was evicted"), png);
+    }
+}
+
+#[test]
+fn flat_reader_grace_never_overrides_the_hard_cap() {
+    let d = TestDir::new("font-flat-cap");
+    let root = d.dir("cache");
+    let now = SystemTime::now();
+    for i in 0..=CACHE_MAX_FILES {
+        write_flat(&entry(&root, &format!("{i:032x}"), 0), &PNG_SIGNATURE, now);
+    }
+    prune_with_clock(&root, || now, None);
+    assert_eq!(fs::read_dir(root).unwrap().count(), CACHE_MAX_FILES);
+}
+
+fn write_flat(path: &Path, png: &[u8], when: SystemTime) {
+    fs::write(path, png).unwrap();
+    File::open(path).unwrap().set_modified(when).unwrap();
+}
+
 fn native_png() -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, 2, 2);
@@ -41,10 +84,8 @@ fn the_oldest_entries_go_first_and_only_ours_are_touched() {
     let name = |n: usize| format!("{:032x}-{}.png", n, n % 3);
     let now = SystemTime::now();
     for n in 0..CACHE_MAX_FILES + 5 {
-        let f = std::fs::File::create(root.join(name(n))).expect("create");
-        std::fs::write(root.join(name(n)), PNG_SIGNATURE).unwrap();
-        f.set_modified(now - Duration::from_secs((CACHE_MAX_FILES + 5 - n) as u64))
-            .expect("age");
+        let when = now - Duration::from_secs((CACHE_MAX_FILES + 5 - n) as u64);
+        write_flat(&root.join(name(n)), &PNG_SIGNATURE, when);
     }
     d.file("cache/notes.txt", "mine");
     d.file(

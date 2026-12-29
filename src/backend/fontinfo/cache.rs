@@ -123,7 +123,8 @@ pub(super) fn lookup(
 
 pub(super) fn cached(root: &Path, key: &str) -> Option<Vec<PathBuf>> {
     let files: Vec<PathBuf> = (0..SAMPLES).map(|i| entry(root, key, i)).collect();
-    files.iter().all(|f| is_png(f)).then_some(files)
+    images::validate_and_touch_flat(&files)?;
+    Some(files)
 }
 
 fn cached_specimen(root: &Path, key: &str, batch: Batch) -> Option<Vec<PathBuf>> {
@@ -356,10 +357,9 @@ fn prune_with_clock(root: &Path, now: impl Fn() -> SystemTime, keep: Option<&str
         {
             continue;
         }
-        // Give the GUI time to open a recently handed out native set. The hard limits
+        // Give the GUI time to open a recently handed out preview. The hard limits
         // still win when old entries alone cannot bring the cache under them.
-        if set.is_some()
-            && files <= CACHE_MAX_FILES
+        if files <= CACHE_MAX_FILES
             && bytes <= CACHE_MAX_BYTES
             && path
                 .symlink_metadata()

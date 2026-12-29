@@ -38,6 +38,8 @@ struct Rig {
     other_mounts: [PathBuf; 2],
     work: PathBuf,
     table: Arc<MountTable>,
+    readers: &'static Readers,
+    prior_readers: Option<&'static Readers>,
     lane: &'static AtomicU64,
     served: Arc<AtomicU64>,
     finished: RefCell<Option<Receiver<()>>>,
@@ -57,13 +59,20 @@ impl Rig {
             other_mounts[0].display(),
             other_mounts[1].display(),
         ));
+        let table = iomount::mount_table().unwrap();
+        // A cancelled iomount worker can outlive its Rig, just as it can outlive the lane.
+        let readers: &'static Readers =
+            Box::leak(Box::new(Mutex::new([const { None }; MAX_REMOTE_READERS])));
+        let prior_readers = TEST_READERS.with(|slot| slot.replace(Some(readers)));
         Rig {
             _d: d,
             font: mount.join("Slow.ttf"),
             mount,
             other_mounts,
             work,
-            table: iomount::mount_table().unwrap(),
+            table,
+            readers,
+            prior_readers,
             lane: Box::leak(Box::new(AtomicU64::new(0))),
             served: Arc::new(AtomicU64::new(0)),
             finished: RefCell::new(None),
@@ -130,6 +139,12 @@ impl Rig {
     }
 }
 
+impl Drop for Rig {
+    fn drop(&mut self) {
+        TEST_READERS.with(|slot| slot.set(self.prior_readers));
+    }
+}
+
 #[test]
 fn a_stream_longer_than_the_byte_limit_stops_mid_copy_and_leaves_no_file() {
     let rig = Rig::new("font-stage-bytes");
@@ -175,8 +190,6 @@ fn a_newer_request_ends_the_copy_in_flight_and_the_mount_stays_live() {
 
 #[test]
 fn superseded_remote_opens_hold_mount_and_global_slots_until_they_return() {
-    static READERS: Readers = Mutex::new([const { None }; MAX_REMOTE_READERS]);
-    TEST_READERS.with(|slot| slot.set(Some(&READERS)));
     let rig = Rig::new("font-stage-reader-slots");
     let hold_open = |font: &Path| {
         let (release, held) = mpsc::channel::<()>();
@@ -201,7 +214,7 @@ fn superseded_remote_opens_hold_mount_and_global_slots_until_they_return() {
     };
     let wait_for_slots = |expected| {
         let deadline = Instant::now() + Duration::from_secs(5);
-        while READERS.lock().unwrap().iter().flatten().count() != expected {
+        while rig.readers.lock().unwrap().iter().flatten().count() != expected {
             assert!(Instant::now() < deadline, "returned opens free their slots");
             std::thread::yield_now();
         }
@@ -305,6 +318,31 @@ fn staging_refuses_a_replacement_before_opening_the_copy() {
     );
     assert_eq!(result, Err(CHANGED_FONT.to_owned()));
     assert_eq!(rig.left(), 0);
+}
+
+#[test]
+fn a_fresh_rig_works_while_all_production_reader_slots_are_held() {
+    const CHILD: &str = "FLEA_TEST_FULL_FONT_READER_TABLE";
+    // The render tests also use the production table, so fill it in a separate process.
+    if std::env::var_os(CHILD).is_some() {
+        let _held: Vec<_> = (0..MAX_REMOTE_READERS)
+            .map(|i| {
+                ReaderSlot::claim(&REMOTE_READERS, PathBuf::from(format!("/mount-{i}"))).unwrap()
+            })
+            .collect();
+        staging_refuses_a_replacement_before_opening_the_copy();
+        return;
+    }
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let test = format!("{module}::a_fresh_rig_works_while_all_production_reader_slots_are_held");
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &test, "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success() && stdout.contains("1 passed; 0 failed"), "{stdout}{stderr}");
 }
 
 #[test]

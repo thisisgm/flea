@@ -1962,7 +1962,7 @@ of 4096 files and 512 MiB, with a 60-second reader grace and one scan per 32 pub
 
 ### fontlook
 
-`{"c":"fontlook","id":<uint>,"path":"<absolute path>","fg":"#rrggbb","bg":"#rrggbb","sizes":[<uint>,<uint>,<uint>],"text":"<string>","slot":"look|column","specimen":"sheet","inks":["#rrggbb",...]}`
+`{"c":"fontlook","id":<uint>,"path":"<absolute path>","fg":"#rrggbb","bg":"#rrggbb","sizes":[<uint>,<uint>,<uint>],"text":"<string>","slot":"look|column","specimen":"sheet","inks":["#rrggbb",...],"rasterScale":<number>}`
 
 Example: `{"c":"fontlook","id":4,"path":"/fonts/Mono.ttf","fg":"#c0caf5","bg":"#1a1b26","sizes":[22,15,12],"text":"The quick brown fox jumps over the lazy dog","slot":"look","specimen":"sheet"}`
 
@@ -1978,11 +1978,14 @@ three-image ImageMagick path. Supply six `#rrggbb` colours in red, green, yellow
 magenta, cyan order as `inks` to include a static code sample as an eighth image on rich
 sheets. Optional `codeSize` sets the sample's requested physical pixel size (integer, 6-400)
 independently of the other specimen sizes. The sample shrinks when it exceeds raster limits.
+Optional `rasterScale` sets the sheet's raster density (number from 1 to 8, inclusive,
+including fractional values). It defaults to 1. The backend rejects values outside that range
+and bounds the resulting raster dimensions.
 
 Each slot keeps its newest request. Match `fontlooked` by `id` across both slots and discard
 stale replies. Rendering uses the preview sandbox and leaves the system font registry untouched.
 Complete batches are cached under `$XDG_CACHE_HOME/flea/fonts` by file identity, layout, text,
-sizes and colours.
+sizes, colours and any supplied `rasterScale`.
 
 ### compare
 
