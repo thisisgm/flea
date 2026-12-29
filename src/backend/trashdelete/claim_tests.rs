@@ -165,21 +165,76 @@ fn permanent_delete_accepts_a_rename_that_renumbers_the_staged_inode() {
     assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 2);
 }
 
-// The staged path passes PATH_MAX, so the kernel cannot name the held file there.
-#[test]
-fn permanent_delete_accepts_a_file_whose_staged_path_is_too_long_to_read() {
-    let d = TestDir::new("path-delete-long-stage");
+// Sample output: a folder path of 4,080 to 4,085 bytes, so a staged file below it passes PATH_MAX.
+fn long_folder(d: &TestDir) -> PathBuf {
     let mut folder = d.path().to_path_buf();
     while folder.as_os_str().len() < 4080 {
         let room = 4085 - folder.as_os_str().len();
         folder.push("d".repeat(room.min(200)));
     }
     std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+fn write_only(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o200)).unwrap();
+}
+
+// The staged path passes PATH_MAX, so the kernel cannot name the held file there.
+#[test]
+fn permanent_delete_accepts_a_file_whose_staged_path_is_too_long_to_read() {
+    let d = TestDir::new("path-delete-long-stage");
+    let folder = long_folder(&d);
     let path = folder.join("chosen");
     assert!((4070..4096).contains(&path.as_os_str().len()));
     std::fs::write(&path, "selected payload").unwrap();
     review(&d, &path).delete(&d.dir("recovery")).unwrap();
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+}
+
+#[test]
+fn permanent_delete_accepts_a_write_only_file_whose_staged_path_is_too_long_to_read() {
+    let d = TestDir::new("path-delete-long-stage-write-only");
+    let folder = long_folder(&d);
+    let path = folder.join("chosen");
+    std::fs::write(&path, "selected payload").unwrap();
+    write_only(&path);
+    // Root reads past the mode, so only an ordinary user proves the refused read.
+    if let Err(error) = File::open(&path) {
+        assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+    }
+    review(&d, &path).delete(&d.dir("recovery")).unwrap();
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+}
+
+// A FUSE or unidentified mount can alias inode numbers, so an unnamed dentry still needs the inode check.
+#[test]
+fn permanent_delete_checks_the_kernel_inode_of_an_unnamed_dentry_where_numbers_can_alias() {
+    for unknown_magic in [false, true] {
+        let d = TestDir::new("path-delete-long-stage-guard");
+        let _alias = (!unknown_magic).then(Alias::on);
+        let _fail_statfs = unknown_magic.then(crate::backend::fsinfo::FailStatfs::on);
+        let path = d.file("chosen", "selected payload");
+        write_only(&path);
+        let readable = File::open(&path).is_ok();
+        let expected = identity(&path).unwrap();
+        let parent = open_dir(d.path()).unwrap();
+        let held =
+            super::file_claim::FileClaim::open(&parent, OsStr::new("chosen"), &expected).unwrap();
+        let folder = long_folder(&d);
+        let stage = open_dir(&folder).unwrap();
+        let name = OsStr::new("payload-past-the-limit");
+        assert!(folder.join(name).as_os_str().len() > 4096);
+        rename(&parent, OsStr::new("chosen"), &stage, name).unwrap();
+        if readable {
+            continue;
+        }
+        let refusal = held.remove_at(&stage, name).unwrap_err();
+        assert_eq!(refusal.outcome(), &Outcome::ChildLeft);
+        assert!(refusal.detail().contains("Permission denied"));
+        assert!(fd_path(&stage, name).exists());
+    }
 }
 
 #[test]

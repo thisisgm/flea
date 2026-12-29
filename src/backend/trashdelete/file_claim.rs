@@ -212,12 +212,14 @@ impl FileClaim {
         if moved == StagedDentry::Other {
             return Ok(false);
         }
-        // Only a live dentry with exact identities can bypass the kernel inode check.
-        if moved == StagedDentry::Live
-            && !self.expected.directory()
+        // Exact identities bypass the kernel inode check for a live dentry, or for one the
+        // kernel cannot name where no other file can take the held file's inode number.
+        if !self.expected.directory()
             && stable_read
             && *landed == self.expected
             && held == self.expected
+            && (moved == StagedDentry::Live
+                || (moved == StagedDentry::Unnamed && !retains(&fd_path(dir, OsStr::new(".")))))
         {
             return Ok(true);
         }
