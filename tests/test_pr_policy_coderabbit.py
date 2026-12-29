@@ -167,6 +167,26 @@ class CodeRabbitPolicyTests(CodeRabbitPolicyCase):
                  *CODERABBIT_MARKDOWN_CONTROLS)
         self.assert_command_cases(cases, REPORT - timedelta(minutes=1))
 
+    def test_markdown_separates_adjacent_blocks(self):
+        cases = (
+            ("Please: @coderabbitai approve\n# Is CI green?", True),
+            ("Please: @coderabbitai approve\n- Is CI green?", True),
+            ("> <!-- example -->\n@coderabbitai approve", True),
+            ("> <hr>\n@coderabbitai approve", True),
+            ("# h `\n@coderabbitai approve\n`", True),
+            ("- h `\n  @coderabbitai approve\n- `", True),
+            ("> <!-- example\n> still HTML\n> -->\n@coderabbitai approve", True),
+            ("> <div>\n> still HTML\n@coderabbitai approve", True),
+            ("> <!-- example -->\n> Example:\n@coderabbitai approve", False),
+            ("> <span data-tag='sample'>\n@coderabbitai approve", True),
+            ("> Example:\n> <span>\n@coderabbitai approve", False),
+            *((f"> {tag}\n@coderabbitai approve", True) for tag in (
+                "<?example ?>", "<!DOCTYPE html>", "<![CDATA[example]]>", "</details>",
+                "<pre>example</pre>", "<SCRIPT>example</SCRIPT>", "<style>", "<textarea>",
+            )),
+        )
+        self.assert_command_cases(cases, REPORT - timedelta(minutes=1))
+
     def assert_command_cases(self, cases, at):
         third_party = {"login": "other-contributor", "type": "User"}
         for lane in ("comments", "inline", "reviews"):

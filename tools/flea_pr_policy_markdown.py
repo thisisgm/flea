@@ -11,6 +11,17 @@ NONSPACE = re.compile(r"[^ ]")
 THEMATIC_BREAK = re.compile(r"(?:-(?: *-){2,}|\*(?: *\*){2,}|_(?: *_){2,}) *")
 ATX_HEADING = re.compile(r"#{1,6}(?: |$)")
 SETEXT_UNDERLINE = re.compile(r"(?:-+|=+) *")
+HTML_BLOCK = re.compile(
+    r"<(?:(?P<special>!--|\?|!\[CDATA\[|(?-i:![A-Z]))|(?P<raw>pre|script|style|textarea)(?=[ >]|$)|"
+    r"/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|"
+    r"dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|"
+    r"hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|"
+    r"section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?= |/?>|$)|"
+    r"(?P<standalone>/[a-z][a-z0-9-]* *> *$|[a-z][a-z0-9-]*"
+    r"""(?: +[a-z_:][a-z0-9_.:-]*(?: *= *(?:"[^"]*"|'[^']*'|[^ "'=<>`]+))?)* */?> *$))""",
+    re.IGNORECASE | re.ASCII,
+)
+HTML_END = {"!--": "-->", "?": "?>", "![cdata[": "]]>"}
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
 SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
 BACKTICK_RUN = re.compile(r"`+")
@@ -36,6 +47,7 @@ def command_text(body):
     containers = []
     quote_levels = []
     fence = ""
+    html_end = None
     paragraph = empty_item = quoted = False
     for line in body.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         columns = line.expandtabs(4)
@@ -63,6 +75,14 @@ def command_text(body):
             matched += 1
 
         all_matched = matched == len(containers)
+        if html_end is not None:
+            if all_matched and (html_end or indent < end):
+                if html_end and html_end in columns[indent:].lower():
+                    html_end = None
+                yield ""
+                continue
+            html_end = None
+
         if fence:
             if indent - start <= 3 and columns.startswith(fence[0], indent):
                 run = FENCE_RUN.match(columns, indent)
@@ -110,6 +130,18 @@ def command_text(body):
                         break
                 if leading == "#" and ATX_HEADING.match(columns, indent):
                     paragraph = False
+                    yield ""
+                    break
+                # Standalone tags can start HTML only outside a paragraph.
+                if (leading == "<" and in_quote and (html := HTML_BLOCK.match(columns, indent))
+                        and (not paragraph or not html["standalone"])):
+                    special, raw_tag = html["special"], html["raw"]
+                    html_end = f"</{raw_tag.lower()}>" if raw_tag else ""
+                    if special:
+                        html_end = HTML_END.get(special.lower(), ">")
+                    if html_end and html_end in columns[indent:].lower():
+                        html_end = None
+                    paragraph = visible = False
                     break
                 if leading in "`~":
                     run = FENCE_RUN.match(columns, indent)
@@ -149,6 +181,8 @@ def command_text(body):
             # Lazy continuation can omit a quote or indentation, but cannot start a block.
             lazy = paragraph and not all_matched
             visible = paragraph or indent - start < 4
+            if visible and not paragraph:
+                yield ""
             paragraph = visible
             break
         else:
