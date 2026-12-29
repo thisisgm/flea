@@ -51,9 +51,6 @@ pub mod keys;
 pub mod launch_child;
 #[cfg(unix)]
 pub mod mcp;
-#[cfg(not(unix))]
-#[path = "platform/windows/mcp.rs"]
-pub mod mcp;
 #[path = "backend/aliases.rs"]
 pub mod mime_aliases;
 pub mod mime_dirs;
@@ -103,19 +100,10 @@ mod proptest_support;
 // forkjail ends a job child here, the one place Flea signals by pid.
 #[cfg(unix)]
 pub mod procsignal;
-#[cfg(not(unix))]
-#[path = "platform/windows/procsignal.rs"]
-pub mod procsignal;
 // The thumbnail worker and the GUI's preview worker fork their confined children with forkjail, answering over fdpass.
 #[cfg(unix)]
 pub mod fdpass;
-#[cfg(not(unix))]
-#[path = "platform/windows/fdpass.rs"]
-pub mod fdpass;
 #[cfg(unix)]
-pub mod forkjail;
-#[cfg(not(unix))]
-#[path = "platform/windows/forkjail.rs"]
 pub mod forkjail;
 pub mod protocol;
 pub mod qscrash;

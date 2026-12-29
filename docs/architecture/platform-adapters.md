@@ -15,8 +15,8 @@ src/native/                    OS-neutral core: wire, listings, sort, search, si
 src/native/platform.rs         Per-concern static delegate traits (OsMeta, PathFs, DirEnum, DirWatch,
                                FileOps, TrashBin, DesktopShell, Clipboard, Thumbs, HostProc)
 src/platform/linux/native/     Linux delegate: dirfd/fstatat, FICLONE + copy_file_range, inotify + eventfd, statfs
-src/platform/windows/native/   Win32 delegate: FileFullDirectoryInfo, CopyFileExW, ReadDirectoryChangesW, Recycle Bin
-src/platform/macos/native/     macOS delegate: dirfd/fstatat, APFS clonefile, kqueue EVFILT_VNODE, statfs, ~/.Trash
+src/platform/windows/native/   Win32 delegate: FileFullDirectoryInfo, CopyFileExW, FileDispositionInfoEx, ReadDirectoryChangesW, Recycle Bin
+src/platform/macos/native/     macOS delegate: getattrlistbulk, APFS clonefile, kqueue EVFILT_VNODE, statfs, ~/.Trash, pbcopy/pbpaste
 src/platform/portable/         POSIX fallback & shared dirfd/XDG helpers for other Unix targets
 src/heap/{linux,windows,macos}.rs  OS page return (malloc_trim, HeapCompact+EmptyWorkingSet, malloc_zone_pressure_relief)
 ```
@@ -57,8 +57,8 @@ benchmark the full shared `flea-native-tests` suite against real kernel syscalls
 ### Adding or optimizing an OS capability
 
 1. Optimize inside the relevant per-concern module under `src/platform/<os>/native/` (for example,
-   upgrading macOS `DirEnum` from `fstatat` to `getattrlistbulk`, or wiring native QuickLook /
-   `NSPasteboard` into `Thumbs` / `Clipboard`).
+   wiring native macOS QuickLook / `NSPasteboard` into `Thumbs` / `Clipboard`, or tuning kernel
+   copy/delete flags per filesystem).
 2. Run `cargo test -p flea-native-tests` on the target OS to verify the full shared contract.
 
 `flea` builds natively for Linux, Windows (`x86_64-pc-windows-msvc`), and macOS

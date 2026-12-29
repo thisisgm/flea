@@ -7,9 +7,10 @@ use std::process::{Command, Stdio};
 use std::sync::{mpsc::Receiver, Arc, Mutex, PoisonError};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const PIPE_READ_BUFFER: usize = 64 * 1024;
 
-fn encode_control(control: Control) -> (Vec<u8>, bool) {
-    let mut bytes = Vec::new();
+fn encode_control(bytes: &mut Vec<u8>, control: Control) -> bool {
+    bytes.clear();
     let mut quit = false;
     match control {
         Control::List {
@@ -21,13 +22,13 @@ fn encode_control(control: Control) -> (Vec<u8>, bool) {
             select: select.as_deref(),
             first,
         }
-        .write_to(&mut bytes)
+        .write_to(bytes)
         .expect("writing a Vec"),
         Control::Window { start, count } => Request::Window { start, count }
-            .write_to(&mut bytes)
+            .write_to(bytes)
             .expect("writing a Vec"),
         Control::Rows { command, action } => {
-            transport::write_rows(&mut bytes, command, &action).expect("writing a Vec")
+            transport::write_rows(bytes, command, &action).expect("writing a Vec")
         }
         Control::Line(line) => {
             bytes.extend_from_slice(line.as_bytes());
@@ -37,10 +38,10 @@ fn encode_control(control: Control) -> (Vec<u8>, bool) {
         }
         Control::Quit => {
             quit = true;
-            Request::Quit.write_to(&mut bytes).expect("writing a Vec")
+            Request::Quit.write_to(bytes).expect("writing a Vec")
         }
     }
-    (bytes, quit)
+    quit
 }
 
 pub(super) struct Worker<'a> {
@@ -99,15 +100,16 @@ impl<'a> Worker<'a> {
         let writer = std::thread::Builder::new()
             .name("flea-backend-in".into())
             .spawn(move || {
+                let mut buf = Vec::with_capacity(256);
                 while let Ok(ctrl) = requests.recv() {
-                    let (bytes, quit) = encode_control(ctrl);
-                    if stdin.write_all(&bytes).is_err() || stdin.flush().is_err() || quit {
+                    let quit = encode_control(&mut buf, ctrl);
+                    if stdin.write_all(&buf).is_err() || stdin.flush().is_err() || quit {
                         break;
                     }
                 }
             });
 
-        let mut reader = BufReader::new(stdout);
+        let mut reader = BufReader::with_capacity(PIPE_READ_BUFFER, stdout);
         let mut line = String::new();
         loop {
             line.clear();

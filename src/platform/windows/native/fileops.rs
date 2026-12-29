@@ -1,13 +1,23 @@
 //! Single-file copy and delete. `CopyFileExW` carries times, attributes and alternate streams, among them
-//! the mark that a file came from the internet, and clones blocks where the volume can.
+//! the mark that a file came from the internet, and clones blocks where the volume can. Permanent deletes
+//! use `SetFileInformationByHandle(FileDispositionInfoEx)` with POSIX semantics and read-only bypass so
+//! files unlink in one kernel open/close even while antivirus holds a reader handle.
 use super::{enumerate, with_long};
 use crate::native::platform::{EntryKind, Progress};
 use std::io;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
-use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE};
+use windows_sys::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED,
+    HANDLE, INVALID_HANDLE_VALUE,
+};
 use windows_sys::Win32::Storage::FileSystem::{
-    CopyFileExW, DeleteFileW, GetFileAttributesW, RemoveDirectoryW, SetFileAttributesW,
-    FILE_ATTRIBUTE_READONLY, INVALID_FILE_ATTRIBUTES,
+    CopyFileExW, CreateFileW, DeleteFileW, FileDispositionInfoEx, GetFileAttributesW,
+    RemoveDirectoryW, SetFileAttributesW, SetFileInformationByHandle, DELETE,
+    FILE_ATTRIBUTE_READONLY, FILE_DISPOSITION_FLAG_DELETE,
+    FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+    FILE_DISPOSITION_INFO_EX, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, INVALID_FILE_ATTRIBUTES, OPEN_EXISTING,
 };
 
 const PROGRESS_CONTINUE: u32 = 0;
@@ -98,8 +108,55 @@ fn clear_read_only(path: &[u16]) -> bool {
         && unsafe { SetFileAttributesW(path.as_ptr(), attributes & !FILE_ATTRIBUTE_READONLY) } != 0
 }
 
+/// Unlinks a file, empty directory, or reparse point using NTFS POSIX semantics and read-only bypass.
+/// Answers `None` when the filesystem does not support `FileDispositionInfoEx`, signaling legacy fallback.
+fn remove_posix(path: &[u16]) -> Option<io::Result<()>> {
+    let raw = unsafe {
+        CreateFileW(
+            path.as_ptr(),
+            DELETE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+            std::ptr::null_mut(),
+        )
+    };
+    if raw == INVALID_HANDLE_VALUE {
+        let error = io::Error::last_os_error();
+        // Keep exact legacy error semantics on permission/sharing denials; only fast-fail on NotFound.
+        return (error.kind() == io::ErrorKind::NotFound).then_some(Err(error));
+    }
+    let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let info = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_FLAG_DELETE
+            | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS
+            | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
+    };
+    let ok = unsafe {
+        SetFileInformationByHandle(
+            handle.as_raw_handle(),
+            FileDispositionInfoEx,
+            (&raw const info).cast(),
+            std::mem::size_of::<FILE_DISPOSITION_INFO_EX>() as u32,
+        )
+    };
+    if ok != 0 {
+        return Some(Ok(()));
+    }
+    let error = io::Error::last_os_error();
+    drop(handle);
+    match error.raw_os_error().map(|code| code as u32) {
+        Some(ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED | ERROR_INVALID_FUNCTION) => None,
+        _ => Some(Err(error)),
+    }
+}
+
 pub fn remove(path: &Path, dir: bool) -> io::Result<()> {
     with_long(path, |path| {
+        if let Some(result) = remove_posix(path) {
+            return result;
+        }
         let once = || {
             let removed = unsafe {
                 if dir {

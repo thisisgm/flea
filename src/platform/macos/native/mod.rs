@@ -15,6 +15,8 @@ mod dirfd_enum;
 #[path = "../../portable/unix_helpers.rs"]
 mod portable;
 
+mod clipboard;
+mod enumerate;
 mod fileops;
 mod trash;
 mod volumes;
@@ -60,14 +62,14 @@ impl PathFs for MacOs {
 }
 
 impl DirEnum for MacOs {
-    type Buffer = ();
+    type Buffer = enumerate::Buffer;
 
     fn read_dir(
         dir: &Path,
-        (): &mut (),
+        buffer: &mut Self::Buffer,
         visit: impl FnMut(DirEntry<'_>) -> bool,
     ) -> io::Result<()> {
-        dirfd_enum::read_dir(dir, visit)
+        enumerate::read_dir(dir, buffer, visit)
     }
 
     fn kind(path: &Path) -> io::Result<EntryKind> {
@@ -181,14 +183,16 @@ impl DesktopShell for MacOs {
 
 impl Clipboard for MacOs {
     fn clip_files() -> Option<(bool, Vec<PathBuf>)> {
-        None
+        clipboard::files()
     }
 
-    fn set_clip_files(_cut: bool, _paths: &[PathBuf]) -> Result<(), String> {
-        Err(portable::unsupported().to_string())
+    fn set_clip_files(cut: bool, paths: &[PathBuf]) -> Result<(), String> {
+        clipboard::set_files(cut, paths)
     }
 
-    fn clear_clip() {}
+    fn clear_clip() {
+        clipboard::clear();
+    }
 
     fn clip_image() -> Result<Vec<u8>, String> {
         Ok(Vec::new())

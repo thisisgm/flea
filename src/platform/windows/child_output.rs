@@ -1,13 +1,19 @@
-//! Windows child stdout/stderr capture with bounded output and monotonic deadline.
+//! Windows child stdout/stderr capture with bounded output and kernel-event wait (0% polling CPU).
 use std::io::{self, Read};
+use std::os::windows::io::AsRawHandle;
 use std::process::{Child, ExitStatus, Output};
-use std::time::{Duration, Instant};
+use std::time::Instant;
+use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
-fn read_bounded(pipe: Option<impl Read + Send + 'static>, limit: usize) -> std::thread::JoinHandle<Vec<u8>> {
+fn read_bounded(
+    pipe: Option<impl Read + Send + 'static>,
+    limit: usize,
+) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
         let mut out = Vec::new();
         if let Some(mut r) = pipe {
-            let mut buf = [0u8; 4096];
+            let mut buf = [0u8; 8192];
             while out.len() < limit {
                 match r.read(&mut buf) {
                     Ok(0) | Err(_) => break,
@@ -23,17 +29,18 @@ fn read_bounded(pipe: Option<impl Read + Send + 'static>, limit: usize) -> std::
 }
 
 fn wait_until(child: &mut Child, deadline: Instant) -> io::Result<ExitStatus> {
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(status);
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "child timed out"));
-        }
-        std::thread::sleep(Duration::from_millis(10));
+    if let Some(status) = child.try_wait()? {
+        return Ok(status);
     }
+    let left = deadline.saturating_duration_since(Instant::now());
+    let wait_ms = u32::try_from(left.as_millis()).unwrap_or(u32::MAX - 1);
+    let waited = unsafe { WaitForSingleObject(child.as_raw_handle(), wait_ms) };
+    if waited == WAIT_OBJECT_0 {
+        return child.wait();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    Err(io::Error::new(io::ErrorKind::TimedOut, "child timed out"))
 }
 
 pub fn capture(
