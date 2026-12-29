@@ -44,7 +44,7 @@ fn fixture(d: &TestDir, child: Option<&str>, destination: Option<&Path>) -> (Rev
         source: &source, parent: &open_dir(&d.join("files")).unwrap(), payload: &reviewed.payload,
         paired: Some((&reviewed.info, &reviewed.metadata, &open_dir(&d.join("info")).unwrap())),
         quarantine_path: &quarantine, quarantine: &open_dir(&quarantine).unwrap(),
-        tree: if destination.is_none() { reviewed.tree.as_ref() } else { None }, destination,
+        tree: if destination.is_none() { reviewed.tree.as_ref() } else { None }, destination, in_place: false,
     }).unwrap();
     (reviewed, quarantine, journal)
 }

@@ -86,6 +86,7 @@ impl MountView {
         path: &Path,
         saved: &Identity,
         deleting: bool,
+        in_place: bool,
     ) -> Result<bool, Refusal> {
         let Some(live) = super::optional_identity(path)? else {
             return Ok(false);
@@ -94,9 +95,8 @@ impl MountView {
         if saved.matches_survivor(&live) {
             return Ok(true);
         }
-        if deleting
-            && (self.may_empty_in_place || saved.directory() && live.mode != saved.mode)
-        {
+        // A delete that staged its payload already removed it, so another item here arrived later.
+        if deleting && (in_place || self.may_empty_in_place) {
             return Err(Refusal::changed(
                 "Trash still contains an unverified item; recovery metadata was preserved.",
             ));

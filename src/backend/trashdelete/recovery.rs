@@ -3,7 +3,7 @@ use flea::bytename::ExactText as _;
 use super::lend::{take_back_all, Folder, Holder, Locked};
 use super::{fd_path, identity, open_dir, rename, Identity, Node};
 use crate::backend::trashmanifest::{Manifest, Op, Outcome, Records, Refusal, Refuse};
-use crate::json::{escape, field_str, field_usize};
+use crate::json::{escape, field_bool, field_str, field_usize};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::os::unix::fs::DirBuilderExt;
@@ -227,7 +227,7 @@ impl Recovery {
                 return Err(Refusal::changed("Recovery Trash metadata changed."));
             }
             let returned = had_payload
-                || view.returned(&fd_path(&parent, name), &payload, destination.is_empty())?;
+                || view.returned(&fd_path(&parent, name), &payload, destination.is_empty(), field_bool(&header, "inPlace"))?;
             if returned {
                 let info = path("info")?;
                 let infos = open_dir(info.parent().changed("Missing Trash metadata parent.")?)?;

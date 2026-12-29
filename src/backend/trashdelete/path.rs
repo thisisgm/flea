@@ -195,6 +195,7 @@ impl PathReview {
                 quarantine: &quarantine,
                 tree: Some(&self.tree),
                 destination: None,
+                in_place: directory,
             },
             batch,
         ) {

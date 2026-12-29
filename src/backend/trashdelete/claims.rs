@@ -15,6 +15,7 @@ struct Prepared {
     quarantine: File,
     recovery: PathBuf,
     journal: Recovery,
+    in_place: bool,
     payload_hold: Option<FileClaim>,
     metadata_hold: Option<FileClaim>,
 }
@@ -143,6 +144,7 @@ impl Reviewed {
             }
             (None, None)
         };
+        let in_place = op == Op::Delete && self.payload.directory() && payload_hold.is_some();
         let quarantine_name = format!(
             ".flea-delete-{}-{}",
             std::process::id(),
@@ -177,6 +179,7 @@ impl Reviewed {
                     self.tree.as_ref()
                 },
                 destination,
+                in_place,
             },
             batch,
         ) {
@@ -192,6 +195,7 @@ impl Reviewed {
             quarantine,
             recovery,
             journal,
+            in_place,
             payload_hold,
             metadata_hold,
         })
@@ -209,6 +213,7 @@ impl Reviewed {
             quarantine,
             recovery,
             mut journal,
+            in_place,
             payload_hold,
             metadata_hold,
         } = prepared;
@@ -221,7 +226,6 @@ impl Reviewed {
             &files,
             recovery.file_name().changed("Invalid quarantine name.")?,
         );
-        let in_place = op == Op::Delete && self.payload.directory() && payload_hold.is_some();
         let claimed = Claimed {
             quarantine: &quarantine,
             files: &files,

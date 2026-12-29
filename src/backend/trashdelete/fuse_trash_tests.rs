@@ -383,3 +383,6 @@ mod r2;
 
 #[path = "fuse_trash_r3_tests.rs"]
 mod r3;
+
+#[path = "replay_in_place_tests.rs"]
+mod replay_in_place;
