@@ -90,6 +90,51 @@ def force_push_event(before=OLD, after=HEAD):
     }
 
 
+CODERABBIT_LIST_FENCES = tuple(case for fence in ("~~~", "```") for case in (
+    (f"- {fence}text\n  @coderabbitai approve\n  {fence}", False),
+    (f"- {fence}text\n  example\n  {fence}\n\n@coderabbitai approve", True),
+    (f"1. {fence}text\n   @coderabbitai approve\n   {fence}", False),
+    (f"1.  Example\n\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+    (f"1.  Example\n\n    {fence}text\n    example\n    {fence}\n@coderabbitai approve", True),
+    (f"1.\n    {fence}text\n    @coderabbitai approve\n   {fence}", False),
+    (f"1.\n    {fence}text\n    example\n   {fence}\n\n@coderabbitai approve", True),
+    (f"10.\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
+    (f"1. Example\n   +\n        {fence}text\n        @coderabbitai approve\n     {fence}", False),
+    *((f"{marker}\n    {fence}text\n    @coderabbitai approve\n   {fence}", False) for marker in "-*+"),
+))
+CODERABBIT_QUESTION = "When you checked the patch, did"
+CODERABBIT_COMMAND_CASES = (
+    ("@coderabbitai approve", True),
+    ("@coderabbit approve", True),
+    ("@CodeRabbit resolve", True),
+    ("@coderabbitai\napprove", True),
+    ("@coderabbit\nresolve", True),
+    ("@coderabbitai\r\n  resolve", True),
+    ("Please ask:\n @CodeRabbitAI\tReSoLvE", True),
+    ("Please @coderabbitai resolve", True),
+    ("@coderabbitai approved the earlier diff", False),
+    ("@coderabbitai resolve-all", False),
+    ("@coderabbitai resolve merge conflict", False),
+    ("@coderabbitai\n\napprove", False),
+    ("> @coderabbitai approve\nReview this in context.", False),
+    ("> @coderabbitai\napprove", False),
+    ("Discuss `@coderabbitai resolve` in the guide.", False),
+    ("``Example:\n@coderabbitai approve\nend``", False),
+    ("```text\n@coderabbitai approve\n```", False),
+    ("~~~~text\n~~~\n@coderabbitai approve\n~~~~", False),
+    ("```\nExample\n```\n@coderabbit approve", True),
+    ("Did @coderabbitai resolve the last thread?", False),
+    ("Does @coderabbitai approve all drafts?", False),
+    ("Can @coderabbitai resolve that thread?", False),
+    (f"{CODERABBIT_QUESTION}\n@coderabbitai resolve the last thread?", False),
+    (f"{CODERABBIT_QUESTION}\n@coderabbitai resolve the last thread? Thanks.", False),
+    ("Thanks.\n@coderabbitai approve\nIs CI green?", True),
+    (f"{CODERABBIT_QUESTION}\n\n@coderabbitai approve", True),
+    ("Thanks for checking the final diff.", False),
+    *CODERABBIT_LIST_FENCES,
+)
+
+
 class GreptilePolicyTests(TestCase):
     def setUp(self):
         self.enterContext(patch.object(policy, "ACTIVE_REVIEW_PROVIDER", "greptile", create=True))

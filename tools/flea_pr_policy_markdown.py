@@ -4,8 +4,9 @@ import re
 
 
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-LIST_MARKER = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)]) {1,4}(?=[^ ]|$)")
+LIST_MARKER = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)])( {1,4}(?=[^ ]|$)|$)")
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
+SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
 BACKTICK_RUN = re.compile(r"`+")
 CODERABBIT_COMMAND = re.compile(
     r"(?:^|[:;])[ \t]*(?:please[ \t]+)?@coderabbit(?:ai)?(?:[ \t]+|[ \t]*\n[ \t]*)"
@@ -37,6 +38,8 @@ def command_text(body):
 
         while marker := LIST_MARKER.match(columns, start):
             start = marker.end()
+            if not marker[1]:
+                start += 1  # An empty list item has one column of implicit padding.
             list_indents.append(start)
         match = FENCE.fullmatch(columns, start)
         if match and (match[1][0] == "~" or "`" not in match[2]):
@@ -73,9 +76,15 @@ def has_coderabbit_command(body):
     text = "\n".join(command_text(body))
     for paragraph in PARAGRAPH_BREAK.split(text):
         plain = mask_inline_code(paragraph.strip("\n"))
-        question = plain.rstrip().endswith("?")
+        sentences = SENTENCE.finditer(plain)
+        sentence = None
         for match in CODERABBIT_COMMAND.finditer(plain):
-            # A soft break inside a question preserves the preceding prose.
-            if not question or not match.start() or plain[match.start() - 1] != "\n":
+            start = match.start()
+            if start == 0 or plain[start - 1] != "\n":
+                return True
+            while sentence is None or sentence.end() <= start:
+                sentence = next(sentences)
+            # A soft break preserves preceding prose in the same question.
+            if sentence.start() >= start or plain[sentence.end() - 1] != "?":
                 return True
     return False

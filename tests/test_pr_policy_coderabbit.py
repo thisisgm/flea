@@ -1,10 +1,12 @@
 from datetime import timedelta
+from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    CODERABBIT, HEAD, NOW, OLD, READY_LABEL, REPORT, Fixture, check, policy, ready_event,
-    review, score, thread,
+    CODERABBIT, CODERABBIT_COMMAND_CASES, HEAD, NOW, OLD, READY_LABEL, REPORT,
+    Fixture, check, policy, ready_event, review, score, thread,
 )
 
 
@@ -179,44 +181,9 @@ class CodeRabbitPolicyTests(unittest.TestCase):
 
     def test_third_party_commands_disqualify_coderabbit_approval(self):
         third_party = {"login": "other-contributor", "type": "User"}
-        question = "When you checked the last version of the patch, did"
-        list_fences = tuple(case for fence in ("~~~", "```") for case in (
-            (f"- {fence}text\n  @coderabbitai approve\n  {fence}", False),
-            (f"- {fence}text\n  example\n  {fence}\n\n@coderabbitai approve", True),
-            (f"1. {fence}text\n   @coderabbitai approve\n   {fence}", False),
-            (f"1.  Example\n\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
-            (f"1.  Example\n\n    {fence}text\n    example\n    {fence}\n@coderabbitai approve", True),
-        ))
         for lane in ("comments", "inline", "reviews"):
             for association in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "OWNER", "MEMBER", "COLLABORATOR"):
-                for body, command in (
-                    ("@coderabbitai approve", True),
-                    ("@coderabbit approve", True),
-                    ("@CodeRabbit resolve", True),
-                    ("@coderabbitai\napprove", True),
-                    ("@coderabbit\nresolve", True),
-                    ("@coderabbitai\r\n  resolve", True),
-                    ("Please ask:\n @CodeRabbitAI\tReSoLvE", True),
-                    ("Please @coderabbitai resolve", True),
-                    ("@coderabbitai approved the earlier diff", False),
-                    ("@coderabbitai resolve-all", False),
-                    ("@coderabbitai resolve merge conflict", False),
-                    ("@coderabbitai\n\napprove", False),
-                    ("> @coderabbitai approve\nReview this in context.", False),
-                    ("> @coderabbitai\napprove", False),
-                    ("Discuss `@coderabbitai resolve` in the guide.", False),
-                    ("``Example:\n@coderabbitai approve\nend``", False),
-                    ("```text\n@coderabbitai approve\n```", False),
-                    ("~~~~text\n~~~\n@coderabbitai approve\n~~~~", False),
-                    ("```\nExample\n```\n@coderabbit approve", True),
-                    ("Did @coderabbitai resolve the last thread?", False),
-                    ("Does @coderabbitai approve all drafts?", False),
-                    ("Can @coderabbitai resolve that thread?", False),
-                    (f"{question}\n@coderabbitai resolve the last thread?", False),
-                    (f"{question}\n\n@coderabbitai approve", True),
-                    ("Thanks for checking the final diff.", False),
-                    *list_fences,
-                ):
+                for body, command in CODERABBIT_COMMAND_CASES:
                     with self.subTest(lane=lane, association=association, body=body):
                         fixture = self.fixture()
                         item = (review("COMMENTED", body, user=third_party) if lane == "reviews"
@@ -300,15 +267,32 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                               else "workflow changes cannot self-verify CI")
                     self.assert_closed(fixture, reason)
 
+    def test_coderabbit_config_covers_review_policy_tools(self):
+        config = (Path(__file__).resolve().parents[1] / ".coderabbit.yaml").read_text(encoding="utf-8")
+        # Check the quoted path lists with the standard-library-only CI runner.
+        approvals = re.search(r"(?ms)^  auto_approvals:\n(.*?)(?=^  \S|\Z)", config)
+        self.assertIsNotNone(approvals, "missing auto_approvals section")
+        disabled_blocks = re.findall(
+            r'^      - enabled: false\n        paths:\n((?:          - "[^"\n]+"\n)+)', approvals[1], re.MULTILINE,
+        )
+        disabled_paths = set(re.findall(r'"([^"\n]+)"', "".join(disabled_blocks)))
+        instruction_globs = re.findall(r'^    - path: "\{([^"\n]+)\}"$', config, re.MULTILINE)
+        instruction_paths = [glob.split(",") for glob in instruction_globs]
+        policy_glob = next((paths for paths in instruction_paths if ".coderabbit.yaml" in paths), ())
+        policy_tools = {path for path in policy.REVIEW_POLICY_FILES if path.startswith("tools/")}
+        for section, paths in (("disabled auto-approval", disabled_paths), ("path instructions", policy_glob)):
+            with self.subTest(section=section):
+                self.assertEqual(policy_tools - set(paths), set())
+
     def test_draft_window_starts_at_later_real_report(self):
         later = REPORT + timedelta(minutes=30)
         deadline = later + timedelta(hours=24)
         for source in ("submitted review", "inline finding", "walkthrough"):
             with self.subTest(source=source):
                 fixture = self.fixture(draft=True)
-                fixture.reviews = []
+                fixture.reviews = [review("COMMENTED", "", user=CODERABBIT)]
                 if source == "submitted review":
-                    fixture.reviews = [review("COMMENTED", at=later, user=CODERABBIT)]
+                    fixture.reviews.append(dict(review("COMMENTED", "Review findings.", later, user=CODERABBIT), id=2))
                 elif source == "inline finding":
                     fixture.inline = [score("This loses the selected row.", at=later, user=CODERABBIT)]
                 else:
@@ -362,18 +346,27 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                 self.assert_closed(fixture, "24-hour draft window expired", now=completed_at + timedelta(hours=24))
 
     def test_walkthrough_clock_ignores_late_inline_reply(self):
-        fixture = self.fixture(draft=True)
-        fixture.reviews = []
-        fixture.comments = [score(WALKTHROUGH, user=CODERABBIT)]
-        reply = score("Thanks for the follow-up.", user=CODERABBIT, at=REPORT + timedelta(hours=23))
-        fixture.inline = [dict(reply, in_reply_to_id=42)]
-        with patch.object(fixture.api, "request", side_effect=fixture.request):
-            self.assertEqual(policy.draft_clock(fixture.api, fixture.pr, NOW, []), REPORT)
-        self.assert_closed(fixture, "24-hour draft window expired")
+        later = REPORT + timedelta(hours=23)
+        for body, reply_to, clock in (("", 42, REPORT), ("Review findings.", 42, later), ("", None, later)):
+            with self.subTest(body=body, reply_to=reply_to):
+                fixture = self.fixture(draft=True)
+                fixture.comments = [score(WALKTHROUGH, user=CODERABBIT)]
+                fixture.reviews = [dict(review("COMMENTED", body, later, user=CODERABBIT), id=7)]
+                inline = score("Check the selected row.", user=CODERABBIT, at=later + timedelta(seconds=1))
+                fixture.inline = [dict(inline, in_reply_to_id=reply_to, pull_request_review_id=7)]
+                with patch.object(fixture.api, "request", side_effect=fixture.request):
+                    self.assertEqual(policy.draft_clock(fixture.api, fixture.pr, NOW, []), clock)
+                deadline = clock + timedelta(hours=24)
+                self.assertEqual(fixture.run(now=deadline - timedelta(seconds=1)), 0)
+                self.assertEqual(fixture.writes, [])
+                self.assert_closed(fixture, "24-hour draft window expired", now=deadline)
 
     def test_draft_clock_ignores_progress_and_other_provider(self):
         fixture = self.fixture(draft=True)
-        fixture.reviews = [review(), dict(review("PENDING", user=CODERABBIT), submitted_at=None)]
+        fixture.reviews = [
+            review(), dict(review("PENDING", user=CODERABBIT), id=2, submitted_at=None),
+            dict(review("COMMENTED", "", user=CODERABBIT), id=3),
+        ]
         fixture.comments = [
             score("Review in progress", user=CODERABBIT),
             score("Rate-limited", user=CODERABBIT),
@@ -383,7 +376,7 @@ class CodeRabbitPolicyTests(unittest.TestCase):
         fixture.checks[HEAD] = [check("CodeRabbit", "coderabbitai"), check("Greptile Review", "greptile-apps")]
         self.assertEqual(fixture.run(), 0)
         self.assertEqual(fixture.writes, [])
-        fixture.reviews.append(review("COMMENTED", user=CODERABBIT))
+        fixture.reviews.append(dict(review("COMMENTED", "Review findings.", user=CODERABBIT), id=4))
         workflows = fixture.workflows
         fixture.workflows = []
         self.assertEqual(fixture.run(), 0)

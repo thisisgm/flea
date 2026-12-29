@@ -179,9 +179,14 @@ def review_reports(provider, api, pr_number):
     is_reviewer = is_coderabbit if coderabbit else is_greptile
     pull = f"/pulls/{pr_number}"
     reported = False
+    empty_reviews = {}
     for review in api.pages(f"{pull}/reviews"):
         if is_reviewer(review):
             state = typed(review["state"], str)
+            if coderabbit and state == "COMMENTED" and not optional_text(review.get("body")).strip():
+                # Count an empty review only when a top-level finding refers to it.
+                empty_reviews[number(review["id"])] = review
+                continue
             if state in SUBMITTED_REVIEW_STATES or (not coderabbit and state != "PENDING"):
                 reported = True
                 yield timestamp(review["submitted_at"])
@@ -191,6 +196,8 @@ def review_reports(provider, api, pr_number):
         if coderabbit and (comment.get("in_reply_to_id") is not None or not optional_text(comment["body"]).strip()):
             continue
         reported = True
+        if empty_reviews and (linked_review := empty_reviews.pop(comment.get("pull_request_review_id"), None)):
+            yield timestamp(linked_review["submitted_at"])
         yield timestamp(comment["created_at"])
     if coderabbit and reported:
         return
