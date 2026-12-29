@@ -5,7 +5,10 @@ use super::{
     view::SettingsView,
 };
 use crate::g2::status_feedback::caption::caseless;
-use flea::ui_logic_settings_pages::{caps, rows::Row};
+use flea::ui_logic_settings_pages::{
+    caps,
+    rows::{Kind, Row},
+};
 use gpui::{
     div, prelude::*, px, Context, Div, Font, FontWeight, MouseButton, Pixels, SharedString,
     TextRun, Window,
@@ -213,10 +216,18 @@ impl SettingsView {
         crate::controls::SegmentedTrack::label_width(&label, &self.typeface, window)
     }
 
-    /// A control row's room, reserving the width `label_width` finds for the whole label in the bold a lifted search run draws.
+    /// Reserve the full line for stepped RTL choices so the value stacks before the label wraps.
     pub(super) fn room(&self, row: &Row, segment: bool, width: f32, window: &Window) -> g::Room {
         let catalog = &self.panel.catalog;
-        let word = self.label_width(&row.label.resolve(catalog), window);
+        let label = row.label.resolve(catalog);
+        let word = if row.kind == Kind::Choice
+            && !segment
+            && crate::locale_geometry::Direction::from_locale(catalog.locale()).is_rtl()
+        {
+            self.shaped(label, self.typeface.body, window)
+        } else {
+            self.label_width(&label, window)
+        };
         g::control_room(
             row,
             segment,

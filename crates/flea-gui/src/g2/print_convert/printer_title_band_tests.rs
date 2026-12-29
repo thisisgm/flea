@@ -261,3 +261,63 @@ fn printer_popup_dismisses_when_the_live_work_area_changes(cx: &mut TestAppConte
     assert!(after.top() >= px(30.) && after.bottom() <= px(440.));
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[gpui::test]
+fn printer_popup_is_the_only_painted_focus_owner_until_dismissed(cx: &mut TestAppContext) {
+    for (decorations, other) in [(Decorations::Server, CLIENT), (CLIENT, Decorations::Server)] {
+        let (shell, view, cx) = open_print(cx, decorations);
+        prepare_printers(&view, cx, 4);
+        let assert_focus = |cx: &mut VisualTestContext, menu: Option<Bounds<Pixels>>| {
+            let field = cx.debug_bounds("op4-printer").unwrap();
+            cx.update(|window, cx| {
+                let view = view.read(cx);
+                assert_eq!(view.model.focus, Some(Focus::Printer));
+                assert!(view.focus.is_focused(window));
+                assert_eq!(view.printer_menu.opened(), menu.is_some());
+                let accent = view.palette.controls.focus;
+                let scale = window.scale_factor();
+                let quads = window.painted_quads();
+                let outline = quads
+                    .iter()
+                    .filter(|quad| quad.bounds == field.scale(scale) && quad.border_color == accent)
+                    .count();
+                assert_eq!(
+                    outline,
+                    usize::from(menu.is_none()),
+                    "{decorations:?} {menu:?}"
+                );
+                if let Some(menu) = menu {
+                    let cursors = quads.iter().filter(|quad| {
+                        quad.bounds.size.width == px(crate::controls::EDGE).scale(scale)
+                            && menu.scale(scale).contains(&quad.bounds.center())
+                            && quad.background.as_solid() == Some(accent)
+                    });
+                    assert_eq!(cursors.count(), 1, "{decorations:?}");
+                    let menu = view.printer_menu.menu.borrow();
+                    assert_eq!(menu.card.as_ref().unwrap().entries[0].check, Some(true));
+                }
+            });
+        };
+        for dismiss in ["escape", "click", "resize", "decoration"] {
+            let field = cx.debug_bounds("op4-printer").unwrap();
+            cx.simulate_click(field.center(), Modifiers::none());
+            let menu = popup(cx);
+            assert_focus(cx, Some(menu));
+            match dismiss {
+                "escape" => cx.simulate_keystrokes("escape"),
+                "click" => cx.simulate_click(point(px(10.), px(200.)), Modifiers::none()),
+                "resize" => cx.simulate_resize(size(px(1100.), px(660.))),
+                "decoration" => {
+                    let handle = cx.update(|window, _| window.window_handle());
+                    cx.simulate_window_decorations_change(handle, other);
+                }
+                _ => unreachable!(),
+            }
+            PAINTED.with(|painted| painted.borrow_mut().clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            PAINTED.with(|painted| assert!(painted.borrow().is_empty(), "{dismiss}"));
+            assert_focus(cx, None);
+        }
+        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    }
+}

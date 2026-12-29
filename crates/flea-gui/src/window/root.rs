@@ -14,7 +14,7 @@ impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         super::frame_feedback::perf_tests::root_built();
-        self.shell.update(cx, |shell, cx| {
+        let title_band_changed = self.shell.update(cx, |shell, cx| {
             // Root renders first in every frame, so the whole frame paints in one direction.
             window.set_layout_mirrored(shell.mirrored());
             shell.presentation.activity.draws += 1;
@@ -22,7 +22,7 @@ impl Render for Root {
             crate::g2::plugins::custom_icons::sync(&shell.launch.settings.data, cx);
             crate::g2::plugins::emblems::apply_settings(&shell.launch.settings.data, cx);
             shell.sync_icon_pack_settings(cx);
-            shell.sync_title_band(window, cx);
+            let title_band_changed = shell.sync_title_band(window, cx);
             shell.observe_operations(window, cx);
             shell.observe_output(window, cx);
             shell.focus_operation_mount(window, cx);
@@ -37,10 +37,12 @@ impl Render for Root {
                 shell.retire_menu(window, cx);
             }
             shell.menu_frame(window, cx);
+            title_band_changed
         });
         let below = |cx: &App| self.shell.read(cx).card_layer();
         let (motion, panes_only) = self.shell.update(cx, |shell, cx| shell.mount_motion(cx));
-        let body = if panes_only {
+        // Settings and its nested menus must see a changed work area before this frame paints.
+        let body = if panes_only || title_band_changed {
             self.shell.clone().into_any_element()
         } else {
             self.shell

@@ -68,14 +68,14 @@ impl Shell {
     }
 
     /// Runs before the frame's layers are built, so a card and the header agree in the same frame.
-    pub(crate) fn sync_title_band(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn sync_title_band(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let sidebar = self.rail_hidden(cx);
         let buttons = self.window_buttons(sidebar, window, cx);
         let band = buttons.map_or(px(0.), |_| {
             px(Metrics::for_typeface(&self.active_typeface()).chrome)
         });
         if self.chrome.window_controls.band == band {
-            return;
+            return false;
         }
         self.chrome.window_controls.band = band;
         let id = window.window_handle().window_id();
@@ -85,6 +85,7 @@ impl Shell {
         } else {
             bands.remove(&id);
         }
+        true
     }
 
     /// A card's layer: the whole window, or all of it below the header while that is the title bar.

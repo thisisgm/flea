@@ -200,10 +200,18 @@ impl Rows<'_> {
             .map(|(start, length)| (at(start)..at(start + length), style))
             .into_iter()
             .collect();
-        div()
+        let rtl = crate::locale_geometry::Direction::from_locale(self.view.panel.catalog.locale())
+            .is_rtl();
+        let label = div()
             .line_height(px(self.s().line(g::WRAP_LINE)))
             .text_color(ink)
-            .child(StyledText::new(text).with_highlights(runs))
+            .child(StyledText::new(text).with_highlights(runs));
+        // Mirror the whole box so a wrapped line's trailing space cannot shift its ink into the clip.
+        if rtl {
+            div().child(crate::locale_geometry::unmirrored(label.text_right()))
+        } else {
+            label
+        }
     }
 
     pub fn draw(

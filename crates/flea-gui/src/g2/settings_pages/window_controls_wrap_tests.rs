@@ -1,6 +1,6 @@
 use super::{
     geometry::LAYOUT_SLACK,
-    panel::Panel,
+    panel::{Panel, Side},
     seams::{Facts, MemoryStore},
     view::SettingsView,
 };
@@ -8,6 +8,106 @@ use crate::window::window_controls::tests::{draw, drive::catalog};
 use gpui::{px, size, TestAppContext};
 
 const ID: &str = "display.windowControls";
+
+#[test]
+fn arabic_window_controls_label_fits_whole_in_the_narrow_row() {
+    let text_system = gpui_platform::current_platform(true).text_system();
+    let mut app = TestAppContext::build_with_text_system(
+        gpui::TestDispatcher::new(0),
+        None,
+        text_system.clone(),
+    );
+    for mode in ["auto", "always", "never"] {
+        let settings =
+            flea::jsondoc::parse(&format!(r#"{{"display":{{"windowControls":"{mode}"}}}}"#))
+                .unwrap();
+        let mut panel = Panel::new(
+            Box::new(MemoryStore::new(settings)),
+            Facts::default(),
+            catalog("ar"),
+        );
+        panel.show_section("display");
+        panel.side = Side::Pane;
+        panel.cursor = panel.rows.iter().position(|row| row.id == ID).unwrap();
+        let (view, cx) = app.add_window_view(|window, cx| {
+            window.set_layout_mirrored(true);
+            let mut view = SettingsView::new(panel, cx);
+            view.typeface = view.typeface.at_base(20);
+            view
+        });
+        cx.simulate_scale_factor_change(2.);
+        view.update_in(cx, |view, window, cx| window.focus(&view.focus, cx));
+        let mut reference = None;
+        for width in [560., 500.] {
+            cx.simulate_resize(size(px(width), px(720.)));
+            draw(cx);
+            for opened in [false, true] {
+                if opened {
+                    cx.simulate_keystrokes("enter");
+                    draw(cx);
+                }
+                let label = cx
+                    .debug_bounds("settings-label-display.windowControls")
+                    .unwrap();
+                let complete = cx.update(|window, cx| {
+                    let view = view.read(cx);
+                    let row = &view.panel.rows[view.panel.cursor];
+                    assert_eq!(row.selected, mode);
+                    assert_eq!(view.choice_menu.opened(), opened);
+                    let text = row.label.resolve(&view.panel.catalog);
+                    let run = gpui::TextRun {
+                        len: text.len(),
+                        font: view.typeface.font.clone(),
+                        ..Default::default()
+                    };
+                    let shaper = window.text_system();
+                    let full = shaper.layout_line(&text, view.typeface.body, &[run], None);
+                    assert!(
+                        full.width <= label.size.width,
+                        "{mode} {opened} at {width}: full label needs {:?}, has {:?}",
+                        full.width,
+                        label.size.width,
+                    );
+                    assert_eq!(view.body_lines(&text, label.size.width.into(), window), 1);
+                    let scale = window.scale_factor();
+                    let width = f32::from(label.size.width) * scale;
+                    let origin = width - f32::from(full.width) * scale;
+                    let mut ink = (f32::INFINITY, f32::NEG_INFINITY);
+                    let mut clipped = 0;
+                    for run in &full.runs {
+                        for glyph in &run.glyphs {
+                            let bounds = text_system
+                                .glyph_raster_bounds(&gpui::RenderGlyphParams {
+                                    font_id: run.font_id,
+                                    glyph_id: glyph.id,
+                                    font_size: view.typeface.body,
+                                    subpixel_variant: gpui::point(0, 0),
+                                    scale_factor: scale,
+                                    is_emoji: glyph.is_emoji,
+                                    subpixel_rendering: false,
+                                    dilation: 0,
+                                })
+                                .unwrap();
+                            if bounds.size.width.0 == 0 {
+                                continue;
+                            }
+                            let x = (f32::from(glyph.position.x) * scale).round();
+                            let left = x + bounds.left().0 as f32;
+                            let right = x + bounds.right().0 as f32;
+                            clipped += usize::from(origin + left < 0. || origin + right > width);
+                            ink = (ink.0.min(left), ink.1.max(right));
+                        }
+                    }
+                    assert_eq!(clipped, 0, "{mode} {opened}: glyphs outside the label box");
+                    assert!(ink.0 < ink.1);
+                    ink.1 - ink.0
+                });
+                assert_eq!(*reference.get_or_insert(complete), complete);
+            }
+            cx.simulate_keystrokes("escape");
+        }
+    }
+}
 
 #[gpui::test]
 fn narrow_settings_keeps_each_window_controls_value_legible(cx: &mut TestAppContext) {
