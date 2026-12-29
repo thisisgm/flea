@@ -46,6 +46,9 @@ impl RailElement {
         );
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (header, text) in laid.headers.iter().zip(&ready.headers) {
+                if !header.visible {
+                    continue;
+                }
                 let producer = self.producer.read(cx);
                 if producer.expandable(header.section) {
                     let hit = box_of(header.hit);
@@ -70,21 +73,10 @@ impl RailElement {
                             .paint_quad(fill(hit, grounds.controls.fg.opacity(crate::list::HOVER)));
                     }
                     let fold = model.folds.at(header.section);
-                    let name = if fold.is_some() || model.sections[header.section].rows.is_empty() {
-                        crate::locale_geometry::trailing_chevron(window.layout_mirrored())
-                    } else {
-                        "chevron-down"
-                    };
-                    let slot = box_of(Rect::new(
-                        header.rect.x + header.rect.width + metrics.gap,
-                        header.rect.y
-                            + header.top_padding
-                            + (header.text_height - metrics.slot) / 2.,
-                        metrics.slot,
-                        metrics.slot,
-                    ));
+                    let slot = box_of(header.chevron(&metrics));
                     if !model.cover.hides(slot)
-                        && let Some((key, data)) = crate::g2::settings_pages::glyphs::svg(name)
+                        && let Some((key, data)) =
+                            crate::g2::settings_pages::glyphs::svg(header.glyph)
                     {
                         let _ = window.paint_svg(
                             slot,
@@ -98,13 +90,16 @@ impl RailElement {
                         );
                     }
                 }
-                text.paint(
-                    header.rect.x,
-                    header.rect.y + header.top_padding,
-                    header.text_height,
-                    heading_ink(&palette),
-                    window,
-                );
+                let bounds = box_of(header.text_slot(&metrics));
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    text.paint(
+                        header.rect.x,
+                        header.rect.y + header.top_padding,
+                        header.text_height,
+                        heading_ink(&palette),
+                        window,
+                    );
+                });
                 if let Some(add) = header.add {
                     if !model.cover.hides(box_of(add)) {
                         super::add::paint_add(add, palette.muted, window);

@@ -136,13 +136,44 @@ impl RailElement {
     }
 }
 
+/// One pass over the sections, taking each heading and row the viewport laid out as its section comes up.
 fn controls(laid: &Laid, model: &RowsModel, producer: &Producer) -> Vec<Control> {
-    let mut controls: Vec<_> = laid
-        .rows
-        .iter()
-        .filter_map(|row| {
-            let entry = producer.entry_at(row.index)?;
-            Some(Control {
+    let mut controls = Vec::with_capacity(laid.rows.len() + 1);
+    let keyboard = model.focused && !model.pointer_focus;
+    let mut headers = laid.headers.iter().peekable();
+    let mut rows = laid.rows.iter().peekable();
+    let mut end = 0;
+    for (at, section) in producer.sections.iter().enumerate() {
+        #[cfg(test)]
+        crate::g2::rail_places::producer::disclosure::look();
+        let first = end;
+        end += section.rows.len();
+        while let Some(header) = headers.next_if(|header| header.section <= at) {
+            #[cfg(test)]
+            crate::g2::rail_places::producer::disclosure::look();
+            if !header.visible {
+                continue;
+            }
+            controls.extend(heading_control(header, model, producer, keyboard));
+            if let Some(bounds) = header.add.and_then(|add| add_bounds(add, model)) {
+                let mut node = Node::new(Role::Button);
+                node.set_label(producer.catalog.tr("network.title"));
+                node.add_action(Action::Click);
+                controls.push(Control {
+                    bounds,
+                    node,
+                    target: Target::AddShare,
+                    focused: false,
+                });
+            }
+        }
+        while let Some(row) = rows.next_if(|row| row.index < end) {
+            #[cfg(test)]
+            crate::g2::rail_places::producer::disclosure::look();
+            let Some(entry) = row.index.checked_sub(first).map(|at| &section.rows[at]) else {
+                continue;
+            };
+            controls.push(Control {
                 bounds: box_of(row.rect),
                 node: row_node(
                     row,
@@ -155,52 +186,41 @@ fn controls(laid: &Laid, model: &RowsModel, producer: &Producer) -> Vec<Control>
                     index: row.index,
                     identity: entry.identity(),
                 },
-                focused: model.focused && !model.pointer_focus && model.cursor == Some(row.index),
-            })
-        })
-        .collect();
-    for header in &laid.headers {
-        let bounds = box_of(header.hit);
-        if !producer.expandable(header.section) || model.cover.hides(bounds) {
-            continue;
+                focused: keyboard && model.cursor == Some(row.index),
+            });
         }
-        let mut node = Node::new(Role::Button);
-        node.set_label(header.text.as_str());
-        node.set_expanded(!model.sections[header.section].rows.is_empty());
-        node.add_action(Action::Click);
-        let at = controls.partition_point(|control| control.bounds.top() < bounds.top());
-        controls.insert(
-            at,
-            Control {
-                bounds,
-                node,
-                target: Target::Heading(header.section, header.text.clone()),
-                focused: model.focused
-                    && !model.pointer_focus
-                    && model.heading_cursor == Some(header.section),
-            },
-        );
-    }
-    if let Some(bounds) = add_control(laid, model) {
-        let mut node = Node::new(Role::Button);
-        node.set_label(producer.catalog.tr("network.title"));
-        node.add_action(Action::Click);
-        let at = controls.partition_point(|control| control.bounds.top() < bounds.top());
-        controls.insert(
-            at,
-            Control {
-                bounds,
-                node,
-                target: Target::AddShare,
-                focused: false,
-            },
-        );
     }
     controls
 }
 
+fn heading_control(
+    header: &LaidHeader,
+    model: &RowsModel,
+    producer: &Producer,
+    keyboard: bool,
+) -> Option<Control> {
+    let bounds = box_of(header.hit);
+    if !producer.expandable(header.section) || model.cover.hides(bounds) {
+        return None;
+    }
+    let mut node = Node::new(Role::Button);
+    node.set_label(header.text.as_str());
+    node.set_expanded(!model.sections[header.section].rows.is_empty());
+    node.add_action(Action::Click);
+    Some(Control {
+        bounds,
+        node,
+        target: Target::Heading(header.section, header.text.clone()),
+        focused: keyboard && model.heading_cursor == Some(header.section),
+    })
+}
+
 fn add_control(laid: &Laid, model: &RowsModel) -> Option<Bounds<Pixels>> {
     let add = laid.headers.iter().find_map(|header| header.add)?;
+    add_bounds(add, model)
+}
+
+fn add_bounds(add: Rect, model: &RowsModel) -> Option<Bounds<Pixels>> {
     (!model.cover.hides(box_of(add))).then(|| box_of(add_hit(add)))
 }
 
@@ -249,3 +269,7 @@ fn row_node(
 #[cfg(test)]
 #[path = "accessibility_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "accessibility_heading_tests.rs"]
+mod heading_tests;

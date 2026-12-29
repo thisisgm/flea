@@ -3,6 +3,7 @@ use super::*;
 
 #[path = "spacing.rs"]
 mod spacing;
+pub(super) use spacing::Spacing;
 
 #[cfg(test)]
 #[path = "visual_geometry_tests.rs"]
@@ -62,6 +63,14 @@ pub(super) fn layout(
         extra_height,
         first_device_extra,
     );
+    // The spacing once every fold has settled, and the spacing this frame draws on the way there.
+    let settled = Spacing::of(&metrics);
+    let glide = model.folds.glide();
+    if let Some(glide) = glide {
+        let shown = glide.spacing(settled);
+        (metrics.top, metrics.panel_gap, metrics.heading) =
+            (shown.top, shown.panel_gap, shown.heading);
+    }
     let fit = usage::FitContext {
         metrics: &metrics,
         base,
@@ -74,34 +83,47 @@ pub(super) fn layout(
         width,
         height,
         row_gap: metrics.gap,
+        spacing: Spacing::of(&metrics),
         ..Laid::default()
     };
     let mut y = metrics.top;
+    let mut settled_y = settled.top;
     let mut index = 0usize;
     for (slide, section) in sections.iter().enumerate() {
         let first = slide == 0;
         if section.heading.is_empty() {
             if !first {
                 y += metrics.panel_gap;
+                settled_y += settled.panel_gap;
             }
         } else {
-            let group_gap = if first {
+            let settled_gap = if first {
                 0.
             } else {
-                spacing::group_gap(&metrics, section, height - y, first_device_extra)
+                let above = if glide.is_some() { settled_y } else { y };
+                let first_row = metrics.row + first_device_extra;
+                spacing::group_gap(&settled, section, height - above, first_row)
             };
+            let group_gap = glide
+                .filter(|_| !first)
+                .map_or(settled_gap, |glide| glide.gap(slide, settled_gap));
+            if !first && group_gap != metrics.panel_gap {
+                laid.spacing.lead = Some((slide, group_gap));
+            }
             let tracking = if section.caseless {
                 0.
             } else {
                 HEADING_TRACKING
             };
-            let trailing = if section.has_add {
-                metrics.slot + metrics.gap
-            } else {
-                0.
-            };
-            let available =
-                (width - 2. * metrics.pad - trailing - metrics.slot - metrics.gap).max(0.);
+            let mut add = section.has_add.then(|| {
+                let x = width - metrics.pad - metrics.slot;
+                Rect::new(x, 0., metrics.slot, metrics.slot)
+            });
+            // The disclosure mark ends a gap before the plus and never inside its press box.
+            let end = add.map_or(width - metrics.pad, |add| {
+                (add.x - metrics.gap).min(add_hit(add).x)
+            });
+            let available = (end - metrics.pad - metrics.slot - metrics.gap).max(0.);
             let run = cache.get(
                 &section.heading,
                 typeface.caption,
@@ -123,14 +145,9 @@ pub(super) fn layout(
             };
             let text_width = run.width.min(available);
             let rect = Rect::new(metrics.pad, y - model.scroll, text_width, height);
-            let add = section.has_add.then(|| {
-                Rect::new(
-                    width - metrics.pad - metrics.slot,
-                    rect.y + top_padding + (text_height - metrics.slot) / 2.,
-                    metrics.slot,
-                    metrics.slot,
-                )
-            });
+            if let Some(add) = &mut add {
+                add.y = rect.y + top_padding + (text_height - metrics.slot) / 2.;
+            }
             let bottom = rect.y + height;
             let top = (rect.y + top_padding + (text_height - metrics.row) / 2.).max(rect.y);
             let hit = Rect::new(0., top, add.map_or(width, |a| add_hit(a).x), bottom - top);
@@ -141,6 +158,13 @@ pub(super) fn layout(
             laid.headers.push(LaidHeader {
                 section: slide,
                 hit,
+                visible: bottom > 0. && top < laid.height,
+                // A turning mark starts from its folded shape.
+                glyph: if model.folds.at(slide).is_some() || section.rows.is_empty() {
+                    crate::locale_geometry::trailing_chevron(window.layout_mirrored())
+                } else {
+                    "chevron-down"
+                },
                 available,
                 text: section.heading.to_string(),
                 rect,
@@ -151,17 +175,21 @@ pub(super) fn layout(
                 add,
             });
             y += rect.height;
+            settled_y += rect.height - group_gap + settled_gap - metrics.heading.unwrap_or(0.)
+                + settled.heading.unwrap_or(0.);
         }
         let fold = model.folds.at(slide);
         let outgoing = fold.and_then(|f| f.outgoing());
         let rows = &outgoing.unwrap_or(section).rows;
-        let end = fold.map(|f| {
-            let full = rows
-                .iter()
+        let full = fold.map(|_| {
+            rows.iter()
                 .map(|row| metrics.row + usage::row_extra(&fit, row, window, cache))
-                .sum::<f32>();
-            y + (full * f.open).round()
+                .sum::<f32>()
         });
+        let end = fold
+            .zip(full)
+            .map(|(fold, full)| y + (full * fold.open).round());
+        let rows_top = y;
         let first_index = index;
         index += section.rows.len();
         for (offset, row) in rows.iter().enumerate() {
@@ -329,6 +357,9 @@ pub(super) fn layout(
         }
         if let Some(bottom) = end {
             y = bottom;
+        }
+        if outgoing.is_none() {
+            settled_y += full.unwrap_or(y - rows_top);
         }
     }
     laid.content_height = y + metrics.top;

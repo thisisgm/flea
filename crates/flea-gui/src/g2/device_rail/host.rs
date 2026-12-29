@@ -208,22 +208,20 @@ impl Host {
             self.pending_path.clear();
             return None;
         };
-        if let Some(i) = rail.devices.iter().position(|d| d.path == want) {
-            self.pending_path.clear();
-            return Some(Effect::SetCursor(rail.places + rail.network + i));
-        }
-        if !stash {
+        let row = rail.rows.iter().find(|row| row.path == want);
+        // A drive that is listed but not drawn is folded away, so there is no row to wait for.
+        if !stash || row.is_some() || rail.devices.iter().any(|d| d.path == want) {
             self.pending_path.clear();
         }
-        None
+        row.map(|row| Effect::SetCursor(row.index))
     }
 
-    /// A rebuilt rail ends the follow when the cursor left the locked row, and lands it otherwise.
+    /// A rebuilt rail ends the follow when the cursor left the locked row or a heading holds it, and lands it otherwise.
     pub fn rail_rebuilt(&mut self, rail: Option<&RailView>) -> Vec<Effect> {
         let mut out = Vec::new();
         if !self.pending_path.is_empty() {
             match rail {
-                Some(r) if r.cursor.is_none() || r.cursor == self.locked_cursor => {
+                Some(r) if !r.heading && (r.cursor.is_none() || r.cursor == self.locked_cursor) => {
                     out.extend(self.land_cursor(rail, false))
                 }
                 _ => self.pending_path.clear(),
@@ -289,8 +287,7 @@ fn name_effect(effect: ListEffect) -> Option<Effect> {
 fn cursor_on_row(rail: Option<&RailView>, device: &str) -> Option<usize> {
     let rail = rail?;
     let cursor = rail.cursor?;
-    let row = rail
-        .devices
-        .get(cursor.checked_sub(rail.places + rail.network)?)?;
-    (row.device == device).then_some(cursor)
+    let mut rows = rail.rows.iter();
+    rows.any(|row| row.index == cursor && row.device == device)
+        .then_some(cursor)
 }

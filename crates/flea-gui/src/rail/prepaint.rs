@@ -205,6 +205,7 @@ impl RailElement {
             .collect();
         cache.bound(((laid.height / metrics.row).ceil() as usize + 2) * 12);
         model.cache = cache;
+        model.folds.shown = Some(laid.spacing);
         *self.laid.borrow_mut() = laid;
         Ready {
             palette,

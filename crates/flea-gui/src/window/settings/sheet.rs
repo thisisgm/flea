@@ -23,9 +23,9 @@ impl Shell {
         };
         if let Some(join) = &self.rail {
             let producer = join.places.read(cx);
+            // A folded section still lends its places.
             sources.rail = producer
-                .entries()
-                .iter()
+                .all_entries()
                 .map(|entry| RailEntry {
                     label: crate::g2::rail_places::content::row_label(&self.locale.catalog, entry)
                         .to_string(),
@@ -368,7 +368,7 @@ impl Shell {
                     if let Some(join) = &self.rail {
                         join.places.update(cx, |producer, cx| {
                             producer.side = self.focus_side;
-                            producer.activate(index, cx);
+                            producer.activate_listed(index, cx);
                         });
                     }
                     self.route_rail(window, cx);

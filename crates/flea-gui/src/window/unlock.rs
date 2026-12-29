@@ -1,6 +1,6 @@
 //! The unlock card's window owner: a locked rail row opens UnlockView over the panes, as ui/js/Unlock.js did in v0.3.12.
 use crate::g2::device_rail::host::Effect;
-use crate::g2::device_rail::seams::RailView;
+use crate::g2::device_rail::seams::{DriveRow, RailView};
 use crate::g2::device_rail::view::{HostEvent, UnlockView};
 use crate::state::Shell;
 use crate::window::navigate::Step;
@@ -149,24 +149,26 @@ impl Shell {
             .map(|unlock| unlock.view.clone())
     }
 
-    /// The rail as the unlock host reads it: places and network counts ahead of the source's device rows.
+    /// The rail as the unlock host reads it: every listed drive, and the drive rows drawn now.
     pub(super) fn unlock_rail(&self, cx: &App) -> Option<RailView> {
         let join = self.rail.as_ref()?;
         let producer = join.places.read(cx);
-        let entries = producer.entries();
-        let places = entries
-            .iter()
-            .take_while(|row| !matches!(row.group, Group::Network | Group::Device))
-            .count();
-        let network = entries
-            .iter()
-            .filter(|row| row.group == Group::Network)
-            .count();
+        let drawn = producer.sections.iter().flat_map(|section| &section.rows);
+        let rows = drawn
+            .enumerate()
+            .filter(|(_, row)| row.group == Group::Device)
+            .map(|(index, row)| DriveRow {
+                index,
+                device: row.device.clone(),
+                path: row.path.clone(),
+            })
+            .collect();
+        let heading = producer.model.borrow().heading_cursor.is_some();
         Some(RailView {
-            places,
-            network,
             devices: join.devices.read(cx).drawn_devices().cloned().collect(),
+            rows,
             cursor: producer.cursor(),
+            heading,
         })
     }
 

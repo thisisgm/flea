@@ -1,28 +1,97 @@
 //! Fold by source heading so locale changes and asynchronous refreshes keep the user's choice.
 use super::*;
 use crate::rail::geometry::Point;
+use flea::ui_logic_rail_places::order::Heading;
+use foldhash::HashSet;
 
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+#[path = "disclosure/audit_tests.rs"]
+mod audit_tests;
+
+/// Folded plugin titles kept past the drawn ones, so a plugin that comes back is still folded.
+const ABSENT: usize = 32;
+
+#[cfg(test)]
+thread_local! {
+    /// Sections, headings and rows looked at, for the scaling proof.
+    pub(crate) static LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn look() {
+    LOOKS.with(|looks| looks.set(looks.get() + 1));
+}
+
+/// The rows each drawn section hides, in section order; none while the section is open.
+pub(super) type Hidden = Vec<Option<Vec<RailEntry>>>;
+
+/// The headings the user folded, apart from whether a section has any rows to hide now.
+#[derive(Default)]
+pub(super) struct Folded {
+    choice: HashSet<Heading>,
+    pub(super) hidden: Hidden,
+}
+
+impl Folded {
+    fn rows(&self, index: usize) -> Option<&Vec<RailEntry>> {
+        self.hidden.get(index)?.as_ref()
+    }
+
+    /// Takes the newest rows out of every folded section.
+    pub(super) fn hide(&mut self, sections: &mut [RailSection]) -> Hidden {
+        if self.choice.len() > sections.len() + ABSENT {
+            let drawn: HashSet<&Heading> = sections.iter().map(|s| &s.heading).collect();
+            self.choice
+                .retain(|heading| matches!(heading, Heading::Key(_)) || drawn.contains(heading));
+        }
+        sections
+            .iter_mut()
+            .map(|s| {
+                self.choice
+                    .contains(&s.heading)
+                    .then(|| std::mem::take(&mut s.rows))
+            })
+            .collect()
+    }
+}
+
 impl Producer {
-    /// Listing actions need the latest rows even under folded headings. Keep
-    /// section order for mount lookup; sidebar indices still use `entries()`.
+    /// Every current row, folded or not, in section order. Sidebar indices still use `entries()`.
     pub(crate) fn all_entries(&self) -> impl Iterator<Item = &RailEntry> {
-        self.sections.iter().flat_map(|section| {
-            self.collapsed
-                .iter()
-                .find(|hidden| hidden.heading == section.heading)
-                .unwrap_or(section)
-                .rows
-                .iter()
-        })
+        self.sections
+            .iter()
+            .enumerate()
+            .flat_map(|(at, section)| self.folded.rows(at).unwrap_or(&section.rows))
+    }
+
+    /// Opens the `at`th of `all_entries()`. A folded row opens without taking the cursor, as it is not drawn.
+    pub(crate) fn activate_listed(&mut self, mut at: usize, cx: &mut Context<Self>) {
+        let mut first = 0;
+        for (index, section) in self.sections.iter().enumerate() {
+            let hidden = self.folded.rows(index);
+            let rows = hidden.unwrap_or(&section.rows);
+            if let Some(entry) = rows.get(at) {
+                if hidden.is_none() {
+                    self.activate(first + at, cx);
+                } else if !entry.invalid_record() {
+                    self.open_entry(entry.clone(), cx);
+                }
+                return;
+            }
+            at -= rows.len();
+            first += section.rows.len();
+        }
     }
 
     pub(crate) fn expandable(&self, index: usize) -> bool {
-        self.sections.get(index).is_some_and(|s| {
+        #[cfg(test)]
+        look();
+        self.sections.get(index).is_some_and(|section| {
             !self.provider.drawn[index].heading.is_empty()
-                && (!s.rows.is_empty() || self.collapsed.iter().any(|h| h.heading == s.heading))
+                && !self.folded.rows(index).unwrap_or(&section.rows).is_empty()
         })
     }
 
@@ -57,23 +126,20 @@ impl Producer {
             return;
         }
         let mut sections = self.sections.clone();
+        let mut hidden = std::mem::take(&mut self.folded.hidden);
+        hidden.resize(sections.len(), None);
         let section = &mut sections[index];
         self.model
             .borrow_mut()
             .animate_fold(&section.heading, index, cx);
-        if let Some(at) = self
-            .collapsed
-            .iter()
-            .position(|s| s.heading == section.heading)
-        {
-            section.rows = self.collapsed.swap_remove(at).rows;
+        if let Some(rows) = hidden[index].take() {
+            section.rows = rows;
+            self.folded.choice.remove(&section.heading);
         } else {
-            self.collapsed.push(RailSection {
-                heading: section.heading.clone(),
-                rows: std::mem::take(&mut section.rows),
-            });
+            hidden[index] = Some(std::mem::take(&mut section.rows));
+            self.folded.choice.insert(section.heading.clone());
         }
-        self.publish_sections(sections, cx);
+        self.publish_sections(sections, hidden, cx);
         let mut model = self.model.borrow_mut();
         // Keep a pointer toggle anchored, even if it changed the cursor's flat index.
         model.reveal_cursor = false;
@@ -95,31 +161,67 @@ impl Producer {
         cx.notify();
     }
 
+    /// The heading at `index`, or the closest one above it, or else below it, that can fold.
+    fn nearest_heading(&self, index: usize) -> Option<usize> {
+        let end = self.sections.len();
+        std::iter::once(index)
+            .chain((0..index.min(end)).rev())
+            .chain(index + 1..end)
+            .find(|i| self.expandable(*i))
+    }
+
+    /// The heading that holds the cursor, while it can still fold.
+    fn heading(&self) -> Option<usize> {
+        let held = self.model.borrow().heading_cursor;
+        held.filter(|i| self.expandable(*i))
+    }
+
+    /// After a refresh the heading cursor stays on a heading that is painted as focused, or leaves the headings.
+    pub(super) fn settle_heading(&mut self, held: Option<usize>) {
+        let next = held.and_then(|index| self.nearest_heading(index));
+        let mut model = self.model.borrow_mut();
+        model.reveal_cursor |= next.is_some() && next != held;
+        model.heading_cursor = next;
+    }
+
+    /// Cursor actions walk the headings while one holds the cursor, and reach one when no row is drawn.
+    pub(super) fn heading_step(&mut self, action: &str, cx: &mut Context<Self>) -> bool {
+        let next = match (self.heading(), action) {
+            (Some(_), "cursorDown") => return self.heading_key("down", cx),
+            (Some(_), "cursorUp") => return self.heading_key("up", cx),
+            _ if self.count() > 0 => None,
+            (_, "cursorUp" | "cursorLast") => self.nearest_heading(self.sections.len()),
+            _ => self.nearest_heading(0),
+        };
+        if let Some(index) = next {
+            self.focus_heading(index, cx);
+        }
+        next.is_some()
+    }
+
+    /// The section that draws the row under the cursor, or the first one when no row holds it.
+    fn cursor_section(&self) -> usize {
+        let mut end = 0;
+        self.cursor()
+            .and_then(|row| {
+                self.sections.iter().position(|section| {
+                    end += section.rows.len();
+                    row < end
+                })
+            })
+            .unwrap_or(0)
+    }
+
     /// Left reaches the current section without adding stops to ordinary row navigation.
     pub(crate) fn heading_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        let current = self.model.borrow().heading_cursor;
-        let Some(index) = current else {
-            if key != "left" {
-                return false;
+        let Some(index) = self.heading() else {
+            let next = (key == "left")
+                .then(|| self.nearest_heading(self.cursor_section()))
+                .flatten();
+            if let Some(index) = next {
+                self.focus_heading(index, cx);
             }
-            let Some(mut row) = self.cursor() else {
-                if let Some(i) = (0..self.sections.len()).find(|i| self.expandable(*i)) {
-                    self.focus_heading(i, cx);
-                    return true;
-                }
-                return false;
-            };
-            for (i, section) in self.sections.iter().enumerate() {
-                if row < section.rows.len() {
-                    if !self.expandable(i) {
-                        return false;
-                    }
-                    self.focus_heading(i, cx);
-                    return true;
-                }
-                row -= section.rows.len();
-            }
-            return false;
+            return next.is_some();
         };
         match key {
             "up" | "down" => {

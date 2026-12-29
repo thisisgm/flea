@@ -1,5 +1,5 @@
 //! pl4's places producer in the live rail: saved places become the drawn rows, and activation, menus and renaming leave as requests.
-mod disclosure;
+pub(crate) mod disclosure;
 #[path = "producer_choice.rs"]
 mod producer_choice;
 #[path = "producer_eject.rs"]
@@ -84,7 +84,7 @@ pub struct Producer {
     ime_focus: Option<gpui::FocusHandle>,
     pub directory_reads: u64,
     tail: Vec<RailSection>,
-    collapsed: Vec<RailSection>,
+    folded: disclosure::Folded,
     pub sections: Vec<RailSection>,
     pub provider: Provider,
     pub theme: ThemeRoles,
@@ -181,7 +181,7 @@ impl Producer {
             ime_focus: None,
             directory_reads: 0,
             tail: Vec::new(),
-            collapsed: Vec::new(),
+            folded: Default::default(),
             sections,
             provider,
             theme,

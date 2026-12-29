@@ -2,7 +2,7 @@
 use super::devices::LIST_TIMEOUT_MS;
 use super::host::{Effect, Host};
 use super::process::Outcome;
-use super::seams::RailView;
+use super::seams::{DriveRow, RailView};
 use super::unlock::Effect as CardEffect;
 use flea::ui_logic_device_rail::unlock::unlocked_note;
 use flea::ui_logic_device_rail::{Group, Kind, RailEntry};
@@ -34,10 +34,13 @@ fn locked(device: &str, label: &str) -> RailEntry {
 
 fn rail() -> RailView {
     RailView {
-        places: 2,
-        network: 1,
         devices: vec![locked("/dev/sdb1", "Backup")],
-        cursor: None,
+        rows: vec![DriveRow {
+            index: 3,
+            device: "/dev/sdb1".into(),
+            path: String::new(),
+        }],
+        ..RailView::default()
     }
 }
 
@@ -99,6 +102,7 @@ fn rail_unlock_follows_the_row_once_it_lists() {
         ..locked("/dev/dm-0", "Backup")
     };
     mounted.device = "/dev/dm-0".into();
+    view.rows[0].path.clone_from(&mounted.path);
     view.devices = vec![mounted];
     let effects = host.rail_rebuilt(Some(&view));
     assert!(matches!(&effects[..], [Effect::SetCursor(3)]));

@@ -115,6 +115,9 @@ pub(crate) fn i18n_fit_widths(face: &Typeface) -> (f32, f32) {
 pub struct LaidHeader {
     pub section: usize,
     pub hit: Rect,
+    /// Whether any of the press box is in the viewport.
+    pub visible: bool,
+    pub glyph: &'static str,
     pub available: f32,
     pub text: String,
     pub rect: Rect,
@@ -176,6 +179,7 @@ impl LaidRow {
 pub struct Laid {
     // Closing and partly revealed rows are paint only, never input or accessibility targets.
     transient: Vec<(LaidRow, f32)>,
+    spacing: layout::Spacing,
     #[cfg(test)]
     pub palette: Option<Palette>,
     pub painted: bool,

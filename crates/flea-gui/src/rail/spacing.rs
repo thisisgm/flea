@@ -2,6 +2,33 @@
 use super::{DrawnSection, RailMetrics};
 use flea::ui_logic_rail_places::rail::Group;
 
+/// The heading spacing one frame draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(in super::super) struct Spacing {
+    pub top: f32,
+    pub panel_gap: f32,
+    pub heading: Option<f32>,
+    /// The drive heading and its own gap, when that gap sends it below the fold.
+    pub lead: Option<(usize, f32)>,
+}
+
+impl Spacing {
+    pub fn of(metrics: &RailMetrics) -> Self {
+        Self {
+            top: metrics.top,
+            panel_gap: metrics.panel_gap,
+            heading: metrics.heading,
+            lead: None,
+        }
+    }
+
+    pub fn gap(&self, section: usize) -> f32 {
+        self.lead
+            .filter(|(at, _)| *at == section)
+            .map_or(self.panel_gap, |(_, gap)| gap)
+    }
+}
+
 fn devices(section: &DrawnSection) -> bool {
     section
         .rows
@@ -65,16 +92,16 @@ pub(super) fn fit_headings(
 
 // Use the unscrolled origin so a drive heading can scroll with its first row.
 pub(super) fn group_gap(
-    metrics: &RailMetrics,
+    spacing: &Spacing,
     section: &DrawnSection,
     remaining: f32,
-    first_device_extra: f32,
+    first_row: f32,
 ) -> f32 {
-    if let Some(heading) = metrics.heading
+    if let Some(heading) = spacing.heading
         && devices(section)
-        && remaining < metrics.panel_gap + heading + metrics.row + first_device_extra
+        && remaining < spacing.panel_gap + heading + first_row
     {
-        return metrics.panel_gap.max(remaining);
+        return spacing.panel_gap.max(remaining);
     }
-    metrics.panel_gap
+    spacing.panel_gap
 }
