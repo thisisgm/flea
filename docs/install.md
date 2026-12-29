@@ -127,6 +127,9 @@ sets ELF `RUNPATH` on `flea` and `flea-gui` for sandboxed runtime libraries with
   `hostapd`, `libarchive`, `libnotify`, `libreoffice`, `omarchy`, `openssl`, `tailscale`, `vulkan-swrast`, and `zoxide`. LocalSend sending
   also needs `localsend-cli` on `PATH` (it is not an `optdepends` entry).
 
+Font previews use Bubblewrap 0.10 or newer to mount the selected font read-only by file
+descriptor. Files over 64 MiB use the ImageMagick preview path.
+
 On non-Arch distributions, install the matching development packages (`-dev` / `-devel`) for the
 linked C, Wayland, X11, and graphics libraries listed in `PKGBUILD` (on Debian and Ubuntu, read the
 `install-deps` case of [packaging/flea-release-build](../packaging/flea-release-build) for the `apt`
