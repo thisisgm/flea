@@ -57,7 +57,7 @@ fn a_garbage_stream_falls_back_with_the_tree_untouched() {
     std::fs::write(root.join("own.bin"), "own").unwrap();
     let mut inner = Manifest::new(d.path()).expect("anonymous manifest");
     inner.append(b"framing without a record inside").unwrap();
-    let handle = Handle { records: inner.records(), root: root.clone(), count: 1 };
+    let handle = Handle { records: inner.records(), root: root.clone(), count: 1, coverage: Coverage::Partial };
     assert!(matches!(remove_owned(&handle), Outcome::Fallback), "nothing verified, so today decides");
     assert!(root.join("own.bin").exists(), "and the fallback deleted nothing itself");
 }

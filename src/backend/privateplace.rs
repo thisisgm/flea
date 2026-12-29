@@ -92,6 +92,27 @@ pub(super) fn outside(beside: &File) -> impl Iterator<Item = File> {
     own.chain(up.filter(move |at| mount.is_some_and(|mount| is_own(at, mount))))
 }
 
+impl super::PrivateDir {
+    // A removal may stage only where the directory can be reclaimed safely.
+    pub(crate) fn reclaimable(beside: &std::path::Path, leaf: &std::ffi::OsStr) -> std::io::Result<Self> {
+        let beside = super::hold_folder(beside)?;
+        if super::gvfs_modes_are_real(&super::shown(&beside)) == Some(false) {
+            return Err(ErrorKind::Unsupported.into());
+        }
+        if owner_only(&beside.metadata()?) {
+            return Self::make_in(beside, None, leaf, true);
+        }
+        for outside in outside(&beside) {
+            match Self::make_in(beside.try_clone()?, Some(outside), leaf, true) {
+                Err(e) if matches!(e.kind(), ErrorKind::Unsupported | ErrorKind::PermissionDenied) => {}
+                made => return made,
+            }
+        }
+        Err(ErrorKind::Unsupported.into())
+    }
+
+}
+
 #[cfg(test)]
 #[path = "privateplace_tests.rs"]
 mod tests;

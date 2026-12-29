@@ -37,7 +37,11 @@ pub(super) fn one_item(
         Ok(()) => {
             let landed = p.durability.as_mut().and_then(|d| d.landed.take());
             let created = landed.map_or_else(|| identity_in(dst, table), Ok)?;
-            steps.push(undo::copied_as(src, dst, source, created));
+            let mut step = undo::copied_as(src, dst, source, created);
+            if let Step::Copied { manifest, .. } = &mut step {
+                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take());
+            }
+            steps.push(step);
         }
         // The partial is this operation's, so it is journaled and undo removes it like any created path.
         Err(err) => {
@@ -46,9 +50,20 @@ pub(super) fn one_item(
                 if let Some(e) = loud {
                     err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
                 }
-                match undo::copied_partial(src, &path, source, manifest) {
-                    Ok(step) => steps.push(step),
-                    Err(record) => err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, &record.msg),
+                let published = p.durability.as_mut().and_then(|d| d.landed.take());
+                let created = ItemIdentity::inspect(&path);
+                match (published, created) {
+                    (Some(was), Ok(now)) if !was.unchanged_for_move(&now) => {
+                        err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, "the destination changed");
+                    }
+                    (_, Ok(created)) => {
+                        let mut step = undo::copied_as(src, &path, source, created);
+                        if let Step::Copied { manifest: records, .. } = &mut step {
+                            *records = manifest;
+                        }
+                        steps.push(step);
+                    }
+                    (_, Err(record)) => err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, &record.msg),
                 }
             }
         }

@@ -339,8 +339,11 @@ pub(super) fn finish(
                 .map(|(&i, _)| present[i].to_path_buf()),
         )
         .collect();
-    let reason =
-        stop_reason.unwrap_or_else(|| batch_reason(failed, still_here, &batch, !moved.is_empty()));
+    let reason = if is_timed_out(&batch.output) || batch.states.contains(&PathState::Unknown) {
+        batch_reason(failed, still_here, &batch, !moved.is_empty())
+    } else {
+        stop_reason.unwrap_or_else(|| batch_reason(failed, still_here, &batch, !moved.is_empty()))
+    };
     announce(&moved, failed, &reason);
     let rest_moved = batch.states.contains(&PathState::Gone);
     let after = if rest_moved { list() } else { None };

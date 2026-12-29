@@ -102,6 +102,7 @@ impl Stamps {
         self.keys.hash_one((
             named.as_os_str().as_bytes(),
             meta.mode() & S_IFMT,
+            (self.undo && self.share == Share::Other).then(|| (meta.dev(), meta.ino())),
             shape,
             changed,
         ))

@@ -285,7 +285,7 @@ fn a_source_that_no_longer_stats_keeps_the_copy_rather_than_taking_it_back() {
     let removal = crate::backend::copyfile::remove_moved(&from, None)
         .expect_err("a source that is not there cannot be removed");
     let mut retry_safe = true;
-    let error = after_failed_removal(&from, &to, removal, &mut retry_safe);
+    let error = after_failed_removal(&from, &to, None, removal, &mut retry_safe);
     assert!(!retry_safe);
     assert_eq!(
         std::fs::read_to_string(&to).unwrap(),
@@ -306,7 +306,8 @@ fn a_source_removed_partway_keeps_the_whole_copy_under_its_own_kind() {
     }
     std::fs::set_permissions(source.join("shut"), std::fs::Permissions::from_mode(0o555)).unwrap();
     let mut retry_safe = true;
-    let error = remove_source(&source, &target, Source::Item, None, &mut retry_safe)
+    let published = crate::backend::undo::ItemIdentity::inspect(&target).unwrap();
+    let error = remove_source(&source, &target, Source::Item, None, Some(&published), &mut retry_safe)
         .expect_err("the shut folder keeps b.txt");
     std::fs::set_permissions(source.join("shut"), std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(!retry_safe);
@@ -331,7 +332,8 @@ fn a_copy_shown_short_goes_back_and_the_source_stays() {
     let from = d.file("source.txt", "body");
     let to = d.file("target.txt", "bo");
     let mut retry_safe = true;
-    let error = remove_source(&from, &to, Source::Item, None, &mut retry_safe)
+    let published = crate::backend::undo::ItemIdentity::inspect(&to).unwrap();
+    let error = remove_source(&from, &to, Source::Item, None, Some(&published), &mut retry_safe)
         .expect_err("a short copy never lets its source go");
     assert!(retry_safe);
     assert_eq!(

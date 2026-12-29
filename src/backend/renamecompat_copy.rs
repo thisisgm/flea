@@ -1,6 +1,7 @@
 use super::{Source, KEPT, RENAME_UNCONFIRMED, STRANDED};
 use crate::backend::copyfile::stamps::{self, Stamps};
-use crate::backend::copyfile::{copy_any, sync, Progress};
+use crate::backend::copyfile::{copy_any, sync, take_back_copy, Progress};
+use crate::backend::undo::ItemIdentity;
 use crate::backend::durable::Durability;
 use crate::error::{from_io, FleaError};
 use std::path::Path;
@@ -38,7 +39,7 @@ pub(super) fn copy_then_remove_with(
     if let Err(error) = copy_any(from, to, &mut progress) {
         *retry_safe &= !progress.unverified_remnant();
         return Err(match progress.partial.as_deref() {
-            Some(partial) if partial == to => rollback(to, rename_error(error), "the partial copy could not be removed", retry_safe),
+            Some(partial) if partial == to => rollback(to, durability.landed.as_ref(), rename_error(error), "the partial copy could not be removed", retry_safe),
             Some(_) => {
                 *retry_safe = false;
                 rename_error(error)
@@ -50,7 +51,7 @@ pub(super) fn copy_then_remove_with(
     let seen = stamps::take();
     // Roll back the landed copy if its containing directory could not be confirmed.
     if durability.flush_dirs().and_then(|()| settle(&mut durability, to, source)).is_err() {
-        let msg = match take_back(to) {
+        let msg = match take_back(to, durability.landed.as_ref()) {
             Ok(()) => RENAME_UNCONFIRMED.to_string(),
             Err(cleanup) => {
                 *retry_safe = false;
@@ -67,7 +68,7 @@ pub(super) fn copy_then_remove_with(
             msg,
         });
     }
-    remove_source(from, to, source, seen.as_ref(), retry_safe)
+    remove_source(from, to, source, seen.as_ref(), durability.landed.as_ref(), retry_safe)
 }
 
 // A stage is this job's own copy of an item still in place, so only an item's own bytes are worth the wait.
@@ -84,13 +85,19 @@ pub(super) fn remove_source(
     to: &Path,
     source: Source,
     seen: Option<&Stamps>,
+    published: Option<&ItemIdentity>,
     retry_safe: &mut bool,
 ) -> Result<(), FleaError> {
-    if let Err(e) = crate::backend::copyfile::landed::same_as_source(from, to) {
-        return Err(undo_the_copy(to, e.error("rename", to), retry_safe));
+    use crate::backend::copyfile::landed::{self, Unlanded};
+    let landed = landed::same_as_source(from, to);
+    if !landed.as_ref().is_ok_and(|meta| {
+        published.is_some_and(|was| was.unchanged_for_move(&ItemIdentity::record(meta)))
+    }) {
+        let error = landed.err().unwrap_or(Unlanded::Short).error("rename", to);
+        return Err(undo_the_copy(to, published, error, retry_safe));
     }
     if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(from)) {
-        return Err(undo_the_copy(to, from_io("rename", &from.to_string_lossy(), &e), retry_safe));
+        return Err(undo_the_copy(to, published, from_io("rename", &from.to_string_lossy(), &e), retry_safe));
     }
     use crate::backend::copyfile::Unremoved;
     match crate::backend::copyfile::remove_moved(from, seen) {
@@ -102,7 +109,7 @@ pub(super) fn remove_source(
             *retry_safe = false;
             Err(kept_error(from, error))
         }
-        Err(unremoved) => Err(after_failed_removal(from, to, unremoved, retry_safe)),
+        Err(unremoved) => Err(after_failed_removal(from, to, published, unremoved, retry_safe)),
     }
 }
 
@@ -110,12 +117,13 @@ pub(super) fn remove_source(
 pub(super) fn after_failed_removal(
     from: &Path,
     to: &Path,
+    published: Option<&ItemIdentity>,
     unremoved: crate::backend::copyfile::Unremoved,
     retry_safe: &mut bool,
 ) -> FleaError {
     use crate::backend::copyfile::Unremoved;
     match unremoved {
-        Unremoved::Whole(error) => undo_the_copy(to, error, retry_safe),
+        Unremoved::Whole(error) => undo_the_copy(to, published, error, retry_safe),
         // The window words KEPT as partly removed. Here both names are whole, so it shows this message and reads the folder again.
         Unremoved::Unsure(error) => {
             *retry_safe = false;
@@ -129,7 +137,7 @@ pub(super) fn after_failed_removal(
 }
 
 // A test can refuse rollback to exercise the leftover path for unconfirmed or partial copies.
-fn take_back(to: &Path) -> Result<(), FleaError> {
+fn take_back(to: &Path, published: Option<&ItemIdentity>) -> Result<(), FleaError> {
     #[cfg(test)]
     if FAIL_TAKE_BACK.with(|fail| fail.replace(false)) {
         return Err(FleaError {
@@ -138,13 +146,12 @@ fn take_back(to: &Path) -> Result<(), FleaError> {
             msg: "test refused the take-back".to_string(),
         });
     }
-    remove_copy(to)
-}
-
-// The copy is this operation's own, so a folder its copied modes shut is opened to take it back.
-fn remove_copy(to: &Path) -> Result<(), FleaError> {
-    crate::backend::copyfile::deep::remove_deep(to, true)
-        .map_err(|e| from_io("rename", &to.to_string_lossy(), &e))
+    let path = to.to_string_lossy().into_owned();
+    let error = |msg| FleaError { where_: "rename".into(), path: path.clone(), msg };
+    let Some(published) = published else {
+        return Err(error("the destination could not be verified".into()));
+    };
+    take_back_copy(to, published).map_err(|refused| error(refused.to_string()))
 }
 
 // The target may hold the only complete copy, so keep it and report that outcome.
@@ -157,12 +164,12 @@ fn kept_error(from: &Path, error: FleaError) -> FleaError {
 }
 
 // Nothing of the source went, so the copy is a duplicate this operation takes back.
-fn undo_the_copy(to: &Path, error: FleaError, retry_safe: &mut bool) -> FleaError {
-    rollback(to, rename_error(error), "the copy left behind could not be removed", retry_safe)
+fn undo_the_copy(to: &Path, published: Option<&ItemIdentity>, error: FleaError, retry_safe: &mut bool) -> FleaError {
+    rollback(to, published, rename_error(error), "the copy left behind could not be removed", retry_safe)
 }
 
-fn rollback(to: &Path, mut error: FleaError, reason: &str, retry_safe: &mut bool) -> FleaError {
-    if let Err(cleanup) = take_back(to) {
+fn rollback(to: &Path, published: Option<&ItemIdentity>, mut error: FleaError, reason: &str, retry_safe: &mut bool) -> FleaError {
+    if let Err(cleanup) = take_back(to, published) {
         *retry_safe = false;
         error.path = to.to_string_lossy().to_string();
         error.msg = format!("{}; {reason}: {}", error.msg, cleanup.msg);

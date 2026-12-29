@@ -6,7 +6,6 @@ use crate::backend::{
     undo::{ItemIdentity, leafclaim},
 };
 use crate::error::{from_io, FleaError};
-use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -77,14 +76,15 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         retry_safe: p.partial.is_none() && !p.unverified_remnant(),
     })?;
     let seen = stamps::take();
+    let published = p.durability.as_mut().and_then(|d| d.landed.take());
     // An unconfirmed copy is journaled like a partial one, so undo can take it back while the source stays whole.
     if let Err(e) = confirm_dest(p, dst) {
-        p.partial = Some(dst.to_path_buf());
-        return Err(Unmoved { error: e, copy_to_undo: true, retry_safe: false });
+        let copy_to_undo = retain_copy(p, dst, published);
+        return Err(Unmoved { error: e, copy_to_undo, retry_safe: false });
     }
-    if let Err(e) = finish_move(src, dst, seen.as_ref(), p.durability.as_deref_mut()) {
+    if let Err(e) = finish_published_move(src, dst, seen.as_ref(), p.durability.as_deref_mut(), published.as_ref()) {
         if e.copy_to_undo {
-            p.partial = Some(dst.to_path_buf());
+            retain_copy(p, dst, published);
         }
         return Err(e);
     }
@@ -92,6 +92,16 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         touch(p, parent);
     }
     Ok(())
+}
+
+fn retain_copy(p: &mut Progress, dst: &Path, published: Option<ItemIdentity>) -> bool {
+    match (p.durability.as_mut(), published) {
+        (Some(durability), Some(identity)) => durability.landed = Some(identity),
+        (None, _) => {}
+        _ => return false,
+    }
+    p.partial = Some(dst.to_path_buf());
+    true
 }
 
 // Where a move's removal of its source stopped: before anything went, at a failed look (nothing went, and the copy
@@ -111,23 +121,45 @@ pub(crate) struct Unmoved {
 }
 
 // A source wholly kept takes its copy back; one removed partway leaves the copy as the only whole one.
+#[cfg(test)]
 pub(crate) fn finish_move(
     src: &Path,
     dst: &Path,
     seen: Option<&Stamps>,
     durability: Option<&mut durable::Durability>,
 ) -> Result<(), Unmoved> {
-    // The source goes only while the destination shows the same kind and, for a file, every byte.
-    let copied = landed::same_as_source(src, dst).map_err(|e| Unmoved {
-        error: e.error("move", dst),
-        copy_to_undo: true,
-        retry_safe: false,
-    })?;
+    finish_published_move(src, dst, seen, durability, None)
+}
+
+pub(crate) fn finish_published_move(
+    src: &Path,
+    dst: &Path,
+    seen: Option<&Stamps>,
+    durability: Option<&mut durable::Durability>,
+    published: Option<&ItemIdentity>,
+) -> Result<(), Unmoved> {
     // Anything added or edited since the copy read it has no other home, so both names stay.
     if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(src)) {
         return Err(Unmoved {
             error: both_kept(src, &e),
             copy_to_undo: true,
+            retry_safe: false,
+        });
+    }
+    let copied = landed::same_as_source(src, dst).map_err(|e| Unmoved {
+        error: e.error("move", dst),
+        copy_to_undo: published.is_none() && durability.is_none(),
+        retry_safe: false,
+    })?;
+    let current = ItemIdentity::record(&copied);
+    if published.map_or(durability.is_some(), |was| !was.unchanged_for_move(&current)) {
+        return Err(Unmoved {
+            error: FleaError {
+                where_: "move".into(),
+                path: dst.to_string_lossy().into(),
+                msg: "the destination changed during the move; both kept".into(),
+            },
+            copy_to_undo: false,
             retry_safe: false,
         });
     }
@@ -139,7 +171,7 @@ pub(crate) fn finish_move(
             retry_safe: false,
         }),
         Err(Unremoved::Whole(mut error)) => {
-            let retry_safe = match take_back_copy(dst, &copied) {
+            let retry_safe = match take_back_copy(dst, published.unwrap_or(&current)) {
                 Ok(()) => {
                     if let Some(durability) = durability {
                         durability.forget_tree(dst);
@@ -165,26 +197,19 @@ pub(crate) fn finish_move(
     }
 }
 
-fn take_back_copy(dst: &Path, copied: &Metadata) -> Result<(), leafclaim::Refused> {
-    let copied_id = ItemIdentity::record(copied);
-    let current = dst.symlink_metadata().map_err(leafclaim::Refused::Io)?;
-    if !copied_id.unchanged_for_move(&ItemIdentity::record(&current)) {
-        return Err(leafclaim::Refused::Replaced);
-    }
-    if !copied.is_dir() {
-        return leafclaim::remove(dst, |there| copied_id.unedited(there)).map(drop);
-    }
-
-    // Claim the directory before walking it. Take back only the children still matching that walk.
-    leafclaim::remove_with(dst, |private| {
-        let at = private.item();
-        if !copied_id.unedited(&ItemIdentity::record(&at.symlink_metadata()?)) {
-            return Ok(false);
+pub(crate) fn take_back_copy(dst: &Path, copied: &ItemIdentity) -> Result<(), leafclaim::Refused> {
+    let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
+    let share = copied.share(&mounts);
+    leafclaim::CopyClaims::default().remove(dst, copied, share == crate::backend::statx::fresh::Share::Sshfs, |at, _| {
+        if !copied.is_dir() {
+            return std::fs::remove_file(at).map(|()| true);
         }
-        let changed = (copied.ctime(), copied.ctime_nsec());
+        // The published root bounds the age of its children. Record the checked tree before deleting any of it.
+        let (_, _, _, _, _, changed, _) = copied.to_parts();
         stamps::begin();
-        let checked = deep::walk(&at, &mut |name, _, meta| {
-            if name != at && (meta.ctime(), meta.ctime_nsec()) > changed {
+        stamps::on(true, || share);
+        let checked = deep::walk_copy(at, changed, &mut |name, _, meta| {
+            if name != at && !meta.is_dir() && (meta.ctime(), meta.ctime_nsec()) > changed {
                 return Err(deep::changed_since());
             }
             stamps::note(name, meta);
@@ -194,9 +219,8 @@ fn take_back_copy(dst: &Path, copied: &Metadata) -> Result<(), leafclaim::Refuse
         if let Err(e) = checked {
             return if deep::is_changed(&e) { Ok(false) } else { Err(e) };
         }
-        deep::remove_counting(&at, true, &mut 0, seen.as_ref()).map(|()| true)
+        deep::remove_counting(at, true, &mut 0, seen.as_ref()).map(|()| true)
     })
-    .map(drop)
 }
 
 // The sentence for a source that stays because it no longer matches its copy, or could not be read to tell.

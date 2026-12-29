@@ -70,6 +70,7 @@ struct PassOut {
     landed: Option<Vec<usize>>,
     // Where the item the pass stopped at must return, when the link in its place went before.
     folder: Option<ItemIdentity>,
+    returned: Option<ItemIdentity>,
     retry_safe: bool,
     result: Result<(), FleaError>,
 }
@@ -88,6 +89,7 @@ fn run_undo_pass(
         restored: Vec::new(),
         landed: (entry.op != "bulkrename").then(Vec::new),
         folder: None,
+        returned: None,
         retry_safe: true,
         result: Ok(()),
     };
@@ -138,6 +140,7 @@ fn run_undo_pass(
     out.landed = out.landed.map(|_| batch.landed);
     out.retry_safe = batch.retry_safe;
     out.folder = freed.left.take();
+    out.returned = freed.returned.take();
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
     out
@@ -168,6 +171,13 @@ impl Journal {
     ) -> Result<ClaimedUndo, FleaError> {
         self.last_touched = Reached::default();
         self.retry_pending();
+        if let Some(restored) = super::leafclaim::recovery::recover()? {
+            return Err(FleaError {
+                where_: "undo".into(),
+                path: restored.to_string_lossy().into_owned(),
+                msg: "restored an item from an interrupted copy undo".into(),
+            });
+        }
         let lists = self.hold_lists();
         if self.has_pending() {
             return Err(err("the undo history is busy; try again"));

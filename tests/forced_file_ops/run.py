@@ -5,6 +5,7 @@ import sys
 import tempfile
 
 import renames
+import reversal
 import transfers
 import trashes
 from transfers import DATA, DENIED, FULL, OLD, tree
@@ -74,6 +75,20 @@ CASES = {
         renames.undo_newer_copy_and_rename, renames.undo_copy_keeps_concurrent_replacement,
         undo_move_halfway_and_killed, undo_cross_device_enospc,
         trashes.undo_trash_collision_and_denied,
+        reversal.undo_unsupported_claim,
+        reversal.undo_invalid_claim,
+        reversal.undo_full_claim,
+        reversal.undo_public_claim_modes,
+        reversal.undo_shared_claim_batch,
+        reversal.move_batch_rollback_replacement,
+        reversal.move_batch_source_replacement,
+        reversal.move_batch_journal_replacement,
+        reversal.undo_folder_keeps_replacement,
+        reversal.undo_copy_retry_eio,
+        reversal.undo_copy_killed_after_claim, reversal.undo_reuses_claim_batch,
+        reversal.undo_move_folder_keeps_replacement, trashes.trash_quota_failure,
+        trashes.trash_timeout_after_local_failure,
+        reversal.rollback_copied_folder_without_access, reversal.rollback_copied_folder_with_search_only,
     )
 }
 
@@ -85,12 +100,25 @@ def marked(directory):
     return root
 
 
+def local_tmp():
+    shared_dev = Path("/dev/shm").stat().st_dev
+    candidates = (tempfile.gettempdir(), "/var/tmp", "/tmp")
+    for directory in map(Path, candidates):
+        if directory.is_dir() and directory.stat().st_dev != shared_dev:
+            return directory
+    raise AssertionError("no temporary directory on a distinct filesystem")
+
+
 def main(binary, case):
-    with tempfile.TemporaryDirectory(prefix="flea-forced-") as directory:
+    with tempfile.TemporaryDirectory(prefix="flea-forced-", dir=local_tmp()) as directory:
         root = marked(directory)
         with tempfile.TemporaryDirectory(prefix="flea-forced-", dir="/dev/shm") as shm:
             shared = marked(shm)
             CASES[case](Fixture(binary, root), shared)
+            leftover = [p for parent in (root, shared) for p in parent.rglob(".flea-private-*")]
+            assert not leftover, leftover
+            records = list(root.rglob("copy-claims/claim-*"))
+            assert not records, records
         assert not shared.exists()
     assert not root.exists()
     print(f"PASS {case}")

@@ -224,6 +224,7 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
         crate::backend::durable::fsync_file(&w).map_err(|e| target.sync_failure(p, &w, e))?;
     }
     let seen = seen_open(p, &w);
+    let written = seen.as_ref().and_then(|result| result.as_ref().ok());
     // NFS keeps an open file whose part name goes as .nfs until it closes, so a named part closes before it takes the name.
     let w = if !batch && commit.stage.sibling_leaf().is_some() {
         if let Err(e) = landed::close_file(w) {
@@ -237,16 +238,18 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     publish(p, commit.src, commit.dst, commit.stage)?;
     if batch {
         // A held file closes in a wave after its batch's syncfs, so only its fresh size is checked here.
-        if let Err(e) = landed::await_landed(commit.dst.at, commit.len, p.cancel) {
-            if let Some(durability) = p.durability.as_mut() {
-                durability.note_file_failed();
+        let checked = landed::await_landed(commit.dst.at, commit.len, p.cancel)
+            .and_then(|meta| landed::matches_written(written, meta));
+        match checked {
+            Ok(meta) => super::remember_landed(p, &meta),
+            Err(e) => {
+                if let Some(durability) = p.durability.as_mut() {
+                    durability.note_file_failed();
+                }
+                let error = landed::land_failed(p, commit.dst, written, e);
+                record_open(p, commit.dst.named, seen);
+                return Err(error);
             }
-            record_open(p, commit.dst.named, seen);
-            return Err(left_partial(
-                p,
-                commit.dst.named,
-                e.error("copy", commit.dst.named),
-            ));
         }
     }
     if commit.durable {
@@ -254,13 +257,15 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     } else if commit.send_final_bytes {
         stream::report_bytes(p, commit.done, commit.total);
     }
-    record_open(p, commit.dst.named, seen);
-    match (w, p.durability.as_mut()) {
+    let result = match (w, p.durability.as_mut()) {
         (Some(w), Some(durability)) if batch => {
             durability.hold(w, if commit.inflight { 0 } else { commit.done });
+            Ok(())
         }
-        (w, _) => land(p, commit.len, commit.dst, w)?,
-    }
+        (w, _) => land(p, commit.len, commit.dst, w, written),
+    };
+    record_open(p, commit.dst.named, seen);
+    result?;
     if let Some(carried) = p.tree.as_mut() {
         *carried += commit.done;
     }
@@ -268,18 +273,14 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
 }
 
 // gvfs answers fsync and close before a WebDAV upload ends, so the file counts once close succeeds and a fresh stat shows all of it.
-fn land(p: &mut Progress, len: u64, dst: At, w: Option<File>) -> Result<(), FleaError> {
+fn land(p: &mut Progress, len: u64, dst: At, w: Option<File>, written: Option<&Metadata>) -> Result<(), FleaError> {
     let landed = w
         .map_or(Ok(()), landed::close_file)
         .map_err(landed::Unlanded::Failed)
-        .and_then(|()| landed::await_landed(dst.at, len, p.cancel));
-    let meta = landed.map_err(|e| left_partial(p, dst.named, e.error("copy", dst.named)))?;
-    // Inside a tree the journal names the folder, so only a file copied by itself is remembered.
-    if p.tree.is_none()
-        && let Some(durability) = p.durability.as_mut()
-    {
-        durability.landed = Some(crate::backend::undo::ItemIdentity::record(&meta));
-    }
+        .and_then(|()| landed::await_landed(dst.at, len, p.cancel))
+        .and_then(|meta| landed::matches_written(written, meta));
+    let meta = landed.map_err(|e| landed::land_failed(p, dst, written, e))?;
+    super::remember_landed(p, &meta);
     Ok(())
 }
 
@@ -329,6 +330,9 @@ fn record_partial(
         Some(leaf) => dst.named.with_file_name(leaf),
         None => dst.named.to_path_buf(),
     };
+    if p.for_move && let Some(Ok(meta)) = &seen {
+        super::remember_landed(p, meta);
+    }
     record_open(p, &named, seen);
     left_partial(p, &named, e)
 }
@@ -375,7 +379,7 @@ fn publish(p: &mut Progress, src: At, dst: At, stage: &Stage) -> Result<(), Flea
 
 // The identity is fstat'd off the still-open descriptor, so undo verifies what is on disk without a later sweep.
 fn seen_open(p: &Progress, w: &File) -> Option<std::io::Result<Metadata>> {
-    p.manifest.is_some().then(|| w.metadata())
+    (p.manifest.is_some() || p.for_move).then(|| w.metadata())
 }
 
 fn record_open(p: &mut Progress, named: &Path, seen: Option<std::io::Result<Metadata>>) {

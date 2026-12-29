@@ -25,6 +25,8 @@ pub(super) struct Freed {
     // Each folder once, open for the whole pass: the restores into it are synced together at the end.
     folders: Vec<DestDir>,
     pub(super) name: Option<Name>,
+    pub(super) copies: super::leafclaim::CopyClaims,
+    pub(super) returned: Option<ItemIdentity>,
     // The folder an item could not return to after its link had gone: a later Undo returns it there and nowhere else.
     pub(super) left: Option<ItemIdentity>,
 }

@@ -64,6 +64,11 @@ fn left(entry: &Entry, tried: bool, pass: &mut PassOut, mounts: &str) -> Option<
     if steps.len() == 1 || steps.len() > MAX_STEPS {
         return None;
     }
+    if let Some(returned) = pass.returned.take()
+        && let Some(Step::Copied { created, .. }) = steps.last_mut()
+    {
+        *created = returned;
+    }
     match steps.last_mut()? {
         Step::Trashed(item) => item.folder = pass.folder.take().map(Box::new).or(item.folder.take()),
         step if !may_work(step, mounts) => return None,

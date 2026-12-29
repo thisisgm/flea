@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 static atomic_int written;
 static atomic_int reported;
@@ -104,6 +105,41 @@ ssize_t write(int fd, const void *buf, size_t len) {
     return fault("write", 0);
 }
 
+int chmod(const char *path, mode_t mode) {
+    int (*next)(const char *, mode_t) = dlsym(RTLD_NEXT, "chmod");
+    const char *folder = getenv("FLEA_FAULT_FOLDER");
+    const char *bits = getenv("FLEA_FAULT_FOLDER_MODE");
+    char named[PATH_MAX];
+    if (folder && bits && !strncmp(path, "/proc/self/fd/", 14)
+            && fd_path(atoi(path + 14), named)) {
+        size_t len = strlen(folder);
+        if (!strncmp(named, folder, len) && !strncmp(named + len, ".flea-part-", 11)
+                && !strchr(named + len, '/'))
+            mode = (mode_t)strtol(bits, NULL, 8);
+    }
+    return next(path, mode);
+}
+
+int mkdir(const char *path, mode_t mode) {
+    int (*next)(const char *, mode_t) = dlsym(RTLD_NEXT, "mkdir");
+    if (!strstr(path, ".flea-private-"))
+        return next(path, mode);
+    if (at_matches("mkdir", AT_FDCWD, path))
+        return fault("mkdir", 0);
+    if (at_matches("mkdir-public", AT_FDCWD, path)) {
+        int result = next(path, mode);
+        if (!result && chmod(path, 0777))
+            _exit(125);
+        if (!atomic_exchange(&reported, 1)) {
+            const char message[] = "forced fault: mkdir-public resume 0\n";
+            if (write(STDERR_FILENO, message, sizeof message - 1) != sizeof message - 1)
+                _exit(125);
+        }
+        return result;
+    }
+    return next(path, mode);
+}
+
 int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned flags) {
     int (*next)(int, const char *, int, const char *, unsigned) = dlsym(RTLD_NEXT, "renameat2");
     if (at_matches("rename", newfd, new))
@@ -111,6 +147,10 @@ int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned f
     if (at_matches("undo-claim", oldfd, old))
         fault("undo-claim", 0);
     int result = next(oldfd, old, newfd, new, flags);
+    char child[PATH_MAX];
+    if (!result && snprintf(child, sizeof child, "%s/one", old) < (int)sizeof child
+            && at_matches("undo-tree", oldfd, child))
+        fault("undo-tree", 0);
     if (!result && at_matches("renamed", oldfd, old))
         return fault("renamed", 0);
     return result;
@@ -129,10 +169,16 @@ static int trash_payload(int fd, const char *path) {
 }
 
 int unlink(const char *path) {
+    if (at_matches("undo-tree", AT_FDCWD, path))
+        fault("undo-tree", 0);
+    if (at_matches("undo-unlink", AT_FDCWD, path))
+        fault("undo-unlink", 0);
     if (at_matches("undo-claim", AT_FDCWD, path))
         fault("undo-claim", 0);
     if (at_matches("unlink", AT_FDCWD, path))
         return fault("unlink", 0);
+    if (at_matches("readonly-rollback", AT_FDCWD, path))
+        return fault("readonly-rollback", 0);
     if (trash_payload(AT_FDCWD, path))
         return fault("trash-unlink", 0);
     int (*next)(const char *) = dlsym(RTLD_NEXT, "unlink");
@@ -140,6 +186,8 @@ int unlink(const char *path) {
 }
 
 int unlinkat(int fd, const char *path, int flags) {
+    if (at_matches("undo-tree", fd, path))
+        fault("undo-tree", 0);
     if (at_matches("unlink", fd, path))
         return fault("unlink", 0);
     if (trash_payload(fd, path))

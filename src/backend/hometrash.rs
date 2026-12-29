@@ -236,7 +236,7 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
     let confirm = *durable.get_or_insert_with(|| original.parent().is_some_and(crate::backend::durable::dest_is_durable));
     let (candidate, info_path) = match reserve(Some(&files), &info, original, name, 1, confirm, &|| {}) {
         Ok(reserved) => reserved,
-        Err(e) if matches!(e.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::FileTooLarge) => {
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::FileTooLarge | std::io::ErrorKind::QuotaExceeded) => {
             return Some(Err(format!("{}: {}", crate::error::path_in_message(original), crate::error::io_message(&e))));
         }
         Err(_) => return None,

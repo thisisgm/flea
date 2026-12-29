@@ -120,8 +120,9 @@ fn copy(
         )));
     }
     let len = before.len();
-    landed::await_landed(dst.at, len, progress.cancel)
+    let meta = landed::await_landed(dst.at, len, progress.cancel)
         .map_err(|e| with_leftover(progress, e.error("copy", dst.named)))?;
+    super::remember_landed(progress, &meta);
     if let Some(writer) = progress.manifest.as_mut() {
         writer.record_stat(dst.at, dst.named);
     }

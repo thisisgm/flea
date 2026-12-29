@@ -100,3 +100,88 @@ fn undo_trash_collision_and_denied() {
 fn undo_cross_device_enospc() {
     run("undo_cross_device_enospc");
 }
+
+#[test]
+fn undo_unsupported_claim() {
+    run("undo_unsupported_claim");
+}
+
+#[test]
+fn undo_invalid_claim() {
+    run("undo_invalid_claim");
+}
+
+#[test]
+fn undo_full_claim() {
+    run("undo_full_claim");
+}
+
+#[test]
+fn undo_public_claim_modes() {
+    run("undo_public_claim_modes");
+}
+
+#[test]
+fn undo_shared_claim_batch() {
+    run("undo_shared_claim_batch");
+}
+
+#[test]
+fn move_batch_rollback_replacement() {
+    run("move_batch_rollback_replacement");
+}
+
+#[test]
+fn move_batch_source_replacement() {
+    run("move_batch_source_replacement");
+}
+
+#[test]
+fn move_batch_journal_replacement() {
+    run("move_batch_journal_replacement");
+}
+
+#[test]
+fn undo_folder_keeps_replacement() {
+    run("undo_folder_keeps_replacement");
+}
+
+#[test]
+fn undo_copy_retry_eio() {
+    run("undo_copy_retry_eio");
+}
+
+#[test]
+fn undo_copy_killed_after_claim() {
+    run("undo_copy_killed_after_claim");
+}
+
+#[test]
+fn undo_reuses_claim_batch() {
+    run("undo_reuses_claim_batch");
+}
+
+#[test]
+fn undo_move_folder_keeps_replacement() {
+    run("undo_move_folder_keeps_replacement");
+}
+
+#[test]
+fn trash_quota_failure() {
+    run("trash_quota_failure");
+}
+
+#[test]
+fn trash_timeout_after_local_failure() {
+    run("trash_timeout_after_local_failure");
+}
+
+#[test]
+fn rollback_copied_folder_without_access() {
+    run("rollback_copied_folder_without_access");
+}
+
+#[test]
+fn rollback_copied_folder_with_search_only() {
+    run("rollback_copied_folder_with_search_only");
+}

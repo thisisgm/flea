@@ -1,7 +1,6 @@
 // Shared staging, confirmation, and source-verification helpers for cross-device move batches.
 use super::{inspect_source, source_gone, BOTH_KEPT, SYNCFS_MIN};
-use crate::backend::copyfile::{copy_any, finish_move, stamps, sync, Progress, Unmoved};
-use crate::backend::copymanifest::Writer;
+use crate::backend::copyfile::{copy_any, finish_published_move, stamps, sync, Progress, Unmoved};
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
 use crate::backend::undo::ItemIdentity;
@@ -14,6 +13,7 @@ pub(crate) struct StagedFile {
     pub(crate) src: PathBuf,
     pub(crate) dst: PathBuf,
     pub(crate) source: ItemIdentity,
+    pub(crate) published: ItemIdentity,
     pub(crate) seen: Option<stamps::Stamps>,
 }
 
@@ -21,7 +21,7 @@ pub(crate) struct StagedFile {
 pub(crate) struct CopyFail {
     pub(crate) error: FleaError,
     pub(crate) partial: Option<PathBuf>,
-    pub(crate) manifest: Option<Writer>,
+    pub(crate) published: Option<ItemIdentity>,
     pub(crate) unverified_remnant: bool,
 }
 
@@ -76,16 +76,14 @@ pub(crate) fn rename_or_stage<'a>(
     match try_rename_or_copy(src, dst, force, &mut retry_safe) {
         Ok(true) => return Ok(None),
         Ok(false) => {}
-        Err(error) => return Err(Box::new(CopyFail { error, partial: None, manifest: None, unverified_remnant: !retry_safe })),
+        Err(error) => return Err(Box::new(CopyFail { error, partial: None, published: None, unverified_remnant: !retry_safe })),
     }
     let durability = before_copy()
-        .map_err(|error| Box::new(CopyFail { error, partial: None, manifest: None, unverified_remnant: false }))?;
-    stage_copy_file(src, dst, source, cancel, sink, carried, None, durability)
-        .map(|(staged, _)| Some(staged))
+        .map_err(|error| Box::new(CopyFail { error, partial: None, published: None, unverified_remnant: false }))?;
+    stage_copy_file(src, dst, source, cancel, sink, carried, durability).map(Some)
 }
 
-// Copies one regular file for a move and captures its stamps, partial path, and manifest.
-#[allow(clippy::too_many_arguments)]
+// Copies one regular file for a move and captures the source stamps and published identity.
 pub(crate) fn stage_copy_file(
     src: &Path,
     dst: &Path,
@@ -93,15 +91,14 @@ pub(crate) fn stage_copy_file(
     cancel: &AtomicBool,
     sink: &mut dyn FnMut(u64, u64),
     carried: Option<&mut u64>,
-    manifest: Option<Writer>,
     durability: &mut Durability,
-) -> Result<(StagedFile, Option<Writer>), Box<CopyFail>> {
+) -> Result<StagedFile, Box<CopyFail>> {
     let mut p = Progress {
         cancel,
         on_bytes: sink,
         partial: None,
         tree: carried.as_deref().copied(),
-        manifest,
+        manifest: None,
         durability: Some(durability),
         for_move: true,
     };
@@ -109,21 +106,39 @@ pub(crate) fn stage_copy_file(
     if let Some(total) = carried {
         *total = p.tree.unwrap_or(*total);
     }
-    let (partial, seen, manifest) = (p.partial.take(), stamps::take(), p.manifest.take());
+    let (partial, seen) = (p.partial.take(), stamps::take());
     let unverified_remnant = p.unverified_remnant();
     drop(p);
-    match outcome {
-        Ok(()) => Ok((
-            StagedFile {
-                src: src.to_path_buf(),
-                dst: dst.to_path_buf(),
-                source,
-                seen,
-            },
-            manifest,
-        )),
-        Err(error) => Err(Box::new(CopyFail { error, partial, manifest, unverified_remnant })),
+    let published = durability.landed.take();
+    match (outcome, published) {
+        (Ok(()), Some(published)) => Ok(StagedFile {
+            src: src.to_path_buf(),
+            dst: dst.to_path_buf(),
+            source,
+            published,
+            seen,
+        }),
+        (Err(error), published) => Err(Box::new(CopyFail { error, partial, published, unverified_remnant })),
+        (Ok(()), None) => Err(Box::new(CopyFail {
+            error: crate::backend::copyfile::landed::Unlanded::Short.error("move", dst),
+            partial: None,
+            published: None,
+            unverified_remnant: true,
+        })),
     }
+}
+
+impl StagedFile {
+    pub(crate) fn copy_step(&self) -> Option<crate::backend::undo::Step> {
+        copy_step(&self.src, &self.dst, &self.source, &self.published)
+    }
+}
+
+pub(super) fn copy_step(src: &Path, dst: &Path, source: &ItemIdentity, published: &ItemIdentity) -> Option<crate::backend::undo::Step> {
+    let now = ItemIdentity::record(&dst.symlink_metadata().ok()?);
+    published.unchanged_for_move(&now).then(|| {
+        crate::backend::undo::copied_as(src, dst, source.clone(), published.clone())
+    })
 }
 
 // Confirms a batch's landed copies once; held files settle first so sources go after the bytes.
@@ -167,7 +182,7 @@ pub(crate) fn finish_staged(
             ));
         }
     }
-    match finish_move(&item.src, &item.dst, item.seen.as_ref(), Some(&mut *durability)) {
+    match finish_published_move(&item.src, &item.dst, item.seen.as_ref(), Some(&mut *durability), Some(&item.published)) {
         Ok(()) => {
             #[cfg(test)]
             crate::backend::durable::test_log("remove");

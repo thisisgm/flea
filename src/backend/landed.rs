@@ -2,6 +2,7 @@
 use crate::error::FleaError;
 use std::ffi::c_int;
 use std::fs::Metadata;
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::io::IntoRawFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,6 +27,7 @@ pub(crate) enum Unlanded {
     Failed(std::io::Error),
     // The name holds something other than a regular file, or fewer bytes than were written.
     Short,
+    Replaced,
     Cancelled,
 }
 
@@ -34,7 +36,7 @@ impl Unlanded {
         let path = path.to_string_lossy();
         match self {
             Unlanded::Failed(e) => crate::error::from_io(op, &path, &e),
-            Unlanded::Short => FleaError {
+            Unlanded::Short | Unlanded::Replaced => FleaError {
                 where_: op.to_string(),
                 path: path.to_string(),
                 msg: FILE_UNCONFIRMED.to_string(),
@@ -69,6 +71,31 @@ fn close_with(file: std::fs::File, fault: Option<i32>) -> std::io::Result<()> {
         return Err(std::io::Error::last_os_error());
     }
     Ok(())
+}
+
+// The staged inode must be the one the final name shows, even when another file has the requested length.
+pub(super) fn matches_written(written: Option<&Metadata>, landed: Metadata) -> Result<Metadata, Unlanded> {
+    if written.is_some_and(|was| {
+        (was.dev(), was.ino(), was.len(), was.mtime(), was.mtime_nsec())
+            != (landed.dev(), landed.ino(), landed.len(), landed.mtime(), landed.mtime_nsec())
+    }) {
+        return Err(Unlanded::Replaced);
+    }
+    Ok(landed)
+}
+
+pub(super) fn land_failed(p: &mut super::Progress, dst: super::At, written: Option<&Metadata>, error: Unlanded) -> FleaError {
+    if matches!(error, Unlanded::Replaced) {
+        p.note_unverified_remnant();
+        return error.error("copy", dst.named);
+    }
+    if let Some(written) = written
+        && let Ok(meta) = dst.at.symlink_metadata()
+        && let Ok(meta) = matches_written(Some(written), meta)
+    {
+        super::remember_landed(p, &meta);
+    }
+    super::left_partial(p, dst.named, error.error("copy", dst.named))
 }
 
 // A regular file of `len` bytes at `at`, looked up by name each time; a FUSE upload still running is waited for.

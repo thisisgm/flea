@@ -9,7 +9,11 @@ use std::path::Path;
 // `named` is the path a person knows and `at` reaches the same entry through a held descriptor, so no depth is too long to open.
 pub(crate) type See<'a> = &'a mut dyn FnMut(&Path, &Path, &Metadata) -> io::Result<()>;
 
-pub(crate) fn walk(root: &Path, mut see: See) -> io::Result<()> {
+pub(crate) fn walk(root: &Path, see: See) -> io::Result<()> {
+    walk_open(root, open_dir, see)
+}
+
+pub(super) fn walk_open(root: &Path, open: impl FnMut(&Path) -> io::Result<File>, mut see: See) -> io::Result<()> {
     let meta = root.symlink_metadata()?;
     if !meta.is_dir() {
         return see(root, root, &meta);
@@ -17,7 +21,7 @@ pub(crate) fn walk(root: &Path, mut see: See) -> io::Result<()> {
     descend(
         root,
         &mut see,
-        open_dir,
+        open,
         |see, dir, named| look(dir, named, *see),
         |see, parent, name, named| seen(&held_path(parent).join(name), named, *see),
     )?;

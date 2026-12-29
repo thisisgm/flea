@@ -1,5 +1,5 @@
 """An isolated JSON-lines client for the shipping backend."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
 import os
 from pathlib import Path
@@ -52,8 +52,9 @@ class Fixture:
             wire = Wire(proc)
             try:
                 yield wire
-                if proc.poll() is None:
-                    wire.send(c="quit")
+                if mode != "kill" and proc.poll() is None:
+                    with suppress(BrokenPipeError):
+                        wire.send(c="quit")
                 assert proc.wait(timeout=15) == (-signal.SIGKILL if mode == "kill" else 0)
                 stderr.seek(0)
                 faults = [line.strip() for line in stderr if line.startswith("forced fault: ")]
@@ -71,7 +72,8 @@ class Fixture:
                     pass
                 proc.wait(timeout=5)
                 wire.reader.join(timeout=5)
-                proc.stdin.close()
+                with suppress(BrokenPipeError):
+                    proc.stdin.close()
                 proc.stdout.close()
                 assert not wire.reader.is_alive()
                 assert_group_gone(proc.pid)
@@ -118,6 +120,25 @@ class Wire:
                 return
             time.sleep(0.005)
         raise AssertionError("backend did not reach the stopped syscall")
+
+    def resume_if_stopped(self):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            pid, status = os.waitpid(self.proc.pid, os.WUNTRACED | os.WNOHANG)
+            if pid:
+                assert os.WIFSTOPPED(status), status
+                self.resume()
+                return
+            if not self.queue.empty() and any(
+                row["t"] == "transferdone" for row in self.queued_replies()
+            ):
+                return
+            time.sleep(0.005)
+        raise AssertionError("backend neither stopped nor finished")
+
+    def queued_replies(self):
+        with self.queue.mutex:
+            return list(self.queue.queue)
 
     def resume(self):
         self.proc.send_signal(signal.SIGCONT)

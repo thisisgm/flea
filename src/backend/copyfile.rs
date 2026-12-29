@@ -13,7 +13,9 @@ pub(super) use super::copyread::test_take_buffers;
 #[cfg(test)]
 use super::copyread::CHUNK;
 pub use movement::move_any;
-pub(crate) use movement::{finish_move, movable, move_cross_device_checked, remove_moved, Unmoved, Unremoved};
+pub(crate) use movement::{finish_published_move, movable, move_cross_device_checked, remove_moved, take_back_copy, Unmoved, Unremoved};
+#[cfg(test)]
+pub(crate) use movement::finish_move;
 pub(crate) use movement::force_exdev;
 #[cfg(test)]
 pub(crate) use movement::{move_cross_device, test_before_remove, test_force_exdev};
@@ -234,6 +236,7 @@ fn copy_symlink_at(src: At, dst: At, p: &mut Progress) -> Result<(), FleaError> 
             super::unheld::refused(Kind::Link, &e, dst, p.tree.is_some().then_some(src.at))
         })?;
     super::tags::copy_tags(src.at, dst.at);
+    remember_named(p, dst.at);
     if let Some(writer) = p.manifest.as_mut() {
         writer.record_stat(dst.at, dst.named);
     }
@@ -257,6 +260,7 @@ pub(crate) fn copy_seen(
 ) -> Result<(), FleaError> {
     if let Some(durability) = p.durability.as_mut() {
         durability.unverified_remnant = false;
+        durability.landed = None;
     }
     // A move whose source its folder will not give up fails before the first byte, with the source whole.
     if p.for_move {
@@ -339,6 +343,7 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
     // A fifo, a socket and a device node are the rest, and none of them has contents copy_file could
     // stream: the fifo's open waits, the socket's fails, and the device's would never end.
     crate::backend::copynode::copy_node(&meta, src.at, dst, p.tree.is_some().then_some(src.at))?;
+    remember_named(p, dst.at);
     if let Some(writer) = p.manifest.as_mut() {
         writer.record_stat(dst.at, dst.named);
     }
@@ -346,6 +351,30 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
         touch(p, parent);
     }
     Ok(())
+}
+
+pub(super) fn remember_landed(p: &mut Progress, meta: &std::fs::Metadata) {
+    if (p.for_move || p.tree.is_none())
+        && let Some(durability) = p.durability.as_mut()
+    {
+        durability.landed = Some(super::undo::ItemIdentity::record(meta));
+    }
+}
+
+fn remember_root(p: &mut Progress, into: &std::fs::File) {
+    if let Some(durability) = p.durability.as_mut()
+        && let Ok(meta) = into.metadata()
+    {
+        durability.landed = Some(crate::backend::undo::ItemIdentity::record(&meta));
+    }
+}
+
+fn remember_named(p: &mut Progress, at: &Path) {
+    if (p.for_move || p.tree.is_none()) && p.durability.is_some()
+        && let Ok(meta) = at.symlink_metadata()
+    {
+        remember_landed(p, &meta);
+    }
 }
 
 // A 0500 copy refuses removal, so a folder this run made takes the owner's bits where its mode refuses; see deeptree.rs.

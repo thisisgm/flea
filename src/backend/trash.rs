@@ -361,7 +361,7 @@ fn trash_with_sshfs(
     for (i, entry) in sshfs.entries { entries[i] = Some(entry); }
     if !quiet_gone { failed += sshfs.missing; }
     failed += sshfs.stopped_failed;
-    let mut stop_reason = sshfs.stop_reason.or(direct_reason);
+    let mut stop_reason = sshfs.stop_reason;
     if !sshfs.fallback.is_empty() {
         let fb_paths: Vec<PathBuf> = sshfs.fallback.iter().map(|&i| paths[i].clone()).collect();
         for (&i, state) in sshfs.fallback.iter().zip(gio_batch::probe_states(&fb_paths, true)) {
@@ -376,7 +376,7 @@ fn trash_with_sshfs(
             }
         }
     }
-    gio_batch::finish(&present, entries, rest, failed, stop_reason, before.take(), &mut unsynced, announce)
+    gio_batch::finish(&present, entries, rest, failed, stop_reason.or(direct_reason), before.take(), &mut unsynced, announce)
 }
 
 #[path = "trash_gio.rs"]

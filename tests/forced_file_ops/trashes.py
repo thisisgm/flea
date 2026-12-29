@@ -149,3 +149,31 @@ def undo_trash_collision_and_denied(fixture, other):
         assert (reply["op"], reply["ok"]) == ("trash", True), reply
     assert tree(first.parent) == {"first": DATA, "second": OLD, "new-occupant": b"new occupant"}
     assert tree(fixture.files) == tree(fixture.info) == {}
+
+
+def trash_quota_failure(fixture, other):
+    first, second = create_items(fixture)
+    with fixture.backend("write", fixture.info / "second.trashinfo", errno.EDQUOT) as wire:
+        result = wire.trash(first, second)
+        assert (result["ok"], result["failed"], result["moved"]) == (1, 1, [str(first)]), result
+        assert result["err"].startswith(f"{second}:"), result
+    fixture.pair(first, DATA)
+    assert second.read_bytes() == OLD
+    assert set(tree(fixture.info)) == {"first.trashinfo"}
+
+
+def trash_timeout_after_local_failure(fixture, other):
+    first, _ = create_items(fixture)
+    remote = other / "remote"
+    remote.write_bytes(OLD)
+    tools = fixture.root / "bin"
+    tools.mkdir()
+    gio = tools / "gio"
+    gio.write_text('#!/bin/sh\n[ "$2" = --list ] && exit 0\nexit 124\n')
+    gio.chmod(0o700)
+    fixture.env["PATH"] = f"{tools}:{fixture.env['PATH']}"
+    with fixture.backend("write", fixture.info / "first.trashinfo", errno.ENOSPC) as wire:
+        result = wire.trash(first, remote)
+        assert (result["ok"], result["failed"]) == (0, 2), result
+        assert "The Trash took too long to answer" in result["err"], result
+    assert first.read_bytes() == DATA and remote.read_bytes() == OLD

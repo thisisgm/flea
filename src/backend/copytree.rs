@@ -179,6 +179,7 @@ pub(super) fn copy_dir_at(
                 durability.forget_tree(dst.named);
             }
         } else {
+            super::remember_root(p, &into);
             // Any other failure may be transient, so what was copied stays and the journal records the tree as its one partial.
             p.partial = Some(dst.named.to_path_buf());
         }
@@ -189,6 +190,7 @@ pub(super) fn copy_dir_at(
         let refused = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
         return Err(drop_folder(p, dst, &folder, refused));
     }
+    super::remember_root(p, &into);
     touch(p, dst.named);
     if let Some(parent) = dst.named.parent() {
         touch(p, parent);

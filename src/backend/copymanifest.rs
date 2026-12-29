@@ -1,11 +1,9 @@
 // Tree-copy creation manifest on the runtime filesystem, never on the destination, never in the journal entry.
-use crate::backend::statx::fresh::{left_by, Share};
 use crate::backend::trashmanifest::{Manifest, Records};
-use crate::backend::undo::ItemIdentity;
 use crate::error::{path_in_message, FleaError};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 // Twice the largest tree this product is benched against; past it the copy still runs, but undo falls back to the whole-tree check rather than recording more.
 const MAX_ENTRIES: usize = 200_000;
@@ -16,7 +14,7 @@ const HEADER: usize = 44;
 // The two length words Manifest::append writes around each record.
 const FRAMING: u64 = 16;
 
-// Buffered while the copy runs and appended every 64 KiB, so a 100,000-file tree never sits in memory whole; dropped unread when the copy succeeds.
+// Buffered while the copy runs and appended every 64 KiB, so a 100,000-file tree never sits in memory whole.
 pub struct Writer {
     inner: Manifest,
     root: PathBuf,
@@ -36,6 +34,13 @@ pub struct Handle {
     records: Records,
     root: PathBuf,
     count: usize,
+    coverage: Coverage,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Coverage {
+    Partial,
+    Complete,
 }
 
 // PartialEq is journal identity (which copy this belongs to), never proof that the filesystem still holds those paths; the per-record checks at undo time are that.
@@ -46,6 +51,10 @@ impl PartialEq for Handle {
 }
 
 impl Handle {
+    pub(crate) fn complete(&self) -> bool {
+        self.coverage == Coverage::Complete
+    }
+
     // The records name items relative to the root, so a root spelled another way moves the whole manifest.
     pub(crate) fn respell(&mut self, respell: impl FnOnce(&mut PathBuf)) {
         respell(&mut self.root);
@@ -97,6 +106,17 @@ pub fn writer_for_move(src: &Path, dst: &Path) -> Option<Writer> {
 }
 
 // Finish a failed copy loud: Ok manifest or None, plus a loud error when the append itself failed.
+pub(crate) fn finish_complete(writer: Option<Writer>) -> Option<Handle> {
+    let (mut handle, error) = finish_loud(writer);
+    if let Some(handle) = handle.as_mut() {
+        handle.coverage = Coverage::Complete;
+    }
+    if let Some(error) = error {
+        eprintln!("flea: {error}");
+    }
+    handle
+}
+
 pub fn finish_loud(writer: Option<Writer>) -> (Option<Handle>, Option<String>) {
     match writer {
         Some(writer) => match writer.finish() {
@@ -112,7 +132,7 @@ pub fn finish_loud(writer: Option<Writer>) -> (Option<Handle>, Option<String>) {
 pub(crate) fn test_unverified(root: &std::path::Path) -> Handle {
     let mut inner = crate::backend::trashmanifest::Manifest::new_on_filesystem(root).expect("anonymous manifest");
     inner.append(b"framing without a record inside").expect("one damaged frame");
-    Handle { records: inner.records(), root: root.to_path_buf(), count: 1 }
+    Handle { records: inner.records(), root: root.to_path_buf(), count: 1, coverage: Coverage::Partial }
 }
 
 impl Writer {
@@ -232,7 +252,7 @@ impl Writer {
         if let Some(e) = self.failed.take() {
             return Err(e);
         }
-        Ok(Some(Handle { records: self.inner.records(), root: self.root, count: self.count }))
+        Ok(Some(Handle { records: self.inner.records(), root: self.root, count: self.count, coverage: Coverage::Partial }))
     }
 }
 
@@ -279,94 +299,14 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
     })
 }
 
-// A manifest path is always under its root; anything else is kept, never followed.
-fn contained(root: &Path, rel: &Path) -> Option<PathBuf> {
-    if rel.is_absolute() || rel.components().any(|part| part == Component::ParentDir) {
-        return None;
-    }
-    let abs = root.join(rel);
-    if abs.starts_with(root) {
-        Some(abs)
-    } else {
-        None
-    }
-}
-
-// Reverse creation order is deepest first; Records::previous streams that way without holding the manifest whole.
+#[path = "copymanifest_remove.rs"]
+mod remove;
 #[cfg(test)]
-pub fn remove_owned(handle: &Handle) -> Outcome {
-    remove_owned_in(handle, "")
-}
-
-pub fn remove_owned_in(handle: &Handle, mounts: &str) -> Outcome {
-    let mut report = Report { total: handle.count, removed: 0, kept: Vec::new() };
-    let mut offset = handle.records.end();
-    let mut processed = 0usize;
-    loop {
-        let bytes = match handle.records.previous(&mut offset) {
-            Ok(Some(bytes)) => bytes,
-            Ok(None) => break,
-            Err(_) => return unfinished(handle, report, processed),
-        };
-        processed += 1;
-        let Some(record) = decode(&bytes) else { return unfinished(handle, report, processed - 1) };
-        remove_one(handle, &record, mounts, &mut report);
-        if report.kept.first().is_some_and(|kept| kept.reason == LEFT) { break; }
-    }
-    Outcome::Done(report)
-}
-
-// A damaged stream after verified deletions never widens into a whole-tree removal.
-fn unfinished(handle: &Handle, mut report: Report, processed: usize) -> Outcome {
-    if processed == 0 {
-        return Outcome::Fallback;
-    }
-    report.kept.push(Kept { path: handle.root.clone(), reason: "the record of this copy could not be read" });
-    Outcome::Done(report)
-}
-
-// The next look would leave one more, so undo stops at the first one and names it before anything else it kept.
-const LEFT: &str = "undo stopped, because this second name of a copied file may still be there";
-
-fn remove_one(handle: &Handle, record: &Decoded, mounts: &str, report: &mut Report) {
-    let Some(abs) = contained(&handle.root, &record.rel) else {
-        return report.kept.push(Kept { path: handle.root.join(&record.rel), reason: "it was replaced after the copy" });
-    };
-    let (meta, ino) = match Share::on(record.dev, mounts).look(&abs, record.kind == libc::S_IFDIR) {
-        Ok(looked) => looked,
-        // Gone already is the state undo wanted; it is neither removed nor kept.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-        Err(e) => return match left_by(&e) {
-            Some(second) => report.kept.insert(0, Kept { path: second, reason: LEFT }),
-            None => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
-        },
-    };
-    let was = ItemIdentity::from_parts(record.dev, record.ino, record.kind, record.len, record.mtime, (0, 0), None);
-    let now = ItemIdentity::looked(&meta, ino);
-    if !was.same_item(&now) {
-        return report.kept.push(Kept { path: abs, reason: "it was replaced after the copy" });
-    }
-    if !meta.is_dir() && !was.unedited(&now) {
-        return report.kept.push(Kept { path: abs, reason: "it was modified after the copy" });
-    }
-    if meta.is_dir() && !meta.file_type().is_symlink() {
-        match std::fs::remove_dir(&abs) {
-            Ok(()) => report.removed += 1,
-            Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => {
-                report.kept.push(Kept { path: abs, reason: "it is not empty" })
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
-        }
-        return;
-    }
-    // Unlink, never through the link: a symlink the copy made goes without touching its target.
-    match std::fs::remove_file(&abs) {
-        Ok(()) => report.removed += 1,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
-    }
-}
+pub use remove::remove_owned;
+#[cfg(test)]
+use remove::{contained, unfinished};
+pub use remove::remove_owned_in;
+pub(crate) use remove::remove_owned_at;
 
 // Whole sentences for the existing undo reply shape: how many went, then the first kept item and why; the log names every kept item.
 pub fn summarize(report: &Report) -> String {

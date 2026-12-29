@@ -155,6 +155,18 @@ impl ItemIdentity {
             None => stopped,
         }))
     }
+    // The server probe can change ctime by briefly linking a file. Bind the fresh ctime to the same item and bytes.
+    pub(crate) fn after_probe(self, path: &std::path::Path, share: Share) -> std::io::Result<Self> {
+        if share != Share::Sshfs || self.is_dir() {
+            return Ok(self);
+        }
+        let current = Self::record(&path.symlink_metadata()?);
+        if !self.unedited(&current) {
+            return Err(std::io::Error::other(fresh::TAKEN));
+        }
+        Ok(current)
+    }
+
     pub(crate) fn on_fuse(&self, mounts: &str) -> bool {
         fstype_for_dev(self.dev, mounts).as_deref().is_some_and(is_fuse_fstype)
     }

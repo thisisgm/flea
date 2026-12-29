@@ -152,6 +152,22 @@ impl Chain {
 mod walked;
 pub(crate) use walked::walk;
 
+pub(crate) fn walk_copy(root: &Path, cutoff: (i64, i64), see: walked::See<'_>) -> io::Result<()> {
+    walked::walk_open(root, |at| {
+        let before = at.symlink_metadata()?;
+        let old_enough = |meta: &Metadata| at == root || (meta.ctime(), meta.ctime_nsec()) <= cutoff;
+        if !old_enough(&before) {
+            return Err(changed_since());
+        }
+        let same = |meta: &Metadata| (meta.dev(), meta.ino()) == (before.dev(), before.ino());
+        let dir = open_fixing_if(at, true, |meta| same(meta) && old_enough(meta))?;
+        if !same(&dir.metadata()?) {
+            return Err(changed_since());
+        }
+        Ok(dir)
+    }, see)
+}
+
 // `fix` lends a folder whose mode refuses removal the owner's bits, for a copy this run made; a move's source gets none.
 pub(crate) fn remove_deep(path: &Path, fix: bool) -> io::Result<()> {
     remove_counting(path, fix, &mut 0, None)
@@ -170,19 +186,28 @@ pub(crate) fn remove_counting(
         known(path, path, false, seen)?;
         return std::fs::remove_file(path);
     }
+    let checked = seen.filter(|stamps| stamps.undo);
     walked::descend(
         path,
         gone,
         |at| open_fixing(at, fix),
-        |gone, dir, named| clear(dir, named, fix, gone, seen),
-        |gone, parent, name, _| {
+        |gone, dir, named| {
+            if let Some(stamps) = checked && !stamps.holds(named, &dir.metadata()?) {
+                return Err(changed_since());
+            }
+            clear(dir, named, fix, gone, seen)
+        },
+        |gone, parent, name, named| {
+            let child = held_path(parent).join(name);
             retry_fixed(parent, fix, || {
-                std::fs::remove_dir(held_path(parent).join(name))
+                known(&child, named, true, checked)?;
+                std::fs::remove_dir(&child)
             })?;
             *gone += 1;
             Ok(())
         },
     )?;
+    known(path, path, true, checked)?;
     std::fs::remove_dir(path)
 }
 
@@ -278,12 +303,19 @@ fn retry_fixed(dir: &File, fix: bool, remove: impl Fn() -> io::Result<()>) -> io
 
 // A folder its own mode keeps closed takes the owner's bits through an O_PATH descriptor, so a symlink swapped in is never followed.
 fn open_fixing(path: &Path, fix: bool) -> io::Result<File> {
+    open_fixing_if(path, fix, |_| true)
+}
+
+fn open_fixing_if(path: &Path, fix: bool, ours: impl FnOnce(&Metadata) -> bool) -> io::Result<File> {
     match open_dir(path) {
         Err(e) if fix && e.kind() == io::ErrorKind::PermissionDenied => {
             let handle = std::fs::OpenOptions::new()
                 .read(true)
                 .custom_flags(O_PATH | crate::oflags::O_NOFOLLOW | crate::oflags::O_DIRECTORY)
                 .open(path)?;
+            if !ours(&handle.metadata()?) {
+                return Err(changed_since());
+            }
             std::fs::set_permissions(held_path(&handle), std::fs::Permissions::from_mode(0o700))?;
             // The magic link refuses O_NOFOLLOW, so the name is opened again and must still be the folder fixed.
             let dir = open_dir(path)?;

@@ -202,13 +202,9 @@ fn finish_upload(
             }
         },
     }
-    if let Err(e) = landed::await_landed(req.dst.at, len, p.cancel) {
-        return Err(left_partial(
-            p,
-            req.dst.named,
-            e.error("copy", req.dst.named),
-        ));
-    }
+    let meta = landed::await_landed(req.dst.at, len, p.cancel)
+        .map_err(|e| left_partial(p, req.dst.named, e.error("copy", req.dst.named)))?;
+    crate::backend::copyfile::remember_landed(p, &meta);
     if let Some(writer) = p.manifest.as_mut() {
         writer.record_stat(req.dst.at, req.dst.named);
     }
