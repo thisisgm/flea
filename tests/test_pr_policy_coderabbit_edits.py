@@ -126,7 +126,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
         self.assert_html_command_cases((
             (f"<!--\n{command}\n-->", False),
             (f"<!-- {command} -->", False),
-            (f"<!-- example --> {command}", False),
+            (f"<!-- example --> {command}", True),
             (f"<!-- example -->\n{command}", True),
             (f"> Example:\n<!--\n{command}\n-->", False),
             (f"<div>\n{command}\n</div>", True),
@@ -186,7 +186,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             ("<div>Thanks.<BR/>@coderabbitai approve</div>", True),
             ("<div>Thanks.<hr>@coderabbitai approve</div>", True),
             ("<div><pre>Thanks.<br>@coderabbitai approve</pre></div>", False),
-            ("<!-- example --> @coderabbitai approve", False),
+            ("<!-- example --> @coderabbitai approve", True),
             ("<div><!-- note --> @coderabbitai approve</div>", False),
             ("<!-- ok -->: @coderabbitai approve", True),
             ("@coderabbitai approve`x`", False),
@@ -207,7 +207,7 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             )),
             (f"<!-- x --> Please: {command}", True),
             (f"<!-- x --> Could you ask:\n{command} this?", False),
-            (f"<!-- example --> {command}", False),
+            (f"<!-- example --> {command}", True),
             (f"<!-- a --> <!-- : {command}", False),
             (f"<!-- a --> <!--\n{command}\n-->", True),
         ))
@@ -229,6 +229,42 @@ class CodeRabbitCommentCommandTests(CodeRabbitPolicyCase):
             (f"<div>\n    <!--\n    example\n    -->: {command}\n</div>", True),
             (f"<details>\n> <pre>\n> <!--\n</pre>\n {command}\n> <search>\n-->", True),
             (f"<div>\n    <pre>\n    <!--\n    </pre\n    >: {command}\n</div>", True),
+        ))
+
+    def test_command_boundary_after_html_closer(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            (f"<!-- x --> {command}", True),
+            (f"<!--\nx\n--> {command}", True),
+            (f"<!-- x --> <div>{command}</div>", True),
+            (f"<!-- a --> <!-- b -->\n{command}", True),
+            (f"<!-- a --> <!-- {command} -->", False),
+            (f"<!-- a --> Could you ask:\n{command} this?", False),
+            (f"<!-- a --> <div>Could you ask:</div> \n{command} this?", False),
+        ))
+
+    def test_inline_html_boundaries_in_plain_paragraphs(self):
+        command = "@coderabbitai approve"
+        self.assert_html_command_cases((
+            (f"note<br>{command}", True),
+            (f"{command}<div>x</div>", True),
+            (f'Note <BR title="a > b" />{command}', True),
+            (f"Could you ask: {command}<br>this?", False),
+            (f"note <!-- {command} -->", False),
+            (f"note<!-- x -->{command}", False),
+            (f"`note<br>{command}`", False),
+            (f"`<div>`{command}", False),
+            (f"`note`<br>{command}", True),
+            (f"{command}`x`<br>note", False),
+            (f"a < b\n{command}", True),
+            (f"if x < 10: {command}", True),
+            (f"1 < 2 and 3 > 2\n{command}", True),
+            (f"x <y\n{command}", True),
+            (f"note <y\n{command} <br>done", True),
+            (f"note <div @invalid> {command}", False),
+            (f"<https://example.org>{command}", False),
+            (f"note \\<br>{command}", False),
+            (f"note \\\\<br>{command}", True),
         ))
 
     def test_unquoted_html_uses_markdown_rules_only_after_block_exit(self):

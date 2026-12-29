@@ -32,7 +32,16 @@ HTML_BREAK_TAGS = {
     "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li",
     "main", "nav", "ol", "p", "section", "summary", "table", "td", "th", "tr", "ul",
 }
-HTML_TOKEN_START = re.compile(r"<|&(?=[a-zA-Z][-.a-zA-Z0-9]*;|#(?:[0-9]+|[xX][0-9a-fA-F]+);)")
+HTML_REFERENCE = r"&(?=[a-zA-Z][-.a-zA-Z0-9]*;|#(?:[0-9]+|[xX][0-9a-fA-F]+);)"
+HTML_TOKEN_START = re.compile(r"<|" + HTML_REFERENCE)
+# Inline Markdown only passes complete tags to HTMLParser, whose tag syntax is more permissive.
+INLINE_HTML_TOKEN_START = re.compile(
+    r"<(?=!--|\?|!\[CDATA\[|![A-Z]|/[a-zA-Z][a-zA-Z0-9-]*\s*>|[a-zA-Z][a-zA-Z0-9-]*"
+    r"""(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`\x00\x01]+))?)*"""
+    r"\s*/?>)|" + HTML_REFERENCE,
+    re.ASCII,
+)
+ESCAPED_ANGLE = re.compile(r"\\\\|\\<")
 MASK = "\x00"
 INERT_MARKUP_MASK = "\x01"
 RIGHT_BOUNDARY = rf"(?=\s|{INERT_MARKUP_MASK}|$)"
@@ -48,19 +57,20 @@ CODERABBIT_COMMAND = re.compile(
 class VisibleHTML(HTMLParser):
     CDATA_CONTENT_ELEMENTS = RAW_HTML_TAGS
 
-    def __init__(self):
+    def __init__(self, *, inline=False):
+        self.token_start = INLINE_HTML_TOKEN_START if inline else HTML_TOKEN_START
         super().__init__(convert_charrefs=False)
 
     def reset(self):
         super().reset()
         self.parts = []
         self.in_raw = False
-        self.interesting = HTML_TOKEN_START
+        self.interesting = self.token_start
 
     def clear_cdata_mode(self):
         super().clear_cdata_mode()
         # Incomplete character references are literal prose, even mid-block.
-        self.interesting = HTML_TOKEN_START
+        self.interesting = self.token_start
 
     def mask(self, data):
         self.parts.append(INERT_MARKUP_MASK + ("\n" + INERT_MARKUP_MASK) * data.count("\n"))
@@ -119,26 +129,28 @@ class VisibleHTML(HTMLParser):
         return self.parse_inert(i + 2, HTML_DECLARATION_END, self.handle_decl)
 
 
-def extract_html_text(block):
-    parser = VisibleHTML()
+def extract_html_text(block, *, inline=False):
+    parser = VisibleHTML(inline=inline)
     parser.feed(block)
-    # Preserve the mask through EOF for incomplete tags and inert constructs.
-    # close() can report incomplete markup as data on older Python versions.
-    if parser.rawdata == "<" and not parser.in_raw:
-        parser.handle_data("<")
+    # Incomplete inline markup is prose. A raw HTML block keeps masking it through EOF.
+    if not parser.in_raw and (inline or parser.rawdata == "<"):
+        parser.handle_data(parser.rawdata)
     elif parser.rawdata:
         parser.mask(parser.rawdata)
     return "".join(parser.parts)
 
 
 def html_block_text(block):
-    # Tag-only lines do not split the prose. Backticks in raw HTML are literal.
-    return PARAGRAPH_BREAK.sub("\n", extract_html_text(block)).replace("`", MASK)
+    # Tag-only lines do not split the prose. Protect literal angles and backticks
+    # from inline Markdown parsing after HTML extraction.
+    text = PARAGRAPH_BREAK.sub("\n", extract_html_text(block))
+    return text.replace("`", MASK).replace("<", MASK)
 
 
 def html_closing_text(columns, end):
     tail = columns[end:]
-    return MASK + html_block_text(tail) if tail.strip() else ""
+    text = html_block_text(tail).strip(" \n") if tail.strip() else ""
+    return "\n" + text if text else ""
 
 
 def content_start(columns, start):
@@ -203,7 +215,7 @@ def command_text(body):
                     html_end = None
                     if not in_quote:
                         part = html_closing_text(columns, match.end())
-                        html_tail = bool(part.strip(" " + MASK + INERT_MARKUP_MASK))
+                        html_tail = bool(part.strip("\n " + MASK + INERT_MARKUP_MASK))
                 yield part
                 continue
             html_end = None
@@ -268,7 +280,7 @@ def command_text(body):
                         html_end = None
                         if not in_quote:
                             part = html_closing_text(columns, match.end())
-                            html_tail = bool(part.strip(" " + MASK + INERT_MARKUP_MASK))
+                            html_tail = bool(part.strip("\n " + MASK + INERT_MARKUP_MASK))
                     paragraph = visible = False
                     break
                 if leading in "`~":
@@ -353,6 +365,10 @@ def has_coderabbit_command(body):
     text = "\n".join(command_text(body))
     for paragraph in PARAGRAPH_BREAK.split(text):
         plain = mask_inline_code(paragraph.strip("\n"))
+        if "<" in plain:
+            if "\\<" in plain:
+                plain = ESCAPED_ANGLE.sub(lambda match: match[0].replace("<", MASK), plain)
+            plain = PARAGRAPH_BREAK.sub("\n", extract_html_text(plain, inline=True))
         sentences = SENTENCE.finditer(plain)
         sentence = None
         for match in CODERABBIT_COMMAND.finditer(plain):
