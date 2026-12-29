@@ -1,8 +1,9 @@
+use flea::packedmap::PackedMap;
 use foldhash::quality::RandomState;
 use std::collections::HashMap;
 
 pub struct Names {
-    generic: HashMap<String, String, RandomState>,
+    generic: PackedMap,
 }
 
 const FOLDER: &str = "folder";
@@ -29,19 +30,24 @@ impl Names {
     // Sample input, /usr/share/mime/generic-icons: "model/vrml:x-office-document", one pair per line.
     // Sources arrive lowest-to-highest priority so higher-priority icons override lower entries.
     pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Names {
-        let mut generic = HashMap::with_hasher(RandomState::default());
+        let mut generic: HashMap<&'a str, &'a str, RandomState> =
+            HashMap::with_hasher(RandomState::default());
         for text in sources {
             for line in text.lines() {
                 if line.starts_with('#') || line.is_empty() {
                     continue;
                 }
                 if let Some((mime, icon)) = line.split_once(':')
-                    && !mime.is_empty() && !icon.is_empty() {
-                        generic.insert(mime.to_string(), icon.to_string());
-                    }
+                    && !mime.is_empty()
+                    && !icon.is_empty()
+                {
+                    generic.insert(mime, icon);
+                }
             }
         }
-        Names { generic }
+        Names {
+            generic: PackedMap::from_pairs(generic),
+        }
     }
 
     // Always returns a real icon name, because a row with no icon is a worse bug than a wrong icon.
