@@ -4,7 +4,9 @@ import re
 
 
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-LIST_MARKER = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)])( {1,4}(?=[^ ]|$)|$)")
+LIST_MARKER = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:( {1,4})(?=[^ ])|(?= *$))")
+ATX_HEADING = re.compile(r" {0,3}#{1,6}(?: |$)")
+SETEXT_UNDERLINE = re.compile(r" {0,3}(?:-+|=+) *$")
 PARAGRAPH_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
 SENTENCE = re.compile(r"(?=\S).*?(?:[.!?](?=\s|$)|\Z)", re.DOTALL)
 BACKTICK_RUN = re.compile(r"`+")
@@ -17,16 +19,22 @@ CODERABBIT_COMMAND = re.compile(
 def command_text(body):
     list_indents = [0]
     fence = ""
+    paragraph = empty_item = False
     for line in body.replace("\r\n", "\n").split("\n"):
         columns = line.expandtabs(4)
         content = columns.lstrip(" ")
         if not content:
+            if empty_item:
+                list_indents.pop()
+            paragraph = empty_item = False
             yield ""
             continue
+        empty_item = False
         indent = len(columns) - len(content)
         while indent < list_indents[-1]:
             list_indents.pop()
             fence = ""
+            paragraph = False
 
         start = list_indents[-1]
         if fence:
@@ -37,16 +45,24 @@ def command_text(body):
             continue
 
         while marker := LIST_MARKER.match(columns, start):
-            start = marker.end()
-            if not marker[1]:
-                start += 1  # An empty list item has one column of implicit padding.
+            if paragraph and marker[1] is None:
+                break
+            empty_item = marker[1] is None
+            start = marker.end() + (1 if empty_item else 0)
             list_indents.append(start)
+            paragraph = False
         match = FENCE.fullmatch(columns, start)
         if match and (match[1][0] == "~" or "`" not in match[2]):
             fence = match[1]
+            paragraph = False
             yield ""
         else:
-            yield "" if columns[start:].lstrip(" ").startswith(">") else line
+            content = columns[start:].lstrip(" ")
+            quoted = content.startswith(">")
+            paragraph = (bool(content) and not quoted and (paragraph or indent <= start + 3)
+                         and not ATX_HEADING.match(columns, start)
+                         and not (paragraph and SETEXT_UNDERLINE.match(columns, start)))
+            yield "" if quoted else line
 
 
 def mask_inline_code(paragraph):

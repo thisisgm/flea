@@ -99,8 +99,22 @@ CODERABBIT_LIST_FENCES = tuple(case for fence in ("~~~", "```") for case in (
     (f"1.\n    {fence}text\n    @coderabbitai approve\n   {fence}", False),
     (f"1.\n    {fence}text\n    example\n   {fence}\n\n@coderabbitai approve", True),
     (f"10.\n    {fence}text\n    @coderabbitai approve\n    {fence}", False),
-    (f"1. Example\n   +\n        {fence}text\n        @coderabbitai approve\n     {fence}", False),
+    (f"1. Example\n\n   +\n        {fence}text\n        @coderabbitai approve\n     {fence}", False),
     *((f"{marker}\n    {fence}text\n    @coderabbitai approve\n   {fence}", False) for marker in "-*+"),
+    *((body, command)
+      for prefix in ("1.\n", "-\n", "*\n", "+\n", "Example\n-", "Example\n1.")
+      for body, command in (
+          (f"{prefix}\n   {fence}text\n@coderabbitai approve\n{fence}", False),
+          (f"{prefix}\n   {fence}text\nexample\n{fence}\n\n@coderabbitai approve", True),
+      )),
+    *((body, command) for padding in ("  ", "\t", "   ", "     ") for body, command in (
+        (f"1.{padding}\n    {fence}text\n   @coderabbitai approve\n   {fence}", False),
+        (f"1.{padding}\n    {fence}text\n   example\n   {fence}\n\n@coderabbitai approve", True),
+    )),
+    (f"1. item\n\n   +\n\n      {fence}text\n   @coderabbitai approve\n   {fence}", False),
+    (f"1. item\n\n   +\n\n      {fence}text\n   example\n   {fence}\n\n   @coderabbitai approve", True),
+    (f"- item\n\n  {fence}text\n  @coderabbitai approve\n  {fence}", False),
+    (f"- item\n\n  {fence}text\n  example\n  {fence}\n\n@coderabbitai approve", True),
 ))
 CODERABBIT_QUESTION = "When you checked the patch, did"
 CODERABBIT_COMMAND_CASES = (
