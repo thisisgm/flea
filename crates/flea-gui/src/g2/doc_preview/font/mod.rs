@@ -72,6 +72,7 @@ impl From<&crate::list::Typeface> for Metrics {
 pub struct Samples {
     pub path: String,
     pub images: Vec<Decoded>,
+    raster_scale: f32,
     tinted: Option<Vec<Decoded>>,
 }
 
@@ -85,6 +86,7 @@ pub struct FontView {
     pub shown: Option<Samples>,
     released: Vec<Arc<RenderImage>>,
     decode: Option<Task<()>>,
+    requested_raster_scale: f32,
     inks: Option<[Hsla; 6]>,
     visible: bool,
     catalog: Option<Arc<I18n>>,
@@ -95,7 +97,7 @@ pub struct FontView {
     pub painted: Cell<usize>,
     pub decoded: usize,
     #[cfg(test)]
-    pub(crate) painted_code: std::cell::RefCell<Option<Arc<RenderImage>>>,
+    pub(crate) painted_last: std::cell::RefCell<Option<Arc<RenderImage>>>,
 }
 
 impl FontView {
@@ -116,6 +118,7 @@ impl FontView {
             shown: None,
             released: Vec::new(),
             decode: None,
+            requested_raster_scale: 1.,
             inks: None,
             visible: true,
             catalog: None,
@@ -125,7 +128,7 @@ impl FontView {
             painted: Cell::new(0),
             decoded: 0,
             #[cfg(test)]
-            painted_code: Default::default(),
+            painted_last: Default::default(),
         }
     }
 
@@ -245,7 +248,7 @@ impl FontView {
     fn recolor_samples(&mut self) {
         if let (Some(shown), Some(look)) = (&mut self.shown, &self.page.look) {
             let tinted = (look.fg != self.theme.foreground || look.bg != self.theme.surface)
-                .then(|| lines::retint(&shown.images, &self.theme.foreground));
+                .then(|| lines::retint(&shown.images, &look.fg, &look.bg, &self.theme.foreground));
             self.released.extend(
                 std::mem::replace(&mut shown.tinted, tinted)
                     .into_iter()
@@ -263,6 +266,7 @@ impl FontView {
             .ask(&self.theme.foreground, &self.theme.surface, sizes)
         {
             self.decode = None;
+            self.requested_raster_scale = scale;
             if let Some(host) = &self.host {
                 host.font_look(&ask);
             }
@@ -306,6 +310,7 @@ impl FontView {
                 if let Some(old) = self.shown.replace(Samples {
                     path,
                     images,
+                    raster_scale: self.requested_raster_scale,
                     tinted: None,
                 }) {
                     self.retire_samples(old);

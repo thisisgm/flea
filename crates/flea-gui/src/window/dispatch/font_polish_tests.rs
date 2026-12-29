@@ -220,7 +220,7 @@ fn check_switch(cx: &mut TestAppContext, is_column: bool) {
         cx.read(|cx| {
             let font = font.read(cx);
             assert!(font.drawn());
-            let image = font.painted_code.borrow();
+            let image = font.painted_last.borrow();
             let image = image
                 .as_ref()
                 .expect("the mounted preview painted the code row");
@@ -294,3 +294,6 @@ fn font_r2_quick_look_retints_on_both_live_polarity_switches(cx: &mut TestAppCon
 fn font_r2_columns_retints_on_both_live_polarity_switches(cx: &mut TestAppContext) {
     check_switch(cx, true);
 }
+
+#[path = "font_raster_swap_tests.rs"]
+mod raster_swap;

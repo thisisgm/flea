@@ -86,18 +86,50 @@ fn read_line(file: impl Read, left: &mut u64) -> Option<Decoded> {
     Some((Arc::new(RenderImage::new(vec![frame])), (width, height)))
 }
 
-pub(super) fn retint(images: &[Decoded], foreground: &str) -> Vec<Decoded> {
-    let [r, g, b] = flea::ui_logic_doc_preview::contrast::parse(foreground)
-        .expect("the theme encodes the foreground as sRGB")
+fn bgr_bytes(color: &str) -> [u8; 3] {
+    let [r, g, b] = flea::ui_logic_doc_preview::contrast::parse(color)
+        .expect("the theme encodes the colors as sRGB")
         .map(|value| (value * 255.).round() as u8);
+    [b, g, r]
+}
+
+fn recover_coverage(pixels: &mut [[u8; 4]], ground: [u8; 3], ink: [u8; 3]) {
+    // An opaque label already blended its ink with the old ground. Project each
+    // pixel onto that color segment to recover glyph coverage, including antialiasing.
+    let axis: [i32; 3] = std::array::from_fn(|i| i32::from(ink[i]) - i32::from(ground[i]));
+    let length = axis.iter().map(|v| v * v).sum::<i32>().max(1);
+    for pixel in pixels {
+        let projection = pixel[..3]
+            .iter()
+            .zip(ground)
+            .zip(axis)
+            .map(|((&channel, ground), axis)| (i32::from(channel) - i32::from(ground)) * axis)
+            .sum::<i32>();
+        pixel[3] = ((255 * projection.clamp(0, length) + length / 2) / length) as u8;
+    }
+}
+
+pub(super) fn retint(
+    images: &[Decoded],
+    source_ink: &str,
+    source_ground: &str,
+    foreground: &str,
+) -> Vec<Decoded> {
+    let ink = bgr_bytes(source_ink);
+    let ground = bgr_bytes(source_ground);
+    let tint = bgr_bytes(foreground);
     images
         .iter()
         .map(|(image, (width, height))| {
-            let mut pixels = image.as_bytes(0).expect("decoded specimen frame").to_vec();
-            for pixel in pixels.as_chunks_mut::<4>().0 {
-                pixel[..3].copy_from_slice(&[b, g, r]);
+            let mut bytes = image.as_bytes(0).expect("decoded specimen frame").to_vec();
+            let (pixels, _) = bytes.as_chunks_mut::<4>();
+            if pixels.iter().all(|pixel| pixel[3] == 255) {
+                recover_coverage(pixels, ground, ink);
             }
-            let bgra = ImageBuffer::from_raw(*width, *height, pixels).expect("decoded frame size");
+            for pixel in pixels {
+                pixel[..3].copy_from_slice(&tint);
+            }
+            let bgra = ImageBuffer::from_raw(*width, *height, bytes).expect("decoded frame size");
             (
                 Arc::new(RenderImage::new(vec![image::Frame::new(bgra)])),
                 (*width, *height),

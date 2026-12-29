@@ -38,7 +38,7 @@ struct Row {
 struct Frame {
     width: f32,
     height: f32,
-    scale: f32,
+    window_scale: f32,
     ratio: f32,
     column: bool,
 }
@@ -54,7 +54,7 @@ impl Frame {
     }
 
     fn snap(self, value: f32) -> Pixels {
-        px((value * self.scale).round() / self.scale)
+        px((value * self.window_scale).round() / self.window_scale)
     }
 
     fn spaced(
@@ -86,9 +86,22 @@ impl Frame {
         })
     }
 
-    fn place(self, sizes: impl ExactSizeIterator<Item = (u32, u32)>, facts_height: f32) -> Placed {
+    fn place(
+        self,
+        sizes: impl ExactSizeIterator<Item = (u32, u32)> + Clone,
+        facts_height: f32,
+        raster_scale: f32,
+    ) -> Placed {
         let rich = sizes.len() >= font::SPECIMEN_LINES;
         let room = self.room();
+        let fit = |width| (room / (width as f32 / raster_scale)).min(1.);
+        let charset_fit = sizes
+            .clone()
+            .skip(1)
+            .take(3)
+            .map(|(width, _)| width)
+            .max()
+            .map_or(1., fit);
         let margin = if self.column {
             12.
         } else {
@@ -102,12 +115,16 @@ impl Frame {
                 if (w, h) == (1, 1) {
                     return None;
                 }
-                let factor = (room / (w as f32 / self.scale)).min(1.);
+                let factor = if rich && Group::of(i) == Group::Charset {
+                    charset_fit
+                } else {
+                    fit(w)
+                };
                 let repeated = rich && !self.column && (4..6).contains(&i);
                 if repeated && factor < 0.72 {
                     return None;
                 }
-                let device_pixel = factor / self.scale;
+                let device_pixel = factor / raster_scale;
                 Some(Row {
                     width: w as f32 * device_pixel,
                     height: h as f32 * device_pixel,
@@ -166,6 +183,12 @@ impl Frame {
 }
 
 impl FontView {
+    #[cfg(test)]
+    pub(crate) fn sample_bounds(&self) -> (&[Option<Bounds<Pixels>>], Point<Pixels>) {
+        let (_, placed) = self.placed.as_ref().expect("the font sheet was laid out");
+        (&placed.lines, placed.facts)
+    }
+
     fn layout(&mut self, bounds: Bounds<Pixels>, window: &Window) {
         let scale = window.scale_factor();
         if self.visible && window.is_visible() {
@@ -174,7 +197,7 @@ impl FontView {
         let frame = Frame {
             width: bounds.size.width.into(),
             height: bounds.size.height.into(),
-            scale,
+            window_scale: scale,
             ratio: self.theme.size_ratio as f32,
             column: self.page.column,
         };
@@ -212,7 +235,7 @@ impl FontView {
             });
             self.placed = self.shown.as_ref().filter(|_| self.drawn()).map(|shown| {
                 let sizes = shown.images.iter().map(|(_, size)| *size);
-                (key, frame.place(sizes, facts_height))
+                (key, frame.place(sizes, facts_height, shown.raster_scale))
             });
         }
         if let (Some((_, placed)), Some((text, run))) = (&self.placed, &self.facts) {
@@ -228,7 +251,7 @@ impl FontView {
     fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &gpui::App) {
         self.painted.set(self.painted.get() + 1);
         #[cfg(test)]
-        self.painted_code.replace(None);
+        self.painted_last.replace(None);
         let (Some(shown), Some((_, placed))) =
             (self.shown.as_ref().filter(|_| self.drawn()), &self.placed)
         else {
@@ -240,10 +263,10 @@ impl FontView {
                 let rect = Bounds::new(bounds.origin + rect.origin, rect.size);
                 #[cfg(test)]
                 if images
-                    .get(font::SPECIMEN_LINES)
-                    .is_some_and(|(code, _)| Arc::ptr_eq(code, image))
+                    .last()
+                    .is_some_and(|(last, _)| Arc::ptr_eq(last, image))
                 {
-                    self.painted_code.replace(Some(Arc::clone(image)));
+                    self.painted_last.replace(Some(Arc::clone(image)));
                 }
                 let _ =
                     window.paint_image(rect, rect, Default::default(), Arc::clone(image), 0, false);
