@@ -123,7 +123,11 @@ impl Matcher {
         } else {
             Vec::new()
         };
-        let ascii_glob = (wildcard && query.is_ascii()).then(|| AsciiGlob::new(query));
+        let ascii_glob = if wildcard && query.is_ascii() {
+            AsciiGlob::new(query)
+        } else {
+            None
+        };
         let (pieces, bound) = (typo::pieces(&needle, budget), bound::Bound::new(&needle));
         let slots = screen::Slots::new(
             ascii.as_deref(),
@@ -198,7 +202,7 @@ impl Matcher {
         if let (Some(needle), true) = (&self.ascii, ascii) {
             return find_ascii(&name.as_bytes(), needle).is_some();
         }
-        if let (Some(pattern), true) = (&self.ascii_glob, ascii) {
+        if let (Some(pattern), true) = (&mut self.ascii_glob, ascii) {
             return pattern.holds(&name.as_bytes());
         }
         self.lower(name);
@@ -224,7 +228,7 @@ impl Matcher {
                 len: needle.len(),
             });
         }
-        if let (Some(pattern), true) = (&self.ascii_glob, ascii) {
+        if let (Some(pattern), true) = (&mut self.ascii_glob, ascii) {
             return pattern.exact(&name.as_bytes());
         }
         self.lower(name);

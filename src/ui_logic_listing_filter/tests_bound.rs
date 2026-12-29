@@ -59,6 +59,20 @@ fn overlapping_glob_segments_stay_within_the_linear_bound() {
 }
 
 #[test]
+fn repeated_short_literals_stay_within_the_linear_bound() {
+    let name = format!("00000{}", "x".repeat(250));
+    let cases = ["*xxb", "*xxxb"].map(|query| {
+        let mut matcher = Matcher::new(query).unwrap();
+        let (found, cost) = counted(|| matcher.holds(&name));
+        let bound = (2 * name.len() + 2 * query.len() + 4) as u64;
+        assert!(!found);
+        eprintln!("{query}: {cost} / {bound} steps");
+        (cost, bound)
+    });
+    assert!(cases.into_iter().all(|(cost, bound)| cost > 0 && cost <= bound));
+}
+
+#[test]
 fn overlapping_glob_segments_keep_the_first_match_and_shortest_span() {
     for questions in [65, 130] {
         let part = format!("X{}B", "?X".repeat(questions));

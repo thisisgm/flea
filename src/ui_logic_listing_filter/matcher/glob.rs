@@ -107,7 +107,7 @@ mod tests {
         let patterns = short_words(4);
         let (mut disagreements, mut first) = (0, None);
         for pattern in &patterns {
-            let ascii = AsciiGlob::new(&pattern.iter().collect::<String>());
+            let mut ascii = AsciiGlob::new(&pattern.iter().collect::<String>()).unwrap();
             for (name, bytes) in &names {
                 let expected = shortest_prefix_by_table(name, pattern);
                 let actual = glob_prefix(name, pattern);
@@ -144,3 +144,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "glob_tests.rs"]
+mod wide_tests;
