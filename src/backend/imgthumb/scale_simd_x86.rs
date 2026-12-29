@@ -5,43 +5,36 @@ use super::{
 use std::arch::x86_64::*;
 
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn rgb_avx2<const WIDE: bool>(row: &[u8], spans: &[Span], dst: &mut [f32]) {
+pub(super) unsafe fn rgb_avx2(row: &[u8], spans: &[Span], dst: &mut [f32]) {
     // SAFETY: The caller detected AVX2.
-    downsample_row_rgb(row, spans, dst, |src| unsafe { sum_rgb_avx2::<WIDE>(src) });
+    downsample_row_rgb(row, spans, dst, |src| unsafe { sum_rgb_avx2(src) });
 }
 
 #[target_feature(enable = "avx2")]
 #[inline]
-unsafe fn sum_rgb_avx2<const WIDE: bool>(src: &[u8]) -> [u32; 3] {
-    if !WIDE && src.len() < 12 {
-        return sum_rgb_scalar(src);
-    }
+unsafe fn sum_rgb_avx2(src: &[u8]) -> [u32; 3] {
     let (blocks, tail) = src.as_chunks::<24>();
     let mask = _mm_setr_epi8(0, 3, 6, 9, 1, 4, 7, 10, 2, 5, 8, 11, -1, -1, -1, -1);
-    let mut vector = if !WIDE && blocks.is_empty() {
-        _mm_setzero_si128()
-    } else {
-        let shuffle = _mm256_broadcastsi128_si256(mask);
-        let mut total = _mm256_setzero_si256();
-        for block in blocks {
-            // SAFETY: The two loads together read the 24 bytes in this block.
-            let (first, last) = unsafe {
-                (
-                    _mm_loadu_si128(block.as_ptr().cast()),
-                    _mm_loadl_epi64(block.as_ptr().add(16).cast()),
-                )
-            };
-            let second = _mm_alignr_epi8::<12>(last, first);
-            let rgb = _mm256_set_m128i(second, first);
-            let channels = _mm256_shuffle_epi8(rgb, shuffle);
-            let pairs = _mm256_maddubs_epi16(channels, _mm256_set1_epi8(1));
-            total = _mm256_add_epi32(total, _mm256_madd_epi16(pairs, _mm256_set1_epi16(1)));
-        }
-        _mm_add_epi32(
-            _mm256_castsi256_si128(total),
-            _mm256_extracti128_si256::<1>(total),
-        )
-    };
+    let shuffle = _mm256_broadcastsi128_si256(mask);
+    let mut total = _mm256_setzero_si256();
+    for block in blocks {
+        // SAFETY: The two loads together read the 24 bytes in this block.
+        let (first, last) = unsafe {
+            (
+                _mm_loadu_si128(block.as_ptr().cast()),
+                _mm_loadl_epi64(block.as_ptr().add(16).cast()),
+            )
+        };
+        let second = _mm_alignr_epi8::<12>(last, first);
+        let rgb = _mm256_set_m128i(second, first);
+        let channels = _mm256_shuffle_epi8(rgb, shuffle);
+        let pairs = _mm256_maddubs_epi16(channels, _mm256_set1_epi8(1));
+        total = _mm256_add_epi32(total, _mm256_madd_epi16(pairs, _mm256_set1_epi16(1)));
+    }
+    let mut vector = _mm_add_epi32(
+        _mm256_castsi256_si128(total),
+        _mm256_extracti128_si256::<1>(total),
+    );
     let tail = if let Some((four, rest)) = tail.split_first_chunk::<12>() {
         // SAFETY: The two loads together read the 12 bytes in this block.
         let channels = unsafe {

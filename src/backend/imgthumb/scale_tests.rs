@@ -135,17 +135,21 @@ fn downscale_kernels_preserve_area_weights_and_alpha_exactly() {
 
 #[cfg(target_arch = "x86_64")]
 #[test]
-fn rgb_area_short_spans_match_scalar_on_avx2() {
+fn rgb_area_span_widths_match_scalar_on_avx2() {
     if !is_x86_feature_detected!("avx2") {
         return;
     }
 
-    let src: Vec<_> = (0..500 * 375 * 3)
-        .map(|i: u32| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
-        .collect();
-    let expected = downscale_rgb(&src, 500, 375, 256, 192, Kernel::Scalar).unwrap();
-    let actual = downscale_rgb(&src, 500, 375, 256, 192, Kernel::Avx2).unwrap();
-    assert_eq!(actual, expected);
+    // Span widths are 2/3, 5/6, and 6/7 pixels, respectively.
+    for (sw, sh) in [(500, 375), (1250, 703), (1366, 768)] {
+        let (tw, th) = fit_box(sw, sh, 256);
+        let src: Vec<_> = (0..sw * sh * 3)
+            .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+            .collect();
+        let expected = downscale_rgb(&src, sw, sh, tw, th, Kernel::Scalar).unwrap();
+        let actual = downscale_rgb(&src, sw, sh, tw, th, Kernel::Avx2).unwrap();
+        assert_eq!(actual, expected, "{sw}x{sh} -> {tw}x{th}");
+    }
 }
 
 #[test]
