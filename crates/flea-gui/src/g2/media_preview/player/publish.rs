@@ -6,7 +6,7 @@ use gpui::Context;
 
 impl MediaPlayer {
     #[cfg(test)]
-    pub(in crate::g2::media_preview) fn mpris_active(&self) -> bool {
+    pub(crate) fn mpris_active(&self) -> bool {
         self.mpris.is_some() || self.remote.is_some()
     }
 

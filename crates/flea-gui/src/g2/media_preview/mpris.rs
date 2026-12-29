@@ -1,14 +1,18 @@
 //! One player's MPRIS bridge: the flea-mpris helper, started on the first play and ended with the player.
 use flea::ui_logic_media_preview::session::Remote;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
+#[cfg(not(test))]
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
 /// Override for the shipped helper.
+#[cfg(not(test))]
 pub const HELPER_ENV: &str = "FLEA_MPRIS";
 
+#[cfg(not(test))]
 pub fn program(value: Option<OsString>) -> PathBuf {
     program_for(std::env::current_exe().ok().as_deref(), value.as_deref())
 }
