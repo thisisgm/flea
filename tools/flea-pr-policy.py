@@ -8,13 +8,13 @@ import sys
 from urllib.parse import quote, urlencode
 
 from flea_pr_policy_github import (
-    COMMITS, THREADS, GitHub, author, check_runs, completed, last_opened_at, login, number,
+    COMMITS, MAINTAINER_ASSOCIATIONS, THREADS, GitHub, author, check_runs, completed, last_opened_at, login, number,
     optional_text, review_passes, review_reports, same_snapshot, sha, thread_created_at,
     timeline_info, timestamp, typed,
 )
 
 
-# Restore "greptile" when the temporary review window ends.
+# Restore "greptile" and update CONTRIBUTING.md, the PR template and the default smoke test at handback.
 ACTIVE_REVIEW_PROVIDER = "coderabbit"
 MAX_OPEN_PRS = 3
 DRAFT_HOURS = 24
@@ -25,16 +25,18 @@ WORKFLOW_RUN_STATUSES = {"completed", "in_progress", "queued", "waiting", "reque
 ACTIVE_RUN_STATUSES = {"in_progress", "queued", "waiting", "requested", "pending"}
 POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
 READY_NOTICE = (
-    "Keep PRs in Draft until CI passes, automated review passes, and review threads are resolved. Outstanding: "
+    "Keep PRs in Draft until CI and review pass and review threads are resolved. Outstanding: "
 )
-EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
-ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
+ASSOCIATIONS = MAINTAINER_ASSOCIATIONS | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
 CI_WORKFLOW = ".github/workflows/ci.yml"
 # Only pull_request runs ci.yml as PR CI for the head SHA.
 CI_EVENTS = {"pull_request"}
 WORKFLOW_DIR = ".github/workflows"
-REVIEW_POLICY_FILES = {".coderabbit.yaml", "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py"}
-REVIEW_REQUIREMENTS = {"coderabbit": "CodeRabbit approval", "greptile": "Greptile 5/5"}
+REVIEW_POLICY_FILES = {
+    ".coderabbit.yaml", ".coderabbit.yml", ".coderabbit.config.ts", ".github/.coderabbit.yaml",
+    ".github/.coderabbit.yml", "greptile.json", "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py",
+}
+REVIEW_REQUIREMENTS = {"coderabbit": "CodeRabbit approval or maintainer approval", "greptile": "Greptile 5/5"}
 MAX_LISTED_FILES = 3000
 NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")
 
@@ -49,7 +51,8 @@ def exempt(pr, owner):
     if association not in ASSOCIATIONS or kind not in {"User", "Bot"}:
         raise ValueError("invalid PR author metadata")
     handle = author(pr)
-    return handle == owner.lower() or association in EXEMPT or kind == "Bot" or handle.endswith("[bot]")
+    return (handle == owner.lower() or association in MAINTAINER_ASSOCIATIONS
+            or kind == "Bot" or handle.endswith("[bot]"))
 
 
 def self_verification_issue(api, pr):
@@ -129,11 +132,10 @@ def missing_requirements(api, pr, ready_at=None):
     missing = []
     if not ci_ok_passes(api, pr_number, head):
         missing.append("CI ci-ok")
-    if not review_passes(ACTIVE_REVIEW_PROVIDER, api, pr_number, head):
+    if not review_passes(ACTIVE_REVIEW_PROVIDER, api, pr):
         missing.append(REVIEW_REQUIREMENTS[ACTIVE_REVIEW_PROVIDER])
     threads = api.pr_nodes(pr, "reviewThreads", THREADS)
-    thread_cutoff = ready_at if ACTIVE_REVIEW_PROVIDER == "greptile" else None
-    if unresolved_count(threads, thread_cutoff):
+    if unresolved_count(threads, ready_at):
         missing.append("unresolved review threads")
     return missing, True
 
@@ -188,11 +190,12 @@ def draft_clock(api, pr, deadline, force_pushes):
                 reports.append(at)
 
     provider_reports.extend(review_reports(ACTIVE_REVIEW_PROVIDER, api, pr_number))
-    if not provider_reports or min(provider_reports) > deadline:
+    first_review = min(provider_reports, default=None)
+    if first_review is None or first_review > deadline:
         return None
     if not ci_reports or min(ci_reports) > deadline:
         ci_reports.extend(ci_workflow_reports(api, pr, heads, created))
-    return max(min(ci_reports), min(provider_reports)) if ci_reports else None
+    return max(min(ci_reports), first_review) if ci_reports else None
 
 
 def has_ready_label(pr):

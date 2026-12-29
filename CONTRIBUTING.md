@@ -65,14 +65,20 @@ the maintainer:
 Every pull request must be opened as a **Draft PR** first. Until January 13, CodeRabbit handles
 automated review while Greptile credits are paused. Comment `@coderabbitai review` to request a
 review if one has not run, or retry after the rate limit clears. Keep the PR in Draft until all
-CI checks pass, CodeRabbit submits an **approval** for the latest commit, and you have addressed
-and resolved every review thread. For a false positive, explain why in the thread and request
-another review. A successful CodeRabbit check by itself does not qualify as an approval.
+CI checks pass, CodeRabbit or a maintainer other than the PR author submits an **approval**
+for the latest commit, and you have addressed and resolved every review thread. For a false
+positive, mention `@coderabbitai` in the thread and explain why. The gate checks submitted
+GitHub reviews for approval.
 
-A PR opened or marked Ready before meeting these requirements is **closed immediately**. A draft
-that still falls short **24 hours** after both CI and CodeRabbit first report is **closed**.
-If CodeRabbit withholds approval because of risk or a change to review or CI policy, keep the PR
-in Draft and ask a maintainer to take a look before marking it Ready.
+The policy sweep closes PRs opened as Ready or marked Ready before meeting these requirements.
+It closes incomplete drafts **24 hours** after both CI and CodeRabbit first report.
+
+CodeRabbit cannot auto-approve changes to `crates/flea-airdrop/src/daemon/**`,
+`crates/flea-airdrop/src/radio/**`, `packaging/install.sh`, `tools/flea-udisks`, `.github/**`,
+the CodeRabbit and Greptile configuration, or the PR policy scripts. It also withholds approval
+when it rates the change critical or has no current risk assessment. Ask a maintainer to approve
+the latest commit while the PR is still in Draft. The review command cannot override these
+restrictions. Review-policy and workflow changes require a maintainer to take over the change.
 
 ### 2. Before and after screenshots for every UI change
 

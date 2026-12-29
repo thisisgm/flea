@@ -8,9 +8,15 @@
 
 ## Checks
 
-<!-- Until January 13, comment @coderabbitai review if review has not run or the rate limit clears. The 24-hour draft window starts when both CI and CodeRabbit have first reported. -->
+<!-- Until January 13, comment @coderabbitai review if review has not run or the rate limit clears.
+The 24-hour draft window starts when both CI and CodeRabbit have first reported.
+CodeRabbit cannot auto-approve changes to crates/flea-airdrop/src/daemon/**,
+crates/flea-airdrop/src/radio/**, packaging/install.sh, tools/flea-udisks, .github/**,
+or review configuration and policy scripts. The review command cannot override these paths.
+Ask a maintainer to approve the latest commit if CodeRabbit withholds approval for a
+protected path or risk. Review-policy and workflow changes require maintainer takeover. -->
 
-- [ ] Opened as a **Draft PR** first and waited for green CI and CodeRabbit approval of the latest commit before marking Ready
+- [ ] Opened as a **Draft PR** first and waited for green CI and approval of the latest commit from CodeRabbit or a maintainer other than the PR author before marking Ready
 - [ ] Rebased cleanly on latest `main`
 - [ ] Confirmed this belongs in core rather than a plugin (`PLUGINS.md`)
 - [ ] Before and after screenshots or a short motion video uploaded if the change is visual

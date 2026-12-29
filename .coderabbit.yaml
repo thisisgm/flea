@@ -22,7 +22,6 @@ reviews:
   in_progress_fortune: false
   poem: false
   enable_prompt_for_ai_agents: false
-  # The contribution policy requires a submitted approval tied to the full current SHA.
   fail_commit_status: true
   auto_review:
     enabled: true
@@ -31,6 +30,7 @@ reviews:
     auto_pause_after_reviewed_commits: 0
     base_branches:
       - ".*"
+  # The contribution policy requires a submitted approval tied to the full current SHA.
   auto_approvals:
     enabled: true
     allow_author_approval: false
@@ -40,7 +40,10 @@ reviews:
       - enabled: false
         paths:
           - ".coderabbit.yaml"
+          - ".coderabbit.yml"
+          - ".coderabbit.config.ts"
           - ".greptile/**"
+          - "greptile.json"
           - ".github/**"
           - "tools/flea-pr-policy.py"
           - "tools/flea_pr_policy_github.py"
@@ -144,7 +147,8 @@ reviews:
         reuse-and-cleanup: Flag dead code, debug hooks and duplicate helpers.
         private-data: Flag secrets, personal paths, private hostnames and machine assumptions.
         Keep offline scan-container paths out of contributor reproduction instructions.
-        authorship and house-text: Apply the added-line check above, including its exceptions.
+        authorship and house-text: Flag AI attribution and non-ASCII prose on added lines,
+        except translations, UI text, Unicode tests and quoted data.
         public-contracts: Keep docs, package recipes, the Makefile and desktop, portal and
         service definitions consistent with the behavior they expose.
         file-and-module-budgets: Respect soft and hard limits and per-file ceilings in
@@ -243,9 +247,10 @@ reviews:
     - path: "{.coderabbit.yaml,.greptile/**,tools/flea-pr-policy.py,tools/flea_pr_policy_github.py,tests/test_pr_policy*.py,tests/pr_policy_fixture.py}"
       instructions: |
         Preserve fail-closed review and CI admission. Require the selected provider's
-        authenticated current-head verdict and resolved threads under the trusted base
-        policy. Never let PR-controlled gate definitions, comments or successful review
-        progress checks stand in for a CodeRabbit approval.
+        authenticated current-head verdict or, under CodeRabbit, a submitted approval
+        from a non-author maintainer on that commit. Require resolved threads under
+        the trusted base policy. Never treat PR-controlled gate definitions, comments
+        or successful review progress checks as approval.
     - path: ".github/workflows/**"
       instructions: |
         workflow-trust: Pin external actions to full commit SHAs. Use persist-credentials:

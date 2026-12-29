@@ -1,6 +1,7 @@
 """GitHub API transport and review evidence for the PR policy."""
 
 from datetime import datetime
+from itertools import chain
 import json
 import re
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -23,6 +24,9 @@ GREPTILE_SCORE = re.compile(
 )
 DECISIVE_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED"}
 SUBMITTED_REVIEW_STATES = DECISIVE_REVIEW_STATES | {"COMMENTED", "DISMISSED"}
+MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
+# Sample input: "@coderabbitai approve" or "@coderabbitai resolve".
+CODERABBIT_COMMAND = re.compile(r"(?<!\S)@coderabbitai[ \t]+(?:approve|resolve)(?=\s|$)", re.IGNORECASE)
 
 
 def typed(value, kind):
@@ -107,21 +111,47 @@ def is_coderabbit(item):
     return user is not None and login(user) == "coderabbitai[bot]" and user.get("type") == "Bot"
 
 
-def coderabbit_passes(head, reviews):
+def latest_review_passes(head, reviews):
     verdicts = (
         (timestamp(review["submitted_at"]), number(review["id"]), review["state"] == "APPROVED")
         for review in reviews
-        if is_coderabbit(review) and typed(review["state"], str) in DECISIVE_REVIEW_STATES
+        if typed(review["state"], str) in DECISIVE_REVIEW_STATES and review.get("commit_id") is not None
         and sha(review["commit_id"]) == head
     )
     return max(verdicts, default=(None, 0, False))[-1]
 
 
-def review_passes(provider, api, pr_number, head):
-    reviews = api.pages(f"/pulls/{pr_number}/reviews")
-    if provider == "coderabbit":
-        return coderabbit_passes(head, reviews)
+def untrusted_approval_command(item):
+    if item.get("author_association") in MAINTAINER_ASSOCIATIONS:
+        return False
+    return any(CODERABBIT_COMMAND.search(line) for line in optional_text(item.get("body")).splitlines()
+               if not line.lstrip().startswith(">"))
+
+
+def coderabbit_passes(head, reviews, comments):
+    if not latest_review_passes(head, (review for review in reviews if is_coderabbit(review))):
+        return False
+    return not any(untrusted_approval_command(item) for item in chain(reviews, comments))
+
+
+def maintainer_review(review, pr_author):
+    user = review["user"]
+    return (review.get("author_association") in MAINTAINER_ASSOCIATIONS
+            and user is not None and user.get("type") == "User" and login(user) != pr_author)
+
+
+def review_passes(provider, api, pr):
+    pr_number = pr["number"]
+    head = pr["head"]["sha"]
+    pull = f"/pulls/{pr_number}"
+    reviews = api.pages(f"{pull}/reviews")
     comments = api.pages(f"/issues/{pr_number}/comments")
+    if provider == "coderabbit":
+        reviews = list(reviews)
+        pr_author = author(pr)
+        if latest_review_passes(head, (review for review in reviews if maintainer_review(review, pr_author))):
+            return True
+        return coderabbit_passes(head, reviews, chain(comments, api.pages(f"{pull}/comments")))
     return greptile_passes(head, reviews, comments)
 
 
@@ -142,8 +172,8 @@ def review_reports(provider, api, pr_number):
             _, start, rest = body.partition("<!-- walkthrough_start -->")
             walkthrough, end, _ = rest.partition("<!-- walkthrough_end -->")
             if start and end and walkthrough.strip():
-                # The bot can edit a progress comment into a walkthrough.
-                yield timestamp(comment.get("updated_at", comment["created_at"]))
+                # Once completed, anchor the walkthrough to its original comment.
+                yield timestamp(comment["created_at"])
         else:
             yield timestamp(comment["created_at"])
     for comment in api.pages(f"{pull}/comments"):

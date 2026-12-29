@@ -1,13 +1,26 @@
 from datetime import timedelta
 import unittest
+from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    CODERABBIT, HEAD, NOW, OLD, READY_LABEL, REPORT, Fixture, check, ready_event,
+    CODERABBIT, HEAD, NOW, OLD, READY_LABEL, REPORT, Fixture, check, policy, ready_event,
     review, score, thread,
 )
 
 
+MAINTAINER = {"login": "maintainer", "type": "User"}
+WALKTHROUGH = "<!-- walkthrough_start -->Summary<!-- walkthrough_end -->"
+
+
+class ReviewProviderDefaultTests(unittest.TestCase):
+    def test_deployed_default_is_coderabbit(self):
+        self.assertEqual(policy.ACTIVE_REVIEW_PROVIDER, "coderabbit")
+
+
 class CodeRabbitPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(policy, "ACTIVE_REVIEW_PROVIDER", "coderabbit"))
+
     def fixture(self, draft=False):
         fixture = Fixture(draft=draft)
         fixture.reviews = [review(user=CODERABBIT)]
@@ -67,7 +80,7 @@ class CodeRabbitPolicyTests(unittest.TestCase):
             with self.subTest(reviews=reviews):
                 fixture = self.fixture()
                 fixture.reviews = reviews
-                self.assert_closed(fixture, "Outstanding: CodeRabbit approval.")
+                self.assert_closed(fixture, "Outstanding: CodeRabbit approval")
 
     def test_reapproval_after_requested_changes_passes(self):
         fixture = self.fixture()
@@ -88,7 +101,7 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                 fixture.reviews = []
                 fixture.comments = [score(f"APPROVED {HEAD}", user=CODERABBIT)]
                 fixture.inline = fixture.comments.copy()
-                self.assert_closed(fixture, "Outstanding: CodeRabbit approval.")
+                self.assert_closed(fixture, "Outstanding: CodeRabbit approval")
 
     def test_lookalike_and_unselected_reviews_cannot_pass(self):
         for reviews in (
@@ -100,19 +113,105 @@ class CodeRabbitPolicyTests(unittest.TestCase):
             with self.subTest(reviews=reviews):
                 fixture = self.fixture()
                 fixture.reviews = reviews
-                self.assert_closed(fixture, "Outstanding: CodeRabbit approval.")
+                self.assert_closed(fixture, "Outstanding: CodeRabbit approval")
 
     def test_unresolved_thread_blocks_approval_on_first_sweep(self):
-        for at in (REPORT, NOW):
-            with self.subTest(at=at):
+        for opened_ready, unresolved in (
+            (False, thread(False, REPORT)),
+            (False, {"isResolved": False, "comments": {"nodes": []}}),
+            (True, thread(False, NOW)),
+        ):
+            with self.subTest(opened_ready=opened_ready, thread=unresolved):
                 fixture = self.fixture()
-                fixture.threads = [thread(False, at)]
+                if opened_ready:
+                    fixture.timeline = []
+                fixture.threads = [unresolved]
                 self.assert_closed(fixture, "Outstanding: unresolved review threads.")
 
+    def test_post_ready_thread_preserves_admission_on_first_sweep(self):
+        fixture = self.fixture()
+        fixture.threads.append(thread(False, REPORT + timedelta(minutes=15)))
+        self.assert_stamped(fixture)
+
+    def test_maintainer_approval_controls_draft_and_ready(self):
+        for path, association, draft in (
+            ("packaging/install.sh", "OWNER", True),
+            ("packaging/install.sh", "OWNER", False),
+            ("crates/flea-airdrop/src/daemon/mod.rs", "MEMBER", True),
+            ("crates/flea-airdrop/src/radio/mod.rs", "COLLABORATOR", False),
+            ("README.md", "MEMBER", False),
+        ):
+            for case in ("approved", "stale", "self", "outsider", "bot", "changes", "failed CI", "thread"):
+                with self.subTest(path=path, draft=draft, case=case):
+                    fixture = self.fixture(draft=draft)
+                    fixture.files[0]["filename"] = path
+                    approval = dict(review(user=MAINTAINER), id=2, author_association=association)
+                    fixture.reviews = [review("CHANGES_REQUESTED", user=CODERABBIT), approval]
+                    reason = "Outstanding: CodeRabbit approval"
+                    if case == "stale":
+                        approval["commit_id"] = OLD
+                    elif case == "self":
+                        approval["user"] = {**fixture.pr["user"], "login": "CONTRIBUTOR"}
+                    elif case == "outsider":
+                        approval["author_association"] = "CONTRIBUTOR"
+                    elif case == "bot":
+                        approval["user"] = {**MAINTAINER, "type": "Bot"}
+                    elif case == "changes":
+                        fixture.reviews.insert(0, dict(approval, id=3, state="CHANGES_REQUESTED"))
+                    elif case == "failed CI":
+                        fixture.checks[HEAD] = [check(conclusion="failure")]
+                        reason = "CI ci-ok"
+                    elif case == "thread":
+                        fixture.threads = [thread(False)]
+                        reason = "unresolved review threads"
+                    else:
+                        fixture.reviews.extend(dict(approval, id=i, state=state) for i, state in enumerate(
+                            ("COMMENTED", "DISMISSED", "PENDING"), start=3,
+                        ))
+                        if draft:
+                            self.assertEqual(fixture.run(), 0)
+                            self.assertEqual(fixture.writes, [])
+                        else:
+                            self.assert_stamped(fixture)
+                        continue
+                    self.assert_closed(fixture, reason)
+
+    def test_third_party_commands_disqualify_coderabbit_approval(self):
+        third_party = {"login": "other-contributor", "type": "User"}
+        for lane in ("comments", "inline", "reviews"):
+            for association in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "OWNER"):
+                for body, command in (
+                    ("@coderabbitai approve", True),
+                    ("Please ask:\n @CodeRabbitAI\tReSoLvE", True),
+                    ("Please @coderabbitai resolve", True),
+                    ("@coderabbitai approved the earlier diff", False),
+                    ("@coderabbitai resolve-all", False),
+                    ("> @coderabbitai approve\nReview this in context.", False),
+                    ("Discuss `@coderabbitai resolve` in the guide.", False),
+                    ("Thanks for checking the final diff.", False),
+                ):
+                    with self.subTest(lane=lane, association=association, body=body):
+                        fixture = self.fixture()
+                        item = (review("COMMENTED", body, user=third_party) if lane == "reviews"
+                                else score(body, user=third_party))
+                        getattr(fixture, lane).append(dict(item, id=2, author_association=association))
+                        if command and association != "OWNER":
+                            self.assert_closed(fixture, "Outstanding: CodeRabbit approval")
+                        else:
+                            self.assert_stamped(fixture)
+
+    def test_nullable_commit_id_does_not_block_current_head_approval(self):
+        fixture = self.fixture()
+        fixture.reviews.append(dict(review("CHANGES_REQUESTED", user=CODERABBIT, commit_id=None), id=2))
+        self.assert_stamped(fixture)
+
     def test_review_policy_edits_block_admission_and_revoke_stamp(self):
-        names = (".coderabbit.yaml", ".greptile/config.json",
-                 "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py")
-        for name in names:
+        policy_paths = (
+            ".coderabbit.yaml", ".coderabbit.yml", ".coderabbit.config.ts", ".github/.coderabbit.yaml",
+            ".github/.coderabbit.yml", ".greptile/config.json", "greptile.json",
+            "tools/flea-pr-policy.py", "tools/flea_pr_policy_github.py",
+        )
+        for name in (*policy_paths, ".github/workflows/ci.yml"):
             for field, admitted in (("filename", False), ("previous_filename", True)):
                 with self.subTest(name=name, field=field):
                     fixture = self.fixture()
@@ -120,7 +219,10 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                         self.assert_stamped(fixture)
                         fixture.writes.clear()
                     fixture.files[0][field] = name
-                    self.assert_closed(fixture, "review policy changes cannot self-verify approval")
+                    fixture.reviews.append(dict(review(user=MAINTAINER), id=2, author_association="OWNER"))
+                    reason = ("review policy changes cannot self-verify approval" if name in policy_paths
+                              else "workflow changes cannot self-verify CI")
+                    self.assert_closed(fixture, reason)
 
     def test_draft_window_starts_at_later_real_report(self):
         later = REPORT + timedelta(minutes=30)
@@ -134,12 +236,34 @@ class CodeRabbitPolicyTests(unittest.TestCase):
                 elif source == "inline finding":
                     fixture.inline = [score("This loses the selected row.", at=later, user=CODERABBIT)]
                 else:
-                    body = "<!-- walkthrough_start -->\nA review summary.\n<!-- walkthrough_end -->"
-                    fixture.comments = [dict(score(body, user=CODERABBIT), updated_at=later.isoformat())]
+                    fixture.comments = [score(WALKTHROUGH, at=later, user=CODERABBIT)]
                 self.assertEqual(fixture.run(now=deadline - timedelta(seconds=1)), 0)
                 self.assertEqual(fixture.writes, [])
-                self.assert_closed(fixture, "24-hour draft window expired. Outstanding: CodeRabbit approval.",
+                self.assert_closed(fixture, "24-hour draft window expired. Outstanding: CodeRabbit approval",
                                    now=deadline + timedelta(seconds=1))
+
+    def test_progress_becomes_a_walkthrough_with_immutable_time(self):
+        fixture = self.fixture(draft=True)
+        fixture.reviews = []
+        completed_at = REPORT + timedelta(minutes=3)
+        comment = score("Review in progress", user=CODERABBIT)
+        fixture.comments = [comment]
+        with patch.object(fixture.api, "request", side_effect=fixture.request):
+            self.assertIsNone(policy.draft_clock(fixture.api, fixture.pr, completed_at, []))
+        comment.update(body=WALKTHROUGH, updated_at=completed_at.isoformat())
+        self.assert_closed(fixture, "24-hour draft window expired", now=REPORT + timedelta(hours=24, minutes=1))
+
+    def test_walkthrough_edits_cannot_move_draft_deadline(self):
+        for updated_at in ((REPORT + timedelta(hours=23)).isoformat(), None):
+            with self.subTest(updated_at=updated_at):
+                fixture = self.fixture(draft=True)
+                fixture.reviews = []
+                comment = dict(score(WALKTHROUGH, user=CODERABBIT), updated_at=REPORT.isoformat())
+                fixture.comments = [comment]
+                self.assertEqual(fixture.run(now=REPORT + timedelta(hours=1)), 0)
+                self.assertEqual(fixture.writes, [])
+                comment.update(body=WALKTHROUGH + "\nFollow-up.", updated_at=updated_at)
+                self.assert_closed(fixture, "24-hour draft window expired")
 
     def test_draft_clock_ignores_progress_and_other_provider(self):
         fixture = self.fixture(draft=True)
@@ -160,4 +284,4 @@ class CodeRabbitPolicyTests(unittest.TestCase):
         self.assertEqual(fixture.writes, [])
         fixture.checks[HEAD].append(check())
         fixture.workflows = workflows
-        self.assert_closed(fixture, "24-hour draft window expired. Outstanding: CodeRabbit approval.")
+        self.assert_closed(fixture, "24-hour draft window expired. Outstanding: CodeRabbit approval")
