@@ -1785,3 +1785,7 @@ A Trash batch whose items all rename into a Trash in-process announces its `tras
 ## A many-file copy's undo list
 
 A copy of many selected files hands its finished steps to `src/backend/undolist.rs` as it runs, so `src/backend/opsreq.rs` moves from 605 to 617 lines, measured with `wc -l`: the entry point that takes the history's folder, the argument it passes on, and the two calls that gather and finish the list. The list itself is three files under the cap: `undolist.rs`, `undolistrecord.rs` and `undolistrun.rs`. This ceiling does not authorize unrelated growth.
+
+## The fullscreen key
+
+F11 is one new row in `keys.toml` for every preset (#1094), so the generated `ui/js/Keymap.js` moves from 444 to 445 lines, measured with `wc -l`. The file comes from `keys.toml` through `tools/flea-keymap-gen`; nothing was compressed. This ceiling does not authorize unrelated growth.

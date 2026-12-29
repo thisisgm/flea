@@ -102,6 +102,7 @@ pub(crate) mod user_keys_tests;
 mod vf6_tests;
 #[cfg(test)]
 mod view_transition_atomicity_tests;
+pub(crate) mod window_controls;
 
 #[cfg(test)]
 pub(crate) mod fixchrome_tests;
@@ -176,6 +177,7 @@ pub fn open_following(
         .glass
         .appearance();
     let options = WindowOptions {
+        window_decorations: window_controls::Mode::stored(&launch.settings.data).request(),
         window_background: appearance,
         app_id: Some(APP_ID.into()),
         window_bounds: Some(WindowBounds::centered(

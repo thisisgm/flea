@@ -374,12 +374,13 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
     };
     assert_eq!(
         obj_keys("display"),
-        ["textSize", "hyprlandIcons", "animations", "iconPack", "customIcons"],
+        ["textSize", "hyprlandIcons", "animations", "iconPack", "customIcons", "windowControls"],
         "Display includes the opt-in icon settings"
     );
     let display = d.get("display").unwrap();
     assert_eq!(display.get("customIcons").and_then(Json::as_bool), Some(false));
     assert_eq!(display.get("iconPack").and_then(Json::as_str), Some(""));
+    assert_eq!(display.get("windowControls").and_then(Json::as_str), Some("auto"));
     let menu = obj_keys("menu");
     assert_eq!(
         menu,

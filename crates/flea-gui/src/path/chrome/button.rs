@@ -1,5 +1,8 @@
 //! The toolbar button owns pointer capture, its sized mark and its focus frame.
-use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES, PREVIEW, SIDEBAR};
+use super::{
+    action_label, ChromeView, Inputs, Sizes, ACTIONS, CLOSE, FULLSCREEN, GLYPHS, MAXIMIZE,
+    MINIMIZE, MODES, PREVIEW, SIDEBAR,
+};
 use crate::path::mark::{mark_ink, mark_sized};
 use gpui::{
     accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, MouseButton, Render,
@@ -11,6 +14,8 @@ use std::sync::{Arc, Weak};
 pub(super) struct Labels {
     catalog: Weak<flea::i18n::I18n>,
     words: [SharedString; ACTIONS.len()],
+    /// Maximize and Fullscreen name what the next press does, at rest and once toggled.
+    window: [[SharedString; 2]; 2],
 }
 
 impl Labels {
@@ -19,15 +24,35 @@ impl Labels {
         if !self.catalog.ptr_eq(&identity) {
             self.catalog = identity;
             self.words = ACTIONS.map(|action| action_label(catalog, action).into());
+            self.window = [
+                [catalog.tr("window.maximize"), catalog.tr("window.restore")],
+                [
+                    catalog.tr("window.enter_fullscreen"),
+                    catalog.tr("window.exit_fullscreen"),
+                ],
+            ]
+            .map(|pair| pair.map(SharedString::from));
         }
+    }
+
+    fn of(&self, index: usize, inputs: &Inputs) -> SharedString {
+        let toggled = usize::from(inputs.window_toggled(index));
+        match index {
+            MAXIMIZE => &self.window[0][toggled],
+            FULLSCREEN => &self.window[1][toggled],
+            _ => &self.words[index],
+        }
+        .clone()
     }
 }
 
-/// The mark a button draws: the preview toggle shows its state, every other button its control glyph.
-pub(super) fn drawn_glyph(index: usize, preview: Option<bool>) -> &'static str {
-    match (index, preview) {
-        (PREVIEW, Some(true)) => "preview-on",
-        (PREVIEW, _) => "preview-off",
+/// The mark a button draws: the preview and window toggles show their state, every other button its control glyph.
+pub(super) fn drawn_glyph(index: usize, inputs: &Inputs) -> &'static str {
+    match index {
+        PREVIEW if inputs.preview == Some(true) => "preview-on",
+        PREVIEW => "preview-off",
+        MAXIMIZE if inputs.window_toggled(index) => "window-restore",
+        FULLSCREEN if inputs.window_toggled(index) => "window-unfullscreen",
         _ => GLYPHS[index],
     }
 }
@@ -87,8 +112,9 @@ impl ChromeView {
         let selected = mode
             .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten())
             .or_else(|| (index == SIDEBAR).then_some(self.inputs.sidebar).flatten());
-        let label = self.labels.words[index].clone();
-        let tip = (index == PREVIEW && live).then(|| label.clone());
+        let label = self.labels.of(index, &self.inputs);
+        let tip = (index >= MINIMIZE || index == PREVIEW).then(|| label.clone());
+        let tip = tip.filter(|_| live);
         crate::accessibility::button(
             div()
                 .id(("chrome-button", index))
@@ -190,7 +216,7 @@ impl ChromeView {
                 .flex()
                 .items_center()
                 .child(mark_sized(
-                    drawn_glyph(index, self.inputs.preview),
+                    drawn_glyph(index, &self.inputs),
                     sizes.mark,
                     ink,
                     self.frame.clone(),
@@ -219,7 +245,7 @@ impl ChromeView {
             3 => self.inputs.view == super::View::Grid && self.inputs.filter,
             4 => self.inputs.view == super::View::Grid && self.inputs.sort,
             PREVIEW => self.inputs.preview.is_some(),
-            SIDEBAR => self.inputs.sidebar.is_some(),
+            SIDEBAR | MINIMIZE..=CLOSE => self.inputs.holds(index),
             super::COPY => self.inputs.view != super::View::Dual && !self.path.read(cx).editing(),
             _ => true,
         };

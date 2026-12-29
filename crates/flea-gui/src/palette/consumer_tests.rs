@@ -67,6 +67,7 @@ fn ask(cx: &mut TestAppContext, handle: WindowHandle<Shell>, function: &str, row
 fn publish(cx: &mut TestAppContext, handle: WindowHandle<Shell>, colors: &str) -> Theme {
     let (theme, parsed) = Theme::from_text_observed(colors);
     let snapshot = Snapshot {
+        buttons: Default::default(),
         theme,
         parsed,
         fonts: Fonts::from_sources("", "", "JetBrains Mono".into()),

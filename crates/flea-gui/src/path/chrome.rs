@@ -17,8 +17,10 @@ mod address;
 mod button;
 pub(crate) use button::tip_plate;
 mod controls;
+mod window_buttons;
 
 pub use controls::*;
+pub(crate) use window_buttons::fit_window_buttons;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -45,6 +47,10 @@ pub struct Control {
 }
 
 impl Control {
+    pub(crate) fn contains(&self, at: Point<Pixels>) -> bool {
+        self.bounds.is_some_and(|bounds| bounds.contains(&at))
+    }
+
     pub fn set_pressed(&mut self, down: bool) {
         if !down {
             self.pointer_down = false;
@@ -172,6 +178,8 @@ pub struct Inputs {
     pub covered: bool,
     pub live: bool,
     pub corner: f32,
+    /// The window's own buttons, absent wherever the desktop draws the titlebar.
+    pub window: Option<crate::window::window_controls::Buttons>,
 }
 
 pub struct ChromeView {
@@ -216,7 +224,7 @@ impl Render for ChromeView {
             control.enabled = false;
         }
         let face = Typeface::for_window(window, cx);
-        let width = window.viewport_size().width;
+        let width = window.viewport_size().width - px(self.inputs.window_reserve(&face));
         let sidebar = self.inputs.sidebar.is_some();
         let grid = self.inputs.view == View::Grid;
         let show_search =
@@ -294,6 +302,50 @@ impl Render for ChromeView {
             .child(self.button(sizes, 9, true, palette.foreground, palette.foreground, cx));
         let frame = self.frame.clone();
         let pointer_frame = self.frame.clone();
+        let row = div()
+            .size_full()
+            .flex()
+            .gap(px(sizes.gap))
+            .px(px(sizes.pad))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(sizes.gap))
+                    .flex_none()
+                    .when_some(self.inputs.sidebar, |leading, shown| {
+                        leading
+                            .h_full()
+                            .items_center()
+                            .child(self.button(
+                                sizes,
+                                SIDEBAR,
+                                true,
+                                resting_ink(true, shown, &palette),
+                                palette.foreground,
+                                cx,
+                            ))
+                            .child(divider(hair, sizes.mark, cover.clone()))
+                    })
+                    .child(self.button(
+                        sizes,
+                        0,
+                        self.inputs.back,
+                        ink(self.inputs.back),
+                        palette.foreground,
+                        cx,
+                    ))
+                    .child(self.button(
+                        sizes,
+                        1,
+                        self.inputs.up,
+                        ink(self.inputs.up),
+                        palette.foreground,
+                        cx,
+                    )),
+            )
+            .child(self.address(sizes, &palette, cx))
+            .child(right);
+        let row = self.beside_window_buttons(row, sizes, lit, hair, &cover, cx);
         let toolbar = div()
             .size_full()
             .relative()
@@ -301,51 +353,7 @@ impl Render for ChromeView {
                 crate::window::glass::producers::Producer::Chrome,
                 chrome,
             ))
-            .child(
-                div()
-                    .size_full()
-                    .flex()
-                    .gap(px(sizes.gap))
-                    .px(px(sizes.pad))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(sizes.gap))
-                            .flex_none()
-                            .when_some(self.inputs.sidebar, |leading, shown| {
-                                leading
-                                    .h_full()
-                                    .items_center()
-                                    .child(self.button(
-                                        sizes,
-                                        SIDEBAR,
-                                        true,
-                                        resting_ink(true, shown, &palette),
-                                        palette.foreground,
-                                        cx,
-                                    ))
-                                    .child(divider(hair, sizes.mark, cover))
-                            })
-                            .child(self.button(
-                                sizes,
-                                0,
-                                self.inputs.back,
-                                ink(self.inputs.back),
-                                palette.foreground,
-                                cx,
-                            ))
-                            .child(self.button(
-                                sizes,
-                                1,
-                                self.inputs.up,
-                                ink(self.inputs.up),
-                                palette.foreground,
-                                cx,
-                            )),
-                    )
-                    .child(self.address(sizes, &palette, cx))
-                    .child(right),
-            );
+            .child(row);
         for control in &mut self.frame.borrow_mut().controls {
             control.hovered =
                 control.pointer_over && control.visible && control.enabled && self.inputs.live;

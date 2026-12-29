@@ -1,6 +1,6 @@
 //! The chrome is the window's title bar: a left press that travels past four pixels moves the window.
 use super::composition::Rect;
-use crate::path::tap::within_chrome_threshold as within_threshold;
+use crate::path::{chrome::MINIMIZE, tap::within_chrome_threshold as within_threshold};
 use crate::state::Shell;
 use gpui::{
     canvas, prelude::*, App, Context, DispatchPhase, Entity, IntoElement, MouseButton,
@@ -12,6 +12,14 @@ use gpui::{
 pub struct Gesture {
     origin: Option<Point<Pixels>>,
     moved: bool,
+    /// The last press met no control and no crumb, so a second click there is a double click on the title bar.
+    ground: bool,
+}
+
+impl Gesture {
+    fn release(&mut self) {
+        (self.origin, self.moved) = (None, false);
+    }
 }
 
 /// Registers the chrome's press listeners for this frame; gpui takes them only while painting.
@@ -32,7 +40,7 @@ pub fn observer(shell: Entity<Shell>) -> impl IntoElement {
             });
             window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
                 if phase == DispatchPhase::Capture {
-                    up.update(cx, |shell, _| shell.chrome_move = Gesture::default());
+                    up.update(cx, |shell, _| shell.chrome_move.release());
                 }
             });
         },
@@ -43,8 +51,13 @@ pub fn observer(shell: Entity<Shell>) -> impl IntoElement {
 
 impl Shell {
     /// A left press on the chrome may move the window only while the path editor is closed and nothing covers the chrome.
-    fn chrome_move_down(&mut self, event: &MouseDownEvent, window: &Window, cx: &App) {
-        self.chrome_move = Gesture::default();
+    fn chrome_move_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let again = std::mem::take(&mut self.chrome_move).ground && event.click_count == 2;
         if event.button != MouseButton::Left
             || !inside(self.geometry(window).chrome, event.position)
             || self.jobs_card_at(event.position, cx)
@@ -55,8 +68,28 @@ impl Shell {
             return;
         };
         let view = view.read(cx);
-        if view.inputs.live && !view.path.read(cx).editing() {
+        let (path, buttons) = (view.path.clone(), view.inputs.window.is_some());
+        let pressed = view
+            .frame
+            .borrow()
+            .controls
+            .iter()
+            .position(|control| control.visible && control.contains(event.position));
+        // The window's own buttons are never a handle for moving it.
+        if !view.inputs.live || pressed.is_some_and(|index| index >= MINIMIZE) {
+            return;
+        }
+        if again && buttons && pressed.is_none() {
+            // The first click may have opened the path editor, which the title bar's double click takes back.
+            path.update(cx, |path, cx| path.close(cx));
+            self.window_control_action("toggleMaximize", window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        let path = path.read(cx);
+        if !path.editing() {
             self.chrome_move.origin = Some(event.position);
+            self.chrome_move.ground = pressed.is_none() && path.ground_at(event.position);
         }
     }
 
@@ -77,7 +110,7 @@ impl Shell {
         if self.chrome_move.moved || within_threshold(origin, event.position) {
             return;
         }
-        self.chrome_move.moved = true;
+        (self.chrome_move.moved, self.chrome_move.ground) = (true, false);
         if let Some(view) = self.chrome.view.clone() {
             let frame = view.read(cx).frame.clone();
             for control in &mut frame.borrow_mut().controls {

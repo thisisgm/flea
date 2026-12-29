@@ -98,7 +98,7 @@ impl Element for CrumbElement {
         let copy_room = if copy {
             let sizes = super::super::chrome::Sizes::toolbar(
                 &paint.typeface,
-                window.viewport_size().width,
+                window.viewport_size().width - px(inputs.window_reserve),
                 inputs.sidebar_mark,
             );
             sizes.gap + sizes.slot

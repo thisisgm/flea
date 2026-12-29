@@ -128,6 +128,7 @@ fn u01_presentation_live_snapshot_changes_face_ink_and_scroll_in_one_draw(cx: &m
                     );
                     shell.apply_presentation(
                         crate::presentation::Snapshot {
+                            buttons: Default::default(),
                             theme,
                             parsed,
                             fonts,
@@ -244,6 +245,7 @@ fn theme_glass_a_new_presentation_hands_its_glass_inputs_to_the_tagger(cx: &mut 
                 );
                 shell.apply_presentation(
                     crate::presentation::Snapshot {
+                        buttons: Default::default(),
                         theme,
                         parsed,
                         fonts,

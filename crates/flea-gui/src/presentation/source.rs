@@ -1,5 +1,6 @@
 use super::{bundled_font, diagnostics::Diagnostics, Fonts};
 use crate::palette::{ParsedTheme, Theme};
+use crate::window::window_controls::Layout;
 use files::{FontconfigPaths, FONTCONFIG_DROPIN_CAP};
 use flea::desktop_theme::{self, Desktop, PortalAppearance};
 use gpui::App;
@@ -13,6 +14,8 @@ pub struct Snapshot {
     pub theme: Theme,
     pub parsed: ParsedTheme,
     pub fonts: Fonts,
+    /// The header button order GTK names, for a window the desktop leaves to frame itself.
+    pub buttons: Layout,
 }
 
 impl Snapshot {
@@ -21,6 +24,7 @@ impl Snapshot {
         cx.set_global(self.parsed);
         bundled_font::ensure_installed(cx, &self.fonts.family);
         cx.set_global(self.fonts.clone());
+        cx.set_global(self.buttons);
     }
 }
 
@@ -338,6 +342,11 @@ impl Sources {
             theme,
             parsed,
             fonts: Fonts::from_sources(shell, text(USER_SHELL), family),
+            buttons: Layout::from_settings(
+                [GTK_SETTINGS, GTK3_SETTINGS]
+                    .into_iter()
+                    .filter_map(|at| input.optional.get(at).as_deref()),
+            ),
         };
         (snapshot, failure)
     }

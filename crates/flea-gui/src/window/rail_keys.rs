@@ -19,6 +19,7 @@ pub(crate) fn window_action(action: &str) -> bool {
             | "copydirpath"
     ) || action.starts_with("tab")
         || action.starts_with("textSize")
+        || flea::keys::actions::is_window_command(action)
 }
 
 fn rail_owns(action: &str) -> bool {

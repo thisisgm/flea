@@ -101,12 +101,17 @@ mod tests {
     #[test]
     fn palette_scroll_keyboard_pages_start_at_the_search_inset() {
         for (height, base, first, end) in [
-            (720., 14, "palette-action-carry", "palette-action-sort"),
+            (
+                720.,
+                14,
+                "palette-action-carry",
+                "palette-action-sortCreated",
+            ),
             (
                 510.,
                 20,
                 "palette-action-windowNew",
-                "palette-action-sortDefault",
+                "palette-action-sortKind",
             ),
         ] {
             let mut app = test_app();

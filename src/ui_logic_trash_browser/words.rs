@@ -42,6 +42,7 @@ pub fn route(action: &str) -> Route {
         action,
         "keymapSheet" | "commandPalette" | "pathBar" | "undo" | "redo"
     ) || action.starts_with("textSize")
+        || crate::keys::actions::is_window_command(action)
     {
         Route::Direct
     } else if matches!(

@@ -254,6 +254,7 @@ fn u01_second_window_repaints_a_live_snapshot(cx: &mut TestAppContext) {
                             theme,
                             parsed,
                             fonts,
+                            buttons: Default::default(),
                         },
                         window,
                         cx,

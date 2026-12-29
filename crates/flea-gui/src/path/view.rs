@@ -36,6 +36,8 @@ pub struct Inputs {
     pub copy_mark: bool,
     /// The hidden sidebar adds a toolbar button, which narrows the toolbar's gaps.
     pub sidebar_mark: bool,
+    /// The header width the window's own buttons take from the toolbar.
+    pub window_reserve: f32,
     /// The focused pane's window size, which the peek behind Tab asks for.
     pub first: usize,
 }

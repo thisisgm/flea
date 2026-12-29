@@ -69,7 +69,7 @@ pub const DEFAULTS: &str = r#"{
   },
   "previewFacts": "compact",
   "keys": "default",
-  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false, "animations": true, "iconPack": "", "customIcons": false },
+  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false, "animations": true, "iconPack": "", "customIcons": false, "windowControls": "auto" },
   "menu": { "hidden": ["delete", "openTerminal", "runScript",
             "moveto", "copyto", "copyAs", "pasteAs",
             "invertSelection", "extThumbs", "run", "openAsText", "openAgent",
@@ -233,6 +233,8 @@ pub const DISPLAY: &[(&str, Rule)] = &[
     ("animations", Rule::Bool),
     ("iconPack", Rule::IconPack),
     ("customIcons", Rule::Bool),
+    // auto draws them only where the desktop leaves the window its own frame; no value ever doubles a titlebar.
+    ("windowControls", Rule::Word(&["auto", "always", "never"])),
 ];
 
 // hidden is the whole of the Menus section's state: the master row SettingsMenus draws over the six
@@ -382,37 +384,9 @@ mod defaults_tests;
 #[path = "uischema_rules_tests.rs"]
 mod rules_tests;
 
-#[test]
-fn split_preview_defaults_and_validates_its_shared_width() {
-    let defaults = defaults();
-    let preview = defaults.get("preview").unwrap();
-    assert_eq!(preview.get("list").and_then(Json::as_bool), Some(false));
-    assert_eq!(preview.get("listWidth").and_then(Json::as_f64), Some(0.));
-    assert_eq!(preview.get("grid").and_then(Json::as_bool), Some(false));
-    let patch =
-        crate::jsondoc::parse(r#"{"preview":{"grid":true,"listWidth":100,"width":42}}"#).unwrap();
-    let updated = crate::uistate::patched(&defaults, &patch).unwrap();
-    let preview = updated.get("preview").unwrap();
-    assert_eq!(preview.get("list").and_then(Json::as_bool), Some(false));
-    assert_eq!(preview.get("grid").and_then(Json::as_bool), Some(true));
-    assert_eq!(preview.get("listWidth").and_then(Json::as_f64), Some(100.));
-    assert_eq!(preview.get("width").and_then(Json::as_f64), Some(42.));
-    assert_eq!(
-        crate::uistate::from_file(&crate::jsondoc::render(&updated)),
-        updated
-    );
-    let invalid = crate::jsondoc::parse(r#"{"preview":{"grid":"true"}}"#).unwrap();
-    assert!(crate::uistate::patched(&defaults, &invalid).is_err());
-    for value in ["-1", "101", "1.5", "true"] {
-        let patch =
-            crate::jsondoc::parse(&format!(r#"{{"preview":{{"listWidth":{value}}}}}"#)).unwrap();
-        assert!(
-            crate::uistate::patched(&defaults, &patch).is_err(),
-            "{value}"
-        );
-    }
-}
-
+#[cfg(test)]
+#[path = "uischema_preview_tests.rs"]
+mod preview_tests;
 #[cfg(test)]
 #[path = "uischema_tag_names_tests.rs"]
 mod tag_names_tests;

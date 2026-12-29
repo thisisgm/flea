@@ -110,6 +110,7 @@ pub(crate) fn held_blocked(action: &str) -> bool {
                 | "emptyTrash"
                 | "updateFlea"
         )
+        || flea::keys::actions::is_window_command(action)
 }
 
 pub(crate) fn shortcut_action(table: Match, custom: Option<&Option<Bound>>) -> &'static str {
@@ -165,6 +166,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> KeyRun {
+        // The window answers whatever its listing is doing.
+        if self.window_control_action(action, window, cx) {
+            return KeyRun::Ran;
+        }
         let side = self.focus_side;
         let cursor_key = self.keyboard.context == flea::keys::Context::Listing
             && (crate::input::actions::held(action).is_some()

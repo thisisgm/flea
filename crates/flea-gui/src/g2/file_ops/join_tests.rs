@@ -30,6 +30,7 @@ fn fix9_composed_copy_to_keeps_live_geometry_and_focus(cx: &mut TestAppContext) 
                 );
                 shell.apply_presentation(
                     crate::presentation::Snapshot {
+                        buttons: Default::default(),
                         theme,
                         parsed: crate::palette::ParsedTheme(true),
                         fonts,

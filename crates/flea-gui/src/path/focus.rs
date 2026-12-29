@@ -159,7 +159,8 @@ impl Shell {
         };
         let chrome = chrome.read(cx);
         let frame = chrome.frame.borrow();
-        let live: Vec<_> = super::chrome::ORDER
+        let live: Vec<_> = chrome
+            .walk()
             .into_iter()
             .filter(|&index| {
                 let control = frame.controls[index];

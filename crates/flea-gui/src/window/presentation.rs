@@ -86,7 +86,8 @@ impl Shell {
     ) {
         let unchanged = cx.try_global::<Fonts>() == Some(&snapshot.fonts)
             && cx.try_global::<crate::palette::Theme>() == Some(&snapshot.theme)
-            && cx.try_global::<crate::palette::ParsedTheme>() == Some(&snapshot.parsed);
+            && cx.try_global::<crate::palette::ParsedTheme>() == Some(&snapshot.parsed)
+            && cx.try_global::<super::window_controls::Layout>() == Some(&snapshot.buttons);
         if unchanged {
             self.sync_font_settings(cx);
             return;

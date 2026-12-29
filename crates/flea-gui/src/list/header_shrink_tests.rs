@@ -156,6 +156,7 @@ fn g70_header_shrink_first_mounted_frame_clamps_current_extent() {
                                 );
                                 shell.apply_presentation(
                                     Snapshot {
+                                        buttons: Default::default(),
                                         fonts: Fonts::from_sources(
                                             "[font]\nbase-size=14",
                                             "",

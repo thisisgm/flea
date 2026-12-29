@@ -156,9 +156,14 @@ impl Render for Root {
         let audit = crate::theme_gate::frame::probe(self.shell.clone(), cx);
         #[cfg(not(test))]
         let audit: Option<gpui::AnyElement> = None;
-        let shell = self.shell.clone();
+        let (shell, keys) = (self.shell.clone(), self.shell.clone());
         div()
             .size_full()
+            .capture_key_down(move |event, window, cx| {
+                if keys.update(cx, |shell, cx| shell.window_function_key(event, window, cx)) {
+                    cx.stop_propagation();
+                }
+            })
             .capture_any_mouse_down(move |event, window, cx| {
                 if event.button == gpui::MouseButton::Right {
                     shell.update(cx, |shell, cx| {

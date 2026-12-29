@@ -25,6 +25,7 @@ pub(super) fn open(cx: &mut TestAppContext) -> (Entity<ChromeView>, &mut VisualT
                 covered: false,
                 live: true,
                 corner: 0.,
+                window: None,
             },
             cx,
         )
@@ -198,6 +199,7 @@ fn review_u07_hover_clears_when_chrome_stops_taking_input(cx: &mut TestAppContex
                 covered: false,
                 live: true,
                 corner: 0.,
+                window: None,
             },
             cx,
         )

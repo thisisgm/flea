@@ -70,6 +70,14 @@ pub fn parse(id: &str) -> Option<Id<'_>> {
     Some(Id::Builtin(BUILTIN_IDS[index]))
 }
 
+/// The commands that change the window itself, so no page, menu or folder state holds them back.
+pub fn is_window_command(action: &str) -> bool {
+    matches!(
+        action,
+        "toggleFullscreen" | "minimizeWindow" | "toggleMaximize" | "closeWindow"
+    )
+}
+
 /// Whether a key in this context could reach the action, which is when the window would run it for a key press.
 pub fn available_in(action: &str, context: Context) -> bool {
     let sequenced = |row: &Binding| {

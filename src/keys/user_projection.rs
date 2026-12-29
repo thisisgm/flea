@@ -207,6 +207,7 @@ pub fn upgrade_default(action: &str) -> bool {
             | "nextJumpMatch"
             | "prevJumpMatch"
             | "commandPalette"
+            | "toggleFullscreen"
             | "focusLeftPane"
             | "focusRightPane"
     )

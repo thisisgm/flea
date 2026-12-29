@@ -1,12 +1,17 @@
 //! Chrome gestures run through a mounted Root; only the unsupported test compositor handoff is observed.
 use crate::{
     backend::Backend,
+    path::chrome::{CLOSE, FULLSCREEN, MAXIMIZE, MINIMIZE},
     state::{tests::shell_with, Shell},
-    window::{root::Root, startup::View},
+    window::{
+        root::Root,
+        startup::View,
+        window_controls::tests::{requested, CLIENT},
+    },
 };
 use gpui::{
-    point, px, size, App, AppContext, Context, Global, Modifiers, MouseButton, Pixels, Point,
-    TestAppContext, VisualTestContext, Window, WindowHandle,
+    point, px, size, App, AppContext, Context, Decorations, Global, Modifiers, MouseButton,
+    MouseDownEvent, Pixels, Point, TestAppContext, VisualTestContext, Window, WindowHandle,
 };
 use std::cell::Cell;
 
@@ -269,4 +274,90 @@ fn jobs_browse_chrome_click_and_move_respect_the_card_frame() {
     assert!(!vcx.debug_bounds("op1-jobs").unwrap().contains(&grid));
     travel(&mut vcx, grid, 0., 0.);
     assert_eq!(edit(&mut cx, handle, |shell, _, _| shell.view), View::Grid);
+}
+
+/// The same window framing itself on a floating desktop, with its own buttons drawn.
+fn framed(cx: &mut TestAppContext) -> Handle {
+    let handle = open(cx);
+    edit(cx, handle, |shell, _, _| {
+        shell.chrome.window_controls.desktop =
+            Some(crate::window::window_controls::Desktop::Floating);
+    });
+    cx.simulate_window_decorations_change(handle.into(), CLIENT);
+    cx.run_until_parked();
+    frame(cx, handle);
+    handle
+}
+
+fn editing(cx: &mut TestAppContext, handle: Handle) -> bool {
+    edit(cx, handle, |shell, _, cx| {
+        let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
+        chrome.path.read(cx).editing()
+    })
+}
+
+fn double_click(vcx: &mut VisualTestContext, at: Point<Pixels>) {
+    for click_count in [1, 2] {
+        vcx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count,
+            first_mouse: false,
+        });
+        vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    }
+}
+
+#[test]
+fn a_window_button_is_never_a_handle_and_the_ground_beside_it_still_is() {
+    let mut cx = crate::list::bench::real_cx();
+    let handle = framed(&mut cx);
+    let at = chrome_at(&mut cx, handle);
+    let buttons =
+        [MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE].map(|index| control(&mut cx, handle, index));
+    let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+    requested(&mut vcx);
+    for button in buttons {
+        travel(&mut vcx, button, -60., 40.);
+    }
+    assert_eq!(
+        count(&mut vcx),
+        0,
+        "a press on a button never moves the window"
+    );
+    assert!(
+        requested(&mut vcx).is_empty(),
+        "a press dragged off a button does nothing"
+    );
+    travel(&mut vcx, at, 40., 0.);
+    assert_eq!(count(&mut vcx), 1);
+}
+
+#[test]
+fn a_double_click_on_the_header_ground_maximizes_only_beside_the_buttons() {
+    let mut cx = crate::list::bench::real_cx();
+    let handle = framed(&mut cx);
+    let (at, grid) = (chrome_at(&mut cx, handle), control(&mut cx, handle, 7));
+    let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+    requested(&mut vcx);
+    double_click(&mut vcx, at);
+    assert_eq!(requested(&mut vcx), ["toggleMaximize"]);
+    assert!(
+        !editing(&mut cx, handle),
+        "the first click's editor is taken back"
+    );
+    assert_eq!(count(&mut vcx), 0);
+    double_click(&mut vcx, grid);
+    assert!(
+        requested(&mut vcx).is_empty(),
+        "a control keeps its own clicks"
+    );
+    // Under a desktop titlebar the header behaves as it always has.
+    cx.simulate_window_decorations_change(handle.into(), Decorations::Server);
+    cx.run_until_parked();
+    frame(&mut cx, handle);
+    double_click(&mut vcx, at);
+    assert!(requested(&mut vcx).is_empty());
+    assert!(editing(&mut cx, handle));
 }

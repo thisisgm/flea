@@ -7,11 +7,24 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 #[test]
 fn the_preview_button_draws_its_state_and_keeps_its_control_name() {
     assert_eq!(GLYPHS[PREVIEW], "eye");
-    assert_eq!(drawn_glyph(PREVIEW, None), "preview-off");
-    assert_eq!(drawn_glyph(PREVIEW, Some(false)), "preview-off");
-    assert_eq!(drawn_glyph(PREVIEW, Some(true)), "preview-on");
+    let inputs = |preview| Inputs {
+        view: View::List,
+        preview,
+        sidebar: None,
+        live: true,
+        back: true,
+        up: true,
+        filter: true,
+        sort: true,
+        covered: false,
+        corner: 0.,
+        window: None,
+    };
+    assert_eq!(drawn_glyph(PREVIEW, &inputs(None)), "preview-off");
+    assert_eq!(drawn_glyph(PREVIEW, &inputs(Some(false))), "preview-off");
+    assert_eq!(drawn_glyph(PREVIEW, &inputs(Some(true))), "preview-on");
     for index in (0..GLYPHS.len()).filter(|&index| index != PREVIEW) {
-        assert_eq!(drawn_glyph(index, Some(true)), GLYPHS[index]);
+        assert_eq!(drawn_glyph(index, &inputs(Some(true))), GLYPHS[index]);
     }
 }
 
@@ -33,6 +46,7 @@ fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(cx: &m
                 sort: true,
                 covered: false,
                 corner: 0.,
+                window: None,
             },
             cx,
         )
@@ -95,6 +109,7 @@ fn sidebar_toggle_announces_the_hidden_rail_and_refuses_stale_activation(cx: &mu
             sort: true,
             covered: false,
             corner: 0.,
+            window: None,
         };
         ChromeView::new(path, inputs, cx)
     });
@@ -160,6 +175,7 @@ fn painted(
         sort: true,
         covered: false,
         corner: 0.,
+        window: None,
     };
     cx.add_window_view(|_, cx| ChromeView::new(path, inputs, cx))
 }

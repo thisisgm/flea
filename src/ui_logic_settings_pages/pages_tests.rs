@@ -42,7 +42,10 @@ fn display_is_text_size_then_scale_then_appearance() {
     use Kind::*;
     assert_eq!(
         kinds(&rows),
-        [Group, Choice, Ruler, Hint, Fact, Group, Fact, Hint, Group, Check, Check, Check, Check]
+        [
+            Group, Choice, Ruler, Hint, Fact, Group, Fact, Hint, Group, Check, Check, Choice, Check,
+            Check
+        ]
     );
     assert_eq!(say(&find(&rows, "textMode").value), "Follow system");
     assert_eq!(

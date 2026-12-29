@@ -61,6 +61,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
                     live: true,
                     covered: false,
                     corner: shell.corner,
+                    window: None,
                 },
                 cx,
             )
