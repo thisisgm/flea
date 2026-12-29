@@ -57,7 +57,10 @@ pub(in crate::backend) fn order_directed<'a>(
     name: impl Fn(usize) -> &'a [u8] + Sync,
     key: impl Fn(usize) -> (u64, u64) + Sync,
 ) -> Vec<u32> {
-    let tie = |a: usize, b: usize| super::directed(super::name_order(name(a), name(b)), desc(a));
+    let tie = |a: usize, b: usize| {
+        debug_assert_eq!(desc(a), desc(b));
+        super::directed(super::name_order(name(a), name(b)), desc(a))
+    };
     let mut out = Vec::with_capacity(rows);
     let large = sort_into(rows, |i| i as u32, key, &tie, &mut out);
     refine_runs(&mut out, large, |run| {
