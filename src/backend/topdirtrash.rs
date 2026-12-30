@@ -227,9 +227,12 @@ fn rename_in(
     batch: &mut Batch,
     original: &Path,
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
-    pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
+    mut pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
     whole_local: bool,
 ) -> Option<Result<Entry, String>> {
+    if let Some(set) = pinned.as_deref_mut() && destdir::is_held(original) {
+        set.reserve_for(original.parent().unwrap_or(original), 2);
+    }
     let target = match destdir::resolve_held_existing(original) {
         Ok(target) => target,
         Err(_) => return Some(Err(crate::backend::collide::TRASH_REFUSED.to_string())),
@@ -264,8 +267,8 @@ fn rename_in(
         let uri = records::uri(&files.join(&candidate));
         if let Some(dir) = target.into_pinned_dir() {
             match pinned {
-                Some(set) => set.push(dir),
-                None => crate::backend::hometrash::sync_pinned_dir(&dir),
+                Some(set) => set.push(dir, original.parent().unwrap_or(original).to_path_buf()),
+                None => { let _ = crate::backend::hometrash::sync_pinned_dir(&dir); }
             }
             unsynced.extend([files, info]);
         } else {

@@ -10,8 +10,8 @@ const ENOSPC: i32 = 28;
 fn vfat_body(out: &std::path::Path) -> String {
     format!("21 1 8:1 / {} rw,flush - vfat /dev/test rw,flush\n", out.display())
 }
-// A move's finish confirms the destination folder and the source folder once each.
-const FINISH_DIR_FSYNCS: usize = 2;
+// A move's finish confirms the source folder once; each wave already confirmed and retired the destination folder.
+const FINISH_DIR_FSYNCS: usize = 1;
 // Two full batches and a part, so a run starts three waves and finish joins the last.
 const WAVE_FILES: usize = 2 * HELD_CAP + 3;
 

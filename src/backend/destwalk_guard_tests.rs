@@ -259,7 +259,7 @@ fn homerestore_sync_batch_syncs_pinned_parent_after_symlink_swap() {
     // Swap "a" to a symlink BEFORE SyncBatch closes and syncs!
     std::fs::rename(dest.join("a"), dest.join("aside")).unwrap();
     symlink("../other", dest.join("a")).unwrap();
-    batch.close();
+    batch.close().expect("sync batch close");
 
     let synced = test_take_pinned_syncs();
     assert!(synced.contains(&real_b_id), "SyncBatch must sync the real pinned parent inode");

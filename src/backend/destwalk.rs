@@ -8,7 +8,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::{Component, Path, PathBuf};
 
@@ -124,20 +124,27 @@ fn open_readable_fd(fd: RawFd) -> io::Result<File> {
 }
 
 fn open_held_root(fd: RawFd, readable: bool) -> io::Result<File> {
+    crate::backend::durable::note_peak_open();
     if readable {
         match open_readable_fd(fd) {
             Err(error) if error.kind() == ErrorKind::PermissionDenied => {}
-            other => return other,
+            other => {
+                crate::backend::durable::note_peak_open();
+                return other;
+            }
         }
     }
-    OpenOptions::new()
+    let res = OpenOptions::new()
         .read(true)
         .custom_flags(O_PATH | O_DIRECTORY)
-        .open(fd_path(fd))
+        .open(fd_path(fd));
+    crate::backend::durable::note_peak_open();
+    res
 }
 
 fn open_child_dir(parent: &File, name: &OsStr, readable: bool) -> io::Result<File> {
     note_walk();
+    crate::backend::durable::note_peak_open();
     let next = fd_path(parent.as_raw_fd()).join(name);
     if readable {
         match OpenOptions::new()
@@ -146,13 +153,18 @@ fn open_child_dir(parent: &File, name: &OsStr, readable: bool) -> io::Result<Fil
             .open(&next)
         {
             Err(error) if error.kind() == ErrorKind::PermissionDenied => {}
-            other => return other,
+            other => {
+                crate::backend::durable::note_peak_open();
+                return other;
+            }
         }
     }
-    OpenOptions::new()
+    let res = OpenOptions::new()
         .read(true)
         .custom_flags(PATH_DIR_FLAGS)
-        .open(next)
+        .open(next);
+    crate::backend::durable::note_peak_open();
+    res
 }
 
 fn split_normal(rel: &Path) -> Option<Vec<&OsStr>> {
@@ -260,22 +272,30 @@ pub(crate) fn open_child_held_dir<'a>(
     }
 }
 
+enum Track<'a> {
+    None,
+    Files(&'a mut dyn FnMut(File)),
+    Ancestors(&'a mut Vec<(PathBuf, (u64, u64))>),
+}
+
 fn open_or_create_held_parts(
     fd: RawFd,
     parts: &[&OsStr],
     leaf: &OsStr,
-    mut on_dir: Option<&mut dyn FnMut(File)>,
+    mut track: Track<'_>,
 ) -> Result<(File, OsString), WalkError> {
     if parts.is_empty() {
         let dir = open_held_root(fd, true).map_err(WalkError::Io)?;
         return Ok((dir, leaf.to_os_string()));
     }
     let mut dir = open_held_root(fd, false).map_err(WalkError::Io)?;
+    let mut cur = matches!(track, Track::Ancestors(_)).then(|| fd_path(fd));
     let mut idx = 0;
     while idx < parts.len() {
         let readable = idx + 1 == parts.len();
         match open_child_dir(&dir, parts[idx], readable) {
             Ok(next) => {
+                if let Some(path) = cur.as_mut() { path.push(parts[idx]); }
                 dir = next;
                 idx += 1;
             }
@@ -284,23 +304,39 @@ fn open_or_create_held_parts(
         }
     }
     if idx < parts.len() {
-        if let Some(record) = on_dir.as_deref_mut() {
-            // Open the deepest existing ancestor readable before creating anything new.
-            let existing = open_readable_fd(dir.as_raw_fd()).map_err(WalkError::Io)?;
-            record(existing);
+        match &mut track {
+            Track::None => {}
+            Track::Files(record) => {
+                // Open the deepest existing ancestor readable before creating anything new.
+                let existing = open_readable_fd(dir.as_raw_fd()).map_err(WalkError::Io)?;
+                record(existing);
+            }
+            Track::Ancestors(out) => {
+                let meta = dir.metadata().map_err(WalkError::Io)?;
+                if let Some(path) = &cur { out.push((path.clone(), (meta.dev(), meta.ino()))); }
+            }
         }
         while idx < parts.len() {
-            let next = fd_path(dir.as_raw_fd()).join(parts[idx]);
-            match DirBuilder::new().mode(0o755).create(&next) {
+            let next_path = fd_path(dir.as_raw_fd()).join(parts[idx]);
+            match DirBuilder::new().mode(0o755).create(&next_path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(map_walk_error(error)),
             }
-            let readable = on_dir.is_some() || idx + 1 == parts.len();
+            let readable = matches!(track, Track::Files(_)) || idx + 1 == parts.len();
             dir = open_child_dir(&dir, parts[idx], readable).map_err(map_walk_error)?;
-            if let Some(record) = on_dir.as_deref_mut() {
-                let copy = dir.try_clone().map_err(WalkError::Io)?;
-                record(copy);
+            if let Some(path) = cur.as_mut() { path.push(parts[idx]); }
+            match &mut track {
+                Track::None => {}
+                Track::Files(record) => {
+                    let copy = dir.try_clone().map_err(WalkError::Io)?;
+                    record(copy);
+                }
+                Track::Ancestors(out) if idx + 1 < parts.len() => {
+                    let meta = dir.metadata().map_err(WalkError::Io)?;
+                    if let Some(path) = &cur { out.push((path.clone(), (meta.dev(), meta.ino()))); }
+                }
+                Track::Ancestors(_) => {}
             }
             idx += 1;
         }
@@ -314,40 +350,40 @@ pub(crate) fn open_or_create_held_parent_tracking(
     path: &Path,
     on_dir: Option<&mut dyn FnMut(File)>,
 ) -> Result<Option<(File, OsString)>, WalkError> {
-    let Some((fd, rest)) = split_fd_borrowed(path) else {
-        return Ok(None);
-    };
-    let Some(mut parts) = split_normal(rest) else {
-        return Err(WalkError::Symlink);
-    };
-    let Some(leaf) = parts.pop() else {
-        return Err(WalkError::Io(io::Error::from(ErrorKind::InvalidInput)));
-    };
-    open_or_create_held_parts(fd, &parts, leaf, on_dir).map(Some)
+    let Some((fd, rest)) = split_fd_borrowed(path) else { return Ok(None) };
+    let Some(mut parts) = split_normal(rest) else { return Err(WalkError::Symlink) };
+    let Some(leaf) = parts.pop() else { return Err(WalkError::Io(io::Error::from(ErrorKind::InvalidInput))) };
+    let track = on_dir.map_or(Track::None, Track::Files);
+    open_or_create_held_parts(fd, &parts, leaf, track).map(Some)
 }
 
+fn resolve_or_create<'a>(path: &'a Path, track: Track<'_>) -> Result<HeldTarget<'a>, WalkError> {
+    if !path.as_os_str().as_bytes().starts_with(FD_ROOT) || is_single_fd_leaf(path) {
+        return Ok(HeldTarget::Direct(path));
+    }
+    let Some((fd, rest)) = split_fd_borrowed(path) else { return Ok(HeldTarget::Direct(path)) };
+    let Some(mut parts) = split_normal(rest) else { return Err(WalkError::Symlink) };
+    let Some(leaf) = parts.pop() else { return Err(WalkError::Io(io::Error::from(ErrorKind::InvalidInput))) };
+    if parts.is_empty() { return Ok(HeldTarget::Direct(path)); }
+    let (dir, leaf) = open_or_create_held_parts(fd, &parts, leaf, track)?;
+    let at = fd_path(dir.as_raw_fd()).join(leaf);
+    Ok(HeldTarget::Pinned { dir, at })
+}
+
+#[cfg(test)]
 pub(crate) fn resolve_held_or_create_parent_tracking<'a>(
     path: &'a Path,
     on_dir: Option<&mut dyn FnMut(File)>,
 ) -> Result<HeldTarget<'a>, WalkError> {
-    if !path.as_os_str().as_bytes().starts_with(FD_ROOT) || is_single_fd_leaf(path) {
-        return Ok(HeldTarget::Direct(path));
-    }
-    let Some((fd, rest)) = split_fd_borrowed(path) else {
-        return Ok(HeldTarget::Direct(path));
-    };
-    let Some(mut parts) = split_normal(rest) else {
-        return Err(WalkError::Symlink);
-    };
-    let Some(leaf) = parts.pop() else {
-        return Err(WalkError::Io(io::Error::from(ErrorKind::InvalidInput)));
-    };
-    if parts.is_empty() {
-        return Ok(HeldTarget::Direct(path));
-    }
-    let (dir, leaf) = open_or_create_held_parts(fd, &parts, leaf, on_dir)?;
-    let at = fd_path(dir.as_raw_fd()).join(leaf);
-    Ok(HeldTarget::Pinned { dir, at })
+    resolve_or_create(path, on_dir.map_or(Track::None, Track::Files))
+}
+
+// Walks/creates missing folders holding at most 2 open fds, recording (held_path, (dev, ino)) for ancestors.
+pub(crate) fn resolve_held_or_create_parent_ancestors<'a>(
+    path: &'a Path,
+    ancestors: &mut Vec<(PathBuf, (u64, u64))>,
+) -> Result<HeldTarget<'a>, WalkError> {
+    resolve_or_create(path, Track::Ancestors(ancestors))
 }
 
 // True when nothing sits at dst; missing or symlinked intermediate folders below a held folder also return true so put-back runs and reports refusal.

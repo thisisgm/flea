@@ -298,7 +298,7 @@ fn valid_nested_small_replaces_succeed_and_undo_restores() {
         replacing_deferred(&item, &mut steps, &mut deferred, &AtomicBool::new(false), |_| {
             run_transfer_op(&src, &item, false, false)
         }).unwrap_or_else(|e| panic!("{label} replace failed: {e:?}"));
-        deferred.settle(&mut steps);
+        deferred.settle(&mut steps).expect("deferred settle");
         held.respell(&mut steps);
         drop(held);
 
@@ -327,7 +327,7 @@ fn replacing_symlink_leaf_inside_real_subfolders_succeeds() {
     replacing_deferred(&item, &mut steps, &mut deferred, &AtomicBool::new(false), |_| {
         run_transfer_op(&src, &item, false, false)
     }).expect("replacing symlink leaf inside real folders succeeds");
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     held.respell(&mut steps);
     drop(held);
 

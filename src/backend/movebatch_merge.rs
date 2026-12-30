@@ -22,7 +22,7 @@ fn touch_pair(durability: &mut Durability, src: &Path, dst: At<'_>) {
         durability.touch(parent);
     }
     if let Some(parent) = src.parent() {
-        durability.touch(parent);
+        durability.touch_source(parent);
     }
 }
 
@@ -144,9 +144,9 @@ impl MergeBatch {
     }
 
     // Removes an emptied source subfolder now if no files wait on confirm, or right after close.
-    pub(crate) fn defer_emptied(&mut self, dir: PathBuf, steps: &mut Vec<Step>) {
+    pub(crate) fn defer_emptied(&mut self, dir: PathBuf, steps: &mut Vec<Step>, durability: &mut Durability) {
         if self.pending.is_empty() {
-            mergeapply::remove_emptied(&dir, steps);
+            mergeapply::remove_emptied(&dir, steps, durability);
         } else {
             self.emptied.push(dir);
         }
@@ -191,7 +191,7 @@ impl MergeBatch {
             }
         }
         for dir in self.emptied.drain(..) {
-            mergeapply::remove_emptied(&dir, steps);
+            mergeapply::remove_emptied(&dir, steps, durability);
         }
     }
 }

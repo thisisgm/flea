@@ -1,5 +1,5 @@
 use super::stamps::{self, Stamps};
-use super::{copy_seen_at, deep, here, landed, sync, touch, At, Progress};
+use super::{copy_seen_at, deep, here, landed, sync, At, Progress};
 
 #[path = "copytakeback.rs"]
 mod takeback;
@@ -36,7 +36,9 @@ pub(crate) fn force_exdev() -> bool { false }
 
 fn touch_move_parents(p: &mut Progress, src: &Path, dst_at: At<'_>) {
     super::touch_parent(p, dst_at);
-    if let Some(parent) = src.parent() { touch(p, parent); }
+    if let Some(parent) = src.parent() && let Some(durability) = p.durability.as_deref_mut() {
+        durability.touch_source(parent);
+    }
 }
 
 // Same filesystem is a rename; a different one is copy-then-remove, and the source only goes once the copy is complete.
@@ -124,8 +126,8 @@ pub(crate) fn move_cross_device_checked_at(src: &Path, dst: At<'_>, p: &mut Prog
     if let Some(durability) = p.durability.as_mut() {
         durability.landed = published;
     }
-    if let Some(parent) = src.parent() {
-        touch(p, parent);
+    if let Some(parent) = src.parent() && let Some(durability) = p.durability.as_deref_mut() {
+        durability.touch_source(parent);
     }
     Ok(())
 }

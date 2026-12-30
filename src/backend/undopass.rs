@@ -149,7 +149,19 @@ fn run_undo_pass(
     out.returned = freed.returned.take();
     out.unsaved = freed.unsaved;
     out.rest = freed.rest.take();
-    syncs.close();
+    if let Err(sync_err) = syncs.close() {
+        let why = crate::error::io_message(&sync_err);
+        match &mut out.result {
+            Ok(()) => {
+                out.result = Err(FleaError {
+                    where_: crate::backend::homerestore::INCOMPLETE.into(),
+                    path: String::new(),
+                    msg: format!("restored items, but a folder could not be confirmed: {why}"),
+                });
+            }
+            Err(err) => err.msg.push_str(&format!("; a restored folder could not be confirmed: {why}")),
+        }
+    }
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
     out
 }

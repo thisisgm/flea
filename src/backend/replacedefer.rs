@@ -262,11 +262,11 @@ impl Deferred {
             .unwrap_or_else(crate::backend::hometrash::deletion_date_local)
     }
     // The renames' folders sync once, then one list-after attributes every trashed path whose step is still journaled.
-    pub(crate) fn settle(&mut self, steps: &mut [Step]) {
-        self.pinned_unsynced.sync_all();
+    pub(crate) fn settle(&mut self, steps: &mut [Step]) -> std::io::Result<()> {
+        let sync_res = self.pinned_unsynced.sync_all();
         crate::backend::hometrash::sync_folders(&mut self.unsynced);
         if self.trashed.is_empty() {
-            return;
+            return sync_res;
         }
         let home = std::mem::take(&mut self.home);
         self.newest.clear();
@@ -329,6 +329,15 @@ impl Deferred {
                 }
             }
         }
+        sync_res
+    }
+}
+
+pub(super) fn merge_settle_outcome(dst_top: &Path, outcome: Result<(), FleaError>, settle_err: Option<std::io::Error>) -> Result<(), FleaError> {
+    match (outcome, settle_err) {
+        (Err(mut err), Some(e)) => { err.msg.push_str(&format!("; folder sync failed: {}", crate::error::io_message(&e))); Err(err) }
+        (Ok(()), Some(e)) => Err(FleaError { where_: "transfer".into(), path: flea::bytename::path_text(dst_top).into_owned(), msg: format!("{}: {}", crate::backend::durable::DIR_UNCONFIRMED, crate::error::io_message(&e)) }),
+        (res, None) => res,
     }
 }
 

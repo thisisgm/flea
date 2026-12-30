@@ -242,7 +242,7 @@ pub(crate) fn finish_staged(
             #[cfg(test)]
             crate::backend::durable::test_log("remove");
             if let Some(parent) = item.src.parent() {
-                durability.touch(parent);
+                durability.touch_source(parent);
             }
             StagedFinish::Moved
         }

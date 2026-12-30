@@ -235,9 +235,12 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
 pub(crate) fn rename_to_home_batched(
     original: &Path,
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
-    pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
+    mut pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
     durable: &mut Option<bool>,
 ) -> Option<Result<Entry, String>> {
+    if let Some(set) = pinned.as_deref_mut() && crate::backend::opsreq::destdir::is_held(original) {
+        set.reserve_for(original.parent().unwrap_or(original), 2);
+    }
     let target = match crate::backend::opsreq::destdir::resolve_held_existing(original) {
         Ok(target) => target,
         Err(_) => return Some(Err(crate::backend::collide::TRASH_REFUSED.to_string())),
@@ -266,8 +269,8 @@ pub(crate) fn rename_to_home_batched(
     // The batch syncs Trash and pinned parents once at settle; a lone call syncs its pinned parent now.
     if let Some(dir) = target.into_pinned_dir() {
         match pinned {
-            Some(set) => set.push(dir),
-            None => sync_pinned_dir(&dir),
+            Some(set) => set.push(dir, original.parent().unwrap_or(original).to_path_buf()),
+            None => { let _ = sync_pinned_dir(&dir); }
         }
         unsynced.extend([files, info]);
     } else {
@@ -295,13 +298,14 @@ pub(crate) fn test_take_pinned_syncs() -> Vec<(u64, u64)> {
 }
 
 // Syncs an already-pinned directory descriptor directly without re-walking any path.
-pub(crate) fn sync_pinned_dir(dir: &std::fs::File) {
+pub(crate) fn sync_pinned_dir(dir: &std::fs::File) -> std::io::Result<()> {
+    let result = dir.sync_all();
     #[cfg(test)]
-    if let Ok(meta) = dir.metadata() {
+    if result.is_ok() && let Ok(meta) = dir.metadata() {
         use std::os::unix::fs::MetadataExt;
         PINNED_SYNCS.with(|v| v.borrow_mut().push((meta.dev(), meta.ino())));
     }
-    let _ = dir.sync_all();
+    result
 }
 
 // Syncs every folder a batch of renames left, once each; the entries are real already, so a failed sync is ignored.

@@ -7,11 +7,17 @@ use std::sync::{Arc, Mutex};
 #[cfg(test)]
 use std::sync::Condvar;
 
+#[path = "durable_devs.rs"]
+mod devs;
 #[path = "durable_pinned.rs"]
 mod pinned;
+pub(crate) use devs::note_peak_open;
 pub(crate) use pinned::fsync_dir_file;
 #[cfg(test)]
-pub(crate) use pinned::test_set_fail_dir_id;
+pub(crate) use devs::{
+    test_set_fail_dir_id, test_set_fail_syncfs_dev, test_set_fake_dev_prefixes,
+    test_take_peak_open, test_track_peak_under,
+};
 
 // Test builds only: forced-durable paths, injected mountinfo text, fsync fault flags, flush counts; a release build has none of it.
 #[cfg(test)]
@@ -317,27 +323,11 @@ impl Durability {
             self.release_held();
             return Ok(());
         }
-        // The clone shares the first file's baseline and drops before its original's final close.
         #[cfg(test)]
-        if FAIL_CLONE.with(|v| v.get()) {
-            self.release_held();
-            self.unsettled = true;
-            return Err(std::io::Error::other("unconfirmed batch"));
-        }
-        let clone = match self.held.first().and_then(|f| f.try_clone().ok()) {
-            Some(c) => c,
-            None => {
-                self.release_held();
-                self.unsettled = true;
-                return Err(std::io::Error::other("unconfirmed batch"));
-            }
-        };
-        #[cfg(test)]
-        ORDER_LOG.with(|v| v.borrow_mut().push("clone".to_string()));
-        let result = syncfs_fd(&clone);
-        drop(clone);
-        #[cfg(test)]
-        ORDER_LOG.with(|v| v.borrow_mut().push("clone-drop".to_string()));
+        let fail_clone = FAIL_CLONE.with(|v| v.get());
+        #[cfg(not(test))]
+        let fail_clone = false;
+        let result = devs::syncfs_held_files(&self.held, fail_clone, syncfs_fd_for);
         self.release_held();
         // A failed confirm still hands every file to a wave and stays sticky for every later source.
         if result.is_err() {
@@ -418,16 +408,34 @@ impl Durability {
         self.touched.insert(dir.to_path_buf());
     }
 
+    pub fn touch_source(&mut self, dir: &Path) {
+        #[cfg(test)]
+        TOUCH_CALLS.with(|v| v.set(v.get() + 1));
+        if self.durable { self.pinned.touch_source(dir); }
+    }
+
     pub fn touch_pinned_path(&mut self, pinned_dir: &Path, named_dir: &Path) {
         #[cfg(test)]
         TOUCH_CALLS.with(|v| v.set(v.get() + 1));
-        if self.durable { self.pinned.touch_path(pinned_dir, named_dir); }
+        if self.durable { self.pinned.touch_path(pinned_dir, named_dir, &mut self.touched); }
     }
 
     pub fn touch_pinned_file(&mut self, dir: &std::fs::File, named_dir: &Path) {
         #[cfg(test)]
         TOUCH_CALLS.with(|v| v.set(v.get() + 1));
-        if self.durable { self.pinned.touch_file(dir, named_dir); }
+        if self.durable { self.pinned.touch_file(dir, named_dir, &mut self.touched); }
+    }
+
+    pub fn retire_removed_dir(&mut self, path: &Path) {
+        if !self.durable { return; }
+        if self.last.as_deref() == Some(path) { self.last = None; }
+        self.pinned.retire_removed_dir(path, &mut self.touched);
+    }
+
+    pub fn note_deferred_sync_failed(&mut self) { self.pinned.note_deferred_sync_failed(); }
+
+    fn has_pending_work(&self) -> bool {
+        !self.held.is_empty() || !self.touched.is_empty() || self.pinned.has_pending()
     }
 
     pub fn note_file_failed(&mut self) {
@@ -454,12 +462,14 @@ impl Durability {
     // One confirm for a whole batch; held files settle first so no source goes before its bytes.
     pub fn flush_dirs_for_many(&mut self, dsts: &[PathBuf]) -> std::io::Result<()> {
         self.settle_held()?;
+        self.last = None;
         self.pinned.flush_matching(&mut self.touched, Some(dsts))
     }
 
     // Every touched directory, best effort; held files settle first so no source goes early.
     pub fn flush_dirs(&mut self) -> std::io::Result<()> {
         self.settle_held()?;
+        self.last = None;
         self.pinned.flush_matching(&mut self.touched, None)
     }
 }
@@ -555,15 +565,19 @@ pub fn fsync_dir(path: &Path) -> std::io::Result<()> {
 }
 
 // One filesystem-wide confirm on the pre-write fd, before vfat's final writable closes.
-fn syncfs_fd(file: &std::fs::File) -> std::io::Result<()> {
+fn syncfs_fd(file: &std::fs::File) -> std::io::Result<()> { syncfs_fd_for(file, None) }
+
+fn syncfs_fd_for(file: &std::fs::File, dev: Option<u64>) -> std::io::Result<()> {
     // Refused before counting, so a failed confirm never reads as confirmed.
     #[cfg(test)]
     {
         let errno = FAIL_SYNCFS.with(|v| v.get());
-        if errno != 0 {
-            return Err(std::io::Error::from_raw_os_error(errno));
-        }
+        if errno != 0 { return Err(std::io::Error::from_raw_os_error(errno)); }
+        let dev_errno = devs::syncfs_dev_errno(dev);
+        if dev_errno != 0 { return Err(std::io::Error::from_raw_os_error(dev_errno)); }
     }
+    #[cfg(not(test))]
+    let _ = dev;
     use std::os::unix::io::AsRawFd;
     let rc = unsafe { syncfs(file.as_raw_fd()) };
     if rc != 0 {
@@ -642,23 +656,26 @@ pub fn finish(id: usize, tx: &std::sync::mpsc::Sender<crate::backend::opsreq::Op
 }
 
 fn confirm_finish(id: usize, tx: &std::sync::mpsc::Sender<crate::backend::opsreq::OpMsg>, durability: &mut Durability, dest: &Path, landed: usize) -> Finish {
-    // Nothing to confirm sends no syncfs; finish still drains the held descriptors, so an eject never waits on one.
-    if landed == 0 {
+    if durability.pinned.deferred_failed() && !durability.durable {
+        return Finish { ok: false, note: DIR_UNCONFIRMED.to_string() };
+    }
+    // Nothing landed and no dirty work sends no syncfs; finish still drains held descriptors so an eject never waits on one.
+    if landed == 0 && !durability.has_pending_work() {
         return Finish { ok: false, note: String::new() };
     }
     if durability.rclone {
-        return Finish { ok: false, note: RCLONE_NOTE.to_string() };
+        return Finish { ok: false, note: if landed > 0 { RCLONE_NOTE.to_string() } else { String::new() } };
     }
     if !durability.durable {
         return Finish { ok: false, note: String::new() };
     }
     let _ = tx.send(crate::backend::opsreq::OpMsg::Meta { line: writing_line(id, &drive_name(dest)) });
+    let flushed = durability.flush_dirs();
     if durability.file_failed {
         return Finish { ok: false, note: String::new() };
     }
-    // flush_dirs settles held files first, so every file is handed to a wave before the folders confirm.
-    match durability.flush_dirs() {
-        Ok(()) => Finish { ok: true, note: String::new() },
+    match flushed {
+        Ok(()) => Finish { ok: landed > 0, note: String::new() },
         Err(_) => Finish { ok: false, note: DIR_UNCONFIRMED.to_string() },
     }
 }
@@ -670,7 +687,7 @@ pub fn test_reset() {
     crate::backend::extclass::test_reset_link_reads();
     FAIL_FILE.with(|v| v.set(false));
     FAIL_DIR.with(|v| v.set(false));
-    pinned::reset_fail_dir_id();
+    devs::reset_test_seams();
     FILE_FLUSHES.with(|v| v.set(0));
     DIR_FLUSHES.with(|v| v.set(0));
     FAIL_RANGE_WRITE.with(|v| v.set(false));
@@ -691,7 +708,7 @@ pub fn test_reset() {
 pub fn test_reset_counts() {
     FAIL_FILE.with(|v| v.set(false));
     FAIL_DIR.with(|v| v.set(false));
-    pinned::reset_fail_dir_id();
+    devs::reset_test_counts();
     FILE_FLUSHES.with(|v| v.set(0));
     DIR_FLUSHES.with(|v| v.set(0));
     FAIL_RANGE_WRITE.with(|v| v.set(false));

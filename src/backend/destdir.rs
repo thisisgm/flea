@@ -31,10 +31,10 @@ pub(crate) use registry::test_take_lookups;
 pub(crate) use registry::{is_held, is_proved, open_folders, spelled};
 use registry::{forget, note, prove};
 #[cfg(test)]
-pub(crate) use walk::test_take_walks;
+pub(crate) use walk::{resolve_held_or_create_parent_tracking, test_take_walks};
 pub(crate) use walk::{
     held_vacant, open_child_held_dir, open_or_create_held_parent_tracking, pin_held_root,
-    resolve_held_dir, resolve_held_existing, resolve_held_or_create_parent_tracking, HeldTarget,
+    resolve_held_dir, resolve_held_existing, resolve_held_or_create_parent_ancestors, HeldTarget,
     WalkError, SYMLINK_REFUSED,
 };
 
@@ -394,3 +394,6 @@ mod walk_guard_tests;
 #[cfg(test)]
 #[path = "destwalk_durability_tests.rs"]
 mod walk_durability_tests;
+#[cfg(test)]
+#[path = "destwalk_r4_tests.rs"]
+mod walk_r4_tests;

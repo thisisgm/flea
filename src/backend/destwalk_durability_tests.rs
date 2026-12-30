@@ -247,7 +247,7 @@ fn deferred_nested_held_replaces_coalesce_pinned_parent_sync() {
         deferred.trash_one(&held.at().join(format!("a/b/h{i}.txt")), &cancel).expect("home trashed");
     }
     assert!(test_take_pinned_syncs().is_empty(), "home Trash Replace must defer pinned parent sync until settle");
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     assert_eq!(test_take_pinned_syncs(), vec![real_b_id], "expected 1 coalesced pinned sync at settle for 10 home Replaces");
 
     // Topdir Trash: 10 siblings in held a/b under one Deferred session.
@@ -262,7 +262,7 @@ fn deferred_nested_held_replaces_coalesce_pinned_parent_sync() {
         deferred.trash_one(&held.at().join(format!("a/b/t{i}.txt")), &cancel).expect("topdir trashed");
     }
     assert!(test_take_pinned_syncs().is_empty(), "topdir Trash Replace must defer pinned parent sync until settle");
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     assert_eq!(test_take_pinned_syncs(), vec![real_b_id], "expected 1 coalesced pinned sync at settle for 10 topdir Replaces");
 }
 
@@ -301,7 +301,7 @@ fn homerestore_sync_batch_bounds_open_dir_fds_at_64() {
         let extra = durable::test_open_under(&dest).saturating_sub(baseline);
         peak_extra = peak_extra.max(extra);
     }
-    batch.close();
+    batch.close().expect("sync batch close");
 
     assert!(peak_extra <= 64, "SyncBatch held {peak_extra} simultaneous open dir fds (cap is 64)");
     assert_eq!(durable::test_open_under(&dest), baseline, "all SyncBatch dir fds closed on drop");

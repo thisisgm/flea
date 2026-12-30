@@ -561,8 +561,8 @@ fn run_transfer_into(
     // The bytes the throttled lines left unreported go out before the drive flush, which the card shows as copied.
     pace.close(&tx, id, &settled);
     // A batch that replaced nothing lists nothing; every Replace settles here, cancel included.
-    if let Some(slot) = deferred.as_mut() {
-        slot.settle(&mut steps);
+    if let Some(slot) = deferred.as_mut() && slot.settle(&mut steps).is_err() {
+        durability.note_deferred_sync_failed();
     }
     run.finish(&mut steps);
     durability.manifests.persist(history.as_deref(), &mut steps);

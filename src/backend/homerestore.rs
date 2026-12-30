@@ -1,19 +1,22 @@
 // Undo puts a home Trash entry back in-process, the way gvfsd-trash restores it, when the entry's own record proves it.
-use crate::backend::hometrash::{home_trash_root, info_name, sync_folders, sync_pinned_dir};
+use crate::backend::hometrash::{home_trash_root, info_name, sync_folders};
 use crate::backend::opsreq::destdir::{
-    is_held, resolve_held_or_create_parent_tracking, spelled, HeldTarget, WalkError,
+    is_held, resolve_held_or_create_parent_ancestors, spelled, HeldTarget, WalkError,
     SYMLINK_REFUSED,
 };
 use crate::backend::trash::Entry;
 use crate::error::FleaError;
 use crate::paths::percent_decode_bytes;
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+
+#[path = "pinned_sync.rs"]
+mod pinned_sync;
+pub(crate) use pinned_sync::PinnedSyncSet;
 
 // The whole sentence undo refuses with when an item already has the trashed item's name.
 pub(crate) const RESTORE_TAKEN: &str = "an item with that name is already there, so undo left it in the Trash";
@@ -34,10 +37,14 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), FleaError>> 
         return None;
     }
     let parent = entry.original.parent()?;
-    let mut created_dirs = Vec::new();
+    let mut ancestors = Vec::new();
     let target = if is_held(&entry.original) {
-        let mut record = |dir: File| created_dirs.push(dir);
-        match resolve_held_or_create_parent_tracking(&entry.original, Some(&mut record)) {
+        BATCH.with(|open| {
+            if let Some(batch) = open.borrow_mut().as_mut() {
+                batch.pinned.reserve_for(parent, 2);
+            }
+        });
+        match resolve_held_or_create_parent_ancestors(&entry.original, &mut ancestors) {
             Ok(target) => target,
             Err(WalkError::Symlink) => {
                 return Some(Err(crate::backend::trash::restore_error(SYMLINK_REFUSED)));
@@ -81,22 +88,27 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), FleaError>> 
         dirs.insert(parent.to_path_buf());
     }
     // An open batch retains pinned parent fds and paths for its one sync at close; a lone restore syncs now.
+    let mut sync_err: Option<std::io::Error> = None;
     BATCH.with(|open| match open.borrow_mut().as_mut() {
         Some(batch) => {
             batch.paths.append(&mut dirs);
-            for dir in created_dirs.into_iter().chain(pinned_parent) {
-                batch.push_pinned(dir);
-            }
+            batch.admit_chain(pinned_parent, parent, ancestors);
         }
         None => {
             let mut batch = RestoreBatch::default();
-            for dir in created_dirs.into_iter().chain(pinned_parent) {
-                batch.push_pinned(dir);
-            }
-            batch.sync_pinned();
+            batch.admit_chain(pinned_parent, parent, ancestors);
+            sync_err = batch.sync_pinned().err();
             sync_folders(&mut dirs);
         }
     });
+    if let Some(error) = sync_err {
+        let mut err = crate::backend::trash::restore_error(&format!(
+            "restored item, but its folder could not be confirmed: {}",
+            crate::error::io_message(&error)
+        ));
+        err.where_ = INCOMPLETE.to_string();
+        return Some(Err(err));
+    }
     Some(Ok(()))
 }
 
@@ -131,44 +143,6 @@ fn move_back_at(
     )
 }
 
-// Caps simultaneously held open directory descriptors in RestoreBatch and Deferred trash sessions to prevent EMFILE.
-pub(crate) const MAX_OPEN_SYNC_DIRS: usize = 64;
-
-#[derive(Default)]
-pub(crate) struct PinnedSyncSet {
-    seen: HashSet<(u64, u64)>,
-    pinned: Vec<File>,
-}
-
-impl PinnedSyncSet {
-    pub(crate) fn push(&mut self, dir: File) {
-        if let Ok(meta) = dir.metadata() {
-            let key = (meta.dev(), meta.ino());
-            if self.seen.contains(&key) {
-                return;
-            }
-            if self.pinned.len() >= MAX_OPEN_SYNC_DIRS {
-                self.sync_all();
-            }
-            self.seen.insert(key);
-            self.pinned.push(dir);
-        } else {
-            if self.pinned.len() >= MAX_OPEN_SYNC_DIRS {
-                self.sync_all();
-            }
-            self.pinned.push(dir);
-        }
-    }
-
-    // Syncs in reverse insertion order so newly created ancestor chains flush deepest-first, then drops all fds.
-    pub(crate) fn sync_all(&mut self) {
-        self.seen.clear();
-        for dir in std::mem::take(&mut self.pinned).into_iter().rev() {
-            sync_pinned_dir(&dir);
-        }
-    }
-}
-
 #[derive(Default)]
 struct RestoreBatch {
     paths: BTreeSet<PathBuf>,
@@ -176,12 +150,18 @@ struct RestoreBatch {
 }
 
 impl RestoreBatch {
-    fn push_pinned(&mut self, dir: File) {
-        self.pinned.push(dir);
+    // Admits leaf parent first, then created/existing ancestors strictly deepest-first so spills stay ordered.
+    fn admit_chain(&mut self, leaf_parent: Option<File>, parent_path: &Path, ancestors: Vec<(PathBuf, (u64, u64))>) {
+        if let Some(dir) = leaf_parent {
+            self.pinned.push(dir, parent_path.to_path_buf());
+        }
+        for (path, id) in ancestors.into_iter().rev() {
+            self.pinned.push_ancestor(path, id);
+        }
     }
 
-    fn sync_pinned(&mut self) {
-        self.pinned.sync_all();
+    fn sync_pinned(&mut self) -> std::io::Result<()> {
+        self.pinned.sync_all()
     }
 }
 
@@ -209,19 +189,28 @@ impl SyncBatch {
         Self { opened }
     }
 
-    // Closes the batch at the point the next step needs its folders synced; the drop does the syncing.
-    pub(crate) fn close(self) {}
+    // Closes and syncs the batch, returning the first pinned-directory sync error (including across spills).
+    pub(crate) fn close(mut self) -> std::io::Result<()> {
+        self.flush()
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if !self.opened {
+            return Ok(());
+        }
+        self.opened = false;
+        let Some(mut batch) = BATCH.with(|open| open.borrow_mut().take()) else {
+            return Ok(());
+        };
+        let pinned = batch.sync_pinned();
+        sync_folders(&mut batch.paths);
+        pinned
+    }
 }
 
 impl Drop for SyncBatch {
-    // The items are back already, so a folder that will not sync is not a failure.
     fn drop(&mut self) {
-        if self.opened
-            && let Some(mut batch) = BATCH.with(|open| open.borrow_mut().take())
-        {
-            batch.sync_pinned();
-            sync_folders(&mut batch.paths);
-        }
+        let _ = self.flush();
     }
 }
 

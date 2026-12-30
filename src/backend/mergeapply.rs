@@ -96,12 +96,15 @@ pub(crate) fn merge_folder(
     let mut deferred = Deferred::begin();
     let table = crate::backend::collide::Table::read(dst_top);
     let r = merge_into(src, dst_top, dest, moving, inner, &table, steps, cancel, &mut sink, &mut carried, &mut manifest, ctx, counts, &mut deferred);
-    deferred.settle(steps);
-    if moving {
-        remove_emptied(src, steps);
-        return r;
-    }
-    finish_manifest(src, dst_top, manifest, steps, &r, counts.merged)
+    let settle_err = deferred.settle(steps).err();
+    if settle_err.is_some() { ctx.note_deferred_sync_failed(); }
+    let outcome = if moving {
+        remove_emptied(src, steps, ctx);
+        r
+    } else {
+        finish_manifest(src, dst_top, manifest, steps, &r, counts.merged)
+    };
+    replacedefer::merge_settle_outcome(dst_top, outcome, settle_err)
 }
 
 // The manifest names only what the merge created, so undo removes those and never a file already there.
@@ -256,7 +259,7 @@ fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path, pinned_dir: &H
                 outcome = nested;
                 break;
             }
-            if fold.land.moving { fold.batch.defer_emptied(src_inner, fold.land.steps); }
+            if fold.land.moving { fold.batch.defer_emptied(src_inner, fold.land.steps, fold.land.ctx); }
             continue;
         }
         // Files that exist in both take the second card's answer, asked once before anything was written.
@@ -307,9 +310,10 @@ pub(crate) fn removed_empty_dir(path: &std::path::Path) -> Result<Step, FleaErro
 }
 
 // Removes a source folder the merge emptied and journals it only when the remove landed.
-pub(crate) fn remove_emptied(path: &Path, steps: &mut Vec<Step>) {
+pub(crate) fn remove_emptied(path: &Path, steps: &mut Vec<Step>, ctx: &mut Durability) {
     let removed = removed_empty_dir(path).ok();
     if std::fs::remove_dir(path).is_ok() {
+        ctx.retire_removed_dir(path);
         steps.extend(removed);
     }
 }
