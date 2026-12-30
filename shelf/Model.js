@@ -266,7 +266,7 @@ function ringsOf(text) {
   } catch (e) {
     return -1
   }
-  var n = doc ? Number(doc.summon) : -1
+  var n = doc && typeof doc.summon === "number" ? doc.summon : -1
   return isFinite(n) && n >= 0 ? n : -1
 }
 
