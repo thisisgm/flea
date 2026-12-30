@@ -1,5 +1,5 @@
 // Suppresses wire re-emission when a structural watch delta leaves the standing search answer unchanged.
-use super::super::searchwatch::RowTouch;
+use super::super::searchwatch::{LostTouch, RowTouch};
 use super::WindowChange;
 use crate::backend::answersizes;
 use crate::backend::listing::Listing;
@@ -98,6 +98,7 @@ pub(crate) struct StructuralDelta {
     pub touched: BTreeSet<PathBuf>,
     pub(in crate::backend) row_touches: BTreeMap<PathBuf, RowTouch>,
     pub touched_all: bool,
+    pub(in crate::backend) lost_touch: Option<LostTouch>,
     pub hits_query: bool,
     pub force_emit: bool,
 }
@@ -105,11 +106,9 @@ pub(crate) struct StructuralDelta {
 impl StructuralDelta {
     pub(crate) fn forced() -> Self {
         Self {
-            touched: BTreeSet::new(),
-            row_touches: BTreeMap::new(),
-            touched_all: false,
             hits_query: true,
             force_emit: true,
+            ..Self::default()
         }
     }
 }
@@ -147,7 +146,7 @@ pub(super) fn publish_delta_answer(
     searchreq::emit_session_answer(out, st, tb, pool, answer);
 }
 
-fn try_suppress_delta(
+pub(super) fn try_suppress_delta(
     st: &mut State,
     answer: &Answer,
     delta: &StructuralDelta,
@@ -162,8 +161,9 @@ fn try_suppress_delta(
     }
     if answersizes::affects_displayed(&st.listing, &st.dirsizes, &delta.touched, delta.touched_all)
         || (delta.touched_all || !delta.touched.is_empty())
-            && st.search_remap.window.changed(st, answer.count, &delta.touched, &delta.row_touches, true)
-                != WindowChange::Unchanged
+            && st.search_remap.window.changed(
+                st, answer.count, &delta.touched, &delta.row_touches, true, delta.lost_touch.as_ref(),
+            ) != WindowChange::Unchanged
     {
         return false;
     }

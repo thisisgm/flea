@@ -239,22 +239,49 @@ fn tagged_destination_already_shown_stays_quiet_on_late_moved_to() {
 
 #[test]
 fn hidden_stage_rename_back_refreshes_equal_facts_only_for_nonempty_destination() {
-    use crate::backend::windowreq;
+    assert_hidden_stage_rename_back(None);
+}
+
+#[test]
+fn hidden_stage_rename_back_before_touch_cap_preserves_destination() {
+    assert_hidden_stage_rename_back(Some(true));
+}
+
+#[test]
+fn hidden_stage_rename_back_after_touch_cap_preserves_destination() {
+    assert_hidden_stage_rename_back(Some(false));
+}
+
+fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
+    use crate::backend::{searchwatch::TOUCHED_CAP, windowreq};
 
     for (before_bytes, after_bytes) in [("", ""), ("old", "new")] {
         let dir = TestDir::new("hidden-stage-rename-back");
-        let needle = dir.file("needle", before_bytes);
+        let needle = dir.isolated_file("needle", before_bytes);
         let stage = dir.join(".stage");
+        dir.dir("noise");
         let mut h = R2NoopHarness::open(&dir, "needle", 10, false);
         let stamp = h.st.generation;
         let (mut shown, _) = windowreq::window_metas(&mut h.st, 0, 1).unwrap();
 
+        let burst = || {
+            for i in 0..TOUCHED_CAP {
+                dir.file(&format!("noise/item_{i:04}"), "");
+            }
+            h.watch_core().wait_touched(Path::new("only-a-saturated-batch-can-report-this-path"));
+        };
+        if burst_after_rewrite == Some(false) {
+            burst();
+        }
         std::fs::rename(&needle, &stage).unwrap();
         if before_bytes != after_bytes {
             std::fs::write(&stage, after_bytes).unwrap();
         }
         std::fs::rename(&stage, &needle).unwrap();
         assert_eq!(std::fs::read(&needle).unwrap(), after_bytes.as_bytes());
+        if burst_after_rewrite == Some(true) {
+            burst();
+        }
 
         // Model a filesystem timestamp tie while still checking the actual inode and size.
         let (current, _) = windowreq::window_metas(&mut h.st, 0, 1).unwrap();
@@ -263,7 +290,7 @@ fn hidden_stage_rename_back_refreshes_equal_facts_only_for_nonempty_destination(
         assert!(shown == current, "staging preserves all other published facts");
         h.st.search_remap.window.record(stamp, 0, &shown);
 
-        h.watch_core().wait_touched(Path::new("needle"));
+        h.watch_core().flush();
         let wire = h.drain_worker_delta();
         let expected = usize::from(before_bytes != after_bytes);
         assert_eq!(h.st.generation, stamp + expected as u64, "destination {before_bytes:?}: {wire}");
@@ -271,4 +298,43 @@ fn hidden_stage_rename_back_refreshes_equal_facts_only_for_nonempty_destination(
         assert!(h.drain_worker_delta().is_empty(), "one batch can only refresh once");
         h.close();
     }
+}
+
+#[test]
+fn structural_comparison_checks_direct_hits_before_other_row_stats() {
+    use crate::backend::searchdelta::{StructuralDelta, noop::try_suppress_delta};
+    use crate::backend::{searchwatch::RowTouch, statx};
+
+    let dir = TestDir::new("structural-comparison-stats");
+    let names: Vec<_> = (0..20).map(|i| format!("needle_{i:02}")).collect();
+    for name in &names {
+        dir.isolated_file(name, if *name == names[0] { "" } else { "v" });
+    }
+    let mut h = R2NoopHarness::open(&dir, "needle", names.len(), false);
+    let answer = h.st.search_session.as_mut().unwrap().re_answer_now().unwrap();
+
+    for row in [0, names.len() - 1] {
+        let delta = StructuralDelta {
+            touched: [names[row].clone().into()].into(),
+            row_touches: [(names[row].clone().into(), RowTouch::Changed)].into(),
+            ..Default::default()
+        };
+        let calls = statx::calls::watch(dir.path());
+        assert!(!try_suppress_delta(&mut h.st, &answer, &delta));
+        for name in &names {
+            assert!(calls.for_name(name).is_empty(), "direct hit at row {row} statted {name}");
+        }
+    }
+
+    let delta = StructuralDelta {
+        touched: [names[0].clone().into()].into(),
+        row_touches: [(names[0].clone().into(), RowTouch::Destination)].into(),
+        ..Default::default()
+    };
+    let calls = statx::calls::watch(dir.path());
+    assert!(try_suppress_delta(&mut h.st, &answer, &delta));
+    for name in &names {
+        assert_eq!(calls.for_name(name).len(), 1, "comparison stats for {name}");
+    }
+    h.close();
 }

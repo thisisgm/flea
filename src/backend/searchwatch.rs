@@ -28,6 +28,7 @@ const MASK: u32 =
 pub(super) const TOUCHED_CAP: usize = 4096;
 #[path = "searchwatch_events.rs"]
 mod events;
+pub(super) use events::LostTouch;
 
 const FLAGS: c_int = 0x80000 | 0x800;
 static NEXT: AtomicUsize = AtomicUsize::new(1);
@@ -57,6 +58,7 @@ pub(crate) struct Delta {
     pub touched: BTreeSet<PathBuf>,
     pub(super) row_touches: BTreeMap<PathBuf, RowTouch>,
     pub touched_all: bool,
+    pub(super) lost_touch: Option<LostTouch>,
     pub overflow: bool,
     pub failed: bool,
 }
@@ -80,24 +82,57 @@ impl Delta {
             return;
         }
         if self.touched.len() >= TOUCHED_CAP && !self.touched.contains(&path) {
-            self.touched.clear();
-            self.row_touches.clear();
-            self.touched_all = true;
+            self.lose_touches();
         } else {
             self.touched.insert(path);
         }
     }
 
     pub(super) fn record_row_touch(&mut self, path: PathBuf, kind: RowTouch) {
-        if self.touched_all {
-            return;
+        if !self.touched_all {
+            self.record_touched(path.clone());
         }
-        self.record_touched(path.clone());
         if self.touched_all {
-            return;
+            LostTouch::record(&mut self.lost_touch, &path, kind);
+        } else {
+            let recorded = self.row_touches.entry(path).or_insert(kind);
+            *recorded = (*recorded).max(kind);
         }
-        let recorded = self.row_touches.entry(path).or_insert(kind);
-        *recorded = (*recorded).max(kind);
+    }
+
+    pub(super) fn lose_touches(&mut self) {
+        for (path, kind) in &self.row_touches {
+            LostTouch::record(&mut self.lost_touch, path, *kind);
+        }
+        self.touched.clear();
+        self.row_touches.clear();
+        self.touched_all = true;
+    }
+
+    pub(super) fn merge_touches(&mut self, other: Self) {
+        if other.touched_all {
+            self.lose_touches();
+        }
+        for path in other.touched {
+            if self.touched_all {
+                break;
+            }
+            self.record_touched(path);
+        }
+        if self.touched_all {
+            // Paths may have been discarded before their row reasons were transferred.
+            if let Some(lost) = other.lost_touch {
+                LostTouch::merge(&mut self.lost_touch, lost);
+            }
+            for (path, kind) in other.row_touches {
+                LostTouch::record(&mut self.lost_touch, &path, kind);
+            }
+        } else {
+            for (path, kind) in other.row_touches {
+                let recorded = self.row_touches.entry(path).or_insert(kind);
+                *recorded = (*recorded).max(kind);
+            }
+        }
     }
 }
 

@@ -1,5 +1,37 @@
 use super::*;
 
+// One common directory and the strongest reason bound the discarded path detail.
+pub(in crate::backend) struct LostTouch {
+    pub(in crate::backend) dir: PathBuf,
+    pub(in crate::backend) kind: RowTouch,
+}
+
+impl LostTouch {
+    pub(super) fn record(summary: &mut Option<Self>, path: &Path, kind: RowTouch) {
+        let dir = path.parent().unwrap_or(Path::new(""));
+        if let Some(summary) = summary {
+            summary.include(dir, kind);
+        } else {
+            *summary = Some(Self { dir: dir.to_path_buf(), kind });
+        }
+    }
+
+    pub(super) fn merge(summary: &mut Option<Self>, other: Self) {
+        if let Some(summary) = summary {
+            summary.include(&other.dir, other.kind);
+        } else {
+            *summary = Some(other);
+        }
+    }
+
+    fn include(&mut self, dir: &Path, kind: RowTouch) {
+        self.kind = self.kind.max(kind);
+        while !dir.starts_with(&self.dir) {
+            self.dir.pop();
+        }
+    }
+}
+
 impl Core {
     // Landing synchronously drains the kernel queue, including a burst the pump has already read.
     #[cfg(test)]
@@ -125,9 +157,7 @@ impl Core {
         if delta.overflow {
             delta.dirs.extend(state.paths.keys().cloned());
             delta.dirs.insert(PathBuf::new());
-            delta.touched.clear();
-            delta.row_touches.clear();
-            delta.touched_all = true;
+            delta.lose_touches();
         }
         delta
     }

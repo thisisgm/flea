@@ -1,5 +1,5 @@
 // Compare the rows actually sent to the last viewport after a recursive watch batch.
-use super::super::{iomount, meta, mountinfo::MountTable, searchwatch::RowTouch, state::State, statx, windowreq};
+use super::super::{iomount, meta, mountinfo::MountTable, searchwatch::{LostTouch, RowTouch}, state::State, statx, windowreq};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -38,6 +38,7 @@ impl ShownWindow {
         touched: &BTreeSet<PathBuf>,
         row_touches: &BTreeMap<PathBuf, RowTouch>,
         all: bool,
+        lost_touch: Option<&LostTouch>,
     ) -> WindowChange {
         let len = st.listing.len();
         if len == 0 {
@@ -60,17 +61,32 @@ impl ShownWindow {
             changed = WindowChange::Touched;
         }
         let link = |m: &meta::Meta| m.mode & meta::S_IFMT == meta::S_IFLNK;
+        let rows = window.zip(&self.rows).take_while(|(row, _)| *row < len);
+        let rel_path = |row| flea::bytename::text_path(st.listing.name(row));
         let mut mounts = None;
-        for (row, shown) in window.zip(&self.rows) {
-            if row >= len {
-                break;
-            }
-            let rel = flea::bytename::text_path(st.listing.name(row));
+        let direct_changed = |shown, rel: &Path, mounts: &mut _| {
+            touch_requires_refresh(shown, row_touches.get(rel).copied())
+                || entry_changed(shown, &st.base.join(rel), mounts)
+        };
+        // A direct hit settles a full check before any unrelated entry needs a stat.
+        if all && (changed == WindowChange::Touched
+            || lost_touch.is_some_and(|lost| rows.clone().any(|(row, shown)| {
+                touch_requires_refresh(shown, Some(lost.kind))
+                    && (matches!(lost.kind, RowTouch::Changed | RowTouch::OwnWrite)
+                        || !st.listing.is_dir(row) && shown.watch.is_some_and(|watch| watch.links > 1)
+                        || rel_path(row).starts_with(&lost.dir))
+            }))
+            || !touched.is_empty() && rows.clone().any(|(row, shown)| {
+                let rel = rel_path(row);
+                touched.contains(rel.as_ref()) && direct_changed(shown, &rel, &mut mounts)
+            }))
+        {
+            return WindowChange::Touched;
+        }
+        for (row, shown) in rows {
+            let rel = rel_path(row);
             if touched.contains(rel.as_ref()) {
-                if changed == WindowChange::Unchanged
-                    && (touch_requires_refresh(shown, row_touches.get(rel.as_ref()).copied())
-                        || entry_changed(shown, &st.base.join(rel), &mut mounts))
-                {
+                if !all && changed == WindowChange::Unchanged && direct_changed(shown, &rel, &mut mounts) {
                     changed = WindowChange::Touched;
                 }
                 continue;

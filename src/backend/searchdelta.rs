@@ -1,8 +1,7 @@
 // Recursive events are reconciled into the index before the loop publishes a standing-query answer.
 use super::searchsession::{AnswerDebt, Session};
-use super::searchwatch::{Delta, RowTouch, TOUCHED_CAP};
+use super::searchwatch::{Delta, RowTouch};
 use super::state::Held;
-use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -143,6 +142,7 @@ impl Session {
                 touched: delta.touched,
                 row_touches: delta.row_touches,
                 touched_all: delta.touched_all,
+                lost_touch: delta.lost_touch,
                 hits_query,
                 force_emit: partial_changed && (!delta.overflow || delta.failed),
             });
@@ -152,6 +152,7 @@ impl Session {
                 touched: delta.touched,
                 row_touches: delta.row_touches,
                 touched_all: delta.touched_all,
+                lost_touch: delta.lost_touch,
                 ..Delta::default()
             });
         }
@@ -161,9 +162,9 @@ impl Session {
 
     pub(crate) fn answer_watch_delta(&mut self, mut delta: StructuralDelta) -> Option<super::searchreq::Answer> {
         let (_, query, _) = self.standing.as_ref()?;
-        if let Some(previous) = self.pending_delta.take() {
+        if let Some(mut previous) = self.pending_delta.take() {
             delta.force_emit |= previous.force_emit;
-            delta.merge_touches(previous.touched, previous.row_touches, previous.touched_all);
+            delta.update_touches(|touches| touches.merge_touches(previous.take_touches()));
         }
         if query.is_empty() { return None; }
         if self.tags.added_pending(query) {
@@ -188,40 +189,25 @@ impl Session {
 }
 
 impl StructuralDelta {
-    fn merge_touches(&mut self, paths: BTreeSet<PathBuf>, mut row_touches: BTreeMap<PathBuf, RowTouch>, all: bool) {
-        let may_drop_detail = self.touched_all || all || self.touched.len() + paths.len() > TOUCHED_CAP;
-        let own_write = may_drop_detail
-            && self.row_touches.values().chain(row_touches.values()).any(|kind| *kind == RowTouch::OwnWrite);
-        self.update_touches(all, |delta| {
-            for path in paths {
-                if let Some(kind) = row_touches.remove(&path) {
-                    delta.record_row_touch(path, kind);
-                } else {
-                    delta.record_touched(path);
-                }
-                if delta.touched_all {
-                    break;
-                }
-            }
-        });
-        self.force_emit |= self.touched_all && own_write;
-    }
-
-    pub(super) fn update_touches(&mut self, all: bool, update: impl FnOnce(&mut Delta)) {
-        let mut delta = Delta {
+    fn take_touches(&mut self) -> Delta {
+        Delta {
             touched: std::mem::take(&mut self.touched),
             row_touches: std::mem::take(&mut self.row_touches),
-            touched_all: self.touched_all || all,
+            touched_all: self.touched_all,
+            lost_touch: self.lost_touch.take(),
             ..Delta::default()
-        };
-        if !delta.touched_all {
-            update(&mut delta);
         }
+    }
+
+    pub(super) fn update_touches(&mut self, update: impl FnOnce(&mut Delta)) {
+        let mut delta = self.take_touches();
+        update(&mut delta);
+        self.touched = delta.touched;
+        self.row_touches = delta.row_touches;
         self.touched_all = delta.touched_all;
-        if !delta.touched_all {
-            self.touched = delta.touched;
-            self.row_touches = delta.row_touches;
-        }
+        self.lost_touch = delta.lost_touch;
+        // Dropped own-write intent cannot be recovered from the snapshot alone.
+        self.force_emit |= self.lost_touch.as_ref().is_some_and(|lost| lost.kind == RowTouch::OwnWrite);
     }
 }
 
@@ -277,7 +263,7 @@ pub(crate) fn apply_meta_delta(
         session.sizes.forget_ancestors(&session.scope, &delta.touched);
     }
     if let Some(pending) = &mut session.pending_delta {
-        pending.merge_touches(delta.touched, delta.row_touches, delta.touched_all);
+        pending.update_touches(|touches| touches.merge_touches(delta));
         return;
     }
     let Some((r#gen, ref query, count)) = session.standing else {
@@ -295,7 +281,9 @@ pub(crate) fn apply_meta_delta(
     let changed = if size_hit {
         WindowChange::Indirect
     } else {
-        st.search_remap.window.changed(st, count, &delta.touched, &delta.row_touches, delta.touched_all)
+        st.search_remap.window.changed(
+            st, count, &delta.touched, &delta.row_touches, delta.touched_all, delta.lost_touch.as_ref(),
+        )
     };
     if changed == WindowChange::Unchanged {
         return;

@@ -318,8 +318,9 @@ fn consecutive_suppressed_deltas_release_remap_and_preserve_later_and_pending_re
 #[test]
 fn open_dir_watch_race_and_displayed_row_touch_behave_accurately() {
     let dir = TestDir::new("noop-opendir-and-touched");
+    // A sibling fork can otherwise keep a fixture writer open until after the watch arms.
     for i in 0..80 {
-        dir.file(&format!("needle_{i:03}.txt"), "v1");
+        dir.isolated_file(&format!("needle_{i:03}.txt"), "v1");
     }
     let mut h = NoopHarness::open(&dir, "needle_", 20);
     let g1 = h.st.generation;
@@ -329,10 +330,8 @@ fn open_dir_watch_race_and_displayed_row_touch_behave_accurately() {
     let mut changed = Vec::new();
     super::super::run::say_changed(&mut changed, &mut h.st);
     h.wait_structural();
-    assert!(
-        h.drain_worker_delta().is_empty(),
-        "unrelated root file raced by say_changed must still suppress"
-    );
+    let out = h.drain_worker_delta();
+    assert!(out.is_empty(), "unrelated root file raced by say_changed must still suppress: {out}");
     assert_eq!(h.st.generation, g1);
     assert_eq!(
         h.st.listing.len() + h.st.search_session.as_ref().unwrap().pending_rest_count(),

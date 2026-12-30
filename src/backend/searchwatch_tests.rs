@@ -308,3 +308,55 @@ fn search_watch_preserves_posted_hits_across_live_renames() {
     std::fs::remove_file(new).unwrap();
     settle(&mut session, &rx, "needle-new", 0);
 }
+
+#[test]
+fn touch_merge_keeps_discarded_reasons_in_either_order() {
+    for (kind, already_saturated) in [
+        (RowTouch::Destination, false),
+        (RowTouch::Destination, true),
+        (RowTouch::Close, false),
+        (RowTouch::Close, true),
+        (RowTouch::Changed, true),
+        (RowTouch::OwnWrite, true),
+    ] {
+        for touch_first in [false, true] {
+            let mut burst = Delta::default();
+            for i in 0..TOUCHED_CAP + usize::from(already_saturated) {
+                burst.record_touched(format!("unrelated_{i:04}").into());
+            }
+            assert_eq!(burst.touched_all, already_saturated);
+            assert!(burst.lost_touch.is_none());
+
+            let mut write = Delta::default();
+            write.record_row_touch("shown/needle".into(), kind);
+            let (mut first, second) = if touch_first { (write, burst) } else { (burst, write) };
+            first.merge_touches(second);
+
+            assert!(first.touched_all);
+            assert!(first.touched.is_empty() && first.row_touches.is_empty());
+            let lost = first.lost_touch.unwrap();
+            assert!(lost.kind == kind);
+            assert_eq!(lost.dir, Path::new("shown"));
+        }
+    }
+
+    let mut first = Delta::default();
+    first.record_row_touch("tree/from/needle".into(), RowTouch::Close);
+    let mut second = Delta::default();
+    second.record_row_touch("tree/to/needle".into(), RowTouch::Destination);
+    first.lose_touches();
+    second.lose_touches();
+    first.merge_touches(second);
+    let lost = first.lost_touch.unwrap();
+    assert!(lost.kind == RowTouch::Close);
+    assert_eq!(lost.dir, Path::new("tree"));
+
+    let mut first = Delta::default();
+    first.record_row_touch("needle".into(), RowTouch::Close);
+    let mut second = Delta::default();
+    second.record_row_touch("needle".into(), RowTouch::Destination);
+    first.merge_touches(second);
+    assert!(!first.touched_all);
+    assert_eq!(first.touched.len(), 1);
+    assert!(first.row_touches[Path::new("needle")] == RowTouch::Close);
+}
