@@ -212,4 +212,25 @@ fn r4_seam_source_touches_separate_and_confirmed_dest_touches_retire() {
     ctx.flush_dirs().expect("final flush");
     assert_eq!(durable::test_counts().1, 200, "final flush settles all 200 source dirs once");
     assert_eq!(ctx.pinned.source_touched_len(), 0, "confirmed source dirs retire on final flush");
+
+    // Verify movebatch::land_move same-device rename routes src.parent() to source_touched (not destination touched).
+    let src_dir = d.dir("src_same_mb");
+    let src_file = d.file("src_same_mb/f.txt", "body");
+    let dst_file = dst_dir.join("f.txt");
+    let source_id = ItemIdentity::inspect(&src_file).unwrap();
+    let cancel = AtomicBool::new(false);
+    let settled = AtomicU64::new(0);
+    let (tx, _rx) = channel();
+    let mut steps = Vec::new();
+    let mut batch = crate::backend::movebatch::MoveBatch::new();
+    let mut ctx_mb = Durability::begin(&dest);
+    match crate::backend::movebatch::land_move(
+        crate::backend::opsreq::TransferItem { id: 1, index: 0, name: "f.txt", src: &src_file, dst: &dst_file, source: source_id },
+        &cancel, &tx, &settled, &mut steps, &mut ctx_mb, &mut batch,
+    ) {
+        crate::backend::movebatch::MoveOutcome::Done(Ok(())) => {}
+        _ => panic!("same-device move should complete"),
+    }
+    assert_eq!(ctx_mb.pinned.source_touched_len(), 1, "same-device source parent routed to source_touched");
+    assert!(src_dir.exists());
 }

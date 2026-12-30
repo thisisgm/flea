@@ -106,7 +106,7 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), FleaError>> 
             "restored item, but its folder could not be confirmed: {}",
             crate::error::io_message(&error)
         ));
-        err.where_ = INCOMPLETE.to_string();
+        err.where_ = RESTORED_UNCONFIRMED.to_string();
         return Some(Err(err));
     }
     Some(Ok(()))
@@ -121,6 +121,8 @@ fn read_record(record: &Path) -> Option<Vec<u8>> {
 
 // Internal until the journal has used the disposition to decide whether it can keep the entry.
 pub(crate) const INCOMPLETE: &str = "undo-restore-incomplete";
+// The item was restored and its Trash record removed, and only parent directory confirmation failed.
+pub(crate) const RESTORED_UNCONFIRMED: &str = "undo-restore-unconfirmed";
 
 #[cfg(test)]
 fn move_back(kept: &Path, original: &Path) -> Result<(), crate::backend::copyfile::Unmoved> {

@@ -134,12 +134,13 @@ fn r4_0300_parent_spill_surfaces_sync_error_and_continues_draining() {
     let mut ctx = Durability::begin(m_held.at());
     let mut counts = Counts::default();
     let mut m_steps = Vec::new();
-    let err = mergeapply::merge_folder(
+    mergeapply::merge_folder(
         3, &m_src, &m_held.at().join("trip"), m_held.at(), false, &inner, &mut m_steps, &cancel, &tx, 0, "trip",
         &settled, &mut ctx, &mut counts,
     )
-    .expect_err("Deferred 0300 parent EBADF across 64-parent spill must surface");
-    assert!(err.msg.contains(DIR_UNCONFIRMED) || err.msg.contains("sync"), "unexpected error: {}", err.msg);
+    .expect("all replacements landed while sync error is recorded for finish");
+    let fin = durable::finish(3, &tx, &mut ctx, m_held.at(), counts.merged);
+    assert!(!fin.ok && fin.note.contains(DIR_UNCONFIRMED), "Deferred 0300 parent EBADF across 64-parent spill must surface: {:?}", (fin.ok, fin.note));
     assert_eq!(counts.merged, 65, "all replacements landed while sync error surfaced");
 }
 

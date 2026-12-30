@@ -37,7 +37,7 @@ fn temporary_root() -> Option<PathBuf> {
     allowed_root(&std::env::temp_dir())
 }
 
-pub(super) fn allowed_root(root: &Path) -> Option<PathBuf> {
+pub(crate) fn allowed_root(root: &Path) -> Option<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
     if !root.is_absolute() || !home.is_absolute() {
         return None;
@@ -65,7 +65,7 @@ impl TestDir {
         Self::new_in(tag, &root)
     }
 
-    pub(super) fn new_in(tag: &str, root: &Path) -> TestDir {
+    pub(crate) fn new_in(tag: &str, root: &Path) -> TestDir {
         let root = allowed_root(root).expect("test sandbox root must be absolute and outside HOME");
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("{}{}-{}-{}", PREFIX, tag, std::process::id(), n);

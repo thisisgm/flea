@@ -101,6 +101,13 @@ impl PinnedSyncSet {
                     self.seen.remove(&def.key);
                 }
                 self.cap_for_deferred(&mut evict, &mut evict_def);
+                if !evict_def.is_empty() {
+                    while self.entries.len() > MAX_OPEN_SYNC_DIRS.saturating_sub(2) {
+                        if !self.demote_shallowest() {
+                            break;
+                        }
+                    }
+                }
                 self.drain_sorted(evict, evict_def);
             } else if !self.demote_shallowest() {
                 // Only metadata-error entries remain; flush the shallowest directly so the loop always progresses.
@@ -153,14 +160,23 @@ impl PinnedSyncSet {
         }
     }
 
-    // Syncs all open and deferred entries strictly deepest-first, continuing to drain after errors,
-    // and returns the first sync error seen across this session (including prior spills).
-    pub(crate) fn sync_all(&mut self) -> io::Result<()> {
+    pub(crate) fn note_error(&mut self, error: io::Error) {
+        self.first_err.get_or_insert(error);
+    }
+
+    // Flushes and drops all open and deferred pins while preserving `first_err` for final `sync_all`.
+    pub(crate) fn flush_retain_error(&mut self) {
         self.seen.clear();
         let mut evict = std::mem::take(&mut self.entries);
         let mut evict_def = std::mem::take(&mut self.deferred);
         self.cap_for_deferred(&mut evict, &mut evict_def);
         self.drain_sorted(evict, evict_def);
+    }
+
+    // Syncs all open and deferred entries strictly deepest-first, continuing to drain after errors,
+    // and returns the first sync error seen across this session (including prior spills).
+    pub(crate) fn sync_all(&mut self) -> io::Result<()> {
+        self.flush_retain_error();
         match self.first_err.take() {
             Some(e) => Err(e),
             None => Ok(()),

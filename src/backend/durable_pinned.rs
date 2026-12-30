@@ -1,35 +1,11 @@
 // Bounded pinned-directory tracking for durable held-folder transfers and merges.
-use super::devs::{dir_id_fails, note_peak_open};
-use super::{fsync_dir, seam_flush, HELD_CAP};
+use super::devs::{fsync_dir_file, note_peak_open, open_pinned_fd, sync_deferred_path};
+use super::{fsync_dir, HELD_CAP};
 use std::collections::{HashMap, HashSet};
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-
-// `/proc/self/fd/<n>` is a kernel magic symlink to an already-pinned directory, so open with O_DIRECTORY only.
-fn open_pinned_fd(path: &Path) -> io::Result<File> {
-    note_peak_open();
-    let file = OpenOptions::new().read(true).custom_flags(crate::oflags::O_DIRECTORY).open(path)?;
-    note_peak_open();
-    Ok(file)
-}
-
-pub(super) fn fsync_dir_open(file: &File) -> io::Result<()> {
-    if dir_id_fails(file) {
-        return Err(io::Error::other("simulated dir fsync failure"));
-    }
-    #[cfg(test)]
-    super::test_log("dir");
-    file.sync_all()
-}
-
-pub(crate) fn fsync_dir_file(file: &File) -> io::Result<()> {
-    if seam_flush(true) {
-        return Err(io::Error::other("simulated fsync failure"));
-    }
-    fsync_dir_open(file)
-}
 
 struct Entry {
     dir: File,
@@ -65,18 +41,7 @@ impl DeferredDir {
 }
 
 fn sync_deferred(key: (u64, u64), def: &DeferredDir) -> io::Result<()> {
-    let Some(path) = def.named.first() else { return Ok(()) };
-    let file = match crate::backend::opsreq::destdir::resolve_held_dir(path)
-        .map_err(crate::backend::opsreq::destdir::WalkError::into_io)?
-    {
-        crate::backend::opsreq::destdir::HeldTarget::Pinned { dir, .. } => dir,
-        crate::backend::opsreq::destdir::HeldTarget::Direct(p) => crate::backend::copyfile::deep::open_long(p)?,
-    };
-    let meta = file.metadata()?;
-    if (meta.dev(), meta.ino()) != key {
-        return Err(io::Error::other("pinned directory changed"));
-    }
-    fsync_dir_file(&file)
+    def.named.first().map_or(Ok(()), |path| sync_deferred_path(key, path))
 }
 
 enum Work {
@@ -84,12 +49,6 @@ enum Work {
     Source(PathBuf),
     Pinned((u64, u64)),
     Deferred((u64, u64)),
-}
-
-enum EvictItem {
-    Pinned(Entry),
-    Touched(PathBuf),
-    Deferred((u64, u64), DeferredDir),
 }
 
 #[derive(Default)]
@@ -101,7 +60,7 @@ pub(super) struct PinnedDirs {
     failed: HashSet<PathBuf>,
     // Sticky across ordinary flushes and cap evictions so final finish never reports ok=true after an earlier failure.
     any_failed: bool,
-    deferred_failed: bool,
+    deferred_error: Option<String>,
 }
 
 impl PinnedDirs {
@@ -111,23 +70,24 @@ impl PinnedDirs {
             || !self.source_touched.is_empty()
             || !self.failed.is_empty()
             || self.any_failed
-            || self.deferred_failed
+            || self.deferred_error.is_some()
     }
 
-    pub(super) fn note_deferred_sync_failed(&mut self) {
-        self.deferred_failed = true;
+    pub(super) fn note_deferred_sync_error(&mut self, error: &io::Error) {
+        self.deferred_error
+            .get_or_insert_with(|| crate::error::io_message(error));
         self.any_failed = true;
     }
 
-    pub(super) fn deferred_failed(&self) -> bool {
-        self.deferred_failed
+    pub(super) fn deferred_error(&self) -> Option<&str> {
+        self.deferred_error.as_deref()
     }
 
     pub(super) fn touch_source(&mut self, dir: &Path) {
         self.source_touched.insert(dir.to_path_buf());
     }
 
-    pub(super) fn touch_path(&mut self, pinned_dir: &Path, named_dir: &Path, touched: &mut HashSet<PathBuf>) {
+    pub(super) fn touch_path(&mut self, pinned_dir: &Path, named_dir: &Path, touched: &HashSet<PathBuf>) {
         if let Ok(meta) = pinned_dir.metadata() {
             let key = (meta.dev(), meta.ino());
             if self.add_existing(key, named_dir) {
@@ -143,7 +103,7 @@ impl PinnedDirs {
         }
     }
 
-    pub(super) fn touch_file(&mut self, dir: &File, named_dir: &Path, touched: &mut HashSet<PathBuf>) {
+    pub(super) fn touch_file(&mut self, dir: &File, named_dir: &Path, touched: &HashSet<PathBuf>) {
         if let Ok(meta) = dir.metadata() {
             let key = (meta.dev(), meta.ino());
             if self.add_existing(key, named_dir) {
@@ -157,6 +117,8 @@ impl PinnedDirs {
                 self.entries.insert(key, Entry::new(cloned, named_dir));
                 return;
             }
+            self.record_failed(named_dir);
+            return;
         }
         self.record_failed(named_dir);
     }
@@ -196,17 +158,17 @@ impl PinnedDirs {
         }
     }
 
-    fn demote_shallowest(&mut self) {
-        let Some(key) = self.entries.iter().min_by_key(|(_, e)| e.depth).map(|(&k, _)| k) else {
-            return;
-        };
-        if let Some(entry) = self.entries.remove(&key) {
-            self.deferred.insert(key, DeferredDir { named: entry.named, depth: entry.depth });
-        }
+    fn demote_shallowest(&mut self) -> Option<(u64, u64)> {
+        let key = self.entries.iter().min_by_key(|(_, e)| e.depth).map(|(&k, _)| k)?;
+        let entry = self.entries.remove(&key)?;
+        self.deferred.insert(key, DeferredDir { named: entry.named, depth: entry.depth });
+        Some(key)
     }
 
     // Frees capacity BEFORE opening the next descriptor while keeping ancestors of `incoming` un-flushed.
-    fn reserve_slot(&mut self, touched: &mut HashSet<PathBuf>, incoming: &Path) {
+    // Live non-ancestor victims are synced directly via their open fd (or demoted to `deferred` when a pending
+    // descendant exists), never reopening `deferred` or `touched` paths before publication.
+    fn reserve_slot(&mut self, touched: &HashSet<PathBuf>, incoming: &Path) {
         let mut retained = HashMap::new();
         let mut evict: Vec<((u64, u64), Entry)> = Vec::new();
         for (key, entry) in self.entries.drain() {
@@ -221,42 +183,22 @@ impl PinnedDirs {
             self.demote_shallowest();
             return;
         }
-        let keep_ancestor = |p: &Path| {
-            incoming.starts_with(p) || self.entries.values().any(|e| e.named.iter().any(|r| r.starts_with(p)))
-        };
-        let mut pulled_touched: Vec<PathBuf> = touched.iter().filter(|p| !keep_ancestor(p)).cloned().collect();
-        let mut pulled_deferred: Vec<((u64, u64), DeferredDir)> = Vec::new();
-        let deferred_keys: Vec<(u64, u64)> = self
-            .deferred
-            .iter()
-            .filter(|(_, d)| !d.named.iter().any(|p| keep_ancestor(p)))
-            .map(|(&k, _)| k)
-            .collect();
-        for key in deferred_keys {
-            if let Some(def) = self.deferred.remove(&key) {
-                pulled_deferred.push((key, def));
+        let mut sync_now = Vec::new();
+        for (key, entry) in evict {
+            let has_pending_descendant = entry.named.iter().any(|p| {
+                touched.iter().any(|t| t.starts_with(p))
+                    || self.deferred.values().any(|d| d.named.iter().any(|n| n.starts_with(p)))
+            });
+            if has_pending_descendant {
+                self.deferred.insert(key, DeferredDir { named: entry.named, depth: entry.depth });
+            } else {
+                sync_now.push(entry);
             }
         }
-        if !pulled_touched.is_empty() || !pulled_deferred.is_empty() {
-            evict.sort_by_key(|(_, e)| e.depth);
-            while self.entries.len() + evict.len() > HELD_CAP.saturating_sub(2) && !evict.is_empty() {
-                let (key, entry) = evict.remove(0);
-                pulled_deferred.push((key, DeferredDir { named: entry.named, depth: entry.depth }));
-            }
-        }
-        let mut work: Vec<(usize, EvictItem)> = Vec::with_capacity(evict.len() + pulled_touched.len() + pulled_deferred.len());
-        work.extend(evict.into_iter().map(|(_, entry)| (entry.depth, EvictItem::Pinned(entry))));
-        work.extend(pulled_touched.drain(..).map(|dir| (dir.components().count(), EvictItem::Touched(dir))));
-        work.extend(pulled_deferred.into_iter().map(|(key, def)| (def.depth, EvictItem::Deferred(key, def))));
-        work.sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
-        for (_, item) in work {
-            match item {
-                EvictItem::Pinned(entry) => if fsync_dir_file(&entry.dir).is_err() { self.record_failed_all(&entry.named); },
-                EvictItem::Touched(dir) => match fsync_dir(&dir) {
-                    Ok(()) => { touched.remove(&dir); }
-                    Err(_) => self.record_failed(&dir),
-                },
-                EvictItem::Deferred(key, def) => if sync_deferred(key, &def).is_err() { self.record_failed_all(&def.named); },
+        sync_now.sort_by_key(|e| std::cmp::Reverse(e.depth));
+        for entry in sync_now {
+            if fsync_dir_file(&entry.dir).is_err() {
+                self.record_failed_all(&entry.named);
             }
         }
     }
@@ -298,34 +240,53 @@ impl PinnedDirs {
         let mut first: Option<io::Error> = None;
         let has_failed = match dsts {
             Some(_) => !self.failed.is_empty() && self.failed.iter().any(|dir| matches(dir)),
-            None => self.any_failed || self.deferred_failed || !self.failed.is_empty(),
+            None => self.any_failed || self.deferred_error.is_some() || !self.failed.is_empty(),
         };
         if has_failed {
             first = Some(io::Error::other("pinned directory unconfirmed"));
         }
-        if !touched.is_empty() || (dsts.is_none() && !self.source_touched.is_empty()) || !self.deferred.is_empty() {
+        let matching_touched: Vec<PathBuf> = touched.iter().filter(|d| matches(d)).cloned().collect();
+        let matching_source: Vec<PathBuf> = if dsts.is_none() { self.source_touched.iter().cloned().collect() } else { Vec::new() };
+        let mut matching_deferred: Vec<(u64, u64)> = self.deferred.iter()
+            .filter(|(_, def)| def.named.iter().any(|path| matches(path)))
+            .map(|(&k, _)| k).collect();
+        let mut pinned_now: Vec<(usize, (u64, u64))> = Vec::new();
+        let mut pinned_after: Vec<(u64, u64)> = Vec::new();
+        for (&key, entry) in &self.entries {
+            if !entry.named.iter().any(|path| matches(path)) { continue; }
+            let has_descendant = entry.named.iter().any(|p| {
+                matching_touched.iter().any(|t| t.starts_with(p))
+                    || matching_source.iter().any(|s| s.starts_with(p))
+                    || matching_deferred.iter().any(|k| self.deferred.get(k).is_some_and(|d| d.named.iter().any(|n| n.starts_with(p))))
+            });
+            if has_descendant { pinned_after.push(key); } else { pinned_now.push((entry.depth, key)); }
+        }
+        pinned_now.sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
+        for (_, key) in pinned_now {
+            if let Some(entry) = self.entries.remove(&key)
+                && let Err(e) = fsync_dir_file(&entry.dir)
+            {
+                self.record_failed_all(&entry.named);
+                first.get_or_insert(e);
+            }
+        }
+        if !matching_touched.is_empty() || !matching_source.is_empty() || !matching_deferred.is_empty() {
             while self.entries.len() > HELD_CAP.saturating_sub(2) {
-                self.demote_shallowest();
+                let Some(key) = self.demote_shallowest() else { break };
+                pinned_after.retain(|k| *k != key);
+                if self.deferred.get(&key).is_some_and(|d| d.named.iter().any(|p| matches(p))) {
+                    matching_deferred.push(key);
+                }
             }
         }
         let mut work: Vec<(usize, Work)> = Vec::new();
-        for dir in touched.iter().filter(|d| matches(d)) {
-            work.push((dir.components().count(), Work::Touched(dir.clone())));
+        for dir in matching_touched { work.push((dir.components().count(), Work::Touched(dir))); }
+        for dir in matching_source { work.push((dir.components().count(), Work::Source(dir))); }
+        for key in pinned_after {
+            if let Some(entry) = self.entries.get(&key) { work.push((entry.depth, Work::Pinned(key))); }
         }
-        if dsts.is_none() {
-            for dir in &self.source_touched {
-                work.push((dir.components().count(), Work::Source(dir.clone())));
-            }
-        }
-        for (&key, entry) in &self.entries {
-            if entry.named.iter().any(|path| matches(path)) {
-                work.push((entry.depth, Work::Pinned(key)));
-            }
-        }
-        for (&key, def) in &self.deferred {
-            if def.named.iter().any(|path| matches(path)) {
-                work.push((def.depth, Work::Deferred(key)));
-            }
+        for key in matching_deferred {
+            if let Some(def) = self.deferred.get(&key) { work.push((def.depth, Work::Deferred(key))); }
         }
         work.sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
         for (_, item) in work {

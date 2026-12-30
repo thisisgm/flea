@@ -173,18 +173,15 @@ pub(crate) fn test_set_other_filesystem(on: bool) {
     OTHER_FS.with(|v| v.set(on));
 }
 
-fn same_filesystem(original: &Path, root: &Path) -> bool {
-    filesystems_match(original, root) == Some(true)
-}
-
-// Compares the item's folder with the home Trash, or the nearest folder above it that exists yet; None when either cannot be read.
-fn filesystems_match(original: &Path, root: &Path) -> Option<bool> {
+fn filesystems_match_target(
+    target: &crate::backend::opsreq::destdir::HeldTarget<'_>,
+    root: &Path,
+) -> Option<bool> {
     use std::os::unix::fs::MetadataExt;
     #[cfg(test)]
     if OTHER_FS.with(|v| v.get()) {
         return Some(false);
     }
-    let target = crate::backend::opsreq::destdir::resolve_held_existing(original).ok()?;
     let parent = target.parent_path()?.metadata().ok()?;
     // GLib reads the item's own device, so a mounted or nested volume under a shared parent still goes to gio.
     if target.path().symlink_metadata().is_ok_and(|own| own.dev() != parent.dev()) {
@@ -194,12 +191,25 @@ fn filesystems_match(original: &Path, root: &Path) -> Option<bool> {
     Some(trash.dev() == parent.dev())
 }
 
+// Compares the item's folder with the home Trash, or the nearest folder above it that exists yet; None when either cannot be read.
+fn filesystems_match(original: &Path, root: &Path) -> Option<bool> {
+    let target = crate::backend::opsreq::destdir::resolve_held_existing(original).ok()?;
+    filesystems_match_target(&target, root)
+}
+
 // The home Trash and the item's file name when the item may be renamed into it in-process; an item inside the Trash itself, or on another filesystem, is left to gio.
-fn rename_target(original: &Path) -> Option<(PathBuf, &OsStr)> {
+fn rename_target_for<'a>(
+    original: &'a Path,
+    target: Option<&crate::backend::opsreq::destdir::HeldTarget<'_>>,
+) -> Option<(PathBuf, &'a OsStr)> {
     let root = home_trash_root()?;
     let name = original.file_name()?;
     // A record's Path= is absolute in the home Trash, so a relative path is gio's too.
-    if !original.is_absolute() || spelled(original).starts_with(&root) || !same_filesystem(original, &root) {
+    let same = match target {
+        Some(target) => filesystems_match_target(target, &root) == Some(true),
+        None => filesystems_match(original, &root) == Some(true),
+    };
+    if !original.is_absolute() || spelled(original).starts_with(&root) || !same {
         return None;
     }
     Some((root, name))
@@ -211,9 +221,13 @@ pub(crate) fn on_home_filesystem(original: &Path) -> bool {
     home_trash_root().is_none_or(|root| filesystems_match(original, &root) != Some(false))
 }
 
+pub(crate) fn on_home_filesystem_target(target: &crate::backend::opsreq::destdir::HeldTarget<'_>) -> bool {
+    home_trash_root().is_none_or(|root| filesystems_match_target(target, &root) != Some(false))
+}
+
 // Whether rename_to_home would try this item, so a batch knows before it moves anything which paths still need gio.
 pub(crate) fn renames_to_home(original: &Path) -> bool {
-    rename_target(original).is_some()
+    rename_target_for(original, None).is_some()
 }
 
 #[cfg(test)]
@@ -245,7 +259,7 @@ pub(crate) fn rename_to_home_batched(
         Ok(target) => target,
         Err(_) => return Some(Err(crate::backend::collide::TRASH_REFUSED.to_string())),
     };
-    let (root, name) = rename_target(original)?;
+    let (root, name) = rename_target_for(original, Some(&target))?;
     #[cfg(test)]
     if VANISH.with(|slot| slot.borrow().as_deref() == Some(original)) {
         let _ = std::fs::remove_file(target.path());

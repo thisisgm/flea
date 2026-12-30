@@ -105,13 +105,22 @@ fn lexical_topdir<'a>(
 }
 
 // The home filesystem keeps its fast path; mount roots and paths through aliases stay with gio.
-fn topdir_root_for(batch: &mut Batch, original: &Path, whole_local: bool) -> Option<PathBuf> {
+fn topdir_root_for(
+    batch: &mut Batch,
+    original: &Path,
+    target: Option<&destdir::HeldTarget<'_>>,
+    whole_local: bool,
+) -> Option<PathBuf> {
     let shown = destdir::spelled(original);
     let (mount, kind) = lexical_topdir(&batch.mounts, &shown)?;
     match *kind {
         TopdirKind::Local => {}
         TopdirKind::WholeLocal if whole_local => {
-            if crate::backend::hometrash::on_home_filesystem(original) {
+            let on_home = match target {
+                Some(t) => crate::backend::hometrash::on_home_filesystem_target(t),
+                None => crate::backend::hometrash::on_home_filesystem(original),
+            };
+            if on_home {
                 return None;
             }
             // Asked here and not in the table, so undo still finds what an earlier Replace moved.
@@ -180,7 +189,7 @@ pub(crate) fn renames_to_topdir(batch: &mut Batch, original: &Path) -> bool {
         return false;
     }
     !crate::backend::hometrash::renames_to_home(original)
-        && topdir_root_for(batch, original, false).is_some()
+        && topdir_root_for(batch, original, None, false).is_some()
 }
 
 pub(crate) fn rename_to_topdir(
@@ -214,10 +223,13 @@ pub(crate) fn rename_for_replace_batched(
     batch: &mut Batch,
     original: &Path,
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
-    pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
+    mut pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Option<Result<Entry, String>> {
     if let Some(mount) = batch.remote_trash_mount(original) {
+        if let Some(set) = pinned.as_deref_mut() && destdir::is_held(original) {
+            set.reserve_for(original.parent().unwrap_or(original), 3);
+        }
         return remote_replace::rename(batch, original, mount, cancel);
     }
     rename_in(batch, original, unsynced, pinned, true)
@@ -237,7 +249,7 @@ fn rename_in(
         Ok(target) => target,
         Err(_) => return Some(Err(crate::backend::collide::TRASH_REFUSED.to_string())),
     };
-    let top = topdir_root_for(batch, original, whole_local)?;
+    let top = topdir_root_for(batch, original, Some(&target), whole_local)?;
     let name = original.file_name()?;
     let shown = destdir::spelled(original);
     let relative = shown.strip_prefix(&top).ok()?;

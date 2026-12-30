@@ -11,8 +11,7 @@ use std::sync::Condvar;
 mod devs;
 #[path = "durable_pinned.rs"]
 mod pinned;
-pub(crate) use devs::note_peak_open;
-pub(crate) use pinned::fsync_dir_file;
+pub(crate) use devs::{fsync_dir_file, note_peak_open};
 #[cfg(test)]
 pub(crate) use devs::{
     test_set_fail_dir_id, test_set_fail_syncfs_dev, test_set_fake_dev_prefixes,
@@ -417,13 +416,13 @@ impl Durability {
     pub fn touch_pinned_path(&mut self, pinned_dir: &Path, named_dir: &Path) {
         #[cfg(test)]
         TOUCH_CALLS.with(|v| v.set(v.get() + 1));
-        if self.durable { self.pinned.touch_path(pinned_dir, named_dir, &mut self.touched); }
+        if self.durable { self.pinned.touch_path(pinned_dir, named_dir, &self.touched); }
     }
 
     pub fn touch_pinned_file(&mut self, dir: &std::fs::File, named_dir: &Path) {
         #[cfg(test)]
         TOUCH_CALLS.with(|v| v.set(v.get() + 1));
-        if self.durable { self.pinned.touch_file(dir, named_dir, &mut self.touched); }
+        if self.durable { self.pinned.touch_file(dir, named_dir, &self.touched); }
     }
 
     pub fn retire_removed_dir(&mut self, path: &Path) {
@@ -432,10 +431,10 @@ impl Durability {
         self.pinned.retire_removed_dir(path, &mut self.touched);
     }
 
-    pub fn note_deferred_sync_failed(&mut self) { self.pinned.note_deferred_sync_failed(); }
+    pub fn note_deferred_sync_error(&mut self, error: &std::io::Error) { self.pinned.note_deferred_sync_error(error); }
 
     fn has_pending_work(&self) -> bool {
-        !self.held.is_empty() || !self.touched.is_empty() || self.pinned.has_pending()
+        !self.held.is_empty() || !self.touched.is_empty() || self.unsettled || self.pinned.has_pending()
     }
 
     pub fn note_file_failed(&mut self) {
@@ -466,11 +465,12 @@ impl Durability {
         self.pinned.flush_matching(&mut self.touched, Some(dsts))
     }
 
-    // Every touched directory, best effort; held files settle first so no source goes early.
+    // Every touched directory, best effort; held files settle first and remaining directories still attempt flush on error.
     pub fn flush_dirs(&mut self) -> std::io::Result<()> {
-        self.settle_held()?;
+        let held = self.settle_held();
         self.last = None;
-        self.pinned.flush_matching(&mut self.touched, None)
+        let dirs = self.pinned.flush_matching(&mut self.touched, None);
+        held.and(dirs)
     }
 }
 
@@ -561,7 +561,7 @@ pub fn fsync_dir(path: &Path) -> std::io::Result<()> {
         return Err(std::io::Error::other("simulated fsync failure"));
     }
     // A folder deep in a copied tree can have a path past PATH_MAX; it is opened a stretch at a time.
-    pinned::fsync_dir_open(&crate::backend::copyfile::deep::open_long(path)?)
+    devs::fsync_dir_open(&crate::backend::copyfile::deep::open_long(path)?)
 }
 
 // One filesystem-wide confirm on the pre-write fd, before vfat's final writable closes.
@@ -650,30 +650,26 @@ pub fn finish(id: usize, tx: &std::sync::mpsc::Sender<crate::backend::opsreq::Op
     durability.drain();
     // A held file whose close failed after its batch confirmed leaves the whole result unconfirmed.
     if durability.closes_failed {
-        return Finish { ok: false, note: super::copyfile::landed::FILE_UNCONFIRMED.to_string() };
+        let file_note = super::copyfile::landed::FILE_UNCONFIRMED;
+        let note = if finished.note.is_empty() { file_note.to_string() } else { format!("{file_note}; {}", finished.note) };
+        return Finish { ok: false, note };
     }
     finished
 }
 
 fn confirm_finish(id: usize, tx: &std::sync::mpsc::Sender<crate::backend::opsreq::OpMsg>, durability: &mut Durability, dest: &Path, landed: usize) -> Finish {
-    if durability.pinned.deferred_failed() && !durability.durable {
-        return Finish { ok: false, note: DIR_UNCONFIRMED.to_string() };
+    let deferred_note = |d: &Durability| d.pinned.deferred_error().map(|why| format!("{DIR_UNCONFIRMED}: {why}"));
+    if !durability.durable {
+        if let Some(note) = deferred_note(durability) { return Finish { ok: false, note }; }
+        if durability.rclone { return Finish { ok: false, note: if landed > 0 { RCLONE_NOTE.to_string() } else { String::new() } }; }
+        return Finish { ok: false, note: String::new() };
     }
     // Nothing landed and no dirty work sends no syncfs; finish still drains held descriptors so an eject never waits on one.
-    if landed == 0 && !durability.has_pending_work() {
-        return Finish { ok: false, note: String::new() };
-    }
-    if durability.rclone {
-        return Finish { ok: false, note: if landed > 0 { RCLONE_NOTE.to_string() } else { String::new() } };
-    }
-    if !durability.durable {
-        return Finish { ok: false, note: String::new() };
-    }
+    if landed == 0 && !durability.has_pending_work() { return Finish { ok: false, note: String::new() }; }
     let _ = tx.send(crate::backend::opsreq::OpMsg::Meta { line: writing_line(id, &drive_name(dest)) });
     let flushed = durability.flush_dirs();
-    if durability.file_failed {
-        return Finish { ok: false, note: String::new() };
-    }
+    if let Some(note) = deferred_note(durability) { return Finish { ok: false, note }; }
+    if durability.file_failed { return Finish { ok: false, note: String::new() }; }
     match flushed {
         Ok(()) => Finish { ok: landed > 0, note: String::new() },
         Err(_) => Finish { ok: false, note: DIR_UNCONFIRMED.to_string() },

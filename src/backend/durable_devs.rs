@@ -1,11 +1,12 @@
 // Per-filesystem batch_syncfs confirmation and test seams for durability tracking.
 #[cfg(test)]
 use std::cell::{Cell, RefCell};
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 #[cfg(test)]
 use std::os::unix::io::AsRawFd;
+use std::path::Path;
 #[cfg(test)]
 use std::path::PathBuf;
 
@@ -117,6 +118,44 @@ pub(super) fn syncfs_dev_errno(dev: Option<u64>) -> i32 {
         return errno;
     }
     0
+}
+
+// `/proc/self/fd/<n>` is a kernel magic symlink to an already-pinned directory, so open with O_DIRECTORY only.
+pub(super) fn open_pinned_fd(path: &Path) -> io::Result<File> {
+    note_peak_open();
+    let file = OpenOptions::new().read(true).custom_flags(crate::oflags::O_DIRECTORY).open(path)?;
+    note_peak_open();
+    Ok(file)
+}
+
+pub(super) fn fsync_dir_open(file: &File) -> io::Result<()> {
+    if dir_id_fails(file) {
+        return Err(io::Error::other("simulated dir fsync failure"));
+    }
+    #[cfg(test)]
+    super::test_log("dir");
+    file.sync_all()
+}
+
+pub(crate) fn fsync_dir_file(file: &File) -> io::Result<()> {
+    if super::seam_flush(true) {
+        return Err(io::Error::other("simulated fsync failure"));
+    }
+    fsync_dir_open(file)
+}
+
+pub(super) fn sync_deferred_path(key: (u64, u64), path: &Path) -> io::Result<()> {
+    let file = match crate::backend::opsreq::destdir::resolve_held_dir(path)
+        .map_err(crate::backend::opsreq::destdir::WalkError::into_io)?
+    {
+        crate::backend::opsreq::destdir::HeldTarget::Pinned { dir, .. } => dir,
+        crate::backend::opsreq::destdir::HeldTarget::Direct(p) => crate::backend::copyfile::deep::open_long(p)?,
+    };
+    let meta = file.metadata()?;
+    if (meta.dev(), meta.ino()) != key {
+        return Err(io::Error::other("pinned directory changed"));
+    }
+    fsync_dir_file(&file)
 }
 
 // Confirms once per distinct destination filesystem in `held` while every original stays open.

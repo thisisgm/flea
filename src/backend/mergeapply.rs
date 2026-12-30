@@ -96,15 +96,15 @@ pub(crate) fn merge_folder(
     let mut deferred = Deferred::begin();
     let table = crate::backend::collide::Table::read(dst_top);
     let r = merge_into(src, dst_top, dest, moving, inner, &table, steps, cancel, &mut sink, &mut carried, &mut manifest, ctx, counts, &mut deferred);
-    let settle_err = deferred.settle(steps).err();
-    if settle_err.is_some() { ctx.note_deferred_sync_failed(); }
-    let outcome = if moving {
+    if let Err(e) = deferred.settle(steps) {
+        ctx.note_deferred_sync_error(&e);
+    }
+    if moving {
         remove_emptied(src, steps, ctx);
         r
     } else {
         finish_manifest(src, dst_top, manifest, steps, &r, counts.merged)
-    };
-    replacedefer::merge_settle_outcome(dst_top, outcome, settle_err)
+    }
 }
 
 // The manifest names only what the merge created, so undo removes those and never a file already there.
@@ -241,6 +241,7 @@ fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path, pinned_dir: &H
             let n = count_tree(&src_inner);
             match land_one_at(&src_inner, dst_at, &mut fold.land) {
                 Ok(()) => fold.counts.merged += n,
+                Err(e) if crate::backend::collide::cancelled(&e.msg) => { outcome = Err(e); break; }
                 Err(e) => fold.counts.failed.push(format!("{rel}: {}", e.msg)),
             }
             continue;
@@ -289,6 +290,7 @@ fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path, pinned_dir: &H
                 } else { land_one_at(&src_inner, dst_at, &mut fold.land) };
                 match r {
                     Ok(()) => { fold.counts.merged += n; fold.counts.kept_both += usize::from(kept); }
+                    Err(e) if crate::backend::collide::cancelled(&e.msg) => { outcome = Err(e); break; }
                     Err(e) => fold.counts.failed.push(format!("{rel}: {}", e.msg)),
                 }
             }

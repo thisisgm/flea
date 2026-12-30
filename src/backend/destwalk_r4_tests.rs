@@ -20,6 +20,10 @@ use std::sync::Arc;
 
 #[path = "destwalk_r4_spill_tests.rs"]
 mod spill_tests;
+#[path = "destwalk_r5_tests.rs"]
+mod r5_tests;
+#[path = "destwalk_r6_tests.rs"]
+mod r6_tests;
 
 pub(super) struct Guard;
 impl Drop for Guard {
@@ -37,44 +41,16 @@ impl Drop for ModeGuard {
     }
 }
 
-struct OtherFsDir {
-    dir: PathBuf,
-    files: Vec<PathBuf>,
-}
-
-impl OtherFsDir {
-    fn new_different_dev(avoid_dev: u64, tag: &str) -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let pid = std::process::id();
-        for base in [Path::new("/dev/shm"), Path::new("/var/tmp")] {
-            if let Ok(meta) = base.metadata()
-                && meta.dev() != avoid_dev
-            {
-                let dir = base.join(format!("flea-r4-{tag}-{pid}-{n}"));
-                if std::fs::create_dir(&dir).is_ok() {
-                    return Self { dir, files: Vec::new() };
-                }
-            }
+fn other_fs_test_dir(avoid_dev: u64, tag: &str) -> TestDir {
+    for base in [Path::new("/dev/shm"), Path::new("/var/tmp")] {
+        if let Some(root) = crate::backend::testdir::allowed_root(base)
+            && let Ok(meta) = root.metadata()
+            && meta.dev() != avoid_dev
+        {
+            return TestDir::new_in(tag, &root);
         }
-        panic!("need a second writable filesystem with st_dev != {avoid_dev}");
     }
-
-    fn create_file(&mut self, name: &str, body: &[u8]) -> std::fs::File {
-        let path = self.dir.join(name);
-        std::fs::write(&path, body).expect("write other-fs file");
-        self.files.push(path.clone());
-        std::fs::File::open(&path).expect("open other-fs file")
-    }
-}
-
-impl Drop for OtherFsDir {
-    fn drop(&mut self) {
-        for f in &self.files {
-            let _ = std::fs::remove_file(f);
-        }
-        let _ = std::fs::remove_dir(&self.dir);
-    }
+    panic!("need a second writable filesystem with st_dev != {avoid_dev}");
 }
 
 pub(super) fn merge_policy_full(
@@ -98,9 +74,10 @@ fn r4_mixed_fs_fat_batch_syncfs_confirms_both_filesystems_in_both_orders() {
     let d = TestDir::new("r4-mixed-fs-syncfs");
     let dest = d.dir("dest");
     let dev_a = dest.metadata().unwrap().dev();
-    let mut other = OtherFsDir::new_different_dev(dev_a, "mixed");
-    let dev_b = other.dir.metadata().unwrap().dev();
+    let other = other_fs_test_dir(dev_a, "r4-mixed");
+    let dev_b = other.path().metadata().unwrap().dev();
     assert_ne!(dev_a, dev_b);
+    assert!(other.path().join(".flea-test-sandbox").is_file());
     let path_a = d.file("dest/a.txt", "on-fs-a");
     durable::test_mark_durable(&dest);
 
@@ -109,7 +86,7 @@ fn r4_mixed_fs_fat_batch_syncfs_confirms_both_filesystems_in_both_orders() {
         let mut dur = Durability::begin(&dest);
         dur.batch_syncfs = true;
         let fa = std::fs::File::open(&path_a).unwrap();
-        let fb = other.create_file(if b_first { "b2.txt" } else { "b1.txt" }, b"on-fs-b");
+        let fb = std::fs::File::open(other.file(if b_first { "b2.txt" } else { "b1.txt" }, "on-fs-b")).unwrap();
         if b_first {
             dur.hold(fb, 7);
             dur.hold(fa, 7);
