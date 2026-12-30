@@ -107,3 +107,44 @@ fn a_dead_named_file_stage_has_no_cleanup_ownership() {
     crate::backend::copysweep::sweep(d.path(), &AtomicBool::new(false));
     assert_eq!(fs::read_to_string(replacement).ok().as_deref(), Some("theirs"));
 }
+
+#[test]
+fn a_cancelled_folder_reports_its_private_path_after_a_refused_return() {
+    let d = TestDir::new("cancel-kept-root");
+    let source = d.dir("source");
+    fs::write(source.join("file"), vec![7; 4 << 20]).unwrap();
+    let dst = d.join("copy");
+    let public = dst.clone();
+    let cancel = AtomicBool::new(false);
+    let mut sink = |_, _| {
+        if !cancel.swap(true, Ordering::Relaxed) {
+            fs::write(dst.join("foreign"), "keep inside").unwrap();
+        }
+    };
+    fn occupy_root(at: &std::path::Path, public: std::path::PathBuf) {
+        if at.file_name() == public.file_name() {
+            fs::create_dir(&public).unwrap();
+            fs::write(public.join("replacement"), "keep outside").unwrap();
+        } else {
+            crate::backend::undo::privatedir::faults::after_claim(move |at| occupy_root(at, public));
+        }
+    }
+    crate::backend::undo::privatedir::faults::after_claim(move |at| occupy_root(at, public));
+    let mut durability = Durability::begin(d.path());
+    let _stream = crate::backend::copyfile::test_force_stream();
+    test_in_place(true);
+    let mut p = Progress {
+        cancel: &cancel, on_bytes: &mut sink, partial: None, tree: None, manifest: None,
+        durability: Some(&mut durability), for_move: false, copied_entries: 0,
+    };
+    let result = copy_any(&source, &dst, &mut p);
+    test_in_place(false);
+    let error = result.unwrap_err();
+    let kept = p.partial.as_ref().unwrap();
+    assert_ne!(kept, &dst, "{error:?}");
+    assert_eq!(fs::read_to_string(kept.join("foreign")).unwrap(), "keep inside");
+    assert_eq!(fs::read_to_string(dst.join("replacement")).unwrap(), "keep outside");
+    assert!(error.msg.contains(&*kept.to_string_lossy()), "{error:?}");
+    let identity = ItemIdentity::inspect(&source).unwrap();
+    assert!(crate::backend::opsreq::transferitem::partial_step(&source, identity, &mut p, &mut error.clone()).is_none());
+}

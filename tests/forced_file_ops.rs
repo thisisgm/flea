@@ -162,4 +162,18 @@ cases! {
     r14_late_swap_during_file_discard
     r14_late_swap_during_public_tree_cancel
     r14_unknown_link_mount_preserves_the_replacement
+    r15_link_device_miss
+    r15_list_first_open_retry
+    r15_list_first_claim_retry
+    r15_list_first_read_retry
+    r15_damaged_list_eviction
+    r15_damaged_list_header
+    r15_damaged_list_record
+    r15_list_hold_before_claim
+    r15_stage_discard_fallback
+    r15_stage_discard_returned_identity
+    r15_stage_discard_kept
+    r15_tree_cleanup_fallback
+    r15_tree_cleanup_kept
+    r15_killed_file_discard_recovers
 }

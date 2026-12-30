@@ -1,25 +1,28 @@
 // Native gio copy path for GVFS network mounts (sftp and smb-share), staged both ways.
 use super::gio;
 use super::mtp::{check_parent, gvfs_copy_route, gvfs_route, GvfsRoute};
-use super::regular::{commit_staged, torn_error, Commit};
+use super::regular::{commit_staged, discard_copy, torn_error, Commit};
 use super::stream::FIRST_CONFIRM_BYTES;
 use super::{cancel_err, cancelled, copy_err, keep_mtime, left_partial, At, Progress};
 use crate::backend::{
     copyread::FUSE_MAGIC,
     copystage::{self, Stage},
     opsreq::destdir,
-    regfile::{self, RegularFile},
+    regfile::RegularFile,
+    undo::leafclaim::Refused,
     unheld::{self, Kind},
 };
 use crate::error::{from_io, FleaError};
-use crate::oflags::O_NOFOLLOW;
-use std::fs::{self, Metadata, Permissions};
+use std::fs::{self, File, Metadata, Permissions};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 #[path = "gvfscopy_up.rs"]
 mod up;
+
+#[path = "gvfsoutput.rs"]
+mod output;
 
 // Starting gio for each small SFTP download costs more than streaming through FUSE.
 pub(super) const MIN_BYTES: u64 = 64 * 1024;
@@ -120,7 +123,7 @@ fn download(
         Ok(held) => held,
         Err(e) => return Some(Err(e)),
     };
-    let stage = match copy_to_local_stage(&req, &src_named, dst_parent, p) {
+    let downloaded = match copy_to_local_stage(&req, &src_named, dst_parent, p) {
         Ok(Some(stage)) => stage,
         Ok(None) => return None,
         Err(e) => return Some(Err(e)),
@@ -129,7 +132,7 @@ fn download(
         &req,
         &src_named,
         src_parent_held.as_ref(),
-        stage,
+        downloaded,
         p,
     ))
 }
@@ -138,48 +141,30 @@ fn finish_download(
     req: &Request<'_>,
     src_named: &Path,
     src_parent_held: Option<&Metadata>,
-    stage: Stage,
+    (stage, w, stage_meta): (Stage, File, Metadata),
     p: &mut Progress<'_>,
 ) -> Result<(), FleaError> {
+    let discard = |p: &mut Progress<'_>, error| discard_copy(p, req.dst, &stage, Some(&stage_meta), error);
     if cancelled(p) {
-        return Err(discard_local_err(p, req.dst, &stage, cancel_err(req.dst.named)));
+        return Err(discard(p, cancel_err(req.dst.named)));
     }
     if let Some(held) = src_parent_held
         && let Some(named_parent) = src_named.parent()
         && let Err(e) = check_parent(req.src.named, held, fs::metadata(named_parent))
     {
-        return Err(discard_local_err(p, req.dst, &stage, e));
+        return Err(discard(p, e));
     }
-    let (staged, stage_meta) =
-        regfile::open_if_regular_with_meta(stage.at(), O_NOFOLLOW).map_err(|e| {
-            discard_local_err(
-                p,
-                req.dst,
-                &stage,
-                from_io("copy", &req.dst.named.to_string_lossy(), &e),
-            )
-        })?;
-    let w = staged.into_inner();
     if up::source_changed(req.src_meta, req.source.as_file(), req.src.at)
         || named_source_changed(req.src_meta, src_named)
     {
-        drop(w);
-        return Err(discard_local_err(
-            p,
-            req.dst,
-            &stage,
-            torn_error(p, req.dst),
-        ));
+        return Err(discard(p, torn_error(p, req.dst)));
     }
     let len = req.src_meta.len();
     if stage_meta.len() != len {
-        drop(w);
-        return Err(discard_local_err(
-            p,
-            req.dst,
-            &stage,
-            copy_err(req.dst.named, super::landed::FILE_UNCONFIRMED),
-        ));
+        return Err(discard(p, copy_err(req.dst.named, super::landed::FILE_UNCONFIRMED)));
+    }
+    if !stage.still_written(Some(&stage_meta)) {
+        return Err(discard(p, torn_error(p, req.dst)));
     }
     let _ = w.set_permissions(Permissions::from_mode(req.mode));
     keep_mtime(&w, req.src_meta);
@@ -208,10 +193,10 @@ fn copy_to_local_stage(
     src_named: &Path,
     dst_parent: &Path,
     p: &mut Progress<'_>,
-) -> Result<Option<Stage>, FleaError> {
+) -> Result<Option<(Stage, File, Metadata)>, FleaError> {
     let len = req.src_meta.len();
     for _ in 0..STAGE_TRIES {
-        let dir_at = dst_parent.join(copystage::next_leaf());
+        let dir_at = dst_parent.join(copystage::download_leaf());
         match fs::DirBuilder::new().mode(0o700).create(&dir_at) {
             Ok(()) => {}
             Err(e) if e.raw_os_error() == Some(libc::EEXIST) => continue,
@@ -219,28 +204,40 @@ fn copy_to_local_stage(
         }
         let held = super::open_dir(&dir_at)
             .map_err(|e| from_io("copy", &req.dst.named.to_string_lossy(), &e))?;
-        let file_at = dir_at.join("part");
-        let gio_dst = child_path(&file_at);
-        let outcome = run_with_progress(src_named, &gio_dst, len, req.total, p);
+        let held_at = super::held_path(&held);
+        let file_at = held_at.join(output::LEAF);
+        let stage_watch = output::Watch::new(&held, &held_at);
+        let outcome = match &stage_watch {
+            Ok(_) => run_with_progress(src_named, &child_path(&file_at), len, req.total, p),
+            Err(_) => Ok(gio::Outcome::NoGio),
+        };
         if matches!(outcome, Ok(gio::Outcome::Completed)) {
-            return Ok(Some(Stage::existing_in_dir(dir_at, file_at, held, req.dest_magic)));
+            if let Ok((file, meta)) = stage_watch.and_then(|watch| watch.bind(&file_at)) {
+                return Ok(Some((Stage::existing_in_dir(dir_at, file_at, held, req.dest_magic), file, meta)));
+            }
+            // Exit status cannot authorize any operation on an occupant whose creation was not verified.
+            let error = if cancelled(p) { cancel_err(req.dst.named) } else { torn_error(p, req.dst) };
+            return Err(download_leftover(p, &held, error));
         }
-        // Gio did not confirm creation. Only the empty directory we created can be taken back.
-        let cleared = !matches!(outcome, Ok(gio::Outcome::Occupied))
-            && copystage::clear_empty(&dir_at, &held).is_ok();
-        let error = match outcome {
-            Ok(gio::Outcome::NoGio) if cleared => return Ok(None),
-            Ok(gio::Outcome::NoGio | gio::Outcome::Occupied) => torn_error(p, req.dst),
+        if matches!(outcome, Ok(gio::Outcome::Occupied)) {
+            return Err(download_leftover(p, &held, torn_error(p, req.dst)));
+        }
+        let cleanup = copystage::clear_empty(&dir_at, &held);
+        let mut error = match outcome {
+            Ok(gio::Outcome::NoGio) if cleanup.is_ok() => return Ok(None),
+            Ok(gio::Outcome::NoGio) => torn_error(p, req.dst),
             Ok(gio::Outcome::Cancelled) => cancel_err(req.dst.named),
             Err(msg) => copy_err(req.dst.named, &msg),
-            Ok(gio::Outcome::Completed) => unreachable!("completed downloads return their stage"),
+            Ok(gio::Outcome::Completed | gio::Outcome::Occupied) => unreachable!("handled download outcome"),
         };
-        if cleared {
-            return Err(error);
+        if let Err(cleanup) = cleanup {
+            super::cleanup_error(&mut error, &cleanup);
+            if matches!(cleanup, Refused::Kept(..)) {
+                return Err(super::kept_cleanup(p, cleanup, error));
+            }
+            return Err(download_leftover(p, &held, error));
         }
-        p.note_unverified_remnant();
-        let named = req.dst.named.with_file_name(dir_at.file_name().unwrap_or_default());
-        return Err(left_partial(p, &named, error));
+        return Err(error);
     }
     Err(copy_err(
         req.dst.named,
@@ -315,18 +312,12 @@ fn refused_entry(e: &io::Error, dst: At<'_>, p: &Progress<'_>, src_at: &Path) ->
     unheld::refused(Kind::Entry, e, dst, p.tree.is_some().then_some(src_at))
 }
 
-fn discard_local_err(p: &mut Progress<'_>, dst: At<'_>, stage: &Stage, e: FleaError) -> FleaError {
-    if matches!(stage.discard(None), Ok(true)) {
-        return e;
+fn download_leftover(p: &mut Progress<'_>, held: &File, e: FleaError) -> FleaError {
+    p.note_unverified_remnant();
+    if let Some(path) = copystage::retained_folder(held) {
+        return left_partial(p, &path, e);
     }
-    local_stage_leftover(p, dst, stage, e)
-}
-
-fn local_stage_leftover(p: &mut Progress<'_>, dst: At<'_>, stage: &Stage, e: FleaError) -> FleaError {
-    match stage.sibling_leaf() {
-        Some(leaf) => left_partial(p, &dst.named.with_file_name(leaf), e),
-        None => e,
-    }
+    e
 }
 
 // A child process cannot use our /proc/self/fd, so rewrite it to /proc/<pid>/fd.

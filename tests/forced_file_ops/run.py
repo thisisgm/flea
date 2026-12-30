@@ -5,6 +5,7 @@ import sys
 import tempfile
 
 import kept
+import round15
 import ownership
 import publication
 import records
@@ -116,6 +117,7 @@ CASES = {
         *redone.CASES,
         *silent.CASES,
         *kept.CASES,
+        *round15.CASES,
     )
 }
 

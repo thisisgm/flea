@@ -37,7 +37,7 @@ class Fixture:
         )
 
     @contextmanager
-    def backend(self, call=None, path=None, mode=None, *, browse=False, nofile=None, before=None):
+    def backend(self, call=None, path=None, mode=None, *, browse=False, nofile=None, before=None, stderr_name="backend.stderr"):
         env = self.env.copy()
         if env.keys() & {"FLEA_FAULT_STORE", "FLEA_FAULT_NOXATTR", "FLEA_FAULT_FUSE", "FLEA_FAULT_SMB", "FLEA_FAULT_MOUNTS",
                          "FLEA_FAULT_PUT_AFTER", "FLEA_FAULT_CLEANUP", "FLEA_FAULT_SHOWN", "FLEA_FAULT_SILENT"}:
@@ -49,7 +49,7 @@ class Fixture:
             # The existing read-only GIO fixture enumerates real local Trash entries without a desktop bus.
             gio = Path(__file__).resolve().parents[2] / "src/backend/trashbrowse/fixtures/bin"
             env["PATH"] = f"{gio}:{env['PATH']}"
-        with (self.root / "backend.stderr").open("w+") as stderr:
+        with (self.root / stderr_name).open("w+") as stderr:
             proc = subprocess.Popen([self.binary, "--backend"], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=stderr, text=True,
                                     env=env, cwd=self.root, start_new_session=True, preexec_fn=before)

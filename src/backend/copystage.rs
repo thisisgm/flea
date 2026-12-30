@@ -36,8 +36,8 @@ unsafe extern "C" {
 enum Held {
     InPlace,
     Sibling,
-    // The folder, and the file in it as the native copy left it.
-    PrivateDir(PathBuf, File, Option<ItemIdentity>),
+    // The spelling and held descriptor of the native copy's folder.
+    PrivateDir(PathBuf, File),
     Unnamed,
 }
 
@@ -72,8 +72,7 @@ impl Stage {
     // Wraps a file written inside a private 0700 .flea-part- folder (for example by a native gio download).
     pub(crate) fn existing_in_dir(dir: PathBuf, file: PathBuf, held: File, magic: Option<i64>) -> Stage {
         let own_times = magic.is_some_and(crate::backend::copymanifest::own_times);
-        let made = file.symlink_metadata().ok().map(|meta| ItemIdentity::record(&meta));
-        Stage { at: file, held: Held::PrivateDir(dir, held, made), settles_on_close: false, own_times, steady: false }
+        Stage { at: file, held: Held::PrivateDir(dir, held), settles_on_close: false, own_times, steady: false }
     }
 
     // The path that reaches the file: its name, its sibling's, or its own descriptor's /proc entry.
@@ -93,6 +92,11 @@ impl Stage {
     // Whether the hidden entry is a folder around the file instead of the file itself.
     pub(crate) fn private_folder(&self) -> bool {
         matches!(self.held, Held::PrivateDir(..))
+    }
+
+    pub(crate) fn retained_folder(&self) -> Option<PathBuf> {
+        let Held::PrivateDir(_, held) = &self.held else { return None };
+        retained_folder(held)
     }
 
     pub(super) fn settles_on_close(&self) -> bool {
@@ -115,73 +119,75 @@ impl Stage {
     }
 
     // linkat and the no-clobber rename both answer EEXIST for a name another writer took, as the exclusive create did.
-    pub(crate) fn publish(&self, dst: &Path) -> Result<(), RenameFail> {
+    pub(crate) fn publish(&self, dst: &Path, made: Option<&Metadata>) -> Result<Option<Refused>, RenameFail> {
         let rename = || failed_publish().map_or_else(|| try_rename_noreplace(&self.at, dst), |e| Err(RenameFail::Hard(e)));
         match &self.held {
-            Held::InPlace => Ok(()),
-            Held::Unnamed => failed_publish().map_or_else(|| link(&self.at, dst), Err).map_err(RenameFail::Hard),
-            Held::Sibling => rename(),
-            Held::PrivateDir(dir, held, _) => {
+            Held::InPlace => Ok(None),
+            Held::Unnamed => failed_publish().map_or_else(|| link(&self.at, dst), Err).map(|()| None).map_err(RenameFail::Hard),
+            Held::Sibling => rename().map(|()| None),
+            Held::PrivateDir(dir, held) => {
+                if !self.still_written(made) {
+                    return Err(RenameFail::Hard(io::Error::other("the download changed before it could be published")));
+                }
                 rename()?;
-                let _ = clear_empty(dir, held);
-                Ok(())
+                Ok(clear_empty(dir, held).err())
             }
         }
     }
 
-    // An unnamed inode goes when its descriptor closes, so only a name needs removing. `made` is the file this copy wrote. The
-    // answer is false when the name holds another item by now, which stays.
-    pub(crate) fn discard(&self, made: Option<&Metadata>) -> io::Result<bool> {
+    pub(super) fn still_written(&self, made: Option<&Metadata>) -> bool {
+        made.is_some_and(|made| self.at.symlink_metadata().is_ok_and(|now|
+            ItemIdentity::record(made).unchanged_for_move(&ItemIdentity::record(&now))))
+    }
+
+    // An unnamed inode goes when its descriptor closes. A named file needs proof from its open descriptor.
+    pub(crate) fn discard(&self, made: Option<&Metadata>) -> Result<(), Refused> {
         if matches!(self.held, Held::Unnamed) {
-            return Ok(true);
+            return Ok(());
         }
         #[cfg(test)]
         if let Some(errno) = FAIL_DISCARD.with(|v| v.take()) {
-            return Err(io::Error::from_raw_os_error(errno));
+            return Err(Refused::Io(io::Error::from_raw_os_error(errno)));
         }
-        let (dir, left) = match &self.held {
-            Held::PrivateDir(dir, held, left) => (Some((dir, held)), left.clone()),
-            _ => (None, None),
-        };
-        match self.at.symlink_metadata() {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-            Ok(now) => {
-                // Without a look at the open file nothing tells it from another one.
-                let made = made.map(ItemIdentity::record).or(left);
-                let Some(made) = made.filter(|made| made.unchanged_for_move(&ItemIdentity::record(&now))) else {
-                    return Ok(false);
-                };
-                match leafclaim::remove(&self.at, |claimed| made.unedited(claimed)) {
-                    Ok(_) => {}
-                    Err(Refused::Replaced) => return Ok(false),
-                    Err(Refused::Io(e)) if e.kind() == io::ErrorKind::NotFound => {}
-                    Err(Refused::Io(e)) => return Err(e),
-                    Err(error) => return Err(io::Error::other(error.to_string())),
+        if let Some(made) = made {
+            let expected = ItemIdentity::record(made);
+            missing_ok(leafclaim::CopyClaims::default().remove(&self.at, &expected, false, |at, _| {
+                #[cfg(test)]
+                if let Some(error) = leafclaim::test_unlink_error() {
+                    return Err(error);
                 }
-            }
+                std::fs::remove_file(at).map(|()| true)
+            }))?;
+        } else if !self.at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+            return Err(Refused::Replaced);
         }
-        if let Some((dir, held)) = dir {
+        if let Held::PrivateDir(dir, held) = &self.held {
             clear_empty(dir, held)?;
         }
-        Ok(true)
+        Ok(())
+    }
+}
+
+pub(crate) fn retained_folder(held: &File) -> Option<PathBuf> {
+    let at = std::fs::read_link(crate::backend::copyfile::held_path(held)).ok()?;
+    let expected = ItemIdentity::record(&held.metadata().ok()?);
+    at.symlink_metadata().ok().filter(|meta| expected.same_item(&ItemIdentity::record(meta)))?;
+    Some(at)
+}
+
+fn missing_ok(result: Result<(), Refused>) -> Result<(), Refused> {
+    match result {
+        Err(Refused::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
     }
 }
 
 // The directory stays pinned until we can check it under a claimed name.
-pub(crate) fn clear_empty(path: &Path, held: &File) -> io::Result<()> {
-    let made = ItemIdentity::record(&held.metadata()?);
-    match leafclaim::remove_with(path, |private| {
-        let at = private.item();
-        if !made.same_item(&ItemIdentity::record(&at.symlink_metadata()?)) {
-            return Ok(false);
-        }
+pub(crate) fn clear_empty(path: &Path, held: &File) -> Result<(), Refused> {
+    let made = ItemIdentity::record(&held.metadata().map_err(Refused::Io)?);
+    missing_ok(leafclaim::CopyClaims::default().remove(path, &made, false, |at, _| {
         std::fs::remove_dir(at).map(|()| true)
-    }) {
-        Ok(_) => Ok(()),
-        Err(Refused::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(io::Error::other(error.to_string())),
-    }
+    }))
 }
 
 // A new folder and everything in it are built under a hidden sibling, renamed onto the name once whole.
@@ -278,6 +284,10 @@ fn sibling<T>(parent: &Path, make: impl Fn(&Path) -> io::Result<T>) -> io::Resul
 
 pub(crate) fn next_leaf() -> String {
     leaf(NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+pub(crate) fn download_leaf() -> String {
+    leaf(crate::backend::hometrash::random_number() as u64)
 }
 
 // Sample output: ".flea-part-3f2a9c1e-48211-7", the boot, this process and its seventh file or folder.

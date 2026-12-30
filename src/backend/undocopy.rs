@@ -92,7 +92,7 @@ pub(super) fn remove_copied(
     match removed {
         Ok(()) => Ok(()),
         Err(Refused::Returned(error, now)) => {
-            freed.returned = Some(*now);
+            freed.returned = Some(ItemIdentity::record(&now));
             Err(from_io("undo", &to.to_string_lossy(), &error))
         }
         Err(Refused::Replaced) if partial_done => Ok(()),

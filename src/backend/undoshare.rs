@@ -298,13 +298,26 @@ pub(crate) fn live_nonces(shared: &Shared) -> Option<std::collections::HashSet<u
 // One locked read-modify-write pops the newest entry; the generation lets finish drop a stale replay.
 #[cfg(test)]
 pub(crate) fn claim_undo(shared: &Shared) -> Result<Option<(Entry, u64)>, ()> {
-    claim_undo_matching(shared, None).map(|claim| claim.map(|(entry, order)| (entry, order.generation)))
+    claim_undo_matching(shared, None, true).map(|claim| claim.map(|(entry, order)| (entry, order.generation))).map_err(|_| ())
+}
+
+#[derive(Debug)]
+pub(crate) enum ClaimError {
+    History,
+    Lists,
+}
+
+impl From<()> for ClaimError {
+    fn from((): ()) -> Self {
+        Self::History
+    }
 }
 
 pub(crate) fn claim_undo_matching(
     shared: &Shared,
     token: Option<&super::undo::UndoToken>,
-) -> Result<Option<(Entry, ClaimOrder)>, ()> {
+    lists_held: bool,
+) -> Result<Option<(Entry, ClaimOrder)>, ClaimError> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::unmoved())?;
     if token.is_some_and(|key| key.generation != Some(staged.job_gen)) {
@@ -315,6 +328,9 @@ pub(crate) fn claim_undo_matching(
         return Ok(None);
     }
     let Some(entry) = claimed else { return Ok(None) };
+    if !lists_held && entry.steps.iter().any(super::undo::list::is_list) {
+        return Err(ClaimError::Lists);
+    }
     staged.job_gen = staged.job_gen.wrapping_add(1);
     let order = staged.drop_newest_undo().unwrap_or(ClaimOrder {
         generation: staged.push_gen,

@@ -44,6 +44,27 @@ static int matches(const char *call, const char *path) {
     return !strcmp(path, target);
 }
 
+static int private_path(int fd, const char *path) {
+    char parent[PATH_MAX];
+    if (!strncmp(path, "/proc/self/fd/", 14)) {
+        char *tail;
+        long held = strtol(path + 14, &tail, 10);
+        if (*tail == '/')
+            return private_path((int)held, tail + 1);
+    }
+    return strstr(path, ".flea-private-")
+        || (fd != AT_FDCWD && fd_path(fd, parent) && strstr(parent, "/.flea-private-"));
+}
+
+static int injected_errno(const char *key) {
+    const char *value = getenv(key);
+    if (!value)
+        return 0;
+    dprintf(STDERR_FILENO, "injected cleanup: %s=%s\n", key, value);
+    errno = atoi(value);
+    return 1;
+}
+
 static int at_matches(const char *call, int fd, const char *path) {
     if (!strncmp(path, "/proc/self/fd/", 14)) {
         char *tail;
@@ -134,7 +155,7 @@ static int look_fails(const char *call, const char *path) {
 // The test uses distinct devices to rule out clones. Force matching range copies down the real stream path.
 ssize_t copy_file_range(int from, off64_t *from_off, int to, off64_t *to_off, size_t len, unsigned flags) {
     char path[PATH_MAX];
-    if (fd_path(to, path) && matches("write", path)) {
+    if (fd_path(to, path) && (matches("write", path) || (strstr(path, "/.flea-part-") && getenv("FLEA_FAULT_STAGE_WRITE")))) {
         errno = EOPNOTSUPP;
         return -1;
     }
@@ -163,7 +184,11 @@ static void swap_file(int fd, const char *path, const char *leaf) {
 ssize_t write(int fd, const void *buf, size_t len) {
     ssize_t (*next)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
     char path[PATH_MAX];
-    if (fd <= STDERR_FILENO || !len || !fd_path(fd, path) || !matches("write", path))
+    if (fd <= STDERR_FILENO || !len || !fd_path(fd, path))
+        return next(fd, buf, len);
+    if (strstr(path, "/.flea-part-") && injected_errno("FLEA_FAULT_STAGE_WRITE"))
+        return -1;
+    if (!matches("write", path))
         return next(fd, buf, len);
     const char *mode = getenv("FLEA_FAULT_MODE");
     if (getenv("FLEA_FAULT_ABANDON")) {
@@ -188,18 +213,44 @@ ssize_t write(int fd, const void *buf, size_t len) {
     return failed;
 }
 
+// A failed list hold must prevent the file claims and their checkpoint from running at all.
+static atomic_int hold_followup;
+static int after_failed_hold(const char *path) {
+    const char *claim = getenv("FLEA_FAULT_HOLD_FOLLOWUP");
+    if (!claim || !atomic_load(&reported))
+        return 0;
+    char parent[PATH_MAX], full[PATH_MAX];
+    if (!strncmp(path, "/proc/self/fd/", 14)) {
+        char *tail;
+        long fd = strtol(path + 14, &tail, 10);
+        if (*tail != '/' || !fd_path((int)fd, parent)
+                || snprintf(full, sizeof full, "%s%s", parent, tail) >= (int)sizeof full)
+            return 0;
+        path = full;
+    }
+    if (strncmp(path, claim, strlen(claim)) || !atomic_fetch_add(&hold_followup, 1))
+        return 0;
+    errno = ENOSPC;
+    return 1;
+}
+
 // A second storage error, after Undo has already hit the failed claim.
 static int checkpoint(const char *step, const char *path) {
     static atomic_int used;
     const char *mode = getenv("FLEA_FAULT_LIST");
-    if (!mode || strcmp(step, mode) || !atomic_load(&reported))
+    if (!mode || strcmp(step, mode) || !atomic_load(&reported)
+            || (getenv("FLEA_FAULT_HOLD_FOLLOWUP") && atomic_load(&hold_followup) < 2))
         return 0;
     const char *leaf = strrchr(path, '/');
     if (!leaf || (!strcmp(step, "save") ? strcmp(leaf, "/undo-journal") : !strstr(path, "/undo-lists/")))
         return 0;
-    if (atomic_exchange(&used, 1))
-        return 0;
-    dprintf(STDERR_FILENO, "failed checkpoint: %s\n", step);
+    int repeat = getenv("FLEA_FAULT_HOLD_FOLLOWUP") != NULL;
+    if (atomic_exchange(&used, 1)) {
+        if (!repeat)
+            return 0;
+    } else {
+        dprintf(STDERR_FILENO, "failed checkpoint: %s\n", step);
+    }
     errno = EIO;
     return 1;
 }
@@ -232,6 +283,14 @@ ssize_t pwrite64(int fd, const void *buf, size_t len, off64_t offset) {
     return -1;
 }
 
+ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
+    ssize_t (*next)(int, void *, size_t, off64_t) = dlsym(RTLD_NEXT, "pread64");
+    char path[PATH_MAX];
+    if (fd_path(fd, path) && matches("pread", path) && fault("pread", 0))
+        return -1;
+    return next(fd, buf, len, offset);
+}
+
 ssize_t read(int fd, void *buf, size_t len) {
     ssize_t (*next)(int, void *, size_t) = dlsym(RTLD_NEXT, "read");
     char path[PATH_MAX];
@@ -256,9 +315,11 @@ int open64(const char *path, int flags, ...) {
     }
     if (matches("records-open", path))
         stall("records-open");
+    if ((flags & O_DIRECTORY) && at_matches("hold-lists", AT_FDCWD, path) && fault("hold-lists", 0))
+        return -1;
     if (look_fails("open64", path) || (at_matches("open", AT_FDCWD, path) && fault("open", 0)))
         return -1;
-    if (checkpoint("reopen", path))
+    if (checkpoint("reopen", path) || after_failed_hold(path))
         return -1;
     if (getenv("FLEA_FAULT_MOUNTINFO") && atomic_load(&reported) && !strcmp(path, "/proc/self/mountinfo")) {
         errno = EIO;
@@ -453,6 +514,8 @@ int mkdir(const char *path, mode_t mode) {
     int (*next)(const char *, mode_t) = dlsym(RTLD_NEXT, "mkdir");
     if (!strstr(path, ".flea-private-"))
         return next(path, mode);
+    if (injected_errno("FLEA_FAULT_CLAIM_MKDIR"))
+        return -1;
     if (at_matches("mkdir", AT_FDCWD, path))
         return fault("mkdir", 0);
     if (at_matches("mkdir-public", AT_FDCWD, path)) {
@@ -498,11 +561,29 @@ int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned f
     int (*next)(int, const char *, int, const char *, unsigned) = dlsym(RTLD_NEXT, "renameat2");
     if (at_matches("rename", newfd, new))
         return fault("rename", 0);
+    if (private_path(newfd, new) && injected_errno("FLEA_FAULT_CLAIM_RENAME"))
+        return -1;
+    const char *return_leaf = getenv("FLEA_FAULT_CLAIM_RETURN_LEAF");
+    const char *new_leaf = strrchr(new, '/');
+    if ((!return_leaf || !strcmp(return_leaf, new_leaf ? new_leaf + 1 : new))
+            && private_path(oldfd, old) && injected_errno("FLEA_FAULT_CLAIM_RETURN"))
+        return -1;
     const char *abandon = getenv("FLEA_FAULT_ABANDON");
     size_t len = strlen(new);
     if (abandon && !strcmp(abandon, "keep-error") && len >= 5 && !strcmp(new + len - 5, "-kept")) {
         errno = EIO;
         return -1;
+    }
+    // Try the exchange at the root's public name, immediately before the whole tree becomes private.
+    const char *swap_root = getenv("FLEA_FAULT_SWAP_ROOT");
+    const char *swap_child = getenv("FLEA_FAULT_SWAP_LEAF");
+    const char *old_leaf = strrchr(old, '/');
+    if (swap_root && swap_child && !strcmp(swap_root, old_leaf ? old_leaf + 1 : old)
+            && private_path(newfd, new)) {
+        char child[PATH_MAX];
+        if (snprintf(child, sizeof child, "%s/%s", old, swap_child) >= (int)sizeof child)
+            _exit(125);
+        swap_file(oldfd, child, swap_child);
     }
     swap_file(oldfd, old, getenv("FLEA_FAULT_SWAP_LEAF"));
     if (at_matches("undo-claim", oldfd, old))
@@ -519,8 +600,12 @@ int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned f
         }
     }
     int result = next(oldfd, old, newfd, new, flags);
-    if (!result)
+    if (!result) {
         put(new);
+        const char *kill_claim = getenv("FLEA_FAULT_KILL_CLAIM");
+        if (kill_claim && private_path(newfd, new) && at_matches(kill_claim, oldfd, old))
+            fault(kill_claim, 0);
+    }
     char child[PATH_MAX];
     if (!result && snprintf(child, sizeof child, "%s/one", old) < (int)sizeof child
             && at_matches("undo-tree", oldfd, child))
@@ -558,6 +643,12 @@ static int cleanup_fails(const char *path) {
 
 int unlink(const char *path) {
     swap_file(AT_FDCWD, path, getenv("FLEA_FAULT_SWAP_LEAF"));
+    if (private_path(AT_FDCWD, path) && getenv("FLEA_FAULT_CLAIM_UNLINK")) {
+        // Put enough time between the claim and return to make the ctime refresh observable.
+        usleep(25000);
+        if (injected_errno("FLEA_FAULT_CLAIM_UNLINK"))
+            return -1;
+    }
     if (path[0] == '/' && cleanup_fails(path))
         return -1;
     if (at_matches("undo-tree", AT_FDCWD, path))

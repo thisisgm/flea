@@ -200,7 +200,7 @@ row beside a sentence the listing denies. `undo` reverses a rename through the s
 the same kind, so the sentence names no direction, warns that the name the copy came from may now be
 incomplete, and leaves the refreshed listing to show which names are on disk. A refused undo can
 be retried when the journal can tell which steps are left. A retry that makes no progress lets
-the next Undo reach older entries.
+the next Undo reach older entries unless transient storage trouble prevents it from reading or saving recovery records.
 A twin stranded by a failed move-back answers `rename-stranded` rather than `rename-kept`: the temp sibling holds the file under a hidden dot name, so `path` is the source, which closes the rename request, and `msg` names the temp leaf with the move-back cause ("the file was left as .flea-case-N-M-K in this folder: the drive could not read or write the data"). `ui/js/Errors.js` capitalises it as it does a transfer, `ui/PaneWire.qml` treats it as `rename-kept` for the refresh, and a move through move_any (copyfile.rs:607) carries the same `msg`, on a `redo` error for a redo and on the transfer item error for a non-regular item.
 The same kind answers a rename that stopped with both names there, because the server could not confirm which file has the old one: `path` is then the new name on NFS and the source after a copy, and `msg` says to look at both names or "both kept". `src/tui/batch.rs` ends a single or a bulk rename on both kinds and reads the folder again, as the windows do.
 corner: the copy is not snapshot-isolated, so a source replaced after the copy completes is destroyed
@@ -215,8 +215,13 @@ before deleting anything. Removing the duplicate is the operator's call, not Ctr
 the copy runs, to a list file in `undo-lists/` beside the shared history (folder 0700, file 0600), and the entry keeps one `Copied` step
 for all of them: `from` is the list, `to` the folder, `merge` is true and its source is a regular file, which no real merge top is. A
 shorter run keeps a step for each file. Undo reads the list from its newest file back and puts each file through the same identity check
-its own step had, stopping at the first that changed. When it stops because no recovery record could be saved, the files that are gone
-leave the end of the list (`List::cut`) and the next Undo goes on with the rest. Redo judges every source and target before it writes the first. A move, an undo or a
+its own step had, stopping at the first that changed. A transient open or read error, or a recovery record that cannot be saved, keeps
+the retry even if Undo has removed no files. After any removals, the journal stores the remaining prefix's end offset and file count.
+The list stays intact, so the old cursor remains readable until the journal accepts the new one. If saving the retry fails, the
+running backend keeps it and the sweep lock while it retries publication. A newer push or a Redo that adds an Undo entry can
+invalidate the claim. Eviction or damage to the list, framing or cursor ends the retry and frees older history. A shared claim for
+Undo or Redo requires the list directory's sweep lock before it removes the journal reference. Redo judges every source and target
+before it writes the first. A move, an undo or a
 redo that gives an item a new identity patches the lists in place, as it rebases the history. A list goes when no history names it, and the
 oldest go once all of them pass 128 MiB, which answers "That operation was too large to undo." A build without lists reads the step as a
 merge from another window and refuses it, so it deletes nothing. Without a shared history, or when the list cannot be written, every file
@@ -226,9 +231,9 @@ keeps its own step.
 
 **A refused undo stays for another try (Unreleased).** `run_undo_pass` notes which steps it reversed, and after an error the steps it did not
 reverse go back on top of the history as one entry (`undoagain.rs`), in memory or in the shared file, so the next undo works on that rest. A
-`Barrier` in front of those steps marks the entry, so every window knows it was tried: an undo of it that reverses nothing spends it and
-frees the older entries, one that reverses some of it puts the new rest back, and one that ends it leaves no redo entry for the partial
-operation. An older build reverses the same steps and stops at the barrier. The retry message includes the count of completed moves or Trash
+`Barrier` in front of those steps marks the entry so every window knows it was tried. A retry that reverses nothing normally frees the
+older entries. Temporary storage failures can keep an intact retry. Partial progress puts the new remainder back on the stack.
+Completing the remainder leaves no redo entry for the partial operation. An older build reverses the same steps and stops at the barrier. The retry message includes the count of completed moves or Trash
 restores when there are any. The journal keeps a remainder only while the claim's generation is current and the pass can identify the
 remaining steps. A staged copy with a leftover partial or failed rollback spends the entry. Shared retry order lives in
 `undo-journal.claims`, beside the journal and under the same flock. The sidecar records positions from the top and applies only

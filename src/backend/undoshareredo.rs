@@ -1,5 +1,5 @@
 // Redo over the shared history: what is there to redo, its claim, and the entry that comes back.
-use super::{diagnostic, load, lock, store, trimmed_to_fit, Shared, StoredRedo};
+use super::{diagnostic, load, lock, store, trimmed_to_fit, ClaimError, Shared, StoredRedo};
 use crate::backend::redo::Ran;
 use crate::backend::undo::{Entry, ItemIdentity, DEPTH};
 use crate::backend::undorebase::RebaseMap;
@@ -25,10 +25,18 @@ pub(crate) fn redo_info(shared: &Shared) -> Result<(String, usize), FleaError> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn claim_redo(shared: &Shared) -> Result<Option<StoredRedo>, ()> {
+    claim_redo_with_lists(shared, true).map_err(|_| ())
+}
+
+fn claim_redo_with_lists(shared: &Shared, lists_held: bool) -> Result<Option<StoredRedo>, ClaimError> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::unmoved())?;
     let claimed = staged.newest_redo()?;
+    if !lists_held && matches!(&claimed, Some(StoredRedo::Ok(replay)) if replay.steps().any(crate::backend::undo::list::is_list)) {
+        return Err(ClaimError::Lists);
+    }
     if claimed.is_some() {
         staged.drop_newest_redo();
         staged.job_gen = staged.job_gen.wrapping_add(1);
@@ -56,20 +64,23 @@ pub(crate) fn finish_redone(shared: &Shared, entry: Entry, changes: &[(ItemIdent
     Ok(())
 }
 
-pub(crate) fn redo_newest(slot: &mut Option<Shared>, id: usize, cancel: &std::sync::atomic::AtomicBool,
+pub(crate) fn redo_newest(slot: &mut Option<Shared>, lists_held: bool, id: usize, cancel: &std::sync::atomic::AtomicBool,
     tx: &std::sync::mpsc::Sender<crate::backend::opsreq::OpMsg>) -> (Result<String, FleaError>, crate::backend::undo::Reached) {
     let Some(shared) = slot.clone() else {
         return (Err(redo_error("there is nothing to redo")), Default::default());
     };
-    let claimed = match claim_redo(&shared) {
+    let claimed = match claim_redo_with_lists(&shared, lists_held) {
         Ok(claimed) => claimed,
-        Err(()) if shared.contended() => {
+        Err(ClaimError::Lists) => {
+            return (Err(redo_error("the undo lists could not be locked; try again")), Default::default());
+        }
+        Err(ClaimError::History) if shared.contended() => {
             return (
                 Err(redo_error("the undo history is busy; try again")),
                 Default::default(),
             );
         }
-        Err(()) => {
+        Err(ClaimError::History) => {
             *slot = None;
             return (Err(redo_error("the undo history could not be read")), Default::default());
         }

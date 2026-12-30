@@ -3,7 +3,7 @@ use super::deep::{self, Chain};
 use super::regular::TreeFile;
 use super::space::{Learned, SourceFs};
 use super::{
-    cancel_err, cancelled, clear_folder, copy_file_with, drop_folder, held_path, keep_learned, keep_mtime, mode_for_source,
+    cancel_err, cancelled, cancel_folder, copy_file_with, drop_folder, held_path, keep_learned, keep_mtime, mode_for_source,
     mtp, open_dir, stamps, take_learned, touch, At, Progress,
 };
 use crate::backend::copystage::Folder;
@@ -164,22 +164,16 @@ pub(super) fn copy_dir_at(
             p.note_unverified_remnant();
             return Err(e);
         }
-        if cancelled(p) && !p.unverified_remnant() {
-            // A half-copied tree goes with the cancel, gated on the flag not the message. One that holds an item which can be
-            // another program's stays, and only its records say what Undo takes.
-            p.partial = (!clear_folder(p, dst.named, dst.at, &into, false)).then(|| dst.named.to_path_buf());
-            if p.partial.is_some() {
-                // Still there, so the journal is told which folder it is and where.
-                super::remember_root(p, &into);
-            } else if let Some(durability) = p.durability.as_mut() {
-                durability.forget_tree(dst.named);
-            }
+        let e = if p.unverified_remnant() {
+            e
+        } else if cancelled(p) {
+            cancel_folder(p, dst, &into, e)
         } else {
             super::mark_newest(p, dst.at, &into);
             super::remember_root(p, &into);
-            // Any other failure may be transient, so what was copied stays and the journal records the tree as its one partial.
             p.partial = Some(dst.named.to_path_buf());
-        }
+            e
+        };
         super::root::want_records(p);
         return Err(e);
     }

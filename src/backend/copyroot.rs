@@ -4,11 +4,11 @@ use crate::backend::copymanifest::{drive_type, own_times, Tree, Writer};
 use crate::backend::copystage::Folder;
 use crate::backend::fsinfo::magic_of;
 use crate::backend::renamecompat::rename_noreplace;
-use crate::backend::undo::{ItemIdentity, leafclaim};
+use crate::backend::undo::{ItemIdentity, leafclaim::{self, CopyClaims, Refused}};
 use crate::error::{io_message, FleaError};
 use std::ffi::OsString;
 use std::fs::{File, Metadata};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -103,50 +103,113 @@ fn rename_kept(at: &Path, kept: &Path) -> std::io::Result<()> {
     rename_noreplace(at, kept)
 }
 
-// Takes back what this copy made in a folder that will not be finished, by its records. Without them only an empty folder goes.
-pub(super) fn clear_folder(p: &mut Progress, named: &Path, at: &Path, into: &File, staged: bool) -> bool {
-    let Ok(meta) = into.metadata() else { return false };
-    let owned = ItemIdentity::record(&meta);
-    leafclaim::remove_with(at, |private| {
-        let at = private.item();
-        if !owned.same_item(&ItemIdentity::record(&at.symlink_metadata()?)) {
-            return Ok(false);
-        }
-        if let Some(writer) = p.manifest.as_mut() && writer.usable() {
-            return Ok(writer.clear(named, &at, staged));
-        }
-        std::fs::remove_dir(at).map(|()| true)
-    }).is_ok()
+pub(super) fn cleanup_error(e: &mut FleaError, error: &Refused) {
+    e.msg.push_str(&format!("; cleanup failed: {error}"));
+    if let Refused::Kept(leafclaim::Retained(_, return_error)) = error {
+        e.msg.push_str(&format!(": {}", io_message(return_error)));
+    }
 }
 
-// A staged folder that failed goes, so its name never holds part of a tree. Another program's item in it keeps the folder,
-// which is journaled. One that holds an item nobody could tell from the copy's is not touched at all.
-pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std::fs::File, mut e: FleaError) -> FleaError {
-    let removed = !p.unverified_remnant() && !stuck() && clear_folder(p, dst.named, folder.at(), into, true);
+pub(super) fn kept_cleanup(p: &mut Progress, error: Refused, e: FleaError) -> FleaError {
+    p.note_unverified_remnant();
+    if let Refused::Kept(leafclaim::Retained(kept, _)) = error {
+        p.partial = kept.0;
+    }
+    e
+}
+
+// Takes back what this copy made by its records. Inside a claimed root, the child names are already isolated.
+fn clear_folder(p: &mut Progress, named: &Path, at: &Path, into: &File, staged: bool) -> Result<(), Refused> {
+    let owned = ItemIdentity::record(&into.metadata().map_err(Refused::Io)?);
+    CopyClaims::default().remove_from(at, named, &owned, false, |at, claimed| {
+        if let Some(writer) = p.manifest.as_mut() && writer.usable() {
+            return writer.try_clear(named, at, claimed || staged);
+        }
+        std::fs::remove_dir(at).map(|()| true)
+    })
+}
+
+fn same_root(at: &Path, into: &File) -> bool {
+    into.metadata().is_ok_and(|meta| at.symlink_metadata().is_ok_and(|now|
+        ItemIdentity::record(&meta).same_item(&ItemIdentity::record(&now))))
+}
+
+pub(super) fn cancel_folder(p: &mut Progress, dst: At, into: &File, mut e: FleaError) -> FleaError {
+    match clear_folder(p, dst.named, dst.at, into, false) {
+        Ok(()) => {
+            p.partial = None;
+            if let Some(durability) = p.durability.as_mut() {
+                durability.forget_tree(dst.named);
+            }
+        }
+        Err(error) => {
+            if matches!(error, Refused::Kept(..)) {
+                super::cleanup_error(&mut e, &error);
+                return super::kept_cleanup(p, error, e);
+            }
+            let still_here = same_root(dst.at, into);
+            if !matches!(error, Refused::Replaced) || !still_here {
+                super::cleanup_error(&mut e, &error);
+            }
+            if still_here {
+                p.partial = Some(dst.named.to_path_buf());
+                remember_root(p, into);
+            } else {
+                p.note_unverified_remnant();
+            }
+        }
+    }
+    e
+}
+
+// A staged folder that failed can be kept under a stable name only while it is still the one this copy made.
+pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &File, mut e: FleaError) -> FleaError {
+    if p.unverified_remnant() && p.partial.is_some() {
+        return e;
+    }
+    let result = if p.unverified_remnant() || stuck() {
+        Err(Refused::Io(io::Error::other("the unfinished folder was left in place")))
+    } else {
+        clear_folder(p, dst.named, folder.at(), into, true)
+    };
     p.partial = None;
-    if !removed {
-        let (leaf, failed) = set_aside(folder.at());
-        p.partial = leaf.map(|leaf| dst.named.with_file_name(leaf));
-        if let Some(why) = failed {
-            e.msg.push_str(&why);
+    match result {
+        Ok(()) => {
+            if let Some(durability) = p.durability.as_mut() {
+                durability.unverified_remnant = false;
+                durability.forget_tree(dst.named);
+            }
         }
-    }
-    if let Some(partial) = &p.partial {
-        if let Some(writer) = p.manifest.as_mut()
-            && writer.root() == dst.named
-        {
-            writer.relocate(partial);
+        Err(error) => {
+            if matches!(error, Refused::Kept(..)) {
+                super::cleanup_error(&mut e, &error);
+                return super::kept_cleanup(p, error, e);
+            }
+            let still_here = same_root(folder.at(), into);
+            if !matches!(error, Refused::Replaced) || !still_here {
+                super::cleanup_error(&mut e, &error);
+            }
+            if still_here {
+                let (leaf, failed) = set_aside(folder.at());
+                p.partial = leaf.map(|leaf| dst.named.with_file_name(leaf));
+                if let Some(why) = failed {
+                    e.msg.push_str(&why);
+                }
+                if let Some(partial) = &p.partial
+                    && let Some(writer) = p.manifest.as_mut()
+                    && writer.root() == dst.named
+                {
+                    writer.relocate(partial);
+                }
+                remember_root(p, into);
+                want_records(p);
+            } else {
+                p.note_unverified_remnant();
+            }
+            if let Some(durability) = p.durability.as_mut() {
+                durability.forget_tree(dst.named);
+            }
         }
-        // The held staged root, rather than the last child copied, owns this remainder.
-        remember_root(p, into);
-        want_records(p);
-    }
-    if let Some(durability) = p.durability.as_mut() {
-        if removed {
-            // The staged tree also contained any unfinished child publishes.
-            durability.unverified_remnant = false;
-        }
-        durability.forget_tree(dst.named);
     }
     e
 }

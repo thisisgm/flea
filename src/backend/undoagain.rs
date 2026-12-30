@@ -53,7 +53,7 @@ fn may_work(step: &Step, mounts: &str) -> bool {
 }
 
 // None when nothing is left to do, when it is not certain what is left, or when this was the second try and reversed nothing.
-// A step that stopped before it touched its item, because no recovery record could be saved, is kept until one can.
+// Transient storage errors keep the retry while its remaining records still identify what to reverse.
 fn left(entry: &Entry, tried: bool, pass: &mut PassOut, mounts: &str) -> Option<Entry> {
     let landed: HashSet<usize> = pass.landed.as_ref()?.iter().copied().collect();
     if tried && landed.is_empty() && !pass.unsaved {

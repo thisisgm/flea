@@ -1,5 +1,5 @@
 // Take a copy back by its records: only what they name goes, so an item that another program put there keeps the folder.
-use super::remove::{held_entry, remove_one};
+use super::remove::{held_entry, remove_one, NOT_REMOVED, NOT_RETURNED};
 use super::verify::times_hold;
 use super::{Coverage, Handle, Records, Report, Writer, decode};
 use crate::backend::copyfile::held_path;
@@ -12,8 +12,6 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 impl Writer {
-    // Removes the recorded items at or below `named`, which are reached through `at`. The answer is whether the folder is gone.
-    // A cancel has already ended the copy, so nothing here listens to it.
     pub(crate) fn clear(&mut self, named: &Path, at: &Path, claimed: bool) -> bool {
         self.try_clear(named, at, claimed).unwrap_or(false)
     }
@@ -25,7 +23,8 @@ impl Writer {
         records.is_ok_and(|records| lend_folders(&records, prefix, at).unwrap_or(false))
     }
 
-    fn try_clear(&mut self, named: &Path, at: &Path, claimed: bool) -> io::Result<bool> {
+    // A cancel has already ended the copy, so cleanup uses the recorded items regardless of the cancel flag.
+    pub(crate) fn try_clear(&mut self, named: &Path, at: &Path, claimed: bool) -> io::Result<bool> {
         if !self.usable() {
             return Ok(false);
         }
@@ -45,6 +44,9 @@ impl Writer {
             let Ok(rel) = record.rel.strip_prefix(&prefix) else { continue };
             record.rel = rel.to_path_buf();
             remove_one(&handle, at, &record, &mounts, (claimed, true, times), &mut claims, &mut report);
+        }
+        if report.unsaved || report.kept.iter().any(|item| matches!(item.reason, NOT_RETURNED | NOT_REMOVED)) {
+            return Err(io::Error::other(super::summarize(&report)));
         }
         Ok(at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound))
     }

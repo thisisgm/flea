@@ -240,7 +240,7 @@ pub(crate) fn rename_path(from: &Path, to: &Path) -> Result<(), FleaError> {
     rename_inner(from, to, None, &mut true).map(|_| ())
 }
 
-// The non-folder item a copy published, captured before a later lookup could see a replacement.
+// The item a copy published, captured before a later lookup could see a replacement.
 #[derive(Debug)]
 pub(crate) struct Landed {
     pub(crate) item: ItemIdentity,
@@ -249,10 +249,13 @@ pub(crate) struct Landed {
 // Carry cleanup failures to Undo without changing the error kind sent to callers. `expected` is the item the caller checked, and a
 // copy that read another one goes back. A plain rename copies nothing, so it answers None.
 pub(crate) fn rename_path_with_retry(from: &Path, to: &Path, expected: &ItemIdentity, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
-    if is_same_item_for_move(from, to) {
-        return twin::case_twin_move_with_retry(from, to, Some(expected), retry_safe);
-    }
-    rename_inner(from, to, Some(expected), retry_safe)
+    let landed = if is_same_item_for_move(from, to) {
+        twin::case_twin_move_with_retry(from, to, Some(expected), retry_safe)
+    } else {
+        rename_inner(from, to, Some(expected), retry_safe)
+    }?;
+    // A new folder identity carries no proof about the children of an older copy.
+    Ok(landed.filter(|landed| !landed.item.is_dir()))
 }
 
 // One rename without the case-twin check, so the twin's own temp steps never recurse.

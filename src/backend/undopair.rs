@@ -27,8 +27,9 @@ pub(super) struct Freed {
     pub(super) name: Option<Name>,
     pub(super) copies: super::leafclaim::CopyClaims,
     pub(super) returned: Option<ItemIdentity>,
-    // The step stopped because a recovery record could not be saved, with nothing of it gone that a later try would miss.
+    // The step stopped on recoverable storage trouble, and a later try has every record it still needs.
     pub(super) unsaved: bool,
+    pub(super) damaged_list: bool,
     // What such a stop left of a list of copied files, when some of them had gone.
     pub(super) rest: Option<Step>,
     // The folder an item could not return to after its link had gone: a later Undo returns it there and nowhere else.

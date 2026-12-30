@@ -208,12 +208,15 @@ pub(super) fn remove_one(
             });
         }
         Err(Refused::Kept(kept)) => report.kept.push(Kept {
-            path: kept.0.unwrap_or(shown),
-            reason: "it could not be returned",
+            path: (kept.0).0.unwrap_or(shown),
+            reason: NOT_RETURNED,
         }),
         Err(_) => report.kept.push(Kept {
             path: shown,
-            reason: "it could not be removed",
+            reason: NOT_REMOVED,
         }),
     }
 }
+
+pub(super) const NOT_RETURNED: &str = "it could not be returned";
+pub(super) const NOT_REMOVED: &str = "it could not be removed";

@@ -256,7 +256,7 @@ def r14_late_swap_during_public_tree_cancel(fixture, other):
     target = dest / source.name
     aside = fixture.root / "original-child"
     fixture.env.update(FLEA_FAULT_FUSE=str(dest), FLEA_FAULT_SWAP_ASIDE=str(aside), FLEA_FAULT_SWAP_LEAF=first,
-                       FLEA_FAULT_CANCEL_AFTER_STOP="1", FLEA_FAULT_ONCE="1")
+                       FLEA_FAULT_SWAP_ROOT=source.name, FLEA_FAULT_CANCEL_AFTER_STOP="1", FLEA_FAULT_ONCE="1")
     with fixture.backend("write", target / second, "resume") as wire:
         wire.transfer("copy", source, dest)
         wire.wait_stopped()

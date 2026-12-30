@@ -46,7 +46,7 @@ impl Journal {
         let lists = self.hold_lists();
         if self.shared.is_some() {
             let (result, touched) =
-                crate::backend::undoshare::redo_newest(&mut self.shared, id, cancel, tx);
+                crate::backend::undoshare::redo_newest(&mut self.shared, lists.is_some(), id, cancel, tx);
             self.last_touched = touched;
             list::unpark(&self.last_touched.lists);
             self.prune();

@@ -89,25 +89,31 @@ pub(super) fn reverse_in(
         }
         // Newest first, and the first file that is not this copy's any more stops it, as a step each did.
         Step::Copied { .. } if super::list::is_list(step) => {
-            let mut files = super::list::List::open(step).inspect_err(|_| {
-                freed.unsaved = matches!(step, Step::Copied { source, created, .. } if source != created);
+            let open = super::list::List::open_checked(step);
+            let mut files = open.map_err(|failure| {
+                freed.unsaved = failure.transient;
+                freed.damaged_list = !failure.transient;
+                failure.error
             })?.backwards();
             let (mut gone, mut end) = (0, files.place());
             loop {
-                let file = match files.previous() {
+                let file = match files.previous(files.count - gone) {
                     Ok(Some(file)) => file,
                     Ok(None) => break,
-                    Err(error) => {
-                        freed.unsaved = true;
-                        if gone > 0 {
+                    Err(failure) => {
+                        freed.unsaved = failure.transient;
+                        freed.damaged_list = !failure.transient;
+                        if failure.transient && gone > 0 {
                             freed.rest = Some(files.remaining(step, end, gone));
                         }
-                        return Err(error);
+                        return Err(failure.error);
                     }
                 };
                 if let Step::Copied { to, created, .. } = &file
                     && let Err(error) = remove_copied(to, created, mounts, freed, None)
                 {
+                    // A file's returned identity cannot replace the list's cursor.
+                    freed.returned = None;
                     // The files that are still there stay in the list for the next try.
                     if freed.unsaved && gone > 0 {
                         freed.rest = Some(files.remaining(step, end, gone));

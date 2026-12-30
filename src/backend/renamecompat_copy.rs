@@ -98,8 +98,7 @@ pub(super) fn copy_then_remove_with(
         return Err(rename_error(error));
     }
     remove_source(from, to, source, seen.as_ref(), (published.as_ref(), progress.made()), retry_safe)?;
-    // A new folder identity carries no proof about the children of an older copy.
-    Ok(published.filter(|item| !item.is_dir()).map(|item| Landed { item }))
+    Ok(published.map(|item| Landed { item }))
 }
 
 // A stage is this job's own copy of an item still in place, so only an item's own bytes are worth the wait.

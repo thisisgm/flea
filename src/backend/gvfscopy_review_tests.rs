@@ -33,7 +33,7 @@ if cmd == "copy":
         with open(dst, "wb") as out:
             out.write(data)
         # Simulate gvfsd-sftp: G_FILE_CREATE_NONE creates 0644 and never narrows before close.
-        parent = os.path.dirname(dst)
+        parent = os.path.realpath(os.path.dirname(dst))
         pst = os.stat(parent)
         fst = os.stat(dst)
         Path(os.environ["REVIEW_PROBE"]).write_text(

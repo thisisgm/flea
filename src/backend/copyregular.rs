@@ -1,5 +1,5 @@
 use super::{
-    cancel_err, cancelled, copy_err, keep_mtime, landed, left_partial, mode_for_source, mtp, stamps,
+    cancel_err, cancelled, copy_err, keep_mtime, landed, mode_for_source, mtp, stamps,
     touch, At, Progress,
 };
 use super::{kernel, space, stream};
@@ -16,7 +16,8 @@ use std::fs::{File, Metadata};
 #[path = "copydiscard.rs"]
 mod discard;
 pub(super) use discard::torn_error;
-use discard::{discard_copy, leave_theirs, left_half_written, remember_open, torn};
+pub(super) use discard::discard_copy;
+use discard::{left_half_written, torn};
 
 pub(super) struct TreeFile<'a> {
     pub buffer: &'a mut Vec<u8>,
@@ -158,7 +159,7 @@ pub(super) fn copy_file_with(
     let (done, inflight) = result?;
     if cancelled(p) {
         // Open until the name is compared, so its number cannot be another file's by then.
-        let error = discard_copy(p, dst, &stage, w.metadata(), cancel_err(dst.named));
+        let error = discard_copy(p, dst, &stage, w.metadata().as_ref().ok(), cancel_err(dst.named));
         drop(w);
         return Err(error);
     }
@@ -295,24 +296,31 @@ pub(super) fn report_landed(p: &mut Progress, dst: At, done: u64, total: u64) {
 
 // The whole file takes its name; a name taken meanwhile, or one the drive refuses, answers as the create would have.
 fn publish(p: &mut Progress, src: At, dst: At, stage: &Stage, seen: &std::io::Result<Metadata>) -> Result<(), FleaError> {
-    stage.publish(dst.at).map_err(|failure| {
-        let e = match failure {
-            RenameFail::Hard(e) | RenameFail::CopyEligible(e) => e,
-            RenameFail::Linked(e) => {
-                p.note_unverified_remnant();
-                e
+    let seen = seen.as_ref().ok();
+    match stage.publish(dst.at, seen) {
+        Ok(None) => Ok(()),
+        Ok(Some(cleanup)) => {
+            let mut error = super::copy_err(dst.named, "the download was published");
+            super::cleanup_error(&mut error, &cleanup);
+            if matches!(cleanup, crate::backend::undo::leafclaim::Refused::Kept(..)) {
+                return Err(super::kept_cleanup(p, cleanup, error));
             }
-        };
-        let error = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
-        match (stage.discard(seen.as_ref().ok()), stage.sibling_leaf()) {
-            (Ok(true), _) | (Err(_), None) => error,
-            (Ok(false), _) => leave_theirs(p, stage, error),
-            (Err(_), Some(leaf)) => {
-                remember_open(p, stage, seen);
-                left_partial(p, &dst.named.with_file_name(leaf), error)
-            }
+            p.note_unverified_remnant();
+            p.partial = stage.retained_folder();
+            Err(error)
         }
-    })
+        Err(failure) => {
+            let e = match failure {
+                RenameFail::Hard(e) | RenameFail::CopyEligible(e) => e,
+                RenameFail::Linked(e) => {
+                    p.note_unverified_remnant();
+                    e
+                }
+            };
+            let error = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
+            Err(discard_copy(p, dst, stage, seen, error))
+        }
+    }
 }
 
 // Taking its name moves a file's change time, so the record holds the file as it landed and not as it was open.

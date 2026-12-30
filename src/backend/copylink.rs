@@ -75,18 +75,24 @@ enum LinkDrive {
 
 fn drive(at: &Path, dev: u64) -> LinkDrive {
     let Ok(mounts) = iomount::mount_table() else { return LinkDrive::Unknown };
-    let Some(device) = mounts.by_dev(dev) else { return LinkDrive::Unknown };
-    if device.fstype() != "fuse.sshfs" {
+    let device = mounts.by_dev(dev);
+    if device.is_some_and(|mount| mount.fstype() != "fuse.sshfs") {
         return LinkDrive::Other;
     }
-    // Only sshfs needs the link's place under its actual mount, including through a held parent.
-    let sshfs = || {
+    // Subvolumes may report a device absent from mountinfo. SSHFS also needs the link's place under its mount.
+    let resolved = || {
         let folder = at.parent()?.canonicalize().ok()?;
-        let mount = mounts.enclosing_raw(&folder).filter(|mount| mount.majmin() == device.majmin() && mount.fstype() == "fuse.sshfs")?;
+        let mount = mounts.enclosing_raw(&folder)?;
+        if mount.fstype() != "fuse.sshfs" {
+            return device.is_none().then_some(LinkDrive::Other);
+        }
+        if device.is_some_and(|device| device.majmin() != mount.majmin()) {
+            return None;
+        }
         let link = mount.root().strip_prefix("/").ok()?.join(folder.strip_prefix(mount.mount()).ok()?).join(at.file_name()?);
         Some(LinkDrive::Sshfs(link, unescape_path(mount.source()).to_path_buf()))
     };
-    sshfs().unwrap_or(LinkDrive::Unknown)
+    resolved().unwrap_or(LinkDrive::Unknown)
 }
 
 // A relative target is shown as it is, and transform_symlinks can show an absolute one just the same. The length tells them apart

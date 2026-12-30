@@ -2,20 +2,20 @@
 use super::privatedir::{self, exclusive, PrivateDir};
 use super::ItemIdentity;
 use crate::error::io_message;
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
 #[derive(Debug)]
 pub(crate) enum Refused {
     Io(io::Error),
-    Returned(io::Error, Box<ItemIdentity>),
+    Returned(io::Error, Box<Metadata>),
     // The recovery record could not be saved, so the item was never touched.
     Unsaved(io::Error),
     // Another item holds the name, and it is back there.
     Replaced,
     // The item could not go back, because its name was taken again; it stays in the private folder it was judged in.
-    Kept(privatedir::Kept),
+    Kept(Retained),
 }
 
 impl std::fmt::Display for Refused {
@@ -26,6 +26,15 @@ impl std::fmt::Display for Refused {
             Refused::Replaced => f.write_str("another item took its name"),
             Refused::Kept(kept) => write!(f, "the item at that name was {kept}"),
         }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Retained(pub(crate) privatedir::Kept, pub(crate) io::Error);
+
+impl std::fmt::Display for Retained {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
     }
 }
 
@@ -70,8 +79,13 @@ pub(crate) fn remove_with(
     };
     Err(match exclusive(&claimed, &from) {
         Ok(()) => refused,
-        Err(_) => Refused::Kept(private.place()),
+        Err(error) => Refused::Kept(Retained(private.place(), error)),
     })
+}
+
+#[cfg(test)]
+pub(crate) fn test_unlink_error() -> Option<io::Error> {
+    privatedir::faults::UNLINK.take().map(io::Error::from_raw_os_error)
 }
 
 #[cfg(test)]
@@ -207,19 +221,18 @@ impl CopyClaims {
         } else {
             None
         };
-        if exclusive(&claimed, &from).is_err() {
+        if let Err(error) = exclusive(&claimed, &from) {
             if let Some(record) = record.as_mut() {
                 record.keep();
             }
-            return Err(Refused::Kept(private.place()));
+            return Err(Refused::Kept(Retained(private.place(), error)));
         }
         match (intact, refused) {
             (Some(was), Refused::Io(error)) => {
                 if let Ok(meta) = from.symlink_metadata()
-                    && let now = ItemIdentity::record(&meta)
-                    && was.unedited(&now)
+                    && was.unedited(&ItemIdentity::record(&meta))
                 {
-                    return Err(Refused::Returned(error, Box::new(now)));
+                    return Err(Refused::Returned(error, Box::new(meta)));
                 }
                 Err(Refused::Io(error))
             }

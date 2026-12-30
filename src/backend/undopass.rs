@@ -144,7 +144,7 @@ fn run_undo_pass(
     // Nothing moved when the look failed, so nothing can be hidden.
     .map_err(|error| if ready { staged::name_hidden(entry, done, error) } else { error });
     out.landed = out.landed.map(|_| batch.landed);
-    out.retry_safe = batch.retry_safe;
+    out.retry_safe = batch.retry_safe && !freed.damaged_list;
     out.folder = freed.left.take();
     out.returned = freed.returned.take();
     out.unsaved = freed.unsaved;
@@ -191,7 +191,7 @@ impl Journal {
         self.recorded = None;
         if let Some(shared) = self.shared.clone() {
             let (mut entry, order) =
-                match crate::backend::undoshare::claim_undo_matching(&shared, token) {
+                match crate::backend::undoshare::claim_undo_matching(&shared, token, lists.is_some()) {
                     Ok(Some(pair)) => pair,
                     Ok(None) => {
                         return Err(err(if token.is_some() {
@@ -200,10 +200,13 @@ impl Journal {
                             "there is nothing to undo"
                         }))
                     }
-                    Err(()) if shared.contended() => {
+                    Err(crate::backend::undoshare::ClaimError::Lists) => {
+                        return Err(err("the undo lists could not be locked; try again"))
+                    }
+                    Err(crate::backend::undoshare::ClaimError::History) if shared.contended() => {
                         return Err(err("the undo history is busy; try again"))
                     }
-                    Err(()) => {
+                    Err(crate::backend::undoshare::ClaimError::History) => {
                         self.shared = None;
                         return Err(FleaError {
                             where_: "undo".into(),
