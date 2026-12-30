@@ -154,6 +154,9 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
         }
     };
     checked.map_err(|error| {
+        if error.kind() == std::io::ErrorKind::Interrupted && super::cancelled(p) {
+            return FleaError { where_: "move".into(), ..super::cancel_err(dst) };
+        }
         let mut reported = from_io("move", &flea::bytename::path_text(dst), &error);
         reported.msg.push_str("; both kept");
         reported

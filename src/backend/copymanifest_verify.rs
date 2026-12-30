@@ -1,6 +1,7 @@
 // Confirm a copied folder is still what the copy left, before a move removes its source or Undo removes any of it.
 use super::{Handle, Writer, decode, remove::held_entry};
 use crate::backend::copyfile::{deep::{changed_since, walk_exact}, held_path};
+use crate::backend::copyfile::proof::Readback;
 use crate::backend::copyread::FUSE_MAGIC;
 use crate::backend::fsinfo::folder_magic;
 use crate::backend::iomount;
@@ -71,14 +72,16 @@ fn first_changed(records: &Records, root: &Path, (share, times): (Share, bool), 
         let Some(record) = decode(&bytes) else {
             return Tree::Unreadable;
         };
-        let same = held_entry(root, &record.rel).is_ok_and(|(path, _parent)| {
-            share.look(&path, record.identity().is_dir()).is_ok_and(|(meta, ino)| {
-                let now = ItemIdentity::looked(&meta, ino);
-                record.untouched(&now, times) && record.content_matches(&path, &now, times, cancel)
-            })
-        });
-        if !same {
+        let Ok((path, _parent)) = held_entry(root, &record.rel) else { return Tree::Changed(record.rel) };
+        let Ok((meta, ino)) = share.look(&path, record.identity().is_dir()) else { return Tree::Changed(record.rel) };
+        let now = ItemIdentity::looked(&meta, ino);
+        if !record.untouched(&now, times) {
             return Tree::Changed(record.rel);
+        }
+        match record.content_matches(&path, &now, times, Readback::Active(cancel)) {
+            Ok(true) => {}
+            Ok(false) => return Tree::Changed(record.rel),
+            Err(_) => return Tree::Unreadable,
         }
     }
 }
@@ -147,6 +150,7 @@ impl Writer {
     }
 
     fn compare(&self, root: &Path, cancel: &AtomicBool, root_mode: &mut Option<SearchMode>) -> io::Result<bool> {
+        let readback = Readback::Active(cancel);
         let times = times_hold(root, &self.root, cancel).ok_or_else(|| io::Error::other(UNKNOWN_DRIVE))?;
         let records = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -156,9 +160,7 @@ impl Writer {
         };
         let mut offset = records.start();
         while let Some(bytes) = records.next(&mut offset).map_err(io::Error::other)? {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(io::Error::other("cancelled"));
-            }
+            readback.running()?;
             let record = decode(&bytes).ok_or_else(changed_since)?;
             let (path, _parent) = held_entry(root, &record.rel)?;
             let meta = path.symlink_metadata()?;
@@ -166,7 +168,7 @@ impl Writer {
             if !record.untouched(&now, times) {
                 return Err(changed_since());
             }
-            if !record.content_matches(&path, &now, times, cancel) {
+            if !record.content_matches(&path, &now, times, readback)? {
                 return Ok(false);
             }
             if record.rel.as_os_str().is_empty() && self.count > 1 && meta.mode() & 0o100 == 0 {
@@ -177,6 +179,7 @@ impl Writer {
                 }
             }
         }
+        readback.running()?;
         Ok(true)
     }
 }

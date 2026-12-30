@@ -223,6 +223,7 @@ impl Reader {
 
 fn seek_at(file: &File, offset: u64, whence: i32) -> io::Result<u64> {
     let offset = i64::try_from(offset).map_err(|_| io::ErrorKind::InvalidInput)?;
+    // SAFETY: The borrowed file keeps the descriptor live, the offset fits Linux off_t, and callers use SEEK_SET, SEEK_DATA or SEEK_HOLE.
     let found = unsafe { lseek(file.as_raw_fd(), offset, whence) };
     u64::try_from(found).map_err(|_| io::Error::last_os_error())
 }

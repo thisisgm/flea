@@ -1,11 +1,11 @@
 // A copy record with an optional digest for drives whose ctime can change independently of edits.
-use crate::backend::copyfile::proof::Proof;
+use crate::backend::copyfile::proof::{self, Proof, Readback};
 use crate::backend::undo::ItemIdentity;
 use std::fs::Metadata;
+use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 
 // Device, inode, kind, length, mtime, flags, optional birth time, and ctime.
 pub(super) const HEADER: usize = 73;
@@ -97,9 +97,17 @@ impl Decoded {
     }
 
     // Old records still prove files on drives with reliable change times.
-    pub(super) fn content_matches(&self, path: &Path, now: &ItemIdentity, times: bool, cancel: &AtomicBool) -> bool {
-        self.kind != libc::S_IFREG || self.content.map_or(times, |proof| {
-            proof.verify(None, path, cancel).is_ok_and(|meta| now.unedited(&ItemIdentity::record(&meta)))
-        })
+    pub(super) fn content_matches(
+        &self, path: &Path, now: &ItemIdentity, times: bool, readback: Readback<'_>,
+    ) -> io::Result<bool> {
+        if self.kind != libc::S_IFREG {
+            return Ok(true);
+        }
+        let Some(proof) = self.content else { return Ok(times) };
+        match proof.verify_record(path, readback) {
+            Ok(meta) => Ok(now.unedited(&ItemIdentity::record(&meta))),
+            Err(error) if proof::is_mismatch(&error) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 }

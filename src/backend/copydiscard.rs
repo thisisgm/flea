@@ -17,7 +17,7 @@ pub(super) fn left_half_written(
 ) -> FleaError {
     let seen = seen.as_ref().ok();
     if stage.staged() {
-        return discard_copy(p, dst, stage, seen, e);
+        return discard_copy(p, dst, stage, seen, proof, e);
     }
     record_partial(p, dst, stage, seen, proof, e)
 }
@@ -28,6 +28,7 @@ pub(in crate::backend::copyfile) fn discard_copy(
     dst: At,
     stage: &Stage,
     seen: Option<&Metadata>,
+    proof: Option<Proof>,
     mut e: FleaError,
 ) -> FleaError {
     match stage.discard(seen) {
@@ -37,9 +38,9 @@ pub(in crate::backend::copyfile) fn discard_copy(
             super::super::cleanup_error(&mut e, &error);
             match error {
                 Refused::Kept(..) => super::super::kept_cleanup(p, error, e),
-                Refused::Returned(_, meta) => record_partial(p, dst, stage, Some(&meta), None, e),
+                Refused::Returned(_, meta) => record_partial(p, dst, stage, Some(&meta), proof, e),
                 _ if stage.private_folder() => leave_theirs(p, dst, stage, e),
-                _ if stage.still_written(seen) => record_partial(p, dst, stage, seen, None, e),
+                _ if stage.still_written(seen) => record_partial(p, dst, stage, seen, proof, e),
                 _ => leave_theirs(p, dst, stage, e),
             }
         }
@@ -140,7 +141,7 @@ pub(super) fn unfinished(
         w.metadata()
     };
     if discard {
-        discard_copy(p, dst, stage, seen.as_ref().ok(), e)
+        discard_copy(p, dst, stage, seen.as_ref().ok(), proof.copied(), e)
     } else {
         left_half_written(p, dst, stage, seen, proof.copied(), e)
     }

@@ -1,10 +1,12 @@
 // Undo only the names and identities recorded by the copy.
 use super::verify::{drive_type, own_times};
 use super::{Decoded, Handle, Kept, Outcome, Report, decode};
+use crate::backend::copyfile::proof::Readback;
 use crate::backend::fsinfo::folder_magic;
 use crate::backend::statx::fresh::{Share, left_by};
 use crate::backend::undo::ItemIdentity;
 use crate::backend::undo::leafclaim::{CopyClaims, Refused, check_share_parent};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -53,6 +55,13 @@ pub(crate) fn remove_owned_at(
         retained: None,
     };
     let Ok(Some(records)) = handle.records() else { return Outcome::Fallback };
+    let never = AtomicBool::new(false);
+    let removal = Removal {
+        claimed,
+        times,
+        // A complete copy has already been checked inside the same isolated root.
+        readback: (!(claimed && handle.complete())).then_some(Readback::Active(&never)),
+    };
     let mut offset = records.end();
     let mut processed = 0usize;
     loop {
@@ -65,7 +74,9 @@ pub(crate) fn remove_owned_at(
         let Some(record) = decode(&bytes) else {
             return unfinished(handle, report, processed - 1);
         };
-        remove_one(handle, root, &record, mounts, (claimed, times), copies, &mut report);
+        if let Err(error) = remove_one(handle, root, &record, mounts, removal, copies, &mut report) {
+            note_removal(handle.root.join(&record.rel), Err(error), &mut report);
+        }
         if report.unsaved || report.retained.is_some() || report.kept.first().is_some_and(|kept| kept.reason == LEFT) {
             break;
         }
@@ -104,23 +115,42 @@ pub(super) fn held_entry(root: &Path, rel: &Path) -> std::io::Result<(PathBuf, O
 // The next look would leave one more, so undo stops at the first one and names it before anything else it kept.
 const LEFT: &str = "undo stopped, because this second name of a copied file may still be there";
 
+#[derive(Clone, Copy)]
+pub(super) struct Removal<'a> {
+    pub(super) claimed: bool,
+    pub(super) times: bool,
+    pub(super) readback: Option<Readback<'a>>,
+}
+
+impl Removal<'_> {
+    fn running(self) -> io::Result<()> {
+        self.readback.map_or(Ok(()), Readback::running)
+    }
+}
+
+// Readback failures are returned after the claim is restored, so cleanup can stop before the next record.
 pub(super) fn remove_one(
     handle: &Handle,
     root: &Path,
     record: &Decoded,
     mounts: &str,
-    (claimed, times): (bool, bool),
+    removal: Removal<'_>,
     copies: &mut CopyClaims,
     report: &mut Report,
-) {
+) -> Result<(), Refused> {
+    removal.running().map_err(Refused::Io)?;
+    let Removal { claimed, times, readback } = removal;
     let shown = handle.root.join(&record.rel);
     let (abs, _parent) = match held_entry(root, &record.rel) {
         Ok(held) => held,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-        Err(_) => return report.kept.push(Kept {
-            path: shown,
-            reason: "it was replaced after the copy",
-        }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => {
+            report.kept.push(Kept {
+                path: shown,
+                reason: "it was replaced after the copy",
+            });
+            return Ok(());
+        }
     };
     let share = Share::on(record.dev, mounts);
     // Share probes need the known public spelling when no root was claimed.
@@ -131,9 +161,9 @@ pub(super) fn remove_one(
     };
     let (meta, ino) = match share.look(lookup, record.kind == libc::S_IFDIR) {
         Ok(looked) => looked,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => {
-            return match left_by(&e) {
+            match left_by(&e) {
                 Some(second) => report.kept.insert(
                     0,
                     Kept {
@@ -145,23 +175,28 @@ pub(super) fn remove_one(
                     path: shown,
                     reason: "it could not be removed",
                 }),
-            };
+            }
+            return Ok(());
         }
     };
     let was = record.identity();
     let now = ItemIdentity::looked(&meta, ino);
     if !was.same_item(&now) {
-        return report.kept.push(Kept {
+        report.kept.push(Kept {
             path: shown,
             reason: "it was replaced after the copy",
         });
+        return Ok(());
     }
     if !record.untouched(&now, times) {
-        return report.kept.push(Kept {
+        report.kept.push(Kept {
             path: shown,
             reason: "it was modified after the copy",
         });
+        return Ok(());
     }
+    removal.running().map_err(Refused::Io)?;
+    let mut unverified = false;
     let removed = if share != Share::Other && !claimed && let Err(error) = check_share_parent(&abs) {
         Err(error)
     } else if meta.is_dir() {
@@ -170,6 +205,7 @@ pub(super) fn remove_one(
             .map(|m| ItemIdentity::record(&m))
             .and_then(|current| {
                 if now.same_item(&current) || share != Share::Other && now.same_content(&current) {
+                    removal.running().inspect_err(|_| unverified = true)?;
                     std::fs::remove_dir(&abs)
                 } else {
                     Err(crate::backend::copyfile::deep::changed_since())
@@ -186,14 +222,27 @@ pub(super) fn remove_one(
                     &current,
                     claimed || share != Share::Other,
                     |path, _| {
-                        if !record.content_matches(path, &current, times, &AtomicBool::new(false)) {
-                            return Err(crate::backend::copyfile::deep::changed_since());
+                        if let Some(readback) = readback {
+                            let verified = record.content_matches(path, &current, times, readback)
+                                .and_then(|matches| {
+                                    if matches { Ok(()) } else { Err(crate::backend::copyfile::deep::changed_since()) }
+                                })
+                                .and_then(|()| readback.running());
+                            verified.inspect_err(|_| unverified = true)?;
                         }
                         std::fs::remove_file(path).map(|()| true)
                     },
                 )
             })
     };
+    if unverified {
+        return removed;
+    }
+    note_removal(shown, removed, report);
+    Ok(())
+}
+
+fn note_removal(shown: PathBuf, removed: Result<(), Refused>, report: &mut Report) {
     match removed {
         Ok(()) => report.removed += 1,
         Err(Refused::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}

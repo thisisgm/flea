@@ -243,4 +243,17 @@ cases! {
     r20_cancel_edited_sibling_proof
     r20_fat_loose_batch_syncfs
     r20_fat_loose_edited_stage
+    r21_cancel_progressing_folder_cleanup
+    r21_cancel_smb_folder_shared_cutoff
+    r21_cancel_folder_cleanup_read_error
+    r21_cancel_folder_fast_cleanup
+    r21_claimed_fuse_undo_reads_once
+    r21_claimed_smb_undo_reads_once
+    r21_unclaimed_fuse_undo_reads_again
+    r21_unclaimed_smb_undo_reads_again
+    r21_cancel_fuse_move_verification
+    r21_fuse_move_verification_eio
+    r21_smb_returned_child_undo
+    r21_smb_returned_edited_child_kept
+    r21_cancel_mtp_folder_verification
 }

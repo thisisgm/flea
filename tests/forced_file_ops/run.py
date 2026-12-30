@@ -11,6 +11,7 @@ import round17
 import round18
 import round19
 import round20
+import round21
 import ownership
 import publication
 import records
@@ -128,6 +129,7 @@ CASES = {
         *round18.CASES,
         *round19.CASES,
         *round20.CASES,
+        *round21.CASES,
     )
 }
 

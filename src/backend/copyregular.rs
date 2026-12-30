@@ -241,7 +241,7 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
         note_file_failed(p);
         let e = from_io("copy", &commit.dst.named.to_string_lossy(), &error);
         return Err(match checked {
-            Some(Ok(meta)) => discard_copy(p, commit.dst, commit.stage, Some(&meta), e),
+            Some(Ok(meta)) => discard_copy(p, commit.dst, commit.stage, Some(&meta), commit.proof, e),
             Some(Err(_)) => retain_stage(p, commit.dst, commit.stage, e),
             None => unfinished(p, commit.dst, commit.stage, &w, commit.proof.as_ref(), e, false),
         });
@@ -374,7 +374,7 @@ fn discard_after_close(p: &mut Progress, commit: &Commit, seen: Option<&Metadata
             return retain_stage(p, dst, stage, error);
         }
     }
-    discard_copy(p, dst, stage, seen, error)
+    discard_copy(p, dst, stage, seen, commit.proof, error)
 }
 
 // Taking its name moves a file's change time, so the record holds the file as it landed and not as it was open.

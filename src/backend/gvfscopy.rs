@@ -166,7 +166,7 @@ fn download(
         }
     };
     if let Some(error) = error {
-        let rejected = discard_copy(p, req.dst, &stage, Some(&stage_meta), error);
+        let rejected = discard_copy(p, req.dst, &stage, Some(&stage_meta), Some(proof), error);
         if no_gio && !cancelled(p) && rejected.where_ == unheld::UNHELD {
             return None;
         }
@@ -182,7 +182,7 @@ fn finish_download(
     (stage, w, stage_meta, proof): (Stage, File, Metadata, Proof),
     p: &mut Progress<'_>,
 ) -> Result<(), FleaError> {
-    let reject = |p: &mut Progress<'_>, error| discard_copy(p, req.dst, &stage, Some(&stage_meta), error);
+    let reject = |p: &mut Progress<'_>, error| discard_copy(p, req.dst, &stage, Some(&stage_meta), Some(proof), error);
     if cancelled(p) {
         return Err(reject(p, cancel_err(req.dst.named)));
     }

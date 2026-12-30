@@ -132,7 +132,8 @@ fn copy(
                     && source.metadata().is_ok_and(|now| shape(before) == shape(&now))
             });
         let Some((verified, _)) = checked else {
-            return Err(landed::unverified(progress, dst, landed::Unlanded::Replaced));
+            let reason = if cancelled(progress) { landed::Unlanded::Cancelled } else { landed::Unlanded::Replaced };
+            return Err(landed::unverified(progress, dst, reason));
         };
         proof = Some(verified);
     }

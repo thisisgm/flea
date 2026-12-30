@@ -126,7 +126,15 @@ fn clear_folder(p: &mut Progress, named: &Path, at: &Path, into: &File) -> Resul
     let owned = ItemIdentity::record(&into.metadata().map_err(Refused::Io)?);
     CopyClaims::default().remove_checked(at, named, &owned, false, |at, claimed| {
         if let Some(writer) = p.manifest.as_mut() && writer.usable() {
-            return writer.try_clear(named, at, claimed);
+            return writer.try_clear(named, at, claimed).map_err(|error| {
+                if error.unverified {
+                    p.note_unverified_remnant();
+                    if let Some(durability) = p.durability.as_mut() {
+                        durability.landed = None;
+                    }
+                }
+                error.refused
+            });
         }
         std::fs::remove_dir(at).map(|()| true).map_err(Refused::Io)
     })
@@ -151,6 +159,9 @@ pub(super) fn cancel_folder(p: &mut Progress, dst: At, into: &File, mut e: FleaE
                 return super::kept_cleanup(p, error, e);
             }
             let still_here = same_root(dst.at, into);
+            if p.unverified_remnant() {
+                return super::regular::retain_unverified(p, still_here.then(|| dst.named.to_path_buf()), e);
+            }
             if !matches!(error, Refused::Replaced) || !still_here {
                 super::cleanup_error(&mut e, &error);
             }
@@ -170,7 +181,8 @@ pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &Fil
     if e.where_ == unheld::RETAINED || p.unverified_remnant() && p.partial.is_some() {
         return e;
     }
-    let result = if p.unverified_remnant() || stuck() {
+    let unverified_before = p.unverified_remnant();
+    let result = if unverified_before || stuck() {
         Err(Refused::Io(io::Error::other("the unfinished folder was left in place")))
     } else {
         clear_folder(p, dst.named, folder.at(), into)
@@ -189,6 +201,18 @@ pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &Fil
                 return super::kept_cleanup(p, error, e);
             }
             let still_here = same_root(folder.at(), into);
+            if !unverified_before && p.unverified_remnant() {
+                let path = if still_here {
+                    let (leaf, failed) = set_aside(folder.at());
+                    if let Some(why) = failed {
+                        e.msg.push_str(&why);
+                    }
+                    leaf.map(|leaf| dst.named.with_file_name(leaf))
+                } else {
+                    None
+                };
+                return super::regular::retain_unverified(p, path, e);
+            }
             if !matches!(error, Refused::Replaced) || !still_here {
                 super::cleanup_error(&mut e, &error);
             }

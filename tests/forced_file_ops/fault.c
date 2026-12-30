@@ -341,10 +341,38 @@ off64_t lseek64(int fd, off64_t offset, int whence) {
     return extent_fault(fd, whence) ? -1 : next(fd, offset, whence);
 }
 
+// Each proof opens with offset zero. Select a pass without stopping the backend's cancel reader.
+static int proof_pass_fault(const char *path, off64_t offset) {
+    static atomic_int passes;
+    if (offset || !matches("proof-pass", path))
+        return 0;
+    const char *skip = getenv("FLEA_FAULT_READBACK_SKIP");
+    if (atomic_fetch_add(&passes, 1) != (skip ? atoi(skip) : 0))
+        return 0;
+    const char *ready = getenv("FLEA_FAULT_VERIFY_READY");
+    if (ready) {
+        int mark = open(ready, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (mark < 0 || close(mark))
+            _exit(125);
+        stall("proof-pass");
+        return 0;
+    }
+    return fault("proof-pass", 0);
+}
+
 ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
     ssize_t (*next)(int, void *, size_t, off64_t) = dlsym(RTLD_NEXT, "pread64");
     char path[PATH_MAX];
     if (fd_path(fd, path)) {
+        if (proof_pass_fault(path, offset))
+            return -1;
+        if (below_env("FLEA_FAULT_PROOF_READS", path) && strstr(path, "/.flea-private-")) {
+            const char *delay = getenv("FLEA_FAULT_CLEANUP_DELAY_US");
+            if (delay)
+                usleep((useconds_t)atoi(delay));
+            if (injected_errno("FLEA_FAULT_CLEANUP_READ"))
+                return -1;
+        }
         if (matches("pread", path) && fault("pread", 0))
             return -1;
         if (matches("verify-read", path) && getenv("FLEA_FAULT_FORBID_READ"))
@@ -366,6 +394,9 @@ ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
             && fd_path(fd, path)) {
         if (below_env("FLEA_FAULT_PROOF_READS", path))
             dprintf(STDERR_FILENO, "proof-read %zd\n", result);
+        if (getenv("FLEA_FAULT_CLEANUP_DELAY_US") && below_env("FLEA_FAULT_PROOF_READS", path)
+                && strstr(path, "/.flea-private-"))
+            dprintf(STDERR_FILENO, "cleanup-read %zd\n", result);
         proof_delay(fd, path, offset, result);
     }
     return result;

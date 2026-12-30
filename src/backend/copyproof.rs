@@ -15,7 +15,32 @@ mod sparse;
 pub(super) use sparse::Sparse;
 
 const CHUNK: usize = 64 * 1024;
+const CANCEL_CUTOFF: Duration = Duration::from_secs(2);
 const STALLED: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy)]
+pub(crate) enum Readback<'a> {
+    Active(&'a AtomicBool),
+    Cleanup(Instant),
+}
+
+impl Readback<'_> {
+    pub(crate) fn cleanup() -> Self {
+        Self::Cleanup(Instant::now() + CANCEL_CUTOFF)
+    }
+
+    pub(crate) fn running(self) -> io::Result<()> {
+        match self {
+            Self::Active(cancel) if cancel.load(Relaxed) => Err(io::ErrorKind::Interrupted.into()),
+            Self::Cleanup(deadline) if Instant::now() >= deadline => Err(io::ErrorKind::TimedOut.into()),
+            _ => Ok(()),
+        }
+    }
+
+    pub(crate) fn probe<T: Send + 'static>(self, look: impl FnOnce() -> T + Send + 'static) -> io::Result<T> {
+        bounded(self, |_| Ok(look()))
+    }
+}
 
 pub(super) fn hasher() -> Context {
     Context::new(&SHA512_256)
@@ -57,14 +82,19 @@ impl Proof {
         at: &Path,
         cancel: &AtomicBool,
     ) -> io::Result<Metadata> {
-        self.verify_with(file, at, cancel, false, Ok)
+        self.verify_with(file, at, Readback::Active(cancel), Ok)
+    }
+
+    pub(crate) fn verify_record(&self, at: &Path, readback: Readback<'_>) -> io::Result<Metadata> {
+        self.verify_with(None, at, readback, Ok)
     }
 
     pub(super) fn verify_stream(
         &self, writer: &File, at: &Path, cancel: &AtomicBool, discarding_cancelled_copy: bool,
     ) -> io::Result<Metadata> {
         let writer = writer.try_clone()?;
-        self.verify_with(None, at, cancel, discarding_cancelled_copy, move |meta| {
+        let readback = if discarding_cancelled_copy { Readback::cleanup() } else { Readback::Active(cancel) };
+        self.verify_with(None, at, readback, move |meta| {
             if !ItemIdentity::record(&meta).unchanged_for_move(&ItemIdentity::record(&writer.metadata()?)) {
                 return Err(changed());
             }
@@ -73,14 +103,13 @@ impl Proof {
     }
 
     fn verify_with(
-        &self, file: Option<&File>, at: &Path, cancel: &AtomicBool,
-        discarding_cancelled_copy: bool,
+        &self, file: Option<&File>, at: &Path, readback: Readback<'_>,
         checked: impl FnOnce(Metadata) -> io::Result<Metadata> + Send + 'static,
     ) -> io::Result<Metadata> {
         let file = file.map(File::try_clone).transpose()?;
         let at = at.to_path_buf();
         let Self { len, digest: expected, sparse } = *self;
-        bounded(cancel, discarding_cancelled_copy, move |check| {
+        bounded(readback, move |check| {
             let (file, before) = match file {
                 Some(file) => {
                     let before = file.metadata()?;
@@ -110,7 +139,7 @@ impl Proof {
     ) -> io::Result<(Self, Metadata)> {
         let source = source.try_clone()?;
         let at = at.to_path_buf();
-        bounded(cancel, false, move |check| {
+        bounded(Readback::Active(cancel), move |check| {
             let (file, before) = regfile::open_if_regular_with_meta(&at, crate::oflags::O_NOFOLLOW)?;
             let mut digest = hasher();
             let (mut from, mut to) = ([0; CHUNK], [0; CHUNK]);
@@ -143,8 +172,23 @@ fn verified_meta(file: &File, at: &Path, before: Metadata, len: u64) -> io::Resu
 }
 
 fn changed() -> io::Error {
-    io::Error::other(super::landed::FILE_UNCONFIRMED)
+    io::Error::other(Mismatch)
 }
+
+pub(crate) fn is_mismatch(error: &io::Error) -> bool {
+    error.get_ref().is_some_and(|cause| cause.is::<Mismatch>())
+}
+
+#[derive(Debug)]
+struct Mismatch;
+
+impl std::fmt::Display for Mismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(super::landed::FILE_UNCONFIRMED)
+    }
+}
+
+impl std::error::Error for Mismatch {}
 
 fn digest_file(file: &File, len: u64, check: &Check) -> io::Result<Context> {
     let mut digest = hasher();
@@ -193,55 +237,44 @@ impl Check {
 }
 
 fn bounded<T: Send + 'static>(
-    cancel: &AtomicBool,
-    discarding_cancelled_copy: bool,
+    readback: Readback<'_>,
     verify: impl FnOnce(&Check) -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
-    // Cleanup of a cancelled Copy may prove its prefix within one fixed deadline.
-    let stopped = || !discarding_cancelled_copy && cancel.load(Relaxed);
-    if stopped() {
-        return Err(io::ErrorKind::Interrupted.into());
-    }
+    readback.running()?;
     let slot = copyread::WorkerSlot::claim().ok_or(io::ErrorKind::WouldBlock)?;
     let check = Arc::new(Check::default());
     let worker = Arc::clone(&check);
     let (send, recv) = mpsc::channel();
     let mut deadline = Instant::now() + STALLED;
     copyread::spawn_reader(move || {
-        let _slot = slot;
         let result = worker.running().and_then(|()| verify(&worker));
+        drop(slot);
         let _ = send.send(result);
     })?;
     let mut last = 0;
     let result = loop {
-        if stopped() {
-            break Err(io::ErrorKind::Interrupted.into());
+        if let Err(error) = readback.running() {
+            break Err(error);
         }
-        let wait = if discarding_cancelled_copy {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                break Err(io::ErrorKind::TimedOut.into());
+        let wait = match readback {
+            Readback::Cleanup(cutoff) => {
+                copyread::CANCEL_POLL.min(cutoff.saturating_duration_since(Instant::now()))
             }
-            copyread::CANCEL_POLL.min(remaining)
-        } else {
-            copyread::CANCEL_POLL
+            Readback::Active(_) => copyread::CANCEL_POLL,
         };
         match recv.recv_timeout(wait) {
-            Ok(_) if discarding_cancelled_copy && Instant::now() >= deadline => {
-                break Err(io::ErrorKind::TimedOut.into());
-            }
-            Ok(result) if !stopped() => break result,
-            Ok(_) => break Err(io::ErrorKind::Interrupted.into()),
+            Ok(result) => break readback.running().and(result),
             Err(RecvTimeoutError::Disconnected) => break Err(io::ErrorKind::BrokenPipe.into()),
-            Err(RecvTimeoutError::Timeout) => {
+            Err(RecvTimeoutError::Timeout) if matches!(readback, Readback::Active(_)) => {
                 let chunks = check.chunks.load(Relaxed);
-                if !discarding_cancelled_copy && chunks != last {
+                if chunks != last {
                     last = chunks;
                     deadline = Instant::now() + STALLED;
                 } else if Instant::now() >= deadline {
                     break Err(io::ErrorKind::TimedOut.into());
                 }
             }
+            Err(RecvTimeoutError::Timeout) => {}
         }
     };
     check.stopped.store(true, Relaxed);

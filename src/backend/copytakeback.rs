@@ -32,7 +32,7 @@ pub(crate) fn take_back_copy(dst: &Path, copied: &ItemIdentity, made: Made<'_>) 
         let never = AtomicBool::new(false);
         match made.records.and_then(|writer| writer.usable().then_some(writer)) {
             Some(writer) => match look(writer, dst, at, &never) {
-                Tree::Untouched => writer.try_clear(dst, at, claimed).and_then(|cleared| {
+                Tree::Untouched => writer.try_clear(dst, at, claimed).map_err(|error| error.refused).and_then(|cleared| {
                     if cleared { Ok(true) } else { Err(leafclaim::Refused::Io(io::Error::other("part of it is still there"))) }
                 }),
                 Tree::Changed(_) => Ok(false),
