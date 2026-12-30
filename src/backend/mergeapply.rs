@@ -135,9 +135,6 @@ fn clone_err(e: &FleaError) -> FleaError {
     FleaError { where_: e.where_.clone(), path: e.path.clone(), msg: e.msg.clone() }
 }
 
-// How many failures the item error names before it counts the rest.
-const REPORTED_FAILURES: usize = 3;
-
 struct Fold<'a> {
     dest: &'a Path,
     inner: &'a Policy,
@@ -187,15 +184,8 @@ fn merge_into(
         }
     };
     fold.close_batch();
-    walked?;
-    let own = &fold.counts.failed[before..];
-    if own.is_empty() {
-        Ok(())
-    } else {
-        let shown = own.iter().take(REPORTED_FAILURES).cloned().collect::<Vec<_>>().join("; ");
-        let msg = if own.len() > REPORTED_FAILURES { format!("{shown}; and {} more", own.len() - REPORTED_FAILURES) } else { shown };
-        Err(FleaError { where_: "transfer".into(), path: dst_dir.to_string_lossy().to_string(), msg })
-    }
+    let cancelled_flag = fold.land.cancel.load(Ordering::Relaxed);
+    fold.counts.finish_merge(before, dst_dir, walked, cancelled_flag)
 }
 
 fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path, pinned_dir: &HeldTarget<'_>) -> Result<(), FleaError> {

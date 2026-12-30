@@ -454,6 +454,7 @@ fn run_transfer_into(
             merged_total += counts.merged;
             kept_total += counts.kept_both;
             skipped += counts.skipped;
+            was_cancelled |= counts.cancelled;
             folded_top = true;
             Landed::Now(outcome)
         } else {

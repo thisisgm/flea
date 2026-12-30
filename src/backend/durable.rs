@@ -1,7 +1,6 @@
 // Durable copies onto usb, phone and network targets: fsync each file, then each directory.
 #[cfg(test)]
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 #[cfg(test)]
@@ -17,6 +16,8 @@ pub(crate) use devs::{
     test_set_fail_dir_id, test_set_fail_syncfs_dev, test_set_fake_dev_prefixes,
     test_take_peak_open, test_track_peak_under,
 };
+#[cfg(test)]
+pub(crate) use pinned::{test_reset_path_comparisons, test_take_path_comparisons};
 
 // Test builds only: forced-durable paths, injected mountinfo text, fsync fault flags, flush counts; a release build has none of it.
 #[cfg(test)]
@@ -260,7 +261,7 @@ pub struct Durability {
     held: Vec<std::fs::File>,
     held_bytes: u64,
     wave: Wave,
-    touched: HashSet<PathBuf>,
+    touched: pinned::PathSet,
     last: Option<PathBuf>,
     pinned: pinned::PinnedDirs,
     pub(crate) learned: super::copyfile::Learned,
@@ -292,7 +293,7 @@ impl Durability {
             None => false,
         };
         Durability { durable, rclone, file_failed: false, batch_syncfs, rename_fat: false, unsettled: false, closes_failed: false, held: Vec::new(),
-            held_bytes: 0, wave: Wave::default(), touched: HashSet::new(), last: None, pinned: pinned::PinnedDirs::default(), learned: Default::default(), manifests: Default::default(), landed: None, unverified_remnant: false }
+            held_bytes: 0, wave: Wave::default(), touched: pinned::PathSet::default(), last: None, pinned: pinned::PinnedDirs::default(), learned: Default::default(), manifests: Default::default(), landed: None, unverified_remnant: false }
     }
 
     // A landed file stays open until its batch confirms; 64 closes or one slice of still unconfirmed bytes land with one syncfs.
@@ -404,7 +405,7 @@ impl Durability {
             return;
         }
         self.last = Some(dir.to_path_buf());
-        self.touched.insert(dir.to_path_buf());
+        self.touched.insert(dir);
     }
 
     pub fn touch_source(&mut self, dir: &Path) {
@@ -453,7 +454,7 @@ impl Durability {
     // Deepest first, so a child's entry is confirmed before its parent's.
     #[cfg(test)]
     fn ordered(&self) -> Vec<PathBuf> {
-        let mut dirs: Vec<PathBuf> = self.touched.iter().cloned().collect();
+        let mut dirs: Vec<PathBuf> = self.touched.iter().map(Path::to_path_buf).collect();
         dirs.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
         dirs
     }
@@ -684,6 +685,7 @@ pub fn test_reset() {
     FAIL_FILE.with(|v| v.set(false));
     FAIL_DIR.with(|v| v.set(false));
     devs::reset_test_seams();
+    pinned::test_reset_path_comparisons();
     FILE_FLUSHES.with(|v| v.set(0));
     DIR_FLUSHES.with(|v| v.set(0));
     FAIL_RANGE_WRITE.with(|v| v.set(false));
@@ -705,6 +707,7 @@ pub fn test_reset_counts() {
     FAIL_FILE.with(|v| v.set(false));
     FAIL_DIR.with(|v| v.set(false));
     devs::reset_test_counts();
+    pinned::test_reset_path_comparisons();
     FILE_FLUSHES.with(|v| v.set(0));
     DIR_FLUSHES.with(|v| v.set(0));
     FAIL_RANGE_WRITE.with(|v| v.set(false));

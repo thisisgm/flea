@@ -24,6 +24,8 @@ mod spill_tests;
 mod r5_tests;
 #[path = "destwalk_r6_tests.rs"]
 mod r6_tests;
+#[path = "destwalk_r7_tests.rs"]
+mod r7_tests;
 
 pub(super) struct Guard;
 impl Drop for Guard {
