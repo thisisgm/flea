@@ -23,13 +23,30 @@ impl Navigator {
             .swap
             .pending
             .as_mut()
-            .filter(|pending| pending.path == path)
+            .filter(|pending| pending.path == path && !pending.options.search)
         {
             pending.options.in_place = false;
             pending.options.restore_name = None;
-            pending.retained_start = None;
             pending.retained_cursor = None;
             self.restore = None;
+            if !pending.options.start_at_top {
+                pending.options.start_at_top = true;
+                pending.parked_until = None;
+                pending.following = pending.following.take().filter(|held| held.start == 0);
+                pending.retained_start = pending
+                    .ready
+                    .as_ref()
+                    .filter(|held| held.start != 0 && pending.following.is_none())
+                    .map(|_| 0);
+                let top = pending.retained_start;
+                pane.retire_anchor();
+                if let Some(request) = top.and_then(|start| pane.anchor_window(start)) {
+                    self.emit(Command::Window {
+                        start: request.start,
+                        count: request.count,
+                    });
+                }
+            }
         }
         let options = Options {
             kept_query: pane.state.query.clone(),

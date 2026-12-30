@@ -41,6 +41,8 @@ pub struct Options {
     pub(crate) contents_refresh: bool,
     pub hold_walk: bool,
     pub restore_name: Option<String>,
+    /// Fresh took over a list that might already have requested a deep first window.
+    pub(crate) start_at_top: bool,
     // The Esc relist a search exit arms; only its failure drops the cursor file armed for the next listing.
     pub relist: bool,
     /// Another program's change asked for this listing, and nothing of this window's has joined it.

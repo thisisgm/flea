@@ -6,8 +6,11 @@ const THREE_FRAME_MAGICK: &str = r#"#!/bin/sh
 set -eu
 root=${FLEA_PRINT_TEST_ROOT:?}
 case "$root" in /*) test -f "$root/.flea-test-sandbox" ;; *) exit 98 ;; esac
-printf '%s\0' magick-stub "$@" >> "$root/calls"
-printf '\n' >> "$root/calls"
+(
+ /usr/bin/flock -x 9
+ printf '%s\0' magick-stub "$@"
+ printf '\n'
+) 9>> "$root/calls" >&9
 last=
 for last do :; done
 last=${last#png:}

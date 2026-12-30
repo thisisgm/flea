@@ -96,7 +96,15 @@ try:
     assert linked_size == path.stat().st_size == 17, linked
     print(f"SEARCH_FB5_HARDLINK cached_size={linked_size} filesystem_size={path.stat().st_size}")
     send(c="searchclose")
-    assert receive()["t"] == "searchclosed"
+    # A watch refresh for the standing query can reach the wire before the close is handled.
+    closed = receive()
+    while closed["t"] == "listed":
+        assert (closed["gen"], closed["path"]) == (4, str(scope)), closed
+        rows, searched = receive(), receive()
+        assert (rows["t"], rows["gen"], rows["listing"]) == ("rows", 4, closed["listing"]), rows
+        assert (searched["t"], searched["gen"]) == ("searched", 4), searched
+        closed = receive()
+    assert (closed["t"], closed["path"]) == ("searchclosed", str(scope)), closed
     send(c="searchquery", query="alpha", gen=99)
     send(c="window", start=0, count=1)
     after = receive()

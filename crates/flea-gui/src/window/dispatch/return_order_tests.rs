@@ -1,12 +1,15 @@
 //! Up reads the folder's latest visit, and a superseded step never costs the final folder its line.
 use super::{
-    child, close, folders, name, open_deep, receive, serve, stand, step, stood, DEEP, TOTAL, VIEWS,
+    child, close, first_pair, folders, name, open_deep, receive, serve, stand, step, stood, DEEP,
+    TOTAL, VIEWS,
 };
 use crate::{
+    backend::Event as BackendEvent,
     pane::Kind,
     state::Shell,
-    window::{navigate::Step, startup::LISTING_WAIT_MS},
+    window::{dispatch::test_shell::sent, navigate::Step, startup::LISTING_WAIT_MS},
 };
+use flea::protocol::Reply;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 // Back leaves the parent for the child it was entered from, so the newer visit is on Forward.
@@ -215,17 +218,63 @@ fn a_located_row_leaves_no_landing_outside_grid(cx: &mut TestAppContext) {
 // The result lists the folder a Back is already out for, and starts at the top all the same.
 #[gpui::test]
 fn an_archive_result_takes_over_a_back_still_out(cx: &mut TestAppContext) {
-    let (shell, cx, _) = open_deep(cx, "list", 217.);
-    step(&shell, cx, 0, Step::OpenCursor);
-    serve(&shell, cx, 0, &format!("/files/{}", name(DEEP)), &child());
-    step(&shell, cx, 0, Step::Back);
-    wait_out(&shell, cx, "/files");
-    cx.update(|window, cx| {
-        shell.update(cx, |shell, cx| {
-            assert_eq!(shell.step(0, Step::Fresh, window, cx), Ok(false));
-        })
-    });
-    serve(&shell, cx, 0, "/files", &folders(TOTAL));
-    assert_eq!(stood(&shell, cx, 0).0, name(0));
-    close(&shell, cx);
+    let all = folders(TOTAL);
+    for (retried, earlier_reply) in [(true, false), (false, false), (true, true)] {
+        let (shell, cx, _) = open_deep(cx, "list", 217.);
+        step(&shell, cx, 0, Step::OpenCursor);
+        serve(&shell, cx, 0, &format!("/files/{}", name(DEEP)), &child());
+        sent();
+        step(&shell, cx, 0, Step::Back);
+        wait_out(&shell, cx, "/files");
+        if retried {
+            sent();
+            step(&shell, cx, 0, Step::Retry);
+        }
+        let list = sent()
+            .into_iter()
+            .find(|line| flea::json::field_str(line, "c").as_deref() == Some("list"))
+            .expect("Back asked for a listing");
+        let select = flea::json::field_str(&list, "select");
+        let first = flea::json::field_usize(&list, "first").unwrap();
+        assert_eq!(select, Some(format!("/files/{}", name(DEEP))));
+        assert!(
+            (1..=DEEP).contains(&first),
+            "Back asked for a deep first window: {list}"
+        );
+        // Match the backend's Listing::first_start for a selected row past the first window.
+        let start = (DEEP - first / 2).min(TOTAL - first);
+
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                assert_eq!(shell.step(0, Step::Fresh, window, cx), Ok(false));
+            })
+        });
+        let last = shell.read_with(cx, |shell, _| {
+            shell.panes[0].as_ref().unwrap().pane.greatest_listing
+        });
+        first_pair(&shell, cx, start);
+        if earlier_reply {
+            // The original Back answered first. The pending top read will run over the retry.
+            for reply in [
+                Reply::Listed {
+                    path: "/files".into(),
+                    total: TOTAL,
+                },
+                Reply::Rows {
+                    start,
+                    rows: all[start..start + first].to_vec(),
+                    listing: last + 2,
+                },
+            ] {
+                receive(&shell, cx, 0, BackendEvent::Reply(reply));
+            }
+        }
+        serve(&shell, cx, 0, "/files", &all);
+        assert_eq!(
+            stood(&shell, cx, 0),
+            (name(0), 0.),
+            "retried={retried}, earlier_reply={earlier_reply}"
+        );
+        close(&shell, cx);
+    }
 }
