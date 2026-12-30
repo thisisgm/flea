@@ -41,12 +41,19 @@ unsafe extern "C" {
     fn write(fd: c_int, bytes: *const c_void, count: usize) -> isize;
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum RowTouch {
+    Close,
+    Changed,
+}
+
 #[derive(Default)]
 pub(crate) struct Delta {
     pub dirs: BTreeSet<PathBuf>,
     pub resets: BTreeSet<PathBuf>,
     // Non-structural content/attribute writes; bounded so a recursive chmod cannot bloat memory.
     pub touched: BTreeSet<PathBuf>,
+    pub(super) row_touches: BTreeMap<PathBuf, RowTouch>,
     pub touched_all: bool,
     pub overflow: bool,
     pub failed: bool,
@@ -72,9 +79,22 @@ impl Delta {
         }
         if self.touched.len() >= TOUCHED_CAP {
             self.touched.clear();
+            self.row_touches.clear();
             self.touched_all = true;
         } else {
             self.touched.insert(path);
+        }
+    }
+
+    pub(super) fn record_row_touch(&mut self, path: PathBuf, kind: RowTouch) {
+        if self.touched_all || self.touched.len() >= TOUCHED_CAP {
+            self.record_touched(path);
+            return;
+        }
+        self.touched.insert(path.clone());
+        let recorded = self.row_touches.entry(path).or_insert(kind);
+        if matches!(kind, RowTouch::Changed) {
+            *recorded = kind;
         }
     }
 }

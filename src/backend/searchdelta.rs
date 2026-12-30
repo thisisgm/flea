@@ -1,8 +1,8 @@
 // Recursive events are reconciled into the index before the loop publishes a standing-query answer.
 use super::searchsession::{AnswerDebt, Session};
-use super::searchwatch::Delta;
+use super::searchwatch::{Delta, RowTouch};
 use super::state::Held;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -140,6 +140,7 @@ impl Session {
             self.pending_rest = None;
             return DeltaOutcome::Structural(StructuralDelta {
                 touched: delta.touched,
+                row_touches: delta.row_touches,
                 touched_all: delta.touched_all,
                 hits_query,
                 force_emit: partial_changed && (!delta.overflow || delta.failed),
@@ -148,6 +149,7 @@ impl Session {
         if delta.touched_all || !delta.touched.is_empty() {
             return DeltaOutcome::Meta(Delta {
                 touched: delta.touched,
+                row_touches: delta.row_touches,
                 touched_all: delta.touched_all,
                 ..Delta::default()
             });
@@ -160,7 +162,7 @@ impl Session {
         let (_, query, _) = self.standing.as_ref()?;
         if let Some(previous) = self.pending_delta.take() {
             delta.force_emit |= previous.force_emit;
-            delta.merge_touches(previous.touched, previous.touched_all);
+            delta.merge_touches(previous.touched, previous.row_touches, previous.touched_all);
         }
         if query.is_empty() { return None; }
         if self.tags.added_pending(query) {
@@ -185,35 +187,53 @@ impl Session {
 }
 
 impl StructuralDelta {
-    fn merge_touches(&mut self, paths: BTreeSet<PathBuf>, all: bool) {
+    fn merge_touches(&mut self, paths: BTreeSet<PathBuf>, mut row_touches: BTreeMap<PathBuf, RowTouch>, all: bool) {
         let mut delta = Delta {
             touched: std::mem::take(&mut self.touched),
+            row_touches: std::mem::take(&mut self.row_touches),
             touched_all: self.touched_all || all,
             ..Delta::default()
         };
         for path in paths {
-            delta.record_touched(path);
+            if let Some(kind) = row_touches.remove(&path) {
+                delta.record_row_touch(path, kind);
+            } else {
+                delta.record_touched(path);
+            }
         }
         self.touched_all = delta.touched_all;
         if !delta.touched_all {
             self.touched = delta.touched;
+            self.row_touches = delta.row_touches;
         }
     }
 }
 
-pub(super) fn displayed_row_touched(
+pub(super) fn displayed_touch_changed(
     st: &super::state::State,
     count: usize,
     touched: &BTreeSet<PathBuf>,
+    row_touches: &BTreeMap<PathBuf, RowTouch>,
 ) -> bool {
     let head_end = count.min(st.listing.len());
-    let hit = |row: usize| touched.contains(flea::bytename::text_path(st.listing.name(row)).as_ref());
-    (0..head_end).any(hit)
+    if touched.is_empty() {
+        return false;
+    }
+    let mut mounts = None;
+    // A trailing CLOSE_WRITE or MOVED_TO can describe a row the preceding answer already read.
+    let mut hit = |row: usize| {
+        let rel = flea::bytename::text_path(st.listing.name(row));
+        touched.contains(rel.as_ref())
+            && st.search_remap.window.touched_row_changed(
+                st, row, &rel, row_touches.get(rel.as_ref()).copied(), &mut mounts,
+            )
+    };
+    (0..head_end).any(&mut hit)
         || st
             .window_meta
             .keys()
             .copied()
-            .any(|row| row < st.listing.len() && hit(row))
+            .any(|row| row >= head_end && row < st.listing.len() && hit(row))
 }
 
 // Handles metadata-only or empty deltas inline so off-screen writes never freeze, hop threads, or re-rank.
@@ -268,7 +288,7 @@ pub(crate) fn apply_meta_delta(
         session.sizes.forget_ancestors(&session.scope, &delta.touched);
     }
     if let Some(pending) = &mut session.pending_delta {
-        pending.merge_touches(delta.touched, delta.touched_all);
+        pending.merge_touches(delta.touched, delta.row_touches, delta.touched_all);
         return;
     }
     let Some((r#gen, ref query, count)) = session.standing else {
@@ -277,7 +297,7 @@ pub(crate) fn apply_meta_delta(
     if query.is_empty() || st.held != Held::Walk || st.base != session.scope {
         return;
     }
-    let row_hit = displayed_row_touched(st, count, &delta.touched);
+    let row_hit = displayed_touch_changed(st, count, &delta.touched, &delta.row_touches);
     let size_hit = super::answersizes::affects_displayed(
         &st.listing,
         &st.dirsizes,

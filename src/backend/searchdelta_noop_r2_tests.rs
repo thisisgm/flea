@@ -235,12 +235,7 @@ fn tag_rewrite_pending_is_not_consumed_by_suppression_check() {
     // Simulate a tag rewrite landing between re_answer_now() and publish_delta_answer().
     let answer = h.st.search_session.as_mut().unwrap().re_answer_now().unwrap();
     h.st.search_session.as_ref().unwrap().tags.mark_rewritten_for_test();
-    let delta = StructuralDelta {
-        touched: Default::default(),
-        touched_all: false,
-        hits_query: false,
-        force_emit: false,
-    };
+    let delta = StructuralDelta::default();
     let mut out = Vec::new();
     publish_delta_answer(&mut out, &mut h.st, &h.tb, &h.pool, &answer, &delta);
     assert!(!out.is_empty(), "pending tag rewrite must not suppress");

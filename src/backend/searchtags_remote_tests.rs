@@ -111,14 +111,14 @@ fn steady_slow_remote_mount_past_silence_limit_succeeds_and_silence_cuts_once() 
     let bound = Bound::new(d.path(), &remote_body(d.path()));
     let rels = names_list(6);
     let stop = Arc::new(AtomicBool::new(false));
-    let pace = Arc::new(Mutex::new(()));
-    let pace_reader = Arc::clone(&pace);
-    let healthy: ReadFn = Arc::new(move |_| {
-        let _hold = pace_reader.lock().unwrap_or_else(|p| p.into_inner());
-        std::thread::sleep(Duration::from_millis(25));
-        Ok(vec!["Red".to_string()])
-    });
-    let have = bound.read_with(&rels, &stop, healthy, Duration::from_millis(90));
+    let silence = Duration::from_millis(90);
+    let healthy: ReadFn = Arc::new(|_| Ok(vec!["Red".to_string()]));
+    let (have, elapsed) = super::bound::silence::test_with_delays(
+        &[Duration::from_millis(25); 6],
+        || bound.read_with(&rels, &stop, healthy, silence),
+    );
+    // The first row is a probe. The five remaining answers alone exceed the silence limit.
+    assert_eq!(elapsed, Duration::from_millis(150));
     assert!(
         have.iter().all(|slot| slot.as_deref() == Some(&["Red".to_string()][..])),
         "a healthy slow server whose answers keep arriving past the silence limit must not fail"
@@ -137,10 +137,22 @@ fn steady_slow_remote_mount_past_silence_limit_succeeds_and_silence_cuts_once() 
             Ok(Vec::new())
         }
     });
-    let cut = bound2.read_with(&rels, &stop, dying, Duration::from_millis(80));
+    let (cut, elapsed) = super::bound::silence::test_with_delays(&[Duration::from_millis(25)], || {
+        bound2.read_with(&rels, &stop, dying, Duration::from_millis(80))
+    });
+    assert_eq!(elapsed, Duration::from_millis(105));
     assert_eq!(cut[0].as_deref(), Some(&["Red".to_string()][..]), "the answered row before the cut is kept");
     assert!(cut[1..].iter().all(Option::is_none), "rows after silence remain unread");
     assert!(crate::backend::iomount::is_stuck(d2.path(), crate::backend::iomount::STUCK_TTL), "silence marks the mount stuck");
+    let retries = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::clone(&retries);
+    let retry: ReadFn = Arc::new(move |_| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        Ok(Vec::new())
+    });
+    let refused = bound2.read_with(&rels, &stop, retry, Duration::from_millis(80));
+    assert!(refused.iter().all(Option::is_none));
+    assert_eq!(retries.load(Ordering::Relaxed), 0, "a stuck mount is not read again");
     drop(tx_release);
     crate::backend::iomount::clear_stuck(d2.path());
     wait_workers_drain(0);

@@ -1,5 +1,6 @@
 // Compare the rows actually sent to the last viewport after a recursive watch batch.
-use super::super::{meta, state::State, statx, windowreq};
+use super::super::{iomount, meta, mountinfo::MountTable, searchwatch::RowTouch, state::State, statx, windowreq};
+use std::{path::Path, sync::Arc};
 
 #[derive(Default)]
 pub(in crate::backend) struct ShownWindow {
@@ -19,6 +20,28 @@ impl ShownWindow {
         self.start = start;
         self.rows.clear();
         self.rows.extend_from_slice(rows);
+    }
+
+    pub(super) fn touched_row_changed(
+        &self,
+        st: &State,
+        row: usize,
+        rel: &Path,
+        touch: Option<RowTouch>,
+        mounts: &mut Option<Option<Arc<MountTable>>>,
+    ) -> bool {
+        if self.generation != st.generation {
+            return true;
+        }
+        let Some(shown) = row.checked_sub(self.start).and_then(|offset| self.rows.get(offset)) else {
+            return true;
+        };
+        match touch {
+            Some(RowTouch::Changed) => true,
+            // Even the finest timestamps can coincide on consecutive writes.
+            Some(RowTouch::Close) if shown.size != 0 || shown.mode & meta::S_IFMT != libc::S_IFREG => true,
+            _ => entry_changed(shown, &st.base.join(rel), mounts),
+        }
     }
 
     pub(super) fn changed(&self, st: &State, all: bool) -> bool {
@@ -41,16 +64,7 @@ impl ShownWindow {
                 continue;
             }
             let path = st.listing.path(&st.base, row);
-            let table = mounts.get_or_insert_with(|| super::super::iomount::mount_table().ok());
-            // A local watch never covers nested remote rows. Leave their facts to bounded reads.
-            if table.as_ref().is_none_or(|table| table.is_remote_raw(&path)) {
-                return true;
-            }
-            if statx::entry(&path).is_none_or(|fresh| {
-                Some(fresh.ino) != shown.ino || fresh.dev != shown.dev || fresh.mode != shown.mode
-                    || fresh.size != shown.size || fresh.mtime.0 != shown.mtime
-                    || fresh.birth != shown.birth || fresh.ctime != watch.ctime
-            }) {
+            if entry_changed(shown, &path, &mut mounts) {
                 return true;
             }
         }
@@ -71,4 +85,18 @@ impl ShownWindow {
         }
         false
     }
+}
+
+fn entry_changed(shown: &meta::Meta, path: &Path, mounts: &mut Option<Option<Arc<MountTable>>>) -> bool {
+    let Some(watch) = shown.watch else { return true };
+    // A local watch never covers nested remote rows. Leave their facts to bounded reads.
+    let table = mounts.get_or_insert_with(|| iomount::mount_table().ok());
+    if table.as_ref().is_none_or(|table| table.is_remote_raw(path)) {
+        return true;
+    }
+    statx::entry(path).is_none_or(|fresh| {
+        Some(fresh.ino) != shown.ino || fresh.dev != shown.dev || fresh.mode != shown.mode
+            || fresh.size != shown.size || fresh.mtime.0 != shown.mtime
+            || fresh.birth != shown.birth || fresh.ctime != watch.ctime
+    })
 }

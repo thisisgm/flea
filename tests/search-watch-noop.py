@@ -237,14 +237,21 @@ def run(root, case):
                         (other / f"xyz{i}").touch()
 
                 backend.batch(overflow_queue)
-                coverage, = backend.drain()
+                # Overflow reconciliation can outlast the quiet interval under load.
+                try:
+                    coverage = backend.lines.get(timeout=8)
+                except queue.Empty:
+                    raise AssertionError("missing overflow coverage") from None
                 assert coverage == dict(t="searchcoverage", gen=1, partial=True,
                                         partial_reason=partial), coverage
+                backend.quiet()
             for i in range(5):
                 (other / f"unrelated_{i}").touch()
                 backend.quiet()
-            (other / "needle_2").touch()
-            backend.transition(["needle", "other/needle_2"], partial=partial)
+            # Hold the writer across publication so CREATE and CLOSE_WRITE land separately.
+            with (other / "needle_2").open("w"):
+                backend.transition(["needle", "other/needle_2"], partial=partial)
+            backend.quiet()
         elif case in ("excluded-tag", "excluded-typo"):
             candidate = other / ("needle_2" if tagged else "needlf")
             candidate.touch()
@@ -260,8 +267,11 @@ def run(root, case):
             tag(staged)
             moved = staged.rename(other / "needle_2")
             backend.transition(["needle", "other/needle_2"])
-            moved = moved.rename(other / "needle_4")
-            backend.transition(["needle", "other/needle_4"])
+            # A writer that was already open can close after the rename is published.
+            with moved.open("r+"):
+                moved = moved.rename(other / "needle_4")
+                backend.transition(["needle", "other/needle_4"])
+            backend.quiet()
             moved.unlink()
             backend.transition(["needle"])
         else:

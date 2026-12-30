@@ -126,6 +126,7 @@ impl Core {
             delta.dirs.extend(state.paths.keys().cloned());
             delta.dirs.insert(PathBuf::new());
             delta.touched.clear();
+            delta.row_touches.clear();
             delta.touched_all = true;
         }
         delta
@@ -257,7 +258,8 @@ impl Core {
                 } else {
                     rel.join(std::ffi::OsStr::from_bytes(name))
                 };
-                state.delta.record_touched(target);
+                let kind = if mask & ATTRIB != 0 { RowTouch::Changed } else { RowTouch::Close };
+                state.delta.record_row_touch(target, kind);
                 out.any = true;
             }
         }

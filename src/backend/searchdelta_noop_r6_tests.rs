@@ -211,3 +211,28 @@ fn refused_remote_reset_probe_is_reported_once_and_never_queued() {
     h.close();
     assert_eq!(probes, [(1, 0), (0, 0), (0, 0)], "new refusals and queued paths per probe");
 }
+
+#[test]
+fn tagged_destination_already_shown_stays_quiet_on_late_moved_to() {
+    let dir = TestDir::new("tagged-late-moved-to");
+    dir.dir("other");
+    let path = dir.file("other/needle", "");
+    tags::write_names(&path, &["work".to_string()]).expect("tag the destination");
+    let mut h = R2NoopHarness::open(&dir, "tag:work needle", 10, false);
+    h.settle_initial_tags();
+    assert_eq!(h.st.listing.name(0), "other/needle");
+    let stamp = h.st.generation;
+
+    // The first directory scan already saw the completed rename before MOVED_TO was drained.
+    h.watch_core().replay_moved_to(Path::new("other"), b"needle\0");
+    let delta = h.drain_worker_delta();
+    assert!(delta.is_empty(), "late move republished the destination: {delta}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.st.search_session.as_ref().unwrap().pending_delta.is_some() {
+        searchwalkhold::wait_landed(&h.rx, deadline.saturating_duration_since(Instant::now()));
+        let landed = h.send(Event::SearchWalked);
+        assert!(landed.is_empty(), "tag reread republished the destination: {landed}");
+    }
+    assert_eq!(h.st.generation, stamp);
+    h.close();
+}

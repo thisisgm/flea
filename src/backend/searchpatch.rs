@@ -32,10 +32,12 @@ impl Session {
         if !unwatched.is_empty() {
             // A watch added during the patch missed the write, and nested remote directories stay unwatched.
             let delta = self.pending_delta.get_or_insert_with(Default::default);
-            delta.touched.extend(paths.iter()
-                .filter_map(|path| path.strip_prefix(&self.scope).ok())
-                .filter(|rel| unwatched.contains(rel.parent().unwrap_or(Path::new(""))))
-                .map(Path::to_path_buf));
+            for rel in paths.iter().filter_map(|path| path.strip_prefix(&self.scope).ok()) {
+                if unwatched.contains(rel.parent().unwrap_or(Path::new(""))) {
+                    delta.touched.insert(rel.to_path_buf());
+                    delta.row_touches.insert(rel.to_path_buf(), super::searchwatch::RowTouch::Changed);
+                }
+            }
             if self.answer_debt == AnswerDebt::Clean {
                 self.answer_debt = AnswerDebt::Owed(false);
             }

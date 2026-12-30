@@ -85,6 +85,13 @@ fn event(wd: i32, mask: u32, cookie: u32, name: &[u8]) -> Vec<u8> {
     bytes
 }
 
+impl Core {
+    pub(crate) fn replay_moved_to(&self, dir: &Path, name: &[u8]) {
+        let wd = self.state.lock().unwrap().paths[dir];
+        self.ingest(&event(wd, MOVED_TO, 1, name));
+    }
+}
+
 #[test]
 fn search_watch_cookies_overflow_and_reused_descriptors_keep_their_boundaries() {
     let d = TestDir::new("watchcookies");

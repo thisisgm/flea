@@ -7,14 +7,15 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 // Smaller remote groups keep cancellations snappy while bounded readers overlap network RTTs.
 pub(crate) const TAG_CHUNK: usize = 32;
 pub(super) const REMOTE_READERS: usize = 8;
-// Process-wide ceiling on in-flight remote tag reader threads so stuck mounts cannot accumulate threads.
+#[path = "searchtags_silence.rs"]
+pub(super) mod silence;
+// Process-wide ceiling on in-flight remote tag reader threads.
 const MAX_LIVE_WORKERS: usize = 16;
-const STOP_POLL: Duration = Duration::from_millis(50);
 
 pub(super) type ReadFn = Arc<dyn Fn(&Path) -> Result<Vec<String>, i32> + Send + Sync>;
 
@@ -294,21 +295,21 @@ impl Bound {
         }
         drop(tx);
         if spawned == 0 { return ChunkOutcome::Failed; }
-        let (mut remaining, mut last_answer, mut any_answered) = (paths.len(), Instant::now(), false);
+        let (mut remaining, mut silence, mut any_answered) = (paths.len(), silence::Silence::new(deadline), false);
         while remaining > 0 {
             if stop.load(Ordering::Relaxed) {
                 local_stop.store(true, Ordering::Relaxed);
                 return ChunkOutcome::Stopped;
             }
-            let elapsed = last_answer.elapsed();
-            if elapsed >= deadline {
+            let wait = silence.remaining();
+            if wait.is_zero() {
                 local_stop.store(true, Ordering::Relaxed);
                 iomount::mark_stuck(mount);
                 return ChunkOutcome::Failed;
             }
-            match rx.recv_timeout((deadline - elapsed).min(STOP_POLL)) {
+            match silence.recv(&rx, wait) {
                 Ok((at, Ok(have))) => {
-                    last_answer = Instant::now();
+                    silence.restart();
                     iomount::clear_stuck(mount);
                     out[at] = Some(have);
                     any_answered = true;
@@ -326,11 +327,11 @@ impl Bound {
                     return ChunkOutcome::Failed;
                 }
                 Ok((_, Err(code))) if is_transport_error(code) => {
-                    last_answer = Instant::now();
+                    silence.restart();
                     remaining -= 1;
                 }
                 Ok((at, Err(_))) => {
-                    last_answer = Instant::now();
+                    silence.restart();
                     iomount::clear_stuck(mount);
                     out[at] = Some(Vec::new());
                     any_answered = true;

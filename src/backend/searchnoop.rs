@@ -8,7 +8,8 @@ use crate::backend::searchreq::{self, Answer, SearchRow};
 use crate::backend::searchtags::Tags;
 use crate::backend::state::{Held, State, Tables};
 use crate::backend::thumbs::Pool;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use super::super::searchwatch::RowTouch;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -94,6 +95,7 @@ pub(crate) struct Shown {
 #[derive(Default)]
 pub(crate) struct StructuralDelta {
     pub touched: BTreeSet<PathBuf>,
+    pub(in crate::backend) row_touches: BTreeMap<PathBuf, RowTouch>,
     pub touched_all: bool,
     pub hits_query: bool,
     pub force_emit: bool,
@@ -103,6 +105,7 @@ impl StructuralDelta {
     pub(crate) fn forced() -> Self {
         Self {
             touched: BTreeSet::new(),
+            row_touches: BTreeMap::new(),
             touched_all: false,
             hits_query: true,
             force_emit: true,
@@ -156,7 +159,7 @@ fn try_suppress_delta(
     {
         return false;
     }
-    if super::displayed_row_touched(st, answer.count, &delta.touched)
+    if super::displayed_touch_changed(st, answer.count, &delta.touched, &delta.row_touches)
         || answersizes::affects_displayed(
             &st.listing,
             &st.dirsizes,
