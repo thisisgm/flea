@@ -24,8 +24,19 @@ pub(crate) use check::{checked_dest, checked_dest_in, dest_or_later, Later};
 pub(crate) mod proved;
 #[path = "destheld.rs"]
 mod registry;
-pub(crate) use registry::{below_held, is_held, is_proved, open_folders, spelled};
+#[path = "destwalk.rs"]
+mod walk;
+#[cfg(test)]
+pub(crate) use registry::test_take_lookups;
+pub(crate) use registry::{is_held, is_proved, open_folders, spelled};
 use registry::{forget, note, prove};
+#[cfg(test)]
+pub(crate) use walk::{resolve_held_or_create_parent_tracking, test_take_walks};
+pub(crate) use walk::{
+    held_vacant, open_child_held_dir, open_or_create_held_parent_tracking, pin_held_root,
+    resolve_held_dir, resolve_held_existing, resolve_held_or_create_parent_ancestors, HeldTarget,
+    WalkError, SYMLINK_REFUSED,
+};
 
 pub const DEST_REPLACED: &str = "the destination folder changed, so nothing was written there";
 pub(crate) const NOT_RETURNED: &str = "the Trash could not return it to the held folder";
@@ -304,20 +315,20 @@ pub(crate) fn trash_held(
     item: &Path,
     cancel: &AtomicBool,
     unsynced: &mut BTreeSet<PathBuf>,
+    mut pinned: Option<&mut homerestore::PinnedSyncSet>,
     durable: &mut Option<bool>,
     mounts: &mut Option<topdirtrash::Batch>,
 ) -> Result<trash::Entry, String> {
-    let Ok(metadata) = item.symlink_metadata() else {
-        return Err(TRASH_REFUSED.to_string());
-    };
-    hometrash::rename_to_home(item, unsynced, durable)
+    if let Some(set) = pinned.as_deref_mut() { set.reserve_for(item.parent().unwrap_or(item), 2); }
+    let target = resolve_held_existing(item).map_err(|_| TRASH_REFUSED.to_string())?;
+    let Ok(metadata) = target.path().symlink_metadata() else { return Err(TRASH_REFUSED.to_string()); };
+    let large_file = metadata.is_file() && metadata.len() >= HELD_MOUNT_TRASH_MIN_BYTES;
+    drop(target);
+    hometrash::rename_to_home_batched(item, unsynced, pinned.as_deref_mut(), durable)
         .or_else(|| {
             let mounts = mounts.get_or_insert_with(topdirtrash::Batch::read);
-            if metadata.is_file() && metadata.len() >= HELD_MOUNT_TRASH_MIN_BYTES {
-                topdirtrash::rename_for_replace(mounts, item, unsynced, cancel)
-            } else {
-                topdirtrash::rename_to_replace_topdir(mounts, item, unsynced)
-            }
+            if large_file { topdirtrash::rename_for_replace_batched(mounts, item, unsynced, pinned, cancel) }
+            else { topdirtrash::rename_to_replace_topdir_batched(mounts, item, unsynced, pinned) }
         })
         .unwrap_or_else(|| hometrash::trash_to_home(item, cancel))
 }
@@ -325,7 +336,7 @@ pub(crate) fn trash_held(
 // A link's one replaced item, whose folders sync at once.
 pub(crate) fn trash_one_held(item: &Path) -> Result<trash::Entry, String> {
     let (cancel, mut unsynced) = (AtomicBool::new(false), BTreeSet::new());
-    let moved = trash_held(item, &cancel, &mut unsynced, &mut None, &mut None);
+    let moved = trash_held(item, &cancel, &mut unsynced, None, &mut None, &mut None);
     hometrash::sync_folders(&mut unsynced);
     moved
 }
@@ -371,3 +382,15 @@ pub(crate) mod test_hook {
 #[cfg(test)]
 #[path = "destdir_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "destwalk_tests.rs"]
+mod walk_tests;
+#[cfg(test)]
+#[path = "destwalk_guard_tests.rs"]
+mod walk_guard_tests;
+#[cfg(test)]
+#[path = "destwalk_durability_tests.rs"]
+mod walk_durability_tests;
+#[cfg(test)]
+#[path = "destwalk_r4_tests.rs"]
+mod walk_r4_tests;

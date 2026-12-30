@@ -119,7 +119,10 @@ impl Journal {
         mut error: FleaError,
     ) -> UndoFailure {
         // A copy may be the only complete version, or a stranded item may live under a third name.
-        let incomplete = error.where_ == crate::backend::homerestore::INCOMPLETE;
+        let incomplete = matches!(
+            error.where_.as_str(),
+            crate::backend::homerestore::INCOMPLETE | crate::backend::homerestore::RESTORED_UNCONFIRMED
+        );
         if incomplete {
             error.where_ = "undo".into();
         }

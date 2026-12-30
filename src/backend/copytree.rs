@@ -3,8 +3,9 @@ use super::deep::{self, Chain};
 use super::regular::TreeFile;
 use super::space::{Learned, SourceFs};
 use super::{
-    cancel_err, cancelled, cancel_folder, copy_file_with, drop_folder, held_path, keep_learned, keep_mtime, mode_for_source,
-    mtp, open_dir, stamps, take_learned, touch, At, Progress,
+    cancel_err, cancelled, cancel_folder, copy_file_with, drop_folder, held_path, is_fd_path,
+    keep_learned, keep_mtime, mode_for_source, mtp, open_dir, stamps, take_learned, touch,
+    touch_parent, touch_pinned_file, At, Progress,
 };
 use crate::backend::copystage::Folder;
 use crate::backend::unheld::{self, Kind};
@@ -184,9 +185,12 @@ pub(super) fn copy_dir_at(
         return Err(drop_folder(p, dst, &folder, &into, refused));
     }
     super::root::remember_published(p, (&into, dst.named), settled, folder.staged());
-    touch(p, dst.named);
-    if let Some(parent) = dst.named.parent() {
-        touch(p, parent);
+    if is_fd_path(dst.named) {
+        touch_pinned_file(p, &into, dst.named);
+        touch_parent(p, dst);
+    } else {
+        touch(p, dst.named);
+        if let Some(parent) = dst.named.parent() { touch(p, parent); }
     }
     Ok(())
 }
@@ -337,9 +341,12 @@ impl Walk {
             .and_then(|from| Ok((from, self.into.pop()?)));
         let (from, into) = climbed.map_err(|e| from_io("copy", &self.src.to_string_lossy(), &e))?;
         settle(&from, &into, level.keep);
-        touch(p, &self.dst);
-        if let Some(parent) = self.dst.parent() {
-            touch(p, parent);
+        if is_fd_path(&self.dst) {
+            touch_pinned_file(p, &into, &self.dst);
+            if let Some(parent) = self.dst.parent() { touch_pinned_file(p, self.into.top(), parent); }
+        } else {
+            touch(p, &self.dst);
+            if let Some(parent) = self.dst.parent() { touch(p, parent); }
         }
         self.src.pop();
         self.dst.pop();

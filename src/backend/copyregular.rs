@@ -1,6 +1,6 @@
 use super::{
     cancel_err, cancelled, copy_err, keep_mtime, landed, mode_for_source, mtp, stamps,
-    touch, At, Progress,
+    At, Progress,
 };
 use super::proof::Proof;
 use super::{kernel, space, stream};
@@ -328,9 +328,7 @@ fn proof_error(p: &Progress, dst: At) -> FleaError {
 // A tree copy reports its running total and no file size, so the bar tracks the whole tree.
 pub(super) fn report_landed(p: &mut Progress, dst: At, done: u64, total: u64) {
     stream::report_bytes(p, done, total);
-    if let Some(parent) = dst.named.parent() {
-        touch(p, parent);
-    }
+    super::touch_parent(p, dst);
 }
 
 // The whole file takes its name; a name taken meanwhile, or one the drive refuses, answers as the create would have.

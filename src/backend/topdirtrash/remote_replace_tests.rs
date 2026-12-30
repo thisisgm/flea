@@ -30,7 +30,7 @@ fn remote_replace_uses_mount_trash_and_puts_back_in_the_held_folder() {
             Ok(())
         })
         .unwrap();
-        deferred.settle(&mut steps);
+        deferred.settle(&mut steps).expect("deferred settle");
         let [Step::Trashed(entry)] = steps.as_slice() else {
             panic!("one trash step expected")
         };

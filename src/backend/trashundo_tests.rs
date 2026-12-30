@@ -181,7 +181,7 @@ fn a_replace_is_stamped_before_gio_starts_trashing_it() {
     let mut steps = Vec::new();
     let landed = crate::backend::mergeapply::replacing_deferred(&file, &mut steps, &mut deferred, &std::sync::atomic::AtomicBool::new(false), |_| Ok(()));
     assert!(landed.is_ok(), "the Replace lands: {landed:?}");
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     let [crate::backend::undo::Step::Trashed(entry)] = &steps[..] else { panic!("one Trashed step: {steps:?}") };
     let date = held.borrow()[0].date.clone();
     assert!(entry.uri.is_empty() && entry.trashed_at <= date, "the stamp {} is not at or before the item's deletion date {}", entry.trashed_at, date);

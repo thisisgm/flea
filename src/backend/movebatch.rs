@@ -184,7 +184,7 @@ pub(crate) fn land_move(
     match rename_or_copy(src, dst, force_copy()) {
         Ok(true) => {
             if let Some(parent) = dst.parent() { durability.touch(parent); }
-            if let Some(parent) = src.parent() { durability.touch(parent); }
+            if let Some(parent) = src.parent() { durability.touch_source(parent); }
             match undo::moved(src, dst, item.source) {
                 Ok(step) => {
                     steps.push(step);

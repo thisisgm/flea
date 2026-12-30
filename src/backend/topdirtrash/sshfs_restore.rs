@@ -18,8 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use {super::sshfs::run_bounded_cancellable, std::{path::PathBuf, sync::Arc, time::Duration}};
 
 pub(super) const RESTORE_TIMED_OUT: &str = "The Trash took too long to answer";
-pub(super) const SYMLINK_REFUSED: &str =
-    "a folder on the path is a symbolic link, so undo refused to restore there";
+pub(super) use crate::backend::opsreq::destdir::SYMLINK_REFUSED;
 pub(super) const VERIFY_FAILED: &str = "the Trash entry could not be verified";
 const ENTRY_CHANGED: &str = "the Trash entry changed, so undo left it in the Trash";
 const ENTRY_STRANDED: &str =

@@ -6,8 +6,7 @@ use super::{destdir, locations, restore_parent::walk_existing_parents, sshfs_res
 use crate::backend::collide::{CANCELLED, TRASH_REFUSED};
 use crate::backend::{hometrash, trash::Entry};
 use std::collections::HashMap;
-use std::fs::{File, OpenOptions};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -19,15 +18,7 @@ pub(super) type Locations = HashMap<PathBuf, Option<Arc<locations::Location>>>;
 // The held folder itself and how many folders below it the item is. Those can be swapped for a link, so the caller walks them.
 // A worker may outlive the transfer's descriptor when a server goes silent.
 pub(super) fn pin_held(path: &Path) -> std::io::Result<Option<(File, usize)>> {
-    let Some(rest) = destdir::below_held(path) else {
-        return Ok(None);
-    };
-    let below = rest.components().count().saturating_sub(1);
-    OpenOptions::new()
-        .read(true)
-        .custom_flags(crate::oflags::O_PATH | crate::oflags::O_DIRECTORY)
-        .open(path.ancestors().nth(below + 1).ok_or(std::io::ErrorKind::InvalidInput)?)
-        .map(|dir| Some((dir, below)))
+    destdir::pin_held_root(path)
 }
 
 // The Trash at this path is still the open one, and a restore would accept it.

@@ -80,6 +80,61 @@ pub struct Counts {
     pub kept_both: usize,
     pub skipped: usize,
     pub failed: Vec<String>,
+    pub cancelled: bool,
+}
+
+// How many failures the item error names before it counts the rest.
+const REPORTED_FAILURES: usize = 3;
+
+impl Counts {
+    // Keeps a cancellation stop flag and any non-plain cancellation recovery warning separate from
+    // the capped sibling failure summary so cancelling a later child never drops earlier failures,
+    // their retry, or recovery diagnostics while isolated cancel stays unchanged.
+    pub(crate) fn finish_merge(
+        &mut self,
+        before: usize,
+        dst_dir: &Path,
+        walked: Result<(), crate::error::FleaError>,
+        cancelled_flag: bool,
+    ) -> Result<(), crate::error::FleaError> {
+        let mut recovery = None;
+        if let Err(e) = walked {
+            if crate::backend::collide::cancelled(&e.msg) {
+                self.cancelled = true;
+                if self.failed[before..].is_empty() {
+                    return Err(e);
+                }
+                if e.msg != crate::backend::collide::CANCELLED {
+                    recovery = Some(e.msg);
+                }
+            } else {
+                if cancelled_flag {
+                    self.cancelled = true;
+                }
+                return Err(e);
+            }
+        }
+        let own = &self.failed[before..];
+        if own.is_empty() {
+            Ok(())
+        } else {
+            let shown = own.iter().take(REPORTED_FAILURES).cloned().collect::<Vec<_>>().join("; ");
+            let mut msg = if own.len() > REPORTED_FAILURES {
+                format!("{shown}; and {} more", own.len() - REPORTED_FAILURES)
+            } else {
+                shown
+            };
+            if let Some(warning) = recovery {
+                msg.push_str("; ");
+                msg.push_str(&warning);
+            }
+            Err(crate::error::FleaError {
+                where_: "transfer".into(),
+                path: dst_dir.to_string_lossy().to_string(),
+                msg,
+            })
+        }
+    }
 }
 
 // Sample output: {"t":"mergecollisions","id":8,"total":2,"names":[{"n":"IMG_4120.HEIC","d":false,"i":"image-x-generic"}]}

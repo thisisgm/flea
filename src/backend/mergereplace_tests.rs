@@ -137,7 +137,7 @@ fn a_settle_list_that_fails_once_is_retried_and_still_attributes() {
         Ok(())
     });
     assert!(r.is_ok(), "the Replace lands: {r:?}");
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     assert_eq!(lists.get(), 3, "before, one dropped settle list, one retry");
     match &steps[..] {
         [Step::Trashed(entry)] => assert!(!entry.uri.is_empty(), "the retry attributed the entry"),
@@ -185,7 +185,7 @@ fn a_settle_no_list_answers_keeps_path_and_time_for_undo_to_resolve() {
         Ok(())
     });
     assert!(r.is_ok(), "the Replace lands: {r:?}");
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     let entry = match &steps[..] {
         [Step::Trashed(entry)] => entry.clone(),
         other => panic!("one Trashed step: {other:?}"),

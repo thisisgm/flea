@@ -3,11 +3,13 @@ use flea::bytename::ExactText as _;
 use super::merge::{count_tree, real_dir};
 pub(crate) use super::merge::Counts;
 use crate::backend::collide::{Place, Policy};
-use crate::backend::copyfile::{copy_any, move_any, Progress};
+use crate::backend::copyfile::{copy_seen_at, move_any_at, At, Progress};
 use crate::backend::copymanifest::Writer;
 use crate::backend::durable::Durability;
+use crate::backend::opsreq::destdir::{open_child_held_dir, resolve_held_dir, HeldTarget};
 use crate::backend::undo::{self, ItemIdentity, Step};
 use crate::error::{from_io, FleaError};
+use std::borrow::Cow;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,35 +32,34 @@ pub(crate) struct LandCtx<'a> {
 }
 
 #[cfg(test)]
-thread_local! {
-    static FAIL_JOURNAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+thread_local! { static FAIL_JOURNAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
 // Journals a move the walker already landed; a journal the drive will not take fails the land instead of omitting it.
-fn journal_moved(steps: &mut Vec<Step>, src: &Path, to: &Path) -> Result<(), FleaError> {
+fn journal_moved_at(steps: &mut Vec<Step>, src: &Path, to: At<'_>) -> Result<(), FleaError> {
     #[cfg(test)]
     if FAIL_JOURNAL.with(|fail| fail.get()) {
-        return Err(FleaError { where_: "journal".into(), path: to.to_string_lossy().into(), msg: "test journal refusal".into() });
+        return Err(FleaError { where_: "journal".into(), path: to.named.to_string_lossy().into(), msg: "test journal refusal".into() });
     }
-    let meta = to.symlink_metadata().map_err(|e| from_io("move", &to.to_string_lossy(), &e))?;
-    steps.push(undo::moved(src, to, ItemIdentity::record(&meta))?);
+    let meta = to.at.symlink_metadata().map_err(|e| from_io("move", &to.named.to_string_lossy(), &e))?;
+    steps.push(undo::moved_with_identity(src, to.named, ItemIdentity::record(&meta), ItemIdentity::record(&meta)));
     Ok(())
 }
 
-// Copies or moves one entry and journals a move; move_any touches what its rename leg needs.
-fn land_one(src: &Path, to: &Path, land: &mut LandCtx) -> Result<(), FleaError> {
+// Copies or moves one entry through its already-pinned parent and journals a move.
+fn land_one_at(src: &Path, to: At<'_>, land: &mut LandCtx) -> Result<(), FleaError> {
     let mut p = Progress { cancel: land.cancel, on_bytes: &mut *land.sink, partial: None, tree: Some(*land.carried),
         manifest: land.manifest.take(), durability: Some(&mut *land.ctx), for_move: land.moving, copied_entries: 0 };
-    let r = if land.moving { move_any(src, to, &mut p) } else { copy_any(src, to, &mut p) };
+    let r = if land.moving { move_any_at(src, to, &mut p) } else { copy_seen_at(src, to, &mut p, None) };
     *land.carried = p.tree.unwrap_or(*land.carried);
-    if !land.moving {
-        *land.manifest = p.manifest.take();
-    }
-    if r.is_ok() && land.moving {
-        journal_moved(land.steps, src, to)?;
-    }
+    if !land.moving { *land.manifest = p.manifest.take(); }
+    if r.is_ok() && land.moving { journal_moved_at(land.steps, src, to)?; }
     r
 }
+
+#[cfg(test)]
+fn journal_moved(steps: &mut Vec<Step>, src: &Path, to: &Path) -> Result<(), FleaError> { journal_moved_at(steps, src, At { at: to, named: to }) }
+#[cfg(test)]
+fn land_one(src: &Path, to: &Path, land: &mut LandCtx) -> Result<(), FleaError> { land_one_at(src, At { at: to, named: to }, land) }
 
 // Merges one top-level folder into the destination; inner failures collect and the top answers once.
 #[allow(clippy::too_many_arguments)]
@@ -95,12 +96,15 @@ pub(crate) fn merge_folder(
     let mut deferred = Deferred::begin();
     let table = crate::backend::collide::Table::read(dst_top);
     let r = merge_into(src, dst_top, dest, moving, inner, &table, steps, cancel, &mut sink, &mut carried, &mut manifest, ctx, counts, &mut deferred);
-    deferred.settle(steps);
-    if moving {
-        remove_emptied(src, steps);
-        return r;
+    if let Err(e) = deferred.settle(steps) {
+        ctx.note_deferred_sync_error(&e);
     }
-    finish_manifest(src, dst_top, manifest, steps, &r, counts.merged)
+    if moving {
+        remove_emptied(src, steps, ctx);
+        r
+    } else {
+        finish_manifest(src, dst_top, manifest, steps, &r, counts.merged)
+    }
 }
 
 // The manifest names only what the merge created, so undo removes those and never a file already there.
@@ -131,9 +135,6 @@ fn clone_err(e: &FleaError) -> FleaError {
     FleaError { where_: e.where_.clone(), path: e.path.clone(), msg: e.msg.clone() }
 }
 
-// How many failures the item error names before it counts the rest.
-const REPORTED_FAILURES: usize = 3;
-
 struct Fold<'a> {
     dest: &'a Path,
     inner: &'a Policy,
@@ -146,9 +147,7 @@ struct Fold<'a> {
 
 impl Fold<'_> {
     fn close_batch(&mut self) {
-        if self.land.moving {
-            self.batch.close(self.land.steps, self.land.ctx, self.counts);
-        }
+        if self.land.moving { self.batch.close(self.land.steps, self.land.ctx, self.counts); }
     }
 }
 
@@ -176,88 +175,97 @@ fn merge_into(
         land: LandCtx { moving, cancel, sink, carried, manifest, ctx, steps },
         batch: crate::backend::movebatch::merge_batch::MergeBatch::new(src_dir),
     };
-    let walked = merge_dir(&mut fold, src_dir, dst_dir);
-    fold.close_batch();
-    walked?;
-    let own = &fold.counts.failed[before..];
-    if own.is_empty() {
-        Ok(())
-    } else {
-        let shown = own.iter().take(REPORTED_FAILURES).cloned().collect::<Vec<_>>().join("; ");
-        let msg = if own.len() > REPORTED_FAILURES { format!("{shown}; and {} more", own.len() - REPORTED_FAILURES) } else { shown };
-        Err(FleaError { where_: "transfer".into(), path: dst_dir.to_string_lossy().to_string(), msg })
-    }
-}
-
-fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path) -> Result<(), FleaError> {
-    let dir_rel = dst_dir.strip_prefix(fold.dest).unwrap_or(dst_dir).to_string_lossy().to_string();
-    let dir_remote = fold.table.for_dir(dst_dir);
-    let entries = match std::fs::read_dir(src_dir) {
-        Ok(entries) => entries,
+    let walked = match resolve_held_dir(dst_dir) {
+        Ok(pinned_dir) => merge_dir(&mut fold, src_dir, dst_dir, &pinned_dir),
         Err(e) => {
-            let err = from_io("transfer", &src_dir.to_string_lossy(), &e);
-            fold.counts.failed.push(format!("{dir_rel}: {}", err.msg));
-            return Err(err);
+            let err = e.to_write_error("transfer", dst_dir);
+            fold.counts.failed.push(format!("{}: {}", dst_dir.strip_prefix(dest).unwrap_or(dst_dir).to_string_lossy(), err.msg));
+            Err(err)
         }
     };
+    fold.close_batch();
+    let cancelled_flag = fold.land.cancel.load(Ordering::Relaxed);
+    fold.counts.finish_merge(before, dst_dir, walked, cancelled_flag)
+}
+
+fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path, pinned_dir: &HeldTarget<'_>) -> Result<(), FleaError> {
+    let dir_rel = dst_dir.strip_prefix(fold.dest).unwrap_or(dst_dir).to_string_lossy().to_string();
+    let dir_remote = fold.table.for_dir(dst_dir);
+    let entries = std::fs::read_dir(src_dir).map_err(|e| {
+        let err = from_io("transfer", &src_dir.to_string_lossy(), &e);
+        fold.counts.failed.push(format!("{dir_rel}: {}", err.msg));
+        err
+    })?;
+    let mut outcome = Ok(());
     for entry in entries {
         if fold.land.cancel.load(Ordering::Relaxed) {
-            return Err(FleaError { where_: "copy".into(), path: dst_dir.to_string_lossy().to_string(), msg: "cancelled".into() });
+            outcome = Err(FleaError { where_: "copy".into(), path: dst_dir.to_string_lossy().to_string(), msg: "cancelled".into() });
+            break;
         }
         let entry = match entry {
             Ok(entry) => entry,
             Err(e) => {
                 let err = from_io("transfer", &src_dir.to_string_lossy(), &e);
                 fold.counts.failed.push(format!("{dir_rel}: {}", err.msg));
-                return Err(err);
+                outcome = Err(err);
+                break;
             }
         };
         let name = entry.file_name();
         // A name the drive refuses is looked for, and lands, under the name Rename gives it.
         let landed = crate::backend::fatnames::inside_leaf(&name, fold.land.ctx.rename_fat);
         let (src_inner, dst_inner) = (src_dir.join(&name), dst_dir.join(&landed));
+        let pinned_inner = if pinned_dir.is_pinned() { Cow::Owned(pinned_dir.path().join(&landed)) } else { Cow::Borrowed(dst_inner.as_path()) };
         let rel = dst_inner.strip_prefix(fold.dest).unwrap_or(&dst_inner).to_string_lossy().to_string();
         let Ok(meta) = src_inner.symlink_metadata() else {
             fold.counts.failed.push(format!("{rel}: gone before it could be merged"));
             continue;
         };
-        if dst_inner.symlink_metadata().is_err() {
+        if pinned_inner.symlink_metadata().is_err() {
+            let dst_at = At { at: &pinned_inner, named: &dst_inner };
             if fold.land.moving && fold.batch.can_stage(&meta) {
-                fold.batch.land_file(&src_inner, &dst_inner, rel, false, &meta, &mut fold.land, fold.counts)?;
+                if let Err(e) = fold.batch.land_file_at(&src_inner, dst_at, rel, false, &meta, &mut fold.land, fold.counts) { outcome = Err(e); break; }
                 continue;
             }
             fold.close_batch();
             let n = count_tree(&src_inner);
-            let r = land_one(&src_inner, &dst_inner, &mut fold.land);
-            match r {
+            match land_one_at(&src_inner, dst_at, &mut fold.land) {
                 Ok(()) => fold.counts.merged += n,
+                Err(e) if crate::backend::collide::cancelled(&e.msg) => { outcome = Err(e); break; }
                 Err(e) => fold.counts.failed.push(format!("{rel}: {}", e.msg)),
             }
             continue;
         }
-        if meta.is_dir() && !meta.file_type().is_symlink() && real_dir(&dst_inner) {
-            // A nested fold shares the counts, so a failure naming it fails the top folder too.
-            let nested = merge_dir(fold, &src_inner, &dst_inner);
+        if meta.is_dir() && !meta.file_type().is_symlink() && real_dir(&pinned_inner) {
+            // A nested fold steps one child from pinned_dir (O(1) per depth) and shares counts.
+            let nested = match open_child_held_dir(pinned_dir, &dst_inner, &landed) {
+                Ok(child) => merge_dir(fold, &src_inner, &dst_inner, &child),
+                Err(e) => {
+                    let err = e.to_write_error("transfer", &dst_inner);
+                    fold.counts.failed.push(format!("{rel}: {}", err.msg));
+                    Err(err)
+                }
+            };
             if nested.is_err() && (fold.land.cancel.load(Ordering::Relaxed) || nested.as_ref().is_err_and(|e| crate::backend::collide::cancelled(&e.msg))) {
-                return nested;
+                outcome = nested;
+                break;
             }
-            let _ = nested;
-            if fold.land.moving {
-                fold.batch.defer_emptied(src_inner, fold.land.steps);
-            }
+            if fold.land.moving { fold.batch.defer_emptied(src_inner, fold.land.steps, fold.land.ctx); }
             continue;
         }
         // Files that exist in both take the second card's answer, asked once before anything was written.
         match fold.inner.place_in(&src_inner, dst_inner.clone(), false, fold.land.moving, fold.table, dir_remote) {
             Place::Skip => fold.counts.skipped += 1,
-            Place::Refuse(err) => {
-                fold.close_batch();
-                fold.counts.failed.push(format!("{rel}: {err}"));
-            }
+            Place::Refuse(err) => { fold.close_batch(); fold.counts.failed.push(format!("{rel}: {err}")); }
             Place::Land { to, replace } => {
                 let kept = to != dst_inner;
+                let live_to = if !pinned_dir.is_pinned() { Cow::Borrowed(to.as_path()) }
+                    else if !kept { Cow::Borrowed(pinned_inner.as_ref()) }
+                    else if let Some(leaf) = to.file_name() && to.parent() == Some(dst_dir) { Cow::Owned(pinned_dir.path().join(leaf)) }
+                    else { Cow::Borrowed(to.as_path()) };
+                let dst_at = At { at: &live_to, named: &to };
                 if fold.land.moving && !replace && fold.batch.can_stage(&meta) {
-                    fold.batch.land_file(&src_inner, &to, rel, kept, &meta, &mut fold.land, fold.counts)?;
+                    if let Err(e) = fold.batch.land_file_at(&src_inner, dst_at, rel, kept, &meta, &mut fold.land, fold.counts) { outcome = Err(e); break; }
                     continue;
                 }
                 fold.close_batch();
@@ -267,24 +275,18 @@ fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path) -> Result<(), 
                     let l = &mut fold.land;
                     replacing_deferred(&dst_inner, l.steps, fold.deferred, l.cancel, |steps| {
                         let mut land = LandCtx { moving: l.moving, cancel: l.cancel, sink: &mut *l.sink, carried: &mut *l.carried, manifest: &mut *l.manifest, ctx: &mut *l.ctx, steps };
-                        land_one(&src_inner, &to, &mut land)
+                        land_one_at(&src_inner, dst_at, &mut land)
                     })
-                } else {
-                    land_one(&src_inner, &to, &mut fold.land)
-                };
+                } else { land_one_at(&src_inner, dst_at, &mut fold.land) };
                 match r {
-                    Ok(()) => {
-                        fold.counts.merged += n;
-                        if kept {
-                            fold.counts.kept_both += 1;
-                        }
-                    }
+                    Ok(()) => { fold.counts.merged += n; fold.counts.kept_both += usize::from(kept); }
+                    Err(e) if crate::backend::collide::cancelled(&e.msg) => { outcome = Err(e); break; }
                     Err(e) => fold.counts.failed.push(format!("{rel}: {}", e.msg)),
                 }
             }
         }
     }
-    Ok(())
+    outcome
 }
 
 // The journal steps a merge move records for the folders it emptied, kept beside the fold.
@@ -300,9 +302,10 @@ pub(crate) fn removed_empty_dir(path: &std::path::Path) -> Result<Step, FleaErro
 }
 
 // Removes a source folder the merge emptied and journals it only when the remove landed.
-pub(crate) fn remove_emptied(path: &Path, steps: &mut Vec<Step>) {
+pub(crate) fn remove_emptied(path: &Path, steps: &mut Vec<Step>, ctx: &mut Durability) {
     let removed = removed_empty_dir(path).ok();
     if std::fs::remove_dir(path).is_ok() {
+        ctx.retire_removed_dir(path);
         steps.extend(removed);
     }
 }

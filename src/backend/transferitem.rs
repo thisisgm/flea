@@ -24,7 +24,10 @@ pub(super) fn one_item(
     durability.landed = None;
     // Every file a request copies by itself lands in one folder, so that folder's device is read once.
     if !moving && durability.learned.dest_dev.is_none() {
-        durability.learned.dest_dev = dst.parent().and_then(|dir| dir.metadata().ok()).map(|meta| meta.dev());
+        durability.learned.dest_dev = crate::backend::opsreq::destdir::resolve_held_existing(dst)
+            .ok()
+            .and_then(|pinned| pinned.parent_path().and_then(|dir| dir.metadata().ok()))
+            .map(|meta| meta.dev());
     }
     // The request's own look at the source answers for a file; a folder's list still takes its own.
     let file = source.is_file().then(|| source.len());

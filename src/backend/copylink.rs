@@ -1,5 +1,5 @@
 // A symlink is copied as a symlink and never followed, matching cp -a and every file manager in the parity audit.
-use super::{landed, touch, At, Progress};
+use super::{landed, At, Progress};
 use crate::backend::iomount;
 use crate::backend::unheld::{self, Kind};
 use crate::error::{from_io, FleaError};
@@ -23,9 +23,7 @@ pub(super) fn copy_symlink_at(src: At, dst: At, p: &mut Progress) -> Result<(), 
         hook(dst.at);
     }
     landed::made(p, dst, |meta| holds(dst.at, meta, target.as_os_str()))?;
-    if let Some(parent) = dst.named.parent() {
-        touch(p, parent);
-    }
+    super::touch_parent(p, dst);
     Ok(())
 }
 

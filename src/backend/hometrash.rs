@@ -137,6 +137,8 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     if cancel.load(Ordering::Relaxed) {
         return Err(crate::backend::collide::CANCELLED.to_string());
     }
+    let target = crate::backend::opsreq::destdir::resolve_held_existing(original)
+        .map_err(|_| crate::backend::collide::TRASH_REFUSED.to_string())?;
     let Some(root) = home_trash_root() else { return Err(HOME_TRASH_FAILED.to_string()) };
     let (files, info) = trash_dirs(&root).map_err(|e| sentence_for_io(&e).to_string())?;
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
@@ -146,7 +148,7 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
         .map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
     stamps::begin();
-    let placed = place_copy(original, &files_path, &files, cancel);
+    let placed = place_copy(target.path(), &files_path, &files, cancel);
     let seen = stamps::take().unwrap_or_default();
     if let Err(reason) = placed {
         drop_orphan(&files_path, &info_path);
@@ -156,7 +158,7 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
         drop_orphan(&files_path, &info_path);
         return Err(sentence_for_io(&e).to_string());
     }
-    take_original(original, &files_path, &info_path, &seen)?;
+    take_original(target.path(), &files_path, &info_path, &seen)?;
     Ok(home_entry(original, &candidate))
 }
 
@@ -171,32 +173,43 @@ pub(crate) fn test_set_other_filesystem(on: bool) {
     OTHER_FS.with(|v| v.set(on));
 }
 
-fn same_filesystem(original: &Path, root: &Path) -> bool {
-    filesystems_match(original, root) == Some(true)
-}
-
-// Compares the item's folder with the home Trash, or the nearest folder above it that exists yet; None when either cannot be read.
-fn filesystems_match(original: &Path, root: &Path) -> Option<bool> {
+fn filesystems_match_target(
+    target: &crate::backend::opsreq::destdir::HeldTarget<'_>,
+    root: &Path,
+) -> Option<bool> {
     use std::os::unix::fs::MetadataExt;
     #[cfg(test)]
     if OTHER_FS.with(|v| v.get()) {
         return Some(false);
     }
-    let parent = original.parent()?.metadata().ok()?;
+    let parent = target.parent_path()?.metadata().ok()?;
     // GLib reads the item's own device, so a mounted or nested volume under a shared parent still goes to gio.
-    if original.symlink_metadata().is_ok_and(|own| own.dev() != parent.dev()) {
+    if target.path().symlink_metadata().is_ok_and(|own| own.dev() != parent.dev()) {
         return Some(false);
     }
     let trash = root.ancestors().find_map(|at| at.metadata().ok())?;
     Some(trash.dev() == parent.dev())
 }
 
+// Compares the item's folder with the home Trash, or the nearest folder above it that exists yet; None when either cannot be read.
+fn filesystems_match(original: &Path, root: &Path) -> Option<bool> {
+    let target = crate::backend::opsreq::destdir::resolve_held_existing(original).ok()?;
+    filesystems_match_target(&target, root)
+}
+
 // The home Trash and the item's file name when the item may be renamed into it in-process; an item inside the Trash itself, or on another filesystem, is left to gio.
-fn rename_target(original: &Path) -> Option<(PathBuf, &OsStr)> {
+fn rename_target_for<'a>(
+    original: &'a Path,
+    target: Option<&crate::backend::opsreq::destdir::HeldTarget<'_>>,
+) -> Option<(PathBuf, &'a OsStr)> {
     let root = home_trash_root()?;
     let name = original.file_name()?;
     // A record's Path= is absolute in the home Trash, so a relative path is gio's too.
-    if !original.is_absolute() || spelled(original).starts_with(&root) || !same_filesystem(original, &root) {
+    let same = match target {
+        Some(target) => filesystems_match_target(target, &root) == Some(true),
+        None => filesystems_match(original, &root) == Some(true),
+    };
+    if !original.is_absolute() || spelled(original).starts_with(&root) || !same {
         return None;
     }
     Some((root, name))
@@ -208,9 +221,13 @@ pub(crate) fn on_home_filesystem(original: &Path) -> bool {
     home_trash_root().is_none_or(|root| filesystems_match(original, &root) != Some(false))
 }
 
+pub(crate) fn on_home_filesystem_target(target: &crate::backend::opsreq::destdir::HeldTarget<'_>) -> bool {
+    home_trash_root().is_none_or(|root| filesystems_match_target(target, &root) != Some(false))
+}
+
 // Whether rename_to_home would try this item, so a batch knows before it moves anything which paths still need gio.
 pub(crate) fn renames_to_home(original: &Path) -> bool {
-    rename_target(original).is_some()
+    rename_target_for(original, None).is_some()
 }
 
 #[cfg(test)]
@@ -226,14 +243,30 @@ pub(crate) fn test_vanish_on_rename(path: Option<PathBuf>) {
 
 // Renames one item into the home Trash on its own filesystem, as gio does there; None means nothing moved and gio still runs.
 pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::BTreeSet<PathBuf>, durable: &mut Option<bool>) -> Option<Result<Entry, String>> {
-    let (root, name) = rename_target(original)?;
+    rename_to_home_batched(original, unsynced, None, durable)
+}
+
+pub(crate) fn rename_to_home_batched(
+    original: &Path,
+    unsynced: &mut std::collections::BTreeSet<PathBuf>,
+    mut pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
+    durable: &mut Option<bool>,
+) -> Option<Result<Entry, String>> {
+    if let Some(set) = pinned.as_deref_mut() && crate::backend::opsreq::destdir::is_held(original) {
+        set.reserve_for(original.parent().unwrap_or(original), 2);
+    }
+    let target = match crate::backend::opsreq::destdir::resolve_held_existing(original) {
+        Ok(target) => target,
+        Err(_) => return Some(Err(crate::backend::collide::TRASH_REFUSED.to_string())),
+    };
+    let (root, name) = rename_target_for(original, Some(&target))?;
     #[cfg(test)]
     if VANISH.with(|slot| slot.borrow().as_deref() == Some(original)) {
-        let _ = std::fs::remove_file(original);
+        let _ = std::fs::remove_file(target.path());
     }
     let (files, info) = trash_dirs(&root).ok()?;
     // A drive Flea confirms syncs each record before its item moves; a fixed disk writes it as gio does, unsynced.
-    let confirm = *durable.get_or_insert_with(|| original.parent().is_some_and(crate::backend::durable::dest_is_durable));
+    let confirm = *durable.get_or_insert_with(|| target.parent_path().is_some_and(crate::backend::durable::dest_is_durable));
     let (candidate, info_path) = match reserve(Some(&files), &info, original, name, 1, confirm, &|| {}) {
         Ok(reserved) => reserved,
         Err(e) if matches!(e.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::FileTooLarge | std::io::ErrorKind::QuotaExceeded) => {
@@ -241,26 +274,52 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
         }
         Err(_) => return None,
     };
-    if let Err(e) = crate::backend::renamecompat::rename_noreplace(original, &files.join(&candidate)) {
+    if let Err(e) = crate::backend::renamecompat::rename_noreplace(target.path(), &files.join(&candidate)) {
         let _ = std::fs::remove_file(&info_path);
         // An item gone before its move is the Issue 88 refusal; any other failure (EXDEV, EBUSY, a taken name) keeps gio.
-        let gone = e.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err();
+        let gone = e.kind() == std::io::ErrorKind::NotFound && target.path().symlink_metadata().is_err();
         return gone.then(|| Err(crate::backend::collide::TRASH_REFUSED.to_string()));
     }
-    // The batch syncs the three folders once at its end, not once per item.
-    unsynced.extend([files, info].into_iter().chain(original.parent().map(Path::to_path_buf)));
+    // The batch syncs Trash and pinned parents once at settle; a lone call syncs its pinned parent now.
+    if let Some(dir) = target.into_pinned_dir() {
+        match pinned {
+            Some(set) => set.push(dir, original.parent().unwrap_or(original).to_path_buf()),
+            None => { let _ = sync_pinned_dir(&dir); }
+        }
+        unsynced.extend([files, info]);
+    } else {
+        unsynced.extend([files, info].into_iter().chain(original.parent().map(Path::to_path_buf)));
+    }
     Some(Ok(home_entry(original, &candidate)))
 }
 
 #[cfg(test)]
 thread_local! {
     static FOLDER_SYNCS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+    static PINNED_SYNCS: std::cell::RefCell<Vec<(u64, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 // Test seam: how many batches synced their folders, and how many folders they synced in all, since the last read.
 #[cfg(test)]
 pub(crate) fn test_take_folder_syncs() -> (usize, usize) {
     FOLDER_SYNCS.with(|v| v.replace((0, 0)))
+}
+
+// Test seam: (dev, ino) pairs synced directly through a pinned directory descriptor since the last read.
+#[cfg(test)]
+pub(crate) fn test_take_pinned_syncs() -> Vec<(u64, u64)> {
+    PINNED_SYNCS.with(|v| std::mem::take(&mut *v.borrow_mut()))
+}
+
+// Syncs an already-pinned directory descriptor directly without re-walking any path.
+pub(crate) fn sync_pinned_dir(dir: &std::fs::File) -> std::io::Result<()> {
+    let result = dir.sync_all();
+    #[cfg(test)]
+    if result.is_ok() && let Ok(meta) = dir.metadata() {
+        use std::os::unix::fs::MetadataExt;
+        PINNED_SYNCS.with(|v| v.borrow_mut().push((meta.dev(), meta.ino())));
+    }
+    result
 }
 
 // Syncs every folder a batch of renames left, once each; the entries are real already, so a failed sync is ignored.
@@ -289,9 +348,14 @@ fn place_copy(original: &Path, files_path: &Path, room: &Path, cancel: &AtomicBo
     }
 }
 
-// Confirms a Trash folder itself, so the entry above names bytes the drive already holds.
+// Confirms a Trash folder itself, walking held paths without following links so no swap redirects the sync.
 pub(crate) fn sync_dir(dir: &Path) -> std::io::Result<()> {
-    std::fs::File::open(dir)?.sync_all()
+    match crate::backend::opsreq::destdir::resolve_held_dir(dir)
+        .map_err(crate::backend::opsreq::destdir::WalkError::into_io)?
+    {
+        crate::backend::opsreq::destdir::HeldTarget::Direct(path) => std::fs::File::open(path)?.sync_all(),
+        crate::backend::opsreq::destdir::HeldTarget::Pinned { dir, .. } => dir.sync_all(),
+    }
 }
 
 // Deletes a Trash copy and its info file, which is safe only because the original still stands.

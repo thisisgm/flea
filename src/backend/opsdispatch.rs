@@ -504,7 +504,7 @@ pub(crate) fn test_hold_link(dest: &Path) -> (Sender<()>, std::sync::mpsc::Recei
 // its step names its folder: undo returns it there or not at all, and no redo trashes it again.
 fn not_returned(replaced: Vec<super::trash::Entry>, origin: Option<ItemIdentity>, to: &Path) -> Vec<Step> {
     let folder = origin.map(Box::new);
-    let stays = |entry: &super::trash::Entry| to.symlink_metadata().is_ok() || super::trash::restore(entry).is_err();
+    let stays = |entry: &super::trash::Entry| to.symlink_metadata().is_ok() || super::trash::restore(entry).is_err_and(|e| e.where_ != super::homerestore::RESTORED_UNCONFIRMED);
     replaced.into_iter().filter(stays).map(|entry| Step::Trashed(super::trash::Entry { folder: folder.clone(), ..entry })).collect()
 }
 
