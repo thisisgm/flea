@@ -224,11 +224,9 @@ impl Watch {
         }
         watch
     }
-}
 
-impl Drop for Watch {
-    fn drop(&mut self) {
-        self.core.stopped.store(true, Ordering::Release);
+    pub(crate) fn stop_pump(&mut self) {
+        let Some(handle) = self.handle.take() else { return };
         if let Some(stop) = &self.stop {
             let value = 1u64;
             unsafe {
@@ -239,9 +237,14 @@ impl Drop for Watch {
                 );
             }
         }
-        if let Some(handle) = self.handle.take() {
-            let _ = handle.join();
-        }
+        let _ = handle.join();
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.core.stopped.store(true, Ordering::Release);
+        self.stop_pump();
         let mut state = self.core.state.lock().unwrap();
         state.fd.take();
         state.paths.clear();

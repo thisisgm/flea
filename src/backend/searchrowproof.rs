@@ -28,6 +28,9 @@ impl Cache {
                 for path in paths {
                     if let Some(entry) = self.entries.remove(&path) {
                         self.inode_evictions.record(&entry, self.published_generation);
+                    } else {
+                        // A quiet close can evict an empty row while its inode watch stays armed.
+                        self.inode_evictions.empty = true;
                     }
                 }
             }

@@ -217,3 +217,45 @@ fn cold_query_switch_ignores_close_from_previous_query() {
     assert!(wire.is_empty(), "{wire}");
     h.close();
 }
+
+#[test]
+fn outside_hard_link_refreshes_previously_evicted_empty_row() {
+    let dir = TestDir::new("evicted-empty-row");
+    let outside = TestDir::new("outside-search-scope");
+    let needle = dir.isolated_file("needle.txt", "");
+    dir.isolated_file("unrelated", "old");
+    let mut h = R2NoopHarness::open(&dir, "needle", 1, false);
+    let (shown, _) = windowreq::window_metas(&mut h.st, 0, 1).expect("published row metadata");
+    assert_eq!(shown[0].size, 0);
+    let cache = |h: &R2NoopHarness| h.st.search_session.as_ref()
+        .is_some_and(|session| session.row_cache.has_unchanged_inode(1, &needle, &shown[0]));
+    assert!(cache(&h));
+
+    let status = std::process::Command::new("sh")
+        .args(["-c", r#"exec 3<> "$1""#, "sh"])
+        .arg(&needle)
+        .status().expect("close without writing");
+    assert!(status.success(), "{status}");
+    h.watch_core().wait_touched(Path::new("needle.txt"));
+    assert!(h.drain_worker_delta().is_empty());
+    assert_eq!(h.st.generation, 1);
+    assert!(!cache(&h), "the writable close evicted the published entry");
+
+    let link = outside.join("alias");
+    fs::hard_link(&needle, &link).expect("link outside search scope");
+    outside.isolated_write("alias", "new");
+    fs::remove_file(link).expect("unlink outside search scope");
+    assert_eq!(fs::metadata(&needle).expect("displayed inode").len(), 3);
+    dir.isolated_write("unrelated", "new");
+    h.watch_core().wait_touched(Path::new("unrelated"));
+
+    let wire = h.drain_worker_delta();
+    assert_eq!(h.st.generation, 2, "{wire}");
+    assert_eq!(wire.matches(r#""t":"listed""#).count(), 1, "{wire}");
+    let rows = wire.lines().find(|line| line.contains(r#""t":"rows""#)).expect("refreshed rows");
+    assert!(rows.contains(r#""s":3"#), "{wire}");
+    h.close();
+}
+
+#[path = "searchdelta_arrival_followup_tests.rs"]
+mod follow_up;

@@ -1,4 +1,22 @@
 use super::*;
+use std::io::{self, ErrorKind};
+
+const READ_LIMIT: usize = 16;
+
+#[cfg(test)]
+thread_local! {
+    static INTERRUPTED_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn read_events(fd: c_int, bytes: &mut [u8]) -> io::Result<usize> {
+    #[cfg(test)]
+    if INTERRUPTED_READS.get() != 0 {
+        INTERRUPTED_READS.set(INTERRUPTED_READS.get() - 1);
+        return Err(ErrorKind::Interrupted.into());
+    }
+    let count = unsafe { read(fd, bytes.as_mut_ptr().cast(), bytes.len()) };
+    if count < 0 { Err(io::Error::last_os_error()) } else { Ok(count as usize) }
+}
 
 // One common directory and the strongest reason bound the discarded path detail.
 pub(in crate::backend) struct LostTouch {
@@ -41,6 +59,13 @@ impl Core {
     #[cfg(test)]
     pub(crate) fn flush(&self) {
         let _ = self.read_inner(true);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_interrupted_reads(run: impl FnOnce()) {
+        INTERRUPTED_READS.set(READ_LIMIT);
+        run();
+        assert_eq!(INTERRUPTED_READS.get(), 0);
     }
 
     #[cfg(test)]
@@ -98,7 +123,7 @@ impl Core {
 
     // Pump-side drain: ingests kernel events into the pending delta without signalling the loop yet.
     pub(crate) fn read_burst(&self) -> Burst {
-        self.read_inner(false)
+        self.read_inner(false).0
     }
 
     pub(crate) fn signal_pending(&self) -> bool {
@@ -124,7 +149,7 @@ impl Core {
         Some(std::mem::take(&mut state.delta))
     }
 
-    fn read_inner(&self, signal_now: bool) -> Burst {
+    fn read_inner(&self, signal_now: bool) -> (Burst, bool) {
         let _reader = self.reader.lock().unwrap();
         let Some(fd) = self
             .state
@@ -134,33 +159,30 @@ impl Core {
             .as_ref()
             .map(AsRawFd::as_raw_fd)
         else {
-            return Burst::default();
+            return (Burst::default(), false);
         };
         let mut out = Burst::default();
         let mut bytes = [0u8; 65536];
-        for _ in 0..16 {
-            let count = unsafe { read(fd, bytes.as_mut_ptr().cast(), bytes.len()) };
-            if count > 0 {
-                let got = self.ingest_inner(&bytes[..count as usize], signal_now);
-                out.any |= got.any;
-                out.structural |= got.structural;
-                out.urgent |= got.urgent;
-                continue;
-            }
-            if count < 0 {
-                match std::io::Error::last_os_error().kind() {
-                    std::io::ErrorKind::Interrupted => continue,
-                    std::io::ErrorKind::WouldBlock => return out,
-                    _ => {}
+        for _ in 0..READ_LIMIT {
+            match read_events(fd, &mut bytes) {
+                Ok(count) if count > 0 => {
+                    let got = self.ingest_inner(&bytes[..count], signal_now);
+                    out.any |= got.any;
+                    out.structural |= got.structural;
+                    out.urgent |= got.urgent;
+                    continue;
                 }
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == ErrorKind::WouldBlock => return (out, true),
+                _ => {}
             }
             self.failed();
             out.any = true;
             out.structural = true;
             out.urgent = true;
-            return out;
+            return (out, false);
         }
-        out
+        (out, false)
     }
 
     pub(crate) fn drain(&self) -> Delta {
@@ -178,11 +200,14 @@ impl Core {
         if delta.kernel_overflow || !delta.file_arrivals.resolve_links(&self.root) {
             return;
         }
-        // A name could have departed before its link count was sampled.
-        let _ = self.read_inner(true);
-        let state = self.state.lock().unwrap();
+        // Trust the link count only after checking for queued breaks in name continuity.
+        let (_, drained) = self.read_inner(true);
+        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let pending = &state.delta;
-        delta.file_arrivals.check_departures(&pending.file_arrivals, pending.kernel_overflow || pending.failed);
+        delta.file_arrivals.check_departures(
+            &pending.file_arrivals,
+            !drained || pending.kernel_overflow || pending.failed,
+        );
     }
 
     // A burst pairs move cookies and records raw relative paths before any subscriber is woken.

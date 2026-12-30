@@ -1,4 +1,4 @@
-use super::super::{iomount, searchrowcache::ROW_CAP, statx};
+use super::super::{extclass, iomount, searchrowcache::ROW_CAP, statx};
 use std::collections::BTreeSet;
 use std::ops::Bound::{Included, Unbounded};
 use std::path::{Path, PathBuf};
@@ -89,15 +89,20 @@ impl FileArrivals {
         if self.paths.iter().any(|rel| {
             let path = base.join(rel);
             // NOFOLLOW on the link-count probe only protects the final component.
-            iomount::is_remote_in(&path, &mounts) || statx::cached_link_count(&path) != Some(1)
+            let resolved = mounts.resolve_path(&path);
+            extclass::gvfs_class(&resolved).is_some()
+                || mounts.enclosing_raw(&resolved).is_some_and(|entry| entry.stops_link_walk())
+                || statx::cached_link_count(&path) != Some(1)
         }) {
             self.lose_paths();
         }
         !self.paths.is_empty()
     }
 
-    pub(super) fn check_departures(&mut self, pending: &Self, overflow: bool) {
-        if overflow || pending.uncertain || self.paths.iter().any(|path| pending.departed(path)) {
+    pub(super) fn check_departures(&mut self, pending: &Self, queue_uncertain: bool) {
+        if queue_uncertain || pending.uncertain
+            || self.paths.iter().any(|path| pending.paths.contains(path) || pending.departed(path))
+        {
             self.lose_paths();
         }
     }
@@ -108,8 +113,7 @@ mod tests {
     use super::*;
     use crate::backend::testdir::TestDir;
 
-    #[test]
-    fn arrival_under_replaced_parent_skips_remote_statx() {
+    fn arrival_under_replaced_parent_skips_statx(fstype: &str) {
         let dir = TestDir::new("arrival-remote-parent");
         let local = dir.dir("noise");
         let remote = dir.dir("remote");
@@ -117,7 +121,7 @@ mod tests {
         dir.isolated_file("remote/other", "remote");
         let rel = Path::new("noise/other");
         let body = format!(
-            "1 0 8:1 / / rw - ext4 /dev/root rw\n2 1 0:41 / {} rw - fuse.sshfs host:/share rw\n",
+            "1 0 8:1 / / rw - ext4 /dev/root rw\n2 1 0:41 / {} rw - {fstype} none rw\n",
             remote.display(),
         );
         let _mounts = iomount::test_hold_body(body);
@@ -131,11 +135,23 @@ mod tests {
         assert!(calls.for_name("noise/other").is_empty());
         assert!(!resolved);
         assert!(arrival.may_link());
+    }
 
+    #[test]
+    fn arrival_under_replaced_parent_skips_autofs_statx() {
+        arrival_under_replaced_parent_skips_statx("autofs");
+    }
+
+    #[test]
+    fn arrival_under_replaced_parent_skips_remote_statx() {
+        arrival_under_replaced_parent_skips_statx("fuse.sshfs");
+        let dir = TestDir::new("arrival-mount-table-failure");
+        dir.isolated_file("other", "local");
+        let calls = statx::calls::watch(dir.path());
         let mut no_mount_table = FileArrivals::default();
-        no_mount_table.record(Path::new("parked/other"));
+        no_mount_table.record(Path::new("other"));
         iomount::with_mountinfo_failure(|| assert!(!no_mount_table.resolve_links(dir.path())));
         assert!(no_mount_table.may_link());
-        assert!(calls.for_name("parked/other").is_empty());
+        assert!(calls.for_name("other").is_empty());
     }
 }
