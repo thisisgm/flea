@@ -7,7 +7,7 @@ set -eu
 root=${FLEA_PRINT_TEST_ROOT:?}
 case "$root" in /*) test -f "$root/.flea-test-sandbox" ;; *) exit 98 ;; esac
 (
- /usr/bin/flock -x 9
+ "$root/bin/flock" -x 9
  printf '%s\0' magick-stub "$@"
  printf '\n'
 ) 9>> "$root/calls" >&9

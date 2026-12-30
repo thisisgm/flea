@@ -41,7 +41,7 @@ pub struct Listing {
     pub hidden_last: bool,
     pub folder_size: flea::ui_logic_settings_pages::FolderSize,
     pub select: Option<String>,
-    /// Recent lists over "/" too, so a list there carries the pane's request number and a late answer names its own.
+    /// Correlates same-path answers, including delayed returns and Recent over "/".
     pub request: Option<usize>,
 }
 
@@ -306,6 +306,12 @@ impl Navigator {
         }
     }
 
+    fn emit_listing(&mut self, pane: &Pane, path: &str, want_changed: bool) {
+        let mut listing = self.listing(pane, path, want_changed);
+        listing.request = (path == "/" || self.restore.is_some()).then_some(pane.list_requests);
+        self.emit(Command::List(listing));
+    }
+
     // The single funnel: tab switches, Back, Up, rail clicks and re-reads all land here.
     pub fn open_without_history(
         &mut self,
@@ -371,9 +377,7 @@ impl Navigator {
         self.restore = restore;
         self.retire_climb(path);
         self.pending_sort = None;
-        let mut listing = self.listing(pane, path, want_changed);
-        listing.request = (path == "/").then_some(pane.list_requests);
-        self.emit(Command::List(listing));
+        self.emit_listing(pane, path, want_changed);
         Ok(true)
     }
 }

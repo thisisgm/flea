@@ -83,8 +83,6 @@ impl Navigator {
             .reload_from
             .as_ref()
             .is_some_and(|(folder, _)| *folder == path);
-        let mut listing = self.listing(pane, &path, reload);
-        listing.request = (path == "/").then_some(pane.list_requests);
-        self.emit(Command::List(listing));
+        self.emit_listing(pane, &path, reload);
     }
 }

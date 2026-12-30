@@ -27,15 +27,6 @@ impl Pane {
         match reply {
             Reply::Listed { path, total } => {
                 if let Some(pending) = &mut self.swap.pending {
-                    // A Back reply can still be followed by its retry. The top window now owes that listing.
-                    if pending.options.start_at_top
-                        && pending.retained_start == Some(0)
-                        && path == pending.path
-                    {
-                        self.requests.cancel();
-                        pending.ready = None;
-                        pending.retained_start = None;
-                    }
                     if pending.ready.is_none() {
                         pending.total = (path.is_empty() || path == pending.path).then_some(total);
                         pending.folder = if path == pending.path {

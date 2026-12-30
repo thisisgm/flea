@@ -19,7 +19,7 @@ case "$root" in /*) test -f "$root/.flea-test-sandbox" ;; *) exit 98 ;; esac
 tool=${0##*/}
 # Parallel stubs must append the argv and its newline together.
 (
- /usr/bin/flock -x 9
+ "$root/bin/flock" -x 9
  printf '%s\0' "$tool" "$@"
  printf '\n'
 ) 9>> "$root/calls" >&9
@@ -123,6 +123,9 @@ impl Rig {
         let dir = TestDir::new("print-protocol");
         let bin = dir.dir("bin");
         if stubs {
+            let flock = flea::runtime_program::find("flock".as_ref())
+                .expect("print test stubs require an executable flock on PATH");
+            std::os::unix::fs::symlink(flock, bin.join("flock")).unwrap();
             let script = dir.script("tools", STUB);
             let custom = magick.map(|body| dir.script("magick-stub", body));
             for name in ["lpstat", "lpoptions", "lp", "magick", "montage", "pdftoppm", "pdfinfo", "pdfunite", "prlimit", "bwrap"] {
