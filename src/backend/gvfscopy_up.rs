@@ -179,16 +179,21 @@ fn finish_upload(
     let meta = if let Some((error, kind)) = error {
         let (stage_at, dst_at) = (stage.stage_at.to_owned(), req.dst.at.to_owned());
         let landed = gio::call_bounded(stage.stage_named, move || {
-            if stage_at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
-                return dst_at.symlink_metadata().ok();
+            match stage_at.symlink_metadata() {
+                Ok(_) => Ok(None),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => match dst_at.symlink_metadata() {
+                    Ok(meta) => Ok(Some(meta)),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(e),
+                },
+                Err(e) => Err(e),
             }
-            None
-        }).flatten();
+        });
         match landed {
-            Some(_) if cancelled(p) => {
+            None | Some(Err(_) | Ok(Some(_))) if cancelled(p) => {
                 return Err(retain_unverified(p, Some(stage.dst_named.to_path_buf()), cancel_err(req.dst.named)));
             }
-            Some(meta) if checked.unedited(&ItemIdentity::record(&meta)) => meta,
+            Some(Ok(Some(meta))) if checked.unedited(&ItemIdentity::record(&meta)) => meta,
             _ => return Err(discard_stage(p, req.dst.named, stage_ref, error, kind)),
         }
     } else {

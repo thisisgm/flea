@@ -100,6 +100,7 @@ impl MergeBatch {
                 if let Some(path) = fail.partial {
                     match fail.published.as_ref().and_then(|published| super::stage::copy_step(src, &path, &source, published)) {
                         Some(step) => land.steps.push(step),
+                        None if crate::backend::collide::cancelled(&fail.error.msg) => {}
                         None => fail.error.msg = crate::backend::ops::unjournaled_partial(
                             &fail.error.msg, &path, "the destination could not be verified",
                         ),

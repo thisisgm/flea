@@ -85,26 +85,34 @@ def r18_upload_narrows_mode(fixture, other):
     assert target.stat().st_mode & 0o7777 == 0o644, oct(target.stat().st_mode)
 
 
-def r18_upload_edited_after_rename_cancel(fixture, other):
+def upload_edited_after_rename_cancel(fixture, other, *, lookup_error=False):
     source, dest, report = paths(fixture, other, upload=True, mode="edit-cancel")
     target = dest / source.name
     fixture.env.update(FLEA_FAULT_FORBID_READ="1", FLEA_FAULT_CALL="verify-read",
                        FLEA_FAULT_PATH=str(target))
+    if lookup_error:
+        fixture.env["FLEA_FAULT_FINAL_LOOK"] = str(errno.EIO)
     with fixture.backend(before=lambda: os.umask(0o022)) as wire:
         wire.transfer("copy", source, dest)
         started, _ = wire.until("transferstarted")
         waited_for(report)
-        assert target.read_bytes() == EDIT
+        assert target.read_bytes() == EDIT and not list(dest.glob(".flea-part-*"))
         start = time.monotonic()
         wire.send(c="transfercancel", id=started["id"])
         done, seen = wire.until("transferdone")
         elapsed = time.monotonic() - start
         undo = wire.undo()
+    if lookup_error:
+        assert_cleanup_faults(fixture, FINAL_LOOK=errno.EIO)
     print(f"post-rename cancel: elapsed={elapsed:.3f}s done={done} undo={undo}", flush=True)
     assert elapsed < 1.5 and done["cancelled"] and done["ok"] == 0, (elapsed, seen)
     assert source.read_bytes() == PAYLOAD and target.read_bytes() == EDIT
     assert undo["msg"] == "there is nothing to undo", undo
     assert any(str(target) in row.get("err", "") for row in seen), seen
+
+
+def r18_upload_edited_after_rename_cancel(fixture, other):
+    upload_edited_after_rename_cancel(fixture, other)
 
 
 def r18_undo_nfs_checks_child_parent(fixture, other):

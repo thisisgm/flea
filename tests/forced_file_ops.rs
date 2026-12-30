@@ -212,4 +212,16 @@ cases! {
     r18_undo_upload_tree_explains_unverified_file
     r18_cancelled_child_does_not_use_previous_landing
     r18_partial_copy_undo_retries_unsaved_child
+    r19_smb_download_edited_stage
+    r19_smb_download_edited_stage_sync_failure
+    r19_fuse_upload_copy_edited_prefix_cancel
+    r19_fuse_upload_copy_edited_prefix_enospc
+    r19_fuse_upload_copy_edited_completion
+    r19_fuse_folder_move_edited_prefix_enospc
+    r19_fuse_folder_move_edited_prefix_cancel
+    r19_fuse_merge_move_edited_prefix_cancel
+    r19_renamed_upload_cancel_with_failed_lookup
+    r19_smb_sparse_stage
+    r19_nfs_undo_refuses_whole_copy
+    r19_sshfs_undo_refuses_whole_copy
 }

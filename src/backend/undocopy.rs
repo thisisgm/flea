@@ -64,7 +64,7 @@ pub(super) fn remove_copied(
             };
             // A whole copy goes whole or not at all, so one edit keeps every item beside it.
             if handle.complete() {
-                detail = copied_tree(at, to, created, handle.count());
+                detail = copied_tree(at, to, created, handle.count(), share != Share::Other && !claimed);
                 if detail.is_some() {
                     return Ok(false);
                 }
@@ -149,8 +149,10 @@ fn changed_inside(path: &Path) -> FleaError {
 }
 
 // The record count only bounds discovery. The creation records still have to match each item.
-fn copied_tree(at: &Path, to: &Path, created: &ItemIdentity, most: usize) -> Option<FleaError> {
-    match newest_inside(at, created.changed, most) {
+fn copied_tree(
+    at: &Path, to: &Path, created: &ItemIdentity, most: usize, check_parents: bool,
+) -> Option<FleaError> {
+    match newest_inside(at, created.changed, most, check_parents) {
         Ok(Inside::Same) => None,
         Ok(Inside::Newer(newer)) => {
             let named = newer.strip_prefix(at).map_or_else(|_| to.to_path_buf(), |rel| to.join(rel));
@@ -166,7 +168,7 @@ fn copied_tree(at: &Path, to: &Path, created: &ItemIdentity, most: usize) -> Opt
 
 #[cfg(test)]
 pub(crate) fn newer_inside(root: &Path, copied: (i64, i64), count: usize) -> Result<Option<PathBuf>, FleaError> {
-    Ok(match newest_inside(root, copied, count)? {
+    Ok(match newest_inside(root, copied, count, false)? {
         Inside::Newer(path) => Some(path),
         _ => None,
     })
@@ -180,9 +182,14 @@ enum Inside {
 }
 
 // Issue 111: a directory keeps its own ctime while a file inside it is edited, and the copy sets the root mode last, so the root identity alone cannot prove the tree untouched.
-fn newest_inside(root: &Path, copied: (i64, i64), most: usize) -> Result<Inside, FleaError> {
+fn newest_inside(
+    root: &Path, copied: (i64, i64), most: usize, check_parents: bool,
+) -> Result<Inside, FleaError> {
     let mut newer: Option<PathBuf> = None;
-    let walk = deep::walk_exact(root, (most, &AtomicBool::new(false)), &mut |path, _, meta| {
+    let walk = deep::walk_exact(root, (most, &AtomicBool::new(false)), &mut |path, at, meta| {
+        if check_parents && path != root {
+            leafclaim::check_share_parent(at).map_err(|e| std::io::Error::other(e.to_string()))?;
+        }
         if path != root
             && (meta.ctime(), meta.ctime_nsec()) > copied
             && newer.as_ref().is_none_or(|first| first.starts_with(path))

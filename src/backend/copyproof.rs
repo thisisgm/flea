@@ -33,9 +33,29 @@ impl Proof {
         at: &Path,
         cancel: &AtomicBool,
     ) -> io::Result<Metadata> {
+        self.verify_with(file, at, cancel, false, Ok)
+    }
+
+    pub(super) fn verify_stream(
+        &self, writer: &File, at: &Path, cancel: &AtomicBool, discarding_cancelled_copy: bool,
+    ) -> io::Result<Metadata> {
+        let writer = writer.try_clone()?;
+        self.verify_with(None, at, cancel, discarding_cancelled_copy, move |meta| {
+            if !ItemIdentity::record(&meta).unchanged_for_move(&ItemIdentity::record(&writer.metadata()?)) {
+                return Err(changed());
+            }
+            Ok(meta)
+        })
+    }
+
+    fn verify_with(
+        &self, file: Option<&File>, at: &Path, cancel: &AtomicBool,
+        discarding_cancelled_copy: bool,
+        checked: impl FnOnce(Metadata) -> io::Result<Metadata> + Send + 'static,
+    ) -> io::Result<Metadata> {
         let file = file.map(File::try_clone).transpose()?;
         let (at, len, expected) = (at.to_path_buf(), self.len, self.digest);
-        bounded(cancel, move |check| {
+        bounded(cancel, discarding_cancelled_copy, move |check| {
             let (file, before) = match file {
                 Some(file) => {
                     let before = file.metadata()?;
@@ -50,7 +70,7 @@ impl Proof {
             if digest.as_ref() != expected.as_ref() {
                 return Err(changed());
             }
-            verified_meta(&file, &at, before, len)
+            checked(verified_meta(&file, &at, before, len)?)
         })
     }
 
@@ -62,7 +82,7 @@ impl Proof {
     ) -> io::Result<(Self, Metadata)> {
         let source = source.try_clone()?;
         let at = at.to_path_buf();
-        bounded(cancel, move |check| {
+        bounded(cancel, false, move |check| {
             let (file, before) = regfile::open_if_regular_with_meta(&at, crate::oflags::O_NOFOLLOW)?;
             let mut digest = hasher();
             let (mut from, mut to) = ([0; CHUNK], [0; CHUNK]);
@@ -146,9 +166,12 @@ impl Check {
 
 fn bounded<T: Send + 'static>(
     cancel: &AtomicBool,
+    discarding_cancelled_copy: bool,
     verify: impl FnOnce(&Check) -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
-    if cancel.load(Relaxed) {
+    // Cleanup of a cancelled Copy may prove its prefix within one fixed deadline.
+    let stopped = || !discarding_cancelled_copy && cancel.load(Relaxed);
+    if stopped() {
         return Err(io::ErrorKind::Interrupted.into());
     }
     let slot = copyread::WorkerSlot::claim().ok_or(io::ErrorKind::WouldBlock)?;
@@ -163,16 +186,16 @@ fn bounded<T: Send + 'static>(
     let mut last = 0;
     let mut deadline = Instant::now() + STALLED;
     let result = loop {
-        if cancel.load(Relaxed) {
+        if stopped() {
             break Err(io::ErrorKind::Interrupted.into());
         }
         match recv.recv_timeout(copyread::CANCEL_POLL) {
-            Ok(result) if !cancel.load(Relaxed) => break result,
+            Ok(result) if !stopped() => break result,
             Ok(_) => break Err(io::ErrorKind::Interrupted.into()),
             Err(RecvTimeoutError::Disconnected) => break Err(io::ErrorKind::BrokenPipe.into()),
             Err(RecvTimeoutError::Timeout) => {
                 let chunks = check.chunks.load(Relaxed);
-                if chunks != last {
+                if !discarding_cancelled_copy && chunks != last {
                     last = chunks;
                     deadline = Instant::now() + STALLED;
                 } else if Instant::now() >= deadline {

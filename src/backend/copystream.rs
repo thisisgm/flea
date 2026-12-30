@@ -6,8 +6,7 @@ use ring::digest::Context;
 use std::fs::{File, Metadata};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt;
-#[cfg(test)]
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // 8 MiB is 32 chunks, so one range sync per 32 writes keeps the card live without a syscall per chunk.
 pub(crate) const CONFIRM_BYTES: u64 = 8 * 1024 * 1024;
@@ -49,7 +48,9 @@ pub(crate) fn test_cancel_after_write(on: bool) {
 }
 
 // Production writes every byte; tests can refuse after a partial write without a sick drive.
-fn write_chunk(file: &mut File, bytes: &[u8], prefix: Option<&mut Prefix>) -> io::Result<()> {
+fn write_chunk(
+    file: &mut File, bytes: &[u8], offset: u64, prefix: Option<&mut Prefix>, cancel: &AtomicBool,
+) -> io::Result<()> {
     #[cfg(test)]
     if let Some(errno) = TEST_WRITE_FAILURE.with(|v| {
         let mut fault = v.borrow_mut();
@@ -63,24 +64,32 @@ fn write_chunk(file: &mut File, bytes: &[u8], prefix: Option<&mut Prefix>) -> io
         }
     }) {
         const PARTIAL_DIVISOR: usize = 2;
-        write_bytes(file, &bytes[..bytes.len() / PARTIAL_DIVISOR], prefix)?;
+        write_bytes(file, &bytes[..bytes.len() / PARTIAL_DIVISOR], offset, prefix, cancel)?;
         return Err(if errno == 0 {
             std::io::ErrorKind::WriteZero.into()
         } else {
             std::io::Error::from_raw_os_error(errno)
         });
     }
-    write_bytes(file, bytes, prefix)
+    write_bytes(file, bytes, offset, prefix, cancel)
 }
 
-fn write_bytes(file: &mut File, mut bytes: &[u8], prefix: Option<&mut Prefix>) -> io::Result<()> {
+fn write_bytes(
+    file: &mut File, mut bytes: &[u8], mut offset: u64, prefix: Option<&mut Prefix>, cancel: &AtomicBool,
+) -> io::Result<()> {
     let Some(prefix) = prefix else { return file.write_all(bytes) };
     while !bytes.is_empty() {
         match file.write(bytes) {
             Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
             Ok(n) => {
+                // Seeking alone does not create a hole. Count it once the write extends the file.
+                prefix.zeros_to(offset, cancel);
+                if prefix.len != offset {
+                    return Ok(());
+                }
                 prefix.digest.update(&bytes[..n]);
-                prefix.len += n as u64;
+                offset += n as u64;
+                prefix.len = offset;
                 bytes = &bytes[n..];
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -98,6 +107,15 @@ pub(super) struct Prefix {
 impl Prefix {
     pub(super) fn new() -> Self {
         Self { digest: hasher(), len: 0 }
+    }
+
+    fn zeros_to(&mut self, end: u64, cancel: &AtomicBool) {
+        static ZEROS: [u8; 64 * 1024] = [0; 64 * 1024];
+        while self.len < end && !cancel.load(Ordering::Relaxed) {
+            let chunk = (end - self.len).min(ZEROS.len() as u64) as usize;
+            self.digest.update(&ZEROS[..chunk]);
+            self.len += chunk as u64;
+        }
     }
 
     pub(super) fn finish(self) -> Proof {
@@ -212,7 +230,7 @@ impl Transfer<'_> {
                 if n == 0 {
                     break;
                 }
-                write_chunk(w, &buffer[..n], prefix.as_deref_mut()).map_err(Failure::Write)?;
+                write_chunk(w, &buffer[..n], done, prefix.as_deref_mut(), p.cancel).map_err(Failure::Write)?;
                 n
             };
             #[cfg(test)]
@@ -258,6 +276,9 @@ impl Transfer<'_> {
                 return Err(Failure::Write(e));
             }
             done = src_meta.len();
+            if let Some(prefix) = prefix {
+                prefix.zeros_to(done, p.cancel);
+            }
             if !durable {
                 report_landed(p, dst, done, total);
             }

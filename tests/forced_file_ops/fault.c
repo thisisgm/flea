@@ -566,8 +566,15 @@ int statx(int fd, const char *restrict path, int flags, unsigned mask, struct st
     int (*next)(int, const char *, int, unsigned, struct statx *) = dlsym(RTLD_NEXT, "statx");
     // Rust probes for statx with a null path. glibc 2.34 declares it nonnull, so the check reads it through a volatile.
     const char *volatile name = path;
-    if (name && *name && at_matches("silent-mount", fd, path)) {
-        stall("silent-mount");
+    if (name && *name) {
+        if (at_matches("silent-mount", fd, path))
+            stall("silent-mount");
+        const char *ready = getenv("GIO_R17_REPORT");
+        static atomic_int final_look;
+        if (getenv("FLEA_FAULT_FINAL_LOOK") && ready && !access(ready, F_OK)
+                && at_matches("verify-read", fd, path) && !atomic_exchange(&final_look, 1)
+                && injected_errno("FLEA_FAULT_FINAL_LOOK"))
+            return -1;
     }
     return next(fd, path, flags, mask, out);
 }

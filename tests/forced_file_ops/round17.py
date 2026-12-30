@@ -89,8 +89,10 @@ def replace_bytes(file, data):
     assert (file.stat().st_ino, file.stat().st_size) == (before.st_ino, before.st_size)
 
 
-def late_download(fixture, other, *, sync):
+def late_download(fixture, other, *, sync, named_stage=False):
     source, dest, _ = paths(fixture, other)
+    if named_stage:
+        fixture.env.update(FLEA_FAULT_SMB=str(dest), FLEA_FAULT_NO_TMPFILE="1")
     if sync:
         fixture.env.update(FLEA_FAULT_MOUNTS=mounted(fixture, dest),
                            FLEA_FAULT_DOWNLOAD_SYNC=str(errno.EIO))
@@ -99,19 +101,23 @@ def late_download(fixture, other, *, sync):
     with fixture.backend("download-mode", f"{dest}/", "resume") as wire:
         wire.transfer("move", source, dest)
         wire.wait_stopped()
-        part = stage_part(dest)
+        part = stage_part(dest, upload=named_stage)
         assert part.read_bytes() == PAYLOAD
         replace_bytes(part, EDIT)
         wire.resume()
         done, seen = wire.until("transferdone")
-        undo = wire.undo() if source.exists() else None
+        source_kept = source.is_file() and source.read_bytes() == PAYLOAD
+        stage_kept = part.is_file() and part.read_bytes() == EDIT
+        undo = wire.undo()
     if sync:
         assert_cleanup_faults(fixture, DOWNLOAD_SYNC=errno.EIO)
-    print(f"chmod seam: sync={sync} source={source.exists()} stage={part.exists()} done={done}", flush=True)
-    assert source.is_file() and source.read_bytes() == PAYLOAD, seen
-    assert part.is_file() and part.read_bytes() == EDIT, seen
+    print(f"chmod seam: sync={sync} source={source_kept} stage={stage_kept} done={done} undo={undo}", flush=True)
+    assert source_kept and source.read_bytes() == PAYLOAD, seen
+    assert stage_kept and part.read_bytes() == EDIT, seen
     assert not target.exists() and not done["ok"], seen
     assert undo["msg"] == "there is nothing to undo", undo
+    if named_stage:
+        assert any(str(part) in row.get("err", "") for row in seen), seen
 
 
 def r17_download_late_edit(fixture, other):

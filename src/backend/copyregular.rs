@@ -18,7 +18,7 @@ use std::fs::{File, Metadata};
 mod discard;
 pub(super) use discard::torn_error;
 pub(super) use discard::{discard_copy, retain_unverified};
-use discard::{left_half_written, unfinished};
+use discard::{retain_stage, unfinished};
 
 pub(super) struct TreeFile<'a> {
     pub buffer: &'a mut Vec<u8>,
@@ -107,13 +107,13 @@ pub(super) fn copy_file_with(
         .map_err(|e| unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at)))?;
     #[cfg(test)]
     crate::backend::durable::test_log("open-dest");
-    // From here the file exists: a cancel discards it, and every other failure goes through left_half_written or publish.
-    let fast = !durable
+    let mut prefix = (stage.settles_on_close() || stage.needs_sibling_proof()).then(stream::Prefix::new);
+    let fast = prefix.is_none()
+        && !durable
         && src_meta.len() > 0
         && kernel::local(source_magic)
         && kernel::local(dest_magic)
         && !stream::test_uses_stream();
-    let mut prefix = (p.for_move && stage.settles_on_close()).then(stream::Prefix::new);
     let transfer = stream::Transfer {
         dst,
         meta: &src_meta,
@@ -210,27 +210,35 @@ pub(super) struct Commit<'a> {
 pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Result<(), FleaError> {
     // A batch_syncfs stick confirms 64 files with one syncfs, so a small file skips its own fsync.
     let batch = commit.durable && !commit.stage.settles_on_close()
+        && !commit.stage.needs_sibling_proof()
         && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
     let synced = if commit.durable && (!batch || commit.inflight) {
         crate::backend::durable::fsync_file(&w)
     } else {
         Ok(())
     };
-    let checked = commit.proof.as_ref().filter(|_| commit.stage.private_folder())
-        .map(|proof| proof.verify(Some(&w), commit.stage.at(), p.cancel));
+    let checked = commit.proof.as_ref().and_then(|proof| {
+        if commit.stage.private_folder() {
+            Some(proof.verify(Some(&w), commit.stage.at(), p.cancel))
+        } else if commit.stage.needs_sibling_proof() {
+            Some(proof.verify_stream(&w, commit.stage.at(), p.cancel, false))
+        } else {
+            None
+        }
+    });
     if let Err(error) = synced {
         note_file_failed(p);
         let e = from_io("copy", &commit.dst.named.to_string_lossy(), &error);
         return Err(match checked {
             Some(Ok(meta)) => discard_copy(p, commit.dst, commit.stage, Some(&meta), e),
-            Some(Err(_)) => retain_unverified(p, commit.stage.reported_folder(), e),
+            Some(Err(_)) => retain_stage(p, commit.dst, commit.stage, e),
             None => unfinished(p, commit.dst, commit.stage, &w, commit.proof.as_ref(), e, false),
         });
     }
     let seen = match checked {
         Some(checked) => Ok(checked.map_err(|_| {
             let error = proof_error(p, commit.dst);
-            retain_unverified(p, commit.stage.reported_folder(), error)
+            retain_stage(p, commit.dst, commit.stage, error)
         })?),
         None => w.metadata(),
     };
@@ -241,13 +249,13 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     let w = if !batch && commit.stage.sibling_leaf().is_some() {
         if let Err(e) = landed::close_file(w) {
             let e = from_io("copy", &commit.dst.named.to_string_lossy(), &e);
-            return Err(left_half_written(p, commit.dst, commit.stage, seen, e));
+            return Err(discard_after_close(p, &commit, seen.as_ref().ok(), e));
         }
         None
     } else {
         Some(w)
     };
-    publish(p, commit.src, commit.dst, commit.stage, &seen)?;
+    publish(p, &commit, &seen)?;
     let mut held = None;
     if batch {
         // A held file closes in a wave after its batch's syncfs, so only its fresh size is checked here.
@@ -311,7 +319,8 @@ pub(super) fn report_landed(p: &mut Progress, dst: At, done: u64, total: u64) {
 }
 
 // The whole file takes its name; a name taken meanwhile, or one the drive refuses, answers as the create would have.
-fn publish(p: &mut Progress, src: At, dst: At, stage: &Stage, seen: &std::io::Result<Metadata>) -> Result<(), FleaError> {
+fn publish(p: &mut Progress, commit: &Commit, seen: &std::io::Result<Metadata>) -> Result<(), FleaError> {
+    let Commit { src, dst, stage, .. } = *commit;
     let seen = seen.as_ref().ok();
     match stage.publish(dst.at, seen) {
         Ok(None) => Ok(()),
@@ -334,9 +343,23 @@ fn publish(p: &mut Progress, src: At, dst: At, stage: &Stage, seen: &std::io::Re
                 }
             };
             let error = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
-            Err(discard_copy(p, dst, stage, seen, error))
+            Err(discard_after_close(p, commit, seen, error))
         }
     }
+}
+
+// A close or rename can fail after another writer has changed the sibling.
+fn discard_after_close(p: &mut Progress, commit: &Commit, seen: Option<&Metadata>, error: FleaError) -> FleaError {
+    let Commit { dst, stage, .. } = *commit;
+    if stage.needs_sibling_proof() {
+        let checked = seen.zip(commit.proof.as_ref()).is_some_and(|(meta, proof)| {
+            landed::proved(Some(proof), stage.at(), None, meta.clone(), p.cancel).is_ok()
+        });
+        if !checked {
+            return retain_stage(p, dst, stage, error);
+        }
+    }
+    discard_copy(p, dst, stage, seen, error)
 }
 
 // Taking its name moves a file's change time, so the record holds the file as it landed and not as it was open.

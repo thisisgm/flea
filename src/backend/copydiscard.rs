@@ -2,7 +2,6 @@
 use super::{At, FleaError, Progress, Stage};
 use crate::backend::copyfile::{cancelled, proof::Proof};
 use crate::backend::opsreq::destdir;
-use crate::backend::undo::ItemIdentity;
 use crate::backend::copyfile::{left_partial, remember_landed, root::set_aside};
 use crate::backend::undo::leafclaim::Refused;
 use crate::backend::unheld;
@@ -33,22 +32,25 @@ pub(in crate::backend::copyfile) fn discard_copy(
 ) -> FleaError {
     match stage.discard(seen) {
         Ok(()) => e,
-        Err(Refused::Replaced) => leave_theirs(p, stage, e),
+        Err(Refused::Replaced) => leave_theirs(p, dst, stage, e),
         Err(error) => {
             super::super::cleanup_error(&mut e, &error);
             match error {
                 Refused::Kept(..) => super::super::kept_cleanup(p, error, e),
                 Refused::Returned(_, meta) => record_partial(p, dst, stage, Some(&meta), e),
-                _ if stage.private_folder() => leave_theirs(p, stage, e),
+                _ if stage.private_folder() => leave_theirs(p, dst, stage, e),
                 _ if stage.still_written(seen) => record_partial(p, dst, stage, seen, e),
-                _ => leave_theirs(p, stage, e),
+                _ => leave_theirs(p, dst, stage, e),
             }
         }
     }
 }
 
 // The name holds an item this copy did not write, so nothing here or in the journal names it for removal.
-pub(super) fn leave_theirs(p: &mut Progress, stage: &Stage, mut e: FleaError) -> FleaError {
+fn leave_theirs(p: &mut Progress, dst: At, stage: &Stage, mut e: FleaError) -> FleaError {
+    if stage.needs_sibling_proof() {
+        return retain_stage(p, dst, stage, e);
+    }
     p.note_unverified_remnant();
     if stage.private_folder() {
         e.where_ = unheld::RETAINED.into();
@@ -73,7 +75,7 @@ fn record_partial(
     e: FleaError,
 ) -> FleaError {
     if stage.private_folder() {
-        return leave_theirs(p, stage, e);
+        return leave_theirs(p, dst, stage, e);
     }
     let named = match stage.sibling_leaf() {
         Some(leaf) => dst.named.with_file_name(leaf),
@@ -104,6 +106,19 @@ pub(in crate::backend::copyfile) fn torn_error(p: &Progress, dst: At) -> FleaErr
     )
 }
 
+pub(super) fn retain_stage(p: &mut Progress, dst: At, stage: &Stage, e: FleaError) -> FleaError {
+    let path = if stage.private_folder() {
+        stage.reported_folder()
+    } else {
+        let named = destdir::spelled(dst.named);
+        Some(match stage.sibling_leaf() {
+            Some(leaf) => named.with_file_name(leaf),
+            None => named.into_owned(),
+        })
+    };
+    retain_unverified(p, path, e)
+}
+
 // The open inode may have been edited in place. Its metadata alone cannot authorize cleanup.
 pub(super) fn unfinished(
     p: &mut Progress,
@@ -114,15 +129,11 @@ pub(super) fn unfinished(
     e: FleaError,
     discard: bool,
 ) -> FleaError {
-    let seen = if p.for_move && stage.settles_on_close() {
-        let checked = proof
-            .and_then(|proof| proof.verify(None, stage.at(), p.cancel).ok())
-            .filter(|meta| w.metadata().is_ok_and(|held| {
-                ItemIdentity::record(meta).unchanged_for_move(&ItemIdentity::record(&held))
-            }));
-        match checked {
-            Some(meta) if !cancelled(p) => Ok(meta),
-            _ => return retain_unverified(p, Some(destdir::spelled(stage.at()).into_owned()), e),
+    let seen = if let Some(proof) = proof {
+        let discarding_cancelled_copy = discard && !p.for_move && cancelled(p);
+        match proof.verify_stream(w, stage.at(), p.cancel, discarding_cancelled_copy) {
+            Ok(meta) if discarding_cancelled_copy || !cancelled(p) => Ok(meta),
+            _ => return retain_stage(p, dst, stage, e),
         }
     } else {
         w.metadata()

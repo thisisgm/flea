@@ -1,4 +1,5 @@
 // A copied file or new folder takes its name only once whole, so no name holds a partial; see copysweep.rs for leftovers.
+use crate::backend::{durable::fat_magic_is_durable, extclass::magic_is_network};
 use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
 use crate::backend::undo::{ItemIdentity, leafclaim::{self, Refused}};
 use std::ffi::CString;
@@ -47,7 +48,7 @@ pub(crate) struct Stage {
     held: Held,
     settles_on_close: bool,
     own_times: bool,
-    steady: bool,
+    magic: Option<i64>,
 }
 
 impl Stage {
@@ -56,23 +57,22 @@ impl Stage {
         let open = |at: &Path| std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(at);
         // Only a drive known to settle a file late excuses a changed length or date. An unknown one is judged as strictly as a local one.
         let own_times = magic.is_some_and(crate::backend::copymanifest::own_times);
-        let steady = magic.is_none_or(|magic| STEADY.contains(&magic));
         if inside || !stages(magic) {
-            return open(dst).map(|file| (Stage { at: dst.to_path_buf(), held: Held::InPlace, settles_on_close: magic == Some(FUSE_MAGIC), own_times, steady }, file));
+            return open(dst).map(|file| (Stage { at: dst.to_path_buf(), held: Held::InPlace, settles_on_close: magic == Some(FUSE_MAGIC), own_times, magic }, file));
         }
         let parent = dst.parent().unwrap_or(Path::new("/"));
         if let Some(file) = unnamed(parent, magic, mode)? {
             let at = crate::backend::copyfile::held_path(&file);
-            return Ok((Stage { at, held: Held::Unnamed, settles_on_close: false, own_times, steady }, file));
+            return Ok((Stage { at, held: Held::Unnamed, settles_on_close: false, own_times, magic }, file));
         }
         let (at, file) = sibling(parent, open)?;
-        Ok((Stage { at, held: Held::Sibling, settles_on_close: false, own_times, steady }, file))
+        Ok((Stage { at, held: Held::Sibling, settles_on_close: false, own_times, magic }, file))
     }
 
     // Wraps a file written inside a private 0700 .flea-part- folder (for example by a native gio download).
     pub(crate) fn existing_in_dir(dir: PathBuf, file: PathBuf, held: File, magic: Option<i64>) -> Stage {
         let own_times = magic.is_some_and(crate::backend::copymanifest::own_times);
-        Stage { at: file, held: Held::PrivateDir(dir, held), settles_on_close: false, own_times, steady: false }
+        Stage { at: file, held: Held::PrivateDir(dir, held), settles_on_close: false, own_times, magic }
     }
 
     // The path that reaches the file: its name, its sibling's, or its own descriptor's /proc entry.
@@ -105,6 +105,12 @@ impl Stage {
         std::fs::read_link(crate::backend::copyfile::held_path(held)).ok()
     }
 
+    // A visible sibling on a share or FAT cannot supply a reliable content baseline.
+    pub(super) fn needs_sibling_proof(&self) -> bool {
+        matches!(self.held, Held::Sibling)
+            && self.magic.is_some_and(|magic| magic_is_network(magic) || fat_magic_is_durable(magic))
+    }
+
     pub(super) fn settles_on_close(&self) -> bool {
         self.settles_on_close
     }
@@ -117,7 +123,7 @@ impl Stage {
     // Whether nothing but an edit can move the file's change time once it is written: it has its name already, and the drive is
     // one that sets no time of its own.
     pub(super) fn steady(&self) -> bool {
-        self.steady && !self.staged()
+        self.magic.is_none_or(|magic| STEADY.contains(&magic)) && !self.staged()
     }
 
     pub(crate) fn staged(&self) -> bool {
@@ -130,6 +136,9 @@ impl Stage {
         match &self.held {
             Held::InPlace => Ok(None),
             Held::Unnamed => failed_publish().map_or_else(|| link(&self.at, dst), Err).map(|()| None).map_err(RenameFail::Hard),
+            Held::Sibling if self.needs_sibling_proof() && !self.still_written(made) => {
+                Err(RenameFail::Hard(io::Error::other("the copy changed before it could be published")))
+            }
             Held::Sibling => rename().map(|()| None),
             Held::PrivateDir(dir, held) => {
                 if !self.still_written(made) {
