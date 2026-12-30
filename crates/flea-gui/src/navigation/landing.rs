@@ -8,18 +8,7 @@ use crate::{
 impl Navigator {
     pub(crate) fn accept_numbered_listing(&mut self) {
         // The reply belongs to the list in the queue. Earlier sorts can no longer land.
-        let chosen = self
-            .orders
-            .requests
-            .iter()
-            .rev()
-            .find(|request| request.sort)
-            .filter(|request| request.chosen)
-            .map(|request| request.order);
         self.orders.requests.retain(|request| !request.sort);
-        if let Some(request) = self.orders.requests.back_mut() {
-            request.chosen |= chosen == Some(request.order);
-        }
     }
 
     // Called after every reply the pane took; a new commit count means a listing landed.
