@@ -332,6 +332,7 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
         let start = count(value, "start");
         let extra = !replacing && m.find.refresh.takes_page(start);
         if !replacing && !extra && m.filter.is_empty() && start != m.top {
+            m.check_discarded_reply_rows(start, value, |_| false);
             m.find.block.matches.clear();
             return Ok(true);
         }

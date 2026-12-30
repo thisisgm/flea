@@ -3,7 +3,7 @@ use super::{Input, Painted};
 use crate::tui::{
     model::Model,
     relist::{same_proven_target, target_snapshot, TargetSnapshot},
-    render::DrawnSurface,
+    render::{row_name_identifiable, row_name_pad, DrawnSurface},
 };
 use std::path::{Path, PathBuf};
 
@@ -40,6 +40,7 @@ impl Input {
 
     pub(super) fn note_painted_hidden(&mut self) {
         self.before_target = None;
+        self.menu_target = None;
         self.painted = Painted::Tracked(None);
     }
 
@@ -73,29 +74,32 @@ impl Input {
             && (!filtered || frame.filter == model.filter)
     }
 
-    pub(in crate::tui) fn viewport_matches_painted(&self, model: &Model) -> bool {
-        match &self.painted {
-            Painted::Untracked => true,
-            Painted::Tracked(None) => false,
-            Painted::Tracked(Some(frame)) => self.frame_viewport_matches(frame, model),
-        }
-    }
-
-    pub(in crate::tui) fn slot_is_painted(
+    pub(in crate::tui) fn painted_hit_row(
         &self,
         model: &Model,
+        x: usize,
         offset: usize,
-        index: usize,
-    ) -> bool {
-        let Painted::Tracked(frame) = &self.painted else {
-            return true;
-        };
-        let Some(frame) = frame.as_deref() else {
-            return false;
-        };
-        self.frame_viewport_matches(frame, model)
-            && model.rows.contains_key(&index)
-            && frame.painted_slots.get(offset).copied().flatten() == Some(index)
+    ) -> Option<usize> {
+        match &self.painted {
+            Painted::Untracked => {
+                let index = if model.filter.is_empty() {
+                    model.top + offset
+                } else {
+                    model.visible().get(offset).copied()?
+                };
+                model.rows.contains_key(&index).then_some(index)
+            }
+            Painted::Tracked(None) => None,
+            Painted::Tracked(Some(frame)) => {
+                if !self.frame_viewport_matches(frame, model)
+                    || !frame.key.surface.contains_pane_x(x)
+                {
+                    return None;
+                }
+                let index = frame.painted_slots.get(offset).copied().flatten()?;
+                model.rows.contains_key(&index).then_some(index)
+            }
+        }
     }
 
     pub(in crate::tui) fn row_is_painted(&self, model: &Model, index: usize) -> bool {
@@ -150,8 +154,23 @@ impl Input {
 
     pub(in crate::tui) fn clear_painted(&mut self) {
         self.before_target = None;
+        self.menu_target = None;
         if matches!(self.painted, Painted::Tracked(_)) {
             self.painted = Painted::Tracked(None);
+        }
+    }
+
+    pub(super) fn menu_target_is_painted(&self, model: &Model) -> bool {
+        let Painted::Tracked(Some(frame)) = &self.painted else {
+            return false;
+        };
+        if frame.path != model.path {
+            return false;
+        }
+        if model.selected.is_empty() {
+            self.cursor_target_is_painted(model, frame) || self.row_is_painted(model, model.cursor)
+        } else {
+            self.marks_are_painted()
         }
     }
 
@@ -255,23 +274,31 @@ impl Model {
         top: usize,
         capacity: usize,
         slots: usize,
+        middle: usize,
+        row_height: usize,
     ) -> Vec<Option<usize>> {
         if slots == 0 {
             return Vec::new();
         }
+        let pad = row_name_pad(self, row_height);
+        let identifiable = |index: usize| {
+            self.rows
+                .get(&index)
+                .is_some_and(|entry| row_name_identifiable(self, index, entry, middle, pad))
+        };
         let mut out = Vec::with_capacity(slots.min(capacity));
         if !filtered {
-            for (&index, _) in self.rows.range(top..top.saturating_add(capacity)).take(slots) {
-                out.push(Some(index));
+            for (&index, entry) in self.rows.range(top..top.saturating_add(capacity)).take(slots) {
+                out.push(row_name_identifiable(self, index, entry, middle, pad).then_some(index));
             }
         } else if let Some(rows) = self.name_filter.answered_rows(&self.filter) {
             let start = top.min(rows.len());
             for &index in rows[start..].iter().take(capacity.min(slots)) {
-                out.push(self.rows.contains_key(&index).then_some(index));
+                out.push(identifiable(index).then_some(index));
             }
         } else {
             for index in self.visible().into_iter().take(slots) {
-                out.push(self.rows.contains_key(&index).then_some(index));
+                out.push(identifiable(index).then_some(index));
             }
         }
         out
@@ -311,8 +338,14 @@ impl Model {
         if self.relist.input.painted_matches(key, &self.path, &self.filter) {
             return;
         }
-        let painted_slots =
-            self.collect_painted_slots(filtered, top, capacity, surface.uncovered_slots());
+        let painted_slots = self.collect_painted_slots(
+            filtered,
+            top,
+            capacity,
+            surface.uncovered_slots(),
+            surface.pane_width(),
+            row_height,
+        );
         if !self.selected.is_empty() {
             self.relist.input.note_painted_marks(
                 &self.path,

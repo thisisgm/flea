@@ -12,6 +12,7 @@ use std::io;
 
 // Opens the menu on the cursor row, asking the backend for its identity snapshot and for the facts its rows read.
 pub fn open(m: &mut Model, w: &mut Wire) -> io::Result<()> {
+    m.capture_menu_target();
     m.menu = true;
     m.menu_cursor = 0;
     m.menu_top = 0;
@@ -135,6 +136,7 @@ fn back(m: &mut Model) {
     if m.menu_view.sub == Sub::Root {
         m.menu = false;
         m.menu_action.clear();
+        m.relist.input.clear_menu_target();
     } else {
         m.menu_view.sub = Sub::Root;
         m.menu_cursor = m.menu_view.parent;
@@ -152,6 +154,7 @@ fn pointer_key(m: &mut Model, pointer: &Pointer, map: &Map, w: &mut Wire) -> io:
         None if !pointer.motion && pointer.button == 0 => {
             m.menu = false;
             m.menu_action.clear();
+            m.relist.input.clear_menu_target();
         }
         _ => {}
     }
@@ -192,10 +195,12 @@ fn run(m: &mut Model, id: &str, w: &mut Wire) -> io::Result<()> {
             m.taildrop.refresh();
             m.say_key("menu.taildropChecking");
             m.menu = false;
+            m.relist.input.clear_menu_target();
         }
         return Ok(());
     }
     m.menu = false;
+    let menu_proof = m.relist.input.take_menu_target();
     let fields = if let Some(app) = id.strip_prefix("app:") {
         m.menu_action = "openWith".into();
         menu("openWith", vec![("application", word(app))])
@@ -218,7 +223,12 @@ fn run(m: &mut Model, id: &str, w: &mut Wire) -> io::Result<()> {
             }
             _ => {
                 m.menu_action.clear();
-                return crate::tui::actions::act(m, match id { "delete" => "deletePermanently", other => other }, w);
+                return crate::tui::actions::act_from_menu(
+                    m,
+                    match id { "delete" => "deletePermanently", other => other },
+                    menu_proof.as_ref(),
+                    w,
+                );
             }
         }
     };

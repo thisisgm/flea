@@ -6,7 +6,8 @@ mod paint;
 
 use crate::tui::{
     input::Key,
-    relist::{RowIdentity, TargetSnapshot},
+    model::Model,
+    relist::{arm_still_valid, arm_targets, ArmTargets, RowIdentity, TargetSnapshot},
 };
 use marks::{MarksPaint, UnseenMarks};
 use paint::PaintedFrame;
@@ -53,6 +54,7 @@ pub(in crate::tui) struct Input {
     pub(super) queued_jump: QueuedJump,
     pub(super) jump_wait: JumpWait,
     painted: Painted,
+    menu_target: Option<ArmTargets>,
     marks_paint: MarksPaint,
     unseen_marks: UnseenMarks,
     seen_marks: BTreeMap<usize, RowIdentity>,
@@ -82,6 +84,7 @@ impl Input {
         self.locate_pending = false;
         self.jump_wait = JumpWait::Idle;
         if !same_folder {
+            self.menu_target = None;
             self.clear_keys();
         }
     }
@@ -114,6 +117,50 @@ impl Input {
     pub(super) fn clear_keys(&mut self) {
         self.clear_queued_keys();
         self.jump_wait = JumpWait::Idle;
+    }
+
+    pub(in crate::tui) fn take_menu_target(&mut self) -> Option<ArmTargets> {
+        self.menu_target.take()
+    }
+
+    pub(in crate::tui) fn clear_menu_target(&mut self) {
+        self.menu_target = None;
+    }
+
+    pub(in crate::tui) fn can_act_on_rows_with_proof(
+        &self,
+        model: &Model,
+        action: &str,
+        menu_proof: Option<&ArmTargets>,
+    ) -> bool {
+        if self.can_act_on_rows(model, action) {
+            return true;
+        }
+        let Some(proof) = menu_proof else {
+            return false;
+        };
+        if matches!(self.painted, Painted::Tracked(None)) {
+            return false;
+        }
+        if !model.selected.is_empty() && !self.marks_are_painted() {
+            return false;
+        }
+        if action == "editFile" && !matches!(proof, ArmTargets::Cursor { .. }) {
+            return false;
+        }
+        arm_still_valid(model, proof)
+    }
+}
+
+impl Model {
+    pub(in crate::tui) fn capture_menu_target(&mut self) {
+        let target = self
+            .relist
+            .input
+            .menu_target_is_painted(self)
+            .then(|| arm_targets(self, "trashArm"))
+            .flatten();
+        self.relist.input.menu_target = target;
     }
 }
 

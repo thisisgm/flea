@@ -171,6 +171,12 @@ impl Model {
                 // An answered filter keeps the drawn matches other windows brought, and only those.
                 let drawn = tui::filter::answered(self).map(|_| self.visible());
                 let kept = |i: usize| drawn.as_ref().is_some_and(|drawn| drawn.contains(&i));
+                if drawn.is_some()
+                    && (value.get("listing").is_none()
+                        || wire.listing.is_none_or(|l| l == count(&value, "listing")))
+                {
+                    self.check_discarded_reply_rows(start, &value, kept);
+                }
                 let incoming = rows.iter().enumerate().filter_map(|(i, row)| {
                     let index = start + i;
                     (drawn.is_none() || kept(index)).then(|| {

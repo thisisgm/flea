@@ -217,3 +217,7 @@ mod r8_modal;
 mod r9;
 #[path = "relist_r9_overlay_tests.rs"]
 mod r9_overlay;
+#[path = "relist_r10_tests.rs"]
+mod r10;
+#[path = "relist_r10_menu_tests.rs"]
+mod r10_menu;

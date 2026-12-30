@@ -4,6 +4,7 @@ mod unseen;
 pub(super) use unseen::UnseenMarks;
 
 use super::{Input, Painted};
+use crate::jsondoc::Json;
 use crate::tui::{
     model::{Model, Row},
     relist::RowIdentity,
@@ -98,19 +99,18 @@ impl Input {
         source: Option<&str>,
         prev_row: Option<&Row>,
         prev_source: Option<&str>,
-    ) {
-        let incoming = RowIdentity::from_row(path, row, source);
+    ) -> bool {
         let contradicted = if let Some(seen) = self.seen_marks.get(&index) {
-            incoming.source.is_none() || seen != &incoming
+            source.is_none() || !seen.matches_row(path, row, source)
         } else if let Some(prev) = prev_row {
-            let prior = RowIdentity::from_row(path, prev, prev_source);
-            let same_facts = prior.path == incoming.path
-                && prior.directory == incoming.directory
-                && prior.mode == incoming.mode
-                && prior.size == incoming.size
-                && prior.modified == incoming.modified
-                && prior.link == incoming.link;
-            !same_facts || (prior.source.is_some() && prior.source != incoming.source)
+            let same_facts = flea::bytename::text_path(&prev.name)
+                == flea::bytename::text_path(&row.name)
+                && prev.directory == row.directory
+                && prev.mode == row.mode
+                && prev.size == row.size
+                && prev.modified == row.modified
+                && prev.link == row.link;
+            !same_facts || (prev_source.is_some() && prev_source != source)
         } else {
             false
         };
@@ -119,6 +119,7 @@ impl Input {
             self.unseen_marks.insert(index);
             self.marks_rev = self.marks_rev.wrapping_add(1);
         }
+        contradicted
     }
 
     pub(super) fn note_painted_marks(
@@ -145,13 +146,14 @@ impl Input {
             if selected.contains(&index)
                 && let Some(row) = rows.get(&index)
             {
-                let id = RowIdentity::from_row(
-                    path,
-                    row,
-                    row_sources.get(&index).map(String::as_str),
-                );
-                if self.seen_marks.get(&index) != Some(&id) {
-                    self.seen_marks.insert(index, id);
+                let source = row_sources.get(&index).map(String::as_str);
+                if !self
+                    .seen_marks
+                    .get(&index)
+                    .is_some_and(|seen| seen.matches_row(path, row, source))
+                {
+                    self.seen_marks
+                        .insert(index, RowIdentity::from_row(path, row, source));
                     changed = true;
                 }
             }
@@ -189,15 +191,53 @@ impl Input {
 }
 
 impl Model {
+    pub(in crate::tui) fn check_discarded_reply_rows(
+        &mut self,
+        start: usize,
+        value: &Json,
+        skip: impl Fn(usize) -> bool,
+    ) {
+        if self.selected.is_empty() || !self.relist.input.is_tracking_paint() {
+            return;
+        }
+        let Some(values) = value.get("rows").and_then(Json::as_array) else {
+            return;
+        };
+        if values.len() > 4096 || start.checked_add(values.len()).is_none() {
+            return;
+        }
+        let kinds = value.get("kinds").and_then(Json::as_array).unwrap_or(&[]);
+        let mut invalidated = false;
+        for (i, row) in values.iter().enumerate() {
+            let index = start + i;
+            if skip(index) || !self.selected.contains(&index) {
+                continue;
+            }
+            let (parsed, source) = Row::parse_with_source(row, kinds);
+            invalidated |= self.relist.input.check_incoming_mark(
+                &self.path,
+                index,
+                &parsed,
+                source.as_deref(),
+                self.rows.get(&index).or_else(|| self.selected_rows.get(&index)),
+                self.row_sources.get(&index).map(String::as_str),
+            );
+        }
+        if invalidated {
+            self.clear_key_arm();
+        }
+    }
+
     pub(in crate::tui) fn publish_checked_rows(
         &mut self,
         keep: impl Fn(usize) -> bool,
         incoming: impl IntoIterator<Item = (usize, Row, Option<String>)>,
     ) {
         let mut arrived = BTreeSet::new();
+        let mut invalidated = false;
         for (index, row, source) in incoming {
             if self.selected.contains(&index) {
-                self.relist.input.check_incoming_mark(
+                invalidated |= self.relist.input.check_incoming_mark(
                     &self.path,
                     index,
                     &row,
@@ -216,6 +256,9 @@ impl Model {
         }
         self.rows.retain(|&i, _| arrived.contains(&i) || keep(i));
         self.row_sources.retain(|&i, _| arrived.contains(&i) || keep(i));
+        if invalidated {
+            self.clear_key_arm();
+        }
     }
 
     pub(in crate::tui) fn mark_row(&mut self, index: usize, painted: bool) {
@@ -228,21 +271,20 @@ impl Model {
         ) {
             self.relist.input.demote_bulk_to_unseen(&self.selected);
         }
-        let identity = painted
-            .then(|| {
-                self.rows.get(&index).map(|row| {
-                    RowIdentity::from_row(
-                        &self.path,
-                        row,
-                        self.row_sources.get(&index).map(String::as_str),
-                    )
-                })
-            })
-            .flatten();
-        if let Some(id) = identity {
+        if painted && let Some(row) = self.rows.get(&index) {
+            let source = self.row_sources.get(&index).map(String::as_str);
             let mut changed = self.relist.input.unseen_marks.remove(index);
-            if self.relist.input.seen_marks.get(&index) != Some(&id) {
-                self.relist.input.seen_marks.insert(index, id);
+            if !self
+                .relist
+                .input
+                .seen_marks
+                .get(&index)
+                .is_some_and(|seen| seen.matches_row(&self.path, row, source))
+            {
+                self.relist
+                    .input
+                    .seen_marks
+                    .insert(index, RowIdentity::from_row(&self.path, row, source));
                 changed = true;
             }
             if self.relist.input.marks_paint == MarksPaint::None

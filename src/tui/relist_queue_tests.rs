@@ -225,14 +225,15 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
         "unchanged frames must skip unseen-set and viewport walks"
     );
 
-    // Repeated unchanged waiting-filter frames with unseen marks also reuse FrameKey in O(1).
-    m.apply_filter("r0".into(), &mut wire).unwrap();
+    // Repeated unchanged waiting-filter frames with a matching painted slot and unseen marks reuse FrameKey in O(1).
+    m.apply_filter("r5".into(), &mut wire).unwrap();
     let req = drain(&mut wire)
         .into_iter()
         .rev()
         .find(|line| wire::text(line, "c") == "filter")
         .expect("filter request sent");
     assert!(m.name_filter.waiting);
+    assert_eq!(m.visible(), vec![K], "waiting filter must match held slot r500.txt");
     out.clear();
     screen
         .draw_to(
@@ -250,7 +251,11 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
         .unwrap();
     let waiting_surface = screen.drawn_surface();
     m.note_painted_surface(waiting_surface);
-    let _ = m.relist.input.take_unseen_probes();
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 1),
+        "initial waiting-filter paint with matching slot must probe that 1 slot"
+    );
     for _ in 0..20 {
         m.note_painted_surface(waiting_surface);
     }
@@ -259,11 +264,21 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
         (0, 0),
         "unchanged waiting-filter frames must skip visible() and unseen walks"
     );
+    // Negative control: forcing a FrameKey miss on each repeat must probe the 1 matching slot every time.
+    for _ in 0..5 {
+        m.rows_rev = m.rows_rev.wrapping_add(1);
+        m.note_painted_surface(waiting_surface);
+    }
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 5),
+        "forced waiting-filter cache misses must increment viewport probes"
+    );
 
     // Bulk removal via filter reply reconciles unseen_marks cleanly in O(min(S, U)).
     m.receive(
         jsondoc::parse(&format!(
-            r#"{{"t":"filtered","id":{},"query":"r0","n":100000,"rows":[0],"listing":1}}"#,
+            r#"{{"t":"filtered","id":{},"query":"r5","n":100000,"rows":[{K}],"listing":1}}"#,
             wire::count(&req, "id")
         ))
         .unwrap(),

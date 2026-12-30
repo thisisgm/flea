@@ -25,6 +25,8 @@ pub(crate) enum DrawnSurface {
         cursor: bool,
         marked: bool,
         uncovered_slots: usize,
+        pane_x_start: usize,
+        pane_x_end: usize,
         delete: Option<(usize, usize)>,
         question: Option<usize>,
     },
@@ -45,6 +47,28 @@ impl DrawnSurface {
             Self::Visible {
                 uncovered_slots, ..
             } => uncovered_slots,
+        }
+    }
+
+    pub(crate) fn contains_pane_x(self, x: usize) -> bool {
+        matches!(
+            self,
+            Self::Visible {
+                pane_x_start,
+                pane_x_end,
+                ..
+            } if x >= pane_x_start && x < pane_x_end
+        )
+    }
+
+    pub(crate) fn pane_width(self) -> usize {
+        match self {
+            Self::Hidden => 0,
+            Self::Visible {
+                pane_x_start,
+                pane_x_end,
+                ..
+            } => pane_x_end.saturating_sub(pane_x_start),
         }
     }
 
@@ -229,10 +253,18 @@ pub(super) fn render_rows(
         0
     };
     let uncovered_slots = (body / row_height).min(visible_body.div_ceil(row_height));
+    let pad = if row_height == 2 {
+        contents_gutter(m).saturating_sub(3)
+    } else {
+        0
+    };
     let mut drew_cursor = false;
     let mut drew_marked = false;
     for &index in visible.iter().take(uncovered_slots) {
-        if m.rows.contains_key(&index) {
+        if m.rows
+            .get(&index)
+            .is_some_and(|entry| row_name_identifiable(m, index, entry, middle, pad))
+        {
             if index == m.cursor {
                 drew_cursor = true;
             }
@@ -245,12 +277,60 @@ pub(super) fn render_rows(
         cursor: drew_cursor,
         marked: drew_marked,
         uncovered_slots,
+        pane_x_start: middle_col,
+        pane_x_end: middle_col.saturating_add(middle),
         delete: (!quicklook)
             .then(|| m.deletion.as_ref().map(|d| (m.action_id, d.token)))
             .flatten(),
         question: m.prompts.question.as_ref().map(|q| q.id),
     };
     (caret, surface)
+}
+pub(crate) fn row_name_pad(m: &Model, row_height: usize) -> usize {
+    if row_height == 2 {
+        contents_gutter(m).saturating_sub(3)
+    } else {
+        0
+    }
+}
+// Matches cells::row width math so narrow panes that render zero filename characters never certify a row.
+pub(crate) fn row_name_identifiable(
+    m: &Model,
+    index: usize,
+    entry: &super::model::Row,
+    columns: usize,
+    pad: usize,
+) -> bool {
+    let name_width = if columns == 0 || columns == 4 {
+        0
+    } else if columns < 4 {
+        columns - 1
+    } else {
+        let size_width = (columns >= 6)
+            .then(|| super::trashview::detail(m, index, entry))
+            .filter(|s| !s.is_empty())
+            .map(|s| text_width(&s))
+            .filter(|&w| w + 6 <= columns);
+        columns - 3 - size_width.map_or(1, |w| w + 3)
+    };
+    if name_width <= pad {
+        return false;
+    }
+    let available = name_width - pad;
+    let shown = entry.shown();
+    let leaf = if columns < 4 {
+        shown.as_ref()
+    } else {
+        shown.rsplit_once('/').map_or(shown.as_ref(), |(_, leaf)| leaf)
+    };
+    let mut chars = cells::characters(leaf).filter(|&(_, w)| w > 0);
+    let Some((_, first_w)) = chars.next() else {
+        return false;
+    };
+    if chars.next().is_none() {
+        return first_w <= available;
+    }
+    text_width(leaf) <= available || first_w < available
 }
 fn contents_gutter(m: &Model) -> usize {
     m.find.matches.values().map(|hit| text_width(&m.prompts.i18n.locale().format_count(hit.line_no as i64)) + 1).max().unwrap_or(3).max(3)

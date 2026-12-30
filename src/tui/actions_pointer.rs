@@ -124,17 +124,12 @@ pub(super) fn pointer_key(
     if pointer.x == left + 1 || pointer.x > left + middle + 1 {
         return Ok(());
     }
-    if !m.relist.input.viewport_matches_painted(m) {
-        return Ok(());
-    }
     let offset =
         (pointer.y - super::super::render::BODY_ROW) / super::super::contents::row_height(m);
-    let index = if m.filter.is_empty() {
-        m.top + offset
-    } else {
-        m.visible().get(offset).copied().unwrap_or(usize::MAX)
+    let Some(index) = m.relist.input.painted_hit_row(m, pointer.x, offset) else {
+        return Ok(());
     };
-    if !m.rows.contains_key(&index) || !super::super::contents::operable(m, index) {
+    if !super::super::contents::operable(m, index) {
         return Ok(());
     }
     m.preview_focus = false;
@@ -161,7 +156,6 @@ pub(super) fn pointer_key(
     }
     let old = m.cursor;
     let old_painted = m.relist.input.row_is_painted(m, old);
-    let index_painted = m.relist.input.slot_is_painted(m, offset, index);
     m.cursor = index;
     if key.mods == "ctrl" || key.mods == "super" {
         // Only a row the last plain click chose joins Ctrl+click's selection; a cursor left by keys or a reload, or a row Ctrl+click took out, does not.
@@ -178,7 +172,7 @@ pub(super) fn pointer_key(
             m.unmark_row(index);
         } else {
             m.selected.insert(index);
-            m.mark_row(index, index_painted);
+            m.mark_row(index, true);
         }
     } else if key.mods == "shift" {
         select_range(m, old, index);

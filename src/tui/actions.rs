@@ -20,7 +20,7 @@ mod navigation;
 mod run;
 use navigation::{history, push_tab, tab, tab_full};
 pub(super) use navigation::{navigate, other_tabs};
-pub(super) use run::act;
+pub(super) use run::{act, act_from_menu};
 
 pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Result<()> {
     if super::relist::buffer_key(model, key, map) {
@@ -120,6 +120,8 @@ pub(super) fn dispatch_key_at(
     if key.name == "P" && key.mods == "alt" {
         model.preview_visible = !model.preview_visible;
         model.preview_focus = false;
+        model.clear_key_arm();
+        model.clear_painted();
         save_preview_column(model);
         return Ok(());
     }

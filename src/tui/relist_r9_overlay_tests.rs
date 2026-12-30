@@ -117,8 +117,8 @@ fn loop4_r9_tui_narrowing_or_mixing_bulk_or_range_never_certifies_unseen() {
         wire::finish(wire, reader);
     }
 
-    // 2. (b) A, B, C with only A visible:
-    //    Shift+click covered C from A, Ctrl+click C to remove C, paint A, unmark A, dd -> refused until B paints.
+    // 2. (b) Error-covered Shift+click is refused cleanly; Shift+click across painted endpoints
+    //    with an unseen interior B (sparse held rows {0, 2}) keeps interior B blocked until B paints.
     {
         let (mut m, mut wire, reader, mut screen) = setup_three_files(80, 7);
         m.fail("Preview failed\nDetails on second line".into());
@@ -128,16 +128,32 @@ fn loop4_r9_tui_narrowing_or_mixing_bulk_or_range_never_certifies_unseen() {
 
         let (left, _, _) = render::panes(m.columns, m.preview_visible);
         send(&mut m, &mut wire, [pointer_click("shift", left + 2, render::BODY_ROW + 2)]);
+        assert!(
+            m.selected.is_empty(),
+            "Shift+click on error-covered slot must not mutate selection"
+        );
+
+        // Sparse held rows {0, 2} on an uncovered 80x24 frame: slot 0 is A (0), slot 1 is C (2).
+        m.error.clear();
+        m.resize_body(render::body_height(24));
+        m.columns = 80;
+        m.rows.remove(&1);
+        m.row_sources.remove(&1);
+        let sparse = draw_frame(&mut screen, &m, 80, 24);
+        assert!(sparse.contains("alpha.txt") && sparse.contains("gamma.txt") && !sparse.contains("beta.txt"));
+        m.note_painted_surface(screen.drawn_surface());
+
+        send(&mut m, &mut wire, [pointer_click("shift", left + 2, render::BODY_ROW + 1)]);
         assert_eq!(m.selected.iter().copied().collect::<Vec<_>>(), vec![0, 1, 2]);
 
-        send(&mut m, &mut wire, [pointer_click("ctrl", left + 2, render::BODY_ROW + 2)]);
+        send(&mut m, &mut wire, [pointer_click("ctrl", left + 2, render::BODY_ROW + 1)]);
         assert_eq!(m.selected.iter().copied().collect::<Vec<_>>(), vec![0, 1]);
-        let _ = draw_frame(&mut screen, &m, 80, 7);
+        let _ = draw_frame(&mut screen, &m, 80, 24);
         m.note_painted_surface(screen.drawn_surface());
 
         send(&mut m, &mut wire, [pointer_click("ctrl", left + 2, render::BODY_ROW)]);
         assert_eq!(m.selected.iter().copied().collect::<Vec<_>>(), vec![1]);
-        let _ = draw_frame(&mut screen, &m, 80, 7);
+        let _ = draw_frame(&mut screen, &m, 80, 24);
         m.note_painted_surface(screen.drawn_surface());
         drain(&mut wire);
 
@@ -153,9 +169,12 @@ fn loop4_r9_tui_narrowing_or_mixing_bulk_or_range_never_certifies_unseen() {
             "dd must send zero Trash for unseen interior B"
         );
 
-        // Positive control: once B paints at 80x24, fresh dd trashes [1].
-        m.resize_body(render::body_height(24));
-        m.columns = 80;
+        // Positive control: once B lands and paints at 80x24, fresh dd trashes [1].
+        receive(
+            &mut m,
+            &mut wire,
+            r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":"alpha.txt","source":"1:10:32768"},{"n":"beta.txt","source":"1:20:32768"},{"n":"gamma.txt","source":"1:30:32768"}]}"#,
+        );
         let shown = draw_frame(&mut screen, &m, 80, 24);
         assert!(shown.contains("beta.txt"));
         m.note_painted_surface(screen.drawn_surface());

@@ -18,6 +18,24 @@ fn copies_a_path(action: &str) -> bool {
 }
 
 pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
+    act_with_proof(m, action, None, w)
+}
+
+pub(in crate::tui) fn act_from_menu(
+    m: &mut Model,
+    action: &str,
+    proof: Option<&tui::relist::ArmTargets>,
+    w: &mut Wire,
+) -> io::Result<()> {
+    act_with_proof(m, action, proof, w)
+}
+
+fn act_with_proof(
+    m: &mut Model,
+    action: &str,
+    menu_proof: Option<&tui::relist::ArmTargets>,
+    w: &mut Wire,
+) -> io::Result<()> {
     if action == "print" && tui::contents::holding(m) {
         return tui::print::open(m, w, false);
     }
@@ -113,7 +131,7 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
     {
         return Ok(());
     }
-    if !m.relist.input.can_act_on_rows(m, action) {
+    if !m.relist.input.can_act_on_rows_with_proof(m, action, menu_proof) {
         return Ok(());
     }
     // A cursor move spends a re-sort's anchor, so neither its late reply nor a gap press pulls the cursor back.

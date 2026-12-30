@@ -321,6 +321,7 @@ impl Model {
         self.size_view.0.clear();
         self.selected.clear();
         self.selected_rows.clear();
+        self.relist.input.clear_menu_target();
         self.relist.input.clear_marks_paint();
         self.find.marks.clear();
         self.preview_path.clear();

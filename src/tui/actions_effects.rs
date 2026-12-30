@@ -161,6 +161,8 @@ pub(super) fn run(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
         "togglePreview" => {
             m.preview_visible = !m.preview_visible;
             m.preview_focus = false;
+            m.clear_key_arm();
+            m.clear_painted();
             save_preview_column(m);
         }
         "loadPreview" => tui::preview::load(m, true),

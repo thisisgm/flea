@@ -140,7 +140,7 @@ fn loop4_r8_tui_hidden_resize_and_ctrl_click_preserve_unseen_marks() {
         wire::finish(wire, reader);
     }
 
-    // 2. Ctrl+click on error-covered row B with visible A already marked must track B as unseen.
+    // 2. Ctrl+click on error-covered row B is refused cleanly and never selects or trashes B.
     {
         let (mut m, mut wire, reader, mut screen) = setup_three_files(80, 7);
         m.fail("Preview failed\nDetails on second line".into());
@@ -153,7 +153,7 @@ fn loop4_r8_tui_hidden_resize_and_ctrl_click_preserve_unseen_marks() {
         let _ = draw_frame(&mut screen, &m, 80, 7);
         m.note_painted_surface(screen.drawn_surface());
 
-        // Ctrl+click on error-covered row B (offset 1 -> BODY_ROW + 1).
+        // Ctrl+click on error-covered row B (offset 1 -> BODY_ROW + 1) must be rejected.
         let (left, _, _) = render::panes(m.columns, m.preview_visible);
         let mut click = Key::named("Pointer", "ctrl");
         click.pointer = Some(Pointer {
@@ -164,11 +164,29 @@ fn loop4_r8_tui_hidden_resize_and_ctrl_click_preserve_unseen_marks() {
             motion: false,
         });
         send(&mut m, &mut wire, [click]);
-        assert_eq!(m.selected.iter().copied().collect::<Vec<_>>(), vec![0, 1]);
-        let _ = draw_frame(&mut screen, &m, 80, 7);
-        m.note_painted_surface(screen.drawn_surface());
+        assert_eq!(
+            m.selected.iter().copied().collect::<Vec<_>>(),
+            vec![0],
+            "Ctrl+click on error-covered slot must not select hidden row B"
+        );
+        assert_eq!(m.cursor, 0);
 
-        // Unmark A via Ctrl+click on A, leaving only hidden B selected.
+        // Show B at 80x24 and verify fresh Ctrl+click on painted B + unclick A + dd trashes [1].
+        m.resize_body(render::body_height(24));
+        m.columns = 80;
+        let shown = draw_frame(&mut screen, &m, 80, 24);
+        assert!(shown.contains("beta.txt"));
+        m.note_painted_surface(screen.drawn_surface());
+        drain(&mut wire);
+
+        let mut click_b = Key::named("Pointer", "ctrl");
+        click_b.pointer = Some(Pointer {
+            button: 0,
+            x: left + 2,
+            y: render::BODY_ROW + 1,
+            released: false,
+            motion: false,
+        });
         let mut unclick_a = Key::named("Pointer", "ctrl");
         unclick_a.pointer = Some(Pointer {
             button: 0,
@@ -177,26 +195,9 @@ fn loop4_r8_tui_hidden_resize_and_ctrl_click_preserve_unseen_marks() {
             released: false,
             motion: false,
         });
-        send(&mut m, &mut wire, [unclick_a]);
+        send(&mut m, &mut wire, [click_b, unclick_a]);
         assert_eq!(m.selected.iter().copied().collect::<Vec<_>>(), vec![1]);
-        let _ = draw_frame(&mut screen, &m, 80, 7);
-        m.note_painted_surface(screen.drawn_surface());
-        drain(&mut wire);
-
-        send(&mut m, &mut wire, [Key::character('d', "")]);
-        assert!(m.key_arm.is_empty(), "d must not arm unseen Ctrl+clicked B");
-        advance(200);
-        send(&mut m, &mut wire, [Key::character('d', "")]);
-        assert!(
-            drain(&mut wire).iter().all(|line| text(line, "c") != "trash"),
-            "dd must send zero Trash for unseen Ctrl+clicked B"
-        );
-
-        // Show B at 80x24 and verify fresh dd trashes [1].
-        m.resize_body(render::body_height(24));
-        m.columns = 80;
-        let shown = draw_frame(&mut screen, &m, 80, 24);
-        assert!(shown.contains("beta.txt"));
+        let _ = draw_frame(&mut screen, &m, 80, 24);
         m.note_painted_surface(screen.drawn_surface());
         drain(&mut wire);
 
