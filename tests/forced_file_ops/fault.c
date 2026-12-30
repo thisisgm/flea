@@ -17,6 +17,7 @@
 #include <sys/file.h>
 #include <sys/inotify.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
@@ -288,8 +289,18 @@ ssize_t pwrite64(int fd, const void *buf, size_t len, off64_t offset) {
 ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
     ssize_t (*next)(int, void *, size_t, off64_t) = dlsym(RTLD_NEXT, "pread64");
     char path[PATH_MAX];
-    if (fd_path(fd, path) && matches("pread", path) && fault("pread", 0))
-        return -1;
+    if (fd_path(fd, path)) {
+        if (matches("pread", path) && fault("pread", 0))
+            return -1;
+        if (matches("verify-read", path) && strstr(path, "/.flea-part-")) {
+            const char *ready = getenv("FLEA_FAULT_VERIFY_READY");
+            int mark = open(ready, O_WRONLY | O_CREAT | O_EXCL, 0600);
+            if (mark >= 0) {
+                close(mark);
+                stall("verify-read");
+            }
+        }
+    }
     return next(fd, buf, len, offset);
 }
 
@@ -323,6 +334,29 @@ ssize_t read(int fd, void *buf, size_t len) {
         return size;
     }
     return next(fd, buf, len);
+}
+
+ssize_t recv(int fd, void *buf, size_t len, int flags) {
+    ssize_t (*next)(int, void *, size_t, int) = dlsym(RTLD_NEXT, "recv");
+    const char *kind = getenv("FLEA_FAULT_CALL");
+    if (!kind || strcmp(kind, "gio-flood"))
+        return next(fd, buf, len, flags);
+    static atomic_int flood_fd = -1;
+    const char banner[] = "FLEA_R17_STDERR";
+    // Keep the helper's stderr readable regardless of how the producer is scheduled.
+    if (fd == atomic_load(&flood_fd) && access(getenv("FLEA_FAULT_RELEASE"), F_OK)) {
+        memset(buf, 'x', len);
+        return (ssize_t)len;
+    }
+    ssize_t size = next(fd, buf, len, flags);
+    if (size >= (ssize_t)(sizeof banner - 1) && !memcmp(buf, banner, sizeof banner - 1)
+            && atomic_exchange(&flood_fd, fd) == -1) {
+        fault("gio-flood", 0);
+        int mark = open(getenv("FLEA_FAULT_VERIFY_READY"), O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (mark < 0 || close(mark))
+            _exit(125);
+    }
+    return size;
 }
 
 int flock(int fd, int op) {
@@ -550,12 +584,49 @@ int chmod(const char *path, mode_t mode) {
     return next(path, mode);
 }
 
+int fchmod(int fd, mode_t mode) {
+    int (*next)(int, mode_t) = dlsym(RTLD_NEXT, "fchmod");
+    char path[PATH_MAX];
+    if (getenv("FLEA_FAULT_CALL") && fd_path(fd, path) && matches("download-mode", path)
+            && strstr(path, "/.flea-part-") && fault("download-mode", 0))
+        return -1;
+    return next(fd, mode);
+}
+
+int fsync(int fd) {
+    int (*next)(int) = dlsym(RTLD_NEXT, "fsync");
+    char path[PATH_MAX];
+    if (getenv("FLEA_FAULT_DOWNLOAD_SYNC") && fd_path(fd, path) && strstr(path, "/.flea-part-")
+            && injected_errno("FLEA_FAULT_DOWNLOAD_SYNC"))
+        return -1;
+    return next(fd);
+}
+
 int mkdir(const char *path, mode_t mode) {
     int (*next)(const char *, mode_t) = dlsym(RTLD_NEXT, "mkdir");
-    if (!strstr(path, ".flea-private-"))
+    if (strstr(path, ".flea-part-") && at_matches("download-public", AT_FDCWD, path)) {
+        int result = next(path, 0777);
+        if (!result)
+            fault("download-public", 0);
+        return result;
+    }
+    const char *leaf = strrchr(path, '/');
+    leaf = leaf ? leaf + 1 : path;
+    if (!strstr(leaf, ".flea-private-"))
         return next(path, mode);
-    if (injected_errno("FLEA_FAULT_CLAIM_MKDIR"))
-        return -1;
+    const char *claim_parent = getenv("FLEA_FAULT_CLAIM_PARENT");
+    if (getenv("FLEA_FAULT_CLAIM_MKDIR")) {
+        char *full = claim_parent ? strdup(path) : NULL;
+        char *name = full ? strrchr(full, '/') : NULL;
+        if (name)
+            *name = 0;
+        char *parent = name ? realpath(full, NULL) : NULL;
+        int deny = !claim_parent || (parent && !strcmp(claim_parent, parent));
+        free(parent);
+        free(full);
+        if (deny && injected_errno("FLEA_FAULT_CLAIM_MKDIR"))
+            return -1;
+    }
     if (at_matches("mkdir", AT_FDCWD, path))
         return fault("mkdir", 0);
     if (at_matches("mkdir-public", AT_FDCWD, path)) {

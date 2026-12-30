@@ -124,11 +124,11 @@ pub(super) fn kept_cleanup(p: &mut Progress, error: Refused, mut e: FleaError) -
 // Takes back what this copy made by its records. Inside a claimed root, the child names are already isolated.
 fn clear_folder(p: &mut Progress, named: &Path, at: &Path, into: &File) -> Result<(), Refused> {
     let owned = ItemIdentity::record(&into.metadata().map_err(Refused::Io)?);
-    CopyClaims::default().remove_from(at, named, &owned, false, |at, claimed| {
+    CopyClaims::default().remove_checked(at, named, &owned, false, |at, claimed| {
         if let Some(writer) = p.manifest.as_mut() && writer.usable() {
             return writer.try_clear(named, at, claimed);
         }
-        std::fs::remove_dir(at).map(|()| true)
+        std::fs::remove_dir(at).map(|()| true).map_err(Refused::Io)
     })
 }
 

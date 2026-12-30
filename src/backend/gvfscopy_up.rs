@@ -1,17 +1,17 @@
 // Staged native gio upload to GVFS network mounts (sftp and smb-share).
 use super::super::gio::{self, Outcome};
 use super::super::mtp::{check_parent, parent_error};
-use super::super::regular::{report_landed, torn_error};
+use super::super::proof::Proof;
+use super::super::regular::{report_landed, retain_unverified, torn_error};
 use super::super::{cancel_err, cancelled, copy_err, landed, left_partial, Progress};
 use super::{preflight, refused_entry, run_with_progress, Request, STAGE_TRIES};
-use crate::backend::{collide::MTP_LEFTOVER, copystage, regfile, renamecompat, undo::ItemIdentity, unheld};
+use crate::backend::{collide::MTP_LEFTOVER, copystage, renamecompat, undo::ItemIdentity, unheld};
 use crate::error::FleaError;
-use std::fs::{self, Metadata, Permissions};
+use std::fs::{self, Metadata};
 use std::io;
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 struct UploadStage<'a> {
     dst_named: &'a Path,
@@ -126,7 +126,7 @@ fn finish_upload(
     };
     if cancelled(p) {
         let err = cancel_err(req.dst.named);
-        return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Cancel));
+        return Err(retain_stage(p, req.dst.named, stage_ref, err, FailureKind::Cancel));
     }
     let parent_check = if stage.is_held {
         check_parent(req.dst.named, stage.parent_meta, fs::metadata(stage.dst_parent))
@@ -142,17 +142,21 @@ fn finish_upload(
         return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Error));
     }
     let len = req.src_meta.len();
-    let Some((file, checked)) = verified_upload(req, stage.stage_at, p.cancel) else {
-        let err = if cancelled(p) { cancel_err(req.dst.named) } else { torn_error(p, req.dst) };
-        return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Error));
+    let (proof, checked) = match Proof::compare(req.source.as_file(), stage.stage_at, len, p.cancel) {
+        Ok((proof, checked)) => (proof, ItemIdentity::record(&checked)),
+        Err(_) => {
+            let (error, kind) = if cancelled(p) {
+                (cancel_err(req.dst.named), FailureKind::Cancel)
+            } else {
+                (torn_error(p, req.dst), FailureKind::Error)
+            };
+            return Err(retain_stage(p, req.dst.named, stage_ref, error, kind));
+        }
     };
-    if (req.src_meta.permissions().mode() & 0o7777) != req.mode {
-        let _ = file.set_permissions(Permissions::from_mode(req.mode));
-    }
-    let seen = file.metadata().ok().map(|meta| ItemIdentity::record(&meta)).unwrap_or(checked);
-    let actual = stage.stage_at.symlink_metadata().ok().map(|meta| ItemIdentity::record(&meta));
-    if !actual.is_some_and(|meta| seen.unchanged_for_move(&meta)) {
-        return Err(discard_stage(p, req.dst.named, stage_ref, torn_error(p, req.dst), FailureKind::Error));
+    if source_changed(req.src_meta, req.source.as_file(), req.src.at)
+        || !stage.stage_at.symlink_metadata().is_ok_and(|meta| checked.unchanged_for_move(&ItemIdentity::record(&meta)))
+    {
+        return Err(retain_stage(p, req.dst.named, stage_ref, torn_error(p, req.dst), FailureKind::Error));
     }
     let move_result = gio::run_move(stage.stage_named.as_os_str(), stage.dst_named.as_os_str(), p.cancel);
     let error = match move_result {
@@ -180,22 +184,31 @@ fn finish_upload(
             }
             None
         }).flatten();
-        match landed.filter(|meta| seen.unedited(&ItemIdentity::record(meta))) {
+        match landed.filter(|meta| checked.unedited(&ItemIdentity::record(meta))) {
             Some(meta) => meta,
             None => return Err(discard_stage(p, req.dst.named, stage_ref, error, kind)),
         }
     } else {
         let meta = landed::await_landed(req.dst.at, len, p.cancel)
-            .map_err(|e| left_partial(p, req.dst.named, e.error("copy", req.dst.named)))?;
-        if !seen.unedited(&ItemIdentity::record(&meta)) {
-            p.note_unverified_remnant();
-            return Err(left_partial(p, req.dst.named, copy_err(req.dst.named, landed::FILE_UNCONFIRMED)));
+            .map_err(|e| landed::unverified(p, req.dst, e))?;
+        if !checked.unedited(&ItemIdentity::record(&meta)) {
+            return Err(landed::unverified(p, req.dst, landed::Unlanded::Replaced));
         }
         meta
     };
-    crate::backend::copyfile::remember_landed(p, &meta);
-    if let Some(writer) = p.manifest.as_mut() {
-        writer.record(req.dst.named, &meta);
+    // A helper-created inode has no exclusive writer. Even matching bytes confer no Undo ownership.
+    p.note_unverified_remnant();
+    if !cancelled(p) {
+        let verified = proof.verify(None, req.dst.at, p.cancel).is_ok_and(|after| {
+            ItemIdentity::record(&meta).unchanged_for_move(&ItemIdentity::record(&after))
+        });
+        if !verified {
+            let error = if cancelled(p) { cancel_err(req.dst.named) } else { torn_error(p, req.dst) };
+            return Err(retain_unverified(p, Some(stage.dst_named.to_path_buf()), error));
+        }
+    }
+    if p.tree.is_none() && let Some(durability) = p.durability.as_mut() {
+        durability.landed = Some(ItemIdentity::record(&meta).unproven());
     }
     report_landed(p, req.dst, len, req.total);
     if let Some(carried) = p.tree.as_mut() {
@@ -222,7 +235,7 @@ fn copy_to_remote_stage(
             at: &stage_at,
             named_parent,
             parent_id,
-            };
+        };
         match run_with_progress(proc_src, &stage_named, len, req.total, p) {
             Ok(Outcome::Completed) => return Ok(Some((leaf, stage_named))),
             Ok(Outcome::NoGio) => return Ok(None),
@@ -241,36 +254,6 @@ fn copy_to_remote_stage(
         req.dst.named,
         "could not reserve a temporary file",
     ))
-}
-
-fn verified_upload(req: &Request<'_>, at: &Path, cancel: &AtomicBool) -> Option<(fs::File, ItemIdentity)> {
-    let (file, meta) = regfile::open_if_regular_with_meta(at, crate::oflags::O_NOFOLLOW).ok()?;
-    let file = file.into_inner();
-    let len = req.src_meta.len();
-    if meta.len() != len {
-        return None;
-    }
-    let source = req.source.as_file();
-    let (mut from, mut into) = ([0; 32 * 1024], [0; 32 * 1024]);
-    let mut offset = 0;
-    while offset < len {
-        if cancel.load(Ordering::Relaxed) {
-            return None;
-        }
-        let n = (len - offset).min(from.len() as u64) as usize;
-        source.read_exact_at(&mut from[..n], offset).ok()?;
-        file.read_exact_at(&mut into[..n], offset).ok()?;
-        if from[..n] != into[..n] {
-            return None;
-        }
-        offset += n as u64;
-    }
-    let before = ItemIdentity::record(&meta);
-    let now = ItemIdentity::record(&file.metadata().ok()?);
-    if !before.unchanged_for_move(&now) || source_changed(req.src_meta, source, req.src.at) {
-        return None;
-    }
-    Some((file, before))
 }
 
 fn check_parent_state(named_parent: &Path, expected: (u64, u64)) -> ParentState {
@@ -293,7 +276,7 @@ fn check_parent_state(named_parent: &Path, expected: (u64, u64)) -> ParentState 
 }
 
 // A helper-created stage may belong to another writer, including after a failed or cancelled upload.
-fn discard_stage(p: &mut Progress, dst: &Path, stage: StageRef<'_>, mut error: FleaError, kind: FailureKind) -> FleaError {
+fn discard_stage(p: &mut Progress, dst: &Path, stage: StageRef<'_>, error: FleaError, kind: FailureKind) -> FleaError {
     let parent = if kind == FailureKind::MovedParent {
         ParentState::Replaced
     } else {
@@ -308,10 +291,15 @@ fn discard_stage(p: &mut Progress, dst: &Path, stage: StageRef<'_>, mut error: F
             return error;
         }
     }
+    let kind = if parent == ParentState::Replaced { FailureKind::MovedParent } else { kind };
+    retain_stage(p, dst, stage, error, kind)
+}
+
+fn retain_stage(p: &mut Progress, dst: &Path, stage: StageRef<'_>, mut error: FleaError, kind: FailureKind) -> FleaError {
     p.note_unverified_remnant();
     error.where_ = unheld::RETAINED.into();
     let error = with_leftover(error, stage.named);
-    if kind == FailureKind::Error && parent != ParentState::Replaced {
+    if kind == FailureKind::Error {
         return left_partial(p, &dst.with_file_name(stage.leaf), error);
     }
     error

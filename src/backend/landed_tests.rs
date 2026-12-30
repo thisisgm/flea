@@ -228,7 +228,7 @@ fn in_place_upload_can_settle_length_and_mtime_after_close() {
     let mut progress = progress(&cancel, &mut sink, true);
     super::regular::commit_staged(super::regular::Commit {
         src: here(&src), dst: here(&dst), stage: &stage, done: 4, len: 4, total: 4,
-        durable: false, inflight: false, send_final_bytes: false,
+        durable: false, inflight: false, send_final_bytes: false, proof: None,
     }, file, &mut progress).unwrap();
     assert_eq!(std::fs::read(&dst).unwrap(), b"done");
 }

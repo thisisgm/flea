@@ -107,3 +107,18 @@ pub(super) fn torn(p: &mut Progress, dst: At, stage: &Stage, w: File) -> FleaErr
     drop(w);
     e
 }
+
+pub(in crate::backend::copyfile) fn retain_unverified(p: &mut Progress<'_>, path: Option<std::path::PathBuf>, mut e: FleaError) -> FleaError {
+    p.note_unverified_remnant();
+    e.where_ = unheld::RETAINED.to_string();
+    if let Some(path) = path {
+        if crate::backend::collide::cancelled(&e.msg) {
+            let leftover = crate::backend::collide::MTP_LEFTOVER;
+            e.msg.push_str(&format!("{leftover}{:?}.", flea::bytename::path_text(&path)));
+        } else {
+            e.msg.push_str(&format!("; left at {:?}", flea::bytename::path_text(&path)));
+        }
+        return left_partial(p, &path, e);
+    }
+    e
+}

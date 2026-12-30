@@ -191,9 +191,9 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
 }
 
 #[test]
-fn cancel_mid_copy_kills_gio_and_leaves_no_temp_file() {
+fn cancel_mid_copy_kills_gio_and_reports_unverified_stage() {
     run_in_child(
-        "cancel_mid_copy_kills_gio_and_leaves_no_temp_file",
+        "cancel_mid_copy_kills_gio_and_reports_unverified_stage",
         "cancel",
         |root| {
             test_set_min_bytes(Some(1));
@@ -229,11 +229,10 @@ fn cancel_mid_copy_kills_gio_and_leaves_no_temp_file() {
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             waiter.join().unwrap();
-            assert_eq!(err.msg, "cancelled");
-            assert!(
-                fs::read_dir(&local_dir).unwrap().next().is_none(),
-                "cancel must remove the verified partial download"
-            );
+            let stage = fs::read_dir(&local_dir).unwrap().next().unwrap().unwrap().path();
+            assert!(err.msg.starts_with("cancelled") && err.msg.contains(&*stage.to_string_lossy()));
+            assert_eq!(fs::read(stage.join("part")).unwrap(), b"half");
+            assert!(!dst.exists());
         },
     );
 }

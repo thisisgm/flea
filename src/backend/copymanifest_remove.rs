@@ -35,14 +35,14 @@ pub(crate) fn remove_owned_in(handle: &Handle, mounts: &str, copies: &mut CopyCl
         Ok(Ok(magic)) => magic.is_none_or(|magic| !own_times(magic)),
         _ => return Outcome::Fallback,
     };
-    remove_owned_at(handle, &handle.root, mounts, (false, true, times), copies)
+    remove_owned_at(handle, &handle.root, mounts, (false, times), copies)
 }
 
 pub(crate) fn remove_owned_at(
     handle: &Handle,
     root: &Path,
     mounts: &str,
-    (claimed, isolate_leaves, times): (bool, bool, bool),
+    (claimed, times): (bool, bool),
     copies: &mut CopyClaims,
 ) -> Outcome {
     let mut report = Report {
@@ -50,6 +50,7 @@ pub(crate) fn remove_owned_at(
         removed: 0,
         kept: Vec::new(),
         unsaved: false,
+        retained: None,
     };
     let Ok(Some(records)) = handle.records() else { return Outcome::Fallback };
     let mut offset = records.end();
@@ -64,8 +65,8 @@ pub(crate) fn remove_owned_at(
         let Some(record) = decode(&bytes) else {
             return unfinished(handle, report, processed - 1);
         };
-        remove_one(handle, root, &record, mounts, (claimed, isolate_leaves, times), copies, &mut report);
-        if report.unsaved || report.kept.first().is_some_and(|kept| kept.reason == LEFT) {
+        remove_one(handle, root, &record, mounts, (claimed, times), copies, &mut report);
+        if report.unsaved || report.retained.is_some() || report.kept.first().is_some_and(|kept| kept.reason == LEFT) {
             break;
         }
     }
@@ -108,7 +109,7 @@ pub(super) fn remove_one(
     root: &Path,
     record: &Decoded,
     mounts: &str,
-    (claimed, isolate_leaves, times): (bool, bool, bool),
+    (claimed, times): (bool, bool),
     copies: &mut CopyClaims,
     report: &mut Report,
 ) {
@@ -181,7 +182,7 @@ pub(super) fn remove_one(
                     &abs,
                     &shown,
                     &current,
-                    claimed || share != Share::Other || !isolate_leaves,
+                    claimed || share != Share::Other,
                     |path, _| std::fs::remove_file(path).map(|()| true),
                 )
             })
@@ -207,10 +208,13 @@ pub(super) fn remove_one(
                 reason: "its recovery record could not be saved",
             });
         }
-        Err(Refused::Kept(kept)) => report.kept.push(Kept {
-            path: (kept.0).0.unwrap_or(shown),
-            reason: NOT_RETURNED,
-        }),
+        Err(Refused::Kept(kept)) => {
+            report.kept.push(Kept {
+                path: (kept.0).0.clone().unwrap_or(shown),
+                reason: "it could not be returned",
+            });
+            report.retained = Some(kept);
+        }
         Err(_) => report.kept.push(Kept {
             path: shown,
             reason: NOT_REMOVED,
@@ -218,5 +222,4 @@ pub(super) fn remove_one(
     }
 }
 
-pub(super) const NOT_RETURNED: &str = "it could not be returned";
 pub(super) const NOT_REMOVED: &str = "it could not be removed";

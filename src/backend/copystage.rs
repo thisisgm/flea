@@ -99,6 +99,12 @@ impl Stage {
         retained_folder(held)
     }
 
+    // This is a diagnostic path. Reading the descriptor link does not wait for the share.
+    pub(super) fn reported_folder(&self) -> Option<PathBuf> {
+        let Held::PrivateDir(_, held) = &self.held else { return None };
+        std::fs::read_link(crate::backend::copyfile::held_path(held)).ok()
+    }
+
     pub(super) fn settles_on_close(&self) -> bool {
         self.settles_on_close
     }

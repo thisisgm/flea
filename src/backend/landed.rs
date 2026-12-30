@@ -113,14 +113,32 @@ impl<'a> Written<'a> {
 
 // GVFS can finish an upload after close, so count it only after a fresh stat sees the requested length.
 pub(super) fn confirm(
-    p: &mut super::Progress, len: u64, dst: super::At<'_>, w: Option<std::fs::File>, written: Written<'_>,
+    p: &mut super::Progress, len: u64, dst: super::At<'_>, w: Option<std::fs::File>,
+    written: Written<'_>, proof: Option<&super::proof::Proof>,
 ) -> Result<Metadata, FleaError> {
     let result = w.map_or(Ok(()), close_file).map_err(Unlanded::Failed)
         .and_then(|()| await_landed(dst.at, len, p.cancel))
-        .and_then(|meta| matches_written(written, meta));
-    let meta = result.map_err(|error| land_failed(p, dst, written, error))?;
+        .and_then(|meta| matches_written(written, meta))
+        .and_then(|meta| proved(proof, dst.at, None, meta, p.cancel));
+    let meta = result.map_err(|error| {
+        if proof.is_some() {
+            return unverified(p, dst, error);
+        }
+        land_failed(p, dst, written, error)
+    })?;
     super::remember_landed(p, &meta);
     Ok(meta)
+}
+
+pub(super) fn proved(
+    proof: Option<&super::proof::Proof>, at: &Path, file: Option<&std::fs::File>,
+    landed: Metadata, cancel: &AtomicBool,
+) -> Result<Metadata, Unlanded> {
+    let Some(proof) = proof else { return Ok(landed) };
+    let checked = proof.verify(file, at, cancel).map_err(|_| {
+        if cancel.load(Ordering::Relaxed) { Unlanded::Cancelled } else { Unlanded::Replaced }
+    })?;
+    matches_written(Written::Exact(&landed), checked)
 }
 
 // The staged inode must be the one the final name shows, even when another file has the requested length.
@@ -132,6 +150,11 @@ pub(super) fn matches_written(written: Written<'_>, landed: Metadata) -> Result<
 pub(super) fn still_written(written: Written<'_>, at: &Path) -> Option<Metadata> {
     let meta = at.symlink_metadata().ok()?;
     written.is(&meta).then_some(meta)
+}
+
+pub(super) fn unverified(p: &mut super::Progress, dst: super::At, error: Unlanded) -> FleaError {
+    let path = crate::backend::opsreq::destdir::spelled(dst.named).into_owned();
+    super::regular::retain_unverified(p, Some(path), error.error("copy", dst.named))
 }
 
 pub(super) fn land_failed(p: &mut super::Progress, dst: super::At, written: Written<'_>, error: Unlanded) -> FleaError {

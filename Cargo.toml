@@ -31,6 +31,8 @@ memchr = "2.8.3"
 png = { version = "=0.18.1", default-features = false }
 regex = "1.13.1"
 regex-syntax = "0.8.11"
+# Reuse the digest library already built for Flea AirDrop.
+ring = "=0.17.14"
 sha2 = "0.10"
 swash = { version = "=0.2.10", default-features = false, features = ["std", "render"] }
 unicode-normalization = "0.1.25"

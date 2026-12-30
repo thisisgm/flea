@@ -191,7 +191,7 @@ fn a_directory_filled_after_the_copy_is_kept_with_its_reason() {
 #[test]
 fn the_undo_line_reads_as_whole_sentences_for_each_count() {
     let kept = |path: &str, reason: &'static str| Kept { path: PathBuf::from(path), reason };
-    let line = |total, removed, kept| summarize(&Report { total, removed, kept, unsaved: false });
+    let line = |total, removed, kept| summarize(&Report { total, removed, kept, unsaved: false, retained: None });
     assert_eq!(line(1, 1, vec![]), "Undo removed 1 of 1 copied item.");
     assert_eq!(line(4, 4, vec![]), "Undo removed 4 of 4 copied items.");
     assert_eq!(line(1, 0, vec![kept("/d/a", "it is not empty")]), "Undo removed 0 of 1 copied item. /d/a was kept: it is not empty.");
@@ -206,7 +206,7 @@ fn the_undo_line_reads_as_whole_sentences_for_each_count() {
 fn an_unreadable_record_is_kept_with_a_plain_reason() {
     let d = TestDir::new("manifestunreadable");
     let handle = recorded(&d, &["a.bin"]);
-    let report = match unfinished(&handle, Report { total: handle.count, removed: 0, kept: Vec::new(), unsaved: false }, 1) {
+    let report = match unfinished(&handle, Report { total: handle.count, removed: 0, kept: Vec::new(), unsaved: false, retained: None }, 1) {
         Outcome::Done(report) => report,
         Outcome::Fallback => panic!("a stream damaged after a verified deletion never falls back"),
     };

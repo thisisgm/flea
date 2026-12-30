@@ -1206,6 +1206,7 @@ dependencies = [
  "proptest",
  "regex",
  "regex-syntax",
+ "ring",
  "rustix",
  "sha2",
  "swash",

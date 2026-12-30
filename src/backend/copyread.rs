@@ -11,7 +11,7 @@ use std::time::Duration;
 pub(crate) const FUSE_MAGIC: i64 = 0x65735546;
 pub(crate) const NFS_MAGIC: i64 = 0x6969;
 // Worker reads poll Cancel every 25 ms; synchronous cleanup still waits for an unresponsive destination device.
-const CANCEL_POLL: Duration = Duration::from_millis(25);
+pub(super) const CANCEL_POLL: Duration = Duration::from_millis(25);
 // Four workers bound the threads, source descriptors and chunk buffers retained by cancelled FUSE reads.
 const MAX_READ_WORKERS: usize = 4;
 static LIVE_READ_WORKERS: AtomicUsize = AtomicUsize::new(0);
@@ -32,10 +32,10 @@ unsafe extern "C" {
     fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
 }
 
-struct WorkerSlot;
+pub(super) struct WorkerSlot;
 
 impl WorkerSlot {
-    fn claim() -> Option<WorkerSlot> {
+    pub(super) fn claim() -> Option<WorkerSlot> {
         LIVE_READ_WORKERS
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |live| {
                 if live < MAX_READ_WORKERS {
@@ -97,7 +97,7 @@ impl PendingRead {
     }
 }
 
-fn spawn_reader(work: impl FnOnce() + Send + 'static) -> io::Result<std::thread::JoinHandle<()>> {
+pub(super) fn spawn_reader(work: impl FnOnce() + Send + 'static) -> io::Result<std::thread::JoinHandle<()>> {
     #[cfg(test)]
     if TEST_SPAWN_FAILURE.with(|slot| slot.replace(false)) {
         return Err(io::ErrorKind::Other.into());

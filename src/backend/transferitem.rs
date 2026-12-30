@@ -79,12 +79,15 @@ pub(crate) fn partial_step(src: &Path, source: ItemIdentity, p: &mut Progress, e
         manifest = crate::backend::copymanifest::finish_complete(None, &path, p.copied_entries);
     }
     let published = p.durability.as_mut().and_then(|d| d.landed.take());
-    let refused = match (published, ItemIdentity::inspect(&path)) {
-        (_, Err(record)) => record.msg,
-        (None, Ok(_)) => "the copy could not be read as it landed".to_string(),
-        (Some(was), Ok(now)) if !was.unchanged_for_move(&now) => "the destination changed".to_string(),
-        (Some(_), Ok(_)) if manifest.is_none() && p.unverified_remnant() => "there is no record of the items in it".to_string(),
-        (Some(_), Ok(created)) => {
+    if published.is_none() && crate::backend::collide::cancelled(&err.msg) {
+        return None;
+    }
+    let refused = match published.map(|was| (was, ItemIdentity::inspect(&path))) {
+        Some((_, Err(record))) => record.msg,
+        None => "the copy could not be read as it landed".to_string(),
+        Some((was, Ok(now))) if !was.unchanged_for_move(&now) => "the destination changed".to_string(),
+        Some((_, Ok(_))) if manifest.is_none() && p.unverified_remnant() => "there is no record of the items in it".to_string(),
+        Some((_, Ok(created))) => {
             let mut step = undo::copied_as(src, &path, source, created);
             if let Step::Copied { manifest: records, .. } = &mut step {
                 *records = manifest;

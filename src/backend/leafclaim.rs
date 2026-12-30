@@ -110,16 +110,16 @@ fn unavailable(error: &io::Error) -> bool {
         || error.raw_os_error() == Some(libc::EXDEV)
 }
 
-fn direct_remove(path: &Path, expected: &ItemIdentity, remove: impl FnOnce(&Path, bool) -> io::Result<bool>) -> Result<(), Refused> {
+fn direct_remove(path: &Path, expected: &ItemIdentity, remove: impl FnOnce(&Path, bool) -> Result<bool, Refused>) -> Result<(), Refused> {
     let found = path.symlink_metadata().map_err(Refused::Io)?;
     if !expected.unchanged_for_move(&ItemIdentity::record(&found)) {
         return Err(Refused::Replaced);
     }
-    remove(path, false).map_err(Refused::Io)?.then_some(()).ok_or(Refused::Replaced)
+    remove(path, false)?.then_some(()).ok_or(Refused::Replaced)
 }
 
 // Without a private folder the unlink follows a look at the name, so a folder others can write to refuses instead.
-fn unclaimed(path: &Path, why: io::Error, expected: &ItemIdentity, remove: impl FnOnce(&Path, bool) -> io::Result<bool>) -> Result<(), Refused> {
+fn unclaimed(path: &Path, why: io::Error, expected: &ItemIdentity, remove: impl FnOnce(&Path, bool) -> Result<bool, Refused>) -> Result<(), Refused> {
     if path.parent().is_none_or(privatedir::place::others_can_swap) {
         return Err(Refused::Io(match why.kind() {
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => why,
@@ -153,6 +153,19 @@ impl CopyClaims {
         expected: &ItemIdentity,
         skip_claim: bool,
         remove: impl FnOnce(&Path, bool) -> io::Result<bool>,
+    ) -> Result<(), Refused> {
+        self.remove_checked(path, shown, expected, skip_claim, |at, claimed| {
+            remove(at, claimed).map_err(Refused::Io)
+        })
+    }
+
+    pub(crate) fn remove_checked(
+        &mut self,
+        path: &Path,
+        shown: &Path,
+        expected: &ItemIdentity,
+        skip_claim: bool,
+        remove: impl FnOnce(&Path, bool) -> Result<bool, Refused>,
     ) -> Result<(), Refused> {
         let (Some(parent), Some(key), Some(leaf)) = (path.parent(), shown.parent(), path.file_name()) else {
             return Err(Refused::Io(ErrorKind::InvalidInput.into()));
@@ -208,7 +221,13 @@ impl CopyClaims {
             Ok(now) if expected.unedited(now) => match remove(&claimed, true) {
                 Ok(true) => return Ok(()),
                 Ok(false) => Refused::Replaced,
-                Err(error) => Refused::Io(error),
+                Err(kept @ Refused::Kept(_)) => {
+                    if let Some(record) = record.as_mut() {
+                        record.keep();
+                    }
+                    return Err(kept);
+                }
+                Err(error) => error,
             },
             Ok(_) => Refused::Replaced,
             Err(_) => Refused::Io(io::Error::other("the claimed item could not be verified")),

@@ -115,6 +115,7 @@ pub struct Report {
     pub kept: Vec<Kept>,
     // No recovery record could be saved for the last item kept, which ended the removal there.
     pub unsaved: bool,
+    pub(crate) retained: Option<crate::backend::undo::leafclaim::Retained>,
 }
 
 // Fallback means the stream never verified a record, so nothing is removed.

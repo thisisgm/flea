@@ -1,19 +1,18 @@
 // GIO supplies bytes on stdout. Only Flea opens and writes the destination descriptor.
-use crate::backend::{copystage::Stage, undo::ItemIdentity};
-use sha2::{Digest, Sha256};
-use std::fs::{File, Metadata};
+use super::super::proof::{hasher, Proof};
+use ring::digest::Context;
+use std::fs::File;
 use std::io::{self, Write};
-use std::os::unix::fs::FileExt;
 
 pub(super) struct Download {
-    digest: Sha256,
+    digest: Context,
     done: u64,
     expected: u64,
 }
 
 impl Download {
     pub(super) fn new(expected: u64) -> Self {
-        Self { digest: Sha256::new(), done: 0, expected }
+        Self { digest: hasher(), done: 0, expected }
     }
 
     pub(super) fn write(&mut self, file: &mut File, mut bytes: &[u8]) -> io::Result<u64> {
@@ -35,30 +34,7 @@ impl Download {
         Ok(self.done)
     }
 
-    // A second writer can still reach the named stage, even from another NFS client.
-    // Check what the held file contains and what the name points to before using either.
-    pub(super) fn verify(self, stage: &Stage, file: &File) -> Option<Metadata> {
-        let meta = file.metadata().ok()?;
-        if meta.len() != self.done || !stage.still_written(Some(&meta)) {
-            return None;
-        }
-        let mut digest = Sha256::new();
-        let mut buf = [0; 64 * 1024];
-        let mut at = 0;
-        while at < self.done {
-            let n = (self.done - at).min(buf.len() as u64) as usize;
-            file.read_exact_at(&mut buf[..n], at).ok()?;
-            digest.update(&buf[..n]);
-            at += n as u64;
-        }
-        let now = file.metadata().ok()?;
-        if digest.finalize() == self.digest.finalize()
-            && ItemIdentity::record(&meta).unchanged_for_move(&ItemIdentity::record(&now))
-            && stage.still_written(Some(&meta))
-        {
-            Some(meta)
-        } else {
-            None
-        }
+    pub(super) fn proof(self) -> Proof {
+        Proof::new(self.done, self.digest)
     }
 }

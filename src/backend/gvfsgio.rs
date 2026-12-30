@@ -1,13 +1,13 @@
 // Shared gio runner for MTP pushes and GVFS network copy/move/remove, with optional progress and cancel.
-use crate::backend::child::{wait_for_exit, Woke};
+use crate::backend::child::exit_fd;
 use std::ffi::OsStr;
 use std::io::{self, Read};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[path = "gvfsgio_parse.rs"]
 mod parse;
@@ -18,7 +18,8 @@ pub(super) use parse::clean_gio_error;
 pub(super) use parse::parse_progress;
 
 const ERR_LIMIT: usize = 16 * 1024;
-const POLL_STEP: Duration = Duration::from_millis(25);
+const POLL_MS: i32 = 25;
+const DRAIN_CHUNKS: usize = 4;
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[cfg(test)]
@@ -189,9 +190,9 @@ fn run_gio(
     mut output: Output<'_>,
     cancel: &AtomicBool,
 ) -> Result<Outcome, GioErr> {
-    let (mut stdout, out) =
+    let (stdout, out) =
         make_pipe().map_err(|e| GioErr::Pipe(format!("could not capture gio output: {e}")))?;
-    let (mut stderr, err) =
+    let (stderr, err) =
         make_pipe().map_err(|e| GioErr::Pipe(format!("could not capture gio errors: {e}")))?;
     let mut cmd = Command::new("gio");
     cmd.args(args)
@@ -202,46 +203,17 @@ fn run_gio(
     die_with_parent(&mut cmd);
     let mut child = cmd.spawn().map_err(GioErr::Start)?;
 
-    let mut diag = Vec::new();
-    let status = loop {
-        if let Err(e) = drain_both(&mut stdout, &mut stderr, &mut output, &mut diag, cancel) {
+    let result = read_result(&mut child, Some(stdout), Some(stderr), &mut output, cancel);
+    let (status, diag) = match result {
+        Ok(result) => result,
+        Err(e) => {
             stop_child(&mut child);
             if e.kind() == io::ErrorKind::Interrupted && cancel.load(Ordering::Relaxed) {
                 return Ok(Outcome::Cancelled);
             }
             return Err(GioErr::Io(format!("could not read gio output: {e}")));
         }
-        if cancel.load(Ordering::Relaxed) {
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => {
-                    stop_child(&mut child);
-                    return Ok(Outcome::Cancelled);
-                }
-                Err(e) => {
-                    stop_child(&mut child);
-                    return Err(GioErr::Io(format!("could not wait for gio: {e}")));
-                }
-            }
-        }
-        match wait_for_exit(&child, Instant::now() + POLL_STEP) {
-            Woke::Deadline => {}
-            Woke::Exited => {
-                break child
-                    .wait()
-                    .map_err(|e| GioErr::Io(format!("could not wait for gio: {e}")))?;
-            }
-            Woke::Failed(e) => {
-                stop_child(&mut child);
-                return Err(GioErr::Io(format!("could not wait for gio: {e}")));
-            }
-        }
     };
-    if matches!(&output, Output::Bytes(_)) && cancel.load(Ordering::Relaxed) {
-        return Ok(Outcome::Cancelled);
-    }
-    drain_both(&mut stdout, &mut stderr, &mut output, &mut diag, cancel)
-        .map_err(|e| GioErr::Io(format!("could not read gio output: {e}")))?;
     if !status.success() {
         return Err(GioErr::Failed(
             status,
@@ -285,44 +257,71 @@ fn make_pipe() -> io::Result<(UnixStream, Stdio)> {
     Ok((reader, Stdio::from(OwnedFd::from(writer))))
 }
 
-fn drain_both(
-    stdout: &mut UnixStream,
-    stderr: &mut UnixStream,
+fn read_result(
+    child: &mut Child,
+    mut stdout: Option<UnixStream>,
+    mut stderr: Option<UnixStream>,
     output: &mut Output<'_>,
-    diag: &mut Vec<u8>,
     cancel: &AtomicBool,
-) -> io::Result<()> {
-    // Only byte streams stop mid-drain. Copy/move still parse a completed helper's final status.
-    drain_stream(stdout, |chunk| {
-        if matches!(&output, Output::Bytes(_)) && cancel.load(Ordering::Relaxed) {
-            return Err(io::Error::from(io::ErrorKind::Interrupted));
+) -> io::Result<(ExitStatus, Vec<u8>)> {
+    let pidfd = exit_fd(child)?;
+    let mut diag = Vec::new();
+    let mut status = None;
+    loop {
+        let out_more = drain_stream(&mut stdout, cancel, |chunk| output.feed(chunk))?;
+        let err_more = drain_stream(&mut stderr, cancel, |chunk| {
+            let take = chunk.len().min(ERR_LIMIT.saturating_sub(diag.len()));
+            diag.extend_from_slice(&chunk[..take]);
+            Ok(())
+        })?;
+        if let Some(status) = status {
+            if !out_more && !err_more {
+                return Ok((status, diag));
+            }
+            continue;
         }
-        output.feed(chunk)
-    })?;
-    drain_stream(stderr, |chunk| {
-        let take = chunk.len().min(ERR_LIMIT.saturating_sub(diag.len()));
-        diag.extend_from_slice(&chunk[..take]);
-        Ok(())
-    })
+        status = child.try_wait()?;
+        if status.is_none() && !out_more && !err_more {
+            poll_output(&pidfd, stdout.as_ref(), stderr.as_ref())?;
+        }
+    }
 }
 
-fn drain_stream(stream: &mut UnixStream, mut on_bytes: impl FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
+fn poll_output(pidfd: &OwnedFd, stdout: Option<&UnixStream>, stderr: Option<&UnixStream>) -> io::Result<()> {
+    let mut fds = [pidfd.as_raw_fd(), stdout.map_or(-1, AsRawFd::as_raw_fd), stderr.map_or(-1, AsRawFd::as_raw_fd)]
+        .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+    if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, POLL_MS) } < 0 {
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+fn drain_stream(
+    stream: &mut Option<UnixStream>,
+    cancel: &AtomicBool,
+    mut on_bytes: impl FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<bool> {
     let mut buf = [0u8; 64 * 1024];
-    loop {
-        match stream.read(&mut buf) {
-            Ok(0) => return Ok(()),
-            Ok(n) => on_bytes(&buf[..n])?,
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-                ) =>
-            {
-                return Ok(());
+    for _ in 0..DRAIN_CHUNKS {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let Some(reader) = stream.as_mut() else { return Ok(false) };
+        match reader.read(&mut buf) {
+            Ok(0) => {
+                *stream = None;
+                return Ok(false);
             }
+            Ok(n) => on_bytes(&buf[..n])?,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
         }
     }
+    Ok(true)
 }
 
 fn stop_child(child: &mut Child) {

@@ -342,6 +342,9 @@ pub(crate) use link::test_after_link;
 #[path = "copymove.rs"]
 mod movement;
 pub(crate) use movement::{all_shown, verify_copied_tree};
+#[path = "copyproof.rs"]
+mod proof;
+
 #[path = "copyregular.rs"]
 mod regular;
 #[path = "copyroot.rs"]

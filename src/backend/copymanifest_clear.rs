@@ -1,10 +1,10 @@
 // Take a copy back by its records: only what they name goes, so an item that another program put there keeps the folder.
-use super::remove::{held_entry, remove_one, NOT_REMOVED, NOT_RETURNED};
+use super::remove::{held_entry, remove_one, NOT_REMOVED};
 use super::verify::times_hold;
 use super::{Coverage, Handle, Records, Report, Writer, decode};
 use crate::backend::copyfile::held_path;
 use crate::backend::undo::ItemIdentity;
-use crate::backend::undo::leafclaim::CopyClaims;
+use crate::backend::undo::leafclaim::{CopyClaims, Refused};
 use std::fs::Permissions;
 use std::io;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -12,10 +12,6 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 impl Writer {
-    pub(crate) fn clear(&mut self, named: &Path, at: &Path, claimed: bool) -> bool {
-        self.try_clear(named, at, claimed).unwrap_or(false)
-    }
-
     // Whether a recorded folder was closed by its own mode and is open to its owner now.
     pub(crate) fn lend(&mut self, named: &Path, at: &Path) -> bool {
         let Ok(prefix) = named.strip_prefix(&self.root) else { return false };
@@ -24,29 +20,32 @@ impl Writer {
     }
 
     // A cancel has already ended the copy, so cleanup uses the recorded items regardless of the cancel flag.
-    pub(crate) fn try_clear(&mut self, named: &Path, at: &Path, claimed: bool) -> io::Result<bool> {
+    pub(crate) fn try_clear(&mut self, named: &Path, at: &Path, claimed: bool) -> Result<bool, Refused> {
         if !self.usable() {
             return Ok(false);
         }
         // A merge keeps the records of all its folders together, and this one's are those below its place there.
         let Ok(prefix) = named.strip_prefix(&self.root).map(Path::to_path_buf) else { return Ok(false) };
-        let records = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end).map_err(io::Error::other)?;
+        let records = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end).map_err(io::Error::other).map_err(Refused::Io)?;
         // A drive that does not tell its type gets the strict comparison, which only ever leaves more.
         let times = times_hold(at, named, &AtomicBool::new(false)).unwrap_or(true);
         let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
         let handle = Handle { records: None, saved: None, root: named.to_path_buf(), count: self.count, coverage: Coverage::Partial };
-        lend_folders(&records, &prefix, at)?;
-        let mut report = Report { total: self.count, removed: 0, kept: Vec::new(), unsaved: false };
+        lend_folders(&records, &prefix, at).map_err(Refused::Io)?;
+        let mut report = Report { total: self.count, removed: 0, kept: Vec::new(), unsaved: false, retained: None };
         let mut claims = CopyClaims::default();
         let mut offset = records.end();
-        while let Some(bytes) = records.previous(&mut offset).map_err(io::Error::other)? {
+        while let Some(bytes) = records.previous(&mut offset).map_err(|e| Refused::Io(io::Error::other(e)))? {
             let Some(mut record) = decode(&bytes) else { return Ok(false) };
             let Ok(rel) = record.rel.strip_prefix(&prefix) else { continue };
             record.rel = rel.to_path_buf();
-            remove_one(&handle, at, &record, &mounts, (claimed, true, times), &mut claims, &mut report);
+            remove_one(&handle, at, &record, &mounts, (claimed, times), &mut claims, &mut report);
+            if let Some(kept) = report.retained.take() {
+                return Err(Refused::Kept(kept));
+            }
         }
-        if report.unsaved || report.kept.iter().any(|item| matches!(item.reason, NOT_RETURNED | NOT_REMOVED)) {
-            return Err(io::Error::other(super::summarize(&report)));
+        if report.unsaved || report.kept.iter().any(|item| item.reason == NOT_REMOVED) {
+            return Err(Refused::Io(io::Error::other(super::summarize(&report))));
         }
         Ok(at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound))
     }

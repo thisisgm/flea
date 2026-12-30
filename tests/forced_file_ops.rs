@@ -186,4 +186,15 @@ cases! {
     r16_missing_list_directory_with_prefix
     r16_list_file_is_directory
     r16_folder_manifest_hold
+    r17_download_late_edit
+    r17_download_late_edit_sync_failure
+    r17_upload_replaced_stage
+    r17_upload_edited_before_rename
+    r17_fuse_move_edited_after_close
+    r17_undo_unclaimed_root_checks_child_mode
+    r17_manifest_keeps_retained_child_path
+    r17_download_refuses_public_stage
+    r17_cancel_download_readback
+    r17_cancel_upload_readback
+    r17_cancel_stderr_flood
 }

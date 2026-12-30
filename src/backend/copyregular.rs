@@ -2,6 +2,7 @@ use super::{
     cancel_err, cancelled, copy_err, keep_mtime, landed, mode_for_source, mtp, stamps,
     touch, At, Progress,
 };
+use super::proof::{hasher, Proof};
 use super::{kernel, space, stream};
 use crate::backend::{
     copyread::{Reader, FUSE_MAGIC},
@@ -16,7 +17,7 @@ use std::fs::{File, Metadata};
 #[path = "copydiscard.rs"]
 mod discard;
 pub(super) use discard::torn_error;
-pub(super) use discard::discard_copy;
+pub(super) use discard::{discard_copy, retain_unverified};
 use discard::{left_half_written, torn};
 
 pub(super) struct TreeFile<'a> {
@@ -143,6 +144,7 @@ pub(super) fn copy_file_with(
         && kernel::local(dest_magic)
         && !stream::test_uses_stream();
     let target = Target { dst, stage: &stage };
+    let mut digest = (p.for_move && stage.settles_on_close()).then(hasher);
     let transfer = stream::Transfer {
         target: &target,
         source: src,
@@ -151,6 +153,7 @@ pub(super) fn copy_file_with(
         durable,
         fast,
         holes_kept: dest_magic.is_some_and(|magic| magic != FUSE_MAGIC),
+        proof: digest.as_mut(),
     };
     let result = transfer.run(&mut r, &mut w, buffer, p);
     learned
@@ -201,6 +204,7 @@ pub(super) fn copy_file_with(
             durable,
             inflight,
             send_final_bytes: false,
+            proof: digest.map(|digest| Proof::new(done, digest)),
         },
         w,
         p,
@@ -217,6 +221,7 @@ pub(super) struct Commit<'a> {
     pub durable: bool,
     pub inflight: bool,
     pub send_final_bytes: bool,
+    pub proof: Option<Proof>,
 }
 
 pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Result<(), FleaError> {
@@ -227,13 +232,33 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     // A batch_syncfs stick confirms 64 files with one syncfs, so a small file skips its own fsync.
     let batch = commit.durable && !commit.stage.settles_on_close()
         && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
-    if commit.durable && (!batch || commit.inflight) {
-        crate::backend::durable::fsync_file(&w).map_err(|e| target.sync_failure(p, &w, e))?;
-    }
-    // Only a drive that finishes a file after its close, or dates it then, can show another length or date than the open file had.
-    // Everywhere else that is an edit. A move and a copy with records want the date on SMB as well.
+    let synced = if commit.durable && (!batch || commit.inflight) {
+        crate::backend::durable::fsync_file(&w)
+    } else {
+        Ok(())
+    };
+    let seen = if let Some(proof) = commit.proof.as_ref().filter(|_| commit.stage.private_folder()) {
+        let checked = proof.verify(Some(&w), commit.stage.at(), p.cancel);
+        if let Err(e) = synced {
+            if let Some(durability) = p.durability.as_mut() {
+                durability.note_file_failed();
+            }
+            let error = from_io("copy", &commit.dst.named.to_string_lossy(), &e);
+            return Err(match checked {
+                Ok(meta) => discard_copy(p, commit.dst, commit.stage, Some(&meta), error),
+                Err(_) => retain_unverified(p, commit.stage.reported_folder(), error),
+            });
+        }
+        Ok(checked.map_err(|_| {
+            let error = proof_error(p, commit.dst);
+            retain_unverified(p, commit.stage.reported_folder(), error)
+        })?)
+    } else {
+        synced.map_err(|e| target.sync_failure(p, &w, e))?;
+        w.metadata()
+    };
+    // Settling writes can take their final size and date on close.
     let settling = commit.stage.settles_on_close() || !p.for_move && p.manifest.is_none() && commit.stage.own_times();
-    let seen = w.metadata();
     let written = landed::Written::of(&seen, settling, commit.stage.steady());
     // NFS keeps an open file whose part name goes as .nfs until it closes, so a named part closes before it takes the name.
     let w = if !batch && commit.stage.sibling_leaf().is_some() {
@@ -250,7 +275,8 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     if batch {
         // A held file closes in a wave after its batch's syncfs, so only its fresh size is checked here.
         let checked = landed::await_landed(commit.dst.at, commit.len, p.cancel)
-            .and_then(|meta| landed::matches_written(written, meta));
+            .and_then(|meta| landed::matches_written(written, meta))
+            .and_then(|meta| landed::proved(commit.proof.as_ref(), commit.dst.at, w.as_ref(), meta, p.cancel));
         match checked {
             Ok(meta) => {
                 super::remember_landed(p, &meta);
@@ -259,6 +285,9 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
             Err(e) => {
                 if let Some(durability) = p.durability.as_mut() {
                     durability.note_file_failed();
+                }
+                if commit.proof.is_some() {
+                    return Err(landed::unverified(p, commit.dst, e));
                 }
                 let error = landed::land_failed(p, commit.dst, written, e);
                 record_landed(p, commit.dst, written, None);
@@ -276,14 +305,20 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
             durability.hold(w, if commit.inflight { 0 } else { commit.done });
             Ok(held)
         }
-        (w, _) => landed::confirm(p, commit.len, commit.dst, w, written).map(Some),
+        (w, _) => landed::confirm(p, commit.len, commit.dst, w, written, commit.proof.as_ref()).map(Some),
     };
-    record_landed(p, commit.dst, written, result.as_ref().ok().and_then(Option::as_ref));
+    if result.is_ok() || commit.proof.is_none() {
+        record_landed(p, commit.dst, written, result.as_ref().ok().and_then(Option::as_ref));
+    }
     result?;
     if let Some(carried) = p.tree.as_mut() {
         *carried += commit.done;
     }
     Ok(())
+}
+
+fn proof_error(p: &Progress, dst: At) -> FleaError {
+    if cancelled(p) { cancel_err(dst.named) } else { torn_error(p, dst) }
 }
 
 // A tree copy reports its running total and no file size, so the bar tracks the whole tree.

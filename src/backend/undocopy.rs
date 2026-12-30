@@ -21,7 +21,12 @@ pub(super) fn remove_copied(
         msg: format!("{what} changed since this operation, so undo left it in place"),
     };
     if created.is_unproven() {
-        return Err(copymanifest::undo_err(to, "the drive did not show where a copied link leads, so undo left the copy in place".into()));
+        let why = if created.is_file() {
+            "the copy could not be identified as the file this operation created, so undo left it in place"
+        } else {
+            "the drive did not show where a copied link leads, so undo left the copy in place"
+        };
+        return Err(copymanifest::undo_err(to, why.into()));
     }
     let current = created.asked_in(to, mounts)?;
     let manifest_root =
@@ -47,9 +52,9 @@ pub(super) fn remove_copied(
     let mut children = super::leafclaim::CopyClaims::default();
     let removed = freed
         .copies
-        .remove(to, &current, share != Share::Other, |at, claimed| {
+        .remove_checked(to, to, &current, share != Share::Other, |at, claimed| {
             let Some(handle) = manifest else {
-                std::fs::remove_file(at)?;
+                std::fs::remove_file(at).map_err(Refused::Io)?;
                 return Ok(true);
             };
             // A whole copy goes whole or not at all, so one edit keeps every item beside it.
@@ -70,16 +75,19 @@ pub(super) fn remove_copied(
                     }
                 }
             }
-            match copymanifest::remove_owned_at(handle, at, mounts, (claimed, false, times), &mut children) {
+            match copymanifest::remove_owned_at(handle, at, mounts, (claimed, times), &mut children) {
                 Outcome::Done(report) if report.kept.is_empty() => match at.symlink_metadata() {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
-                    Err(e) => Err(e),
+                    Err(e) => Err(Refused::Io(e)),
                     Ok(_) => {
                         partial_done = true;
                         Ok(false)
                     }
                 },
-                Outcome::Done(report) => {
+                Outcome::Done(mut report) => {
+                    if let Some(kept) = report.retained.take() {
+                        return Err(Refused::Kept(kept));
+                    }
                     detail = Some(copymanifest::undo_err(to, copymanifest::summarize(&report)));
                     Ok(false)
                 }

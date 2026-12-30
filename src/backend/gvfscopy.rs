@@ -1,9 +1,10 @@
 // Native GIO transfers for GVFS network mounts (sftp and smb-share), staged both ways.
 use super::gio;
 use super::mtp::{check_parent, gvfs_copy_route, gvfs_route, GvfsRoute};
-use super::regular::{commit_staged, discard_copy, torn_error, Commit};
+use super::proof::Proof;
+use super::regular::{commit_staged, discard_copy, retain_unverified, torn_error, Commit};
 use super::stream::FIRST_CONFIRM_BYTES;
-use super::{cancel_err, cancelled, copy_err, keep_mtime, left_partial, At, Progress};
+use super::{cancel_err, cancelled, copy_err, keep_mtime, At, Progress};
 use crate::backend::{
     copyread::FUSE_MAGIC,
     copystage::{self, Stage},
@@ -152,54 +153,54 @@ fn download(
             Err(msg) => Some(copy_err(req.dst.named, &msg)),
         }
     };
-    let Some(meta) = output.verify(&stage, &file) else {
-        let error = error.unwrap_or_else(|| torn_error(p, req.dst));
-        return Some(Err(download_leftover(p, stage.retained_folder(), error)));
+    let proof = output.proof();
+    let stage_meta = match proof.verify(Some(&file), stage.at(), p.cancel) {
+        Ok(meta) => meta,
+        Err(_) => {
+            let error = if cancelled(p) { cancel_err(req.dst.named) } else {
+                error.unwrap_or_else(|| torn_error(p, req.dst))
+            };
+            return Some(Err(retain_unverified(p, stage.reported_folder(), error)));
+        }
     };
     if let Some(error) = error {
-        let discarded = discard_copy(p, req.dst, &stage, Some(&meta), error);
-        if no_gio && !cancelled(p) && discarded.where_ == unheld::UNHELD {
+        let rejected = discard_copy(p, req.dst, &stage, Some(&stage_meta), error);
+        if no_gio && !cancelled(p) && rejected.where_ == unheld::UNHELD {
             return None;
         }
-        return Some(Err(discarded));
+        return Some(Err(rejected));
     }
-    Some(finish_download(
-        &req,
-        &src_named,
-        src_parent_held.as_ref(),
-        (stage, file, meta),
-        p,
-    ))
+    Some(finish_download(&req, &src_named, src_parent_held.as_ref(), (stage, file, stage_meta, proof), p))
 }
 
 fn finish_download(
     req: &Request<'_>,
     src_named: &Path,
     src_parent_held: Option<&Metadata>,
-    (stage, w, stage_meta): (Stage, File, Metadata),
+    (stage, w, stage_meta, proof): (Stage, File, Metadata, Proof),
     p: &mut Progress<'_>,
 ) -> Result<(), FleaError> {
-    let discard = |p: &mut Progress<'_>, error| discard_copy(p, req.dst, &stage, Some(&stage_meta), error);
+    let reject = |p: &mut Progress<'_>, error| discard_copy(p, req.dst, &stage, Some(&stage_meta), error);
     if cancelled(p) {
-        return Err(discard(p, cancel_err(req.dst.named)));
+        return Err(reject(p, cancel_err(req.dst.named)));
     }
     if let Some(held) = src_parent_held
         && let Some(named_parent) = src_named.parent()
         && let Err(e) = check_parent(req.src.named, held, fs::metadata(named_parent))
     {
-        return Err(discard(p, e));
+        return Err(reject(p, e));
     }
     if up::source_changed(req.src_meta, req.source.as_file(), req.src.at)
         || named_source_changed(req.src_meta, src_named)
     {
-        return Err(discard(p, torn_error(p, req.dst)));
+        return Err(reject(p, torn_error(p, req.dst)));
     }
     let len = req.src_meta.len();
     if stage_meta.len() != len {
-        return Err(discard(p, copy_err(req.dst.named, super::landed::FILE_UNCONFIRMED)));
+        return Err(reject(p, copy_err(req.dst.named, super::landed::FILE_UNCONFIRMED)));
     }
     if !stage.still_written(Some(&stage_meta)) {
-        return Err(discard(p, torn_error(p, req.dst)));
+        return Err(reject(p, torn_error(p, req.dst)));
     }
     let _ = w.set_permissions(Permissions::from_mode(req.mode));
     keep_mtime(&w, req.src_meta);
@@ -215,6 +216,7 @@ fn finish_download(
             durable: req.durable,
             inflight: len >= FIRST_CONFIRM_BYTES,
             send_final_bytes: true,
+            proof: Some(proof),
         },
         w,
         p,
@@ -232,11 +234,19 @@ fn local_stage(req: &Request<'_>, dst_parent: &Path, p: &mut Progress<'_>) -> Re
         }
         let io_error = |e| from_io("copy", &req.dst.named.to_string_lossy(), &e);
         let held = super::open_dir(&dir_at).map_err(|e| {
-            download_leftover(p, Some(destdir::spelled(&dir_at).into_owned()), io_error(e))
+            retain_unverified(p, Some(destdir::spelled(&dir_at).into_owned()), io_error(e))
         })?;
+        let safe = held.metadata().is_ok_and(|meta| {
+            meta.is_dir() && meta.uid() == unsafe { libc::geteuid() }
+                && meta.mode() & 0o7777 == 0o700
+        });
+        if !safe {
+            return Err(retain_unverified(p, Some(destdir::spelled(&dir_at).into_owned()),
+                copy_err(req.dst.named, "the download staging folder is not private")));
+        }
         let file_at = super::held_path(&held).join("part");
         let file = fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600)
-            .open(&file_at).map_err(|e| download_leftover(p, copystage::retained_folder(&held), io_error(e)))?;
+            .open(&file_at).map_err(|e| retain_unverified(p, copystage::retained_folder(&held), io_error(e)))?;
         return Ok((Stage::existing_in_dir(dir_at, file_at, held, req.dest_magic), file));
     }
     Err(copy_err(req.dst.named, "could not reserve a temporary file"))
@@ -307,16 +317,6 @@ pub(super) fn preflight(req: &Request<'_>, p: &Progress<'_>) -> Result<(), FleaE
 
 fn refused_entry(e: &io::Error, dst: At<'_>, p: &Progress<'_>, src_at: &Path) -> FleaError {
     unheld::refused(Kind::Entry, e, dst, p.tree.is_some().then_some(src_at))
-}
-
-fn download_leftover(p: &mut Progress<'_>, path: Option<std::path::PathBuf>, mut e: FleaError) -> FleaError {
-    p.note_unverified_remnant();
-    e.where_ = unheld::RETAINED.to_string();
-    if let Some(path) = path {
-        e.msg.push_str(&format!("; left at {:?}", path.to_string_lossy()));
-        return left_partial(p, &path, e);
-    }
-    e
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@ use super::regular::{report_landed, Target};
 use super::{cancelled, kernel, At, Progress};
 use crate::backend::{copyread::Reader, durable};
 use crate::error::FleaError;
+use ring::digest::Context;
 use std::fs::{File, Metadata};
 use std::io::{Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt;
@@ -94,6 +95,7 @@ pub(super) struct Transfer<'a> {
     pub durable: bool,
     pub fast: bool,
     pub holes_kept: bool,
+    pub proof: Option<&'a mut Context>,
 }
 
 impl Transfer<'_> {
@@ -112,6 +114,7 @@ impl Transfer<'_> {
             durable,
             fast,
             holes_kept,
+            mut proof,
         } = self;
         let dst = target.dst;
         let mut range = fast
@@ -175,6 +178,9 @@ impl Transfer<'_> {
                     break;
                 }
                 write_chunk(w, &buffer[..n]).map_err(|e| target.failure(p, w, dst, e))?;
+                if let Some(digest) = proof.as_deref_mut() {
+                    digest.update(&buffer[..n]);
+                }
                 n
             };
             #[cfg(test)]

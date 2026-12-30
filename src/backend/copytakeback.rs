@@ -24,20 +24,21 @@ pub(crate) const MISSING_RECORDS: &str = "the record of this copied folder could
 pub(crate) fn take_back_copy(dst: &Path, copied: &ItemIdentity, made: Made<'_>) -> Result<(), leafclaim::Refused> {
     let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
     let share = copied.share(&mounts);
-    leafclaim::CopyClaims::default().remove(dst, copied, share == Share::Sshfs, |at, claimed| {
+    leafclaim::CopyClaims::default().remove_checked(dst, dst, copied, share == Share::Sshfs, |at, claimed| {
         if !copied.is_dir() {
-            return std::fs::remove_file(at).map(|()| true);
+            return std::fs::remove_file(at).map(|()| true).map_err(leafclaim::Refused::Io);
         }
         // The move has failed already, so its cancel does not end the look that decides what happens to the copy.
         let never = AtomicBool::new(false);
         match made.records.and_then(|writer| writer.usable().then_some(writer)) {
             Some(writer) => match look(writer, dst, at, &never) {
-                Tree::Untouched if writer.clear(dst, at, claimed) => Ok(true),
-                Tree::Untouched => Err(io::Error::other("part of it is still there")),
+                Tree::Untouched => writer.try_clear(dst, at, claimed).and_then(|cleared| {
+                    if cleared { Ok(true) } else { Err(leafclaim::Refused::Io(io::Error::other("part of it is still there"))) }
+                }),
                 Tree::Changed(_) => Ok(false),
-                Tree::Unreadable => Err(io::Error::other(UNKNOWN_DRIVE)),
+                Tree::Unreadable => Err(leafclaim::Refused::Io(io::Error::other(UNKNOWN_DRIVE))),
             },
-            None => Err(io::Error::other(MISSING_RECORDS)),
+            None => Err(leafclaim::Refused::Io(io::Error::other(MISSING_RECORDS))),
         }
     })
 }
