@@ -197,22 +197,22 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
         "toggleSelect" => {
             if m.rows.contains_key(&m.cursor) {
                 if m.selected.remove(&m.cursor) {
-                    m.relist.input.unmark_row(m.cursor, m.selected.is_empty());
+                    m.unmark_row(m.cursor);
                 } else {
                     let painted = m.relist.input.cursor_is_painted(m);
                     m.selected.insert(m.cursor);
-                    m.relist.input.mark_row(m.cursor, painted);
+                    m.mark_row(m.cursor, painted);
                 }
             }
         }
         "selectNext" => {
             if m.rows.contains_key(&m.cursor) {
                 if m.selected.remove(&m.cursor) {
-                    m.relist.input.unmark_row(m.cursor, m.selected.is_empty());
+                    m.unmark_row(m.cursor);
                 } else {
                     let painted = m.relist.input.cursor_is_painted(m);
                     m.selected.insert(m.cursor);
-                    m.relist.input.mark_row(m.cursor, painted);
+                    m.mark_row(m.cursor, painted);
                 }
             }
             m.move_by(1, false, w)?;

@@ -150,13 +150,20 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
     let now = Instant::now();
     let mut screen = render::Screen::new();
     let mut out = Vec::new();
-    let size = render::TerminalSize {
-        columns: 80,
-        lines: 5,
-    };
 
     screen
-        .draw_to(&m, &theme, &map, size, Duration::ZERO, now, &mut out)
+        .draw_to(
+            &m,
+            &theme,
+            &map,
+            render::TerminalSize {
+                columns: 80,
+                lines: 5,
+            },
+            Duration::ZERO,
+            now,
+            &mut out,
+        )
         .unwrap();
     m.note_painted_surface(screen.drawn_surface());
     let _ = m.relist.input.take_unseen_probes();
@@ -218,13 +225,42 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
         "unchanged frames must skip unseen-set and viewport walks"
     );
 
-    // Bulk removal via filter reply reconciles unseen_marks cleanly.
+    // Repeated unchanged waiting-filter frames with unseen marks also reuse FrameKey in O(1).
     m.apply_filter("r0".into(), &mut wire).unwrap();
     let req = drain(&mut wire)
         .into_iter()
         .rev()
         .find(|line| wire::text(line, "c") == "filter")
         .expect("filter request sent");
+    assert!(m.name_filter.waiting);
+    out.clear();
+    screen
+        .draw_to(
+            &m,
+            &theme,
+            &map,
+            render::TerminalSize {
+                columns: 80,
+                lines: 5,
+            },
+            Duration::ZERO,
+            now,
+            &mut out,
+        )
+        .unwrap();
+    let waiting_surface = screen.drawn_surface();
+    m.note_painted_surface(waiting_surface);
+    let _ = m.relist.input.take_unseen_probes();
+    for _ in 0..20 {
+        m.note_painted_surface(waiting_surface);
+    }
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 0),
+        "unchanged waiting-filter frames must skip visible() and unseen walks"
+    );
+
+    // Bulk removal via filter reply reconciles unseen_marks cleanly in O(min(S, U)).
     m.receive(
         jsondoc::parse(&format!(
             r#"{{"t":"filtered","id":{},"query":"r0","n":100000,"rows":[0],"listing":1}}"#,
@@ -237,6 +273,6 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
     assert_eq!(m.selected.len(), 1);
     assert_eq!(m.relist.input.unseen_marks_len(), 0);
     let (sync_probes, _) = m.relist.input.take_unseen_probes();
-    assert_eq!(sync_probes, K - 1);
+    assert_eq!(sync_probes, 1);
     wire::finish(wire, reader);
 }

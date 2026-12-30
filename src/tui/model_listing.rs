@@ -289,14 +289,18 @@ impl Model {
         keep: impl Fn(usize) -> bool,
         incoming: impl IntoIterator<Item = (usize, Row, Option<String>)>,
     ) {
-        self.rows.retain(|&i, _| keep(i));
-        self.row_sources.retain(|&i, _| keep(i));
-        for (index, row, source) in incoming {
-            self.rows.insert(index, row);
-            if let Some(source) = source {
-                self.row_sources.insert(index, source);
-            } else {
-                self.row_sources.remove(&index);
+        if !self.selected.is_empty() && self.relist.input.is_tracking_paint() {
+            self.publish_checked_rows(keep, incoming);
+        } else {
+            self.rows.retain(|&i, _| keep(i));
+            self.row_sources.retain(|&i, _| keep(i));
+            for (index, row, source) in incoming {
+                self.rows.insert(index, row);
+                if let Some(source) = source {
+                    self.row_sources.insert(index, source);
+                } else {
+                    self.row_sources.remove(&index);
+                }
             }
         }
         self.rows_rev = self.rows_rev.wrapping_add(1);
@@ -362,9 +366,9 @@ impl Model {
         }
         if extend {
             self.selected.insert(old);
-            self.relist.input.mark_row(old, old_painted);
+            self.mark_row(old, old_painted);
             self.selected.insert(self.cursor);
-            self.relist.input.mark_row(self.cursor, self.cursor == old && old_painted);
+            self.mark_row(self.cursor, self.cursor == old && old_painted);
         }
         self.window(wire)
     }

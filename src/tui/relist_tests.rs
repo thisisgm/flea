@@ -213,3 +213,7 @@ mod r8;
 mod r8_cursor;
 #[path = "relist_r8_modal_tests.rs"]
 mod r8_modal;
+#[path = "relist_r9_tests.rs"]
+mod r9;
+#[path = "relist_r9_overlay_tests.rs"]
+mod r9_overlay;

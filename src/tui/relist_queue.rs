@@ -1,11 +1,17 @@
 //! Queued key buffer state and last-painted snapshot tracking for same-folder re-lists.
+#[path = "relist_marks.rs"]
+mod marks;
 #[path = "relist_paint.rs"]
 mod paint;
 
-use crate::tui::{input::Key, relist::TargetSnapshot};
+use crate::tui::{
+    input::Key,
+    relist::{RowIdentity, TargetSnapshot},
+};
+use marks::{MarksPaint, UnseenMarks};
 use paint::PaintedFrame;
 use std::{
-    collections::{BTreeSet, VecDeque},
+    collections::{BTreeMap, VecDeque},
     time::Instant,
 };
 
@@ -31,14 +37,6 @@ pub(super) enum JumpWait {
     AwaitingReply,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum MarksPaint {
-    #[default]
-    None,
-    BulkUnseen,
-    Identified,
-}
-
 #[derive(Default)]
 enum Painted {
     #[default]
@@ -56,7 +54,8 @@ pub(in crate::tui) struct Input {
     pub(super) jump_wait: JumpWait,
     painted: Painted,
     marks_paint: MarksPaint,
-    unseen_marks: BTreeSet<usize>,
+    unseen_marks: UnseenMarks,
+    seen_marks: BTreeMap<usize, RowIdentity>,
     marks_rev: u64,
     #[cfg(test)]
     unseen_sync_probes: usize,

@@ -15,13 +15,27 @@ pub(super) use input::{buffer_key, replay_keys, Input};
 
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::tui) struct RowIdentity {
-    path: PathBuf,
-    source: Option<String>,
-    directory: bool,
-    mode: usize,
-    size: usize,
-    modified: i64,
-    link: String,
+    pub(in crate::tui) path: PathBuf,
+    pub(in crate::tui) source: Option<String>,
+    pub(in crate::tui) directory: bool,
+    pub(in crate::tui) mode: usize,
+    pub(in crate::tui) size: usize,
+    pub(in crate::tui) modified: i64,
+    pub(in crate::tui) link: String,
+}
+
+impl RowIdentity {
+    pub(in crate::tui) fn from_row(dir: &std::path::Path, row: &Row, source: Option<&str>) -> Self {
+        Self {
+            path: dir.join(flea::bytename::text_path(&row.name)),
+            source: source.map(str::to_owned),
+            directory: row.directory,
+            mode: row.mode,
+            size: row.size,
+            modified: row.modified,
+            link: row.link.clone(),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -55,15 +69,11 @@ pub(in crate::tui) enum ArmTargets {
 }
 
 fn row_identity_of(model: &Model, index: usize, row: &Row) -> RowIdentity {
-    RowIdentity {
-        path: model.row_path(row),
-        source: model.row_sources.get(&index).cloned(),
-        directory: row.directory,
-        mode: row.mode,
-        size: row.size,
-        modified: row.modified,
-        link: row.link.clone(),
-    }
+    RowIdentity::from_row(
+        &model.path,
+        row,
+        model.row_sources.get(&index).map(String::as_str),
+    )
 }
 
 pub(in crate::tui) fn row_identity(model: &Model) -> Option<RowIdentity> {
@@ -71,16 +81,8 @@ pub(in crate::tui) fn row_identity(model: &Model) -> Option<RowIdentity> {
         return None;
     }
     let row = model.rows.get(&model.cursor)?;
-    let path = model.current_path()?;
-    Some(RowIdentity {
-        path,
-        source: model.row_sources.get(&model.cursor).cloned(),
-        directory: row.directory,
-        mode: row.mode,
-        size: row.size,
-        modified: row.modified,
-        link: row.link.clone(),
-    })
+    let _path = model.current_path()?;
+    Some(row_identity_of(model, model.cursor, row))
 }
 
 pub(in crate::tui) fn target_snapshot(model: &Model) -> Option<TargetSnapshot> {

@@ -141,10 +141,6 @@ pub(super) fn render_rows(
     let thumb_col = layout::visual_start(m, left + middle + usize::from(m.preview_visible), 1) + 1;
     let blank_left = " ".repeat(left);
     let error = m.error_rows(columns.saturating_sub(2), body);
-    let visible_body = body.saturating_sub(error.len());
-    let uncovered_slots = (body / row_height).min(visible_body.div_ceil(row_height));
-    let mut drew_cursor = false;
-    let mut drew_marked = false;
 
     rows[0].push_str("\x1b[H");
     rows[0].push_str(&layout::header(m, base_theme, columns));
@@ -165,14 +161,6 @@ pub(super) fn render_rows(
         let _ = write!(line, "\x1b[{term_row};{left_sep_col}H{}\u{2502}{base}\x1b[{term_row};{middle_col}H", base_theme.border);
         if let Some((index, entry)) = visible.get(y / row_height).filter(|_| y / row_height < body / row_height).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
             let marked = m.selected.contains(&index);
-            if y % row_height == 0 && y < visible_body {
-                if index == m.cursor {
-                    drew_cursor = true;
-                }
-                if marked {
-                    drew_marked = true;
-                }
-            }
             let fuzzy = m.fuzzy_jump.matches(index);
             let style = RowStyle { cursor: index == m.cursor, focused, marked, dimmed: entry.mode == 0, rtl, fuzzy, ..Default::default() };
             if row_height == 2 && y % 2 == 1 {
@@ -211,14 +199,14 @@ pub(super) fn render_rows(
                 let _ = write!(line, "\x1b[{term_row};{thumb_col}H{}\u{2503}{base}", base_theme.frame);
             }
     }
-    let suggested = super::jump::draw(m, base_theme, columns, lines, rows);
+    let jump_occluded = super::jump::draw(m, base_theme, columns, lines, rows);
     let error_theme = if quicklook { theme } else { base_theme };
     let error_base = error_theme.base();
     for (at, text) in error.iter().enumerate() {
         let y = body - error.len() + at;
         rows[y + 2] = format!("\x1b[{};1H{error_base} {}{}{error_base} ", y + BODY_ROW, error_theme.error, fit(text, columns.saturating_sub(2)));
     }
-    let rule = if suggested || !error.is_empty() { layout::plain_rule(columns, base_theme) } else { layout::rule_for(m, columns, true, base_theme) };
+    let rule = if jump_occluded > 0 || !error.is_empty() { layout::plain_rule(columns, base_theme) } else { layout::rule_for(m, columns, true, base_theme) };
     let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{rule}", lines - 1);
     let (status, caret) = super::prompts::status(m, base_theme, columns.saturating_sub(2), elapsed);
     let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");
@@ -234,6 +222,24 @@ pub(super) fn render_rows(
         overlay.push_str(&super::look::card(m, theme, columns));
         // The error goes away by itself, so its rows are drawn once more, over the card.
         overlay.extend(rows[body + 2 - error.len()..body + 2].iter().map(String::as_str));
+    }
+    let visible_body = if overlay.is_empty() {
+        body.saturating_sub(error.len().max(jump_occluded))
+    } else {
+        0
+    };
+    let uncovered_slots = (body / row_height).min(visible_body.div_ceil(row_height));
+    let mut drew_cursor = false;
+    let mut drew_marked = false;
+    for &index in visible.iter().take(uncovered_slots) {
+        if m.rows.contains_key(&index) {
+            if index == m.cursor {
+                drew_cursor = true;
+            }
+            if m.selected.contains(&index) {
+                drew_marked = true;
+            }
+        }
     }
     let surface = DrawnSurface::Visible {
         cursor: drew_cursor,

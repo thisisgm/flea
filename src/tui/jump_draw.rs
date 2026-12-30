@@ -13,20 +13,20 @@ const MAX_VISIBLE_ROWS: usize = 8;
 const SOURCE_MIN_COLUMNS: usize = 60;
 const SOURCE_GAP: usize = 2;
 
-// True when the list took body rows, so the footer rule below it has no pane dividers left to join.
-pub fn draw(m: &Model, theme: &Theme, columns: usize, lines: usize, rows: &mut [String]) -> bool {
+// Returns how many bottom body rows the suggestion list (plus its rule) overwrote.
+pub fn draw(m: &Model, theme: &Theme, columns: usize, lines: usize, rows: &mut [String]) -> usize {
     if columns < 2
         || !m
             .editor
             .as_ref()
             .is_some_and(|editor| editor.kind == "path")
     {
-        return false;
+        return 0;
     }
     let count = m.jump.suggestions.len();
     let body = layout::body_height(lines);
     if count == 0 || body == 0 {
-        return false;
+        return 0;
     }
     // The rule and the rows share half the body, with one row at least; a body of one row has no room for the rule.
     let visible = count
@@ -34,7 +34,8 @@ pub fn draw(m: &Model, theme: &Theme, columns: usize, lines: usize, rows: &mut [
         .min((body / 2).saturating_sub(1).max(1));
     let first = lines - 1 - visible;
     let base = theme.base();
-    if body > visible {
+    let has_rule = body > visible;
+    if has_rule {
         let rule = layout::rule_for(m, columns, true, theme);
         rows[first - 2] = format!("\x1b[{};1H{base}{rule}", first - 1);
     }
@@ -56,7 +57,7 @@ pub fn draw(m: &Model, theme: &Theme, columns: usize, lines: usize, rows: &mut [
         let row = row(&suggestion.display, &source, selected, columns, theme);
         rows[term - 1] = format!("\x1b[{term};1H{row}{base}");
     }
-    true
+    visible + usize::from(has_rule)
 }
 
 // One row of exactly columns cells: the edge, the path with its folder's own name kept whole, the source when it fits, one blank.

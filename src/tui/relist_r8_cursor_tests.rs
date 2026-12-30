@@ -12,10 +12,7 @@ use crate::tui::{
     render::{self, Screen},
     wire::{self, text},
 };
-use std::{
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::{path::PathBuf, time::Instant};
 
 #[test]
 fn loop4_r8_tui_edit_file_requires_painted_cursor_despite_marks() {
@@ -113,8 +110,9 @@ fn loop4_r8_tui_range_extend_and_unchanged_paint_stay_linear() {
     let _ = draw_frame(&mut screen, &m, 80, 5);
     let baseline_surface = screen.drawn_surface();
     m.note_painted_surface(baseline_surface);
+    let _ = m.relist.input.take_unseen_probes();
 
-    // Extend K times before drawing so intermediate indices 1..K stay unseen.
+    // Extend K times before drawing so intermediate indices 1..K stay unseen as one run.
     const K: usize = 2_000;
     const PAINTS: usize = 2_000;
     for _ in 0..K {
@@ -122,8 +120,15 @@ fn loop4_r8_tui_range_extend_and_unchanged_paint_stay_linear() {
     }
     drain(&mut wire);
     assert_eq!(m.selected.len(), K + 1);
+    assert_eq!(m.relist.input.unseen_marks_len(), K);
+    assert_eq!(m.relist.input.unseen_marks_runs(), 1);
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 0),
+        "growth-only Shift+J extensions must perform zero unseen-mark walks"
+    );
 
-    // Deliver only the last 1-row window and draw once.
+    // Deliver only the last 1-row window and draw once: probes only the single visible slot.
     receive(
         &mut m,
         &mut wire,
@@ -134,31 +139,53 @@ fn loop4_r8_tui_range_extend_and_unchanged_paint_stay_linear() {
     let _ = draw_frame(&mut screen, &m, 80, 5);
     let surface = screen.drawn_surface();
     m.note_painted_surface(surface);
+    assert_eq!(m.relist.input.take_unseen_probes(), (0, 1));
+    assert_eq!(m.relist.input.unseen_marks_len(), K - 1);
 
     // Intermediate indices remain unseen, so dd must still refuse Trash.
     send(&mut m, &mut wire, [Key::character('d', ""), Key::character('d', "")]);
     assert!(drain(&mut wire).iter().all(|line| text(line, "c") != "trash"));
 
-    // Repeated unchanged paints with U = K - 1 offscreen unseen marks must stay O(1).
-    let paint_start = Instant::now();
+    // Repeated unchanged paints with U = K - 1 offscreen unseen marks must hit O(1) reuse.
     for _ in 0..PAINTS {
         m.note_painted_surface(surface);
     }
-    let paint_elapsed = paint_start.elapsed();
-    assert!(
-        paint_elapsed < Duration::from_millis(50),
-        "unchanged paint with {K} offscreen unseen marks must stay O(1), took {paint_elapsed:?}"
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 0),
+        "unchanged paints with {K} offscreen unseen marks must perform zero walks"
     );
 
-    // Repeated remember_selection calls on growth-only state must not walk unseen marks.
-    let sel_start = Instant::now();
+    // Repeated remember_selection calls must not walk unseen marks.
     for _ in 0..PAINTS {
         m.remember_selection();
     }
-    let sel_elapsed = sel_start.elapsed();
-    assert!(
-        sel_elapsed < Duration::from_millis(50),
-        "remember_selection with {K} offscreen unseen marks must not walk unseen_marks, took {sel_elapsed:?}"
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 0),
+        "remember_selection with {K} offscreen unseen marks must perform zero unseen walks"
+    );
+
+    // Per-step window landings and paints visit exactly one visible slot per step.
+    const STEPS: usize = 32;
+    for step in 1..=STEPS {
+        send(&mut m, &mut wire, [Key::character('J', "shift")]);
+        drain(&mut wire);
+        let row = K + step;
+        receive(
+            &mut m,
+            &mut wire,
+            &format!(
+                r#"{{"t":"rows","listing":1,"start":{row},"rows":[{{"n":"r{row}.txt","source":"1:{row}:32768"}}]}}"#
+            ),
+        );
+        let _ = draw_frame(&mut screen, &m, 80, 5);
+        m.note_painted_surface(screen.drawn_surface());
+    }
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, STEPS),
+        "per-step 1-slot paints must probe exactly one viewport slot per step"
     );
     wire::finish(wire, reader);
 }

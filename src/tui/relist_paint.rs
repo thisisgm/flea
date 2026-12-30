@@ -1,14 +1,11 @@
-//! Painted terminal surface and mark-exposure tracking for same-folder re-lists.
-use super::{Input, MarksPaint, Painted};
+//! Painted terminal surface and exact slot-exposure tracking for same-folder re-lists.
+use super::{Input, Painted};
 use crate::tui::{
     model::Model,
     relist::{same_proven_target, target_snapshot, TargetSnapshot},
     render::DrawnSurface,
 };
-use std::{
-    collections::BTreeSet,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct FrameKey {
@@ -17,7 +14,9 @@ pub(super) struct FrameKey {
     cursor: usize,
     top: usize,
     capacity: usize,
+    row_height: usize,
     filtered: bool,
+    filter_waiting: bool,
     filter_id: usize,
     marks_rev: u64,
     selected_len: usize,
@@ -28,6 +27,8 @@ pub(super) struct FrameKey {
 pub(super) struct PaintedFrame {
     key: FrameKey,
     path: PathBuf,
+    filter: String,
+    painted_slots: Vec<Option<usize>>,
     snapshot: Option<TargetSnapshot>,
 }
 
@@ -40,44 +41,6 @@ impl Input {
     pub(super) fn note_painted_hidden(&mut self) {
         self.before_target = None;
         self.painted = Painted::Tracked(None);
-    }
-
-    pub(in crate::tui) fn clear_marks_paint(&mut self) {
-        if self.marks_paint != MarksPaint::None || !self.unseen_marks.is_empty() {
-            self.marks_paint = MarksPaint::None;
-            self.unseen_marks.clear();
-            self.marks_rev = self.marks_rev.wrapping_add(1);
-        }
-    }
-
-    pub(in crate::tui) fn mark_bulk_selection(&mut self, empty: bool) {
-        if empty {
-            self.clear_marks_paint();
-        } else {
-            self.marks_paint = MarksPaint::BulkUnseen;
-            self.unseen_marks.clear();
-            self.marks_rev = self.marks_rev.wrapping_add(1);
-        }
-    }
-
-    pub(in crate::tui) fn sync_marks(&mut self, selected: &BTreeSet<usize>) {
-        if selected.is_empty() {
-            self.clear_marks_paint();
-        } else if !self.unseen_marks.is_empty() {
-            let before = self.unseen_marks.len();
-            #[cfg(test)]
-            let probes = &mut self.unseen_sync_probes;
-            self.unseen_marks.retain(|index| {
-                #[cfg(test)]
-                {
-                    *probes += 1;
-                }
-                selected.contains(index)
-            });
-            if self.unseen_marks.len() != before {
-                self.marks_rev = self.marks_rev.wrapping_add(1);
-            }
-        }
     }
 
     pub(in crate::tui) fn cursor_is_painted(&self, model: &Model) -> bool {
@@ -93,6 +56,48 @@ impl Input {
         }
     }
 
+    fn frame_viewport_matches(&self, frame: &PaintedFrame, model: &Model) -> bool {
+        let filtered = !model.filter.is_empty();
+        let top = if filtered {
+            model.name_filter.top
+        } else {
+            model.top
+        };
+        frame.path == model.path
+            && frame.key.rows_rev == model.rows_rev
+            && frame.key.filtered == filtered
+            && frame.key.filter_waiting == model.name_filter.waiting
+            && frame.key.filter_id == model.name_filter.request_id()
+            && frame.key.top == top
+            && frame.key.row_height == crate::tui::contents::row_height(model)
+            && (!filtered || frame.filter == model.filter)
+    }
+
+    pub(in crate::tui) fn viewport_matches_painted(&self, model: &Model) -> bool {
+        match &self.painted {
+            Painted::Untracked => true,
+            Painted::Tracked(None) => false,
+            Painted::Tracked(Some(frame)) => self.frame_viewport_matches(frame, model),
+        }
+    }
+
+    pub(in crate::tui) fn slot_is_painted(
+        &self,
+        model: &Model,
+        offset: usize,
+        index: usize,
+    ) -> bool {
+        let Painted::Tracked(frame) = &self.painted else {
+            return true;
+        };
+        let Some(frame) = frame.as_deref() else {
+            return false;
+        };
+        self.frame_viewport_matches(frame, model)
+            && model.rows.contains_key(&index)
+            && frame.painted_slots.get(offset).copied().flatten() == Some(index)
+    }
+
     pub(in crate::tui) fn row_is_painted(&self, model: &Model, index: usize) -> bool {
         let Painted::Tracked(frame) = &self.painted else {
             return true;
@@ -100,62 +105,19 @@ impl Input {
         let Some(frame) = frame.as_deref() else {
             return false;
         };
-        if frame.path != model.path
-            || frame.key.rows_rev != model.rows_rev
-            || frame.key.filtered != !model.filter.is_empty()
-            || frame.key.filter_id != model.name_filter.request_id()
-            || !model.rows.contains_key(&index)
-        {
-            return false;
-        }
-        if index == frame.key.cursor && frame.key.surface.cursor_drawn() {
-            return true;
-        }
-        let slots = frame.key.surface.uncovered_slots();
-        if slots == 0 {
-            return false;
-        }
-        if !frame.key.filtered {
-            let end = frame.key.top.saturating_add(frame.key.capacity);
-            model
-                .rows
-                .range(frame.key.top..end)
-                .take(slots)
-                .any(|(&i, _)| i == index)
-        } else if let Some(rows) = model.name_filter.answered_rows(&model.filter) {
-            let start = frame.key.top.min(rows.len());
-            rows[start..]
-                .iter()
-                .take(frame.key.capacity.min(slots))
-                .any(|&i| i == index)
-        } else {
-            model.visible().into_iter().take(slots).any(|i| i == index)
-        }
+        self.frame_viewport_matches(frame, model)
+            && model.rows.contains_key(&index)
+            && frame.painted_slots.contains(&Some(index))
     }
 
-    pub(in crate::tui) fn mark_row(&mut self, index: usize, painted: bool) {
-        if !matches!(self.painted, Painted::Tracked(_)) {
-            return;
+    pub(super) fn painted_slots_if_matching(&self, model: &Model) -> Vec<usize> {
+        let Painted::Tracked(Some(frame)) = &self.painted else {
+            return Vec::new();
+        };
+        if !self.frame_viewport_matches(frame, model) {
+            return Vec::new();
         }
-        if painted {
-            if self.unseen_marks.remove(&index) {
-                self.marks_rev = self.marks_rev.wrapping_add(1);
-            }
-            if self.marks_paint == MarksPaint::None && self.unseen_marks.is_empty() {
-                self.marks_paint = MarksPaint::Identified;
-                self.marks_rev = self.marks_rev.wrapping_add(1);
-            }
-        } else if self.unseen_marks.insert(index) {
-            self.marks_rev = self.marks_rev.wrapping_add(1);
-        }
-    }
-
-    pub(in crate::tui) fn unmark_row(&mut self, index: usize, empty: bool) {
-        if empty {
-            self.clear_marks_paint();
-        } else if self.unseen_marks.remove(&index) {
-            self.marks_rev = self.marks_rev.wrapping_add(1);
-        }
+        frame.painted_slots.iter().copied().flatten().collect()
     }
 
     pub(in crate::tui) fn delete_card_painted(&self, action_id: usize, token: usize) -> bool {
@@ -174,10 +136,11 @@ impl Input {
         }
     }
 
-    fn painted_matches(&self, key: FrameKey, path: &Path) -> bool {
+    fn painted_matches(&self, key: FrameKey, path: &Path, filter: &str) -> bool {
         matches!(
             &self.painted,
-            Painted::Tracked(Some(frame)) if frame.key == key && frame.path == path
+            Painted::Tracked(Some(frame))
+                if frame.key == key && frame.path == path && frame.filter == filter
         )
     }
 
@@ -218,7 +181,7 @@ impl Input {
         if model.selected.is_empty() {
             self.cursor_target_is_painted(model, frame)
         } else {
-            self.marks_paint == MarksPaint::Identified && self.unseen_marks.is_empty()
+            self.marks_are_painted()
         }
     }
 
@@ -273,16 +236,11 @@ impl Input {
     }
 
     #[cfg(test)]
-    pub(super) fn take_unseen_probes(&mut self) -> (usize, usize) {
+    pub(in crate::tui::relist) fn take_unseen_probes(&mut self) -> (usize, usize) {
         (
             std::mem::take(&mut self.unseen_sync_probes),
             std::mem::take(&mut self.unseen_viewport_probes),
         )
-    }
-
-    #[cfg(test)]
-    pub(super) fn unseen_marks_len(&self) -> usize {
-        self.unseen_marks.len()
     }
 }
 
@@ -291,41 +249,32 @@ impl Model {
         self.relist.input.track_paint();
     }
 
-    fn clear_visible_unseen(&mut self, filtered: bool, top: usize, capacity: usize, slots: usize) {
-        let mut removed = false;
-        let visible = (filtered && self.name_filter.answered_rows(&self.filter).is_none())
-            .then(|| self.visible());
-        let unseen = &mut self.relist.input.unseen_marks;
-        #[cfg(test)]
-        let probes = &mut self.relist.input.unseen_viewport_probes;
-        let mut visit = |index: usize| {
-            #[cfg(test)]
-            {
-                *probes += 1;
-            }
-            removed |= unseen.remove(&index);
-        };
+    fn collect_painted_slots(
+        &self,
+        filtered: bool,
+        top: usize,
+        capacity: usize,
+        slots: usize,
+    ) -> Vec<Option<usize>> {
+        if slots == 0 {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(slots.min(capacity));
         if !filtered {
             for (&index, _) in self.rows.range(top..top.saturating_add(capacity)).take(slots) {
-                visit(index);
+                out.push(Some(index));
             }
         } else if let Some(rows) = self.name_filter.answered_rows(&self.filter) {
             let start = top.min(rows.len());
             for &index in rows[start..].iter().take(capacity.min(slots)) {
-                if self.rows.contains_key(&index) {
-                    visit(index);
-                }
+                out.push(self.rows.contains_key(&index).then_some(index));
             }
-        } else if let Some(visible) = visible {
-            for index in visible.into_iter().take(slots) {
-                if self.rows.contains_key(&index) {
-                    visit(index);
-                }
+        } else {
+            for index in self.visible().into_iter().take(slots) {
+                out.push(self.rows.contains_key(&index).then_some(index));
             }
         }
-        if removed {
-            self.relist.input.marks_rev = self.relist.input.marks_rev.wrapping_add(1);
-        }
+        out
     }
 
     pub(in crate::tui) fn note_painted_surface(&mut self, surface: DrawnSurface) {
@@ -339,6 +288,7 @@ impl Model {
         let filtered = !self.filter.is_empty();
         let top = if filtered { self.name_filter.top } else { self.top };
         let capacity = self.file_capacity();
+        let row_height = crate::tui::contents::row_height(self);
         let eligible = surface.cursor_drawn()
             && self.selected.is_empty()
             && self.rows.contains_key(&self.cursor)
@@ -350,35 +300,36 @@ impl Model {
             cursor: self.cursor,
             top,
             capacity,
+            row_height,
             filtered,
+            filter_waiting: self.name_filter.waiting,
             filter_id: self.name_filter.request_id(),
             marks_rev: self.relist.input.marks_rev,
             selected_len: self.selected.len(),
             eligible,
         };
-        let filter_wait_unseen =
-            filtered && self.name_filter.waiting && !self.relist.input.unseen_marks.is_empty();
-        if !filter_wait_unseen && self.relist.input.painted_matches(key, &self.path) {
+        if self.relist.input.painted_matches(key, &self.path, &self.filter) {
             return;
         }
+        let painted_slots =
+            self.collect_painted_slots(filtered, top, capacity, surface.uncovered_slots());
         if !self.selected.is_empty() {
-            let slots = surface.uncovered_slots();
-            if !self.relist.input.unseen_marks.is_empty() && slots > 0 {
-                self.clear_visible_unseen(filtered, top, capacity, slots);
-            }
-            if surface.marked_drawn()
-                && self.relist.input.unseen_marks.is_empty()
-                && self.relist.input.marks_paint != MarksPaint::Identified
-            {
-                self.relist.input.marks_paint = MarksPaint::Identified;
-                self.relist.input.marks_rev = self.relist.input.marks_rev.wrapping_add(1);
-            }
+            self.relist.input.note_painted_marks(
+                &self.path,
+                &self.selected,
+                &self.rows,
+                &self.row_sources,
+                &painted_slots,
+                surface.marked_drawn(),
+            );
             key.marks_rev = self.relist.input.marks_rev;
         }
         let snapshot = eligible.then(|| target_snapshot(self)).flatten();
         self.relist.input.set_painted(PaintedFrame {
             key,
             path: self.path.clone(),
+            filter: self.filter.clone(),
+            painted_slots,
             snapshot,
         });
     }
