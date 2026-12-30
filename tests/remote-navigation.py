@@ -57,12 +57,13 @@ class Fixture(unittest.TestCase):
         self.wire.send(c="list", path=str(folder), first=30)
         return self.wire.wait(lambda e: e["t"] == "listed" and e["path"] == str(folder), 7)
 
-    def navigate(self):
+    def navigate(self, folder=None):
+        folder = folder or self.local
         wait_for_file(self.root / "blocked")
         start = time.monotonic()
-        self.assertTrue(self.listed(self.local), self.wire.seen[-3:])
+        self.assertTrue(self.listed(folder), self.wire.seen[-3:])
         elapsed = time.monotonic() - start
-        print(f"local listed in {elapsed:.3f}s", flush=True)
+        print(f"{folder} listed in {elapsed:.3f}s", flush=True)
         self.assertFalse((self.root / "released").exists())
         return elapsed
 
@@ -87,13 +88,20 @@ class FuseNavigation(Fixture):
         self.assertFalse((self.root / "released").exists())
 
     def test_leave_blocked_window(self):
+        self.leave_blocked_window(self.local)
+
+    def test_root_supersedes_blocked_recents_window(self):
+        # Recents uses "/" as its base, but listing the real root leaves Recents.
+        self.leave_blocked_window(Path("/"))
+
+    def leave_blocked_window(self, destination):
         data = self.share / "data.txt"
         self.wire.send(c="listpaths", paths=[str(data)], first=1)
         rows = self.wire.wait(lambda e: e["t"] == "rows", 3)
         self.assertEqual(rows["rows"][0]["s"], len("payload"))
         self.hold("data.txt")
         self.wire.send(c="window", start=0, count=1)
-        self.assertLess(self.navigate(), 0.3)
+        self.assertLess(self.navigate(destination), 0.3)
         self.assertEqual(sum(e["t"] == "rows" for e in self.wire.seen), 1)
         self.wire.send(c="quit")
         self.assertEqual(self.wire.proc.wait(timeout=2), 0)

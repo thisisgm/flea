@@ -78,6 +78,8 @@ pub(crate) enum Ask {
 
 pub(crate) struct Host {
     pub view: Entity<QuickLook>,
+    // The view can close before the host receives its close event and restores focus.
+    open: bool,
     pub side: usize,
     pub token: u64,
     pub ask: Ask,
@@ -142,6 +144,7 @@ impl Shell {
             });
             self.quick_look = Some(Host {
                 view,
+                open: false,
                 side,
                 token: 0,
                 ask: Ask::Nothing,
@@ -324,6 +327,7 @@ impl Shell {
             view.set_info_facts(row.filter(|row| row.name == subject.name).map(Into::into));
             view.open(subject, revealed, cx);
         });
+        host.open = true;
         self.keyboard.context = context;
         self.keyboard.disarm();
         window.focus(&self.focus, cx);
@@ -362,19 +366,14 @@ impl Shell {
     fn quick_look_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.quick_look_drain();
         self.quick_look_release();
-        let Some(host) = self.quick_look.as_mut() else {
+        let Some(host) = self.quick_look.as_mut().filter(|host| host.open) else {
             return;
         };
+        host.open = false;
         host.follow = Default::default();
         host.markdown_view = Default::default();
         host.previewer = None;
-        if host.token == 0
-            && host.ask == Ask::Nothing
-            && host.row.is_none()
-            && host.answer.is_empty()
-        {
-            return;
-        }
+        host.meta = 0;
         host.token = 0;
         host.ask = Ask::Nothing;
         host.row = None;

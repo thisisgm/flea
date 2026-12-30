@@ -165,6 +165,11 @@ impl Gate {
         }
     }
 
+    // A Recents window shares the root's base, but listing the root leaves Recents.
+    pub(crate) fn mark_paths_window(&mut self) {
+        self.reading_paths = self.reading();
+    }
+
     fn clear_read(&mut self) {
         self.reading = None;
         self.reading_paths = false;

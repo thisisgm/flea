@@ -74,6 +74,7 @@ pub(crate) fn ask(
                 read: Ok((metas, ms, false)),
             })
         });
+        gate.mark_paths_window();
         return;
     }
     match read(st, start, count) {

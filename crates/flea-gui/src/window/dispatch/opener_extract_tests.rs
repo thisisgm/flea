@@ -281,11 +281,7 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
     sent();
     set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("enter");
-    assert_eq!(
-        extracts(),
-        Vec::<String>::new(),
-        "plugin:// archive must not auto-extract"
-    );
+    assert!(extracts().is_empty(), "Enter must not extract here");
     assert_eq!(
         looking(&shell, &mut cx),
         "true",
@@ -294,11 +290,7 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
     cx.simulate_keystrokes("escape");
     let centre = read(&shell, &mut cx, "rowCentre", &["0"]);
     press(&mut cx, &centre, 2);
-    assert_eq!(
-        extracts(),
-        Vec::<String>::new(),
-        "double-click on plugin:// archive must not auto-extract"
-    );
+    assert!(extracts().is_empty(), "Double-click must not extract");
     assert_eq!(
         looking(&shell, &mut cx),
         "true",
@@ -307,21 +299,20 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
     quit(&shell, &mut cx);
 }
 
+fn set_writable(shell: &Entity<crate::state::Shell>, cx: &VisualTestContext, dir: &str, on: bool) {
+    shell.read_with(cx, |s, _| {
+        let host = s.panes[0].as_ref().unwrap();
+        host.backend.as_ref().unwrap().test_writable(dir, on);
+    });
+}
+
 #[gpui::test]
 fn archive_open_respects_parent_permissions(cx: &mut TestAppContext) {
     for writable in [true, false] {
         let (shell, mut cx, _, _keep) = shell(cx);
         switch(&shell, &mut cx, true, true);
         land(&shell, &mut cx, "/files", vec![row("backup.zip", false)], 2);
-        shell.read_with(&cx, |s, _| {
-            s.panes[0]
-                .as_ref()
-                .unwrap()
-                .backend
-                .as_ref()
-                .unwrap()
-                .test_writable("/files", writable);
-        });
+        set_writable(&shell, &cx, "/files", writable);
         set_cursor(&shell, &mut cx, 0);
         cx.simulate_keystrokes("enter");
         assert_eq!(extracts().len(), usize::from(writable));
@@ -335,13 +326,7 @@ fn read_only_neighbour_archive_previews_the_requested_path(cx: &mut TestAppConte
     let (shell, mut cx, _, _keep) = shell(cx);
     switch(&shell, &mut cx, true, true);
     set_cursor(&shell, &mut cx, 1);
-    shell.read_with(&cx, |s, _| {
-        let host = s.panes[0].as_ref().unwrap();
-        host.backend
-            .as_ref()
-            .unwrap()
-            .test_writable("/other", false);
-    });
+    set_writable(&shell, &cx, "/other", false);
     sent();
     let path = "/other/backup.tar.zst";
     cx.update(|window, cx| {
@@ -375,8 +360,10 @@ fn read_only_neighbour_archive_previews_the_requested_path(cx: &mut TestAppConte
 #[gpui::test]
 fn neighbour_archive_uses_the_peek_permission_before_a_listing(cx: &mut TestAppContext) {
     use crate::{columns::peeks::Peeked, window::columns_tests::host};
+    use flea::keys::Context as Keys;
     let (shell, mut cx, _, _keep) = shell(cx);
     switch(&shell, &mut cx, true, true);
+    set_cursor(&shell, &mut cx, 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::Columns, window, cx);
@@ -395,5 +382,18 @@ fn neighbour_archive_uses_the_peek_permission_before_a_listing(cx: &mut TestAppC
     assert_eq!(looking(&shell, &mut cx), "true");
     assert!(extracts().is_empty());
     assert!(launched().is_empty());
+    shell.read_with(&cx, |s, _| {
+        assert_eq!(s.keyboard.context, Keys::Preview);
+        assert_ne!(s.quick_look.as_ref().unwrap().meta, 0);
+    });
+    cx.simulate_keystrokes("escape");
+    assert_eq!(looking(&shell, &mut cx), "false");
+    shell.read_with(&cx, |s, _| {
+        assert_eq!(s.keyboard.context, Keys::Listing);
+        assert_eq!(s.quick_look.as_ref().unwrap().meta, 0);
+    });
+    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "1");
+    cx.simulate_keystrokes("down");
+    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "2");
     quit(&shell, &mut cx);
 }
