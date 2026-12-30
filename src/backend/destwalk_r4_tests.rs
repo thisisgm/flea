@@ -28,6 +28,8 @@ mod r6_tests;
 mod r7_tests;
 #[path = "destwalk_r8_tests.rs"]
 mod r8_tests;
+#[path = "destwalk_r9_tests.rs"]
+mod r9_tests;
 
 pub(super) struct Guard;
 impl Drop for Guard {

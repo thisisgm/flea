@@ -15,22 +15,23 @@ use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::env;
 use std::fs;
-use std::io::Read;
+use std::io::{self, Read};
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const FAKE_MTP_GIO: &str = r#"#!/usr/bin/env python3
 from pathlib import Path
 import socket
 import sys
+from urllib.parse import unquote
 
-target = Path('gvfs/mtp:host=Phone') / sys.argv[-1].removeprefix('mtp://Phone/')
+target = Path('gvfs/mtp:host=Phone') / unquote(sys.argv[-1].removeprefix('mtp://Phone/'))
 target.write_bytes(b'partial-upload')
 sock = Path('gio-sock-path').read_text().strip()
 with socket.socket(socket.AF_UNIX) as conn:
@@ -90,27 +91,81 @@ fn r8_cancel_mtp_upload_after_earlier_sibling_failure_preserves_leftover_warning
     );
 }
 
+struct MtpRun {
+    item_errs: Vec<String>,
+    failed: usize,
+    skipped: usize,
+    cancelled: bool,
+    retry: Vec<PathBuf>,
+}
+
+fn wait_for_gio_ready(
+    listener: UnixListener,
+    cancel: Arc<AtomicBool>,
+    done: Arc<AtomicBool>,
+    release_rx: Receiver<()>,
+    timeout: Duration,
+) -> Result<(), String> {
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("failed to set listener nonblocking: {e}"))?;
+    let deadline = Instant::now() + timeout;
+    let mut conn = loop {
+        match listener.accept() {
+            Ok((conn, _)) => break conn,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                if done.load(Ordering::Acquire) {
+                    return Err("fake gio never connected before transfer finished".into());
+                }
+                if Instant::now() >= deadline {
+                    cancel.store(true, Ordering::Relaxed);
+                    return Err("timed out waiting for fake gio connection".into());
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => {
+                cancel.store(true, Ordering::Relaxed);
+                return Err(format!("fake gio accept failed: {e}"));
+            }
+        }
+    };
+    conn.set_nonblocking(false)
+        .map_err(|e| format!("failed to set accepted socket blocking: {e}"))?;
+    conn.set_read_timeout(Some(timeout))
+        .map_err(|e| format!("failed to set accepted socket read timeout: {e}"))?;
+    let mut ready = [0u8; 1];
+    if let Err(e) = conn.read_exact(&mut ready) {
+        cancel.store(true, Ordering::Relaxed);
+        return Err(format!("fake gio closed before sending readiness byte: {e}"));
+    }
+    if &ready != b"R" {
+        cancel.store(true, Ordering::Relaxed);
+        return Err(format!("unexpected fake gio readiness byte: {ready:?}"));
+    }
+    cancel.store(true, Ordering::Relaxed);
+    // Keep the accepted connection alive until transfer returns so fake gio stays alive until killed.
+    let _ = release_rx.recv_timeout(timeout);
+    Ok(())
+}
+
 fn run_mtp_with_cancel_on_gio(
     sock_path: &Path,
     src_top: &Path,
     dest: &Path,
     trip_dst: &Path,
     id: usize,
-) -> (Vec<String>, usize, bool, Vec<PathBuf>) {
+) -> MtpRun {
     let listener = UnixListener::bind(sock_path).unwrap();
     let cancel = Arc::new(AtomicBool::new(false));
-    let cancel_thread = Arc::clone(&cancel);
-    // Keep the accepted connection alive until transfer returns so fake gio stays alive until killed.
+    let done = Arc::new(AtomicBool::new(false));
     let (release_tx, release_rx) = channel::<()>();
-    let watcher = std::thread::spawn(move || {
-        let (mut conn, _) = listener.accept().unwrap();
-        conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let mut ready = [0u8; 1];
-        conn.read_exact(&mut ready).unwrap();
-        assert_eq!(&ready, b"R");
-        cancel_thread.store(true, Ordering::Relaxed);
-        let _ = release_rx.recv_timeout(Duration::from_secs(10));
-    });
+    let watcher = {
+        let cancel = Arc::clone(&cancel);
+        let done = Arc::clone(&done);
+        std::thread::spawn(move || {
+            wait_for_gio_ready(listener, cancel, done, release_rx, Duration::from_secs(10))
+        })
+    };
 
     let policy = merge_policy_full(src_top, dest, trip_dst, "replace");
     let meta = dest.metadata().unwrap();
@@ -118,8 +173,9 @@ fn run_mtp_with_cancel_on_gio(
     let checks = TransferChecks { selection: None, destination: Some(selected), collision: policy };
     let (tx, rx) = channel();
     run_transfer_checked(id, false, vec![src_top.exact_text().into_owned()], dest.to_path_buf(), cancel, tx, checks);
+    done.store(true, Ordering::Release);
     let _ = release_tx.send(());
-    watcher.join().unwrap();
+    watcher.join().unwrap().unwrap_or_else(|e| panic!("{e}"));
 
     let msgs: Vec<OpMsg> = rx.iter().collect();
     let item_errs: Vec<String> = msgs
@@ -129,16 +185,16 @@ fn run_mtp_with_cancel_on_gio(
             _ => None,
         })
         .collect();
-    let (failed, cancelled, retry) = msgs
+    let (failed, skipped, cancelled, retry) = msgs
         .iter()
         .find_map(|m| match m {
-            OpMsg::MergeDone { failed, cancelled, retry, .. } => {
-                Some((*failed, *cancelled, retry.iter().map(|(p, _)| p.clone()).collect()))
+            OpMsg::MergeDone { failed, skipped, cancelled, retry, .. } => {
+                Some((*failed, *skipped, *cancelled, retry.iter().map(|(p, _)| p.clone()).collect()))
             }
             _ => None,
         })
         .expect("MergeDone emitted");
-    (item_errs, failed, cancelled, retry)
+    MtpRun { item_errs, failed, skipped, cancelled, retry }
 }
 
 fn run_mtp_leftover_child(root: &Path) {
@@ -161,16 +217,16 @@ fn run_mtp_leftover_child(root: &Path) {
 
     let sock_path = root.join("gio-ready-main");
     fs::write(root.join("gio-sock-path"), sock_path.exact_text().as_ref()).unwrap();
-    let (item_errs, failed, cancelled, retry) =
-        run_mtp_with_cancel_on_gio(&sock_path, &src_top, &dest, &trip_dst, 201);
+    let run = run_mtp_with_cancel_on_gio(&sock_path, &src_top, &dest, &trip_dst, 201);
 
     let second_dst = dst_locked.join(second_name);
     let shown_second = second_dst.exact_text();
-    assert!(cancelled, "cancelled must stay true on MTP cancel");
-    assert_eq!(failed, 1, "earlier sibling failure must keep failed=1: {item_errs:?}");
-    assert_eq!(retry, vec![src_top.clone()], "retry must name failed top folder");
-    assert_eq!(item_errs.len(), 1, "expected one combined Item error: {item_errs:?}");
-    let err = &item_errs[0];
+    assert!(run.cancelled, "cancelled must stay true on MTP cancel");
+    assert_eq!(run.failed, 1, "earlier sibling failure must keep failed=1: {:?}", run.item_errs);
+    assert_eq!(run.skipped, 0, "earlier sibling failure must keep skipped=0: {:?}", run.item_errs);
+    assert_eq!(run.retry, vec![src_top.clone()], "retry must name failed top folder");
+    assert_eq!(run.item_errs.len(), 1, "expected one combined Item error: {:?}", run.item_errs);
+    let err = &run.item_errs[0];
     assert!(
         err.contains(first_name) && err.contains("permission denied"),
         "Item error must keep first child permission failure ({first_name}): {err:?}"
@@ -182,8 +238,8 @@ fn run_mtp_leftover_child(root: &Path) {
     assert!(!err.contains("/proc/self/fd/"), "Item error must respell held path: {err:?}");
     assert_eq!(fs::read(&second_dst).unwrap(), b"partial-upload");
 
-    // Control without earlier sibling failure: isolated MTP cancel keeps failed=0, empty retry,
-    // and the exact original MTP_LEFTOVER message with the shown path.
+    // Control without earlier sibling failure: isolated MTP cancel keeps failed=0, skipped=1,
+    // empty retry, and the exact original MTP_LEFTOVER message with the shown path.
     let dest_ctrl = root.join("gvfs/mtp:host=Phone/Control");
     let trip_ctrl = dest_ctrl.join("trip");
     let dst_ctrl_locked = trip_ctrl.join("locked");
@@ -194,12 +250,11 @@ fn run_mtp_leftover_child(root: &Path) {
     fs::write(src_ctrl_locked.join("only.txt"), "payload-only").unwrap();
     let sock_ctrl = root.join("gio-ready-ctrl");
     fs::write(root.join("gio-sock-path"), sock_ctrl.exact_text().as_ref()).unwrap();
-    let (ctrl_errs, ctrl_failed, ctrl_cancelled, ctrl_retry) =
-        run_mtp_with_cancel_on_gio(&sock_ctrl, &src_ctrl, &dest_ctrl, &trip_ctrl, 202);
+    let ctrl = run_mtp_with_cancel_on_gio(&sock_ctrl, &src_ctrl, &dest_ctrl, &trip_ctrl, 202);
     let ctrl_dst = dst_ctrl_locked.join("only.txt");
     let expected_ctrl = format!("{CANCELLED}{MTP_LEFTOVER}{:?}.", ctrl_dst.exact_text().as_ref());
-    assert!(ctrl_cancelled && ctrl_failed == 0 && ctrl_retry.is_empty());
-    assert_eq!(ctrl_errs, vec![expected_ctrl]);
+    assert!(ctrl.cancelled && ctrl.failed == 0 && ctrl.skipped == 1 && ctrl.retry.is_empty());
+    assert_eq!(ctrl.item_errs, vec![expected_ctrl]);
 }
 
 // Paired 2: three earlier sibling failures plus a fourth child cancelling with failed put-back
