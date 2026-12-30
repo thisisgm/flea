@@ -21,7 +21,7 @@ fn act(
     cx.update(|window, cx| shell.update(cx, |shell, cx| action(shell, window, cx)));
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -30,8 +30,8 @@ fn act(
 fn sol_ey587_empty_active_parent_middle_uses_the_painted_folder(cx: &mut TestAppContext) {
     // Each case enters the empty folder through Return, then uses the production root capture listener.
     for (index, name, expected) in [(1, "full", 2), (2, "alpha.txt", 1)] {
-        let (shell, cx) = open_root(cx, "default");
-        act(&shell, cx, |shell, window, cx| {
+        let (shell, mut cx) = open_root(cx, "default");
+        act(&shell, &mut cx, |shell, window, cx| {
             shell.launch.settings.columns = 3;
             shell.set_view(View::Columns, window, cx);
             assert_eq!(
@@ -41,7 +41,7 @@ fn sol_ey587_empty_active_parent_middle_uses_the_painted_folder(cx: &mut TestApp
         });
         land(
             &shell,
-            cx,
+            &mut cx,
             "/fixture/A",
             vec![
                 host::row("empty", true),
@@ -52,21 +52,21 @@ fn sol_ey587_empty_active_parent_middle_uses_the_painted_folder(cx: &mut TestApp
             ],
             10,
         );
-        act(&shell, cx, |shell, window, cx| {
+        act(&shell, &mut cx, |shell, window, cx| {
             let pane = shell.panes[0].as_mut().unwrap();
             pane.pane.cursor = 0;
             window.focus(&shell.focus, cx);
             shell.keyboard.context = flea::keys::Context::Listing;
         });
         cx.simulate_keystrokes("enter");
-        act(&shell, cx, |shell, _, _| {
+        act(&shell, &mut cx, |shell, _, _| {
             assert_eq!(
                 shell.panes[0].as_ref().unwrap().pane.place(),
                 "/fixture/A/empty"
             );
         });
-        land(&shell, cx, "/fixture/A/empty", Vec::new(), 11);
-        act(&shell, cx, |shell, window, cx| {
+        land(&shell, &mut cx, "/fixture/A/empty", Vec::new(), 11);
+        act(&shell, &mut cx, |shell, window, cx| {
             assert_eq!(
                 shell.panes[0].as_ref().unwrap().pane.state.kind,
                 crate::pane::Kind::Empty
@@ -121,7 +121,7 @@ fn sol_ey587_empty_active_parent_middle_uses_the_painted_folder(cx: &mut TestApp
         } else {
             "/fixture/A/empty"
         };
-        act(&shell, cx, |shell, _, _| {
+        act(&shell, &mut cx, |shell, _, _| {
             let tabs = &shell.strip.tabs[0];
             assert_eq!(
                 tabs.count(),
@@ -141,9 +141,15 @@ fn sol_ey587_empty_active_parent_middle_uses_the_painted_folder(cx: &mut TestApp
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), target);
         });
         if expected == 2 {
-            land(&shell, cx, target, vec![host::row("notes.txt", false)], 12);
+            land(
+                &shell,
+                &mut cx,
+                target,
+                vec![host::row("notes.txt", false)],
+                12,
+            );
         }
-        act(&shell, cx, |shell, _, _| {
+        act(&shell, &mut cx, |shell, _, _| {
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.path(), target);
         });
     }

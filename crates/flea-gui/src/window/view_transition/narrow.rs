@@ -29,7 +29,7 @@ fn narrow_columns_keep_the_names_endings_at_large_text() {
     let mut rig = Rig::new(&mut cx, SIZES[0]);
     let names = ["Folder number 02", "quarterly-plan.txt", "report-2024.txt"];
     let rows = names.map(|name| row(name, name.starts_with("Folder")));
-    let (shell, cx) = (rig.shell.clone(), &mut *rig.cx);
+    let (shell, cx) = (rig.shell.clone(), &mut rig.cx);
     land(&shell, cx, "/files", rows.to_vec(), 3);
     rig.view(View::Columns);
     rig.text(20);
@@ -109,7 +109,7 @@ fn columns_after_a_dual_filter_ends_on_its_last_row(cx: &mut TestAppContext) {
         let held = rig.cx.update(|window, cx| {
             let held = shell.update(cx, |shell, _| entering(shell));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             held
         });
         assert!(

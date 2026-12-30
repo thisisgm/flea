@@ -243,8 +243,7 @@ fn ey12_columns_search_that_finds_nothing_keeps_the_columns() {
         );
     });
     host::frame(&mut cx, window);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     host::frame(&mut cx, window);
     let (pane, active, parents) = window

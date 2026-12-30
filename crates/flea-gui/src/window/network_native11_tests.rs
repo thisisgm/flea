@@ -5,8 +5,8 @@ use gpui::VisualContext;
 pub(super) fn shares_on_other_pane(
     cx: &mut TestAppContext,
     owner: usize,
-) -> (Entity<Shell>, &mut VisualTestContext, [Lines; 2]) {
-    let (shell, cx, lines) = open(Rc::new(Recorder::default()), cx);
+) -> (Entity<Shell>, VisualTestContext, [Lines; 2]) {
+    let (shell, mut cx, lines) = open(Rc::new(Recorder::default()), cx);
     cx.replace_root_view(|_, _| crate::window::root::Root {
         shell: shell.clone(),
     });
@@ -28,13 +28,13 @@ pub(super) fn shares_on_other_pane(
             );
         });
     });
-    frame(cx);
+    frame(&mut cx);
     (shell, cx, lines)
 }
 
 #[gpui::test]
 fn uish_misc_native11_other_pane_shares_do_not_take_current_list_focus(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 0);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 0);
     cx.update(|window, cx| {
         let shell = shell.read(cx);
         assert_eq!(shell.focus_side, 1);
@@ -47,9 +47,9 @@ fn uish_misc_native11_other_pane_shares_do_not_take_current_list_focus(cx: &mut 
 
 #[gpui::test]
 fn uish_misc_native11_other_list_keys_leave_share_cursor_alone(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 0);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 0);
     cx.simulate_keystrokes("j");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|_, cx| {
         let shell = shell.read(cx);
         assert_eq!(shell.panes[1].as_ref().unwrap().pane.cursor, 1);
@@ -72,7 +72,7 @@ fn uish_misc_native11_other_list_keys_leave_share_cursor_alone(cx: &mut TestAppC
 
 #[gpui::test]
 fn uish_misc_native11_pointer_on_shares_focuses_their_source_pane(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 0);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 0);
     let bounds = cx.update(|_, cx| {
         shell
             .read(cx)
@@ -92,8 +92,8 @@ fn uish_misc_native11_pointer_on_shares_focuses_their_source_pane(cx: &mut TestA
         gpui::MouseButton::Left,
         gpui::Modifiers::none(),
     );
-    frame(cx);
-    assert_eq!(shell.read_with(cx, |shell, _| shell.focus_side), 0);
+    frame(&mut cx);
+    assert_eq!(shell.read_with(&cx, |shell, _| shell.focus_side), 0);
 }
 
 pub(super) fn feedback_read(
@@ -129,7 +129,7 @@ pub(super) fn share_state(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> 
 
 #[gpui::test]
 fn uish_misc_native11_closed_browser_keeps_its_source_owner(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 0);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 0);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.focus_pane(0, cx);
@@ -137,8 +137,8 @@ fn uish_misc_native11_closed_browser_keeps_its_source_owner(cx: &mut TestAppCont
         });
     });
     cx.simulate_keystrokes("escape");
-    frame(cx);
-    let state = share_state(&shell, cx);
+    frame(&mut cx);
+    let state = share_state(&shell, &mut cx);
     assert_eq!(state.get("active"), Some(&Json::Bool(false)));
     assert_eq!(state.get("owner"), Some(&Json::Num("0".into())));
     assert_eq!(
@@ -151,14 +151,14 @@ fn uish_misc_native11_closed_browser_keeps_its_source_owner(cx: &mut TestAppCont
 fn uish_misc_native11_hidden_browser_retains_owner_without_taking_primary_keys(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 1);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::List, window, cx)
         });
     });
-    frame(cx);
-    let state = share_state(&shell, cx);
+    frame(&mut cx);
+    let state = share_state(&shell, &mut cx);
     assert_eq!(state.get("active"), Some(&Json::Bool(true)));
     assert_eq!(state.get("owner"), Some(&Json::Num("1".into())));
     cx.update(|_, cx| {
@@ -178,13 +178,13 @@ fn uish_misc_native11_hidden_browser_retains_owner_without_taking_primary_keys(
         assert_eq!(shell.focus_side, 0);
     });
     cx.simulate_keystrokes("j");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+        shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
         1
     );
     assert_eq!(
-        share_state(&shell, cx).get("cursor"),
+        share_state(&shell, &mut cx).get("cursor"),
         Some(&Json::Num("0".into()))
     );
 }
@@ -193,17 +193,16 @@ fn uish_misc_native11_hidden_browser_retains_owner_without_taking_primary_keys(
 fn uish_misc_native11_share_state_reports_live_origin_uri_and_painted_rect(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 0);
-    let opening = share_state(&shell, cx);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 0);
+    let opening = share_state(&shell, &mut cx);
     let Some(Json::Arr(panes)) = opening.get("paneRects") else {
         panic!("opening browser reader must expose both pane rectangles");
     };
     assert_eq!(opening.get("rect"), panes.first());
     // Settle the real opening reveal before comparing painted rows with the owner's listing slot.
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(181));
-    frame(cx);
-    let state = share_state(&shell, cx);
+    cx.advance_clock(std::time::Duration::from_millis(181));
+    frame(&mut cx);
+    let state = share_state(&shell, &mut cx);
     assert_eq!(state.get("owner"), Some(&Json::Num("0".into())));
     assert_eq!(
         state.get("baseUri").and_then(Json::as_str),

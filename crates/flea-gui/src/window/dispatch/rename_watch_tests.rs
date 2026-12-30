@@ -8,38 +8,38 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn bfx265_rename_spends_its_watch_debt_before_repeated_navigation(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
-    let initial = lists(&shell, cx);
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    let initial = lists(&shell, &mut cx);
     for _ in 0..24 {
         cx.simulate_keystrokes("up");
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+            shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
             1
         );
         cx.simulate_keystrokes("down");
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+            shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
             2
         );
     }
     assert_eq!(
-        lists(&shell, cx),
+        lists(&shell, &mut cx),
         initial,
         "navigation before rename lists nothing"
     );
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("draft");
     cx.simulate_keystrokes("enter");
     assert_eq!(sent(&mut lines).len(), 1);
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Changed {
             path: "/files".into(),
         },
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         assert!(!host
             .nav
@@ -48,7 +48,7 @@ fn bfx265_rename_spends_its_watch_debt_before_repeated_navigation(cx: &mut TestA
     });
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Producer(r#"{"t":"renamed","ok":true,"path":"/files/draft.txt"}"#.into()),
     );
     let rows = vec![
@@ -56,20 +56,20 @@ fn bfx265_rename_spends_its_watch_debt_before_repeated_navigation(cx: &mut TestA
         row("beta", true),
         row("draft.txt", false),
     ];
-    land(&shell, cx, "/files", rows.clone(), 2);
+    land(&shell, &mut cx, "/files", rows.clone(), 2);
     for _ in 0..24 {
         cx.simulate_keystrokes("up");
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+            shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
             1
         );
         cx.simulate_keystrokes("down");
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+            shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
             2
         );
     }
-    let (stale, reread) = shell.update(cx, |shell, _| {
+    let (stale, reread) = shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let stale = host.nav.watch.stale;
         let reread = host
@@ -77,10 +77,10 @@ fn bfx265_rename_spends_its_watch_debt_before_repeated_navigation(cx: &mut TestA
             .fire_watch(&mut host.pane, &host.selected, u64::MAX);
         (stale, reread)
     });
-    let after = lists(&shell, cx);
+    let after = lists(&shell, &mut cx);
     eprintln!("BFX265 counts before={initial} after_rename_and_48_keys={after} watch_rereads={} stale={stale}", usize::from(reread));
     assert!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .watch_task
@@ -94,27 +94,27 @@ fn bfx265_rename_spends_its_watch_debt_before_repeated_navigation(cx: &mut TestA
     );
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Changed {
             path: "/files".into(),
         },
     );
-    let foreign = shell.update(cx, |shell, _| {
+    let foreign = shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.nav
             .fire_watch(&mut host.pane, &host.selected, u64::MAX)
     });
     assert!(foreign, "a later foreign write still re-reads");
-    land(&shell, cx, "/files", rows, 3);
-    close(&shell, cx);
+    land(&shell, &mut cx, "/files", rows, 3);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn bfx265_later_changes_and_a_refused_refresh_keep_their_watch_debt(cx: &mut TestAppContext) {
     for competing in [false, true] {
-        let (shell, cx, mut lines) = ready(cx, "default");
+        let (shell, mut cx, mut lines) = ready(cx, "default");
         cx.simulate_keystrokes("f2");
-        draw(cx);
+        draw(&mut cx);
         cx.simulate_input("draft");
         cx.simulate_keystrokes("enter");
         assert_eq!(sent(&mut lines).len(), 1);
@@ -129,7 +129,7 @@ fn bfx265_later_changes_and_a_refused_refresh_keep_their_watch_debt(cx: &mut Tes
             });
             receive(
                 &shell,
-                cx,
+                &mut cx,
                 BackendEvent::Changed {
                     path: "/files".into(),
                 },
@@ -137,28 +137,28 @@ fn bfx265_later_changes_and_a_refused_refresh_keep_their_watch_debt(cx: &mut Tes
         }
         receive(
             &shell,
-            cx,
+            &mut cx,
             BackendEvent::Producer(r#"{"t":"renamed","ok":true,"path":"/files/draft.txt"}"#.into()),
         );
         if !competing {
             receive(
                 &shell,
-                cx,
+                &mut cx,
                 BackendEvent::Changed {
                     path: "/files".into(),
                 },
             );
         }
         let (lists_before, paid_before) = (
-            lists(&shell, cx),
-            shell.read_with(cx, |shell, _| {
+            lists(&shell, &mut cx),
+            shell.read_with(&cx, |shell, _| {
                 shell.panes[0].as_ref().unwrap().nav.watch.rereads
             }),
         );
         // land() advances the clock past the watch deadline, so the armed task may pay the notice itself.
         land(
             &shell,
-            cx,
+            &mut cx,
             "/files",
             vec![
                 row("alpha", true),
@@ -167,7 +167,7 @@ fn bfx265_later_changes_and_a_refused_refresh_keep_their_watch_debt(cx: &mut Tes
             ],
             2,
         );
-        let (paid, owed) = shell.update(cx, |shell, _| {
+        let (paid, owed) = shell.update(&mut cx, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
             (host.nav.watch.rereads - paid_before, host.nav.watch.stale)
         });
@@ -177,7 +177,7 @@ fn bfx265_later_changes_and_a_refused_refresh_keep_their_watch_debt(cx: &mut Tes
             1,
             "competing={competing}: the later notice is paid or still owed, exactly once"
         );
-        assert_eq!(lists(&shell, cx), lists_before + paid);
-        close(&shell, cx);
+        assert_eq!(lists(&shell, &mut cx), lists_before + paid);
+        close(&shell, &mut cx);
     }
 }

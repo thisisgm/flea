@@ -9,18 +9,15 @@ pub(super) fn sent(f: &Fixture, after: usize, command: &str) -> Vec<String> {
         .collect()
 }
 
-fn open_shifted<'a>(
-    cx: &'a mut TestAppContext,
-    failure: Option<bool>,
-) -> (Fixture<'a>, Vec<String>) {
+fn open_shifted(cx: &mut TestAppContext, failure: Option<bool>) -> (Fixture, Vec<String>) {
     open_shifted_for(cx, failure, r#"{"folder":"/d","multiple":true}"#)
 }
 
-pub(super) fn open_shifted_for<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn open_shifted_for(
+    cx: &mut TestAppContext,
     failure: Option<bool>,
     request: &str,
-) -> (Fixture<'a>, Vec<String>) {
+) -> (Fixture, Vec<String>) {
     let mut names: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
     let mut f = fixture(cx, request, None);
     f.cx.run_until_parked();

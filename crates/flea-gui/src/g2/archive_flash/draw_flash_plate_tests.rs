@@ -31,7 +31,7 @@ fn the_chosen_drive_reads_in_the_selection_ink(cx: &mut TestAppContext) {
     let theme = Theme::from_text(LIGHT_PLATE);
     let palette = Palette::inherited(&gpui::TextStyle::default(), theme);
     let t = Tokens::of(&palette);
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let selection = window.update(|window, cx| {
         cx.set_global(theme);
         palette.selection.for_window(t.surface, window, cx)

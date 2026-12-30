@@ -34,14 +34,14 @@ fn fx_uish_def3_expired_hold_keeps_its_trace_after_the_rows_land() {
 
 #[gpui::test]
 fn fx_uish_def3_quick_look_moves_one_file_in_grid(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = preview_tests::opened(cx);
+    let (shell, mut cx, _requests) = preview_tests::opened(cx);
     let rows = (0..30)
         .map(|i| test_shell::row(&format!("picture-{i:02}.jpg"), false))
         .collect();
-    test_shell::land(&shell, cx, "/files", rows, 1);
+    test_shell::land(&shell, &mut cx, "/files", rows, 1);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Grid, window, cx)));
-    preview_tests::draw(cx);
-    assert!(shell.read_with(cx, |shell, _| shell.panes[0]
+    preview_tests::draw(&mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.panes[0]
         .as_ref()
         .unwrap()
         .input
@@ -49,15 +49,15 @@ fn fx_uish_def3_quick_look_moves_one_file_in_grid(cx: &mut TestAppContext) {
         .unwrap()
         .columns
         > 1));
-    test_shell::set_cursor(&shell, cx, 20);
-    preview_tests::press(cx, "space");
+    test_shell::set_cursor(&shell, &mut cx, 20);
+    preview_tests::press(&mut cx, "space");
     for (key, expected) in [("k", "19"), ("k", "18"), ("j", "19")] {
-        preview_tests::press(cx, key);
-        assert_eq!(read(&shell, cx, "cursor", &[]), expected);
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
+        preview_tests::press(&mut cx, key);
+        assert_eq!(read(&shell, &mut cx, "cursor", &[]), expected);
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
     }
-    preview_tests::press(cx, "escape");
-    let columns = shell.read_with(cx, |shell, _| {
+    preview_tests::press(&mut cx, "escape");
+    let columns = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -66,22 +66,28 @@ fn fx_uish_def3_quick_look_moves_one_file_in_grid(cx: &mut TestAppContext) {
             .unwrap()
             .columns
     });
-    preview_tests::press(cx, "k");
-    assert_eq!(read(&shell, cx, "cursor", &[]), (19 - columns).to_string());
-    preview_tests::close(&shell, cx);
+    preview_tests::press(&mut cx, "k");
+    assert_eq!(
+        read(&shell, &mut cx, "cursor", &[]),
+        (19 - columns).to_string()
+    );
+    preview_tests::close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn fx_uish_def3_return_and_escape_keep_an_unresolved_rename(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = rename_tests::ready(cx, "default");
+    let (shell, mut cx, mut lines) = rename_tests::ready(cx, "default");
     cx.simulate_keystrokes("f2");
-    rename_tests::draw(cx);
+    rename_tests::draw(&mut cx);
     cx.simulate_input("draft");
     for key in ["enter", "enter", "escape"] {
         cx.simulate_keystrokes(key);
-        rename_tests::draw(cx);
-        assert_eq!(rename_tests::editing(&shell, cx).unwrap().1, "draft.txt");
-        assert!(shell.read_with(cx, |shell, _| shell
+        rename_tests::draw(&mut cx);
+        assert_eq!(
+            rename_tests::editing(&shell, &mut cx).unwrap().1,
+            "draft.txt"
+        );
+        assert!(shell.read_with(&cx, |shell, _| shell
             .rename
             .edit
             .as_ref()
@@ -92,14 +98,14 @@ fn fx_uish_def3_return_and_escape_keep_an_unresolved_rename(cx: &mut TestAppCont
     assert_eq!(rename_tests::sent(&mut lines).len(), 1);
     rename_tests::receive(
         &shell,
-        cx,
+        &mut cx,
         crate::backend::Event::Failed(crate::backend::Failure {
             key: "window.backend_eof",
             detail: String::new(),
         }),
     );
-    assert!(rename_tests::editing(&shell, cx).is_none());
-    rename_tests::close(&shell, cx);
+    assert!(rename_tests::editing(&shell, &mut cx).is_none());
+    rename_tests::close(&shell, &mut cx);
 }
 
 fn code_window(ask: &flea::jsondoc::Json, wrapped_tail: bool) -> String {
@@ -126,10 +132,10 @@ fn code_window(ask: &flea::jsondoc::Json, wrapped_tail: bool) -> String {
 #[gpui::test]
 fn fx_uish_def3_code_end_requests_the_last_file_window(cx: &mut TestAppContext) {
     use flea::jsondoc::Json;
-    let (shell, cx, mut requests) = preview_tests::opened(cx);
+    let (shell, mut cx, mut requests) = preview_tests::opened(cx);
     test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             preview_tests::file("large.txt", "text-plain"),
@@ -138,7 +144,7 @@ fn fx_uish_def3_code_end_requests_the_last_file_window(cx: &mut TestAppContext) 
         1,
     );
     for key in ["end", "ctrl-end"] {
-        preview_tests::press(cx, "space");
+        preview_tests::press(&mut cx, "space");
         // Answer each range the real view asks, including its first measured viewport.
         for _ in 0..4 {
             let asks = preview_tests::sent(&mut requests, "code");
@@ -146,30 +152,31 @@ fn fx_uish_def3_code_end_requests_the_last_file_window(cx: &mut TestAppContext) 
                 break;
             }
             for ask in asks {
-                preview_tests::answer(&shell, cx, code_window(&ask, false));
+                preview_tests::answer(&shell, &mut cx, code_window(&ask, false));
             }
-            preview_tests::draw(cx);
+            preview_tests::draw(&mut cx);
         }
-        assert!(read(&shell, cx, "previewText", &[]).contains("Log row 00000"));
-        let Some(crate::g2::quick_look_overlay::Body::Doc(doc)) = preview_tests::body(&shell, cx)
+        assert!(read(&shell, &mut cx, "previewText", &[]).contains("Log row 00000"));
+        let Some(crate::g2::quick_look_overlay::Body::Doc(doc)) =
+            preview_tests::body(&shell, &mut cx)
         else {
             panic!("Code document")
         };
         let crate::g2::quick_look_overlay::doc::View::Code(code) = doc.view else {
             panic!("Code view")
         };
-        code.update(cx, |code, cx| code.set_wrap(key == "ctrl-end", cx));
-        preview_tests::press(cx, key);
+        code.update(&mut cx, |code, cx| code.set_wrap(key == "ctrl-end", cx));
+        preview_tests::press(&mut cx, key);
         let asks = preview_tests::sent(&mut requests, "code");
         let ask = asks.last().expect("End asks for the final paged window");
         let first = ask.get("first").and_then(Json::as_f64).unwrap() as usize;
         let count = ask.get("count").and_then(Json::as_f64).unwrap() as usize;
         assert!(first > 7500 && count <= 400, "{key}: {ask:?}");
-        preview_tests::answer(&shell, cx, code_window(ask, key == "ctrl-end"));
-        preview_tests::draw(cx);
-        assert!(read(&shell, cx, "previewText", &[]).contains("Log row 07999"));
+        preview_tests::answer(&shell, &mut cx, code_window(ask, key == "ctrl-end"));
+        preview_tests::draw(&mut cx);
+        assert!(read(&shell, &mut cx, "previewText", &[]).contains("Log row 07999"));
         if key == "ctrl-end" {
-            code.read_with(cx, |code, _| {
+            code.read_with(&cx, |code, _| {
                 assert_eq!(
                     code.top, 7999,
                     "the newly read wrapped final line fills the viewport"
@@ -178,11 +185,11 @@ fn fx_uish_def3_code_end_requests_the_last_file_window(cx: &mut TestAppContext) 
             });
         }
         assert_eq!(
-            read(&shell, cx, "cursor", &[]),
+            read(&shell, &mut cx, "cursor", &[]),
             "0",
             "the listing stays stationary"
         );
-        preview_tests::press(cx, "escape");
+        preview_tests::press(&mut cx, "escape");
     }
-    preview_tests::close(&shell, cx);
+    preview_tests::close(&shell, &mut cx);
 }

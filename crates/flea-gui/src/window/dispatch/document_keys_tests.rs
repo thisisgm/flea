@@ -112,17 +112,17 @@ const HOST: f32 = 600.;
 // `laid` is false where this harness never lays the reader out inside the card; the fixture gives it layout's geometry.
 fn document(cx: &mut TestAppContext, name: &str, icon: &str, source: bool, laid: bool) {
     crate::g2::doc_preview::render::without_threads(|| {
-        cx.executor().allow_parking();
+        cx.scheduler().allow_parking();
         let root = fixture::Root::new();
         let dir = root.0.to_string_lossy().into_owned();
         let text = (0..400)
             .map(|n| format!("line {n},value {n}\n\n"))
             .collect::<String>();
         std::fs::write(root.0.join(name), &text).unwrap();
-        let (shell, cx) = open(cx, &dir);
+        let (shell, mut cx) = open(cx, &dir);
         super::test_shell::land(
             &shell,
-            cx,
+            &mut cx,
             &dir,
             vec![
                 file(name, icon, "Document", 0o100644),
@@ -130,55 +130,55 @@ fn document(cx: &mut TestAppContext, name: &str, icon: &str, source: bool, laid:
             ],
             1,
         );
-        let lines = local(&shell, cx, &dir);
-        meta(&shell, cx, &lines, r#","lines":800"#);
-        let column = fixture::view(&shell, cx, false);
-        fixture::seed(&column, &text, cx);
-        fixture::ready(&column, cx);
+        let lines = local(&shell, &mut cx, &dir);
+        meta(&shell, &mut cx, &lines, r#","lines":800"#);
+        let column = fixture::view(&shell, &mut cx, false);
+        fixture::seed(&column, &text, &mut cx);
+        fixture::ready(&column, &mut cx);
         if source {
-            fixture::source(&column, &text, cx);
+            fixture::source(&column, &text, &mut cx);
         }
-        let expected = fixture::step(&column, cx);
+        let expected = fixture::step(&column, &mut cx);
         cx.simulate_keystrokes("shift-f->F");
-        pump(cx);
+        pump(&mut cx);
         assert!(
-            (fixture::position(&column, cx) - expected).abs() < 0.01,
+            (fixture::position(&column, &mut cx) - expected).abs() < 0.01,
             "listing F pages the column"
         );
         cx.simulate_keystrokes("shift-b->B ctrl-tab");
-        pump(cx);
-        exercise(&shell, &column, cx);
+        pump(&mut cx);
+        exercise(&shell, &column, &mut cx);
         if source {
-            let (moved, expected) = fixture::unlaid_page(&column, HOST, cx);
+            let (moved, expected) = fixture::unlaid_page(&column, HOST, &mut cx);
             assert!(
                 (moved - expected).abs() < 0.01,
                 "Source before layout pages by the host frame, {expected}, got {moved}"
             );
         }
         cx.simulate_keystrokes("escape space");
-        pump(cx);
-        let look = fixture::view(&shell, cx, true);
-        fixture::seed(&look, &text, cx);
+        pump(&mut cx);
+        let look = fixture::view(&shell, &mut cx, true);
+        fixture::seed(&look, &text, &mut cx);
         if laid {
-            fixture::ready(&look, cx);
+            fixture::ready(&look, &mut cx);
         }
         if source {
-            fixture::source(&look, &text, cx);
+            fixture::source(&look, &text, &mut cx);
         }
         if !laid {
-            fixture::lay(&look, cx);
+            fixture::lay(&look, &mut cx);
         }
-        exercise(&shell, &look, cx);
+        exercise(&shell, &look, &mut cx);
         assert_eq!(
-            read(&shell, cx, "previewOpen", &[]),
+            read(&shell, &mut cx, "previewOpen", &[]),
             "true",
             "paging keeps the card"
         );
         cx.simulate_keystrokes("escape");
-        pump(cx);
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
-        filtered_listing_pages(&shell, cx);
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        pump(&mut cx);
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
+        filtered_listing_pages(&shell, &mut cx);
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     });
 }
 

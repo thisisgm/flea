@@ -10,6 +10,7 @@ use flea::{
     keys::Context,
     protocol::RowFacts,
 };
+use gpui::Platform as _;
 use gpui::{Entity, VisualTestContext};
 
 const PATCH: &str = "--- /files/notes-a.txt\n+++ /files/notes-b.txt\n@@ -1,3 +1,3 @@\n Compare fixture\n-line three\n+line three changed in b\n line four\n";
@@ -82,15 +83,15 @@ fn text<'a>(doc: &'a Json, key: &str) -> &'a str {
 
 #[gpui::test]
 fn compare_shows_the_patch_keeps_the_cursor_still_copies_and_closes(cx: &mut gpui::TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    pair(&shell, cx);
-    let before = state_of(&shell, cx);
+    let (shell, mut cx, mut requests) = opened(cx);
+    pair(&shell, &mut cx);
+    let before = state_of(&shell, &mut cx);
     assert_eq!(
         before.get("opened").and_then(Json::as_bool),
         Some(false),
         "no card before Compare"
     );
-    let state = compare(&shell, cx, &mut requests, "diff", PATCH);
+    let state = compare(&shell, &mut cx, &mut requests, "diff", PATCH);
     assert_eq!(state.get("opened").and_then(Json::as_bool), Some(true));
     assert_eq!(text(&state, "answer"), "diff");
     assert_eq!(
@@ -110,16 +111,16 @@ fn compare_shows_the_patch_keeps_the_cursor_still_copies_and_closes(cx: &mut gpu
         .map(|r| text(r, "kind"))
         .collect();
     assert_eq!(kinds, ["hunk", "context", "removed", "added", "context"]);
-    assert!(matches!(body(&shell, cx), Some(Body::Diff { copy, .. }) if copy == "Copy Patch"));
+    assert!(matches!(body(&shell, &mut cx), Some(Body::Diff { copy, .. }) if copy == "Copy Patch"));
     assert!(
         cx.debug_bounds("pv1-card").is_some(),
         "the Compare card draws"
     );
     // A Compare card names two files, so the cursor keys open nothing else under it.
-    let cursor = read(&shell, cx, "cursor", &[]);
+    let cursor = read(&shell, &mut cx, "cursor", &[]);
     cx.simulate_keystrokes("down");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "cursor", &[]), cursor);
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "cursor", &[]), cursor);
     // One drain, so a meta ask is never consumed by the read that looks for a code ask.
     let after = drain(&mut requests);
     assert!(
@@ -128,15 +129,18 @@ fn compare_shows_the_patch_keeps_the_cursor_still_copies_and_closes(cx: &mut gpu
             .all(|doc| !matches!(doc.get("c").and_then(Json::as_str), Some("code" | "meta"))),
         "the card follows nothing: {after:?}"
     );
-    assert_eq!(read(&shell, cx, "previewKind", &[]), "compare");
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), "compare");
     // y copies the whole patch, headers included.
     cx.simulate_keystrokes("y");
-    draw(cx);
-    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    draw(&mut cx);
+    let copied = cx
+        .platform()
+        .read_clipboard(gpui::ClipboardKind::Standard)
+        .and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some(PATCH));
     // Tab walks Copy Patch, then Close.
     cx.simulate_keystrokes("tab");
-    draw(cx);
+    draw(&mut cx);
     let focused = |state: &Json, name: &str| {
         state
             .get("controls")
@@ -147,29 +151,31 @@ fn compare_shows_the_patch_keeps_the_cursor_still_copies_and_closes(cx: &mut gpu
                 text(c, "name") == name && c.get("focused").and_then(Json::as_bool) == Some(true)
             })
     };
-    assert!(focused(&state_of(&shell, cx), "copy"));
+    assert!(focused(&state_of(&shell, &mut cx), "copy"));
     cx.simulate_keystrokes("tab");
-    draw(cx);
-    let walked = state_of(&shell, cx);
+    draw(&mut cx);
+    let walked = state_of(&shell, &mut cx);
     assert!(
         focused(&walked, "close") && !focused(&walked, "copy"),
         "the second Tab reaches Close"
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     assert_eq!(
-        state_of(&shell, cx).get("opened").and_then(Json::as_bool),
+        state_of(&shell, &mut cx)
+            .get("opened")
+            .and_then(Json::as_bool),
         Some(false)
     );
-    assert_eq!(context(&shell, cx), Context::Listing);
-    close(&shell, cx);
+    assert_eq!(context(&shell, &mut cx), Context::Listing);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_binary_identical_or_large_pair_shows_its_refusal_bar(cx: &mut gpui::TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    pair(&shell, cx);
+    let (shell, mut cx, mut requests) = opened(cx);
+    pair(&shell, &mut cx);
     for (state, sentence) in [
         (
             "binary",
@@ -179,7 +185,7 @@ fn a_binary_identical_or_large_pair_shows_its_refusal_bar(cx: &mut gpui::TestApp
         ("over", "These files are over 1.0 MB, too large to compare."),
         ("failed", "These files could not be compared."),
     ] {
-        let shown = compare(&shell, cx, &mut requests, state, "");
+        let shown = compare(&shell, &mut cx, &mut requests, state, "");
         assert_eq!(text(&shown, "answer"), state);
         assert_eq!(
             text(&shown, "title"),
@@ -188,31 +194,31 @@ fn a_binary_identical_or_large_pair_shows_its_refusal_bar(cx: &mut gpui::TestApp
         );
         assert_eq!(text(&shown, "sentence"), sentence);
         assert!(
-            matches!(body(&shell, cx), Some(Body::Refused { .. })),
+            matches!(body(&shell, &mut cx), Some(Body::Refused { .. })),
             "{state}"
         );
-        assert_eq!(read(&shell, cx, "previewState", &[]), sentence);
+        assert_eq!(read(&shell, &mut cx, "previewState", &[]), sentence);
         cx.simulate_keystrokes("escape");
-        draw(cx);
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+        draw(&mut cx);
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn compare_refuses_anything_but_two_regular_files(cx: &mut gpui::TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    pair(&shell, cx);
+    let (shell, mut cx, mut requests) = opened(cx);
+    pair(&shell, &mut cx);
     // One file, a folder, three files, three with a folder, and a file with a link.
     for rows in [&[0][..], &[0, 2], &[0, 1, 3], &[0, 1, 2], &[0, 4]] {
-        select(&shell, cx, rows);
+        select(&shell, &mut cx, rows);
         let opened =
             cx.update(|window, cx| shell.update(cx, |shell, cx| shell.open_compare(0, window, cx)));
         assert!(!opened, "{rows:?} is no pair of regular files");
         assert!(sent(&mut requests, "compare").is_empty());
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 fn menu(requests: &mut Lines, op: &str) -> Vec<Json> {
@@ -246,19 +252,19 @@ fn far_listing(shell: &Entity<Shell>, cx: &mut VisualTestContext, requests: &mut
 // Ops.js menuKinds: a row outside the held window is named by the backend's snapshot, never refused for being unheld.
 #[gpui::test]
 fn compare_names_rows_outside_the_held_window_through_the_backend(cx: &mut gpui::TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    let far = far_listing(&shell, cx, &mut requests);
+    let (shell, mut cx, mut requests) = opened(cx);
+    let far = far_listing(&shell, &mut cx, &mut requests);
     let open = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         cx.update(|window, cx| shell.update(cx, |shell, cx| shell.open_compare(0, window, cx)))
     };
     // A held folder refuses at once, whatever the unheld row is.
-    select(&shell, cx, &[1, far]);
-    assert!(!open(&shell, cx));
+    select(&shell, &mut cx, &[1, far]);
+    assert!(!open(&shell, &mut cx));
     assert!(drain(&mut requests).is_empty());
     // Two files the backend names regular: snapshot, validate, close, then the one diff.
-    select(&shell, cx, &[0, far]);
-    assert!(open(&shell, cx), "the snapshot is asked for");
-    draw(cx);
+    select(&shell, &mut cx, &[0, far]);
+    assert!(open(&shell, &mut cx), "the snapshot is asked for");
+    draw(&mut cx);
     let snapshot = menu(&mut requests, "snapshot");
     assert_eq!(snapshot.len(), 1);
     let rows: Vec<f64> = snapshot[0]
@@ -270,11 +276,11 @@ fn compare_names_rows_outside_the_held_window_through_the_backend(cx: &mut gpui:
         .collect();
     assert_eq!(rows, [0., far as f64]);
     assert_eq!(snapshot[0].get("listing").and_then(Json::as_f64), Some(1.));
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     let id = token_of(&snapshot[0]);
     reply(
         &shell,
-        cx,
+        &mut cx,
         id,
         "snapshot",
         r#""count":2,"kinds":[32768,32768]"#,
@@ -285,7 +291,7 @@ fn compare_names_rows_outside_the_held_window_through_the_backend(cx: &mut gpui:
     assert_eq!(token_of(&validate[0]), id);
     reply(
         &shell,
-        cx,
+        &mut cx,
         id,
         "validate",
         r#""action":"compare","paths":["/files/notes-a.txt","/files/far.txt"],"dest":"""#,
@@ -296,16 +302,16 @@ fn compare_names_rows_outside_the_held_window_through_the_backend(cx: &mut gpui:
     assert_eq!(text(&after[0], "op"), "close");
     assert_eq!(text(&after[1], "a"), "/files/notes-a.txt");
     assert_eq!(text(&after[1], "b"), "/files/far.txt");
-    assert_eq!(read(&shell, cx, "previewKind", &[]), "compare");
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), "compare");
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     // A pair the backend names a file and a link closes the snapshot and opens nothing.
-    assert!(open(&shell, cx));
-    draw(cx);
+    assert!(open(&shell, &mut cx));
+    draw(&mut cx);
     let id = token_of(&menu(&mut requests, "snapshot")[0]);
     reply(
         &shell,
-        cx,
+        &mut cx,
         id,
         "snapshot",
         r#""count":2,"kinds":[32768,40960]"#,
@@ -313,22 +319,22 @@ fn compare_names_rows_outside_the_held_window_through_the_backend(cx: &mut gpui:
     let after = drain(&mut requests);
     assert_eq!(after.len(), 1);
     assert_eq!(text(&after[0], "op"), "close");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     // A selection that moved while the snapshot was out opens nothing either.
-    assert!(open(&shell, cx));
-    draw(cx);
+    assert!(open(&shell, &mut cx));
+    draw(&mut cx);
     let id = token_of(&menu(&mut requests, "snapshot")[0]);
-    select(&shell, cx, &[0, far + 1]);
+    select(&shell, &mut cx, &[0, far + 1]);
     reply(
         &shell,
-        cx,
+        &mut cx,
         id,
         "snapshot",
         r#""count":2,"kinds":[32768,32768]"#,
     );
     assert!(menu(&mut requests, "validate").is_empty());
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
-    close(&shell, cx);
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
+    close(&shell, &mut cx);
 }
 
 fn token_of(doc: &Json) -> u64 {
@@ -336,64 +342,9 @@ fn token_of(doc: &Json) -> u64 {
 }
 
 // Every snapshot Compare asks for is closed: by a newer Compare, by Space opening a file, and by the card closing.
-#[gpui::test]
-fn a_superseded_or_closed_compare_snapshot_is_closed(cx: &mut gpui::TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    let far = far_listing(&shell, cx, &mut requests);
-    let open = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
-        assert!(
-            cx.update(|window, cx| shell.update(cx, |shell, cx| shell.open_compare(0, window, cx)))
-        );
-        draw(cx);
-    };
-    let ops = |requests: &mut Lines| -> Vec<(String, u64)> {
-        drain(requests)
-            .iter()
-            .map(|doc| {
-                (
-                    format!("{} {}", text(doc, "c"), text(doc, "op")),
-                    doc.get("id")
-                        .or(doc.get("token"))
-                        .and_then(Json::as_f64)
-                        .unwrap_or(0.) as u64,
-                )
-            })
-            .collect()
-    };
-    select(&shell, cx, &[0, far]);
-    open(&shell, cx);
-    let old = token_of(&menu(&mut requests, "snapshot")[0]);
-    open(&shell, cx);
-    let sent = ops(&mut requests);
-    assert_eq!(
-        sent[0],
-        ("menuaction close".into(), old),
-        "the older snapshot closes first"
-    );
-    assert_eq!(sent[1].0, "menuaction snapshot");
-    let pending = sent[1].1;
-    // Space on a held file replaces the ask with the card's read.
-    shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().pane.cursor = 0
-    });
-    cx.simulate_keystrokes("space");
-    draw(cx);
-    let sent = ops(&mut requests);
-    assert_eq!(sent[0], ("menuaction close".into(), pending));
-    assert_eq!(sent[1].0, "code ");
-    // A Compare asked while that card is open closes its snapshot when the card closes.
-    open(&shell, cx);
-    let pending = token_of(&menu(&mut requests, "snapshot")[0]);
-    cx.simulate_keystrokes("escape");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
-    let expected = [
-        ("codeclose ".into(), 0),
-        ("menuaction close".into(), pending),
-    ];
-    assert_eq!(ops(&mut requests), expected);
-    close(&shell, cx);
-}
+
+#[path = "compare_tests_snapshot_close.rs"]
+mod snapshot_close;
 
 #[path = "compare_hidden_tests.rs"]
 mod hidden_tests;

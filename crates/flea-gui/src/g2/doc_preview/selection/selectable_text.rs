@@ -327,7 +327,7 @@ fn line_element(
 
 #[gpui::test]
 fn r2_unchanged_selectable_text_repaint_reuses_the_glyph_run(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, _| {
         let mut view = SelectableText::default();
         let font = gpui::font("monospace");

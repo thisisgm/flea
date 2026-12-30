@@ -86,12 +86,12 @@ fn u05_refused_sort_is_a_notice_that_expires_and_replaces_an_older_error(cx: &mu
     assert_eq!(read(cx, handle, "statusError"), Reply::value("false"));
     assert_eq!(read(cx, handle, "lastMessage"), notice);
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         flea::ui_logic_status_feedback::messages::MESSAGE_MS - 1,
     ));
     cx.run_until_parked();
     assert_eq!(read(cx, handle, "lastMessage"), notice);
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     assert_eq!(read(cx, handle, "lastMessage"), Reply::value(""));
 }
@@ -374,26 +374,5 @@ fn u05_an_owned_escape_is_left_by_the_status_line_and_falls_to_the_dispatch_fall
     }
 }
 
-#[gpui::test]
-fn u05_long_errors_reserve_the_entire_dismiss_hint_in_a_narrow_lane(cx: &mut TestAppContext) {
-    use flea::ui_logic_status_feedback::status::Hint;
-    let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(600.), gpui::px(400.)));
-    frame(cx, handle);
-    handle
-        .update(cx, |shell, _, cx| {
-            shell.status_messages(cx, |m, now| {
-                m.say(&"failure ".repeat(200), true, "", Hint::None, now)
-            });
-        })
-        .unwrap();
-    frame(cx, handle);
-    let footer = json(cx, handle, "statusFooterState");
-    let hint = footer.get("secondary").unwrap();
-    let lane = footer.get("lane").unwrap();
-    let n = |value: &flea::jsondoc::Json, key| value.get(key).unwrap().as_f64().unwrap();
-    assert_eq!(hint.get("text").unwrap().as_str(), Some(" · esc dismisses"));
-    assert!(n(hint, "width") >= n(hint, "implicitWidth") - 1.);
-    assert!(n(hint, "x") >= n(lane, "x"));
-    assert!(n(hint, "x") + n(hint, "width") <= n(lane, "x") + n(lane, "width") + 1.);
-}
+#[path = "status_failure_tests_dismiss_hint.rs"]
+mod dismiss_hint;

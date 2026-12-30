@@ -84,80 +84,80 @@ fn plugin_active(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
 
 #[gpui::test]
 fn outline_undo_reaches_the_native_backend_from_a_plugin_place(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    navigate(&shell, Step::Open("/native".into()), cx);
-    land(&shell, cx, "/native", folders(false), 10);
-    open_mark(&shell, cx, 0);
-    let sent = native(&mut fixture, cx);
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    navigate(&shell, Step::Open("/native".into()), &mut cx);
+    land(&shell, &mut cx, "/native", folders(false), 10);
+    open_mark(&shell, &mut cx, 0);
+    let sent = native(&mut fixture, &mut cx);
     assert!(sent.iter().any(|line| text(line, "c") == "outline"));
-    navigate(&shell, Step::OpenPlace(PLACE.into()), cx);
-    fixture.pump(cx);
-    frame(cx);
-    assert!(plugin_active(&shell, cx));
-    let before = listing(&shell, cx);
+    navigate(&shell, Step::OpenPlace(PLACE.into()), &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    assert!(plugin_active(&shell, &mut cx));
+    let before = listing(&shell, &mut cx);
     assert_eq!((before.0.as_str(), before.2), (PLACE, false));
-    native(&mut fixture, cx);
+    native(&mut fixture, &mut cx);
 
-    set_in_place(&shell, cx, false);
-    let sent = native(&mut fixture, cx);
+    set_in_place(&shell, &mut cx, false);
+    let sent = native(&mut fixture, &mut cx);
     assert_eq!(sent.len(), 1, "the undo alone: {sent:?}");
     assert!(undoes(&sent[0]), "{sent:?}");
-    assert!(plugin_active(&shell, cx), "the place keeps the pane");
-    undone(&shell, cx);
-    assert_eq!(listing(&shell, cx), before);
+    assert!(plugin_active(&shell, &mut cx), "the place keeps the pane");
+    undone(&shell, &mut cx);
+    assert_eq!(listing(&shell, &mut cx), before);
 
-    navigate(&shell, Step::OpenPlace("/other".into()), cx);
-    land(&shell, cx, "/other", folders(false), 11);
-    set_in_place(&shell, cx, true);
-    open_mark(&shell, cx, 0);
-    native(&mut fixture, cx);
-    set_in_place(&shell, cx, false);
-    let sent = native(&mut fixture, cx);
+    navigate(&shell, Step::OpenPlace("/other".into()), &mut cx);
+    land(&shell, &mut cx, "/other", folders(false), 11);
+    set_in_place(&shell, &mut cx, true);
+    open_mark(&shell, &mut cx, 0);
+    native(&mut fixture, &mut cx);
+    set_in_place(&shell, &mut cx, false);
+    let sent = native(&mut fixture, &mut cx);
     assert_eq!(sent.len(), 2, "the undo, then the folder again: {sent:?}");
     assert!(undoes(&sent[0]), "{sent:?}");
     assert_eq!(text(&sent[1], "path"), "/other");
-    land(&shell, cx, "/other", folders(true), 12);
-    assert_eq!(listing(&shell, cx), ("/other".into(), 11, true));
-    undone(&shell, cx);
-    land(&shell, cx, "/other", folders(false), 13);
-    assert_eq!(listing(&shell, cx), ("/other".into(), 13, false));
-    navigate(&shell, Step::Refresh(None), cx);
-    land(&shell, cx, "/other", folders(false), 14);
-    assert_eq!(listing(&shell, cx), ("/other".into(), 14, false));
+    land(&shell, &mut cx, "/other", folders(true), 12);
+    assert_eq!(listing(&shell, &mut cx), ("/other".into(), 11, true));
+    undone(&shell, &mut cx);
+    land(&shell, &mut cx, "/other", folders(false), 13);
+    assert_eq!(listing(&shell, &mut cx), ("/other".into(), 13, false));
+    navigate(&shell, Step::Refresh(None), &mut cx);
+    land(&shell, &mut cx, "/other", folders(false), 14);
+    assert_eq!(listing(&shell, &mut cx), ("/other".into(), 14, false));
 }
 
 #[gpui::test]
 fn outline_a_return_from_a_plugin_place_waits_for_the_listing_after_the_undo(
     cx: &mut TestAppContext,
 ) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    navigate(&shell, Step::Open("/native".into()), cx);
-    land(&shell, cx, "/native", folders(false), 10);
-    open_mark(&shell, cx, 0);
-    navigate(&shell, Step::OpenPlace(PLACE.into()), cx);
-    fixture.pump(cx);
-    frame(cx);
-    native(&mut fixture, cx);
-    set_in_place(&shell, cx, false);
-    assert!(undoes(&native(&mut fixture, cx)[0]));
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    navigate(&shell, Step::Open("/native".into()), &mut cx);
+    land(&shell, &mut cx, "/native", folders(false), 10);
+    open_mark(&shell, &mut cx, 0);
+    navigate(&shell, Step::OpenPlace(PLACE.into()), &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    native(&mut fixture, &mut cx);
+    set_in_place(&shell, &mut cx, false);
+    assert!(undoes(&native(&mut fixture, &mut cx)[0]));
 
     // The place answers for itself, whatever the native backend still owes.
-    let drawn = listing(&shell, cx).1;
-    navigate(&shell, Step::Refresh(None), cx);
-    fixture.pump(cx);
-    frame(cx);
-    let again = listing(&shell, cx);
+    let drawn = listing(&shell, &mut cx).1;
+    navigate(&shell, Step::Refresh(None), &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    let again = listing(&shell, &mut cx);
     assert!(again.0 == PLACE && again.1 > drawn && !again.2, "{again:?}");
 
-    navigate(&shell, Step::OpenPlace("/native".into()), cx);
-    let sent = native(&mut fixture, cx);
+    navigate(&shell, Step::OpenPlace("/native".into()), &mut cx);
+    let sent = native(&mut fixture, &mut cx);
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(text(&sent[0], "path"), "/native");
     let commits = |shell: &Shell| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         pane.swap.counters.commits
     };
-    let landed = shell.read_with(cx, |shell, _| commits(shell));
+    let landed = shell.read_with(&cx, |shell, _| commits(shell));
 
     // The answer to the open was read before the undo, and the pane waits for the same folder.
     cx.update(|window, cx| {
@@ -190,18 +190,17 @@ fn outline_a_return_from_a_plugin_place_waits_for_the_listing_after_the_undo(
         })
     });
     for _ in 0..4 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
-        frame(cx);
+        cx.advance_clock(std::time::Duration::from_millis(400));
+        frame(&mut cx);
     }
-    let held = listing(&shell, cx);
+    let held = listing(&shell, &mut cx);
     assert!(held.2 && held.1 != 11, "still waiting: {held:?}");
-    assert_eq!(shell.read_with(cx, |shell, _| commits(shell)), landed);
+    assert_eq!(shell.read_with(&cx, |shell, _| commits(shell)), landed);
 
-    undone(&shell, cx);
-    land(&shell, cx, "/native", folders(false), 12);
-    assert_eq!(listing(&shell, cx), ("/native".into(), 12, false));
-    shell.read_with(cx, |shell, _| {
+    undone(&shell, &mut cx);
+    land(&shell, &mut cx, "/native", folders(false), 12);
+    assert_eq!(listing(&shell, &mut cx), ("/native".into(), 12, false));
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(commits(shell), landed + 1, "12 alone lands");
         let held = &shell.panes[0].as_ref().unwrap().pane.held;
         assert!(held.rows.iter().all(|row| !row.open));
@@ -210,14 +209,14 @@ fn outline_a_return_from_a_plugin_place_waits_for_the_listing_after_the_undo(
 
 #[gpui::test]
 fn outline_a_plugin_listing_settles_no_native_open_of_the_same_number(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    navigate(&shell, Step::OpenPlace(PLACE.into()), cx);
-    fixture.pump(cx);
-    frame(cx);
-    let numbered = listing(&shell, cx).1 + 1;
-    navigate(&shell, Step::OpenPlace("/native".into()), cx);
-    land(&shell, cx, "/native", folders(false), 1);
-    open_mark(&shell, cx, 0);
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    navigate(&shell, Step::OpenPlace(PLACE.into()), &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    let numbered = listing(&shell, &mut cx).1 + 1;
+    navigate(&shell, Step::OpenPlace("/native".into()), &mut cx);
+    land(&shell, &mut cx, "/native", folders(false), 1);
+    open_mark(&shell, &mut cx, 0);
     // The native answer is passed over for the place, whose next listing takes the same number.
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -226,31 +225,31 @@ fn outline_a_plugin_listing_settles_no_native_open_of_the_same_number(cx: &mut T
             shell.receive(0, Event::Producer(line), window, cx);
         })
     });
-    navigate(&shell, Step::OpenPlace(PLACE.into()), cx);
-    fixture.pump(cx);
-    frame(cx);
-    assert_eq!(listing(&shell, cx), (PLACE.into(), numbered, false));
-    native(&mut fixture, cx);
-    set_in_place(&shell, cx, false);
-    let sent = native(&mut fixture, cx);
+    navigate(&shell, Step::OpenPlace(PLACE.into()), &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    assert_eq!(listing(&shell, &mut cx), (PLACE.into(), numbered, false));
+    native(&mut fixture, &mut cx);
+    set_in_place(&shell, &mut cx, false);
+    let sent = native(&mut fixture, &mut cx);
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert!(undoes(&sent[0]), "the open is still out: {sent:?}");
 }
 
 #[gpui::test]
 fn outline_off_undoes_nothing_a_plugin_place_was_asked_to_open(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    navigate(&shell, Step::OpenPlace(PLACE.into()), cx);
-    fixture.pump(cx);
-    frame(cx);
-    let photos = shell.read_with(cx, |shell, _| {
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    navigate(&shell, Step::OpenPlace(PLACE.into()), &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    let photos = shell.read_with(&cx, |shell, _| {
         let held = &shell.panes[0].as_ref().unwrap().pane.held;
         held.rows.iter().position(|row| row.dir).unwrap()
     });
-    open_mark(&shell, cx, photos);
-    native(&mut fixture, cx);
-    set_in_place(&shell, cx, false);
-    let sent = native(&mut fixture, cx);
+    open_mark(&shell, &mut cx, photos);
+    native(&mut fixture, &mut cx);
+    set_in_place(&shell, &mut cx, false);
+    let sent = native(&mut fixture, &mut cx);
     assert!(
         sent.is_empty(),
         "the place numbers its own listings: {sent:?}"
@@ -260,16 +259,16 @@ fn outline_off_undoes_nothing_a_plugin_place_was_asked_to_open(cx: &mut TestAppC
 // The place takes the pane's lines for itself, so the native backend learns of the view with the next folder.
 #[gpui::test]
 fn outline_a_view_chosen_in_a_plugin_place_follows_the_next_folder(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    navigate(&shell, Step::Open("/native".into()), cx);
-    land(&shell, cx, "/native", folders(false), 10);
-    open_mark(&shell, cx, 0);
-    land(&shell, cx, "/native", folders(true), 11);
-    navigate(&shell, Step::OpenPlace(PLACE.into()), cx);
-    fixture.pump(cx);
-    frame(cx);
-    native(&mut fixture, cx);
-    let before = listing(&shell, cx);
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    navigate(&shell, Step::Open("/native".into()), &mut cx);
+    land(&shell, &mut cx, "/native", folders(false), 10);
+    open_mark(&shell, &mut cx, 0);
+    land(&shell, &mut cx, "/native", folders(true), 11);
+    navigate(&shell, Step::OpenPlace(PLACE.into()), &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    native(&mut fixture, &mut cx);
+    let before = listing(&shell, &mut cx);
     assert_eq!((before.0.as_str(), before.2), (PLACE, false));
 
     cx.update(|window, cx| {
@@ -277,20 +276,20 @@ fn outline_a_view_chosen_in_a_plugin_place_follows_the_next_folder(cx: &mut Test
             shell.set_view(crate::window::startup::View::Grid, window, cx)
         })
     });
-    let sent = native(&mut fixture, cx);
+    let sent = native(&mut fixture, &mut cx);
     assert!(sent.is_empty(), "{sent:?}");
-    frame(cx);
-    assert_eq!(listing(&shell, cx), before);
+    frame(&mut cx);
+    assert_eq!(listing(&shell, &mut cx), before);
 
-    navigate(&shell, Step::OpenPlace("/native".into()), cx);
-    let sent = native(&mut fixture, cx);
+    navigate(&shell, Step::OpenPlace("/native".into()), &mut cx);
+    let sent = native(&mut fixture, &mut cx);
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(text(&sent[0], "path"), "/native");
-    land(&shell, cx, "/native", folders(true), 12);
-    let sent = native(&mut fixture, cx);
+    land(&shell, &mut cx, "/native", folders(true), 12);
+    let sent = native(&mut fixture, &mut cx);
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(sent[0].get("enabled").and_then(Json::as_bool), Some(false));
-    land(&shell, cx, "/native", folders(false), 13);
-    assert_eq!(listing(&shell, cx), ("/native".into(), 13, false));
-    assert!(native(&mut fixture, cx).is_empty());
+    land(&shell, &mut cx, "/native", folders(false), 13);
+    assert_eq!(listing(&shell, &mut cx), ("/native".into(), 13, false));
+    assert!(native(&mut fixture, &mut cx).is_empty());
 }

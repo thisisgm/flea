@@ -8,10 +8,10 @@ use std::time::Duration;
 /// Draw frames and advance the test clock for the background decode.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..40 {
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -30,20 +30,20 @@ fn drawn(
     image::RgbaImage::from_pixel(60, 40, image::Rgba([255; 4]))
         .save(&picture)
         .unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file(name, icon, "Image", 0o100644)],
         1,
     );
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","w":60,"h":40"#);
-    thumbed(&shell, cx, &lines, 0, &picture.to_string_lossy());
-    settle(cx);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","w":60,"h":40"#);
+    thumbed(&shell, &mut cx, &lines, 0, &picture.to_string_lossy());
+    settle(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewColumnState", &[]),
+        read(&shell, &mut cx, "previewColumnState", &[]),
         "image",
         "{name}"
     );
@@ -95,19 +95,19 @@ fn selection_preview_fitted_paints_thin_originals_at_both_scales(cx: &mut TestAp
             .save(root.0.join(&name))
             .expect("write thin original");
         for scale in [1_f32, 2.] {
-            let (shell, cx) = open(cx, &dir);
+            let (shell, mut cx) = open(cx, &dir);
             cx.simulate_scale_factor_change(scale);
             super::test_shell::land(
                 &shell,
-                cx,
+                &mut cx,
                 &dir,
                 vec![file(&name, "image-png", "Image", 0o100644)],
                 1,
             );
-            let lines = local(&shell, cx, &dir);
-            meta(&shell, cx, &lines, &format!(r#","w":{w},"h":{h}"#));
-            thumbed(&shell, cx, &lines, 0, "");
-            settle(cx);
+            let lines = local(&shell, &mut cx, &dir);
+            meta(&shell, &mut cx, &lines, &format!(r#","w":{w},"h":{h}"#));
+            thumbed(&shell, &mut cx, &lines, 0, "");
+            settle(&mut cx);
 
             let image = cx
                 .debug_bounds("column-preview-image")
@@ -120,7 +120,7 @@ fn selection_preview_fitted_paints_thin_originals_at_both_scales(cx: &mut TestAp
             let overlap = image.intersect(&room).size;
             assert!(overlap.width >= minimum && overlap.height >= minimum);
 
-            let raster = shell.read_with(cx, |shell, cx| {
+            let raster = shell.read_with(&cx, |shell, cx| {
                 shell
                     .selection_preview(0)
                     .expect("the Columns preview is mounted")

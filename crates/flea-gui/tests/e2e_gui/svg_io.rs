@@ -10,31 +10,31 @@ fn an_unfed_fifo_named_svg_is_refused_without_blocking(cx: &mut TestAppContext) 
     let root = sandbox("unfed-fifo");
     let path = root.join("pipe.svg");
     mkfifo(&path);
-    let (cx, look) = host(cx, ql_svg());
+    let (mut cx, look) = host(cx, ql_svg());
     cx.update(|window, cx| {
         look.update(cx, |look, cx| {
             look.close(cx);
             look.open(at(&path), true, cx);
         });
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    wait_for_selector(cx, "pv1-recipe");
+    wait_for_selector(&mut cx, "pv1-recipe");
     assert!(
-        raster_of(cx, &look).is_none(),
+        raster_of(&cx, &look).is_none(),
         "no raster lands for the refused FIFO"
     );
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "an unfed FIFO named .svg was handed to img(path)"
     );
     // The job slot clears with the refusal: a later SVG in the same window still draws.
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.close(cx);
         look.open(ql_svg(), true, cx);
     });
-    let landed = wait_for_raster(cx, &look, None);
+    let landed = wait_for_raster(&mut cx, &look, None);
     assert!(
-        in_atlas(cx, &landed),
+        in_atlas(&mut cx, &landed),
         "a later SVG draws after the refused FIFO"
     );
     free_sandbox(&root);
@@ -75,19 +75,19 @@ fn the_parse_reads_no_file_past_the_byte_bound(cx: &mut TestAppContext) {
             done.store(true, Ordering::SeqCst);
         })
     };
-    let (cx, look) = host(cx, ql_svg());
-    let first = look.read_with(cx, |look, _| look.svg_raster().map(|i| i.id.0));
+    let (mut cx, look) = host(cx, ql_svg());
+    let first = look.read_with(&cx, |look, _| look.svg_raster().map(|i| i.id.0));
     cx.update(|window, cx| {
         look.update(cx, |look, cx| {
             look.close(cx);
             look.open(at(&svg), true, cx);
         });
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let start = Instant::now();
     let landed = loop {
         cx.run_until_parked();
-        let current = look.read_with(cx, |look, _| look.svg_raster());
+        let current = look.read_with(&cx, |look, _| look.svg_raster());
         if current
             .as_ref()
             .is_some_and(|image| Some(image.id.0) != first)
@@ -101,7 +101,10 @@ fn the_parse_reads_no_file_past_the_byte_bound(cx: &mut TestAppContext) {
     };
     // The parse returns at once past the FIFO href, so a fresh raster lands in seconds.
     let landed = landed.expect("a fresh raster lands within a few seconds");
-    assert!(in_atlas(cx, &landed), "the fresh raster is in the atlas");
+    assert!(
+        in_atlas(&mut cx, &landed),
+        "the fresh raster is in the atlas"
+    );
     if !done.load(Ordering::SeqCst) {
         // The writer still waits in open, so a nonblocking reader pairs with it and drops at once.
         for _ in 0..50 {
@@ -150,18 +153,18 @@ fn an_svgz_inflates_and_draws_its_picture(cx: &mut TestAppContext) {
             .success(),
         "gzip compresses the fixture"
     );
-    let (cx, look) = host(cx, ql_svg());
+    let (mut cx, look) = host(cx, ql_svg());
     cx.update(|window, cx| {
         look.update(cx, |look, cx| {
             look.close(cx);
             look.open(at(&path), true, cx);
         });
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    let landed = wait_for_raster(cx, &look, None);
-    assert!(in_atlas(cx, &landed), "the inflated vector draws");
+    let landed = wait_for_raster(&mut cx, &look, None);
+    assert!(in_atlas(&mut cx, &landed), "the inflated vector draws");
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "a .svgz, a vector, was handed to img(path)"
     );
     assert!(
@@ -191,7 +194,7 @@ fn an_oversize_svgz_shows_the_too_large_card_and_loads_no_file(cx: &mut TestAppC
             .success(),
         "gzip compresses the oversize fixture"
     );
-    let (cx, look) = host(cx, ql_svg());
+    let (mut cx, look) = host(cx, ql_svg());
     let calls = Arc::new(AtomicUsize::new(0));
     let heard = calls.clone();
     cx.update(|window, cx| {
@@ -203,9 +206,9 @@ fn an_oversize_svgz_shows_the_too_large_card_and_loads_no_file(cx: &mut TestAppC
             look.close(cx);
             look.open(at(&path), true, cx);
         });
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    wait_for_selector(cx, "pv1-recipe");
+    wait_for_selector(&mut cx, "pv1-recipe");
     assert_eq!(
         calls.load(Ordering::SeqCst),
         0,
@@ -216,11 +219,11 @@ fn an_oversize_svgz_shows_the_too_large_card_and_loads_no_file(cx: &mut TestAppC
         "the too-large card has no unreadable error bar"
     );
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "a refused svgz was handed to img(path)"
     );
     assert!(
-        raster_of(cx, &look).is_none(),
+        raster_of(&cx, &look).is_none(),
         "no raster lands for the refused file"
     );
     assert!(
@@ -266,7 +269,7 @@ fn a_svgz_bomb_is_refused_without_inflating_it_whole(cx: &mut TestAppContext) {
         compressed < MAX_SVG_BYTES,
         "the bomb stays under the file bound so the open reaches the inflate"
     );
-    let (cx, look) = host(cx, ql_svg());
+    let (mut cx, look) = host(cx, ql_svg());
     let calls = Arc::new(AtomicUsize::new(0));
     let heard = calls.clone();
     let start = Instant::now();
@@ -279,9 +282,9 @@ fn a_svgz_bomb_is_refused_without_inflating_it_whole(cx: &mut TestAppContext) {
             look.close(cx);
             look.open(at(&path), true, cx);
         });
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    wait_for_selector(cx, "pv1-recipe");
+    wait_for_selector(&mut cx, "pv1-recipe");
     assert!(
         start.elapsed() < Duration::from_secs(5),
         "the bomb was refused in {:?}, not inflated whole",
@@ -293,11 +296,11 @@ fn a_svgz_bomb_is_refused_without_inflating_it_whole(cx: &mut TestAppContext) {
         "the inflate bound refused the bomb before the rasterizer"
     );
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "a refused bomb was handed to img(path)"
     );
     assert!(
-        raster_of(cx, &look).is_none(),
+        raster_of(&cx, &look).is_none(),
         "no raster lands for the refused bomb"
     );
     free_sandbox(&root);

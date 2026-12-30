@@ -55,7 +55,7 @@ fn u26_dual_tab_walks_mounted_regions_and_reveals_overlay_without_relayout(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         shell.view = View::Dual;
@@ -135,7 +135,7 @@ fn u26_dual_tab_walks_mounted_regions_and_reveals_overlay_without_relayout(
 #[gpui::test]
 fn u26_hidden_pane_keeps_marks_and_focus_cannot_reach_it(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -174,7 +174,7 @@ fn u26_hidden_pane_keeps_marks_and_focus_cannot_reach_it(cx: &mut TestAppContext
 #[gpui::test]
 fn u26_slow_pane_never_traps_tab_or_changes_the_other_session(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -204,7 +204,7 @@ fn u26_dual_clamp_uses_the_current_typeface_without_changing_the_stored_split(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, _| {
@@ -229,7 +229,7 @@ fn u26_dual_clamp_uses_the_current_typeface_without_changing_the_stored_split(
 #[gpui::test]
 fn u26_a_pane_click_saves_focus_once_and_a_repeat_saves_nothing(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {

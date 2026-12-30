@@ -20,12 +20,15 @@ fn shipped(
         window.set_rem_size(px(base));
         EmptyHero::new(catalog, cx)
     });
-    cx.simulate_window_resize(handle.into(), size(px(pane[0]), px(pane[1])));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(pane[0]), px(pane[1])));
     focus(cx, handle);
     handle
         .update(cx, |hero, _, cx| hero.show(true, cx))
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     handle
 }
 
@@ -90,7 +93,10 @@ fn the_still_mark_is_nine_whole_pixel_bands_at_every_scale(cx: &mut TestAppConte
     for (base, side) in [(12., 48.), (14., 60.), (20., 84.)] {
         let handle = shipped(cx, &english(), base, [901., 613.], false);
         for scale in [1., 1.25, 1.5, 1.75, 2.] {
-            cx.simulate_window_scale_factor_change(handle.into(), scale);
+            cx.platform()
+                .window(handle.into())
+                .unwrap()
+                .simulate_scale_factor_change(scale);
             frame(cx, handle);
             let slot = bounds(cx, handle, &PARTS)[0];
             assert!((f32::from(slot.size.width) - side).abs() <= 1. / scale);
@@ -168,7 +174,10 @@ fn a_narrow_or_short_pane_keeps_the_words_inside(cx: &mut TestAppContext) {
             .is_some()
     };
     for (tall, mark, hint) in [(400., true, true), (118., true, false), (60., false, false)] {
-        cx.simulate_window_resize(handle.into(), size(px(220.), px(tall)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(size(px(220.), px(tall)));
         frame(cx, handle);
         assert_eq!(drawn(cx, "fb1-hero-mark"), mark, "mark at {tall}");
         assert_eq!(drawn(cx, "fb1-empty-key-hint"), hint, "hint at {tall}");

@@ -158,7 +158,7 @@ fn glass_p2_row_icons_and_chevrons() {
                         glass::mount(window, appearance, cx);
                         MARKS.replace(Some(Marks::default()));
                         window.refresh();
-                        window.draw(cx).clear(cx);
+                        window.draw(cx);
                         use glass::producers::{self, Producer};
                         let plane =
                             producers::color(Producer::Listing, theme.background, window, cx);

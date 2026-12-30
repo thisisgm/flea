@@ -10,7 +10,7 @@ use gpui::{TestAppContext, VisualTestContext};
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -80,7 +80,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
     use super::super::owner::RefinementMode;
 
     let (backend, requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         cx.on_release(move |_, _| drop(requests)).detach();
         let mut shell = shell_with(backend, cx);
         shell.view = View::Columns;
@@ -114,8 +114,8 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
             }
         });
     });
-    draw(cx);
-    let preview = shell.update(cx, |shell, cx| {
+    draw(&mut cx);
+    let preview = shell.update(&mut cx, |shell, cx| {
         if state == PreviewState::Settling {
             // Keep preview notifications out of the Shell timer observation.
             shell.panes[0].as_mut().unwrap().preview_watch = None;
@@ -137,8 +137,8 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
     });
 
     if state != PreviewState::Active {
-        draw(cx);
-        preview.read_with(cx, |view, _| {
+        draw(&mut cx);
+        preview.read_with(&cx, |view, _| {
             let frame = view.pending.as_ref().unwrap();
             assert_eq!(frame.generation, 42);
             assert!(frame.image.is_none());
@@ -148,12 +148,12 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
             );
         });
     }
-    preview.update(cx, |view, cx| {
+    preview.update(&mut cx, |view, cx| {
         answer_thumbnail(view.pending.as_mut().unwrap());
         cx.notify();
     });
-    draw(cx);
-    preview.read_with(cx, |view, _| {
+    draw(&mut cx);
+    preview.read_with(&cx, |view, _| {
         assert!(view.rect.borrow().is_some(), "Shell lays out the preview");
         if state == PreviewState::Covered {
             assert!(view.drawn.is_none(), "the covered preview does not poll");
@@ -170,7 +170,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
     });
 
     if state == PreviewState::Covered {
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             let host = shell.quick_look.as_ref().unwrap();
             host.view.update(cx, |view, cx| view.close(cx));
             assert!(!shell.quick_look_open(cx));
@@ -191,23 +191,21 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
             });
             cx.observe(&shell, move |_, _| seen.set(seen.get() + 1))
         });
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(SETTLE_MS - 1));
+        cx.advance_clock(std::time::Duration::from_millis(SETTLE_MS - 1));
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert!(host.input.cursor_settle.waiting(&host.pane));
         });
         assert_eq!(notified.get(), 0, "no repaint before settle expires");
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(1));
+        cx.advance_clock(std::time::Duration::from_millis(1));
         cx.run_until_parked();
         assert!(notified.get() >= 1, "the settle timer requests a repaint");
     }
 
     if state != PreviewState::Active {
-        draw(cx);
-        preview.read_with(cx, |view, _| {
+        draw(&mut cx);
+        preview.read_with(&cx, |view, _| {
             assert!(view.refinement_mode == RefinementMode::Active);
             let frame = view.drawn.as_ref().unwrap();
             assert_eq!(frame.generation, 42);

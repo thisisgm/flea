@@ -53,19 +53,19 @@ impl FakeDevices {
     }
 }
 
-fn open<'a>(
+fn open(
     state: &str,
-    cx: &'a mut TestAppContext,
-) -> (Entity<Shell>, Rc<FakeDevices>, &'a mut VisualTestContext) {
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, Rc<FakeDevices>, VisualTestContext) {
     open_seeded(state, None, cx)
 }
 
 // The same window over a launch lsblk answer, as main's startup worker hands it over.
-fn open_seeded<'a>(
+fn open_seeded(
     state: &str,
     seed: Option<crate::g2::device_rail::source::seed::Seed>,
-    cx: &'a mut TestAppContext,
-) -> (Entity<Shell>, Rc<FakeDevices>, &'a mut VisualTestContext) {
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, Rc<FakeDevices>, VisualTestContext) {
     let service = Rc::new(FakeDevices::default());
     let runner = service.clone();
     let state = flea::jsondoc::parse(state).unwrap();
@@ -104,11 +104,8 @@ fn source(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<Source> {
 
 fn frame(cx: &mut VisualTestContext) {
     cx.run_until_parked();
-    cx.update(|window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-    });
-    cx.run_until_parked();
+    cx.platform_window().force_frame();
+    cx.run_until_parked_with_frame();
 }
 
 // Production readiness: the device answers alone, with no network snapshot injected.
@@ -130,10 +127,10 @@ fn labels(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
 
 #[gpui::test]
 fn rail_devices_mounts_exact_shipped_group_and_flat_row_order(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(SETTINGS, cx);
+    let (shell, service, mut cx) = open(SETTINGS, cx);
     service.answer("lsblk", 0, BLOCKS);
     service.answer("gio", 0, PHONE);
-    source(&shell, cx).update(cx, |source, cx| {
+    source(&shell, &mut cx).update(&mut cx, |source, cx| {
         source.set_network(
             NetworkSnapshot {
                 answered: true,
@@ -149,9 +146,9 @@ fn rail_devices_mounts_exact_shipped_group_and_flat_row_order(cx: &mut TestAppCo
             cx,
         )
     });
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -166,7 +163,7 @@ fn rail_devices_mounts_exact_shipped_group_and_flat_row_order(cx: &mut TestAppCo
             "Pixel 8"
         ]
     );
-    producer(&shell, cx).read_with(cx, |producer, _| {
+    producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         assert_eq!(
             producer
                 .sections
@@ -230,10 +227,10 @@ fn rail_devices_mounts_exact_shipped_group_and_flat_row_order(cx: &mut TestAppCo
 
 #[gpui::test]
 fn rail_devices_show_devices_false_removes_rows_and_heading(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(r#"{"places":{"showDevices":false}}"#, cx);
-    ready(&service, cx);
-    assert_eq!(labels(&shell, cx), ["Home", "Downloads", "Trash"]);
-    producer(&shell, cx).read_with(cx, |producer, _| {
+    let (shell, service, mut cx) = open(r#"{"places":{"showDevices":false}}"#, cx);
+    ready(&service, &mut cx);
+    assert_eq!(labels(&shell, &mut cx), ["Home", "Downloads", "Trash"]);
+    producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         assert_eq!(
             producer
                 .provider
@@ -245,10 +242,10 @@ fn rail_devices_show_devices_false_removes_rows_and_heading(cx: &mut TestAppCont
         )
     });
     let state = flea::jsondoc::parse(r#"{"places":{"showDevices":true}}"#).unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&state, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&state, cx));
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -264,10 +261,12 @@ fn rail_devices_show_devices_false_removes_rows_and_heading(cx: &mut TestAppCont
 
 #[gpui::test]
 fn rail_devices_periodic_disappearance_is_gone_in_next_frame(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(SETTINGS, cx);
-    ready(&service, cx);
-    assert!(labels(&shell, cx).iter().any(|label| label == "Backup"));
-    source(&shell, cx).update(cx, |source, cx| {
+    let (shell, service, mut cx) = open(SETTINGS, cx);
+    ready(&service, &mut cx);
+    assert!(labels(&shell, &mut cx)
+        .iter()
+        .any(|label| label == "Backup"));
+    source(&shell, &mut cx).update(&mut cx, |source, cx| {
         source.on_watch_wake(crate::g2::device_rail::watch::WakeKind::ALL, cx);
     });
     cx.run_until_parked();
@@ -280,9 +279,9 @@ fn rail_devices_periodic_disappearance_is_gone_in_next_frame(cx: &mut TestAppCon
     }
     service.answer("lsblk", 1, &flea::jsondoc::render_at(&blocks, 0));
     service.answer("gio", 1, "");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -294,7 +293,7 @@ fn rail_devices_periodic_disappearance_is_gone_in_next_frame(cx: &mut TestAppCon
             "Photos"
         ]
     );
-    producer(&shell, cx).read_with(cx, |producer, _| {
+    producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         assert!(!producer
             .laid
             .borrow()
@@ -306,9 +305,9 @@ fn rail_devices_periodic_disappearance_is_gone_in_next_frame(cx: &mut TestAppCon
 
 #[gpui::test]
 fn rail_devices_saved_favourites_keep_labels_paths_order_and_folder_marks(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(SETTINGS, cx);
-    ready(&service, cx);
-    producer(&shell, cx).read_with(cx, |producer, _| {
+    let (shell, service, mut cx) = open(SETTINGS, cx);
+    ready(&service, &mut cx);
+    producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         let favourites = &producer.sections[1];
         assert_eq!(favourites.heading, Heading::Key("places.heading.favorites"));
         assert_eq!(

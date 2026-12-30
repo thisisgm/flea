@@ -23,9 +23,11 @@ impl Render for Host {
 }
 
 fn image(pixel: [u8; 4], edge: u32) -> Arc<RenderImage> {
-    Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::from_pixel(edge, edge, image::Rgba(pixel)),
-    )]))
+    Arc::new(crate::image_frame::still(image::RgbaImage::from_pixel(
+        edge,
+        edge,
+        image::Rgba(pixel),
+    )))
 }
 
 fn request(
@@ -168,7 +170,7 @@ fn changed_mtime(cx: &mut TestAppContext, upgrade: bool) {
     }
     window
         .update(cx, |_, window, cx| {
-            assert_eq!(window.simulate_next_frame(cx), 1);
+            assert_eq!(window.run_next_frame_callbacks(cx), 1);
             let map = pictures.map.borrow();
             let Some(Slot::Ready { picture, .. }) = map.slots.get(&0) else {
                 panic!("current request did not land");
@@ -209,7 +211,7 @@ fn a_grid_at_rest_lands_a_screen_of_cached_pictures_in_three_frames(cx: &mut Tes
     window
         .update(cx, |_, window, cx| {
             for landed in [REST_PER_FRAME, REST_PER_FRAME * 2, TILES] {
-                assert_eq!(window.simulate_next_frame(cx), 1);
+                assert_eq!(window.run_next_frame_callbacks(cx), 1);
                 assert_eq!(pictures.lent(), landed);
             }
         })
@@ -251,17 +253,17 @@ fn turnover_in_a_moving_grid_promotes_four_current_tiles_on_first_frame(cx: &mut
         .update(cx, |_, window, cx| {
             let now = cx.background_executor().now();
             assert!(pictures.map.borrow_mut().motion.deferred([0; 4], true, now));
-            assert_eq!(window.simulate_next_frame(cx), 1);
+            assert_eq!(window.run_next_frame_callbacks(cx), 1);
             assert_eq!(pictures.lent(), PER_FRAME);
-            assert_eq!(window.simulate_next_frame(cx), 1);
+            assert_eq!(window.run_next_frame_callbacks(cx), 1);
             assert_eq!(pictures.lent(), PER_FRAME + 1);
             let owner = cx.entity_id();
             for _ in 1..PER_FRAME {
                 assert!(pictures.claim_refinement(window, owner));
             }
             assert!(!pictures.claim_refinement(window, owner));
-            assert_eq!(window.simulate_next_frame(cx), 1);
-            assert_eq!(window.simulate_next_frame(cx), 0);
+            assert_eq!(window.run_next_frame_callbacks(cx), 1);
+            assert_eq!(window.run_next_frame_callbacks(cx), 0);
         })
         .unwrap();
 }
@@ -274,12 +276,12 @@ fn grid_refinements_share_and_rearm_the_frame_budget(cx: &mut TestAppContext) {
         .update(cx, |_, window, cx| {
             let owner = cx.entity_id();
             assert!(!pictures.claim_refinement(window, owner));
-            assert_eq!(window.simulate_next_frame(cx), 1);
+            assert_eq!(window.run_next_frame_callbacks(cx), 1);
             for _ in 0..PER_FRAME {
                 assert!(pictures.claim_refinement(window, owner));
             }
             assert!(!pictures.claim_refinement(window, owner));
-            assert_eq!(window.simulate_next_frame(cx), 1);
+            assert_eq!(window.run_next_frame_callbacks(cx), 1);
             assert!(pictures.claim_refinement(window, owner));
         })
         .unwrap();

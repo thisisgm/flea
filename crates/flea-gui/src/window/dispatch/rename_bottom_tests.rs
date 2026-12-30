@@ -11,35 +11,35 @@ use std::time::Duration;
 mod columns;
 
 fn refusal(cx: &mut TestAppContext, view: View, side: usize, cut: bool) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     let rows: Vec<_> = (0..120)
         .map(|at| test_shell::row(&format!("f{at:03}.txt"), false))
         .collect();
-    test_shell::land(&shell, cx, "/files", rows.clone(), 2);
+    test_shell::land(&shell, &mut cx, "/files", rows.clone(), 2);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(view, window, cx)));
     if side == 1 {
-        test_shell::land_on(&shell, cx, 1, "/files", rows, 120, 2);
+        test_shell::land_on(&shell, &mut cx, 1, "/files", rows, 120, 2);
         let (backend, output) = Backend::test_lines();
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             shell.panes[1].as_mut().unwrap().backend = Some(backend);
             shell.focus_pane(1, cx);
         });
         lines = Box::new(output);
     }
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(400));
-        draw(cx);
+        cx.advance_clock(Duration::from_millis(400));
+        draw(&mut cx);
     }
     cx.simulate_keystrokes("end");
-    draw(cx);
-    let index = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let index = shell.read_with(&cx, |shell, _| {
         shell.panes[side].as_ref().unwrap().pane.cursor
     });
     assert_eq!(index, 119);
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     if cut {
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             let frame = shell.rename.edit.as_ref().unwrap().line.frame.unwrap();
             let host = shell.panes[side].as_mut().unwrap();
             // Leave the last row partly below the viewport while keeping its editor alive.
@@ -50,9 +50,9 @@ fn refusal(cx: &mut TestAppContext, view: View, side: usize, cut: bool) {
                     .scroll_to(host.pane.scroll_y - f32::from(frame.size.height));
             }
         });
-        draw(cx);
+        draw(&mut cx);
     }
-    let before = shell.read_with(cx, |shell, _| {
+    let before = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[side].as_ref().unwrap();
         if view == View::Grid {
             host.grid.as_ref().unwrap().view.scroll
@@ -80,10 +80,10 @@ fn refusal(cx: &mut TestAppContext, view: View, side: usize, cut: bool) {
             );
         })
     });
-    draw(cx);
-    cx.executor().advance_clock(Duration::from_secs(1));
-    draw(cx);
-    let (after, band) = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    cx.advance_clock(Duration::from_secs(1));
+    draw(&mut cx);
+    let (after, band) = shell.read_with(&cx, |shell, _| {
         let edit = shell.rename.edit.as_ref().unwrap();
         let sentence = edit.line.error_area.expect("the refusal sentence is drawn");
         let host = shell.panes[side].as_ref().unwrap();
@@ -131,8 +131,8 @@ fn refusal(cx: &mut TestAppContext, view: View, side: usize, cut: bool) {
         assert!(after > before);
     }
     cx.simulate_keystrokes("enter");
-    draw(cx);
-    let cleared = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let cleared = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[side].as_ref().unwrap();
         if view == View::Grid {
             host.grid.as_ref().unwrap().view.scroll
@@ -148,8 +148,8 @@ fn refusal(cx: &mut TestAppContext, view: View, side: usize, cut: bool) {
         "clearing only clamps to the ordinary content extent"
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
-    shell.update(cx, |shell, _| {
+    draw(&mut cx);
+    shell.update(&mut cx, |shell, _| {
         assert_eq!(shell.bands[side], 0., "closing the editor clears the band");
         let host = shell.panes[side].as_mut().unwrap();
         if view == View::Grid {
@@ -165,7 +165,7 @@ fn refusal(cx: &mut TestAppContext, view: View, side: usize, cut: bool) {
             host.pane.scroll_y
         );
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]

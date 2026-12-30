@@ -101,16 +101,17 @@ fn inside(quad: &Bounds<ScaledPixels>, chip: &Bounds<ScaledPixels>) -> bool {
 // Every option and sample at both radii: no border on an option, and square pills and samples at zero.
 #[gpui::test]
 fn options_draw_no_ring_and_keep_strict_corners(cx: &mut TestAppContext) {
-    let (pane, wire, cx) = opened_from(cx, plugin_from(EXAMPLE, None), 462., 1400.);
-    let index = index_of(&pane, cx, COLOR);
+    let (pane, wire, mut cx) = opened_from(cx, plugin_from(EXAMPLE, None), 462., 1400.);
+    let index = index_of(&pane, &mut cx, COLOR);
     cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, COLOR)));
     for radius in [0., 8.] {
         cx.update(|_, cx| pane.update(cx, |pane, cx| pane.set_tokens(pane.tokens(), radius, cx)));
-        draw(cx);
-        let row = drawn(&pane, cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
+        draw(&mut cx);
+        let row = drawn(&pane, &mut cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
         let chips: Vec<_> = (0..13)
             .map(|n| {
-                drawn(&pane, cx, &format!("chip-all:{index}:{n}")).expect("each option is drawn")
+                drawn(&pane, &mut cx, &format!("chip-all:{index}:{n}"))
+                    .expect("each option is drawn")
             })
             .collect();
         cx.update(|window, _| {

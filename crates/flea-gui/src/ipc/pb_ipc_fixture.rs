@@ -14,7 +14,7 @@ impl crate::g2::device_rail::process::Runner for Quiet {
     }
 }
 
-pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     cx.update(|cx| {
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner: Rc::new(Quiet),
@@ -23,7 +23,7 @@ pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestCo
         })
     });
     let (backend, _requests) = Backend::test_channel();
-    let (root, cx) = cx.add_window_view(|window, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|window, cx| Root {
         shell: cx.new(|cx| {
             let mut shell = crate::state::tests::shell_with(backend, cx);
             shell.launch.settings.data =
@@ -42,9 +42,9 @@ pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestCo
             shell
         }),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     cx.simulate_resize(size(px(1100.), px(700.)));
-    draw(cx);
+    draw(&mut cx);
     (shell, cx)
 }
 
@@ -52,7 +52,7 @@ pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }

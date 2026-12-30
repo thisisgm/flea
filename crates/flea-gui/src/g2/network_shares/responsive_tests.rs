@@ -46,7 +46,7 @@ fn thumb(view: &NetworkView) -> Rect {
 #[gpui::test]
 fn network_invalid_host_keeps_feedback_and_focused_field_visible(cx: &mut TestAppContext) {
     let (_root, catalog) = catalog();
-    let (card, cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
+    let (card, mut cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
     cx.simulate_resize(size(px(900.), px(700.)));
     cx.update(|window, cx| {
         cx.set_reduce_motion(true);
@@ -67,7 +67,7 @@ fn network_invalid_host_keeps_feedback_and_focused_field_visible(cx: &mut TestAp
             cx.simulate_keystrokes("tab");
         }
         cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let view = card.read(cx);
             assert_eq!(view.model.status, Some("network.invalid_form"));
             assert_eq!(view.model.focus, focus);
@@ -98,7 +98,7 @@ fn network_invalid_host_keeps_feedback_and_focused_field_visible(cx: &mut TestAp
 #[gpui::test]
 fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAppContext) {
     let (_root, catalog) = catalog();
-    let (card, cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
+    let (card, mut cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
     cx.simulate_resize(size(px(900.), px(700.)));
     cx.update(|window, cx| {
         cx.set_reduce_motion(true);
@@ -106,7 +106,7 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
         card.update(cx, |view, cx| view.open(window, cx));
     });
     for protocol in [Protocol::Smb, Protocol::WebDav] {
-        let ring = card.update(cx, |view, cx| {
+        let ring = card.update(&mut cx, |view, cx| {
             view.model.form.pick(protocol);
             view.load_input();
             view.changed(cx);
@@ -120,7 +120,7 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
             }
             cx.update(|window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 let view = card.read(cx);
                 assert!(view.holds_focus(window, cx));
                 let focus = ring[(first + i) % ring.len()];
@@ -179,13 +179,13 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
         )
     });
     cx.simulate_click(port, Modifiers::none());
-    assert_eq!(card.read_with(cx, |v, _| v.model.focus), Focus::Port);
+    assert_eq!(card.read_with(&cx, |v, _| v.model.focus), Focus::Port);
     cx.simulate_keystrokes("shift-tab");
-    assert_eq!(card.read_with(cx, |v, _| v.model.focus), Focus::Host);
+    assert_eq!(card.read_with(&cx, |v, _| v.model.focus), Focus::Host);
     cx.update(|window, cx| {
         cx.set_global(Typeface::omarchy_default());
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let view = card.read(cx);
         let d = view.drawn.borrow();
         assert_eq!(d.card.unwrap().w, 499.);
@@ -199,7 +199,7 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
 #[gpui::test]
 fn network_body_thumb_tracks_wheel_drag_and_reverse_tab(cx: &mut TestAppContext) {
     let (_root, catalog) = catalog();
-    let (card, cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
+    let (card, mut cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
     cx.simulate_resize(size(px(900.), px(700.)));
     cx.update(|window, cx| {
         cx.set_reduce_motion(true);
@@ -208,13 +208,13 @@ fn network_body_thumb_tracks_wheel_drag_and_reverse_tab(cx: &mut TestAppContext)
             view.open(window, cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let actions = |view: &NetworkView| {
         let d = view.drawn.borrow();
         [Focus::Cancel, Focus::Connect].map(|key| d.hits.iter().find(|(f, _)| *f == key).unwrap().1)
     };
-    let (start, origin, body, pinned) = card.read_with(cx, |view, _| {
+    let (start, origin, body, pinned) = card.read_with(&cx, |view, _| {
         let d = view.drawn.borrow();
         assert_eq!(view.model.focus, Focus::Host);
         assert_eq!(view.scroll, 0.);
@@ -236,8 +236,8 @@ fn network_body_thumb_tracks_wheel_drag_and_reverse_tab(cx: &mut TestAppContext)
         touch_phase: gpui::TouchPhase::Moved,
         source: gpui::ScrollSource::Pointer,
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let after = card.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    let after = card.read_with(&cx, |view, _| {
         let bar = thumb(view);
         assert!(bar.y > start.y);
         assert_eq!(actions(view), pinned);
@@ -248,8 +248,8 @@ fn network_body_thumb_tracks_wheel_drag_and_reverse_tab(cx: &mut TestAppContext)
     cx.simulate_mouse_down(grab, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
     cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    card.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    card.read_with(&cx, |view, _| {
         assert_eq!(view.model.focus, Focus::Host);
         assert!(view.drawn.borrow().bar.drag.is_none());
         let bar = thumb(view);
@@ -259,10 +259,10 @@ fn network_body_thumb_tracks_wheel_drag_and_reverse_tab(cx: &mut TestAppContext)
     });
     let top = origin + point(px(start.x + start.w / 2.), px(body.y + 1.));
     cx.simulate_click(top, Modifiers::none());
-    assert_eq!(card.read_with(cx, |view, _| view.scroll), 0.);
+    assert_eq!(card.read_with(&cx, |view, _| view.scroll), 0.);
     cx.simulate_keystrokes("tab tab tab tab tab tab shift-tab");
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let view = card.read(cx);
         assert_eq!(view.model.focus, Focus::Password);
         password_and_hint(view);
@@ -270,7 +270,7 @@ fn network_body_thumb_tracks_wheel_drag_and_reverse_tab(cx: &mut TestAppContext)
     });
     cx.simulate_resize(size(px(900.), px(1000.)));
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let view = card.read(cx);
         let d = view.drawn.borrow();
         assert_eq!(view.scroll, 0.);

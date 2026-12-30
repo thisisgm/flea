@@ -3,8 +3,8 @@ use super::{part_at, span_bounds, Part, StripElement, StripInput};
 use crate::g2::media_preview::ink::size;
 use flea::ui_logic_media_preview::strip::{self as geometry, Layout};
 use gpui::{
-    px, Bounds, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    ScrollEvent, Window,
+    px, App, Bounds, DispatchPhase, MouseButton, MouseDownEvent, MouseEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, ScrollEvent, Window,
 };
 
 impl StripElement {
@@ -17,7 +17,7 @@ impl StripElement {
     ) {
         let local = move |x: Pixels| f32::from(x - content.origin.x);
         let (cache, input) = (self.cache.clone(), self.on_input.clone());
-        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        listen(window, move |event: &MouseDownEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble
                 || event.button != MouseButton::Left
                 || !bounds.contains(&event.position)
@@ -48,7 +48,7 @@ impl StripElement {
             }
         });
         let (cache, input) = (self.cache.clone(), self.on_input.clone());
-        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+        listen(window, move |event: &MouseMoveEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble {
                 return;
             }
@@ -73,7 +73,7 @@ impl StripElement {
             }
         });
         let (cache, input) = (self.cache.clone(), self.on_input.clone());
-        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+        listen(window, move |event: &MouseUpEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble || event.button != MouseButton::Left {
                 return;
             }
@@ -93,15 +93,32 @@ impl StripElement {
             }
         });
         let input = self.on_input.clone();
-        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+        listen(window, move |event: &ScrollEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble
                 || !span_bounds(layout.seek, content).contains(&event.position)
             {
                 return;
             }
-            let up = f32::from(event.delta.pixel_delta(px(size::STRIP)).y) > 0.;
+            let up = f32::from(event.delta.pixel_delta(px(size::STRIP), content.size).y) > 0.;
             input(StripInput::Touched, window, cx);
             input(StripInput::Wheel { up }, window, cx);
         });
     }
+}
+
+fn listen<Event: MouseEvent>(
+    window: &mut Window,
+    handler: impl FnMut(&Event, DispatchPhase, &mut Window, &mut App) + 'static,
+) {
+    #[cfg(test)]
+    let before = crate::list::bench::allocations();
+    window.on_mouse_event(handler);
+    #[cfg(test)]
+    super::LISTENER_PAINT.with(|paint| {
+        let (count, spent) = paint.get();
+        paint.set((
+            count + 1,
+            spent + (crate::list::bench::allocations() - before),
+        ));
+    });
 }

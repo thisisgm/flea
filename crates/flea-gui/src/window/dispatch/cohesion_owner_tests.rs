@@ -12,21 +12,21 @@ fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
-fn ready(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
+fn ready(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
     cx.update(|window, _| window.activate_window());
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![super::menus_tests::entry("notes.txt", 0o100644)],
         1,
     );
-    draw(cx);
+    draw(&mut cx);
     (shell, cx)
 }
 
@@ -52,22 +52,21 @@ fn transfer(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
             assert!(overlay.line(r#"{"t":"job","job":{"id":12,"kind":"copy","head":"Copying 0 of 2","file":"notes.txt","done":0,"total":2,"state":"running","output":[]},"unfinished":1}"#, cx));
         });
     }));
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
     draw(cx);
     assert!(has(&receipt(shell, cx), "surface", "TransferCard"));
 }
 
 #[gpui::test]
 fn cohesion_owner_menu_covers_unfolded_transfer(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
-    transfer(&shell, cx);
+    let (shell, mut cx) = ready(cx);
+    transfer(&shell, &mut cx);
     cx.simulate_keystrokes("m");
-    super::menus_tests::answer(&shell, cx, &[0o100644]);
-    draw(cx);
-    let menu = jsondoc::parse(&read(&shell, cx, "menuState", &[])).unwrap();
+    super::menus_tests::answer(&shell, &mut cx, &[0o100644]);
+    draw(&mut cx);
+    let menu = jsondoc::parse(&read(&shell, &mut cx, "menuState", &[])).unwrap();
     assert_eq!(menu.get("opened").and_then(Json::as_bool), Some(true));
-    let observed = receipt(&shell, cx);
+    let observed = receipt(&shell, &mut cx);
     assert!(has(&observed, "surface", "ContextMenu"), "{observed:?}");
     assert!(has(&observed, "kind", "MenuRow"), "{observed:?}");
     assert!(!has(&observed, "surface", "TransferCard"));
@@ -75,8 +74,8 @@ fn cohesion_owner_menu_covers_unfolded_transfer(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn cohesion_owner_quick_look_covers_unfolded_transfer(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
-    transfer(&shell, cx);
+    let (shell, mut cx) = ready(cx);
+    transfer(&shell, &mut cx);
     // The unfolded card holds the keyboard, so Quick Look opens through its own entry point.
     cx.update(|window, cx| {
         shell.update(
@@ -84,33 +83,32 @@ fn cohesion_owner_quick_look_covers_unfolded_transfer(cx: &mut TestAppContext) {
             |shell, cx| assert!(shell.open_quick_look(0, window, cx)),
         )
     });
-    draw(cx);
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS));
-    draw(cx);
-    assert!(shell.read_with(cx, |shell, cx| shell.quick_look_open(cx)));
-    let observed = receipt(&shell, cx);
+    draw(&mut cx);
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS));
+    draw(&mut cx);
+    assert!(shell.read_with(&cx, |shell, cx| shell.quick_look_open(cx)));
+    let observed = receipt(&shell, &mut cx);
     assert!(has(&observed, "surface", "Preview"), "{observed:?}");
     assert!(!has(&observed, "surface", "TransferCard"), "{observed:?}");
 }
 
 #[gpui::test]
 fn cohesion_owner_network_card_covers_unfolded_transfer(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
-    transfer(&shell, cx);
+    let (shell, mut cx) = ready(cx);
+    transfer(&shell, &mut cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.network_add(0, window, cx)));
-    draw(cx);
-    let observed = receipt(&shell, cx);
+    draw(&mut cx);
+    let observed = receipt(&shell, &mut cx);
     assert!(has(&observed, "kind", "ProtocolChip"), "{observed:?}");
     assert!(!has(&observed, "surface", "TransferCard"), "{observed:?}");
 }
 
 #[gpui::test]
 fn cohesion_owner_path_entry_receipt_uses_painted_field(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
+    let (shell, mut cx) = ready(cx);
     cx.simulate_keystrokes("ctrl-l");
-    draw(cx);
-    let observed = receipt(&shell, cx);
+    draw(&mut cx);
+    let observed = receipt(&shell, &mut cx);
     assert!(has(&observed, "kind", "PathEntry"), "{observed:?}");
     let focus = observed.get("focus").unwrap();
     assert_eq!(focus.get("kind").and_then(Json::as_str), Some("PathEntry"));
@@ -119,10 +117,10 @@ fn cohesion_owner_path_entry_receipt_uses_painted_field(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn cohesion_owner_rename_receipt_uses_painted_field(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
+    let (shell, mut cx) = ready(cx);
     cx.simulate_keystrokes("r");
-    draw(cx);
-    let observed = receipt(&shell, cx);
+    draw(&mut cx);
+    let observed = receipt(&shell, &mut cx);
     assert!(has(&observed, "kind", "RenameField"), "{observed:?}");
     let focus = observed.get("focus").unwrap();
     assert_eq!(
@@ -134,7 +132,7 @@ fn cohesion_owner_rename_receipt_uses_painted_field(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn cohesion_owner_trash_receipt_uses_painted_empty_button(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
+    let (shell, mut cx) = ready(cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| {
         assert!(shell.trash_action("openTrash", window, cx));
         let view = shell.trash.as_ref().unwrap().pane.read(cx).view();
@@ -144,9 +142,9 @@ fn cohesion_owner_trash_receipt_uses_painted_empty_button(cx: &mut TestAppContex
         let id = shell.trash.as_ref().unwrap().pane.read(cx).view().request_id;
         shell.receive(0, crate::backend::Event::TrashLine(format!(r#"{{"t":"trashbrowse","id":{id},"op":"summary","ok":true,"bytes":10,"partial":false}}"#)), window, cx);
     }));
-    super::menus_tests::settle(cx);
-    draw(cx);
-    let observed = receipt(&shell, cx);
+    super::menus_tests::settle(&mut cx);
+    draw(&mut cx);
+    let observed = receipt(&shell, &mut cx);
     assert!(has(&observed, "surface", "TrashView"), "{observed:?}");
     assert!(has(&observed, "name", "Empty Trash"), "{observed:?}");
     assert!(rows(&observed)
@@ -156,9 +154,9 @@ fn cohesion_owner_trash_receipt_uses_painted_empty_button(cx: &mut TestAppContex
 
 #[gpui::test]
 fn cohesion_owner_transfer_receipt_uses_painted_cancel(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
-    transfer(&shell, cx);
-    let observed = receipt(&shell, cx);
+    let (shell, mut cx) = ready(cx);
+    transfer(&shell, &mut cx);
+    let observed = receipt(&shell, &mut cx);
     assert!(has(&observed, "name", "Cancel"), "{observed:?}");
     assert!(rows(&observed)
         .iter()
@@ -172,7 +170,7 @@ fn cohesion_owner_transfer_receipt_uses_painted_cancel(cx: &mut TestAppContext) 
 fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
     use crate::g2::doc_preview::{Metrics, Palette, PdfView};
     use crate::window::selection_preview::{Frame, Kind, Mounted, Subject};
-    let (shell, cx) = open_root_with(
+    let (shell, mut cx) = open_root_with(
         cx,
         r#""keys":"default","view":"columns","preview":{"column":true,"thumbnails":"off"}"#,
         None,
@@ -180,7 +178,7 @@ fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
     cx.update(|window, _| window.activate_window());
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![RowFacts {
             name: "manual.pdf".into(),
@@ -191,7 +189,7 @@ fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
         }],
         1,
     );
-    draw(cx);
+    draw(&mut cx);
     let pdf = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let preview = shell
@@ -256,19 +254,19 @@ fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
             pdf
         })
     });
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "columnPdfPages", &[]),
+        read(&shell, &mut cx, "columnPdfPages", &[]),
         "3",
         "the actual preview owns the PDF"
     );
-    let observed = receipt(&shell, cx);
+    let observed = receipt(&shell, &mut cx);
     assert!(
         has(&observed, "kind", "Crumb"),
         "a mounted PDF cannot replace chrome: {observed:?}"
     );
     let preview = shell
-        .read_with(cx, |shell, cx| {
+        .read_with(&cx, |shell, cx| {
             *shell
                 .selection_preview(0)
                 .unwrap()
@@ -284,12 +282,12 @@ fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
         touch_phase: gpui::TouchPhase::Moved,
         source: gpui::ScrollSource::Pointer,
     });
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        pdf.read_with(cx, |pdf, _| pdf.cohesion_lane().is_some()),
+        pdf.read_with(&cx, |pdf, _| pdf.cohesion_lane().is_some()),
         "the real PDF painter records its lane"
     );
-    let observed = receipt(&shell, cx);
+    let observed = receipt(&shell, &mut cx);
     assert!(has(&observed, "kind", "Crumb"), "{observed:?}");
     assert!(has(&observed, "surface", "PreviewColumn"), "{observed:?}");
     assert!(has(&observed, "kind", "ChromeButton"), "{observed:?}");

@@ -324,7 +324,7 @@ fn corrupt_cache_file_on_hidpi_upgrade_forgets_slot_and_reasks(cx: &mut TestAppC
     assert!(!has_slot && !own && retired >= 1);
 
     while lines().is_some() {}
-    cx.executor().advance_clock(Duration::from_millis(130));
+    cx.advance_clock(Duration::from_millis(130));
     cx.run_until_parked();
     step(cx, handle);
     let sent: Vec<String> = std::iter::from_fn(&mut lines).collect();

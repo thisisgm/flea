@@ -222,7 +222,7 @@ fn the_endpoint_serves_calls_and_a_quit_refuses(cx: &mut TestAppContext) {
     use crate::ipc::server::Event;
     let mut f = fixture(cx, "{}", None);
     let (events, received) = async_channel::unbounded();
-    f.picker.update_in(f.cx, |picker, window, cx| {
+    f.picker.update_in(&mut f.cx, |picker, window, cx| {
         let served = launch::serve_ipc(received, picker, window, cx);
         picker.keep(served);
     });
@@ -249,7 +249,7 @@ fn picker_serves_tier0_agent_read_methods_and_trims_on_disconnect(cx: &mut TestA
     use flea::{ipc::agent_wire as rpc, jsondoc::Json};
     let mut f = fixture(cx, "{}", None);
     let (events, received) = async_channel::unbounded();
-    f.picker.update_in(f.cx, |picker, window, cx| {
+    f.picker.update_in(&mut f.cx, |picker, window, cx| {
         picker.listing = ListingFacts {
             location: "/srv/files/pick".into(),
             total: 2,

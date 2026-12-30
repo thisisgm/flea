@@ -69,18 +69,18 @@ fn requested_icons(paths: &[String], cx: &mut VisualTestContext) -> BTreeSet<Str
 
 #[gpui::test]
 fn the_flyout_holds_each_applications_own_icon_at_the_mark_size(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
+    let (shell, mut cx) = open(cx);
     let _sent = applications(
         &shell,
-        cx,
+        &mut cx,
         &format!("{},{}", app(ICON, 0), app(UNPLACED, 1)),
     );
     assert!(
         cx.update(|window, cx| !app_icons::requested(ICON, window, cx)),
         "a closed flyout starts no icon work"
     );
-    choose(&shell, cx, "openWith");
-    settle(cx);
+    choose(&shell, &mut cx, "openWith");
+    settle(&mut cx);
     let (own, unplaced, side) = cx.update(|window, cx| {
         (
             app_icons::held(ICON, window, cx),
@@ -95,7 +95,7 @@ fn the_flyout_holds_each_applications_own_icon_at_the_mark_size(cx: &mut TestApp
         unplaced.is_none(),
         "a name no icon theme places keeps the window mark"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -115,19 +115,19 @@ fn only_visible_application_rows_start_icon_work(cx: &mut TestAppContext) {
         .map(|(at, path)| app(path, at))
         .collect::<Vec<_>>()
         .join(",");
-    let (shell, cx) = open(cx);
-    let _sent = applications(&shell, cx, &apps);
-    assert!(requested_icons(&paths, cx).is_empty());
-    choose(&shell, cx, "openWith");
-    settle(cx);
-    let mut expected = visible_icons(&shell, cx);
+    let (shell, mut cx) = open(cx);
+    let _sent = applications(&shell, &mut cx, &apps);
+    assert!(requested_icons(&paths, &mut cx).is_empty());
+    choose(&shell, &mut cx, "openWith");
+    settle(&mut cx);
+    let mut expected = visible_icons(&shell, &cx);
     assert!(!expected.is_empty() && expected.len() < paths.len());
     assert_eq!(
-        requested_icons(&paths, cx),
+        requested_icons(&paths, &mut cx),
         expected,
         "only hit-tested application rows start work"
     );
-    let before = shell.read_with(cx, |shell, _| {
+    let before = shell.read_with(&cx, |shell, _| {
         shell
             .menu
             .menu
@@ -151,8 +151,8 @@ fn only_visible_application_rows_start_icon_work(cx: &mut TestAppContext) {
             shell.menu_outcome(outcome, window, cx);
         });
     });
-    settle(cx);
-    assert!(shell.read_with(cx, |shell, _| {
+    settle(&mut cx);
+    assert!(shell.read_with(&cx, |shell, _| {
         shell
             .menu
             .menu
@@ -164,22 +164,22 @@ fn only_visible_application_rows_start_icon_work(cx: &mut TestAppContext) {
             .content_y
             > before
     }));
-    expected.extend(visible_icons(&shell, cx));
+    expected.extend(visible_icons(&shell, &cx));
     assert_eq!(
-        requested_icons(&paths, cx),
+        requested_icons(&paths, &mut cx),
         expected,
         "scrolling starts only newly visible application rows"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn closing_the_initiating_shell_does_not_strand_a_shared_icon(cx: &mut TestAppContext) {
     let release = cx.update(app_icons::hold_completions);
     let weak = {
-        let (shell, visual) = open(cx);
-        let _sent = applications(&shell, visual, &app(ICON, 0));
-        choose(&shell, visual, "openWith");
+        let (shell, mut visual) = open(cx);
+        let _sent = applications(&shell, &mut visual, &app(ICON, 0));
+        choose(&shell, &mut visual, "openWith");
         let weak = shell.downgrade();
         visual.update(|window, cx| {
             shell.update(cx, |shell, cx| {
@@ -208,10 +208,10 @@ fn closing_the_initiating_shell_does_not_strand_a_shared_icon(cx: &mut TestAppCo
     );
     release.close();
     cx.run_until_parked();
-    let (shell, visual) = open(cx);
+    let (shell, mut visual) = open(cx);
     assert!(
         visual.update(|window, cx| app_icons::held(ICON, window, cx).is_some()),
         "another window can use the completed process-global icon"
     );
-    shell.update(visual, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut visual, |shell, _| shell.stop_for_app_quit());
 }

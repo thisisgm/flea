@@ -21,8 +21,8 @@ fn key(name: &str) -> KeyDownEvent {
 
 #[gpui::test]
 fn i50_rtl_the_production_grid_decoder_swaps_sideways_navigation(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = ready_root(cx, "default");
-    arabic(&shell, cx);
+    let (shell, mut cx, _lines) = ready_root(cx, "default");
+    arabic(&shell, &mut cx);
     cx.update(|window, app| {
         shell.update(app, |shell, _| {
             shell.view = crate::window::startup::View::Grid;
@@ -41,9 +41,9 @@ fn i50_rtl_the_production_grid_decoder_swaps_sideways_navigation(cx: &mut TestAp
 
 #[gpui::test]
 fn i50_rtl_the_production_archive_handler_walks_formats_in_reading_order(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = ready_root(cx, "default");
-    arabic(&shell, cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _lines) = ready_root(cx, "default");
+    arabic(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| {
         let (mut card, _) = archive_flash::compress::Compress::open(
             vec!["/files/notes.txt".into()],
             "/files",
@@ -82,9 +82,9 @@ fn i50_rtl_the_production_archive_handler_walks_formats_in_reading_order(cx: &mu
 #[gpui::test]
 fn i50_rtl_the_production_run_card_handler_walks_three_buttons(cx: &mut TestAppContext) {
     use flea::ui_logic_open_with_properties::runfile::Button;
-    let (shell, cx, _lines) = ready_root(cx, "default");
-    arabic(&shell, cx);
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx, _lines) = ready_root(cx, "default");
+    arabic(&shell, &mut cx);
+    shell.update(&mut cx, |shell, cx| {
         let ask = r#"{"ask":"run","kind":"script","size":21,"handlerId":"","handlerName":"","dev":"8","ino":"9","mtimeS":11,"mtimeNs":12,"target":"/files/hello.sh"}"#;
         shell.open_run_card(0, "/files/hello.sh".into(), ask.into(), false, cx);
         shell.run_card.as_mut().unwrap().card.focus = Button::Text;
@@ -124,7 +124,7 @@ fn i50_rtl_the_production_permissions_handler_walks_its_real_grid(cx: &mut TestA
         model.reply(&catalog, &parse(&reply).unwrap());
     }
     model.focus = Stop::Box(1);
-    let (view, cx) = cx.add_window_view(move |_, cx| View::new(model, catalog, 0., cx));
+    let (view, mut cx) = cx.add_window_view(move |_, cx| View::new(model, catalog, 0., cx));
     cx.update(|window, app| {
         view.update(app, |view, cx| {
             window.set_layout_mirrored(true);
@@ -133,9 +133,15 @@ fn i50_rtl_the_production_permissions_handler_walks_its_real_grid(cx: &mut TestA
     });
     cx.run_until_parked();
     cx.simulate_keystrokes("left");
-    assert_eq!(view.read_with(cx, |view, _| view.model.focus), Stop::Box(2));
+    assert_eq!(
+        view.read_with(&cx, |view, _| view.model.focus),
+        Stop::Box(2)
+    );
     cx.simulate_keystrokes("right");
-    assert_eq!(view.read_with(cx, |view, _| view.model.focus), Stop::Box(1));
+    assert_eq!(
+        view.read_with(&cx, |view, _| view.model.focus),
+        Stop::Box(1)
+    );
 }
 
 #[gpui::test]
@@ -144,9 +150,9 @@ fn i50_rtl_the_production_rail_adapter_enters_and_leaves_the_eject_mark(cx: &mut
         order::{Heading, RailSection},
         rail::{Group, Kind, RailEntry},
     };
-    let (shell, cx, _lines) = ready_root(cx, "default");
-    arabic(&shell, cx);
-    let producer = shell.update(cx, |shell, cx| {
+    let (shell, mut cx, _lines) = ready_root(cx, "default");
+    arabic(&shell, &mut cx);
+    let producer = shell.update(&mut cx, |shell, cx| {
         let join = crate::window::rail::mount(
             shell.locale.catalog.clone(),
             &shell.launch.settings.data,
@@ -159,7 +165,7 @@ fn i50_rtl_the_production_rail_adapter_enters_and_leaves_the_eject_mark(cx: &mut
         producer
     });
     cx.run_until_parked();
-    producer.update(cx, |producer, cx| {
+    producer.update(&mut cx, |producer, cx| {
         producer.replace_sections(
             vec![RailSection {
                 heading: Heading::None,
@@ -177,7 +183,7 @@ fn i50_rtl_the_production_rail_adapter_enters_and_leaves_the_eject_mark(cx: &mut
         );
         producer.model.borrow_mut().cursor = Some(0);
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.keyboard.context = flea::keys::Context::Rail;
         shell.rail.as_mut().unwrap().focus_pending = Some(true);
     });
@@ -188,7 +194,7 @@ fn i50_rtl_the_production_rail_adapter_enters_and_leaves_the_eject_mark(cx: &mut
             })
         });
         assert_eq!(
-            producer.read_with(cx, |producer, _| producer.model.borrow().mark_focused),
+            producer.read_with(&cx, |producer, _| producer.model.borrow().mark_focused),
             marked
         );
     }
@@ -207,9 +213,9 @@ fn i50_rtl_tab_strip_arrows_follow_reading_order(cx: &mut TestAppContext) {
             gpui::Empty
         }
     }
-    let (shell, cx, _lines) = ready_root(cx, "default");
-    arabic(&shell, cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx, _lines) = ready_root(cx, "default");
+    arabic(&shell, &mut cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.key(
             &KeyDownEvent {
                 keystroke: Keystroke {

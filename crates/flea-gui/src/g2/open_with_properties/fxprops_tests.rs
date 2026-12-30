@@ -180,8 +180,8 @@ fn fxprops_s2_2_a_read_only_setuid_card_names_its_reason_and_no_typing_error() {
 fn fxprops_s2_3_the_launch_read_key_draws_the_defaults_line(cx: &mut gpui::TestAppContext) {
     use crate::window::settings::store::Update;
     let (backend, _requests) = crate::backend::Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
-    entity.update_in(cx, |shell, window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    entity.update_in(&mut cx, |shell, window, cx| {
         shell.receive_settings(Update::Notice("settings.error.unreadable"), window, cx);
         assert_eq!(
             shell.settings_message(cx).as_deref(),

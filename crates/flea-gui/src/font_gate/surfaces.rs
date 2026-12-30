@@ -172,8 +172,7 @@ pub(super) fn case_with(
     let handle = open_with(&mut cx, setup);
     draw(&mut cx, handle);
     if name == "jobs" {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(600));
+        cx.advance_clock(std::time::Duration::from_millis(600));
         draw(&mut cx, handle);
     }
     let mut required = match name {

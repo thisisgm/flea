@@ -102,12 +102,12 @@ fn paste_state(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (bool, Stri
 fn command_palette_new_file_and_background_menu_work_in_empty_writable_folder(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, mut sent) = shell_with_files(&[], cx);
+    let (shell, mut cx, mut sent) = shell_with_files(&[], cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
 
     // Confirm the empty-folder precondition: writable, 0 rows, and newFile is in sources.menus.
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.held.total, 0);
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
@@ -138,7 +138,7 @@ fn command_palette_new_file_and_background_menu_work_in_empty_writable_folder(
     // Search for New File and press Enter: the file-name prompt must open.
     cx.simulate_keystrokes("n e w space f i l e");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         let row = &sheet.ranked[sheet.cursor];
         assert!(
@@ -152,17 +152,17 @@ fn command_palette_new_file_and_background_menu_work_in_empty_writable_folder(
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(
-        matches!(dialog_on_pane(&shell, cx), Some(Dialog::NewFile { .. })),
+        matches!(dialog_on_pane(&shell, &mut cx), Some(Dialog::NewFile { .. })),
         "New File from Command Palette in an empty writable folder must open the file-name prompt, got {:?}",
-        dialog_on_pane(&shell, cx)
+        dialog_on_pane(&shell, &mut cx)
     );
 
     // Dismiss the prompt, then confirm Decision::Menu also opens background menu actions in an empty folder.
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert!(dialog_on_pane(&shell, cx).is_none());
+    assert!(dialog_on_pane(&shell, &mut cx).is_none());
     let _ = sent();
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.observe_operations(window, cx);
         shell.settings_sheet_decision(
             Decision::Menu {
@@ -175,9 +175,9 @@ fn command_palette_new_file_and_background_menu_work_in_empty_writable_folder(
     });
     cx.run_until_parked();
     assert!(
-        matches!(dialog_on_pane(&shell, cx), Some(Dialog::NewFile { .. })),
+        matches!(dialog_on_pane(&shell, &mut cx), Some(Dialog::NewFile { .. })),
         "background menu Decision::Menu in an empty writable folder must open New File prompt, got {:?}",
-        dialog_on_pane(&shell, cx)
+        dialog_on_pane(&shell, &mut cx)
     );
 }
 
@@ -274,12 +274,12 @@ fn command_palette_renders_canonical_chord_badges_and_matches_chord_queries() {
 fn command_palette_refreshes_paste_eligibility_on_clipboard_change_preserving_selection_and_scroll(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _) = shell_with_files(&["alpha.txt", "beta.txt"], cx);
+    let (shell, mut cx, _) = shell_with_files(&["alpha.txt", "beta.txt"], cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
 
     // Initially the clipboard is empty, so Paste is disabled.
-    let (disabled, reason) = paste_state(&shell, cx);
+    let (disabled, reason) = paste_state(&shell, &mut cx);
     assert!(
         disabled,
         "Paste must start disabled when clipboard is empty"
@@ -291,7 +291,7 @@ fn command_palette_refreshes_paste_eligibility_on_clipboard_change_preserving_se
         cx.simulate_keystrokes("down");
     }
     cx.run_until_parked();
-    let (saved_action, saved_scroll) = shell.update_in(cx, |shell, _, cx| {
+    let (saved_action, saved_scroll) = shell.update_in(&mut cx, |shell, _, cx| {
         let view = shell.settings.sheet.as_ref().unwrap().clone();
         view.update(cx, |view, _| {
             view.sheet.scroll = 120.;
@@ -304,13 +304,13 @@ fn command_palette_refreshes_paste_eligibility_on_clipboard_change_preserving_se
     // Copy a file into the clipboard while the Command Palette remains open.
     let clip_line =
         r#"{"t":"clip","op":"changed","clip":"copy","paths":["/other/a.txt"],"token":"T1"}"#;
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.receive(0, Backend::test_reply_line(clip_line), window, cx);
     });
     cx.run_until_parked();
 
     // Paste must now be enabled while the open palette keeps the same highlighted row and scroll.
-    let (disabled_after, reason_after) = paste_state(&shell, cx);
+    let (disabled_after, reason_after) = paste_state(&shell, &mut cx);
     assert!(
         !disabled_after,
         "Paste must become enabled when clipboard receives copied files while palette is open"
@@ -319,7 +319,7 @@ fn command_palette_refreshes_paste_eligibility_on_clipboard_change_preserving_se
         reason_after.is_empty(),
         "enabled Paste must clear disabled reason, got: {reason_after}"
     );
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         assert_eq!(
             sheet.ranked[sheet.cursor].action, saved_action,
@@ -334,7 +334,7 @@ fn command_palette_refreshes_paste_eligibility_on_clipboard_change_preserving_se
     // Searching "paste" in the still-open palette ranks Paste as enabled.
     cx.simulate_keystrokes("p a s t e");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         let row = sheet
             .ranked

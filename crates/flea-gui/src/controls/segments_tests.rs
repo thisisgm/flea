@@ -80,7 +80,7 @@ fn borderless_track_keeps_stops_stable_and_paints_pointer_feedback(cx: &mut Test
     let colors = Colors::for_theme(theme, theme.background, theme.foreground);
     let metrics = SegmentMetrics::scaled(1.);
     for corner in [0., 6.] {
-        let (view, cx) = cx.add_window_view(|window, _| {
+        let (view, mut cx) = cx.add_window_view(|window, _| {
             window.set_scale_factor(1.);
             TrackFixture {
                 track: SegmentedTrack {
@@ -95,22 +95,22 @@ fn borderless_track_keeps_stops_stable_and_paints_pointer_feedback(cx: &mut Test
             cx.run_until_parked();
             cx.update(|window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 window.painted_quads()
             })
         };
         let stops = |cx: &mut gpui::VisualTestContext| {
             ["stop-0", "stop-1", "stop-2", "stop-3"].map(|id| cx.debug_bounds(id).unwrap())
         };
-        draw(cx);
-        let bounds = stops(cx);
+        draw(&mut cx);
+        let bounds = stops(&mut cx);
         for selected in 0..4 {
-            view.update(cx, |view, cx| {
+            view.update(&mut cx, |view, cx| {
                 view.selected = selected;
                 cx.notify();
             });
-            let quads = draw(cx);
-            assert_eq!(stops(cx), bounds);
+            let quads = draw(&mut cx);
+            assert_eq!(stops(&mut cx), bounds);
             let well = quads
                 .iter()
                 .find(|q| q.background.as_solid() == Some(colors.segments.well))
@@ -170,22 +170,22 @@ fn borderless_track_keeps_stops_stable_and_paints_pointer_feedback(cx: &mut Test
         }
         let position = bounds[1].center();
         cx.simulate_mouse_move(position, None, Modifiers::none());
-        assert!(draw(cx)
+        assert!(draw(&mut cx)
             .iter()
             .any(|q| q.background.as_solid() == Some(colors.segments.hover)));
         cx.simulate_mouse_down(position, MouseButton::Left, Modifiers::none());
-        assert!(draw(cx)
+        assert!(draw(&mut cx)
             .iter()
             .any(|q| q.background.as_solid() == Some(colors.segments.press)));
-        assert_eq!(stops(cx), bounds);
+        assert_eq!(stops(&mut cx), bounds);
         let position = bounds[3].center();
         cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(position, None, Modifiers::none());
-        assert!(draw(cx)
+        assert!(draw(&mut cx)
             .iter()
             .any(|q| q.background.as_solid() == Some(colors.segments.ghost)));
         cx.simulate_mouse_down(position, MouseButton::Left, Modifiers::none());
-        assert!(!draw(cx).iter().any(|q| {
+        assert!(!draw(&mut cx).iter().any(|q| {
             [
                 colors.segments.press,
                 colors.segments.hover,

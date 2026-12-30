@@ -35,25 +35,25 @@ pub(super) fn go(shell: &Entity<Shell>, cx: &mut VisualTestContext, path: &str) 
 }
 
 /// B/A asked to open from /files as listing 1, and /files/B opened before the answer.
-fn open_inside_b(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", b_open(), 1);
+fn open_inside_b(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", b_open(), 1);
     sent();
-    click_mark(&shell, cx, 2);
+    click_mark(&shell, &mut cx, 2);
     let lines = sent();
     assert!(
         outlines(&lines)[0].contains(r#""rows":[2],"open":true"#),
         "{lines:?}"
     );
-    go(&shell, cx, "/files/B");
+    go(&shell, &mut cx, "/files/B");
     sent();
     (shell, cx)
 }
 
 #[gpui::test]
 fn outline_off_lists_a_nested_folder_on_its_way_again(cx: &mut TestAppContext) {
-    let (shell, cx) = open_inside_b(cx);
-    set_in_place(&shell, cx, false);
+    let (shell, mut cx) = open_inside_b(cx);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     let asked = undo_then_list(&lines);
     assert_eq!(asked.len(), 2, "the undo, then /files/B again: {lines:?}");
@@ -82,27 +82,27 @@ fn outline_off_lists_a_nested_folder_on_its_way_again(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         assert!(pane.busy() && pane.path() == "/files", "A is never drawn");
     });
-    undone(&shell, cx, 0);
-    land(&shell, cx, "/files/B", inside_b(false), 4);
-    assert!(open_rows(&shell, cx, 0).is_empty());
+    undone(&shell, &mut cx, 0);
+    land(&shell, &mut cx, "/files/B", inside_b(false), 4);
+    assert!(open_rows(&shell, &mut cx, 0).is_empty());
 
     sent();
-    key(cx, "f5");
+    key(&mut cx, "f5");
     let lines = sent();
     let asked = undo_then_list(&lines);
     assert_eq!(asked.len(), 1, "a refresh is a plain list: {lines:?}");
-    land(&shell, cx, "/files/B", inside_b(false), 5);
-    assert!(open_rows(&shell, cx, 0).is_empty());
+    land(&shell, &mut cx, "/files/B", inside_b(false), 5);
+    assert!(open_rows(&shell, &mut cx, 0).is_empty());
 
-    go(&shell, cx, "/files");
-    land(&shell, cx, "/files", b_open(), 6);
-    assert_eq!(open_rows(&shell, cx, 0), ["B"]);
+    go(&shell, &mut cx, "/files");
+    land(&shell, &mut cx, "/files", b_open(), 6);
+    assert_eq!(open_rows(&shell, &mut cx, 0), ["B"]);
     sent();
-    click_mark(&shell, cx, 1);
+    click_mark(&shell, &mut cx, 1);
     let lines = sent();
     assert!(
         outlines(&lines)[0].contains(r#""rows":[1],"open":false"#),
@@ -112,83 +112,83 @@ fn outline_off_lists_a_nested_folder_on_its_way_again(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn outline_off_keeps_an_open_the_nested_folder_drew(cx: &mut TestAppContext) {
-    let (shell, cx) = open_inside_b(cx);
-    drew(&shell, cx, 0, 3, "1", "");
-    land(&shell, cx, "/files/B", inside_b(true), 3);
-    assert_eq!(open_rows(&shell, cx, 0), ["A"]);
+    let (shell, mut cx) = open_inside_b(cx);
+    drew(&shell, &mut cx, 0, 3, "1", "");
+    land(&shell, &mut cx, "/files/B", inside_b(true), 3);
+    assert_eq!(open_rows(&shell, &mut cx, 0), ["A"]);
     assert_eq!(outlines(&sent()), [r#"{"c":"outline","settle":[1]}"#]);
-    set_in_place(&shell, cx, false);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "A settled: {lines:?}");
 }
 
 #[gpui::test]
 fn outline_off_takes_back_an_open_the_nested_folder_could_not_read(cx: &mut TestAppContext) {
-    let (shell, cx) = open_inside_b(cx);
-    drew(&shell, cx, 0, 3, "", "1");
-    land(&shell, cx, "/files/B", inside_b(false), 3);
+    let (shell, mut cx) = open_inside_b(cx);
+    drew(&shell, &mut cx, 0, 3, "", "1");
+    land(&shell, &mut cx, "/files/B", inside_b(false), 3);
     assert!(outlines(&sent()).is_empty(), "nothing it drew settles");
-    set_in_place(&shell, cx, false);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     assert_eq!(undo_then_list(&lines), [UNDO], "{lines:?}");
 }
 
 #[gpui::test]
 fn outline_off_keeps_a_settled_open_its_parent_closed_over(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let shut = vec![row("A", true), row("B", true), row("end.txt", false)];
-    go(&shell, cx, "/files/B");
-    land(&shell, cx, "/files/B", inside_b(false), 1);
-    click_mark(&shell, cx, 0);
-    go(&shell, cx, "/files");
+    go(&shell, &mut cx, "/files/B");
+    land(&shell, &mut cx, "/files/B", inside_b(false), 1);
+    click_mark(&shell, &mut cx, 0);
+    go(&shell, &mut cx, "/files");
     sent();
     let mut rows = b_open();
     rows[2].open = true;
-    drew(&shell, cx, 0, 3, "1", "");
-    land(&shell, cx, "/files", rows, 3);
-    assert_eq!(open_rows(&shell, cx, 0), ["B", "B/A"]);
+    drew(&shell, &mut cx, 0, 3, "1", "");
+    land(&shell, &mut cx, "/files", rows, 3);
+    assert_eq!(open_rows(&shell, &mut cx, 0), ["B", "B/A"]);
     assert_eq!(outlines(&sent()), [r#"{"c":"outline","settle":[1]}"#]);
-    click_mark(&shell, cx, 1);
-    drew(&shell, cx, 0, 4, "", "");
-    land(&shell, cx, "/files", shut, 4);
+    click_mark(&shell, &mut cx, 1);
+    drew(&shell, &mut cx, 0, 4, "", "");
+    land(&shell, &mut cx, "/files", shut, 4);
     sent();
-    set_in_place(&shell, cx, false);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "A settled: {lines:?}");
 }
 
 #[gpui::test]
 fn outline_an_abandoned_open_retains_no_folder_history(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    go(&shell, cx, "/");
-    land(&shell, cx, "/", vec![row("A", true)], 1);
-    click_mark(&shell, cx, 0);
+    let (shell, mut cx) = open_root(cx, "default");
+    go(&shell, &mut cx, "/");
+    land(&shell, &mut cx, "/", vec![row("A", true)], 1);
+    click_mark(&shell, &mut cx, 0);
     for visit in 0..64 {
         let (path, listing) = (format!("/other-{visit}"), 3 + visit);
-        go(&shell, cx, &path);
-        drew(&shell, cx, 0, listing, "", "1");
-        land(&shell, cx, &path, vec![row("end.txt", false)], listing);
-        shell.read_with(cx, |shell, _| {
+        go(&shell, &mut cx, &path);
+        drew(&shell, &mut cx, 0, listing, "", "1");
+        land(&shell, &mut cx, &path, vec![row("end.txt", false)], listing);
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.outline_opening.retained(), (1, 0), "after {path}");
         });
     }
     sent();
-    set_in_place(&shell, cx, false);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     assert_eq!(undo_then_list(&lines), [UNDO], "{lines:?}");
 }
 
 #[gpui::test]
 fn outline_off_never_lists_the_root_in_place_of_recent(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", opened(), 1);
-    click_mark(&shell, cx, 0);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", opened(), 1);
+    click_mark(&shell, &mut cx, 0);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.recent_open(0, Vec::new(), window, cx))
     });
     sent();
-    set_in_place(&shell, cx, false);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     let asked = undo_then_list(&lines);
     assert_eq!(asked.len(), 1, "only the undo: {lines:?}");

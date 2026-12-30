@@ -27,16 +27,16 @@ impl Render for Host {
 
 pub(super) fn open(
     cx: &mut TestAppContext,
-) -> (Entity<NetworkView>, Rc<Cell<usize>>, &mut VisualTestContext) {
+) -> (Entity<NetworkView>, Rc<Cell<usize>>, VisualTestContext) {
     let (_root, catalog) = catalog();
     let bubbled = Rc::new(Cell::new(0));
-    let (host, visual) = cx.add_window_view(|_, cx| Host {
+    let (host, mut visual) = cx.add_window_view(|_, cx| Host {
         card: cx.new(|cx| NetworkView::new(catalog, palette(), cx)),
         bubbled: bubbled.clone(),
     });
     let card = visual.update(|_, cx| host.read(cx).card.clone());
     visual.update(|window, cx| card.update(cx, |view, cx| view.open(window, cx)));
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     (card, bubbled, visual)
 }
 
@@ -48,20 +48,28 @@ pub(super) fn focus(visual: &mut VisualTestContext, card: &Entity<NetworkView>, 
             view.changed(cx);
         })
     });
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
 }
 
 fn put(visual: &mut VisualTestContext, text: &str) {
-    visual.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned())));
+    visual.update(|_, cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(text.to_owned()),
+        )
+    });
 }
 
 fn clipboard(visual: &mut VisualTestContext) -> Option<String> {
-    visual.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+    visual.update(|_, cx| {
+        cx.read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text())
+    })
 }
 
 #[gpui::test]
 fn network_clipboard_edits_the_focused_text_field(cx: &mut TestAppContext) {
-    let (card, bubbled, visual) = open(cx);
+    let (card, bubbled, mut visual) = open(cx);
     for (field, value, paste) in [
         (Focus::User, "al\tice\u{85}\r\nignored", "ctrl-v"),
         (Focus::Host, "n\u{7f}as\nignored", "ctrl-shift-v"),
@@ -70,13 +78,13 @@ fn network_clipboard_edits_the_focused_text_field(cx: &mut TestAppContext) {
         (Focus::Path, "/share", "ctrl-v"),
         (Focus::Domain, "WORK", "ctrl-v"),
     ] {
-        focus(visual, &card, field);
-        put(visual, value);
+        focus(&mut visual, &card, field);
+        put(&mut visual, value);
         visual.simulate_keystrokes("ctrl-a");
         visual.simulate_keystrokes(paste);
     }
-    put(visual, "invalid-port");
-    focus(visual, &card, Focus::Port);
+    put(&mut visual, "invalid-port");
+    focus(&mut visual, &card, Focus::Port);
     visual.simulate_keystrokes("ctrl-a ctrl-v");
     visual.update(|_, cx| {
         let form = &card.read(cx).model.form;
@@ -89,14 +97,14 @@ fn network_clipboard_edits_the_focused_text_field(cx: &mut TestAppContext) {
     });
 
     for (field, selected, remaining) in [(Focus::User, "ce", "ali"), (Focus::Host, "as", "n")] {
-        focus(visual, &card, field);
-        put(visual, "sentinel");
+        focus(&mut visual, &card, field);
+        put(&mut visual, "sentinel");
         visual.simulate_keystrokes("ctrl-c super-x");
-        assert_eq!(clipboard(visual).as_deref(), Some("sentinel"));
+        assert_eq!(clipboard(&mut visual).as_deref(), Some("sentinel"));
         visual.simulate_keystrokes("shift-left shift-left ctrl-c");
-        assert_eq!(clipboard(visual).as_deref(), Some(selected));
+        assert_eq!(clipboard(&mut visual).as_deref(), Some(selected));
         visual.simulate_keystrokes("super-x");
-        assert_eq!(clipboard(visual).as_deref(), Some(selected));
+        assert_eq!(clipboard(&mut visual).as_deref(), Some(selected));
         visual.update(|_, cx| {
             let view = card.read(cx);
             let form = &view.model.form;
@@ -114,15 +122,15 @@ fn network_clipboard_edits_the_focused_text_field(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn network_clipboard_replaces_private_selection_without_exposing_it(cx: &mut TestAppContext) {
-    let (card, bubbled, visual) = open(cx);
-    focus(visual, &card, Focus::Password);
-    put(visual, "a\u{1d11e}z");
+    let (card, bubbled, mut visual) = open(cx);
+    focus(&mut visual, &card, Focus::Password);
+    put(&mut visual, "a\u{1d11e}z");
     visual.simulate_keystrokes("ctrl-v left shift-left");
     visual.update(|_, cx| assert_eq!(card.read(cx).password_selection, 1..3));
 
-    put(visual, "s\t\u{85}\u{e9}\nignored");
+    put(&mut visual, "s\t\u{85}\u{e9}\nignored");
     visual.simulate_keystrokes("shift-insert");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     visual.update(|_, cx| {
         let view = card.read(cx);
         let mask = "\u{2022}".repeat(4);
@@ -137,14 +145,14 @@ fn network_clipboard_replaces_private_selection_without_exposing_it(cx: &mut Tes
             .any(|text| &*text.source == mask.as_str()));
     });
 
-    put(visual, "sentinel");
+    put(&mut visual, "sentinel");
     visual.simulate_keystrokes("super-a ctrl-c ctrl-x super-c super-x");
     visual.update(|_, cx| {
         let view = card.read(cx);
         assert_eq!(view.model.password.expose(), "as\u{e9}z".as_bytes());
         assert_eq!(view.password_selection, 0..4);
     });
-    assert_eq!(clipboard(visual).as_deref(), Some("sentinel"));
+    assert_eq!(clipboard(&mut visual).as_deref(), Some("sentinel"));
     assert_eq!(bubbled.get(), 0);
     visual.simulate_keystrokes("f6");
     assert_eq!(bubbled.get(), 1);
@@ -152,8 +160,8 @@ fn network_clipboard_replaces_private_selection_without_exposing_it(cx: &mut Tes
 
 #[gpui::test]
 fn network_clipboard_leaves_composing_and_locked_fields_alone(cx: &mut TestAppContext) {
-    let (card, bubbled, visual) = open(cx);
-    put(visual, "sentinel");
+    let (card, bubbled, mut visual) = open(cx);
+    put(&mut visual, "sentinel");
     visual.update(|window, cx| {
         card.update(cx, |view, cx| {
             view.replace_and_mark_text_in_range(None, "preedit", Some(0..4), window, cx);
@@ -166,7 +174,7 @@ fn network_clipboard_leaves_composing_and_locked_fields_alone(cx: &mut TestAppCo
         assert_eq!(view.input.marked, Some(0..7));
         assert_eq!(view.input.selected, 0..4);
     });
-    assert_eq!(clipboard(visual).as_deref(), Some("sentinel"));
+    assert_eq!(clipboard(&mut visual).as_deref(), Some("sentinel"));
     for (connecting, committed) in [(true, false), (false, true)] {
         visual.update(|window, cx| {
             card.update(cx, |view, cx| {
@@ -178,22 +186,22 @@ fn network_clipboard_leaves_composing_and_locked_fields_alone(cx: &mut TestAppCo
         });
         visual.simulate_keystrokes("ctrl-c ctrl-x ctrl-v");
         visual.update(|_, cx| assert_eq!(card.read(cx).model.form.host, "preedit"));
-        assert_eq!(clipboard(visual).as_deref(), Some("sentinel"));
+        assert_eq!(clipboard(&mut visual).as_deref(), Some("sentinel"));
     }
     assert_eq!(bubbled.get(), 0);
 }
 
 #[gpui::test]
 fn network_empty_paste_preserves_host_and_password_selections(cx: &mut TestAppContext) {
-    let (card, bubbled, visual) = open(cx);
+    let (card, bubbled, mut visual) = open(cx);
     for field in [Focus::Host, Focus::Password] {
-        focus(visual, &card, field);
-        put(visual, "a b");
+        focus(&mut visual, &card, field);
+        put(&mut visual, "a b");
         visual.simulate_keystrokes("ctrl-a ctrl-shift-v");
         for (select, expected) in [("ctrl-a", 0..3), ("end shift-left", 2..3)] {
             visual.simulate_keystrokes(select);
             for text in ["", "\u{85}", "\nfoo"] {
-                put(visual, text);
+                put(&mut visual, text);
                 visual.simulate_keystrokes("ctrl-v");
                 visual.update(|_, cx| {
                     let view = card.read(cx);
@@ -214,9 +222,9 @@ fn network_empty_paste_preserves_host_and_password_selections(cx: &mut TestAppCo
 
 #[gpui::test]
 fn network_password_home_and_end_use_utf16_boundaries(cx: &mut TestAppContext) {
-    let (card, bubbled, visual) = open(cx);
-    focus(visual, &card, Focus::Password);
-    put(visual, "a\u{1d11e}z");
+    let (card, bubbled, mut visual) = open(cx);
+    focus(&mut visual, &card, Focus::Password);
+    put(&mut visual, "a\u{1d11e}z");
     visual.simulate_keystrokes("ctrl-v");
     for (key, selection, reversed) in [
         ("home", 0..0, false),
@@ -238,8 +246,8 @@ fn network_password_home_and_end_use_utf16_boundaries(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn network_password_eye_holds_only_for_space_and_remasks_on_tab(cx: &mut TestAppContext) {
-    let (card, _, visual) = open(cx);
-    focus(visual, &card, Focus::Password);
+    let (card, _, mut visual) = open(cx);
+    focus(&mut visual, &card, Focus::Password);
     visual.simulate_keystrokes("tab");
     assert_eq!(visual.update(|_, cx| card.read(cx).model.focus), Focus::Eye);
     let space = gpui::Keystroke::parse("space").unwrap();
@@ -262,7 +270,7 @@ fn network_password_eye_holds_only_for_space_and_remasks_on_tab(cx: &mut TestApp
 #[gpui::test]
 fn network_enter_from_each_stop_obeys_the_opening_host_focus(cx: &mut TestAppContext) {
     use super::dialog::Effect;
-    let (card, _, visual) = open(cx);
+    let (card, _, mut visual) = open(cx);
     assert_eq!(
         visual.update(|_, cx| card.read(cx).model.focus),
         Focus::Host
@@ -285,7 +293,7 @@ fn network_enter_from_each_stop_obeys_the_opening_host_focus(cx: &mut TestAppCon
                 view.model.form.host = "nas.local".into();
             });
         });
-        focus(visual, &card, stop);
+        focus(&mut visual, &card, stop);
         events.borrow_mut().clear();
         visual.simulate_keystrokes("enter");
         let sends = events.borrow().iter().any(|&sent| sent);
@@ -313,34 +321,32 @@ fn network_enter_from_each_stop_obeys_the_opening_host_focus(cx: &mut TestAppCon
 
 #[gpui::test]
 fn network_assistive_eye_remasks_at_the_deadline_and_on_second_activation(cx: &mut TestAppContext) {
-    let (card, _, visual) = open(cx);
+    let (card, _, mut visual) = open(cx);
     let click = |visual: &mut VisualTestContext| {
         card.update(visual, |view, cx| view.accessible_activate(Focus::Eye, cx));
     };
     let revealed =
         |visual: &mut VisualTestContext| card.read_with(visual, |view, _| view.model.reveal);
-    click(visual);
-    assert!(revealed(visual));
-    click(visual);
-    assert!(!revealed(visual));
-    click(visual);
+    click(&mut visual);
+    assert!(revealed(&mut visual));
+    click(&mut visual);
+    assert!(!revealed(&mut visual));
+    click(&mut visual);
     visual.run_until_parked();
-    visual
-        .executor()
-        .advance_clock(std::time::Duration::from_secs(1));
+    visual.advance_clock(std::time::Duration::from_secs(1));
     visual.run_until_parked();
-    assert!(!revealed(visual));
+    assert!(!revealed(&mut visual));
 }
 
 #[gpui::test]
 fn accessibility_exposes_the_host_but_never_the_password(cx: &mut TestAppContext) {
     use crate::accessibility::text::tests::focused_entry;
-    let (card, _, visual) = open(cx);
+    let (card, _, mut visual) = open(cx);
     visual.simulate_accessibility_activation();
-    focus(visual, &card, Focus::Host);
+    focus(&mut visual, &card, Focus::Host);
     visual.simulate_input("server");
-    focused_entry(visual, Some("server"));
-    focus(visual, &card, Focus::Password);
+    focused_entry(&mut visual, Some("server"));
+    focus(&mut visual, &card, Focus::Password);
     visual.simulate_input("private-sentinel");
-    focused_entry(visual, None);
+    focused_entry(&mut visual, None);
 }

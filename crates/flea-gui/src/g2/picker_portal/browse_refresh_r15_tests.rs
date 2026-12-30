@@ -20,7 +20,7 @@ fn refuse_window(f: &mut Fixture, before: usize) -> bool {
     true
 }
 
-pub(super) fn stale_cursor_500<'a>(cx: &'a mut TestAppContext) -> (Fixture<'a>, Vec<String>) {
+pub(super) fn stale_cursor_500(cx: &mut TestAppContext) -> (Fixture, Vec<String>) {
     let mut names: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
@@ -67,7 +67,7 @@ fn r15_list_to_grid_after_refusal_refills(cx: &mut TestAppContext) {
     assert_eq!(drawn.len(), 35, "all visible Grid tiles must be populated");
 }
 
-fn grid_bottom_after_refusal<'a>(cx: &'a mut TestAppContext) -> (Fixture<'a>, Vec<String>) {
+fn grid_bottom_after_refusal(cx: &mut TestAppContext) -> (Fixture, Vec<String>) {
     let names: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
     let mut f = open_folder(cx, &names, true);
     f.cx.simulate_resize(gpui::size(px(1280.), px(800.)));

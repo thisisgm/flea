@@ -191,7 +191,7 @@ fn trash_font_window_accepts_a_350ms_fontconfig_answer_without_restart() {
         cx.run_until_parked();
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         fixture.write(&fixture.path().join(super::fixture::PROBE_OPEN), "");
@@ -200,11 +200,11 @@ fn trash_font_window_accepts_a_350ms_fontconfig_answer_without_restart() {
         let until = Instant::now() + Duration::from_secs(20);
         let mut family = first.clone();
         while Instant::now() < until {
-            cx.executor().advance_clock(Duration::from_millis(20));
+            cx.advance_clock(Duration::from_millis(20));
             cx.run_until_parked();
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             })
             .unwrap();
             family = handle

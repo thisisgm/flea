@@ -181,7 +181,7 @@ fn a_network_menu_takes_the_keys_from_trash(cx: &mut TestAppContext) {
 fn a_menu_still_being_prepared_takes_the_keys_from_flash(cx: &mut TestAppContext) {
     for key in ["enter", "space"] {
         let mut rig = Rig::new(cx, SIZES[2]);
-        let (shell, app) = (rig.shell.clone(), &mut *rig.cx);
+        let (shell, app) = (rig.shell.clone(), &mut rig.cx);
         land(&shell, app, "/files", vec![row("pack.zip", false)], 3);
         rig.view(View::Dual);
         let (backend, mut lines) = Backend::test_lines();

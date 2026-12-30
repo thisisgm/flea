@@ -50,10 +50,14 @@ fn live_chrome_controls(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Ve
 
 // Non-dual views: one list, so Tab goes list, rail, chrome and back, and Shift+Tab reverses it.
 fn single_list_walks_both_ways(cx: &mut TestAppContext, view: &str) {
-    let (shell, cx) = launched(cx, view);
-    assert_eq!(stop(&shell, cx), (0, "list"), "{view} starts on the list");
+    let (shell, mut cx) = launched(cx, view);
+    assert_eq!(
+        stop(&shell, &mut cx),
+        (0, "list"),
+        "{view} starts on the list"
+    );
     walk(
-        cx,
+        &mut cx,
         &shell,
         &[
             ("shift-tab", (0, "chrome")),
@@ -64,7 +68,7 @@ fn single_list_walks_both_ways(cx: &mut TestAppContext, view: &str) {
             ("tab", (0, "list")),
         ],
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -85,14 +89,14 @@ fn shift_tab_walks_the_ring_backward_in_columns(cx: &mut TestAppContext) {
 // Dual: the two lists are consecutive stops, the rail and chrome follow the right list, and Shift+Tab reverses each step.
 #[gpui::test]
 fn shift_tab_walks_the_ring_backward_in_dual(cx: &mut TestAppContext) {
-    let (shell, cx) = launched(cx, "dual");
+    let (shell, mut cx) = launched(cx, "dual");
     assert_eq!(
-        stop(&shell, cx),
+        stop(&shell, &mut cx),
         (0, "list"),
         "dual starts on the left list"
     );
     walk(
-        cx,
+        &mut cx,
         &shell,
         &[
             ("shift-tab", (0, "chrome")),
@@ -105,30 +109,30 @@ fn shift_tab_walks_the_ring_backward_in_dual(cx: &mut TestAppContext) {
             ("tab", (0, "list")),
         ],
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // ChromeKeys.enter: Tab lands on the chrome's first live control, Shift+Tab on its last.
 #[gpui::test]
 fn chrome_entry_lands_on_its_first_or_last_live_control(cx: &mut TestAppContext) {
-    let (shell, cx) = launched(cx, "list");
-    let live = live_chrome_controls(&shell, cx);
+    let (shell, mut cx) = launched(cx, "list");
+    let live = live_chrome_controls(&shell, &mut cx);
     assert!(!live.is_empty(), "the chrome draws a control to land on");
     cx.simulate_keystrokes("shift-tab");
-    settle(cx);
+    settle(&mut cx);
     assert_eq!(
-        chrome_control(&shell, cx),
+        chrome_control(&shell, &mut cx),
         live.last().copied(),
         "shift-tab enters at the last live control"
     );
     cx.simulate_keystrokes("shift-tab");
-    settle(cx);
+    settle(&mut cx);
     cx.simulate_keystrokes("tab");
-    settle(cx);
+    settle(&mut cx);
     assert_eq!(
-        chrome_control(&shell, cx),
+        chrome_control(&shell, &mut cx),
         live.first().copied(),
         "tab enters at the first live control"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

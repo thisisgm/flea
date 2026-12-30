@@ -39,7 +39,7 @@ fn rail_devices_real_constructor_draws_completed_devices_before_native_capture(
         catalog: Arc::new(crate::test_catalogs::english()),
     };
     let (_sender, events) = async_channel::unbounded();
-    let (shell, cx) =
+    let (shell, mut cx) =
         cx.add_window_view(|window, cx| Shell::new(launch, locale, events, window, cx));
     cx.run_until_parked();
     assert_eq!(
@@ -54,10 +54,10 @@ fn rail_devices_real_constructor_draws_completed_devices_before_native_capture(
     );
     service.answer("lsblk", 0, NATIVE_BLOCKS);
     service.answer("gio", 0, "");
-    frame(cx);
-    cx.executor().advance_clock(Duration::from_millis(350));
-    frame(cx);
-    shell.read_with(cx, |shell, cx| {
+    frame(&mut cx);
+    cx.advance_clock(Duration::from_millis(350));
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let join = shell
             .rail
             .as_ref()
@@ -95,7 +95,7 @@ fn rail_devices_real_constructor_draws_completed_devices_before_native_capture(
             "the actual rail must paint both native-scene rows"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// The DEVICES section's drawn headings and rows, read off the painted rail.
@@ -146,11 +146,11 @@ fn rail_devices_survive_the_network_listing_through_the_real_constructor(cx: &mu
         catalog: Arc::new(crate::test_catalogs::english()),
     };
     let (_sender, events) = async_channel::unbounded();
-    let (shell, cx) =
+    let (shell, mut cx) =
         cx.add_window_view(|window, cx| Shell::new(launch, locale, events, window, cx));
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .rail
             .as_ref()
             .is_some_and(|join| join.network.is_some())),
@@ -158,16 +158,18 @@ fn rail_devices_survive_the_network_listing_through_the_real_constructor(cx: &mu
     );
     service.answer("lsblk", 0, NATIVE_BLOCKS);
     service.answer("gio", 0, "");
-    cx.executor().advance_clock(Duration::from_millis(900));
-    let (headers, rows) = painted(&shell, cx);
+    cx.advance_clock(Duration::from_millis(900));
+    let (headers, rows) = painted(&shell, &mut cx);
     assert_eq!(
         headers.last().map(String::as_str),
         Some("DEVICES"),
         "{headers:?}"
     );
     // The network listing answers after the devices, empty, as on a box with no share mounted.
-    shell.update(cx, |shell, cx| shell.network_publish(Some(Vec::new()), cx));
-    let (headers, rows_after) = painted(&shell, cx);
+    shell.update(&mut cx, |shell, cx| {
+        shell.network_publish(Some(Vec::new()), cx)
+    });
+    let (headers, rows_after) = painted(&shell, &mut cx);
     assert_eq!(
         headers.last().map(String::as_str),
         Some("DEVICES"),
@@ -185,8 +187,10 @@ fn rail_devices_survive_the_network_listing_through_the_real_constructor(cx: &mu
         glyph: "server".into(),
         ..Default::default()
     };
-    shell.update(cx, |shell, cx| shell.network_publish(Some(vec![share]), cx));
-    let (headers, rows) = painted(&shell, cx);
+    shell.update(&mut cx, |shell, cx| {
+        shell.network_publish(Some(vec![share]), cx)
+    });
+    let (headers, rows) = painted(&shell, &mut cx);
     assert_eq!(
         headers.len(),
         headers
@@ -205,5 +209,5 @@ fn rail_devices_survive_the_network_listing_through_the_real_constructor(cx: &mu
         at("NAS").is_some() && at("NAS") < at("minipc") && at("minipc") < at("128GB"),
         "the share row sits above both device rows: {rows:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

@@ -100,7 +100,7 @@ mod tests {
 
         cx.update(crate::state::constructor_fixture::isolated_services);
         let (backend, requests) = crate::backend::Backend::test_channel();
-        let (shell, cx) = cx.add_window_view(|_, cx| {
+        let (shell, mut cx) = cx.add_window_view(|_, cx| {
             cx.on_release(move |_, _| drop(requests)).detach();
             crate::state::tests::shell_with(backend, cx)
         });
@@ -125,10 +125,9 @@ mod tests {
                 })
             });
             cx.run_until_parked();
-            cx.executor()
-                .advance_clock(Duration::from_millis(SETTLE_MS));
+            cx.advance_clock(Duration::from_millis(SETTLE_MS));
             cx.run_until_parked();
-            shell.read_with(cx, |shell, _| {
+            shell.read_with(&cx, |shell, _| {
                 let host = shell.panes[side].as_ref().unwrap();
                 assert!(!host.input.cursor_settle.waiting(&host.pane));
                 assert!(host.input.cursor_settle.task.is_none());

@@ -250,10 +250,9 @@ fn gcomp_batch7_loading_menu_prepares_omi_after_its_real_slot_is_placed() {
         shell.panes[0].as_mut().unwrap().backend = Some(backend);
     });
     VisualTestContext::from_window(handle.into(), &cx).simulate_keystrokes("m");
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(
-            crate::feedback::delay::SHOW_AFTER_MS + 10,
-        ));
+    cx.advance_clock(std::time::Duration::from_millis(
+        crate::feedback::delay::SHOW_AFTER_MS + 10,
+    ));
     cx.run_until_parked();
     frame(&mut cx, handle);
     edit(&mut cx, handle, |shell, _, _| {

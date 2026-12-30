@@ -8,13 +8,11 @@ use crate::{
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use std::{sync::Arc, time::Duration};
 
-pub(super) fn pdf(
-    cx: &mut TestAppContext,
-) -> (Entity<Shell>, &mut VisualTestContext, Entity<PdfView>) {
-    let (shell, cx) = open(cx, "/files");
+pub(super) fn pdf(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Entity<PdfView>) {
+    let (shell, mut cx) = open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file(
             "pages.pdf",
@@ -24,9 +22,9 @@ pub(super) fn pdf(
         )],
         1,
     );
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","pages":3"#);
-    let pdf = shell.read_with(cx, |shell, cx| {
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","pages":3"#);
+    let pdf = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).unwrap();
         let preview = preview.read(cx);
         let frame = preview.pending.as_ref().or(preview.drawn.as_ref()).unwrap();
@@ -41,7 +39,7 @@ pub(super) fn pdf(
             cx.notify();
         })
     });
-    pump(cx);
+    pump(&mut cx);
     (shell, cx, pdf)
 }
 

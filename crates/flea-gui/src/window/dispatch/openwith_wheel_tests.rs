@@ -15,8 +15,8 @@ fn applications() -> String {
 
 #[gpui::test]
 fn openwith_wheel_steps_only_the_list_and_reveals_the_highlight(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = prepared(cx, &applications());
-    let (inside, outside, row0, pane_scroll) = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, mut sent) = prepared(cx, &applications());
+    let (inside, outside, row0, pane_scroll) = shell.read_with(&cx, |shell, _| {
         let open = shell.open_with.as_ref().unwrap();
         (
             open.frame.part("list").unwrap().bounds.center(),
@@ -40,8 +40,8 @@ fn openwith_wheel_steps_only_the_list_and_reveals_the_highlight(cx: &mut TestApp
             source: gpui::ScrollSource::Pointer,
             modifiers: Default::default(),
         });
-        settle(cx);
-        shell.read_with(cx, |shell, _| {
+        settle(&mut cx);
+        shell.read_with(&cx, |shell, _| {
             let open = shell.open_with.as_ref().unwrap();
             assert_eq!(open.card.cursor, cursor, "one application per raw notch");
             assert_eq!(open.card.focus, Stop::Search, "wheel retains search focus");
@@ -79,13 +79,13 @@ fn openwith_wheel_steps_only_the_list_and_reveals_the_highlight(cx: &mut TestApp
         });
     }
     assert!(sent().is_empty(), "wheel never launches or closes the card");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn openwith_wheel_touchpad_accumulates_travel_and_resets_on_gesture_start(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = prepared(cx, &applications());
-    let inside = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, mut sent) = prepared(cx, &applications());
+    let inside = shell.read_with(&cx, |shell, _| {
         shell
             .open_with
             .as_ref()
@@ -114,8 +114,8 @@ fn openwith_wheel_touchpad_accumulates_travel_and_resets_on_gesture_start(cx: &m
             source: gpui::ScrollSource::Pointer,
             modifiers: Default::default(),
         });
-        settle(cx);
-        shell.read_with(cx, |shell, _| {
+        settle(&mut cx);
+        shell.read_with(&cx, |shell, _| {
             let open = shell.open_with.as_ref().unwrap();
             assert_eq!(
                 open.card.cursor, cursor,
@@ -125,19 +125,19 @@ fn openwith_wheel_touchpad_accumulates_travel_and_resets_on_gesture_start(cx: &m
         });
     }
     assert!(sent().is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn openwith_wheel_pointer_takes_the_row_before_notches_without_taking_focus(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, mut sent) = prepared(cx, &applications());
+    let (shell, mut cx, mut sent) = prepared(cx, &applications());
     cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
-    let position = row3(&shell, cx);
+    let position = row3(&shell, &mut cx);
     cx.simulate_mouse_move(position, None, gpui::Modifiers::none());
-    settle(cx);
-    shell.read_with(cx, |shell, _| {
+    settle(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let open = &shell.open_with.as_ref().unwrap().card;
         assert_eq!(
             open.cursor, 3,
@@ -153,9 +153,9 @@ fn openwith_wheel_pointer_takes_the_row_before_notches_without_taking_focus(
             source: gpui::ScrollSource::Pointer,
             modifiers: Default::default(),
         });
-        settle(cx);
+        settle(&mut cx);
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let open = &shell.open_with.as_ref().unwrap().card;
         assert_eq!(
             open.cursor, 5,
@@ -164,7 +164,7 @@ fn openwith_wheel_pointer_takes_the_row_before_notches_without_taking_focus(
         assert_eq!(open.focus, Stop::Search);
     });
     assert!(sent().is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn row3(
@@ -187,10 +187,12 @@ fn row3(
 // Highlight on hover off, the default: a resting pointer leaves the list cursor where the keys left it.
 #[gpui::test]
 fn openwith_pointer_takes_no_row_with_highlight_on_hover_off(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = prepared(cx, &applications());
+    let (shell, mut cx, mut sent) = prepared(cx, &applications());
     cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(false)));
-    let position = row3(&shell, cx);
-    let before = shell.read_with(cx, |shell, _| shell.open_with.as_ref().unwrap().card.cursor);
+    let position = row3(&shell, &mut cx);
+    let before = shell.read_with(&cx, |shell, _| {
+        shell.open_with.as_ref().unwrap().card.cursor
+    });
     assert_ne!(before, 3, "row 3 is away from the cursor");
     for nudge in [0., 2.] {
         cx.simulate_mouse_move(
@@ -198,9 +200,9 @@ fn openwith_pointer_takes_no_row_with_highlight_on_hover_off(cx: &mut TestAppCon
             None,
             gpui::Modifiers::none(),
         );
-        settle(cx);
+        settle(&mut cx);
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let open = &shell.open_with.as_ref().unwrap().card;
         assert_eq!(
             open.cursor, before,
@@ -209,5 +211,5 @@ fn openwith_pointer_takes_no_row_with_highlight_on_hover_off(cx: &mut TestAppCon
         assert_eq!(open.focus, Stop::Search);
     });
     assert!(sent().is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

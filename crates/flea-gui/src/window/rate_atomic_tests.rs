@@ -14,10 +14,10 @@ use std::time::Duration;
 #[gpui::test]
 fn rate_atomic_shell_clock_follows_executor_time(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let shell = window.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     let before = shell.read_with(cx, |shell, _| shell.pane(0).unwrap().now());
-    cx.executor().advance_clock(Duration::from_millis(2500));
+    cx.advance_clock(Duration::from_millis(2500));
     let after = shell.read_with(cx, |shell, _| shell.pane(0).unwrap().now());
     assert_eq!(after - before, 2500);
 }
@@ -26,11 +26,11 @@ pub(super) fn root(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<(usize, usize)> + use<>,
 ) {
     let (backend, requests) = Backend::test_channel();
-    let (root, cx) = cx.add_window_view(|window, cx| {
+    let (root, mut cx) = cx.add_window_view(|window, cx| {
         let shell = cx.new(|cx| shell_with(backend, cx));
         shell.update(cx, |shell, cx| {
             shell.follow_frame_feedback(window, cx);
@@ -39,14 +39,14 @@ pub(super) fn root(
         Root { shell }
     });
     cx.update(|_, cx| cx.set_reduce_motion(true));
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     (shell, cx, requests)
 }
 
 pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
-        window.simulate_next_frame(cx);
+        window.draw(cx);
+        window.run_next_frame_callbacks(cx);
         assert_eq!(
             window.presented_frames(),
             None,
@@ -133,53 +133,51 @@ fn rate_atomic_full_shell_coherence_across_frame_schedules(cx: &mut TestAppConte
         2_610_000_000,
     ]);
     for schedule in schedules {
-        let (shell, cx, _requests) = root(cx);
-        shell.update(cx, |shell, _| {
+        let (shell, mut cx, _requests) = root(cx);
+        shell.update(&mut cx, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
             host.changed(&shell.locale);
             host.pane.cursor = 4;
             *host.selected = vec![2, 4];
         });
-        navigate(&shell, cx, "/next", false);
+        navigate(&shell, &mut cx, "/next", false);
         let mut events: Vec<_> = schedule.into_iter().map(|at| (at, 2)).collect();
         events.extend([(5_000_000, 0), (45_000_000, 1)]);
         events.sort();
         let mut previous = 0;
         let mut landed = false;
         for (at, event) in events {
-            cx.executor()
-                .advance_clock(Duration::from_nanos(at - previous));
+            cx.advance_clock(Duration::from_nanos(at - previous));
             cx.run_until_parked();
             previous = at;
             match event {
                 0 => reply(
                     &shell,
-                    cx,
+                    &mut cx,
                     Reply::Listed {
                         path: "/next".into(),
                         total: 2,
                     },
                 ),
                 1 => {
-                    reply(&shell, cx, rows(3));
+                    reply(&shell, &mut cx, rows(3));
                     landed = true;
                 }
-                _ => draw(cx),
+                _ => draw(&mut cx),
             }
-            coherent(&shell, cx, landed);
+            coherent(&shell, &mut cx, landed);
         }
     }
 }
 
 #[gpui::test]
 fn rate_atomic_unpresented_loading_never_arms_minimum_or_waits_forever(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = root(cx);
-    navigate(&shell, cx, "/next", false);
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
+    let (shell, mut cx, _requests) = root(cx);
+    navigate(&shell, &mut cx, "/next", false);
+    cx.advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
     cx.run_until_parked();
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let pane = shell.pane(0).unwrap();
         assert!(pane.swap.fell_back);
         assert!(pane.swap.mark.shown());
@@ -189,19 +187,19 @@ fn rate_atomic_unpresented_loading_never_arms_minimum_or_waits_forever(cx: &mut 
         );
         assert!(!pane.swap.observed.borrow().available);
     });
-    cx.executor().advance_clock(Duration::from_millis(2500));
+    cx.advance_clock(Duration::from_millis(2500));
     cx.run_until_parked();
     reply(
         &shell,
-        cx,
+        &mut cx,
         Reply::Listed {
             path: "/next".into(),
             total: 2,
         },
     );
-    reply(&shell, cx, rows(3));
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    reply(&shell, &mut cx, rows(3));
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert!(!shell.pane(0).unwrap().busy());
         assert_eq!(shell.pane(0).unwrap().path(), "/next");
     });
@@ -266,17 +264,17 @@ fn adapter_swap_state(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Json
 
 #[gpui::test]
 fn rate_atomic_legacy_paint_counters_stay_numeric_without_presentation(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = root(cx);
-    navigate(&shell, cx, "/next", false);
-    cx.executor().advance_clock(Duration::from_millis(CAP_MS));
+    let (shell, mut cx, _requests) = root(cx);
+    navigate(&shell, &mut cx, "/next", false);
+    cx.advance_clock(Duration::from_millis(CAP_MS));
     cx.run_until_parked();
-    draw(cx);
-    let before = adapter_swap_state(&shell, cx);
+    draw(&mut cx);
+    let before = adapter_swap_state(&shell, &mut cx);
     let before_loading = legacy_integer(&before, "loadingFrames");
     assert!(before_loading > 0, "real Loading paint must be observed");
-    shell.update(cx, |_, cx| cx.notify());
-    draw(cx);
-    let after = adapter_swap_state(&shell, cx);
+    shell.update(&mut cx, |_, cx| cx.notify());
+    draw(&mut cx);
+    let after = adapter_swap_state(&shell, &mut cx);
     let after_loading = legacy_integer(&after, "loadingFrames");
     // tests/ui-noblank.sh:136-139 requires numeric equality, comparison and subtraction.
     assert_eq!(
@@ -320,7 +318,7 @@ fn rate_atomic_legacy_paint_counters_stay_numeric_without_presentation(cx: &mut 
             );
         }
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.pane(0).unwrap().swap.mark_since.is_none());
     });
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.close(window, cx)));
@@ -328,32 +326,32 @@ fn rate_atomic_legacy_paint_counters_stay_numeric_without_presentation(cx: &mut 
 
 #[gpui::test]
 fn rate_atomic_superseded_rows_and_input_keep_the_current_snapshot(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = root(cx);
-    navigate(&shell, cx, "/old", false);
+    let (shell, mut cx, _requests) = root(cx);
+    navigate(&shell, &mut cx, "/old", false);
     reply(
         &shell,
-        cx,
+        &mut cx,
         Reply::Listed {
             path: "/old".into(),
             total: 2,
         },
     );
-    navigate(&shell, cx, "/next", true);
-    reply(&shell, cx, rows(3));
-    draw(cx);
+    navigate(&shell, &mut cx, "/next", true);
+    reply(&shell, &mut cx, rows(3));
+    draw(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |s, _| s.pane(0).unwrap().path().to_owned()),
+        shell.read_with(&cx, |s, _| s.pane(0).unwrap().path().to_owned()),
         "/files"
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         Reply::Listed {
             path: "/next".into(),
             total: 2,
         },
     );
-    reply(&shell, cx, rows(4));
+    reply(&shell, &mut cx, rows(4));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.key(
@@ -367,8 +365,8 @@ fn rate_atomic_superseded_rows_and_input_keep_the_current_snapshot(cx: &mut Test
             )
         })
     });
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.path, "/next");
         assert_eq!(host.pane.cursor, 1);
@@ -379,9 +377,9 @@ fn rate_atomic_superseded_rows_and_input_keep_the_current_snapshot(cx: &mut Test
             shell.close(window, cx);
         })
     });
-    cx.executor().advance_clock(Duration::from_millis(2500));
+    cx.advance_clock(Duration::from_millis(2500));
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.presentation.observer.is_none())
     });
 }

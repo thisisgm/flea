@@ -144,7 +144,10 @@ impl Shell {
     }
 
     pub(super) fn tailnet_copy(&mut self, side: usize, text: &str, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(text.to_owned()),
+        );
         let said = self
             .locale
             .catalog

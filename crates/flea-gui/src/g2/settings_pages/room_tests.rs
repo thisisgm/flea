@@ -130,11 +130,10 @@ fn i50_fit_room_bold_run_is_the_lifted_hits() {
 
 #[test]
 fn i50_fit_room_gpui_breaks_only_between_pieces() {
-    let mut app = gpui::TestAppContext::build_with_text_system(
-        gpui::TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut app = gpui::TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     app.update(|cx| {
         cx.text_system()
             .add_fonts(vec![std::borrow::Cow::Borrowed(
@@ -142,7 +141,7 @@ fn i50_fit_room_gpui_breaks_only_between_pieces() {
             )])
             .unwrap()
     });
-    let (view, cx) = app.add_window_view(|_, cx| {
+    let (view, mut cx) = app.add_window_view(|_, cx| {
         let mut view = SettingsView::new(super::tests::panel("{}"), cx);
         view.typeface = view.typeface.at_base(14);
         view.typeface.font = gpui::font("JetBrains Mono");

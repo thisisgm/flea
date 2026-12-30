@@ -216,8 +216,7 @@ fn review_u32_r4_a_refresh_keeps_its_rows_and_changed_rows_need_a_new_prepaint()
         );
         assert!(host.pane.read(cx).paint.borrow().drawn());
     });
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS + 100));
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS + 100));
     cx.run_until_parked();
     draw(&mut cx, window);
     shell(&mut cx, window, |shell, window, cx| {

@@ -302,7 +302,7 @@ fn a_stalled_rail_seed_probe_never_blocks_window_construction(cx: &mut gpui::Tes
         catalog: Arc::new(crate::test_catalogs::english()),
     };
     let (_ipc_tx, ipc_rx) = async_channel::bounded(1);
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     Backend::test_scope(cx);
     let _window =
         cx.add_window(|window, cx| Shell::new_with_work(launch, work, locale, ipc_rx, window, cx));

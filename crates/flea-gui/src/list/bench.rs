@@ -2,8 +2,8 @@
 use super::{pane::Held, ListElement, ListState, Typeface};
 use flea::protocol::RowFacts;
 use gpui::{
-    div, font, prelude::*, px, size, Context, IntoElement, Render, TestAppContext, TestDispatcher,
-    Window, WindowHandle,
+    div, font, prelude::*, px, size, Context, IntoElement, Render, TestAppContext, Window,
+    WindowHandle,
 };
 use std::{
     alloc::{GlobalAlloc, Layout, System},
@@ -119,7 +119,10 @@ pub fn held(rows: Vec<RowFacts>) -> Rc<Held> {
 /// A test app on the platform's real text system with the bench face, so shaping and glyph lookups are real.
 pub fn real_cx() -> TestAppContext {
     let text = gpui_platform::current_platform(true).text_system();
-    TestAppContext::build_with_text_system(TestDispatcher::new(0), None, text)
+    TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(text)
+        .build()
 }
 
 pub fn bench_typeface() -> Typeface {
@@ -181,7 +184,7 @@ pub fn frame(cx: &mut TestAppContext, window: WindowHandle<View>, scroll_y: f32)
         .expect("the bench window is open");
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .expect("the bench window is open");
 }

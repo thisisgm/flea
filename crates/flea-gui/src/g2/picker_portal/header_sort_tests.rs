@@ -137,7 +137,7 @@ fn picker_large_save_keeps_the_day_and_sorted_title_whole_until_the_column_drops
         }
         f.cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let state = listing.read(cx).drawn();
             assert_eq!(state.typeface.body, px(20.));
             assert_eq!(state.header.drawn.layout, state.drawn.layout);
@@ -171,7 +171,7 @@ fn picker_large_save_keeps_the_day_and_sorted_title_whole_until_the_column_drops
     f.cx.simulate_resize(gpui::size(px(530.), px(700.)));
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let state = listing.read(cx).drawn();
         assert_eq!(state.header.drawn.layout, state.drawn.layout);
         assert!(!state.drawn.layout.shown(Column::Date));

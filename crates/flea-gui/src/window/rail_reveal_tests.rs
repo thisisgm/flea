@@ -74,14 +74,14 @@ impl Recorder {
     }
 }
 
-fn open<'a>(
+fn open(
     state: &str,
     recorder: Rc<Recorder>,
-    cx: &'a mut TestAppContext,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, VisualTestContext) {
     let (backend, receiver) = Backend::test_channel();
     let state = jsondoc::parse(state).unwrap();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         cx.on_release(move |_, _| drop(receiver)).detach();
         shell.launch.settings.data = state.clone();
@@ -100,24 +100,21 @@ fn open<'a>(
         shell
     });
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     (shell, cx)
 }
 
 fn frame(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-    });
     cx.run_until_parked();
+    cx.platform_window().force_frame();
+    cx.run_until_parked_with_frame();
 }
 
 /// The pointer on the reveal strip, past the dwell and the open slide: the rail's own reveal path.
 fn reveal(cx: &mut VisualTestContext) {
     cx.simulate_mouse_move(point(px(EDGE / 2.), px(100.)), None, Modifiers::none());
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::rail::DWELL_MS));
+    cx.advance_clock(Duration::from_millis(crate::rail::DWELL_MS));
     frame(cx);
 }
 
@@ -154,7 +151,7 @@ fn headings(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<Heading> {
 /// The docked rail's sections once its first share listing has answered `stdout`.
 fn docked_headings(stdout: &str, cx: &mut TestAppContext) -> Vec<Heading> {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx) = open(r#"{"places":{}}"#, recorder.clone(), cx);
+    let (shell, mut cx) = open(r#"{"places":{}}"#, recorder.clone(), cx);
     let listings = recorder.listings();
     assert_eq!(
         listings.len(),
@@ -162,9 +159,9 @@ fn docked_headings(stdout: &str, cx: &mut TestAppContext) -> Vec<Heading> {
         "the docked rail lists the shares once at mount"
     );
     recorder.answer(listings[0], stdout);
-    frame(cx);
+    frame(&mut cx);
     assert!(
-        !listing_running(&shell, cx),
+        !listing_running(&shell, &mut cx),
         "the docked listing has answered"
     );
     assert_eq!(
@@ -172,7 +169,7 @@ fn docked_headings(stdout: &str, cx: &mut TestAppContext) -> Vec<Heading> {
         1,
         "the docked rail starts no second listing"
     );
-    headings(&shell, cx)
+    headings(&shell, &mut cx)
 }
 
 fn network_section(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<RailSection> {
@@ -204,15 +201,15 @@ fn share_row() -> RailEntry {
 fn reveal_lists_the_shares_at_once_and_draws_network(cx: &mut TestAppContext) {
     let docked = docked_headings(SHARE_OUTPUT, cx);
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx) = open(r#"{"places":{"autoHide":true}}"#, recorder.clone(), cx);
-    shell.update(cx, |shell, cx| shell.network_list(cx));
-    frame(cx);
+    let (shell, mut cx) = open(r#"{"places":{"autoHide":true}}"#, recorder.clone(), cx);
+    shell.update(&mut cx, |shell, cx| shell.network_list(cx));
+    frame(&mut cx);
     assert!(
         recorder.listings().is_empty(),
         "an explicit refresh keeps the hidden rail parked until reveal"
     );
-    reveal(cx);
-    assert!(polling(&shell, cx), "the pointer revealed the rail");
+    reveal(&mut cx);
+    assert!(polling(&shell, &mut cx), "the pointer revealed the rail");
     let listings = recorder.listings();
     assert_eq!(
         listings.len(),
@@ -220,15 +217,15 @@ fn reveal_lists_the_shares_at_once_and_draws_network(cx: &mut TestAppContext) {
         "the reveal starts the share listing at once, not on the next poll tick"
     );
     recorder.answer(listings[0], SHARE_OUTPUT);
-    frame(cx);
+    frame(&mut cx);
     assert!(
-        !listing_running(&shell, cx),
+        !listing_running(&shell, &mut cx),
         "the reveal listing has answered"
     );
-    let section = network_section(&shell, cx).expect("the revealed rail draws NETWORK");
+    let section = network_section(&shell, &mut cx).expect("the revealed rail draws NETWORK");
     assert!(section.rows.contains(&share_row()));
     assert_eq!(
-        headings(&shell, cx),
+        headings(&shell, &mut cx),
         docked,
         "the revealed rail lists the docked rail's sections in order"
     );
@@ -237,7 +234,7 @@ fn reveal_lists_the_shares_at_once_and_draws_network(cx: &mut TestAppContext) {
 #[gpui::test]
 fn docked_rail_draws_network_with_the_same_share(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx) = open(r#"{"places":{}}"#, recorder.clone(), cx);
+    let (shell, mut cx) = open(r#"{"places":{}}"#, recorder.clone(), cx);
     let listings = recorder.listings();
     assert_eq!(
         listings.len(),
@@ -245,12 +242,12 @@ fn docked_rail_draws_network_with_the_same_share(cx: &mut TestAppContext) {
         "the docked rail lists the shares at mount"
     );
     recorder.answer(listings[0], SHARE_OUTPUT);
-    frame(cx);
+    frame(&mut cx);
     assert!(
-        !listing_running(&shell, cx),
+        !listing_running(&shell, &mut cx),
         "the docked listing has answered"
     );
-    let section = network_section(&shell, cx).expect("the docked rail draws NETWORK");
+    let section = network_section(&shell, &mut cx).expect("the docked rail draws NETWORK");
     assert!(section.rows.contains(&share_row()));
 }
 

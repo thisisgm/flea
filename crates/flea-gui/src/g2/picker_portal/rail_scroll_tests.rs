@@ -13,10 +13,10 @@ fn places(f: &mut Fixture, count: usize) {
     let state = format!(r#"{{"places":{{"favourites":[{}]}}}}"#, rows.join(","));
     let state = flea::jsondoc::parse(&state).unwrap();
     f.update(|picker, cx| picker.rail_favourites(&state, cx));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
 }
 
-fn overflowing(cx: &mut TestAppContext) -> Fixture<'_> {
+fn overflowing(cx: &mut TestAppContext) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.simulate_resize(size(px(900.), px(500.)));
     places(&mut f, PLACES);
@@ -38,7 +38,7 @@ fn focus(f: &mut Fixture, rail: bool) {
 
 fn press(f: &mut Fixture, keys: &str) {
     f.cx.simulate_keystrokes(keys);
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
 }
 
 fn wheel(f: &mut Fixture, delta: f32) {
@@ -50,7 +50,7 @@ fn wheel(f: &mut Fixture, delta: f32) {
         touch_phase: gpui::TouchPhase::Moved,
         source: gpui::ScrollSource::Pointer,
     });
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
 }
 
 fn rail(f: &mut Fixture) -> Bounds<Pixels> {

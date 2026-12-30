@@ -28,9 +28,9 @@ fn drawn(cx: &mut TestAppContext, card: Card, body: f32) -> (Bounds<Pixels>, Vec
         body: px(body),
         ..Typeface::omarchy_default()
     };
-    let (_, cx) = cx.add_window_view(|_, _| Probe(card, typeface));
+    let (_, mut cx) = cx.add_window_view(|_, _| Probe(card, typeface));
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let frame = cx
         .debug_bounds("op3-card")
         .expect("the card frame is drawn");
@@ -226,9 +226,9 @@ fn s6_folder_properties_draws_all_eight_compact_board_rows(cx: &mut TestAppConte
             ("Group", "gid 1000"),
         ]
     );
-    let (_, cx) = cx.add_window_view(|_, _| Probe(card, Typeface::omarchy_default()));
+    let (_, mut cx) = cx.add_window_view(|_, _| Probe(card, Typeface::omarchy_default()));
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let frame = cx.debug_bounds("op3-card").unwrap();
     assert!(
         (f32::from(frame.size.height) - 323.).abs() <= 1.,

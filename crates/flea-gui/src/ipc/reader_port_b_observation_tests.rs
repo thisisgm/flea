@@ -60,7 +60,7 @@ fn frame_counters_credit_only_the_presented_stamp() {
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -122,8 +122,7 @@ fn markdown_and_html_close_readers_follow_painted_bounds_and_pointer_state(
 fn swap_reader_reports_cap_expiry_and_close_from_the_live_model(cx: &mut TestAppContext) {
     let (handle, _read) = open(cx);
     pdf(cx, handle);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(20));
+    cx.advance_clock(std::time::Duration::from_millis(20));
     edit(cx, handle, |shell, _, cx| {
         shell
             .quick_look
@@ -237,8 +236,7 @@ fn column_swap_reader_observes_hold_burst_expiry_and_hide(cx: &mut TestAppContex
         initial.get("holds").and_then(flea::jsondoc::Json::as_f64),
         Some(1.)
     );
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(20));
+    cx.advance_clock(std::time::Duration::from_millis(20));
     preview.update(cx, |view, _| {
         view.port.hold("next-row");
         view.port.start(false);
@@ -250,8 +248,7 @@ fn column_swap_reader_observes_hold_burst_expiry_and_hide(cx: &mut TestAppContex
         Some(1.)
     );
     let elapsed = crate::pane::swap::CAP_MS + 20;
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::CAP_MS));
+    cx.advance_clock(std::time::Duration::from_millis(crate::pane::swap::CAP_MS));
     edit(cx, handle, |_, window, cx| {
         preview.update(cx, |view, cx| view.poll(window, cx))
     });

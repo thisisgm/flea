@@ -12,10 +12,15 @@ use std::time::Instant;
 mod parity_tests;
 
 /// One native event in the shared scroll policy's units; cancellation is handled by the motion owner.
-pub(crate) fn delivery(event: &ScrollEvent, in_stroke: bool) -> Option<Wheel> {
+pub(crate) fn delivery(event: &ScrollEvent, in_stroke: bool, viewport: f64) -> Option<Wheel> {
     Some(match event.delta {
         ScrollDelta::Lines(lines) => Wheel {
             angle: f64::from(lines.y) / scroll::FORK_NOTCH_LINES * scroll::NOTCH_UNITS,
+            ..Wheel::default()
+        },
+        ScrollDelta::Pages(pages) => Wheel {
+            angle: f64::from(pages.y) * viewport * scroll::NOTCH_UNITS
+                / (scroll::NOTCH_PX * scroll::MULTIPLIER),
             ..Wheel::default()
         },
         ScrollDelta::Pixels(pixels) => {
@@ -188,7 +193,7 @@ impl Shell {
         let Some(mut axis) = input.axis(host.pane.scroll_y) else {
             return;
         };
-        let Some(wheel) = delivery(event, in_stroke) else {
+        let Some(wheel) = delivery(event, in_stroke, axis.size) else {
             input.kinetic.press(&mut axis);
             input.kinetic.start_return(&mut axis, true);
             input.apply_axis(&mut host.pane, axis);

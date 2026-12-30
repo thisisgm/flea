@@ -259,9 +259,10 @@ fn picker_filter_pastes_clean_text_with_both_platform_shortcuts(cx: &mut TestApp
     listed(&mut f, &["alpha.txt", "notes.txt"]);
     press(&mut f, "/", Some("/"));
     f.cx.update(|_, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-            "n\u{1}o\u{85}\nignored".into(),
-        ));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_string("n\u{1}o\u{85}\nignored".into()),
+        );
     });
     f.cx.simulate_keystrokes("super-v shift-insert");
     assert_eq!(
@@ -384,7 +385,7 @@ fn mirrored_picker_query_and_preedit_leave_room_for_the_clear_hint() {
     answer(&mut f, id, rtl, "0,1");
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         picker.update(cx, |picker, cx| {
             let preedit = rtl.repeat(45);
             picker.replace_and_mark_text_in_range(None, &preedit, Some(0..0), window, cx);

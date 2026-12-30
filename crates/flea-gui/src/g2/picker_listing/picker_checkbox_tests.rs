@@ -13,10 +13,10 @@ const NIGHT: &str = "background = \"#1a1b26\"\nforeground = \"#a9b1d6\"\naccent 
 fn picker_checkbox_paints_the_settings_accent_in_the_grid_surface(cx: &mut TestAppContext) {
     let theme = Theme::from_text(NIGHT);
     cx.update(|cx| cx.set_global(theme));
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| ListingView::new(english(), Typeface::omarchy_default()));
     cx.simulate_resize(size(px(800.), px(600.)));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open("/big");
         let generation = view.generation();
         assert!(view.receive(generation, &listed(2)));
@@ -29,7 +29,7 @@ fn picker_checkbox_paints_the_settings_accent_in_the_grid_surface(cx: &mut TestA
     cx.run_until_parked();
     let (quads, scale, expected) = cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
         (

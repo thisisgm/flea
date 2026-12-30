@@ -56,10 +56,10 @@ fn tick(cx: &mut TestAppContext, handle: WindowHandle<Root>, at: u64) -> bool {
 
 fn frames(cx: &mut TestAppContext, handle: WindowHandle<Root>, count: usize) {
     for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         cx.run_until_parked();

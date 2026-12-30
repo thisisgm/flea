@@ -91,72 +91,72 @@ fn dispatch(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: &'static 
 
 #[gpui::test]
 fn railrecent_escape_clears_a_typing_filter_and_keeps_recent(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    open_recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    open_recent(&shell, &mut cx);
     cx.simulate_keystrokes("/ a");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (true, false),
         "the filter line stands over Recent"
     );
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (false, false),
         "Escape clears the filter"
     );
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "recentMode"),
         "results",
         "Escape leaves Recent standing"
     );
-    assert_eq!(read(&shell, cx, "recentFrom"), "/files");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "recentFrom"), "/files");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_escape_clears_a_committed_filter_and_keeps_recent(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    open_recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    open_recent(&shell, &mut cx);
     cx.simulate_keystrokes("/ a enter");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (true, false),
         "the committed filter stands over Recent"
     );
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (false, false),
         "Escape clears the committed filter"
     );
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "recentMode"),
         "results",
         "Escape leaves Recent standing"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_escape_ends_a_standing_search_and_keeps_recent(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    open_recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    open_recent(&shell, &mut cx);
     cx.simulate_keystrokes("f s");
-    answer(&shell, cx, "/", 1, vec![row("notes.txt", false)]);
-    frame(cx);
+    answer(&shell, &mut cx, "/", 1, vec![row("notes.txt", false)]);
+    frame(&mut cx);
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (false, true),
         "the search stands over Recent"
     );
     sent();
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     let exit = sent();
     assert!(
         exit.iter().any(|line| line.contains("\"c\":\"listpaths\"")),
@@ -167,20 +167,20 @@ fn railrecent_escape_ends_a_standing_search_and_keeps_recent(cx: &mut TestAppCon
         "the exit never lists the folder under Recent: {exit:?}"
     );
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "recentMode"),
         "results",
         "Escape leaves Recent standing"
     );
-    assert_eq!(read(&shell, cx, "recentFrom"), "/files");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "recentFrom"), "/files");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_o_on_a_search_result_reveals_that_result_and_leaves_recent(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    open_recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    open_recent(&shell, &mut cx);
     cx.simulate_keystrokes("f s");
-    answer(&shell, cx, "/", 1, vec![row("tmp/alpha.txt", false)]);
+    answer(&shell, &mut cx, "/", 1, vec![row("tmp/alpha.txt", false)]);
     // The committed results a tag place opens; Enter on the line now goes to its row.
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -193,15 +193,15 @@ fn railrecent_o_on_a_search_result_reveals_that_result_and_leaves_recent(cx: &mu
             )
         })
     });
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (false, true),
         "the committed results hold the keys"
     );
     sent();
     cx.simulate_keystrokes("o");
-    frame(cx);
+    frame(&mut cx);
     let reveal = sent();
     assert!(
         reveal
@@ -216,84 +216,88 @@ fn railrecent_o_on_a_search_result_reveals_that_result_and_leaves_recent(cx: &mu
         "{reveal:?}"
     );
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "recentMode"),
         "",
         "reveal leaves Recent for the folder"
     );
-    assert_eq!(asked(&shell, cx), "/tmp", "the result's own folder opens");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(
+        asked(&shell, &mut cx),
+        "/tmp",
+        "the result's own folder opens"
+    );
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_dispatched_escape_yields_to_a_standing_filter(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    open_recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    open_recent(&shell, &mut cx);
     cx.simulate_keystrokes("/ a enter");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (true, false),
         "the committed filter stands over Recent"
     );
-    dispatch(&shell, cx, "escape");
+    dispatch(&shell, &mut cx, "escape");
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (true, false),
         "the filter owns Escape, Recent does not climb"
     );
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "recentMode"),
         "results",
         "Recent stays open"
     );
-    assert_eq!(read(&shell, cx, "recentFrom"), "/files");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "recentFrom"), "/files");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_dispatched_escape_yields_to_a_standing_search(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    open_recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    open_recent(&shell, &mut cx);
     cx.simulate_keystrokes("f s");
-    answer(&shell, cx, "/", 1, vec![row("notes.txt", false)]);
+    answer(&shell, &mut cx, "/", 1, vec![row("notes.txt", false)]);
     cx.simulate_keystrokes("enter");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (false, true),
         "the search stands over Recent"
     );
-    dispatch(&shell, cx, "escape");
+    dispatch(&shell, &mut cx, "escape");
     assert_eq!(
-        owners(&shell, cx),
+        owners(&shell, &mut cx),
         (false, true),
         "the search owns Escape, Recent does not leave"
     );
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "recentMode"),
         "results",
         "Recent stays open"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_dispatched_reveal_does_not_join_a_name_onto_the_folder_under_a_search(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    open_recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    open_recent(&shell, &mut cx);
     cx.simulate_keystrokes("f s");
-    answer(&shell, cx, "/", 1, vec![row("notes.txt", false)]);
+    answer(&shell, &mut cx, "/", 1, vec![row("notes.txt", false)]);
     cx.simulate_keystrokes("enter");
-    frame(cx);
-    dispatch(&shell, cx, "reveal");
+    frame(&mut cx);
+    dispatch(&shell, &mut cx, "reveal");
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "recentMode"),
         "results",
         "Recent's reveal does not run under a search"
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let pending = shell.panes[0].as_ref().unwrap().nav.pending_select.clone();
         assert_ne!(
             pending.as_deref(),
@@ -301,5 +305,5 @@ fn railrecent_dispatched_reveal_does_not_join_a_name_onto_the_folder_under_a_sea
             "no name joined onto the folder"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

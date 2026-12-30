@@ -7,7 +7,7 @@ use gpui::{AppContext, TestAppContext};
 #[gpui::test]
 fn m9_corner_visual_scene_stays_sticky_after_service_updates(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (root, cx) = cx.add_window_view(|window, cx| {
+    let (root, mut cx) = cx.add_window_view(|window, cx| {
         let shell = cx.new(|cx| {
             let mut shell = crate::state::tests::shell_with(backend, cx);
             shell.launch.settings.data = flea::uischema::defaults();
@@ -22,7 +22,7 @@ fn m9_corner_visual_scene_stays_sticky_after_service_updates(cx: &mut TestAppCon
         });
         Root { shell }
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive_settings(Update::corner(8.), window, cx);
@@ -68,7 +68,7 @@ fn m9_corner_visual_scene_stays_sticky_after_service_updates(cx: &mut TestAppCon
         });
         cx.run_until_parked();
         let (scale, quads) = cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             (window.scale_factor(), window.painted_quads())
         });
         assert!(

@@ -112,7 +112,7 @@ fn list_paints_plugin_icon_for_mapped_mime_and_falls_back_on_missing_icon(cx: &m
         window.resize(size(px(640.), px(240.)));
         cx.refresh_windows();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 
     let svg_key = svg_path.to_string_lossy().into_owned();
     let missing_key = missing_path.to_string_lossy().into_owned();
@@ -135,12 +135,12 @@ fn list_paints_plugin_icon_for_mapped_mime_and_falls_back_on_missing_icon(cx: &m
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     app_icons::PAINTED.with(|p| *p.borrow_mut() = Some(Vec::new()));
     let _ = window.update(cx, |_, _, cx| cx.refresh_windows());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let painted = app_icons::PAINTED
         .with(|p| p.borrow_mut().take())
         .unwrap_or_default();
@@ -173,7 +173,7 @@ fn list_paints_plugin_icon_for_mapped_mime_and_falls_back_on_missing_icon(cx: &m
     app_icons::FORCE_PAINT_ERR.with(|flag| flag.set(true));
     app_icons::PAINTED.with(|p| *p.borrow_mut() = Some(Vec::new()));
     let _ = window.update(cx, |_, _, cx| cx.refresh_windows());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     app_icons::FORCE_PAINT_ERR.with(|flag| flag.set(false));
     let failed_painted = app_icons::PAINTED
         .with(|p| p.borrow_mut().take())
@@ -242,7 +242,7 @@ fn list_thumbnail_takes_priority_over_plugin_icon(cx: &mut TestAppContext) {
             mtime: first.mtime,
         },
         kind: crate::grid::element::PictureKind::Image,
-        image: Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)])),
+        image: Arc::new(crate::image_frame::still(buffer)),
     });
     state.borrow().pictures.seed_ready(0, thumbnail);
 
@@ -257,7 +257,7 @@ fn list_thumbnail_takes_priority_over_plugin_icon(cx: &mut TestAppContext) {
         window.resize(size(px(640.), px(240.)));
         cx.refresh_windows();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 
     let svg_key = svg_path.to_string_lossy().into_owned();
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -273,12 +273,12 @@ fn list_thumbnail_takes_priority_over_plugin_icon(cx: &mut TestAppContext) {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     app_icons::PAINTED.with(|p| *p.borrow_mut() = Some(Vec::new()));
     let _ = window.update(cx, |_, _, cx| cx.refresh_windows());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let painted = app_icons::PAINTED
         .with(|p| p.borrow_mut().take())
         .unwrap_or_default();

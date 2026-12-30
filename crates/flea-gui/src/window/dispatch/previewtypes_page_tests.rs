@@ -39,11 +39,11 @@ fn html(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<HtmlView> {
 }
 
 fn page_code_after_wheel(cx: &mut TestAppContext, wrap: bool) {
-    let (shell, cx) = open(cx, "/files");
+    let (shell, mut cx) = open(cx, "/files");
     let rows = vec![file("long.rs", "text-x-rust", "Rust source code", 0o100644)];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","lines":200"#);
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","lines":200"#);
     let asked = ask(&lines, "code").to_owned();
     let body = (0..200)
         .map(|n| {
@@ -58,14 +58,14 @@ fn page_code_after_wheel(cx: &mut TestAppContext, wrap: bool) {
         .join(",");
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"plain","first":1,"total":200,"lines":[{body}]}}"#,
             field(&asked, "token")
         ),
     );
-    pump(cx);
-    let view: Entity<CodeView> = doc(&shell, cx, |doc, _| match doc {
+    pump(&mut cx);
+    let view: Entity<CodeView> = doc(&shell, &mut cx, |doc, _| match doc {
         Doc::Code(view) => view.clone(),
         _ => panic!("the code view is drawn"),
     });
@@ -75,10 +75,10 @@ fn page_code_after_wheel(cx: &mut TestAppContext, wrap: bool) {
             view.set_wrap(wrap, cx);
         })
     });
-    pump(cx);
+    pump(&mut cx);
     let height = cx.read(|cx| view.read(cx).frame.1);
     cx.simulate_resize(size(px(1100.), px(700. + 505. - height)));
-    pump(cx);
+    pump(&mut cx);
     assert_eq!(cx.read(|cx| view.read(cx).frame.1), 505.);
     let at = cx.debug_bounds("column-preview").unwrap().center();
     let position = |cx: &mut VisualTestContext| {
@@ -102,23 +102,23 @@ fn page_code_after_wheel(cx: &mut TestAppContext, wrap: bool) {
             delta: ScrollDelta::Pixels(point(px(0.), px(-19.))),
             ..Default::default()
         });
-        pump(cx);
+        pump(&mut cx);
         assert_eq!(
-            position(cx),
+            position(&mut cx),
             before,
             "wheel scrolling reaches a partial row"
         );
         cx.simulate_keystrokes(key);
-        pump(cx);
+        pump(&mut cx);
         assert_eq!(
-            position(cx),
+            position(&mut cx),
             after,
             "a page restores a whole first row under the top padding"
         );
         cx.simulate_keystrokes("shift-f->F");
-        pump(cx);
+        pump(&mut cx);
         assert_eq!(
-            position(cx),
+            position(&mut cx),
             2. * step,
             "another page retains whole wrapped continuation rows"
         );
@@ -138,23 +138,23 @@ fn f_and_b_snap_wrapped_code_after_pixel_wheel_scroll(cx: &mut TestAppContext) {
 #[gpui::test]
 fn f_and_b_page_rendered_markdown_by_its_viewport_height(cx: &mut TestAppContext) {
     // The markdown parse thread is real, so its wakes come from outside the deterministic scheduler.
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = Root::new("pagemd");
     let dir = root.0.to_string_lossy().into_owned();
     let text = (0..400)
         .map(|n| format!("Paragraph {n}.\n\n"))
         .collect::<String>();
     std::fs::write(root.0.join("long.md"), text).unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![file(
         "long.md",
         "text-markdown",
         "Markdown document",
         0o100644,
     )];
-    super::test_shell::land(&shell, cx, &dir, rows, 1);
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","lines":800"#);
+    super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","lines":800"#);
     let deadline = Instant::now() + Duration::from_secs(10);
     // The swap draws the document only once the parse thread answers, so an undrawn column is still loading.
     let tall = |cx: &mut VisualTestContext| {
@@ -172,26 +172,26 @@ fn f_and_b_page_rendered_markdown_by_its_viewport_height(cx: &mut TestAppContext
             })
         })
     };
-    while !tall(cx) {
+    while !tall(&mut cx) {
         assert!(
             Instant::now() < deadline,
             "the long document parsed and laid out"
         );
-        pump(cx);
+        pump(&mut cx);
         std::thread::sleep(Duration::from_millis(10));
     }
-    let view = markdown(&shell, cx);
+    let view = markdown(&shell, &mut cx);
     let (top, height) = cx.read(|cx| (view.read(cx).scroll, view.read(cx).frame.1));
     assert_eq!(top, 0.);
     cx.simulate_keystrokes("shift-f->F");
-    pump(cx);
+    pump(&mut cx);
     assert_eq!(
         cx.read(|cx| view.read(cx).scroll),
         height,
         "F moves the rendered document by one viewport height"
     );
     cx.simulate_keystrokes("shift-b->B");
-    pump(cx);
+    pump(&mut cx);
     assert_eq!(
         cx.read(|cx| view.read(cx).scroll),
         0.,
@@ -200,41 +200,38 @@ fn f_and_b_page_rendered_markdown_by_its_viewport_height(cx: &mut TestAppContext
 }
 
 /// An HTML row whose page renders to a picture eight frames tall, drawn in the column.
-fn tall_page<'a>(
-    cx: &'a mut TestAppContext,
-    root: &Root,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+fn tall_page(cx: &mut TestAppContext, root: &Root) -> (Entity<Shell>, VisualTestContext) {
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("page.html"), "<p>page</p>").unwrap();
     let picture = root.0.join("page.png");
     image::RgbaImage::from_pixel(100, 6000, image::Rgba([255; 4]))
         .save(&picture)
         .unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![file("page.html", "text-html", "HTML document", 0o100644)];
-    super::test_shell::land(&shell, cx, &dir, rows, 1);
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","lines":1"#);
-    let lines = [lines, pump(cx)].concat();
+    super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","lines":1"#);
+    let lines = [lines, pump(&mut cx)].concat();
     let asked = ask(&lines, "html");
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"html","token":{},"slot":"column","state":"ready","file":"{}","total":1,"width":100,"title":""}}"#,
             field(asked, "token"),
             picture.display()
         ),
     );
-    pump(cx);
+    pump(&mut cx);
     (shell, cx)
 }
 
 #[gpui::test]
 fn f_and_b_page_a_rendered_html_page_by_its_viewport_height(cx: &mut TestAppContext) {
     let root = Root::new("pagehtml");
-    let (shell, cx) = tall_page(cx, &root);
-    let view = html(&shell, cx);
+    let (shell, mut cx) = tall_page(cx, &root);
+    let view = html(&shell, &mut cx);
     let (top, height, page) = cx.read(|cx| {
         let view = view.read(cx);
         (view.scroll_y, view.frame.1, view.page_size().1 as f32)
@@ -244,14 +241,14 @@ fn f_and_b_page_a_rendered_html_page_by_its_viewport_height(cx: &mut TestAppCont
         "the page is decoded and laid out: {top} {height} {page}"
     );
     cx.simulate_keystrokes("shift-f->F");
-    pump(cx);
+    pump(&mut cx);
     assert_eq!(
         cx.read(|cx| view.read(cx).scroll_y),
         height,
         "F moves the page by one viewport height"
     );
     cx.simulate_keystrokes("shift-b->B");
-    pump(cx);
+    pump(&mut cx);
     assert_eq!(
         cx.read(|cx| view.read(cx).scroll_y),
         0.,
@@ -262,10 +259,10 @@ fn f_and_b_page_a_rendered_html_page_by_its_viewport_height(cx: &mut TestAppCont
 #[gpui::test]
 fn f_and_b_page_html_source_by_its_viewport_height(cx: &mut TestAppContext) {
     let root = Root::new("pagesource");
-    let (shell, cx) = tall_page(cx, &root);
-    let view = html(&shell, cx);
+    let (shell, mut cx) = tall_page(cx, &root);
+    let view = html(&shell, &mut cx);
     cx.update(|_, cx| view.update(cx, |view, cx| view.set_view(View::Source, cx)));
-    let lines = pump(cx);
+    let lines = pump(&mut cx);
     let asked = ask(&lines, "code").to_owned();
     let body = (0..300)
         .map(|n| format!(r#"[0,"line {n}"]"#))
@@ -273,14 +270,14 @@ fn f_and_b_page_html_source_by_its_viewport_height(cx: &mut TestAppContext) {
         .join(",");
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"plain","first":{},"total":300,"lines":[{body}]}}"#,
             field(&asked, "token"),
             field(&asked, "first")
         ),
     );
-    pump(cx);
+    pump(&mut cx);
     let source = cx
         .read(|cx| view.read(cx).source.clone())
         .expect("Source built its code view");
@@ -296,14 +293,14 @@ fn f_and_b_page_html_source_by_its_viewport_height(cx: &mut TestAppContext) {
             )
         })
     };
-    let (top, height, row, _) = moved(cx);
+    let (top, height, row, _) = moved(&mut cx);
     assert!(
         top == 0. && height > 0.,
         "Source is laid out at its top: {top} {height}"
     );
     cx.simulate_keystrokes("shift-f->F");
-    pump(cx);
-    let (paged, _, _, offset) = moved(cx);
+    pump(&mut cx);
+    let (paged, _, _, offset) = moved(&mut cx);
     assert_eq!(
         paged,
         flea::ui_logic_doc_preview::code_view::page_step(height, row),
@@ -319,6 +316,6 @@ fn f_and_b_page_html_source_by_its_viewport_height(cx: &mut TestAppContext) {
         "the rendered page under Source stays put"
     );
     cx.simulate_keystrokes("shift-b->B");
-    pump(cx);
-    assert_eq!(moved(cx).0, 0., "B pages Source back to the top");
+    pump(&mut cx);
+    assert_eq!(moved(&mut cx).0, 0., "B pages Source back to the top");
 }

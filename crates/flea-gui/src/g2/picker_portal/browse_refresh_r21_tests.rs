@@ -39,7 +39,7 @@ fn r21_frame(f: &mut Fixture) -> Vec<usize> {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         r21_drawn(picker.read(cx), cx)
     })
 }
@@ -100,10 +100,7 @@ fn r21_finish_frame(f: &mut Fixture, names: &[String], mut mark: usize) -> Vec<u
     panic!("refresh stayed loading: {}", f.read(|p| p.listing.state));
 }
 
-fn r21_switched_fixture<'a>(
-    cx: &'a mut TestAppContext,
-    start_grid: bool,
-) -> (Fixture<'a>, Vec<String>) {
+fn r21_switched_fixture(cx: &mut TestAppContext, start_grid: bool) -> (Fixture, Vec<String>) {
     let old: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();

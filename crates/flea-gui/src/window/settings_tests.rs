@@ -43,13 +43,13 @@ fn read(
 #[gpui::test]
 fn u11_settings_open_and_escape_restore_the_listing(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_keystrokes(",");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(
             read(shell, "settingsOpen", window, cx),
             Reply::value("true")
@@ -57,7 +57,7 @@ fn u11_settings_open_and_escape_restore_the_listing(cx: &mut TestAppContext) {
         assert_eq!(shell.panes[0].as_ref().unwrap().pane.cursor, 0);
     });
     cx.simulate_keystrokes("escape");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(
             read(shell, "settingsOpen", window, cx),
             Reply::value("false")
@@ -69,7 +69,7 @@ fn u11_settings_open_and_escape_restore_the_listing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn u11_closed_settings_never_expose_a_control_rectangle(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let shell = cx.new(|cx| configured(backend, cx));
         shell.update(cx, |shell, cx| {
@@ -100,19 +100,19 @@ fn u11_closed_settings_never_expose_a_control_rectangle(cx: &mut TestAppContext)
 fn u11_drawn_geometry_moves_with_the_real_window(cx: &mut TestAppContext) {
     use gpui::{px, size};
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
     cx.simulate_keystrokes(",");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let first = shell.update_in(cx, |shell, window, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    let first = shell.update_in(&mut cx, |shell, window, cx| {
         read(shell, "settingsCardRect", window, cx).stdout
     });
     assert_eq!(first.trim(), "170 8 760 684");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         let state =
             flea::jsondoc::parse(read(shell, "settingsScrollState", window, cx).stdout.trim())
                 .unwrap();
@@ -139,8 +139,8 @@ fn u11_drawn_geometry_moves_with_the_real_window(cx: &mut TestAppContext) {
         );
     });
     cx.simulate_resize(size(px(800.), px(500.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    shell.update_in(cx, |shell, window, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let second = read(shell, "settingsCardRect", window, cx).stdout;
         assert_eq!(second.trim(), "20 8 760 484");
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
@@ -155,15 +155,15 @@ fn u11_drawn_geometry_moves_with_the_real_window(cx: &mut TestAppContext) {
 fn ey207_settings_title_centre_is_the_drawn_title_not_the_card_middle(cx: &mut TestAppContext) {
     use gpui::{px, size};
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_keystrokes(",");
     cx.simulate_resize(size(px(800.), px(500.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    shell.update_in(cx, |shell, window, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let numbers = |reply: String| -> Vec<f32> {
             reply
                 .split_whitespace()
@@ -190,15 +190,15 @@ fn ey207_settings_title_centre_is_the_drawn_title_not_the_card_middle(cx: &mut T
 fn ey150_cohesion_controls_reads_settings_focus_and_rows(cx: &mut TestAppContext) {
     use gpui::{px, size};
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_keystrokes(", tab tab");
     cx.simulate_resize(size(px(800.), px(500.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    shell.update_in(cx, |shell, window, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let reply = read(shell, "cohesionControls", window, cx);
         assert!(reply.stderr.is_empty(), "{}", reply.stderr);
         let doc = flea::jsondoc::parse(&reply.stdout).expect("a JSON document");
@@ -233,13 +233,13 @@ fn ey150_cohesion_controls_reads_settings_focus_and_rows(cx: &mut TestAppContext
 #[gpui::test]
 fn u11_live_preset_and_density_have_real_consumers(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_keystrokes(",");
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let view = shell.settings.panel.as_ref().unwrap();
         view.update(cx, |view, cx| {
             view.panel.show_section("keys");
@@ -247,7 +247,7 @@ fn u11_live_preset_and_density_have_real_consumers(cx: &mut TestAppContext) {
         });
     });
     cx.simulate_keystrokes("l l l");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(
             read(shell, "keymapPreset", window, cx),
             Reply::value("windows")
@@ -265,8 +265,8 @@ fn u11_live_preset_and_density_have_real_consumers(cx: &mut TestAppContext) {
         });
     });
     cx.simulate_keystrokes("l");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    shell.update_in(cx, |shell, window, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(
             shell
                 .launch
@@ -294,7 +294,7 @@ fn u11_live_preset_and_density_have_real_consumers(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("escape");
     cx.simulate_keystrokes("ctrl-h");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(read(shell, "showHidden", window, cx), Reply::value("true"));
         assert_eq!(shell.view, crate::window::startup::View::List);
     });

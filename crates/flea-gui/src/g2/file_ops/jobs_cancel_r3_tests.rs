@@ -323,7 +323,7 @@ fn jobs_r3_unchanged_expanded_redraw_has_linear_eligibility_work(cx: &mut TestAp
         cx.update_window(handle.into(), |_, window, cx| {
             ELIGIBILITY_PROBES.set(0);
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let comparisons = ELIGIBILITY_PROBES.get();

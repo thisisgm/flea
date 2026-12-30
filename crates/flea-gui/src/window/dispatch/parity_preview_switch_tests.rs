@@ -22,7 +22,7 @@ fn sol_preview_remainder_ey545_hold_expiry_presents_the_pending_row(cx: &mut Tes
     )
     .unwrap();
     std::fs::write(root.0.join("b.html"), "<p>sweep</p>").unwrap();
-    let (shell, cx) = open_at(cx, &dir, Some(14.));
+    let (shell, mut cx) = open_at(cx, &dir, Some(14.));
     let mut rows = vec![
         file("a.jpg", "image-jpeg", "JPEG image", 0o100644),
         file("b.html", "text-html", "HTML document", 0o100644),
@@ -30,20 +30,20 @@ fn sol_preview_remainder_ey545_hold_expiry_presents_the_pending_row(cx: &mut Tes
     for row in &mut rows {
         row.size = 4800;
     }
-    land(&shell, cx, &dir, rows, 1);
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","w":320,"h":240"#);
-    thumbed(&shell, cx, &lines, 0, "");
-    pump(cx);
+    land(&shell, &mut cx, &dir, rows, 1);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","w":320,"h":240"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
+    pump(&mut cx);
     assert_ne!(
-        read(&shell, cx, "previewColumnState", &[]),
+        read(&shell, &mut cx, "previewColumnState", &[]),
         "loading",
         "a.jpg is drawn"
     );
 
     cx.simulate_keystrokes("down");
-    let mut lines = pump(cx);
-    let (drawn, pending, holding) = shell.read_with(cx, |shell, cx| {
+    let mut lines = pump(&mut cx);
+    let (drawn, pending, holding) = shell.read_with(&cx, |shell, cx| {
         let view = shell.selection_preview(0).unwrap().read(cx);
         let holding = view.port.0.borrow().holding;
         (view.drawn.is_some(), view.pending.is_some(), holding)
@@ -52,7 +52,7 @@ fn sol_preview_remainder_ey545_hold_expiry_presents_the_pending_row(cx: &mut Tes
         drawn && pending && !holding,
         "a.jpg is retained, b.html pends, the hold expired"
     );
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "loading");
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "loading");
     for selector in [
         "column-preview-frame",
         "column-preview-waiting",
@@ -63,28 +63,31 @@ fn sol_preview_remainder_ey545_hold_expiry_presents_the_pending_row(cx: &mut Tes
         assert!(cx.debug_bounds(selector).is_some(), "{selector}");
     }
     assert!(
-        mark_shown(&shell, cx),
+        mark_shown(&shell, &mut cx),
         "the Omi plays over the pending frame"
     );
     assert_eq!(
-        read(&shell, cx, "previewFacts", &[]),
+        read(&shell, &mut cx, "previewFacts", &[]),
         "Kind=HTML document|Size=4.8 kB|State=loading",
         "the facts are the pending row's, never the retained JPEG's"
     );
 
-    meta(&shell, cx, &lines, "");
-    lines.extend(pump(cx));
+    meta(&shell, &mut cx, &lines, "");
+    lines.extend(pump(&mut cx));
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"html","token":{},"slot":"column","state":"ready","file":"{}","total":1,"width":32,"title":""}}"#,
             field(ask(&lines, "html"), "token"),
             page.display()
         ),
     );
-    pump(cx);
+    pump(&mut cx);
     assert!(cx.debug_bounds("column-preview-waiting").is_none());
-    assert!(!mark_shown(&shell, cx), "the landed page stops the Omi");
-    assert!(!read(&shell, cx, "previewFacts", &[]).contains("State=loading"));
+    assert!(
+        !mark_shown(&shell, &mut cx),
+        "the landed page stops the Omi"
+    );
+    assert!(!read(&shell, &mut cx, "previewFacts", &[]).contains("State=loading"));
 }

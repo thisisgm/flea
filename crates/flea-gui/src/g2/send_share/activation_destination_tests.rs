@@ -57,7 +57,7 @@ fn fxuish2b_dropbox_replaced_captured_root_keeps_the_backend_destination_sentenc
     let backend =
         Backend::start_command(command, listing.to_str().unwrap().into(), None, 32).unwrap();
     let _completion = backend.test_completion().unwrap();
-    let (shell, cx, mut lines, id) = warm(cx);
+    let (shell, mut cx, mut lines, id) = warm(cx);
     backend
         .line(format!(
             r#"{{"c":"menuaction","op":"snapshot","id":{id},"rows":[0],"cursor":0}}"#
@@ -72,7 +72,7 @@ fn fxuish2b_dropbox_replaced_captured_root_keeps_the_backend_destination_sentenc
         Some(true),
         "{snapshot}"
     );
-    feed(&shell, cx, 0, &snapshot);
+    feed(&shell, &mut cx, 0, &snapshot);
     let path = destination.to_str().unwrap();
     backend
         .line(format!(
@@ -88,7 +88,7 @@ fn fxuish2b_dropbox_replaced_captured_root_keeps_the_backend_destination_sentenc
         Some(true),
         "{captured}"
     );
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.menu.providers.account[0].path = path.into();
         shell.refresh_menu(window, cx);
         shell.menu_outcome(
@@ -100,14 +100,14 @@ fn fxuish2b_dropbox_replaced_captured_root_keeps_the_backend_destination_sentenc
             cx,
         );
     });
-    assert!(pending(&shell, cx));
+    assert!(pending(&shell, &mut cx));
     assert_eq!(with(&drain(&mut lines), "\"c\":\"formats\"").len(), 1);
     std::fs::rename(&destination, root.0.join("retired-Dropbox")).unwrap();
     std::fs::create_dir(&destination).unwrap();
     let info = format!(r#"{{"personal":{{"path":"{path}"}}}}"#);
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         &format!(
             r#"{{"t":"formats","id":{id},"archive":[],"providers":{{"dropbox":{{"installed":true,"command":"{helper}"}},"dropboxInfo":"{}"}}}}"#,
@@ -115,7 +115,7 @@ fn fxuish2b_dropbox_replaced_captured_root_keeps_the_backend_destination_sentenc
         ),
     );
     let deadline = Instant::now() + Duration::from_secs(5);
-    while shell.read_with(cx, |shell, _| shell.menu.providers.sides[0].db.checking) {
+    while shell.read_with(&cx, |shell, _| shell.menu.providers.sides[0].db.checking) {
         cx.run_until_parked();
         assert!(
             Instant::now() < deadline,
@@ -142,24 +142,24 @@ fn fxuish2b_dropbox_replaced_captured_root_keeps_the_backend_destination_sentenc
         Some(expected),
         "{refused}"
     );
-    feed(&shell, cx, 0, &refused);
+    feed(&shell, &mut cx, 0, &refused);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .status
             .to_string()),
         expected
     );
-    assert!(!pending(&shell, cx));
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
+    assert!(!pending(&shell, &mut cx));
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
     assert!(std::fs::read_dir(&destination).unwrap().next().is_none());
     assert_eq!(
         std::fs::read_to_string(listing.join("notes.txt")).unwrap(),
         "source retained"
     );
     assert!(with(&drain(&mut lines), "\"c\":\"send\"").is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     backend.quit();
     let deadline = Instant::now() + Duration::from_secs(5);
     while backend.drained().try_recv().is_err() {

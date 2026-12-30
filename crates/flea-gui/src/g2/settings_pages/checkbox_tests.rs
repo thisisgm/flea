@@ -13,7 +13,7 @@ use std::{
 
 fn check(window: &mut Window, cx: &mut App, label: &str, value: &str, enabled: bool, active: bool) {
     window.refresh();
-    window.draw(cx).clear(cx);
+    window.draw(cx);
     let tree = jsondoc::parse(&window.debug_a11y_tree_json().unwrap()).unwrap();
     let nodes = tree.get("nodes").and_then(Json::as_object).unwrap();
     let mut matches = nodes.iter().filter_map(|(id, node)| {
@@ -163,14 +163,14 @@ fn native_settings_checkboxes_follow_the_row_and_leave_search_in_control() {
         });
         cx.spawn(async move |cx| {
             let window = opening.await.unwrap();
-            let view = window.root(cx).unwrap();
+            let view = window.entity(cx).unwrap();
             let window = AnyWindowHandle::from(window);
             let deadline = Instant::now() + Duration::from_secs(5);
             while Instant::now() < deadline {
                 let ready = window
                     .update(cx, |_, window, cx| {
                         window.refresh();
-                        window.draw(cx).clear(cx);
+                        window.draw(cx);
                         if !window.is_a11y_active() {
                             return false;
                         }

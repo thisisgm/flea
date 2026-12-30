@@ -7,7 +7,7 @@ mod refresh;
 
 #[gpui::test]
 fn vf5_git_reply_paints_letters_folder_and_branch_and_rejects_stale(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.change_settings(
@@ -21,7 +21,7 @@ fn vf5_git_reply_paints_letters_folder_and_branch_and_rejects_stale(cx: &mut Tes
     folder.dir = true;
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             file("modified.txt", "text-plain"),
@@ -30,7 +30,7 @@ fn vf5_git_reply_paints_letters_folder_and_branch_and_rejects_stale(cx: &mut Tes
         ],
         1,
     );
-    draw(cx);
+    draw(&mut cx);
     let asks = sent(&mut requests, "gitstatus");
     let id = asks
         .last()
@@ -40,7 +40,7 @@ fn vf5_git_reply_paints_letters_folder_and_branch_and_rejects_stale(cx: &mut Tes
         .unwrap() as usize;
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitstatus","id":{id},"path":"/files","ok":true,"root":"/files","label":"main · 3 changed"}}"#
         ),
@@ -51,12 +51,12 @@ fn vf5_git_reply_paints_letters_folder_and_branch_and_rejects_stale(cx: &mut Tes
     let rows_id = rows.get("id").and_then(Json::as_f64).unwrap() as usize;
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitrows","id":{rows_id},"path":"/files","ok":true,"marks":[{{"path":"/files/modified.txt","status":"M","folder":false}},{{"path":"/files/untracked.txt","status":"?","folder":false}},{{"path":"/files/child","status":"","folder":true}}]}}"#
         ),
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let git = &shell.panes[0].as_ref().unwrap().git.paint;
         assert_eq!(git.label, "main · 3 changed");
         assert_eq!(
@@ -71,13 +71,13 @@ fn vf5_git_reply_paints_letters_folder_and_branch_and_rejects_stale(cx: &mut Tes
     );
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitstatus","id":{},"path":"/files","ok":true,"root":"/files","label":"stale"}}"#,
             id - 1
         ),
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().git.paint.label,
             "main · 3 changed"
@@ -92,16 +92,16 @@ fn vf5_git_reply_paints_letters_folder_and_branch_and_rejects_stale(cx: &mut Tes
             )
         })
     });
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.panes[0].as_ref().unwrap().git.paint.label.is_empty())
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn vf5_git_marks_rows_inside_a_folder_opened_in_place(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.change_settings(
@@ -115,7 +115,7 @@ fn vf5_git_marks_rows_inside_a_folder_opened_in_place(cx: &mut TestAppContext) {
     folder.dir = true;
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             folder,
@@ -124,7 +124,7 @@ fn vf5_git_marks_rows_inside_a_folder_opened_in_place(cx: &mut TestAppContext) {
         ],
         1,
     );
-    draw(cx);
+    draw(&mut cx);
     let asks = sent(&mut requests, "gitstatus");
     let id = asks
         .last()
@@ -134,7 +134,7 @@ fn vf5_git_marks_rows_inside_a_folder_opened_in_place(cx: &mut TestAppContext) {
         .unwrap() as usize;
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitstatus","id":{id},"path":"/files","ok":true,"root":"/files","label":"main · 1 changed"}}"#
         ),
@@ -152,12 +152,12 @@ fn vf5_git_marks_rows_inside_a_folder_opened_in_place(cx: &mut TestAppContext) {
     let rows_id = rows.get("id").and_then(Json::as_f64).unwrap() as usize;
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitrows","id":{rows_id},"path":"/files","ok":true,"marks":[{{"path":"/files/src","status":"","folder":true}},{{"path":"/files/src/lib.rs","status":"M","folder":false}},{{"path":"/files/notes.txt","status":"","folder":false}}]}}"#
         ),
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let git = &shell.panes[0].as_ref().unwrap().git.paint;
         assert_eq!(
             git.marks.get("src/lib.rs").map(|mark| mark.letter),
@@ -170,7 +170,7 @@ fn vf5_git_marks_rows_inside_a_folder_opened_in_place(cx: &mut TestAppContext) {
             "the open folder's square and its child's letter both draw"
         );
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[test]

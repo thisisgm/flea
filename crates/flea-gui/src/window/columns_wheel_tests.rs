@@ -129,10 +129,9 @@ fn notches_match_reference(slot: Slot) {
     assert_eq!(scrolls(&mut cx, handle)[slot.index()], 3. * NOTCH_PX);
     host::frame(&mut cx, handle);
     // Columns glides each notch as List does, so the paint settles after Omarchy's return duration.
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(
-            crate::input::scroll::RETURN_MS as u64,
-        ));
+    cx.advance_clock(std::time::Duration::from_millis(
+        crate::input::scroll::RETURN_MS as u64,
+    ));
     host::frame(&mut cx, handle);
     host::change(&mut cx, handle, |shell, _, _| {
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
@@ -260,8 +259,7 @@ fn colwheel_notch_paint_still_glides_one_frame_after_the_notch() {
             ScrollDelta::Lines(point(0., -3.)),
             TouchPhase::Moved,
         );
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(16));
+        cx.advance_clock(std::time::Duration::from_millis(16));
         host::frame(&mut cx, handle);
         let painted = painted(&mut cx, handle, slot);
         assert!(

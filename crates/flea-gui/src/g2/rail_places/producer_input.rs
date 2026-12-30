@@ -289,7 +289,10 @@ impl Producer {
                 if key == "a" {
                     entry.select_all();
                 } else if let Some(text) = entry.copyable() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(text.to_owned()),
+                    );
                     if key == "x" {
                         entry.replace(None, "");
                     }

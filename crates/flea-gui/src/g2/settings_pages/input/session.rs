@@ -142,14 +142,14 @@ impl<T: Host + EntityInputHandler> InputHandler for SessionInput<T> {
         .flatten()
     }
 
-    fn set_selected_text_range(
+    fn set_selected_text_range_with_direction(
         &mut self,
         range: UTF16Selection,
         window: &mut Window,
         cx: &mut App,
     ) {
         self.with(window, cx, |view, window, cx| {
-            view.set_selected_text_range(range, window, cx)
+            view.set_selected_text_range_with_direction(range, window, cx)
         });
     }
 

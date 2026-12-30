@@ -55,7 +55,10 @@ impl Render for NetworkView {
                     .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
                         cx.stop_propagation();
                         let height = this.body_height(this.dimensions.1);
-                        let delta = event.delta.pixel_delta(px(37. * this.scale));
+                        let delta = event.delta.pixel_delta(
+                            px(37. * this.scale),
+                            gpui::size(px(this.dimensions.0), px(height)),
+                        );
                         this.scroll =
                             (this.scroll - f32::from(delta.y)).clamp(0., this.scroll_limit(height));
                         this.hand_scrolled = true;

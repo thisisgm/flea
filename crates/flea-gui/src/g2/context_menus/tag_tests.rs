@@ -102,7 +102,7 @@ fn open_tags(cx: &mut TestAppContext, handle: WindowHandle<Host>, menu: &Rc<RefC
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<Host>) -> (Vec<Quad>, f32) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.painted_quads(), window.scale_factor())
     })
     .unwrap()

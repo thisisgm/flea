@@ -22,12 +22,17 @@ pub(super) const NONE: &str = r#"{"t":"clip","op":"changed","clip":"none","paths
 
 // The path is checked on a real thread, whose answer wakes the executor from outside.
 pub(super) fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Vec<String> + use<>) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     super::open(cx)
 }
 
 pub(super) fn write(cx: &mut TestAppContext, text: &str) {
-    cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(text.into())));
+    cx.update(|cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(text.into()),
+        )
+    });
 }
 
 pub(super) fn settle(cx: &mut TestAppContext, handle: Handle) {
@@ -207,7 +212,7 @@ fn a_clipboard_not_read_yet_is_asked_for_files_first(cx: &mut TestAppContext) {
         lines();
         if clip == "copy" {
             let copied = super::paste_offer_tests::files(&[&dir], false);
-            cx.update(|cx| cx.write_to_clipboard(copied));
+            cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, copied));
             key(cx, handle, "ctrl-v");
         } else {
             paste(cx, handle, &dir);
@@ -281,7 +286,7 @@ fn an_image_and_move_here_never_open_the_text(cx: &mut TestAppContext) {
         r#"{"t":"clip","op":"changed","clip":"image","paths":[],"token":""}"#,
     );
     lines();
-    cx.update(|cx| cx.write_to_clipboard(mixed(&dir)));
+    cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, mixed(&dir)));
     key(cx, handle, "ctrl-v");
     name_image(cx, handle, &lines(), SHA);
     settle(cx, handle);

@@ -12,7 +12,10 @@ fn mtp_reload_waiting_draws_the_approved_button_below_the_sentence(cx: &mut Test
         window.set_rem_size(px(14.));
         StateMessage::new()
     });
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     handle
         .update(cx, |view, _, cx| {
             view.set(Some(Facts::waiting(&catalog)), cx)

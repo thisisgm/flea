@@ -152,7 +152,7 @@ fn drives_232_1_ntfs_visibility_preserves_hidden_and_other_unmounted_filters() {
 #[gpui::test]
 fn drives_232_5_unmount_releases_the_other_pane_on_hfsplus(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
-    let (shell, service, cx) = shell_with_listing(
+    let (shell, service, mut cx) = shell_with_listing(
         &fixture.path("outside"),
         &fixture.listing("hfsplus", true),
         cx,
@@ -167,7 +167,7 @@ fn drives_232_5_unmount_releases_the_other_pane_on_hfsplus(cx: &mut TestAppConte
                 .or_else(|| left.as_mut().and_then(|left| left()))
         }));
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let mut right =
             crate::window::pane::PaneHost::new(fixture.path("volume"), None, 620., &shell.locale);
         right.backend = Some(backend);
@@ -175,12 +175,12 @@ fn drives_232_5_unmount_releases_the_other_pane_on_hfsplus(cx: &mut TestAppConte
     });
     drain_lines();
     LOG.with(|log| log.borrow_mut().clear());
-    let source = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().devices.clone());
-    source.update(cx, |source, cx| {
+    let source = shell.read_with(&cx, |shell, _| shell.rail.as_ref().unwrap().devices.clone());
+    source.update(&mut cx, |source, cx| {
         let key = rail_key(&source.devices.entries[0]);
         source.release_by(RailAction::UnmountVolume, &key, 0, cx);
     });
-    frame(cx);
+    frame(&mut cx);
     let log = LOG.with(|log| log.borrow().clone());
     let at = |wanted: &str| log.iter().position(|line| line == wanted);
     let unmount = at(&format!("job gio mount -u {}", fixture.path("volume")));
@@ -195,7 +195,7 @@ fn drives_232_5_unmount_releases_the_other_pane_on_hfsplus(cx: &mut TestAppConte
         "the other pane stops its volume readers before the unmount child starts: {log:?}"
     );
     assert_ne!(
-        shell.read_with(cx, |shell, _| shell.panes[1]
+        shell.read_with(&cx, |shell, _| shell.panes[1]
             .as_ref()
             .unwrap()
             .pane
@@ -204,7 +204,7 @@ fn drives_232_5_unmount_releases_the_other_pane_on_hfsplus(cx: &mut TestAppConte
         fixture.path("volume")
     );
     assert!(jobs(&service).contains(&format!("gio mount -u {}", fixture.path("volume"))));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[test]
@@ -267,12 +267,12 @@ fn drives_232_6_a_release_holds_only_the_drive_it_takes() {
 #[gpui::test]
 fn drives_232_5_unmount_closes_the_retained_preview_before_release(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
-    let (shell, _service, cx) = shell_with_listing(
+    let (shell, _service, mut cx) = shell_with_listing(
         &fixture.path("volume"),
         &fixture.listing("hfsplus", true),
         cx,
     );
-    let preview = shell.update(cx, |shell, cx| {
+    let preview = shell.update(&mut cx, |shell, cx| {
         let host = shell.panes[0].as_mut().unwrap();
         let port = host.preview_port.clone();
         let face = host.list.borrow().typeface.clone();
@@ -288,12 +288,12 @@ fn drives_232_5_unmount_closes_the_retained_preview_before_release(cx: &mut Test
         preview
     });
     // Read before any frame: a later render may hide the preview for its own reasons.
-    let (visible, drawn) = shell.update_in(cx, |shell, window, cx| {
+    let (visible, drawn) = shell.update_in(&mut cx, |shell, window, cx| {
         shell.quiesce_volume(0, &fixture.path("volume"), window, cx);
         preview.read_with(cx, |preview, _| (preview.visible, preview.drawn.is_some()))
     });
     assert!(!visible && !drawn, "a navigation keeps the drawn preview until its replacement lands; release must close it immediately, visible={visible}, drawn={drawn}");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[test]

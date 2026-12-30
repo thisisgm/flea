@@ -162,7 +162,7 @@ fn deliver(cx: &mut TestAppContext, handle: WindowHandle<Shell>, line: &str) -> 
 }
 
 fn settle(cx: &mut TestAppContext, handle: WindowHandle<Shell>, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
     step(cx, handle);
 }

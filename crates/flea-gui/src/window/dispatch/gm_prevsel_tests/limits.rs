@@ -11,11 +11,11 @@ use std::{sync::Arc, time::Duration};
 fn column_pdf(
     cx: &mut TestAppContext,
     pages: usize,
-) -> (Entity<Shell>, &mut VisualTestContext, Entity<PdfView>) {
-    let (shell, cx) = open(cx, "/files");
+) -> (Entity<Shell>, VisualTestContext, Entity<PdfView>) {
+    let (shell, mut cx) = open(cx, "/files");
     super::super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             file("book.pdf", "application-pdf", "PDF", 0o100644),
@@ -23,16 +23,16 @@ fn column_pdf(
         ],
         2,
     );
-    let asks = local(&shell, cx, "/files");
-    meta(&shell, cx, &asks, "");
-    let pdf = shell.read_with(cx, |shell, cx| {
+    let asks = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &asks, "");
+    let pdf = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).expect("column").read(cx);
         let Mounted::Pdf(pdf) = &preview.pending.as_ref().expect("pending PDF").mounted else {
             panic!("PDF mounted");
         };
         pdf.clone()
     });
-    pdf.update(cx, |pdf, cx| {
+    pdf.update(&mut cx, |pdf, cx| {
         let surface = &mut pdf.surface;
         surface.set_active(true, 0);
         surface.opening(1);
@@ -58,7 +58,7 @@ fn column_pdf(
         assert_eq!(surface.shown_page(), Some(0));
         cx.notify();
     });
-    pump(cx);
+    pump(&mut cx);
     (shell, cx, pdf)
 }
 
@@ -77,7 +77,7 @@ fn footer(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 
 fn exercise_pdf_limit(cx: &mut TestAppContext, pages: usize, bytes: usize, notice: &str) {
     render::without_threads(|| {
-        let (shell, cx, pdf) = column_pdf(cx, pages);
+        let (shell, mut cx, pdf) = column_pdf(cx, pages);
         let block_copy = |cx: &mut VisualTestContext| {
             let at = pdf.read_with(cx, |pdf, _| pdf.test_stack_point());
             cx.simulate_click(at, Modifiers::none());
@@ -85,7 +85,10 @@ fn exercise_pdf_limit(cx: &mut TestAppContext, pages: usize, bytes: usize, notic
             pdf.read_with(cx, |pdf, _| assert!(pdf.test_text_engaged()));
             assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
             cx.update(|_, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string("PDF sentinel".into()))
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string("PDF sentinel".into()),
+                )
             });
             pump(cx);
             cx.simulate_keystrokes("ctrl-a ctrl-c");
@@ -101,22 +104,25 @@ fn exercise_pdf_limit(cx: &mut TestAppContext, pages: usize, bytes: usize, notic
             assert_eq!(footer(&shell, cx), notice);
         };
 
-        block_copy(cx);
+        block_copy(&mut cx);
         cx.run_until_parked();
-        cx.executor()
-            .advance_clock(Duration::from_millis(MESSAGE_MS + 1));
-        pump(cx);
-        assert!(footer(&shell, cx).is_empty());
+        cx.advance_clock(Duration::from_millis(MESSAGE_MS + 1));
+        pump(&mut cx);
+        assert!(footer(&shell, &mut cx).is_empty());
 
         cx.simulate_keystrokes("ctrl-c");
-        assert!(pump(cx).iter().all(|line| !line.contains(r#""c":"paths""#)));
-        assert_eq!(footer(&shell, cx), notice);
+        assert!(pump(&mut cx)
+            .iter()
+            .all(|line| !line.contains(r#""c":"paths""#)));
+        assert_eq!(footer(&shell, &mut cx), notice);
         assert_eq!(
-            cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+            cx.update(|_, cx| cx
+                .read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|item| item.text()))
                 .as_deref(),
             Some("PDF sentinel")
         );
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             let line = shell.footer(cx).read(cx).message_line();
             line.update(cx, |line, cx| {
                 line.update(cx, |messages, now| {
@@ -124,24 +130,28 @@ fn exercise_pdf_limit(cx: &mut TestAppContext, pages: usize, bytes: usize, notic
                 });
             });
         });
-        assert_eq!(footer(&shell, cx), "Covering footer error");
+        assert_eq!(footer(&shell, &mut cx), "Covering footer error");
         cx.simulate_keystrokes("escape");
-        pump(cx);
-        assert_eq!(footer(&shell, cx), "Covering footer error");
-        pdf.read_with(cx, |pdf, _| assert!(!pdf.test_copy_limited()));
+        pump(&mut cx);
+        assert_eq!(footer(&shell, &mut cx), "Covering footer error");
+        pdf.read_with(&cx, |pdf, _| assert!(!pdf.test_copy_limited()));
         cx.simulate_keystrokes("escape");
-        pump(cx);
-        assert!(footer(&shell, cx).is_empty());
+        pump(&mut cx);
+        assert!(footer(&shell, &mut cx).is_empty());
         cx.simulate_keystrokes("ctrl-c");
-        assert!(pump(cx).iter().any(|line| line.contains(r#""c":"paths""#)));
-        pdf.read_with(cx, |pdf, _| assert!(!pdf.test_copy_limited()));
+        assert!(pump(&mut cx)
+            .iter()
+            .any(|line| line.contains(r#""c":"paths""#)));
+        pdf.read_with(&cx, |pdf, _| assert!(!pdf.test_copy_limited()));
 
-        block_copy(cx);
-        shell.update(cx, |shell, cx| shell.status_note("Newer footer note", cx));
+        block_copy(&mut cx);
+        shell.update(&mut cx, |shell, cx| {
+            shell.status_note("Newer footer note", cx)
+        });
         cx.update(crate::g2::doc_preview::selection::clear_window);
-        assert_eq!(footer(&shell, cx), "Newer footer note");
-        pdf.read_with(cx, |pdf, _| assert!(!pdf.test_copy_limited()));
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        assert_eq!(footer(&shell, &mut cx), "Newer footer note");
+        pdf.read_with(&cx, |pdf, _| assert!(!pdf.test_copy_limited()));
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     });
 }
 
@@ -170,10 +180,10 @@ fn r3_csv_limits_report_in_the_shell_footer(cx: &mut TestAppContext) {
     use super::super::preview_tests as look;
     use crate::g2::quick_look_overlay::{doc::View, Body};
 
-    let (shell, cx, mut requests) = look::opened(cx);
+    let (shell, mut cx, mut requests) = look::opened(cx);
     super::super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             look::file("oversize.csv", "text-csv"),
@@ -181,50 +191,55 @@ fn r3_csv_limits_report_in_the_shell_footer(cx: &mut TestAppContext) {
         ],
         2,
     );
-    super::super::test_shell::set_cursor(&shell, cx, 0);
-    look::press(cx, "space");
+    super::super::test_shell::set_cursor(&shell, &mut cx, 0);
+    look::press(&mut cx, "space");
     let asks = look::sent(&mut requests, "code");
     look::answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"code","token":{},"slot":"look","state":"large"}}"#,
             look::token(&asks[0])
         ),
     );
-    assert_eq!(footer(&shell, cx), "CSV preview exceeds the 1 MiB limit.");
-    look::press(cx, "space");
+    assert_eq!(
+        footer(&shell, &mut cx),
+        "CSV preview exceeds the 1 MiB limit."
+    );
+    look::press(&mut cx, "space");
 
-    super::super::test_shell::set_cursor(&shell, cx, 1);
+    super::super::test_shell::set_cursor(&shell, &mut cx, 1);
     let _ = look::sent(&mut requests, "code");
-    look::press(cx, "space");
+    look::press(&mut cx, "space");
     let asks = look::sent(&mut requests, "code");
     look::answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"code","token":{},"slot":"look","state":"plain","first":1,"total":2,"records":2,"firstRecord":1,"lines":[[0,"Name,Other"],[0,"alpha,1"]]}}"#,
             look::token(&asks[0])
         ),
     );
-    let Some(Body::Doc(doc)) = look::body(&shell, cx) else {
+    let Some(Body::Doc(doc)) = look::body(&shell, &mut cx) else {
         panic!("CSV card");
     };
     let View::Table(table) = &doc.view else {
         panic!("CSV table");
     };
-    table.update(cx, |table, _| table.feed.records = 4);
-    look::press(cx, "ctrl-a ctrl-c");
+    table.update(&mut cx, |table, _| table.feed.records = 4);
+    look::press(&mut cx, "ctrl-a ctrl-c");
     assert_eq!(
-        cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+        cx.update(|_, cx| cx
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text()))
             .as_deref(),
         Some("Name\tOther\nalpha\t1\n")
     );
     assert_eq!(
-        footer(&shell, cx),
+        footer(&shell, &mut cx),
         "Copied available rows only. Full copy limit: 1 MiB."
     );
     cx.update(|_, cx| doc.close(cx));
-    assert!(footer(&shell, cx).is_empty());
-    look::close(&shell, cx);
+    assert!(footer(&shell, &mut cx).is_empty());
+    look::close(&shell, &mut cx);
 }

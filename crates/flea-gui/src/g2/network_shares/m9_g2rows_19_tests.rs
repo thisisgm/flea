@@ -22,7 +22,7 @@ const HOSTS: &str = r#"{"name":"backup","source":"mdns","uri":"smb://backup.loca
 fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -32,10 +32,10 @@ fn card(
 ) -> (
     super::store_tests::Root,
     Entity<NetworkView>,
-    &mut VisualTestContext,
+    VisualTestContext,
 ) {
     let (root, catalog) = super::input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, super::input_tests::palette(), cx));
     cx.simulate_resize(gpui::size(px(1100.), px(700.)));
     cx.update(|window, cx| {
@@ -43,13 +43,13 @@ fn card(
             view.open_for(41, window, cx);
         });
     });
-    frame(cx);
+    frame(&mut cx);
     (root, card, cx)
 }
 
 #[gpui::test]
 fn m9_g2rows_19_down_and_typing_in_host_open_no_list(cx: &mut TestAppContext) {
-    let (_root, card, cx) = card(cx);
+    let (_root, card, mut cx) = card(cx);
     let effects = Rc::new(RefCell::new(Vec::new()));
     let seen = effects.clone();
     cx.update(|_, cx| {
@@ -64,9 +64,9 @@ fn m9_g2rows_19_down_and_typing_in_host_open_no_list(cx: &mut TestAppContext) {
         (drawn.origin, drawn.card)
     });
     cx.simulate_input("EA");
-    frame(cx);
+    frame(&mut cx);
     cx.simulate_keystrokes("down");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|_, cx| {
         let view = card.read(cx);
         assert_eq!(view.model.focus, Focus::Host);
@@ -86,7 +86,7 @@ fn m9_g2rows_19_down_and_typing_in_host_open_no_list(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn m9_g2rows_19_tab_through_every_field_keeps_one_card_and_no_list(cx: &mut TestAppContext) {
-    let (_root, card, cx) = card(cx);
+    let (_root, card, mut cx) = card(cx);
     let effects = Rc::new(RefCell::new(Vec::new()));
     let seen = effects.clone();
     cx.update(|_, cx| {
@@ -103,7 +103,7 @@ fn m9_g2rows_19_tab_through_every_field_keeps_one_card_and_no_list(cx: &mut Test
     let steps = cx.update(|_, cx| card.read(cx).model.ring().len());
     for _ in 0..steps {
         cx.simulate_keystrokes("tab");
-        frame(cx);
+        frame(&mut cx);
         cx.update(|_, cx| {
             let view = card.read(cx);
             let drawn = view.drawn.borrow();
@@ -143,7 +143,7 @@ fn m9_g2rows_19_network_address_uses_existing_mount_flow(cx: &mut TestAppContext
         cx.new(|_| Service::new(recorder.clone(), "/fixture/runtime".into(), String::new()));
     let results = Rc::new(RefCell::new(Vec::new()));
     let seen = results.clone();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         cx.subscribe(&service, move |_, event: &ServiceEvent, _| {
             if let mount::Effect::Open { uri, origin, .. } = &event.0 {

@@ -9,7 +9,7 @@ use gpui::{AppContext, TestAppContext};
 #[gpui::test]
 fn u26_dual_reader_observes_retained_sessions_and_refuses_unknown_calls(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -71,7 +71,7 @@ fn u26_dual_reader_observes_retained_sessions_and_refuses_unknown_calls(cx: &mut
 #[gpui::test]
 fn u26_auto_hide_uses_overlay_room_for_both_listings(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, _| {

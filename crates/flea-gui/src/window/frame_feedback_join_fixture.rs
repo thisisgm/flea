@@ -20,12 +20,12 @@ pub(super) fn mount(
     dual: bool,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut(usize) -> Option<String> + use<>,
 ) {
     let (backend, mut requests) = Backend::test_lines();
     let (right_backend, mut right_requests) = Backend::test_lines();
-    let (root, cx) = cx.add_window_view(|_, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|_, cx| Root {
         shell: cx.new(|cx| {
             let mut shell = shell_with(backend, cx);
             if dual {
@@ -38,9 +38,9 @@ pub(super) fn mount(
             shell
         }),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
-    cx.enable_frame_feedback();
-    edit(&shell, cx, |shell, window, cx| {
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
+    cx.platform_window().enable_frame_feedback();
+    edit(&shell, &mut cx, |shell, window, cx| {
         cx.set_reduce_motion(true);
         shell.follow_frame_feedback(window, cx);
         window.focus(&shell.focus, cx);
@@ -59,7 +59,7 @@ pub(super) fn mount(
         }
         cx.notify();
     });
-    paint(cx);
+    paint(&mut cx);
     let receive = move |side| {
         if side == 0 {
             requests()
@@ -81,12 +81,12 @@ pub(super) fn edit<R>(
 pub(super) fn paint(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
 pub(super) fn step(cx: &mut VisualTestContext, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
 }
 
@@ -99,10 +99,11 @@ pub(super) fn begin(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 pub(super) fn submit(cx: &mut VisualTestContext) -> u64 {
     let before = cx.update(|window, _| window.presented_frames().unwrap().committed);
-    cx.simulate_frame_request(RequestFrameOptions {
-        require_presentation: true,
-        ..Default::default()
-    });
+    cx.platform_window()
+        .simulate_frame_request(RequestFrameOptions {
+            require_presentation: true,
+            ..Default::default()
+        });
     cx.run_until_parked();
     let id = cx.update(|window, _| {
         assert_eq!(window.current_draw_id(), None);
@@ -113,7 +114,7 @@ pub(super) fn submit(cx: &mut VisualTestContext) -> u64 {
 }
 
 pub(super) fn terminal(cx: &mut VisualTestContext, id: u64) {
-    cx.simulate_frame_terminal(FrameTerminal {
+    cx.platform_window().simulate_frame_terminal(FrameTerminal {
         frame_id: id,
         outcome: FrameOutcome::Presented(PresentationTime {
             timestamp: None,

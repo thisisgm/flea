@@ -34,34 +34,34 @@ fn fresh_ignores_a_superseded_listing_at_the_top(cx: &mut TestAppContext) {
 fn up_after_back_reads_the_latest_visit(cx: &mut TestAppContext) {
     for view in VIEWS {
         for (left_from, deeper) in [(DEEP, false), (DEEP, true), (300, false), (300, true)] {
-            let (shell, cx, first) = open_deep(cx, view, 217.);
+            let (shell, mut cx, first) = open_deep(cx, view, 217.);
             let inside = format!("/files/{}", name(DEEP));
-            step(&shell, cx, 0, Step::OpenCursor);
-            serve(&shell, cx, 0, &inside, &child());
-            step(&shell, cx, 0, Step::Up);
-            serve(&shell, cx, 0, "/files", &folders(TOTAL));
-            assert_eq!(stood(&shell, cx, 0), first, "{view}");
+            step(&shell, &mut cx, 0, Step::OpenCursor);
+            serve(&shell, &mut cx, 0, &inside, &child());
+            step(&shell, &mut cx, 0, Step::Up);
+            serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+            assert_eq!(stood(&shell, &mut cx, 0), first, "{view}");
 
-            stand(&shell, cx, 0, left_from, 90.);
-            step(&shell, cx, 0, Step::Back);
-            serve(&shell, cx, 0, &inside, &child());
+            stand(&shell, &mut cx, 0, left_from, 90.);
+            step(&shell, &mut cx, 0, Step::Back);
+            serve(&shell, &mut cx, 0, &inside, &child());
             if deeper {
                 // A new destination clears Forward and the latest visit with it; the older one stays stale.
-                step(&shell, cx, 0, Step::OpenCursor);
-                serve(&shell, cx, 0, &format!("{inside}/inner"), &child());
-                step(&shell, cx, 0, Step::Up);
-                serve(&shell, cx, 0, &inside, &child());
+                step(&shell, &mut cx, 0, Step::OpenCursor);
+                serve(&shell, &mut cx, 0, &format!("{inside}/inner"), &child());
+                step(&shell, &mut cx, 0, Step::Up);
+                serve(&shell, &mut cx, 0, &inside, &child());
             }
-            step(&shell, cx, 0, Step::Up);
-            serve(&shell, cx, 0, "/files", &folders(TOTAL));
-            let (cursor, offset) = stood(&shell, cx, 0);
+            step(&shell, &mut cx, 0, Step::Up);
+            serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+            let (cursor, offset) = stood(&shell, &mut cx, 0);
             assert_eq!(cursor, name(DEEP), "{view}");
             if left_from == DEEP && !deeper {
                 assert_eq!(offset, 90., "{view}");
             } else {
                 assert_ne!(offset, 217., "{view} deeper {deeper}: an older visit");
             }
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
 }
@@ -71,17 +71,17 @@ fn up_after_back_reads_the_latest_visit(cx: &mut TestAppContext) {
 fn a_superseded_up_leaves_the_final_back_its_row_and_line(cx: &mut TestAppContext) {
     for view in VIEWS {
         for (row, line) in [(DEEP, 217.), (DEEP, 5.), (300, 90.)] {
-            let (shell, cx, _) = open_deep(cx, view, 217.);
-            stand(&shell, cx, 0, row, line);
+            let (shell, mut cx, _) = open_deep(cx, view, 217.);
+            stand(&shell, &mut cx, 0, row, line);
             let inside = format!("/files/{}", name(DEEP));
-            step(&shell, cx, 0, Step::Open(inside.clone()));
-            serve(&shell, cx, 0, &inside, &child());
+            step(&shell, &mut cx, 0, Step::Open(inside.clone()));
+            serve(&shell, &mut cx, 0, &inside, &child());
             for rapid in [Step::Up, Step::Back, Step::Back] {
-                step(&shell, cx, 0, rapid);
+                step(&shell, &mut cx, 0, rapid);
             }
-            serve(&shell, cx, 0, "/files", &folders(TOTAL));
-            assert_eq!(stood(&shell, cx, 0), (name(row), line), "{view}");
-            close(&shell, cx);
+            serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+            assert_eq!(stood(&shell, &mut cx, 0), (name(row), line), "{view}");
+            close(&shell, &mut cx);
         }
     }
 }
@@ -90,23 +90,22 @@ fn a_superseded_up_leaves_the_final_back_its_row_and_line(cx: &mut TestAppContex
 #[gpui::test]
 fn forward_returns_to_the_row_a_superseded_up_owed(cx: &mut TestAppContext) {
     for view in VIEWS {
-        let (shell, cx, before) = open_deep(cx, view, 217.);
+        let (shell, mut cx, before) = open_deep(cx, view, 217.);
         let inside = format!("/files/{}", name(DEEP));
-        step(&shell, cx, 0, Step::OpenCursor);
-        serve(&shell, cx, 0, &inside, &child());
+        step(&shell, &mut cx, 0, Step::OpenCursor);
+        serve(&shell, &mut cx, 0, &inside, &child());
         for rapid in [Step::Up, Step::Back, Step::Forward] {
-            step(&shell, cx, 0, rapid);
+            step(&shell, &mut cx, 0, rapid);
         }
-        serve(&shell, cx, 0, "/files", &folders(TOTAL));
-        assert_eq!(stood(&shell, cx, 0), before, "{view}");
-        close(&shell, cx);
+        serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+        assert_eq!(stood(&shell, &mut cx, 0), before, "{view}");
+        close(&shell, &mut cx);
     }
 }
 
 // The listing out never answers, so the Waiting screen takes the pane and publishes the folder asked for.
 fn wait_out(shell: &Entity<Shell>, cx: &mut VisualTestContext, path: &str) {
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(LISTING_WAIT_MS + 1));
+    cx.advance_clock(std::time::Duration::from_millis(LISTING_WAIT_MS + 1));
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
@@ -132,22 +131,22 @@ fn a_step_off_the_waiting_screen_keeps_the_row_it_owed(cx: &mut TestAppContext) 
                 ) {
                     continue;
                 }
-                let (shell, cx, before) = open_deep(cx, view, 217.);
+                let (shell, mut cx, before) = open_deep(cx, view, 217.);
                 let inside = format!("/files/{}", name(DEEP));
-                step(&shell, cx, 0, Step::OpenCursor);
-                serve(&shell, cx, 0, &inside, &child());
-                step(&shell, cx, 0, up.clone());
-                wait_out(&shell, cx, "/files");
-                step(&shell, cx, 0, off.clone());
+                step(&shell, &mut cx, 0, Step::OpenCursor);
+                serve(&shell, &mut cx, 0, &inside, &child());
+                step(&shell, &mut cx, 0, up.clone());
+                wait_out(&shell, &mut cx, "/files");
+                step(&shell, &mut cx, 0, off.clone());
                 let place = match &off {
                     Step::Open(path) => path.clone(),
                     _ => inside.clone(),
                 };
-                serve(&shell, cx, 0, &place, &child());
-                step(&shell, cx, 0, again);
-                serve(&shell, cx, 0, "/files", &folders(TOTAL));
-                assert_eq!(stood(&shell, cx, 0), before, "{view} {up:?} {off:?}");
-                close(&shell, cx);
+                serve(&shell, &mut cx, 0, &place, &child());
+                step(&shell, &mut cx, 0, again);
+                serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+                assert_eq!(stood(&shell, &mut cx, 0), before, "{view} {up:?} {off:?}");
+                close(&shell, &mut cx);
             }
         }
     }
@@ -157,78 +156,78 @@ fn a_step_off_the_waiting_screen_keeps_the_row_it_owed(cx: &mut TestAppContext) 
 #[gpui::test]
 fn forward_keeps_an_up_that_waited_after_its_child_did(cx: &mut TestAppContext) {
     for view in VIEWS {
-        let (shell, cx, before) = open_deep(cx, view, 217.);
+        let (shell, mut cx, before) = open_deep(cx, view, 217.);
         let inside = format!("/files/{}", name(DEEP));
-        step(&shell, cx, 0, Step::OpenCursor);
-        wait_out(&shell, cx, &inside);
-        step(&shell, cx, 0, Step::Up);
-        wait_out(&shell, cx, "/files");
-        step(&shell, cx, 0, Step::Back);
-        serve(&shell, cx, 0, &inside, &child());
-        step(&shell, cx, 0, Step::Forward);
-        serve(&shell, cx, 0, "/files", &folders(TOTAL));
-        assert_eq!(stood(&shell, cx, 0), before, "{view}");
-        close(&shell, cx);
+        step(&shell, &mut cx, 0, Step::OpenCursor);
+        wait_out(&shell, &mut cx, &inside);
+        step(&shell, &mut cx, 0, Step::Up);
+        wait_out(&shell, &mut cx, "/files");
+        step(&shell, &mut cx, 0, Step::Back);
+        serve(&shell, &mut cx, 0, &inside, &child());
+        step(&shell, &mut cx, 0, Step::Forward);
+        serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+        assert_eq!(stood(&shell, &mut cx, 0), before, "{view}");
+        close(&shell, &mut cx);
     }
 }
 
 // A re-read of the folder on screen owes nothing, so the row left is the one the cursor stands on.
 #[gpui::test]
 fn a_reread_while_the_row_is_located_leaves_the_drawn_row(cx: &mut TestAppContext) {
-    let (shell, cx, _) = open_deep(cx, "list", 217.);
+    let (shell, mut cx, _) = open_deep(cx, "list", 217.);
     let inside = format!("/files/{}", name(DEEP));
-    step(&shell, cx, 0, Step::OpenCursor);
-    serve(&shell, cx, 0, &inside, &child());
-    step(&shell, cx, 0, Step::Up);
-    super::unheld_landing(&shell, cx);
-    shell.update(cx, |shell, _| {
+    step(&shell, &mut cx, 0, Step::OpenCursor);
+    serve(&shell, &mut cx, 0, &inside, &child());
+    step(&shell, &mut cx, 0, Step::Up);
+    super::unheld_landing(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().pane.cursor = 4;
     });
-    step(&shell, cx, 0, Step::Reread);
-    step(&shell, cx, 0, Step::Back);
-    shell.read_with(cx, |shell, _| {
+    step(&shell, &mut cx, 0, Step::Reread);
+    step(&shell, &mut cx, 0, Step::Back);
+    shell.read_with(&cx, |shell, _| {
         let nav = &shell.panes[0].as_ref().unwrap().nav;
         assert_eq!(nav.history.forward.last().unwrap().name, name(4));
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // A refresh's own target is no Up's, so retiring an Up leaves it armed.
 #[gpui::test]
 fn retiring_an_up_keeps_another_selection(cx: &mut TestAppContext) {
-    let (shell, cx, _) = open_deep(cx, "list", 217.);
+    let (shell, mut cx, _) = open_deep(cx, "list", 217.);
     let inside = format!("/files/{}", name(DEEP));
-    step(&shell, cx, 0, Step::OpenCursor);
-    serve(&shell, cx, 0, &inside, &child());
-    step(&shell, cx, 0, Step::Up);
+    step(&shell, &mut cx, 0, Step::OpenCursor);
+    serve(&shell, &mut cx, 0, &inside, &child());
+    step(&shell, &mut cx, 0, Step::Up);
     let target = format!("/other/{}", name(7));
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().nav.pending_select = Some(target);
     });
-    step(&shell, cx, 0, Step::OpenPlace("/other".into()));
-    serve(&shell, cx, 0, "/other", &folders(TOTAL));
-    assert_eq!(stood(&shell, cx, 0).0, name(7));
-    close(&shell, cx);
+    step(&shell, &mut cx, 0, Step::OpenPlace("/other".into()));
+    serve(&shell, &mut cx, 0, "/other", &folders(TOTAL));
+    assert_eq!(stood(&shell, &mut cx, 0).0, name(7));
+    close(&shell, &mut cx);
 }
 
 // Only Grid takes a landing on a later frame; a List or Columns line left behind would move a later Grid.
 #[gpui::test]
 fn a_located_row_leaves_no_landing_outside_grid(cx: &mut TestAppContext) {
     for view in VIEWS {
-        let (shell, cx, _) = open_deep(cx, view, 217.);
+        let (shell, mut cx, _) = open_deep(cx, view, 217.);
         let inside = format!("/files/{}", name(DEEP));
-        step(&shell, cx, 0, Step::OpenCursor);
-        serve(&shell, cx, 0, &inside, &child());
-        step(&shell, cx, 0, Step::Up);
-        let located = super::unheld_landing(&shell, cx);
+        step(&shell, &mut cx, 0, Step::OpenCursor);
+        serve(&shell, &mut cx, 0, &inside, &child());
+        step(&shell, &mut cx, 0, Step::Up);
+        let located = super::unheld_landing(&shell, &mut cx);
         // The window holding the row is still out here.
-        receive(&shell, cx, 0, located);
-        shell.read_with(cx, |shell, _| {
+        receive(&shell, &mut cx, 0, located);
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert!(host.pane.held.row(DEEP).is_none(), "{view}");
             assert_eq!(host.nav.grid_landing.is_some(), view == "grid", "{view}");
         });
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }
 
@@ -305,20 +304,26 @@ fn answer_list(
 
 fn check_archive_result_during_back(cx: &mut TestAppContext, view: &str, replies: BackReplies) {
     let all = folders(TOTAL);
-    let (shell, cx, _) = open_deep(cx, view, 217.);
-    step(&shell, cx, 0, Step::OpenCursor);
-    serve(&shell, cx, 0, &format!("/files/{}", name(DEEP)), &child());
+    let (shell, mut cx, _) = open_deep(cx, view, 217.);
+    step(&shell, &mut cx, 0, Step::OpenCursor);
+    serve(
+        &shell,
+        &mut cx,
+        0,
+        &format!("/files/{}", name(DEEP)),
+        &child(),
+    );
     let (backend, mut wire) = Backend::test_window_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend);
     });
-    step(&shell, cx, 0, Step::Back);
+    step(&shell, &mut cx, 0, Step::Back);
     let back = take_list(&mut wire);
-    wait_out(&shell, cx, "/files");
+    wait_out(&shell, &mut cx, "/files");
     let list = if matches!(replies, BackReplies::Direct) {
         &back
     } else {
-        step(&shell, cx, 0, Step::Retry);
+        step(&shell, &mut cx, 0, Step::Retry);
         &take_list(&mut wire)
     };
     let select = field_str(list, "select");
@@ -337,7 +342,7 @@ fn check_archive_result_during_back(cx: &mut TestAppContext, view: &str, replies
         })
     });
     std::iter::from_fn(&mut wire).for_each(drop);
-    let last = shell.read_with(cx, |shell, _| {
+    let last = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.greatest_listing
     });
     let listing = match replies {
@@ -346,18 +351,17 @@ fn check_archive_result_during_back(cx: &mut TestAppContext, view: &str, replies
             // The selected folder was absent from the original scan and present for Retry.
             let mut original = folders(TOTAL);
             original.remove(DEEP);
-            answer_list(&shell, cx, &back, &original, 0, last + 1);
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(LISTING_WAIT_MS + 1));
+            answer_list(&shell, &mut cx, &back, &original, 0, last + 1);
+            cx.advance_clock(std::time::Duration::from_millis(LISTING_WAIT_MS + 1));
             cx.run_until_parked();
             last + 2
         }
         BackReplies::OriginalDeep => {
-            answer_list(&shell, cx, &back, &all, start, last + 1);
+            answer_list(&shell, &mut cx, &back, &all, start, last + 1);
             last + 2
         }
     };
-    answer_list(&shell, cx, list, &all, start, listing);
+    answer_list(&shell, &mut cx, list, &all, start, listing);
     if matches!(replies, BackReplies::OriginalDeep) {
         let top_reads = std::iter::from_fn(&mut wire)
             .filter(|line| {
@@ -367,9 +371,9 @@ fn check_archive_result_during_back(cx: &mut TestAppContext, view: &str, replies
             .count();
         assert_eq!(top_reads, 1, "{view} {replies:?}");
     }
-    serve(&shell, cx, 0, "/files", &all);
-    let cursor = stood(&shell, cx, 0).0;
-    shell.read_with(cx, |shell, _| {
+    serve(&shell, &mut cx, 0, "/files", &all);
+    let cursor = stood(&shell, &mut cx, 0).0;
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let scroll = host
             .grid
@@ -380,5 +384,5 @@ fn check_archive_result_during_back(cx: &mut TestAppContext, view: &str, replies
         assert_eq!(host.pane.held.listing, listing, "{view} {replies:?}");
         assert!(host.selected.is_empty(), "{view} {replies:?}");
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

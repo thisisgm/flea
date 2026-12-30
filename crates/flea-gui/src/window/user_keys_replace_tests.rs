@@ -22,8 +22,8 @@ fn a_key_with_replaces_runs_instead_of_the_presets_action(cx: &mut TestAppContex
         "[[ctrl]]\nkey = \"C\"\naction = \"settings\"\nreplaces = \"copy\"\n",
     )
     .unwrap();
-    let (shell, cx) = mount(cx, file);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mount(cx, file);
+    shell.update(&mut cx, |shell, _| {
         let verdicts = shell.user_keys.facts.current_verdicts("default").unwrap();
         assert_eq!(verdicts, &[Verdict::Replaces("copy")]);
         assert!(
@@ -41,7 +41,7 @@ fn a_key_with_replaces_runs_instead_of_the_presets_action(cx: &mut TestAppContex
         );
     });
     cx.simulate_keystrokes("ctrl-c");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(settings_open(shell, window, cx), Reply::value("true"))
     });
     cleanup(&root);
@@ -56,8 +56,8 @@ fn replaces_naming_another_action_leaves_the_presets_key_alone(cx: &mut TestAppC
         "[[ctrl]]\nkey = \"C\"\naction = \"settings\"\nreplaces = \"paste\"\n",
     )
     .unwrap();
-    let (shell, cx) = mount(cx, file);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mount(cx, file);
+    shell.update(&mut cx, |shell, _| {
         let verdicts = shell.user_keys.facts.current_verdicts("default").unwrap();
         assert_eq!(verdicts, &[Verdict::Taken("copy")]);
         let event = gpui::KeyDownEvent {
@@ -72,7 +72,7 @@ fn replaces_naming_another_action_leaves_the_presets_key_alone(cx: &mut TestAppC
         );
     });
     cx.simulate_keystrokes("ctrl-c");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(settings_open(shell, window, cx), Reply::value("false"))
     });
     cleanup(&root);
@@ -87,25 +87,25 @@ fn a_remove_entry_silences_only_its_chord_until_it_goes(cx: &mut TestAppContext)
         "[[ctrl]]\nkey = \"Comma\"\naction = \"none\"\nreplaces = \"settings\"\n",
     )
     .unwrap();
-    let (shell, cx) = mount(cx, file.clone());
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mount(cx, file.clone());
+    shell.update(&mut cx, |shell, _| {
         let verdicts = shell.user_keys.facts.current_verdicts("default").unwrap();
         assert_eq!(verdicts, &[Verdict::Removed("settings")]);
     });
     cx.simulate_keystrokes("ctrl-,");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(settings_open(shell, window, cx), Reply::value("false"))
     });
     // The same press with the entry gone is the preset's again: the negative control.
     std::fs::write(&file, "# no keys\n").unwrap();
     await_keys(|| {
         cx.run_until_parked();
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.user_keys.facts.keys.bindings.is_empty()
         })
     });
     cx.simulate_keystrokes("ctrl-,");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(settings_open(shell, window, cx), Reply::value("true"))
     });
     cleanup(&root);
@@ -114,7 +114,7 @@ fn a_remove_entry_silences_only_its_chord_until_it_goes(cx: &mut TestAppContext)
 // The writer saves outside both windows, as the sheet will; each open window's watch reloads it.
 #[gpui::test]
 fn a_key_the_writer_adds_is_reloaded_in_every_window(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let file = root.join("flea/keys.toml");
     let window = |file: PathBuf| {
@@ -196,7 +196,7 @@ fn shortcuts_from_before_the_upgrade_keep_their_chords(cx: &mut TestAppContext) 
     for preset in flea::keys::PRESETS {
         let (backend, mut read) = Backend::test_lines();
         let mut requested = std::iter::from_fn(&mut read);
-        let (shell, cx) = super::user_keys_tests::mount_with_backend(
+        let (shell, mut cx) = super::user_keys_tests::mount_with_backend(
             cx,
             file.clone(),
             backend,
@@ -207,7 +207,7 @@ fn shortcuts_from_before_the_upgrade_keep_their_chords(cx: &mut TestAppContext) 
                 shell.follow_user_keys(window, cx);
             },
         );
-        land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+        land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
         let _ = requested.by_ref().count();
         for (stroke, _, command) in expected {
             cx.simulate_keystrokes(stroke);
@@ -218,7 +218,7 @@ fn shortcuts_from_before_the_upgrade_keep_their_chords(cx: &mut TestAppContext) 
                 "{preset} {stroke} must request {command}"
             );
         }
-        shell.update_in(cx, |shell, window, cx| {
+        shell.update_in(&mut cx, |shell, window, cx| {
             let verdicts = shell.user_keys.facts.current_verdicts(preset).unwrap();
             assert_eq!(
                 verdicts,

@@ -42,10 +42,10 @@ impl Drop for Root {
     }
 }
 fn draw(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.advance_clock(Duration::from_millis(100));
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -90,27 +90,27 @@ fn frame_drift(actual: &[u8], expected: &[u8]) -> (u8, usize) {
         })
 }
 
-fn landed(cx: &mut TestAppContext) -> (Root, Entity<Shell>, &mut VisualTestContext, Vec<String>) {
+fn landed(cx: &mut TestAppContext) -> (Root, Entity<Shell>, VisualTestContext, Vec<String>) {
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file("photo.jpg", "image-jpeg", "JPEG image", 0o100644)],
         1,
     );
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","w":1500,"h":1000"#);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","w":1500,"h":1000"#);
     (root, shell, cx, lines)
 }
 
 #[gpui::test]
 fn preview_quality_reuse_column_jpeg_draws_sharp_before_any_thumbnail(cx: &mut TestAppContext) {
-    let (root, shell, cx, lines) = landed(cx);
+    let (root, shell, mut cx, lines) = landed(cx);
     // No thumbed reply yet: the frame lands on the refinement the meta reply started.
-    let first = wait(&shell, cx, r#""refined":true"#);
+    let first = wait(&shell, &mut cx, r#""refined":true"#);
     assert!(
         first.starts_with(r#"{"surface":"column","kind":"image""#)
             && decode_count(&first) == Some(1.),
@@ -118,16 +118,16 @@ fn preview_quality_reuse_column_jpeg_draws_sharp_before_any_thumbnail(cx: &mut T
     );
     thumbed(
         &shell,
-        cx,
+        &mut cx,
         &lines,
         0,
         &root.0.join("thumb.png").display().to_string(),
     );
     for _ in 0..5 {
-        draw(cx);
+        draw(&mut cx);
     }
     assert_eq!(
-        quality(&shell, cx),
+        quality(&shell, &mut cx),
         first,
         "a late thumbnail neither replaces nor re-reads"
     );
@@ -141,25 +141,25 @@ fn preview_quality_reuse_column_thumbnail_drawn_first_keeps_its_geometry(cx: &mu
         .save(root.0.join("wide.png"))
         .unwrap();
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file("photo.jpg", "image-jpeg", "JPEG image", 0o100644)],
         1,
     );
-    let lines = local(&shell, cx, &dir);
+    let lines = local(&shell, &mut cx, &dir);
     thumbed(
         &shell,
-        cx,
+        &mut cx,
         &lines,
         0,
         &root.0.join("wide.png").display().to_string(),
     );
-    draw(cx);
-    meta(&shell, cx, &lines, r#","w":1500,"h":1000"#);
-    let refined = wait(&shell, cx, r#""refined":true"#);
+    draw(&mut cx);
+    meta(&shell, &mut cx, &lines, r#","w":1500,"h":1000"#);
+    let refined = wait(&shell, &mut cx, r#""refined":true"#);
     let value = flea::jsondoc::parse(&refined).unwrap();
     let size = value
         .get("requested")
@@ -180,33 +180,35 @@ fn preview_quality_reuse_column_going_back_draws_the_kept_picture(cx: &mut TestA
         .save(root.0.join("other.jpg"))
         .unwrap();
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![
         file("photo.jpg", "image-jpeg", "JPEG image", 0o100644),
         file("other.jpg", "image-jpeg", "JPEG image", 0o100644),
     ];
-    super::test_shell::land(&shell, cx, &dir, rows, 1);
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","w":1500,"h":1000"#);
-    let first = wait(&shell, cx, r#""refined":true"#);
+    super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","w":1500,"h":1000"#);
+    let first = wait(&shell, &mut cx, r#""refined":true"#);
     assert!(decode_count(&first) == Some(1.), "{first}");
-    super::test_shell::set_cursor(&shell, cx, 1);
-    let lines = pump(cx);
-    meta(&shell, cx, &lines, r#","w":30,"h":20"#);
+    super::test_shell::set_cursor(&shell, &mut cx, 1);
+    let lines = pump(&mut cx);
+    meta(&shell, &mut cx, &lines, r#","w":30,"h":20"#);
     let start = Instant::now();
-    while quality(&shell, cx) == first || !quality(&shell, cx).contains(r#""refined":true"#) {
+    while quality(&shell, &mut cx) == first
+        || !quality(&shell, &mut cx).contains(r#""refined":true"#)
+    {
         assert!(
             start.elapsed() < Duration::from_secs(60),
             "the other file never drew"
         );
-        draw(cx);
+        draw(&mut cx);
         std::thread::sleep(Duration::from_millis(5));
     }
-    super::test_shell::set_cursor(&shell, cx, 0);
-    let lines = pump(cx);
-    meta(&shell, cx, &lines, r#","w":1500,"h":1000"#);
+    super::test_shell::set_cursor(&shell, &mut cx, 0);
+    let lines = pump(&mut cx);
+    meta(&shell, &mut cx, &lines, r#","w":1500,"h":1000"#);
     // Going back draws the kept sharp picture with no second read: the very same reply, decodes still 1.
-    let back = wait(&shell, cx, &first);
+    let back = wait(&shell, &mut cx, &first);
     assert_eq!(back, first);
 }
 
@@ -226,24 +228,24 @@ fn preview_quality_reuse_quick_look_jpeg_ends_on_sharp_full_source_frame(cx: &mu
     })
     .save(root.0.join("big.jpg"))
     .unwrap();
-    let (shell, cx, mut requests) = super::gh_preview_proof_tests::opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = super::gh_preview_proof_tests::opened_at(cx, &root.0);
     let dir = root.0.to_string_lossy().into_owned();
     let row = super::preview_tests::file("big.jpg", "image-jpeg");
-    super::test_shell::land(&shell, cx, &dir, vec![row], 1);
-    super::test_shell::set_cursor(&shell, cx, 0);
-    press(cx, "space");
+    super::test_shell::land(&shell, &mut cx, &dir, vec![row], 1);
+    super::test_shell::set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
     let asks = sent(&mut requests, "meta");
     assert_eq!(asks.len(), 1, "Quick Look asks its own meta");
     let reply = format!(
         r#"{{"t":"meta","row":0,"token":{},"w":2400,"h":1600,"orient":1}}"#,
         token(&asks[0])
     );
-    super::preview_tests::answer(&shell, cx, reply);
-    let refined = wait(&shell, cx, r#""refined":true"#);
+    super::preview_tests::answer(&shell, &mut cx, reply);
+    let refined = wait(&shell, &mut cx, r#""refined":true"#);
     for _ in 0..5 {
-        draw(cx);
+        draw(&mut cx);
     }
-    let settled = quality(&shell, cx);
+    let settled = quality(&shell, &mut cx);
     assert_eq!(settled, refined, "{settled}");
     // GH336 requires one bounded first frame before the single full-source sharp decode.
     assert!(
@@ -251,15 +253,15 @@ fn preview_quality_reuse_quick_look_jpeg_ends_on_sharp_full_source_frame(cx: &mu
             && decode_count(&settled) == Some(2.),
         "one bounded first frame and one sharp refinement settle without another decode: {settled}"
     );
-    let look = shell.read_with(cx, |shell, _| {
+    let look = shell.read_with(&cx, |shell, _| {
         shell.quick_look.as_ref().unwrap().view.clone()
     });
-    let final_frame = look.read_with(cx, |look, _| look.svg_raster()).unwrap();
+    let final_frame = look.read_with(&cx, |look, _| look.svg_raster()).unwrap();
     let size = final_frame.size(0);
     let target = (size.width.0 as u32, size.height.0 as u32);
     assert!(target.0 < 2400 && target.1 < 1600, "a reduced camera photo");
     assert_eq!(
-        look.read_with(cx, |look, _| look.quality_pixels()),
+        look.read_with(&cx, |look, _| look.quality_pixels()),
         Some((target, true)),
         "the mounted sharp frame has the requested device pixels"
     );

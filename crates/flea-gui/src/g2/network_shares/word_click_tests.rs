@@ -19,7 +19,7 @@ impl Render for Host {
 #[gpui::test]
 fn a_double_click_in_the_share_path_selects_one_word(cx: &mut gpui::TestAppContext) {
     let (_root, catalog) = catalog();
-    let (host, cx) = cx.add_window_view(|_, cx| Host {
+    let (host, mut cx) = cx.add_window_view(|_, cx| Host {
         card: cx.new(|cx| NetworkView::new(catalog, palette(), cx)),
     });
     let card = cx.update(|_, cx| host.read(cx).card.clone());
@@ -32,7 +32,7 @@ fn a_double_click_in_the_share_path_selects_one_word(cx: &mut gpui::TestAppConte
             v.changed(cx);
         })
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let at = cx.update(|_, cx| {
         let v = card.read(cx);
         let d = v.drawn.borrow();
@@ -62,7 +62,7 @@ fn a_double_click_in_the_share_path_selects_one_word(cx: &mut gpui::TestAppConte
             modifiers: Modifiers::none(),
             click_count: clicks,
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         selected.push(cx.update(|_, cx| {
             let input = &card.read(cx).input;
             input.text[input.selected.clone()].to_owned()

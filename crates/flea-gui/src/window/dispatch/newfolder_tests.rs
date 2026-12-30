@@ -36,9 +36,9 @@ fn newfolder_gui_key_sends_the_explicit_catalog_base(cx: &mut TestAppContext) {
         .starts_with("flea-newfolder-gui."));
     std::fs::write(root.0.join(".newfolder-root"), "owned").unwrap();
     std::fs::create_dir_all(root.0.join("en")).unwrap();
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
-    let mut sent = wire(&shell, cx);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
+    let mut sent = wire(&shell, &mut cx);
     for base in [
         "Nouveau dossier",
         "新建文件夹",
@@ -57,7 +57,7 @@ fn newfolder_gui_key_sends_the_explicit_catalog_base(cx: &mut TestAppContext) {
             language_file: root.0.join("language"),
             catalogs: vec![root.0.clone()],
         });
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.locale.catalog = std::sync::Arc::new(catalog)
         });
         cx.simulate_keystrokes("ctrl-shift-n");
@@ -72,5 +72,5 @@ fn newfolder_gui_key_sends_the_explicit_catalog_base(cx: &mut TestAppContext) {
             Some("/files")
         );
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

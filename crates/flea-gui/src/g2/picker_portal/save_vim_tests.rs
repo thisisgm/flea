@@ -3,13 +3,10 @@ use super::filename::Filename;
 use super::process::Line;
 use super::tests::fixture::{fixture, Fixture};
 use super::text::EntryHost;
+use gpui::Platform as _;
 use gpui::{Entity, EntityInputHandler, Modifiers, TestAppContext};
 
-fn open<'a>(
-    cx: &'a mut TestAppContext,
-    name: &str,
-    preset: &str,
-) -> (Fixture<'a>, Entity<Filename>) {
+fn open(cx: &mut TestAppContext, name: &str, preset: &str) -> (Fixture, Entity<Filename>) {
     let request = format!(r#"{{"mode":"save","folder":"/d","name":"{name}"}}"#);
     let mut f = fixture(cx, &request, None);
     f.listing
@@ -262,7 +259,10 @@ fn escape_drops_a_composition_then_the_mode_then_the_dialog(cx: &mut TestAppCont
 fn dialog_keys_still_work_in_normal_mode(cx: &mut TestAppContext) {
     let (mut f, field) = open(cx, "draft.txt", "vim");
     f.cx.simulate_keystrokes("escape 0");
-    f.cx.write_to_clipboard(gpui::ClipboardItem::new_string("my ".into()));
+    f.cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        gpui::ClipboardItem::new_string("my ".into()),
+    );
     f.cx.simulate_keystrokes("ctrl-v");
     assert_eq!(text(&mut f, &field), "my draft.txt");
     // Leaving the field ends Normal mode.
@@ -331,7 +331,7 @@ fn the_footer_names_what_escape_does_in_each_mode(cx: &mut TestAppContext) {
     const SAVE: &str = "enter save \u{b7} esc cancel";
     const INSERT: &str = "enter save \u{b7} esc normal";
     let hint = |f: &mut Fixture| {
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         f.read(|picker| picker.hints().to_string())
     };
     for preset in ["default", "mac", "windows"] {

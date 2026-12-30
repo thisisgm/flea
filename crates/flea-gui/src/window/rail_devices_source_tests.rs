@@ -4,15 +4,15 @@ use crate::g2::device_rail::{devices::Effect, source::Event, watch::WakeKind};
 
 #[gpui::test]
 fn rail_devices_unchanged_poll_does_not_notify_the_window(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    cx.executor().advance_clock(Duration::from_millis(800));
-    frame(cx);
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    cx.advance_clock(Duration::from_millis(800));
+    frame(&mut cx);
     let notifications = Rc::new(std::cell::Cell::new(0));
     let heard = notifications.clone();
     let source_notifications = Rc::new(std::cell::Cell::new(0));
     let source_heard = source_notifications.clone();
-    let devices = source(&shell, cx);
+    let devices = source(&shell, &mut cx);
     cx.update(|_, cx| {
         cx.observe(&shell, move |_, _| heard.set(heard.get() + 1))
             .detach();
@@ -22,22 +22,25 @@ fn rail_devices_unchanged_poll_does_not_notify_the_window(cx: &mut TestAppContex
         .detach();
     });
     let before = notifications.get();
-    let shown = labels(&shell, cx);
-    cx.executor().advance_clock(Duration::from_millis(5_000));
+    let shown = labels(&shell, &mut cx);
+    cx.advance_clock(Duration::from_millis(5_000));
     cx.run_until_parked();
     assert_eq!(
         service.jobs.borrow().len(),
         2,
         "event-driven idle spawns zero periodic lsblk or gio polls"
     );
-    devices.update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
+    devices.update(&mut cx, |source, cx| {
+        source.on_watch_wake(WakeKind::ALL, cx)
+    });
     cx.run_until_parked();
     assert_eq!(
         service.jobs.borrow().len(),
         4,
         "one watch wake runs lsblk and gio once"
     );
-    cx.simulate_frame_request(gpui::RequestFrameOptions::default());
+    cx.platform_window()
+        .simulate_frame_request(gpui::RequestFrameOptions::default());
     cx.run_until_parked();
     assert_eq!(
         source_notifications.get(),
@@ -52,9 +55,10 @@ fn rail_devices_unchanged_poll_does_not_notify_the_window(cx: &mut TestAppContex
     service.answer("lsblk", 1, BLOCKS);
     service.answer("gio", 1, PHONE);
     cx.run_until_parked();
-    cx.simulate_frame_request(gpui::RequestFrameOptions::default());
+    cx.platform_window()
+        .simulate_frame_request(gpui::RequestFrameOptions::default());
     cx.run_until_parked();
-    assert_eq!(labels(&shell, cx), shown);
+    assert_eq!(labels(&shell, &mut cx), shown);
     assert_eq!(
         source_notifications.get(),
         0,
@@ -65,23 +69,26 @@ fn rail_devices_unchanged_poll_does_not_notify_the_window(cx: &mut TestAppContex
         before,
         "identical discovery answers keep the presented scene"
     );
-    devices.update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
+    devices.update(&mut cx, |source, cx| {
+        source.on_watch_wake(WakeKind::ALL, cx)
+    });
     cx.run_until_parked();
     service.answer("lsblk", 2, &BLOCKS.replace("Backup", "Renamed"));
     service.answer("gio", 2, PHONE);
     cx.run_until_parked();
-    cx.simulate_frame_request(gpui::RequestFrameOptions::default());
+    cx.platform_window()
+        .simulate_frame_request(gpui::RequestFrameOptions::default());
     cx.run_until_parked();
-    assert!(labels(&shell, cx).contains(&"Renamed".to_owned()));
+    assert!(labels(&shell, &mut cx).contains(&"Renamed".to_owned()));
     assert!(notifications.get() > before);
     assert!(source_notifications.get() > 0);
 }
 
 #[gpui::test]
 fn rail_devices_unchanged_mount_poll_still_emits_discovery_state(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    let devices = source(&shell, cx);
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    let devices = source(&shell, &mut cx);
     let snapshots = Rc::new(RefCell::new(Vec::new()));
     let heard = snapshots.clone();
     cx.update(|_, cx| {
@@ -94,8 +101,10 @@ fn rail_devices_unchanged_mount_poll_still_emits_discovery_state(cx: &mut TestAp
         )
         .detach();
     });
-    let generation = devices.read_with(cx, |source, _| source.mount_snapshot().0);
-    devices.update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
+    let generation = devices.read_with(&cx, |source, _| source.mount_snapshot().0);
+    devices.update(&mut cx, |source, cx| {
+        source.on_watch_wake(WakeKind::ALL, cx)
+    });
     cx.run_until_parked();
     assert_eq!(&*snapshots.borrow(), &[(generation, true)]);
     service.answer("lsblk", 1, BLOCKS);
@@ -109,22 +118,22 @@ fn rail_devices_unchanged_mount_poll_still_emits_discovery_state(cx: &mut TestAp
 
 #[gpui::test]
 fn rail_devices_queued_action_still_reaches_the_window_without_row_change(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
     let notifications = Rc::new(std::cell::Cell::new(0));
     let heard = notifications.clone();
     cx.update(|_, cx| {
         cx.observe(&shell, move |_, _| heard.set(heard.get() + 1))
             .detach();
     });
-    let archive = producer(&shell, cx).read_with(cx, |producer, _| {
+    let archive = producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         producer
             .entries()
             .into_iter()
             .find(|row| row.label == "Archive")
             .unwrap()
     });
-    source(&shell, cx).update(cx, |source, cx| {
+    source(&shell, &mut cx).update(&mut cx, |source, cx| {
         source.activate(&archive, 0, cx);
     });
     cx.run_until_parked();
@@ -132,9 +141,9 @@ fn rail_devices_queued_action_still_reaches_the_window_without_row_change(cx: &m
         notifications.get() > 0,
         "the queued action wakes the window"
     );
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             shell.panes[0].as_ref().unwrap().pane.place().to_owned()
         }),
         "/media/archive"
@@ -143,12 +152,14 @@ fn rail_devices_queued_action_still_reaches_the_window_without_row_change(cx: &m
 
 #[gpui::test]
 fn rail_devices_listing_timeout_keeps_last_complete_rows(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    let before = labels(&shell, cx);
-    source(&shell, cx).update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    let before = labels(&shell, &mut cx);
+    source(&shell, &mut cx).update(&mut cx, |source, cx| {
+        source.on_watch_wake(WakeKind::ALL, cx)
+    });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(10_000));
+    cx.advance_clock(Duration::from_millis(10_000));
     cx.run_until_parked();
     assert!(service.jobs.borrow()[2..]
         .iter()
@@ -160,9 +171,9 @@ fn rail_devices_listing_timeout_keeps_last_complete_rows(cx: &mut TestAppContext
         &BLOCKS.replace("\"label\":\"Backup\"", "\"label\":\"Late\""),
     );
     service.answer("gio", 1, &PHONE.replace("Pixel 8", "Late Phone"));
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         before,
         "a killed listing never replaces the rail"
     );
@@ -170,12 +181,12 @@ fn rail_devices_listing_timeout_keeps_last_complete_rows(cx: &mut TestAppContext
 
 #[gpui::test]
 fn rail_devices_empty_optical_drive_is_hidden(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
+    let (shell, service, mut cx) = open("{}", cx);
     service.answer("lsblk", 0, &BLOCKS.replace("\"fstype\":\"iso9660\",", ""));
     service.answer("gio", 0, PHONE);
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -192,7 +203,7 @@ fn rail_devices_empty_optical_drive_is_hidden(cx: &mut TestAppContext) {
 fn rail_devices_locked_row_opens_the_unlock_card_and_a_phone_opens_through_gvfs(
     cx: &mut TestAppContext,
 ) {
-    let (shell, service, cx) = open("{}", cx);
+    let (shell, service, mut cx) = open("{}", cx);
     service.answer(
         "lsblk",
         0,
@@ -202,10 +213,10 @@ fn rail_devices_locked_row_opens_the_unlock_card_and_a_phone_opens_through_gvfs(
         ),
     );
     service.answer("gio", 0, PHONE);
-    frame(cx);
+    frame(&mut cx);
     // The phone's GVFS flight runs on the network owner's own runner, built on the next frame.
     let network = Rc::new(FakeDevices::default());
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let join = shell.rail.as_mut().unwrap();
         join.network = None;
         join.network_runner = network.clone();
@@ -218,7 +229,7 @@ fn rail_devices_locked_row_opens_the_unlock_card_and_a_phone_opens_through_gvfs(
         })
         .detach()
     });
-    let producer = producer(&shell, cx);
+    let producer = producer(&shell, &mut cx);
     let index = |label: &str, cx: &mut VisualTestContext| {
         producer.read_with(cx, |producer, _| {
             producer
@@ -228,18 +239,18 @@ fn rail_devices_locked_row_opens_the_unlock_card_and_a_phone_opens_through_gvfs(
                 .unwrap()
         })
     };
-    let backup = index("Backup", cx);
-    let phone = index("Pixel 8", cx);
+    let backup = index("Backup", &mut cx);
+    let phone = index("Pixel 8", &mut cx);
     assert_eq!(
-        producer.read_with(cx, |producer, _| producer.entries()[backup].glyph),
+        producer.read_with(&cx, |producer, _| producer.entries()[backup].glyph),
         "lock"
     );
-    producer.update(cx, |producer, cx| {
+    producer.update(&mut cx, |producer, cx| {
         producer.side = 0;
         producer.activate(backup, cx)
     });
-    frame(cx);
-    shell.read_with(cx, |shell, cx| {
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let unlock = shell
             .rail
             .as_ref()
@@ -275,18 +286,18 @@ fn rail_devices_locked_row_opens_the_unlock_card_and_a_phone_opens_through_gvfs(
         "unlock never runs gio mount on the locked container"
     );
     cx.simulate_keystrokes("escape");
-    frame(cx);
-    shell.read_with(cx, |shell, cx| {
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert!(
             !shell.card_holds_keyboard(cx),
             "Escape closes the card and hands the keyboard back"
         );
     });
-    producer.update(cx, |producer, cx| {
+    producer.update(&mut cx, |producer, cx| {
         producer.side = 0;
         producer.activate(phone, cx)
     });
-    frame(cx);
+    frame(&mut cx);
     let started = network
         .jobs
         .borrow()
@@ -305,15 +316,15 @@ fn rail_devices_locked_row_opens_the_unlock_card_and_a_phone_opens_through_gvfs(
 
 #[gpui::test]
 fn rail_devices_mount_completion_keeps_origin_after_other_pane_activation(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    let (backup, photos, archive) = producer(&shell, cx).read_with(cx, |producer, _| {
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    let (backup, photos, archive) = producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         let rows = producer.entries();
         let row = |label: &str| rows.iter().find(|row| row.label == label).unwrap().clone();
         (row("Backup"), row("Photos"), row("Archive"))
     });
-    let source = source(&shell, cx);
-    source.update(cx, |source, cx| {
+    let source = source(&shell, &mut cx);
+    source.update(&mut cx, |source, cx| {
         source.activate(&backup, 0, cx);
         // A second unmounted device while the first mount runs is refused and never takes the mount owner.
         source.activate(&photos, 1, cx);
@@ -340,8 +351,8 @@ fn rail_devices_mount_completion_keeps_origin_after_other_pane_activation(cx: &m
         ),
     );
     cx.run_until_parked();
-    frame(cx);
-    shell.read_with(cx, |shell, _| {
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().pane.place(),
             "/media/backup"
@@ -355,17 +366,17 @@ fn rail_devices_mount_completion_keeps_origin_after_other_pane_activation(cx: &m
 
 #[gpui::test]
 fn rail_devices_vanished_identity_never_mounts_replacement_row(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    let stale = producer(&shell, cx).read_with(cx, |producer, _| {
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    let stale = producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         producer
             .entries()
             .into_iter()
             .find(|row| row.label == "Backup")
             .unwrap()
     });
-    let source = source(&shell, cx);
-    source.update(cx, |source, cx| {
+    let source = source(&shell, &mut cx);
+    source.update(&mut cx, |source, cx| {
         source
             .devices
             .entries

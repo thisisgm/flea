@@ -88,7 +88,7 @@ fn r6_backspace_to_empty_reveals_narrow_grid_cursor(cx: &mut TestAppContext) {
     clear_filter_while_refresh_waits(cx, "backspace", true);
 }
 
-fn typing_file_filter<'a>(cx: &'a mut TestAppContext, names: &[String]) -> Fixture<'a> {
+fn typing_file_filter(cx: &mut TestAppContext, names: &[String]) -> Fixture {
     let mut f = ready(cx, names);
     f.update(|picker, cx| {
         picker.find_begin(cx);

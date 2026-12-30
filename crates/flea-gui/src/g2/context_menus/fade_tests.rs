@@ -16,11 +16,11 @@ use flea::{
     },
 };
 use gpui::{
-    div, prelude::*, px, size, AppContext, Context, HeadlessAppContext, Render, TextRenderingMode,
+    div, prelude::*, px, size, AppContext, Context, Render, TestAppContext, TextRenderingMode,
     Window, WindowHandle,
 };
 use image::RgbaImage;
-use std::{borrow::Cow, cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
+use std::{borrow::Cow, cell::RefCell, path::PathBuf, rc::Rc};
 
 struct Host(Rc<RefCell<Menu>>, Typeface, f32);
 
@@ -34,12 +34,8 @@ impl Render for Host {
     }
 }
 
-fn app() -> HeadlessAppContext {
-    let mut app = HeadlessAppContext::with_platform(
-        gpui_platform::current_platform(true).text_system(),
-        Arc::new(()),
-        gpui_platform::current_headless_renderer,
-    );
+fn app() -> TestAppContext {
+    let app = crate::test_window::headless();
     app.update(|cx| {
         // The edge fades are judged on a card at rest, past its open fade.
         cx.set_reduce_motion(true);
@@ -63,55 +59,53 @@ fn rows() -> Vec<Entry> {
         .collect()
 }
 
-fn open(app: &mut HeadlessAppContext, radius: f32) -> (WindowHandle<Host>, Rc<RefCell<Menu>>) {
+fn open(app: &mut TestAppContext, radius: f32) -> (WindowHandle<Host>, Rc<RefCell<Menu>>) {
     let menu = Rc::new(RefCell::new(Menu::default()));
     let shared = menu.clone();
-    let handle = app
-        .open_window(size(px(600.), px(300.)), |window, cx| {
-            window.set_scale_factor(1.);
-            window.set_rem_size(px(14.));
-            let typeface = bench_typeface();
-            let catalog = I18n::load(Paths {
-                omarchy: "/nonexistent".into(),
-                language_file: "/nonexistent".into(),
-                catalogs: vec![crate::test_catalogs::english_only()],
-            });
-            let env = Env {
-                catalog: &catalog,
-                preset: "default",
-                key_hints: true,
-                typeface: &typeface,
-                inset: 4.,
-            };
-            shared.borrow_mut().open(
-                Face::File,
-                rows(),
-                (20., 20.),
-                Rect {
-                    x: 0.,
-                    y: 0.,
-                    w: 600.,
-                    h: 240.,
-                },
-                "fade",
-                &env,
-                window,
-            );
-            cx.new(|_| Host(shared, typeface, radius))
-        })
-        .unwrap();
+    let handle = crate::test_window::open_headless(app, size(px(600.), px(300.)), |window, cx| {
+        window.set_scale_factor(1.);
+        window.set_rem_size(px(14.));
+        let typeface = bench_typeface();
+        let catalog = I18n::load(Paths {
+            omarchy: "/nonexistent".into(),
+            language_file: "/nonexistent".into(),
+            catalogs: vec![crate::test_catalogs::english_only()],
+        });
+        let env = Env {
+            catalog: &catalog,
+            preset: "default",
+            key_hints: true,
+            typeface: &typeface,
+            inset: 4.,
+        };
+        shared.borrow_mut().open(
+            Face::File,
+            rows(),
+            (20., 20.),
+            Rect {
+                x: 0.,
+                y: 0.,
+                w: 600.,
+                h: 240.,
+            },
+            "fade",
+            &env,
+            window,
+        );
+        cx.new(|_| Host(shared, typeface, radius))
+    })
+    .unwrap();
     app.run_until_parked();
     (handle, menu)
 }
 
-fn capture(app: &mut HeadlessAppContext, handle: WindowHandle<Host>) -> RgbaImage {
+fn capture(app: &mut TestAppContext, handle: WindowHandle<Host>) -> RgbaImage {
     app.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
-    app.capture_screenshot(handle.into())
-        .expect("actual WGPU menu pixels")
+    crate::test_window::capture(app, handle.into()).expect("actual WGPU menu pixels")
 }
 
 fn contrast(pixel: &image::Rgba<u8>, background: &image::Rgba<u8>) -> f32 {

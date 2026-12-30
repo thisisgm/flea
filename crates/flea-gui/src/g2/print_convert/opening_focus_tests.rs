@@ -11,7 +11,7 @@ use std::sync::Arc;
 #[gpui::test]
 fn delayed_print_keeps_opening_focus_after_ignored_keys(cx: &mut TestAppContext) {
     use super::{host::OutputEvent, seam::Effect};
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let palette =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -31,7 +31,7 @@ fn delayed_print_keeps_opening_focus_after_ignored_keys(cx: &mut TestAppContext)
         })
     });
     for (key, ready) in [("left", Focus::Submit), ("tab", Focus::Cancel)] {
-        let query = view.update_in(visual, |view, window, cx| {
+        let query = view.update_in(&mut visual, |view, window, cx| {
             assert!(view.open(Action::Print, selected(Kind::Pdf, &["a.pdf"]), window, cx));
             assert_eq!(view.model.focus, Some(Focus::Cancel));
             let Some(Card::Print(print)) = &view.model.card else {
@@ -41,7 +41,7 @@ fn delayed_print_keeps_opening_focus_after_ignored_keys(cx: &mut TestAppContext)
         });
         visual.run_until_parked();
         visual.simulate_keystrokes(key);
-        view.update_in(visual, |view, _, cx| {
+        view.update_in(&mut visual, |view, _, cx| {
             assert!(view.line(
                 &format!(r#"{{"t":"printoptions","id":{query},"ok":true,"destinations":[{{"name":"Lab","default":true}}],"printer":"Lab","duplex":true,"twoSided":false,"color":true,"grayscale":false}}"#),
                 cx,
@@ -50,7 +50,7 @@ fn delayed_print_keeps_opening_focus_after_ignored_keys(cx: &mut TestAppContext)
         });
         visual.simulate_keystrokes("enter");
         assert_eq!(submits.get(), 1, "{key}");
-        view.update_in(visual, |view, _, cx| {
+        view.update_in(&mut visual, |view, _, cx| {
             view.model.busy = false;
             view.model.run = None;
             view.model.close();
@@ -72,7 +72,7 @@ fn combine_collision_edit_retains_name_focus_and_caret(cx: &mut TestAppContext) 
     let original = combined_name(std::path::Path::new(&selection.files[0].path), "png");
     std::fs::write(root.path().join(&original), []).unwrap();
 
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let palette =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -92,18 +92,18 @@ fn combine_collision_edit_retains_name_focus_and_caret(cx: &mut TestAppContext) 
         })
     });
     visual.simulate_resize(size(px(820.), px(720.)));
-    view.update_in(visual, |view, window, cx| {
+    view.update_in(&mut visual, |view, window, cx| {
         assert!(view.open(Action::Combine, selection, window, cx));
     });
     let draw = |visual: &mut gpui::VisualTestContext| {
         visual.run_until_parked();
         visual.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
     };
-    draw(visual);
-    view.read_with(visual, |view, _| {
+    draw(&mut visual);
+    view.read_with(&visual, |view, _| {
         assert!(matches!(&view.model.card, Some(Card::Combine(c)) if c.collision));
         assert_eq!(view.model.focus, Some(Focus::Name));
         assert!(!view.model.can_submit());
@@ -119,10 +119,10 @@ fn combine_collision_edit_retains_name_focus_and_caret(cx: &mut TestAppContext) 
     assert!(error.top() >= name.bottom() && error.bottom() <= body.bottom());
     visual.simulate_resize(size(px(500.), px(850.)));
     visual.update(|_, cx| cx.set_global(crate::list::Typeface::omarchy_default().at_base(20)));
-    draw(visual);
+    draw(&mut visual);
     let short_error = visual.debug_bounds("op4-name-error").unwrap();
     let long = format!("{}.png", "x".repeat(236));
-    view.update_in(visual, |view, window, cx| {
+    view.update_in(&mut visual, |view, window, cx| {
         let Some(Card::Combine(combine)) = &mut view.model.card else {
             panic!("Combine must remain open");
         };
@@ -139,13 +139,13 @@ fn combine_collision_edit_retains_name_focus_and_caret(cx: &mut TestAppContext) 
         assert_eq!(view.scale.body, 20.);
         cx.notify();
     });
-    draw(visual);
+    draw(&mut visual);
     let error = visual.debug_bounds("op4-name-error").unwrap();
     assert_eq!(
         error, short_error,
         "a long filename fits the same reserved line"
     );
-    view.update_in(visual, |view, _, cx| {
+    view.update_in(&mut visual, |view, _, cx| {
         if let Some(Card::Combine(combine)) = &mut view.model.card {
             combine.name = original.clone();
         }
@@ -154,31 +154,31 @@ fn combine_collision_edit_retains_name_focus_and_caret(cx: &mut TestAppContext) 
     visual.simulate_resize(size(px(820.), px(720.)));
     visual.simulate_keystrokes("home");
     visual.simulate_input("x");
-    draw(visual);
-    view.read_with(visual, |view, _| {
+    draw(&mut visual);
+    view.read_with(&visual, |view, _| {
         assert!(view.model.can_submit());
         assert!(view.model.error.is_empty());
         assert_eq!(view.model.focus, Some(Focus::Name));
         assert_eq!(view.editor.entry.cursor(), 1);
     });
     visual.simulate_input("y");
-    draw(visual);
-    view.read_with(visual, |view, _| {
+    draw(&mut visual);
+    view.read_with(&visual, |view, _| {
         assert_eq!(view.model.focus, Some(Focus::Name));
         assert_eq!(view.editor.entry.cursor(), 2);
         assert_eq!(view.editor.entry.text, format!("xy{original}"));
     });
     assert!(visual.debug_bounds("op4-name-error").is_none());
     visual.simulate_keystrokes("escape");
-    draw(visual);
-    assert!(view.read_with(visual, |view, _| view.model.card.is_none()));
+    draw(&mut visual);
+    assert!(view.read_with(&visual, |view, _| view.model.card.is_none()));
     assert!(status.borrow().is_empty());
     root.cleanup();
 }
 
 #[gpui::test]
 fn compact_hit_floor_combine_layout_and_format(cx: &mut TestAppContext) {
-    let (output, visual) = cx.add_window_view(|window, cx| {
+    let (output, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let palette = crate::g2::file_ops::palette::CardPalette::from_theme(
             &window.text_style(),
@@ -189,7 +189,7 @@ fn compact_hit_floor_combine_layout_and_format(cx: &mut TestAppContext) {
     });
     visual.simulate_resize(size(px(1280.), px(800.)));
     for body in [9, 10, 12, 14] {
-        output.update_in(visual, |view, window, cx| {
+        output.update_in(&mut visual, |view, window, cx| {
             cx.set_global(crate::list::Typeface::omarchy_default().at_base(body));
             view.model.close();
             view.open(
@@ -202,11 +202,11 @@ fn compact_hit_floor_combine_layout_and_format(cx: &mut TestAppContext) {
         for (focus, count) in [(Focus::Layout, 3), (Focus::Format, COMBINE_FORMATS.len())] {
             visual.update(|window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
             if body < 12 {
                 use crate::controls::SegmentedTrack;
-                let metrics = output.read_with(visual, |view, _| view.scale.segments());
+                let metrics = output.read_with(&visual, |view, _| view.scale.segments());
                 let field = visual.debug_bounds("op4-control-Field(Columns)").unwrap();
                 for selector in ["op4-well-Layout", "op4-well-Format"] {
                     let well = visual.debug_bounds(selector).unwrap();
@@ -217,7 +217,7 @@ fn compact_hit_floor_combine_layout_and_format(cx: &mut TestAppContext) {
                     );
                 }
             }
-            let points = output.read_with(visual, |view, _| {
+            let points = output.read_with(&visual, |view, _| {
                 let probe = &view.observed.probe;
                 let hits: Vec<_> = (0..count)
                     .map(|i| {
@@ -229,7 +229,7 @@ fn compact_hit_floor_combine_layout_and_format(cx: &mut TestAppContext) {
             });
             for (i, point) in points.into_iter().enumerate() {
                 visual.simulate_click(point, gpui::Modifiers::none());
-                output.read_with(visual, |view, _| {
+                output.read_with(&visual, |view, _| {
                     let Some(Card::Combine(combine)) = &view.model.card else {
                         panic!("Combine closed");
                     };
@@ -246,7 +246,7 @@ fn compact_hit_floor_combine_layout_and_format(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn delayed_office_convert_keeps_opening_focus_after_ignored_keys(cx: &mut TestAppContext) {
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let palette = crate::g2::file_ops::palette::CardPalette::from_theme(
             &window.text_style(),
@@ -255,7 +255,7 @@ fn delayed_office_convert_keeps_opening_focus_after_ignored_keys(cx: &mut TestAp
         );
         OutputView::new(Arc::new(crate::test_catalogs::english()), palette, cx)
     });
-    view.update_in(visual, |view, window, cx| {
+    view.update_in(&mut visual, |view, window, cx| {
         assert!(view.model.open(
             Action::Convert,
             selected(Kind::Office, &["a.docx"]),
@@ -268,7 +268,7 @@ fn delayed_office_convert_keeps_opening_focus_after_ignored_keys(cx: &mut TestAp
         view.flush(cx);
     });
     visual.simulate_keystrokes("left up");
-    view.update_in(visual, |view, _, cx| {
+    view.update_in(&mut visual, |view, _, cx| {
         assert_eq!(view.model.focus, Some(Focus::Cancel));
         super::tests::checked(&mut view.model);
         view.flush(cx);
@@ -278,7 +278,7 @@ fn delayed_office_convert_keeps_opening_focus_after_ignored_keys(cx: &mut TestAp
 
 #[gpui::test]
 fn combine_arabic_name_keeps_its_origin_and_masks_editor_focus(cx: &mut TestAppContext) {
-    let (output, visual) = cx.add_window_view(|window, cx| {
+    let (output, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         window.set_layout_mirrored(true);
         let palette = crate::g2::file_ops::palette::CardPalette::from_theme(
@@ -290,7 +290,7 @@ fn combine_arabic_name_keeps_its_origin_and_masks_editor_focus(cx: &mut TestAppC
     });
     visual.simulate_resize(size(px(820.), px(720.)));
     for body in [14, 20] {
-        output.update_in(visual, |view, window, cx| {
+        output.update_in(&mut visual, |view, window, cx| {
             cx.set_global(crate::list::Typeface::omarchy_default().at_base(body));
             view.model.close();
             assert!(view.open(
@@ -300,7 +300,7 @@ fn combine_arabic_name_keeps_its_origin_and_masks_editor_focus(cx: &mut TestAppC
                 cx
             ));
         });
-        crate::presentation::frame_gate::capture(visual);
+        crate::presentation::frame_gate::capture(&mut visual);
         let name = "op4-control-Field(Name)";
         let text = "op4-static-value-Name";
         let window_width = visual.update(|window, _| window.viewport_size().width);
@@ -308,7 +308,7 @@ fn combine_arabic_name_keeps_its_origin_and_masks_editor_focus(cx: &mut TestAppC
             let bounds = visual.debug_bounds(text).unwrap();
             (window_width - bounds.left(), bounds.top())
         };
-        let (text_right, text_top) = resting_origin(visual);
+        let (text_right, text_top) = resting_origin(&mut visual);
         let at = visual.debug_bounds(name).unwrap().center();
         visual.simulate_click(at, gpui::Modifiers::none());
         visual.simulate_keystrokes("home shift-end");
@@ -322,14 +322,14 @@ fn combine_arabic_name_keeps_its_origin_and_masks_editor_focus(cx: &mut TestAppC
                 } else {
                     visual.deactivate_window();
                 }
-                let (scale, quads) = crate::presentation::frame_gate::capture(visual);
+                let (scale, quads) = crate::presentation::frame_gate::capture(&mut visual);
                 let bounds = visual.debug_bounds(name).unwrap().scale(scale);
                 assert!(
                     crate::presentation::frame_gate::button_borders(bounds, &quads, scale)
                         .any(|quad| quad.border_widths.top.0
                             == if active { 2. * scale } else { scale })
                 );
-                output.read_with(visual, |view, _| {
+                output.read_with(&visual, |view, _| {
                     assert_eq!(view.model.focus, Some(Focus::Name));
                     let draw = view.editor.drawn.borrow();
                     let paint = draw.paint.as_ref().unwrap();
@@ -359,7 +359,7 @@ fn combine_arabic_name_keeps_its_origin_and_masks_editor_focus(cx: &mut TestAppC
             }
         }
         visual.simulate_keystrokes("tab");
-        crate::presentation::frame_gate::capture(visual);
-        assert_eq!(resting_origin(visual), (text_right, text_top));
+        crate::presentation::frame_gate::capture(&mut visual);
+        assert_eq!(resting_origin(&mut visual), (text_right, text_top));
     }
 }

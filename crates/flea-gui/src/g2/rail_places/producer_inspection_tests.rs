@@ -48,7 +48,7 @@ fn quoted(path: &std::path::Path) -> String {
 fn draw(cx: &mut gpui::VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -67,7 +67,7 @@ fn failing_rail(
     Fixture,
     PathBuf,
     gpui::Entity<Producer>,
-    &mut gpui::VisualTestContext,
+    gpui::VisualTestContext,
 ) {
     let fixture = Fixture::new();
     let exe = fixture.0.join("inspect");
@@ -92,7 +92,7 @@ fn failing_rail(
             ("favourites".into(), Json::Arr(records)),
         ]),
     )]);
-    let (parent, view) = cx.add_window_view(|_, cx| {
+    let (parent, mut view) = cx.add_window_view(|_, cx| {
         Rail(cx.new(|cx| {
             let mut producer =
                 Producer::new(Arc::new(crate::test_catalogs::english()), &state, exe, cx);
@@ -101,8 +101,8 @@ fn failing_rail(
             producer
         }))
     });
-    let producer = parent.read_with(view, |rail, _| rail.0.clone());
-    draw(view);
+    let producer = parent.read_with(&view, |rail, _| rail.0.clone());
+    draw(&mut view);
     (fixture, calls, producer, view)
 }
 
@@ -120,7 +120,7 @@ fn time_out(producer: &gpui::Entity<Producer>, view: &mut gpui::VisualTestContex
 fn fx_uish_def3_a_record_set_restored_during_inspection_retries_after_timeout(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (_fixture, calls, producer, view) = failing_rail(cx);
+    let (_fixture, calls, producer, mut view) = failing_rail(cx);
     let before = std::fs::read_to_string(&calls).unwrap().lines().count();
     let hang = |producer: &gpui::Entity<Producer>, view: &mut gpui::VisualTestContext| {
         producer.update(view, |producer, cx| {
@@ -129,25 +129,25 @@ fn fx_uish_def3_a_record_set_restored_during_inspection_retries_after_timeout(
                 .update(cx, |places, _| places.favourites.inspecting = true);
         });
     };
-    hang(&producer, view);
-    time_out(&producer, view);
+    hang(&producer, &mut view);
+    time_out(&producer, &mut view);
     assert_eq!(
         std::fs::read_to_string(&calls).unwrap().lines().count(),
         before,
         "a timeout over an unchanged record set starts no read"
     );
-    hang(&producer, view);
+    hang(&producer, &mut view);
     // The visible set changes and returns without a scroll while the first read hangs.
     for path in ["/moved/0", "/missing/0"] {
-        producer.update(view, |producer, cx| {
+        producer.update(&mut view, |producer, cx| {
             producer.places.update(cx, |places, cx| {
                 places.favourites.records[0] = favourite(0, path);
                 cx.notify();
             });
         });
-        draw(view);
+        draw(&mut view);
     }
-    time_out(&producer, view);
+    time_out(&producer, &mut view);
     assert_eq!(
         std::fs::read_to_string(&calls).unwrap().lines().count(),
         before + 1
@@ -158,9 +158,9 @@ fn fx_uish_def3_a_record_set_restored_during_inspection_retries_after_timeout(
 fn fx_uish_def3_a_viewport_changed_during_inspection_retries_after_timeout(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (_fixture, calls, producer, view) = failing_rail(cx);
+    let (_fixture, calls, producer, mut view) = failing_rail(cx);
     let before = std::fs::read_to_string(&calls).unwrap();
-    let visible = producer.read_with(view, |producer, _| {
+    let visible = producer.read_with(&view, |producer, _| {
         producer
             .laid
             .borrow()
@@ -169,7 +169,7 @@ fn fx_uish_def3_a_viewport_changed_during_inspection_retries_after_timeout(
             .map(|row| row.index)
             .collect::<Vec<_>>()
     });
-    producer.update(view, |producer, cx| {
+    producer.update(&mut view, |producer, cx| {
         producer
             .places
             .update(cx, |places, _| places.favourites.inspecting = true);
@@ -180,8 +180,8 @@ fn fx_uish_def3_a_viewport_changed_during_inspection_retries_after_timeout(
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(delta))),
             ..Default::default()
         });
-        draw(view);
-        producer.read_with(view, |producer, _| {
+        draw(&mut view);
+        producer.read_with(&view, |producer, _| {
             assert_eq!(
                 producer.model.borrow().scroll,
                 if delta < 0. { 1. } else { 0. }
@@ -199,19 +199,19 @@ fn fx_uish_def3_a_viewport_changed_during_inspection_retries_after_timeout(
             );
         });
     }
-    time_out(&producer, view);
+    time_out(&producer, &mut view);
     assert_eq!(
         std::fs::read_to_string(&calls).unwrap().lines().count(),
         before.lines().count() + 1
     );
     let retried = std::fs::read_to_string(&calls).unwrap();
-    draw(view);
+    draw(&mut view);
     assert_eq!(
         std::fs::read_to_string(&calls).unwrap(),
         retried,
         "redraws must not loop failed inspections"
     );
-    producer.update(view, |producer, cx| {
+    producer.update(&mut view, |producer, cx| {
         producer.places.update(cx, |places, _| {
             places.favourites.inspecting = false;
             places.favourites.statuses = (0..40).map(|i| (i, String::new())).collect();
@@ -223,7 +223,7 @@ fn fx_uish_def3_a_viewport_changed_during_inspection_retries_after_timeout(
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(delta))),
             ..Default::default()
         });
-        draw(view);
+        draw(&mut view);
     }
     assert_eq!(
         std::fs::read_to_string(&calls).unwrap(),
@@ -284,7 +284,7 @@ fn rail_favourites_inspect_real_visible_paths_and_newly_scrolled_rows(
         quoted(&root.join("state")), quoted(root), quoted(&root.join("requests")), quoted(&backend),
     )).unwrap();
     flea::executable_file::write(&exe, &std::fs::read(&exe).unwrap(), 0o700).unwrap();
-    let (parent, view) = cx.add_window_view(|_, cx| {
+    let (parent, mut view) = cx.add_window_view(|_, cx| {
         Rail(cx.new(|cx| {
             let mut producer =
                 Producer::new(Arc::new(crate::test_catalogs::english()), &state, exe, cx);
@@ -292,15 +292,15 @@ fn rail_favourites_inspect_real_visible_paths_and_newly_scrolled_rows(
             producer
         }))
     });
-    let producer = parent.read_with(view, |rail, _| rail.0.clone());
-    draw(view);
+    let producer = parent.read_with(&view, |rail, _| rail.0.clone());
+    draw(&mut view);
     assert!(
         !root.join("requests").exists(),
         "a rail that cannot poll inspects nothing"
     );
-    producer.update(view, |producer, cx| producer.set_polling(true, cx));
-    draw(view);
-    let checked = producer.read_with(view, |producer, cx| {
+    producer.update(&mut view, |producer, cx| producer.set_polling(true, cx));
+    draw(&mut view);
+    let checked = producer.read_with(&view, |producer, cx| {
         let statuses = &producer.places.read(cx).favourites.statuses;
         assert_eq!(statuses.get(&0).map(String::as_str), Some(""));
         assert!(statuses
@@ -322,18 +322,18 @@ fn rail_favourites_inspect_real_visible_paths_and_newly_scrolled_rows(
         statuses.len()
     });
     let requests = std::fs::read_to_string(root.join("requests")).unwrap();
-    draw(view);
+    draw(&mut view);
     assert_eq!(
         std::fs::read_to_string(root.join("requests")).unwrap(),
         requests,
         "a redraw never repeats an inspection"
     );
-    producer.update(view, |producer, cx| {
+    producer.update(&mut view, |producer, cx| {
         producer.model.borrow_mut().scroll = 300.;
         cx.notify();
     });
-    draw(view);
-    producer.read_with(view, |producer, cx| {
+    draw(&mut view);
+    producer.read_with(&view, |producer, cx| {
         let statuses = &producer.places.read(cx).favourites.statuses;
         assert!(statuses.len() > checked);
         assert!(statuses

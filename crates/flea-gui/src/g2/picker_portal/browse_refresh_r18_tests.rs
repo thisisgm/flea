@@ -34,7 +34,7 @@ fn switch_frame(
             act(picker, cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         drawn_frame(picker.read(cx), cx)
     })
 }
@@ -44,7 +44,7 @@ fn next_frame(f: &mut Fixture) -> Vec<(usize, bool)> {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         drawn_frame(picker.read(cx), cx)
     })
 }
@@ -53,7 +53,7 @@ fn frame_in_place(f: &mut Fixture) -> Vec<(usize, bool)> {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         drawn_frame(picker.read(cx), cx)
     })
 }
@@ -342,7 +342,7 @@ fn list_fade(cx: &mut TestAppContext) {
     let (frame, quads, scale) = f.cx.update(|window, cx| {
         picker.update(cx, |picker, cx| picker.user_set_view("list", cx));
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (
             drawn_frame(picker.read(cx), cx),
             window.painted_quads(),

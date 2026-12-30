@@ -22,14 +22,14 @@ pub(super) fn english() -> I18n {
 
 /// One platform frame: the clock moves, due timers run and the window draws what was dirtied; returns the frames asked for.
 pub(super) fn frame<V: 'static>(cx: &mut TestAppContext, handle: WindowHandle<V>) -> usize {
-    cx.executor().advance_clock(Duration::from_millis(FRAME));
+    cx.advance_clock(Duration::from_millis(FRAME));
     cx.run_until_parked();
     let asked = cx
         .update_window(handle.into(), |_, window, cx| {
-            window.simulate_next_frame(cx)
+            window.run_next_frame_callbacks(cx)
         })
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     asked
 }
 
@@ -65,7 +65,7 @@ pub(super) fn open(cx: &mut TestAppContext) -> WindowHandle<EmptyHero> {
     handle
         .update(cx, |hero, _, cx| hero.show(true, cx))
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     handle
 }
 
@@ -156,6 +156,7 @@ pub(super) fn bounds<V: 'static>(
     parts: &[&'static str],
 ) -> Vec<Bounds<Pixels>> {
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
+    vcx.run_until_parked_with_frame();
     parts
         .iter()
         .map(|part| {
@@ -176,7 +177,10 @@ fn the_drawn_hero_has_the_boards_mark_gap_and_caption_line(cx: &mut TestAppConte
         });
     });
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     frame(cx, handle);
     frame(cx, handle);
     let drawn = bounds(cx, handle, &["fb1-hero-mark", "fb1-hero-caption"]);
@@ -238,7 +242,10 @@ fn caption_observer_uses_the_painted_font_size_and_tracking(cx: &mut TestAppCont
             parent: Default::default(),
         }
     });
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     let changed = Typeface {
         font: font("DejaVu Sans"),
         ..Typeface::omarchy_default()

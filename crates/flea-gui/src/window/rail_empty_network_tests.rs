@@ -14,10 +14,10 @@ fn answer_empty(recorder: &Recorder, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn issue_529_empty_network_plus_opens_the_add_card(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx) = open(ENABLED, recorder.clone(), cx);
-    answer_empty(&recorder, cx);
-    assert!(!listing_running(&shell, cx));
-    assert!(network_section(&shell, cx)
+    let (shell, mut cx) = open(ENABLED, recorder.clone(), cx);
+    answer_empty(&recorder, &mut cx);
+    assert!(!listing_running(&shell, &mut cx));
+    assert!(network_section(&shell, &mut cx)
         .expect("a settled empty NETWORK section")
         .rows
         .is_empty());
@@ -33,7 +33,7 @@ fn issue_529_empty_network_plus_opens_the_add_card(cx: &mut TestAppContext) {
             .expect("the painted heading has an add button");
         (add, join.network.as_ref().unwrap().card.clone())
     });
-    assert!(!card.read_with(cx, |card, _| card.model.opened));
+    assert!(!card.read_with(&cx, |card, _| card.model.opened));
     let hit = crate::g2::rail_places::rows::add_hit(add);
     let click = |x, cx: &mut VisualTestContext| {
         let at = point(px(x), px(hit.y + hit.height / 2.));
@@ -42,16 +42,16 @@ fn issue_529_empty_network_plus_opens_the_add_card(cx: &mut TestAppContext) {
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         frame(cx);
     };
-    click(hit.x + hit.width, cx);
-    assert!(!card.read_with(cx, |card, _| card.model.opened));
-    click(hit.x, cx);
-    assert!(card.read_with(cx, |card, _| card.model.opened));
+    click(hit.x + hit.width, &mut cx);
+    assert!(!card.read_with(&cx, |card, _| card.model.opened));
+    click(hit.x, &mut cx);
+    assert!(card.read_with(&cx, |card, _| card.model.opened));
 }
 
 #[gpui::test]
 fn issue_529_network_off_hides_the_header_and_add_button(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx) = open(DISABLED, recorder, cx);
+    let (shell, mut cx) = open(DISABLED, recorder, cx);
     let assert_hidden = |cx: &mut VisualTestContext| {
         assert!(network_section(&shell, cx).is_none());
         shell.read_with(cx, |shell, cx| {
@@ -69,9 +69,9 @@ fn issue_529_network_off_hides_the_header_and_add_button(cx: &mut TestAppContext
         });
         frame(cx);
     };
-    assert_hidden(cx);
-    apply_state(ENABLED, cx);
-    shell.read_with(cx, |shell, cx| {
+    assert_hidden(&mut cx);
+    apply_state(ENABLED, &mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let laid = shell.rail.as_ref().unwrap().places.read(cx).laid.borrow();
         assert!(laid.painted);
         assert!(laid
@@ -79,8 +79,8 @@ fn issue_529_network_off_hides_the_header_and_add_button(cx: &mut TestAppContext
             .iter()
             .any(|header| header.text == "NETWORK" && header.add.is_some()));
     });
-    apply_state(DISABLED, cx);
-    assert_hidden(cx);
+    apply_state(DISABLED, &mut cx);
+    assert_hidden(&mut cx);
 }
 
 #[gpui::test]
@@ -89,10 +89,10 @@ fn issue_529_cursor_crosses_empty_network_in_both_directions(cx: &mut TestAppCon
         blocks: r#"{"blockdevices":[{"name":"sda1","path":"/dev/sda1","type":"part","label":"Archive","mountpoints":["/media/archive"],"fstype":"ext4","rm":true}]}"#,
         ..Recorder::default()
     });
-    let (shell, cx) = open(ENABLED, recorder.clone(), cx);
-    answer_empty(&recorder, cx);
-    let producer = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
-    let (trash, device, header_height, content_height) = producer.read_with(cx, |producer, _| {
+    let (shell, mut cx) = open(ENABLED, recorder.clone(), cx);
+    answer_empty(&recorder, &mut cx);
+    let producer = shell.read_with(&cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
+    let (trash, device, header_height, content_height) = producer.read_with(&cx, |producer, _| {
         let entries = producer.entries();
         let trash = entries
             .iter()
@@ -119,24 +119,24 @@ fn issue_529_cursor_crosses_empty_network_in_both_directions(cx: &mut TestAppCon
         assert_eq!(producer.model.borrow().scroll, 0.);
         (trash, device, network.rect.height, laid.content_height)
     });
-    shell.update(cx, |shell, cx| shell.rail_focus(true, cx));
-    producer.update(cx, |producer, cx| producer.set_cursor(trash, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_focus(true, cx));
+    producer.update(&mut cx, |producer, cx| producer.set_cursor(trash, cx));
+    frame(&mut cx);
     cx.simulate_keystrokes("down");
     assert_eq!(
-        producer.read_with(cx, |producer, _| producer.cursor()),
+        producer.read_with(&cx, |producer, _| producer.cursor()),
         Some(device)
     );
     cx.simulate_keystrokes("up");
     assert_eq!(
-        producer.read_with(cx, |producer, _| producer.cursor()),
+        producer.read_with(&cx, |producer, _| producer.cursor()),
         Some(trash)
     );
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.rail_state(&jsondoc::parse(DISABLED).unwrap(), cx);
     });
-    frame(cx);
-    producer.read_with(cx, |producer, _| {
+    frame(&mut cx);
+    producer.read_with(&cx, |producer, _| {
         let laid = producer.laid.borrow();
         assert_eq!(laid.content_height + header_height, content_height);
         assert!(laid.headers.iter().all(|header| header.add.is_none()));
@@ -148,12 +148,12 @@ fn issue_529_cursor_crosses_empty_network_in_both_directions(cx: &mut TestAppCon
 fn issue_529_reveal_draws_the_same_empty_network_as_docked(cx: &mut TestAppContext) {
     let docked = docked_headings("", cx);
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx) = open(r#"{"places":{"autoHide":true}}"#, recorder.clone(), cx);
+    let (shell, mut cx) = open(r#"{"places":{"autoHide":true}}"#, recorder.clone(), cx);
     assert!(recorder.listings().is_empty());
-    reveal(cx);
-    assert!(polling(&shell, cx));
-    answer_empty(&recorder, cx);
-    assert!(!listing_running(&shell, cx));
-    assert!(network_section(&shell, cx).unwrap().rows.is_empty());
-    assert_eq!(headings(&shell, cx), docked);
+    reveal(&mut cx);
+    assert!(polling(&shell, &mut cx));
+    answer_empty(&recorder, &mut cx);
+    assert!(!listing_running(&shell, &mut cx));
+    assert!(network_section(&shell, &mut cx).unwrap().rows.is_empty());
+    assert_eq!(headings(&shell, &mut cx), docked);
 }

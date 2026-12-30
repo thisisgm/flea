@@ -14,21 +14,21 @@ use flea::{
 use gpui::{px, size, AppContext, Entity, TestAppContext, VisualTestContext, Window};
 use std::{fs, path::Path};
 
-fn mount<'a>(
-    cx: &'a mut TestAppContext,
+fn mount(
+    cx: &mut TestAppContext,
     path: &Path,
     rows: Vec<RowFacts>,
     enabled: bool,
 ) -> (
     Entity<Root>,
     Entity<Shell>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<String> + use<>,
 ) {
     let (backend, requests) = Backend::test_lines();
     cx.update(crate::state::constructor_fixture::isolated_services);
     let path = path.to_str().unwrap();
-    let (root, cx) = cx.add_window_view(|window, cx| {
+    let (root, mut cx) = cx.add_window_view(|window, cx| {
         let shell = cx.new(|cx| {
             let mut shell = shell_with(backend, cx);
             shell.launch.settings.columns = 3;
@@ -62,14 +62,14 @@ fn mount<'a>(
         Root { shell }
     });
     cx.simulate_resize(size(px(1400.), px(700.)));
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
-    frame(cx);
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
+    frame(&mut cx);
     (root, shell, cx, requests)
 }
 
 fn frame(cx: &mut VisualTestContext) {
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.run_until_parked();
 }
 
@@ -123,13 +123,13 @@ fn cached_shell_keeps_a_pending_folder_and_listing_raster_through_menu_close(
         );
         cx.global_mut::<Service>().folders.completion_gate = Some(hold);
     });
-    let (root, shell, cx, _requests) = mount(
+    let (_, shell, mut cx, _requests) = mount(
         cx,
         &fixture.0,
         vec![host::row("pending", true), host::row("fixed", false)],
         true,
     );
-    let size = shell.read_with(cx, |shell, _| {
+    let size = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -147,14 +147,10 @@ fn cached_shell_keeps_a_pending_folder_and_listing_raster_through_menu_close(
         open_flyout(shell.read(cx), window)
     });
     let before = perf_tests::builds();
-    root.update(cx, |_, cx| cx.notify());
-    frame(cx);
+    frame(&mut cx);
     assert!(cx.update(|window, cx| app_icons::is_protected("/missing/menu.png", mark, window, cx)));
-    root.update(cx, |root, cx| {
-        root.shell.read(cx).menu.menu.borrow_mut().close();
-        cx.notify();
-    });
-    frame(cx);
+    shell.read_with(&cx, |shell, _| shell.menu.menu.borrow_mut().close());
+    frame(&mut cx);
     let after = perf_tests::builds();
     assert!(after[0] > before[0]);
     assert_eq!(after[1], before[1], "Root must replay cached Shell");
@@ -169,7 +165,7 @@ fn cached_shell_keeps_a_pending_folder_and_listing_raster_through_menu_close(
     });
 
     release.try_send(()).unwrap();
-    frame(cx);
+    frame(&mut cx);
     assert!(
         perf_tests::builds()[1] > after[1],
         "the answer must wake Shell"
@@ -191,16 +187,16 @@ fn columns_reentry_requests_folder_times_and_reload_updates_the_parent_row(
     let metadata = active.join(".directory");
     fs::write(&metadata, "[Desktop Entry]\nIcon=star\n").unwrap();
     cx.update(|cx| replace_overrides(Overrides::new(), cx));
-    let (_root, shell, cx, mut requests) =
+    let (_root, shell, mut cx, mut requests) =
         mount(cx, &active, vec![host::row("file", false)], false);
-    edit_shell(&shell, cx, |shell, window, cx| {
+    edit_shell(&shell, &mut cx, |shell, window, cx| {
         shell.set_view(View::Columns, window, cx)
     });
-    frame(cx);
+    frame(&mut cx);
     let initial: Vec<_> = std::iter::from_fn(&mut requests).collect();
     let parent = parent.to_str().unwrap();
     assert!(initial.iter().any(|line| is_peek(line, parent, false)));
-    edit_shell(&shell, cx, |shell, window, cx| {
+    edit_shell(&shell, &mut cx, |shell, window, cx| {
         answer_parent(shell, parent, window, cx);
         shell.set_view(View::List, window, cx);
         shell.change_settings(
@@ -209,33 +205,33 @@ fn columns_reentry_requests_folder_times_and_reload_updates_the_parent_row(
             cx,
         );
     });
-    frame(cx);
+    frame(&mut cx);
     assert!(std::iter::from_fn(&mut requests).all(|line| !is_peek(&line, parent, true)));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.columns.as_ref().unwrap().area.folder_mtimes);
     });
-    edit_shell(&shell, cx, |shell, window, cx| {
+    edit_shell(&shell, &mut cx, |shell, window, cx| {
         shell.set_view(View::Columns, window, cx)
     });
-    frame(cx);
+    frame(&mut cx);
     assert!(std::iter::from_fn(&mut requests).any(|line| is_peek(&line, parent, true)));
-    edit_shell(&shell, cx, |shell, window, cx| {
+    edit_shell(&shell, &mut cx, |shell, window, cx| {
         answer_parent(shell, parent, window, cx)
     });
-    frame(cx);
+    frame(&mut cx);
 
     let path = active.to_str().unwrap();
     let icon = |cx: &mut VisualTestContext| cx.update(|_, cx| folders::lookup(path, cx));
-    assert_eq!(icon(cx).as_deref(), Some("star"));
+    assert_eq!(icon(&mut cx).as_deref(), Some("star"));
     fs::write(metadata, "[Desktop Entry]\nIcon=bookmark\n").unwrap();
-    frame(cx);
-    assert_eq!(icon(cx).as_deref(), Some("star"));
-    edit_shell(&shell, cx, |shell, window, cx| {
+    frame(&mut cx);
+    assert_eq!(icon(&mut cx).as_deref(), Some("star"));
+    edit_shell(&shell, &mut cx, |shell, window, cx| {
         shell.reload_folder(0, window, cx)
     });
-    frame(cx);
-    assert_eq!(icon(cx).as_deref(), Some("bookmark"));
+    frame(&mut cx);
+    assert_eq!(icon(&mut cx).as_deref(), Some("bookmark"));
 }
 
 fn edit_shell(

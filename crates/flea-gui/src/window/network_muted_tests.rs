@@ -5,7 +5,7 @@ use super::*;
 fn ey439_a_busy_notice_keeps_the_existing_connection_activity(cx: &mut TestAppContext) {
     use crate::g2::network_shares::mount::Effect;
     use flea::ui_logic_device_rail::Note;
-    let (shell, cx, _) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _) = open(Rc::new(Recorder::default()), cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let origin = shell.network_origin(0);
@@ -82,7 +82,7 @@ fn ey439_a_busy_notice_keeps_the_existing_connection_activity(cx: &mut TestAppCo
 fn ey439_an_unrelated_unmount_failure_keeps_the_connection_activity(cx: &mut TestAppContext) {
     use crate::g2::network_shares::mount::Effect;
     use flea::ui_logic_device_rail::Note;
-    let (shell, cx, _) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _) = open(Rc::new(Recorder::default()), cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let opening = shell.network_origin(0);
@@ -124,7 +124,7 @@ fn ey439_an_unrelated_unmount_failure_keeps_the_connection_activity(cx: &mut Tes
 fn s2_11_a_card_connect_that_succeeds_on_retry_clears_its_old_failure(cx: &mut TestAppContext) {
     use crate::g2::network_shares::mount::Effect;
     use flea::ui_logic_device_rail::Note;
-    let (shell, cx, _) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _) = open(Rc::new(Recorder::default()), cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let catalog = shell.locale.catalog.clone();

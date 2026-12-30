@@ -138,7 +138,7 @@ fn columns_hidden_names_respect_the_tracks_normal_ink() {
                     .update_window(window.into(), |_, window, cx| {
                         window.refresh();
                         INKS.with_borrow_mut(|inks| *inks = Some(Vec::new()));
-                        window.draw(cx).clear(cx);
+                        window.draw(cx);
                         INKS.with_borrow_mut(|inks| inks.take().unwrap())
                     })
                     .unwrap();
@@ -217,7 +217,7 @@ fn columns_cursor_on_a_marked_row_keeps_the_custom_selection_ink(cx: &mut TestAp
         .update_window(window.into(), |_, window, cx| {
             window.refresh();
             INKS.with_borrow_mut(|inks| *inks = Some(Vec::new()));
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             INKS.with_borrow_mut(|inks| inks.take().unwrap())
         })
         .unwrap();

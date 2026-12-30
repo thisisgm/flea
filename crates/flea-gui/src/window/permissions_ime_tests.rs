@@ -26,7 +26,7 @@ fn ime<R>(
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     VisualTestContext::from_window(handle.into(), cx).update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -170,15 +170,19 @@ fn fxuish_def2_octal_retains_invalid_whitespace_signs_and_text(cx: &mut TestAppC
 fn permissions_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppContext) {
     let (handle, _requests) = octal(cx);
     ime(cx, handle, |_, _, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-            "07\u{85}50\r\nignored".into(),
-        ));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_string("07\u{85}50\r\nignored".into()),
+        );
     });
     keys(cx, handle, "ctrl-a super-v ctrl-a");
     assert_eq!(model(cx, handle).text, "0750");
     for text in ["", "\u{85}", "\nfoo"] {
         ime(cx, handle, |_, _, cx| {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.into()));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                gpui::ClipboardItem::new_string(text.into()),
+            );
         });
         keys(cx, handle, "super-v");
         assert_eq!(model(cx, handle).text, "0750");
@@ -188,7 +192,10 @@ fn permissions_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppCont
         });
     }
     ime(cx, handle, |view, window, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string("0644".into()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_string("0644".into()),
+        );
         view.replace_and_mark_text_in_range(None, "0700", Some(1..3), window, cx);
     });
     draw(cx, handle);
@@ -207,7 +214,7 @@ fn permissions_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppCont
             let selected = view.selected_text_range(false, window, cx).unwrap();
             assert_eq!(selected.range, 1..3, "{chord}");
             assert_eq!(
-                cx.read_from_clipboard()
+                cx.read_clipboard(gpui::ClipboardKind::Standard)
                     .and_then(|item| item.text())
                     .as_deref(),
                 Some("0644")

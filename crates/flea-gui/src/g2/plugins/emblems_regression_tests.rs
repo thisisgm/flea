@@ -185,13 +185,13 @@ fn busy_code_retries_with_bounded_backoff_and_operation_error_does_not_spin(
 
     // Advance past 4 bounded backoff retries (60, 120, 240, 480 ms); 5th busy stops retrying.
     for delay_ms in [65u64, 125, 245, 485] {
-        cx.executor().advance_clock(Duration::from_millis(delay_ms));
+        cx.advance_clock(Duration::from_millis(delay_ms));
         cx.run_until_parked();
         let (retry_id, op) = id_op(&lines().expect("expected bounded busy retry"));
         assert_eq!(op, "emblems");
         answer_err(&out, retry_id, "busy", "example.emblems", cx);
     }
-    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
     assert!(lines().is_none(), "busy retries must be capped");
 
@@ -199,7 +199,7 @@ fn busy_code_retries_with_bounded_backoff_and_operation_error_does_not_spin(
     cx.update(|cx| set_viewport(handle, &["/d/a"], cx));
     let (id3, _) = id_op(&lines().unwrap());
     answer_err(&out, id3, "operation", "database is busy", cx);
-    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
     assert!(lines().is_none(), "operation error must never retry");
 }

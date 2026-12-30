@@ -77,7 +77,11 @@ fn a_click_while_another_program_still_reads_the_drop_moves_nothing() {
         let sent = drain(&mut lines);
         let case = format!("dropped {dropped}, pressed {pressed}");
         assert!(drops(&sent).is_empty(), "{case}: {:?}", drops(&sent));
-        let cancelled = cx.test_window(handle.into()).cancelled_drags();
+        let cancelled = cx
+            .platform()
+            .window(handle.into())
+            .unwrap()
+            .cancelled_drags();
         assert_eq!(cancelled, 0, "{case}: the other program keeps its transfer");
     }
 }
@@ -143,9 +147,11 @@ fn a_shaky_click_on_a_wide_selection_selects_its_row() {
                 // Columns slides its tracks into place, so points are read after the motion settles.
                 for _ in 0..4 {
                     frame(cx, handle);
-                    cx.executor().advance_clock(Duration::from_millis(500));
+                    cx.advance_clock(Duration::from_millis(500));
                 }
-                cx.test_window(handle.into())
+                cx.platform()
+                    .window(handle.into())
+                    .unwrap()
                     .set_start_external_drag_result(accepted);
                 let row = hit(cx, handle, 1);
                 (row, row + shake)
@@ -270,7 +276,7 @@ fn a_late_answer_for_one_pane_leaves_the_other_panes_drag_alone() {
     let (handle, _left, _right) = dual(&mut cx, &left, &right);
     let presses = [0, 1].map(|side| point_on(&mut cx, handle, side));
     let tries = Rc::new(Cell::new(0));
-    let window = cx.test_window(handle.into());
+    let window = cx.platform().window(handle.into()).unwrap();
     window.set_start_external_drag_result(true);
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     for (side, press) in presses.into_iter().enumerate() {
@@ -300,7 +306,7 @@ fn a_refused_handover_keeps_the_pointer_and_tries_again_outside() {
     let root = Root::new("wide-guard-refused");
     let mut cx = bench::real_cx();
     let (handle, row, _lines) = lift_with_lines(&mut cx, &root);
-    let window = cx.test_window(handle.into());
+    let window = cx.platform().window(handle.into()).unwrap();
     window.set_start_external_drag_result(false);
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     answer(&mut vcx, handle, Event::Paths(paths(&root)));
@@ -349,7 +355,12 @@ fn ctrl_at_a_release_around_the_handover_copies() {
         let names = Event::Paths(paths(&root));
         if raced {
             answer(&mut vcx, handle, names);
-            release(&mut vcx, to, Modifiers::control());
+            vcx.simulate_event(FileDropEvent::OwnDragEntered {
+                position: to,
+                paths: gpui::ExternalPaths(Default::default()),
+            });
+            vcx.simulate_modifiers_change(Modifiers::control());
+            vcx.simulate_event(FileDropEvent::Submit { position: to });
         } else {
             release(&mut vcx, to, Modifiers::control());
             answer(&mut vcx, handle, names);

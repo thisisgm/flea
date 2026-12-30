@@ -33,34 +33,34 @@ fn home() -> Vec<flea::protocol::RowFacts> {
 pub(super) type Lines = Box<dyn FnMut() -> Option<String>>;
 
 // The listing landed with the cursor on notes.txt, and the backend's request lines read back.
-pub(super) fn ready<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn ready(
+    cx: &mut TestAppContext,
     preset: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext, Lines) {
+) -> (Entity<Shell>, VisualTestContext, Lines) {
     ready_with_root(cx, preset, false)
 }
 
-pub(super) fn ready_root<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn ready_root(
+    cx: &mut TestAppContext,
     preset: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext, Lines) {
+) -> (Entity<Shell>, VisualTestContext, Lines) {
     ready_with_root(cx, preset, true)
 }
 
-fn ready_with_root<'a>(
-    cx: &'a mut TestAppContext,
+fn ready_with_root(
+    cx: &mut TestAppContext,
     preset: &str,
     root: bool,
-) -> (Entity<Shell>, &'a mut VisualTestContext, Lines) {
-    let (shell, cx) = if root {
+) -> (Entity<Shell>, VisualTestContext, Lines) {
+    let (shell, mut cx) = if root {
         super::test_shell::open_root(cx, preset)
     } else {
         open(cx, preset)
     };
-    land(&shell, cx, "/files", home(), 1);
-    set_cursor(&shell, cx, 2);
+    land(&shell, &mut cx, "/files", home(), 1);
+    set_cursor(&shell, &mut cx, 2);
     let (backend, lines) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     (shell, cx, Box::new(lines))
@@ -69,7 +69,7 @@ fn ready_with_root<'a>(
 pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -116,15 +116,15 @@ pub(super) fn receive(shell: &Entity<Shell>, cx: &mut VisualTestContext, event: 
 
 #[gpui::test]
 fn f2_opens_the_stem_typing_replaces_it_and_enter_sends_the_rename(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        editing(&shell, cx),
+        editing(&shell, &mut cx),
         Some((2, "notes.txt".into(), "notes".into())),
         "the editor opens on the cursor row with its stem selected"
     );
-    let (frame, name_x, row_top) = shell.read_with(cx, |shell, _| {
+    let (frame, name_x, row_top) = shell.read_with(&cx, |shell, _| {
         let list = shell.panes[0].as_ref().unwrap().list.borrow();
         let drawn = &list.drawn;
         let top = drawn.bounds.origin.y + gpui::px(2. * drawn.metrics.row - drawn.scroll_y);
@@ -148,16 +148,16 @@ fn f2_opens_the_stem_typing_replaces_it_and_enter_sends_the_rename(cx: &mut Test
         })
     };
     assert_eq!(
-        gate(cx),
+        gate(&mut cx),
         (true, false),
         "an open editor holds a sort and a re-read"
     );
     cx.simulate_input("draft");
-    assert_eq!(editing(&shell, cx).unwrap().1, "draft.txt");
-    let out = lists(&shell, cx);
+    assert_eq!(editing(&shell, &mut cx).unwrap().1, "draft.txt");
+    let out = lists(&shell, &mut cx);
     cx.simulate_keystrokes("enter");
     assert_eq!(
-        gate(cx),
+        gate(&mut cx),
         (true, true),
         "the draft stays up with the request out"
     );
@@ -169,13 +169,17 @@ fn f2_opens_the_stem_typing_replaces_it_and_enter_sends_the_rename(cx: &mut Test
     );
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Producer(r#"{"t":"renamed","ok":true,"path":"/files/draft.txt"}"#.into()),
     );
-    assert_eq!(editing(&shell, cx), None, "the reply closes the editor");
-    assert_eq!(gate(cx), (false, false), "the reply releases the gate");
-    assert_eq!(lists(&shell, cx), out + 1, "the folder is read again");
-    let select = shell.read_with(cx, |shell, _| {
+    assert_eq!(
+        editing(&shell, &mut cx),
+        None,
+        "the reply closes the editor"
+    );
+    assert_eq!(gate(&mut cx), (false, false), "the reply releases the gate");
+    assert_eq!(lists(&shell, &mut cx), out + 1, "the folder is read again");
+    let select = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().nav.pending_select.clone()
     });
     assert_eq!(
@@ -183,55 +187,55 @@ fn f2_opens_the_stem_typing_replaces_it_and_enter_sends_the_rename(cx: &mut Test
         Some("/files/draft.txt"),
         "the new name lands under the cursor"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn escape_abandons_an_unchanged_enter_sends_nothing_and_a_bad_name_stays_open(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("x");
     cx.simulate_keystrokes("escape");
-    assert_eq!(editing(&shell, cx), None);
+    assert_eq!(editing(&shell, &mut cx), None);
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("enter");
-    assert_eq!(editing(&shell, cx), None, "an unchanged name abandons");
+    assert_eq!(editing(&shell, &mut cx), None, "an unchanged name abandons");
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("a/b");
     cx.simulate_keystrokes("enter");
-    let invalid = shell.read_with(cx, |shell, _| {
+    let invalid = shell.read_with(&cx, |shell, _| {
         shell.locale.catalog.tr("jobs.rename.invalid")
     });
     assert_eq!(
-        error(&shell, cx),
+        error(&shell, &mut cx),
         invalid,
         "a refused name keeps the draft open"
     );
-    assert_eq!(editing(&shell, cx).unwrap().1, "a/b.txt");
+    assert_eq!(editing(&shell, &mut cx).unwrap().1, "a/b.txt");
     assert_eq!(
         sent(&mut lines),
         Vec::<String>::new(),
         "nothing reached the backend"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_refused_write_shows_its_reason_under_the_draft(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("alpha");
     cx.simulate_keystrokes("enter");
     assert_eq!(sent(&mut lines).len(), 1);
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Refused {
             operation: "rename".into(),
             path: "/files/notes.txt".into(),
@@ -239,15 +243,15 @@ fn a_refused_write_shows_its_reason_under_the_draft(cx: &mut TestAppContext) {
             mode: 0,
         },
     );
-    let exists = shell.read_with(cx, |shell, _| {
+    let exists = shell.read_with(&cx, |shell, _| {
         shell
             .locale
             .catalog
             .tr_args("jobs.rename.exists", &["alpha.txt"])
     });
-    assert_eq!(error(&shell, cx), exists);
+    assert_eq!(error(&shell, &mut cx), exists);
     assert_eq!(
-        editing(&shell, cx).unwrap().1,
+        editing(&shell, &mut cx).unwrap().1,
         "alpha.txt",
         "the draft stays"
     );
@@ -260,24 +264,24 @@ fn a_refused_write_shows_its_reason_under_the_draft(cx: &mut TestAppContext) {
             r#"{"c":"rename","path":"/files/notes.txt","to":"alpha2.txt","menuId":0,"source":"1:2:32768"}"#
         ]
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_press_on_another_row_commits_the_open_rename(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("memo");
-    let centre = crate::window::u07_tests::read(&shell, cx, "rowCentre", &["0"]);
-    press(cx, &centre, 1);
+    let centre = crate::window::u07_tests::read(&shell, &mut cx, "rowCentre", &["0"]);
+    press(&mut cx, &centre, 1);
     assert_eq!(
         sent(&mut lines),
         [
             r#"{"c":"rename","path":"/files/notes.txt","to":"memo.txt","menuId":0,"source":"1:2:32768"}"#
         ]
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -295,18 +299,18 @@ fn every_preset_rename_key_opens_the_editor(cx: &mut TestAppContext) {
             {
                 continue;
             }
-            let (shell, cx, _) = ready(cx, preset);
+            let (shell, mut cx, _) = ready(cx, preset);
             cx.simulate_event(event.clone());
             cx.run_until_parked();
-            draw(cx);
+            draw(&mut cx);
             assert_eq!(
-                editing(&shell, cx).map(|(row, ..)| row),
+                editing(&shell, &mut cx).map(|(row, ..)| row),
                 Some(2),
                 "{preset} {:?} opens the editor",
                 event.keystroke
             );
             opened += 1;
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
     assert!(
@@ -318,12 +322,12 @@ fn every_preset_rename_key_opens_the_editor(cx: &mut TestAppContext) {
 // Each reshape resolves per-character bidi levels, so a Hebrew letter inside a Latin name keeps its own caret side.
 #[gpui::test]
 fn the_rename_field_resolves_bidi_levels_on_each_reshape(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = ready(cx, "default");
+    let (shell, mut cx, _lines) = ready(cx, "default");
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("a\u{5e9}b");
-    draw(cx);
-    let (text, right_to_left, levels) = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let (text, right_to_left, levels) = shell.read_with(&cx, |shell, _| {
         let edit = shell.rename.edit.as_ref().unwrap();
         let line = &edit.line.line;
         (
@@ -347,51 +351,13 @@ fn the_rename_field_resolves_bidi_levels_on_each_reshape(cx: &mut TestAppContext
         levels[1].is_rtl(),
         "the Hebrew letter resolves right to left"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // EY-464: a backend that dies with the rename out says the rename sentence in the pane's state slot too (PaneWire.qml onFailed).
-#[gpui::test]
-fn ey464_a_backend_that_dies_with_a_rename_out_names_the_rename_in_the_state_slot(
-    cx: &mut TestAppContext,
-) {
-    let (shell, cx, _lines) = ready(cx, "default");
-    cx.simulate_keystrokes("f2");
-    draw(cx);
-    cx.simulate_input("draft");
-    cx.simulate_keystrokes("enter");
-    receive(
-        &shell,
-        cx,
-        BackendEvent::Failed(crate::backend::Failure {
-            key: "window.backend_eof",
-            detail: String::new(),
-        }),
-    );
-    draw(cx);
-    let (stopped, drawn, error) = shell.update(cx, |shell, cx| {
-        let stopped = shell.locale.catalog.tr("jobs.rename.stopped");
-        let drawn = shell.surfaces[0]
-            .facts(cx)
-            .map(|facts| facts.sentence.to_string());
-        let errors = shell.status_messages(cx, |messages, _| {
-            messages
-                .errors()
-                .iter()
-                .map(|e| e.text.clone())
-                .collect::<Vec<_>>()
-        });
-        (stopped, drawn, errors)
-    });
-    assert_eq!(
-        drawn.as_deref(),
-        Some(stopped.as_str()),
-        "the state slot names the rename"
-    );
-    assert_eq!(error, [stopped], "the status bar says that sentence alone");
-    assert_eq!(editing(&shell, cx), None, "the editor is closed");
-    close(&shell, cx);
-}
+
+#[path = "rename_tests_backend_exit.rs"]
+mod backend_exit;
 
 #[path = "accessible_entry_tests.rs"]
 mod accessible_entry;

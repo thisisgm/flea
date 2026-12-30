@@ -33,7 +33,7 @@ fn open(
 ) -> (
     Entity<SettingsView>,
     Entity<PluginsPane>,
-    &mut gpui::VisualTestContext,
+    gpui::VisualTestContext,
 ) {
     open_on(cx, Rc::new(Wire), Vec::new())
 }
@@ -45,9 +45,9 @@ pub(super) fn open_on(
 ) -> (
     Entity<SettingsView>,
     Entity<PluginsPane>,
-    &mut gpui::VisualTestContext,
+    gpui::VisualTestContext,
 ) {
-    let (settings, cx) = cx.add_window_view(|_, cx| {
+    let (settings, mut cx) = cx.add_window_view(|_, cx| {
         let mut view = SettingsView::new(panel("{}"), cx);
         view.panel.show_section("plugins");
         view
@@ -82,7 +82,7 @@ pub(super) fn open_on(
         })
         .collect();
     rows.extend(extra);
-    plugins.update(cx, |view, cx| {
+    plugins.update(&mut cx, |view, cx| {
         view.receive(
             &listing_line(&Listing {
                 id: 1,
@@ -91,7 +91,7 @@ pub(super) fn open_on(
             cx,
         )
     });
-    settings.update(cx, |view, cx| {
+    settings.update(&mut cx, |view, cx| {
         cx.observe(&plugins, |_, _, cx| cx.notify()).detach();
         view.plugins = Some(plugins.clone());
         cx.notify();
@@ -103,13 +103,13 @@ pub(super) fn open_on(
 
 #[gpui::test]
 fn vf_look_shelf_page_paints_its_plugin_title(cx: &mut TestAppContext) {
-    let (settings, plugins, cx) = open(cx);
+    let (settings, plugins, mut cx) = open(cx);
     cx.simulate_keystrokes("down enter");
-    settings.update(cx, |_, cx| cx.notify());
+    settings.update(&mut cx, |_, cx| cx.notify());
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.update(|window, cx| {
         assert_eq!(plugins.read(cx).page().title(), "Shelf");
@@ -142,16 +142,16 @@ fn vf_look_shelf_page_paints_its_plugin_title(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn vf_look_add_plugin_card_is_centered_on_the_window(cx: &mut TestAppContext) {
-    let (_, plugins, cx) = open(cx);
+    let (_, plugins, mut cx) = open(cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(matches!(
-        plugins.read_with(cx, |view, _| view.page().card().clone()),
+        plugins.read_with(&cx, |view, _| view.page().card().clone()),
         crate::g2::plugin_settings::page::Card::Add(_)
     ));
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.update(|window, _| {
         let scale = window.scale_factor();
@@ -193,19 +193,15 @@ fn vf_look_add_plugin_card_is_centered_on_the_window(cx: &mut TestAppContext) {
 /// The Add card open over the plugin list with a source typed, and the lines its opening sent.
 fn add_card_typed(
     cx: &mut TestAppContext,
-) -> (
-    Entity<PluginsPane>,
-    &mut gpui::VisualTestContext,
-    Rc<Recording>,
-) {
+) -> (Entity<PluginsPane>, gpui::VisualTestContext, Rc<Recording>) {
     let wire = Rc::new(Recording::default());
-    let (_, plugins, cx) = open_on(cx, wire.clone(), Vec::new());
+    let (_, plugins, mut cx) = open_on(cx, wire.clone(), Vec::new());
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     cx.simulate_input("https://example.invalid/plugin.git");
     cx.run_until_parked();
     assert!(matches!(
-        plugins.read_with(cx, |view, _| view.page().card().clone()),
+        plugins.read_with(&cx, |view, _| view.page().card().clone()),
         crate::g2::plugin_settings::page::Card::Add(card) if card.text == "https://example.invalid/plugin.git"
     ));
     wire.0.borrow_mut().clear();
@@ -233,10 +229,10 @@ fn entered(cx: &mut gpui::VisualTestContext, wire: &Recording) -> Vec<String> {
 
 #[gpui::test]
 fn b02_a_click_on_the_add_plugin_cancel_closes_the_card_and_sends_nothing(cx: &mut TestAppContext) {
-    let (plugins, cx, wire) = add_card_typed(cx);
-    click(cx, "plugins-card-cancel");
+    let (plugins, mut cx, wire) = add_card_typed(cx);
+    click(&mut cx, "plugins-card-cancel");
     assert_eq!(
-        plugins.read_with(cx, |view, _| view.page().card().clone()),
+        plugins.read_with(&cx, |view, _| view.page().card().clone()),
         crate::g2::plugin_settings::page::Card::None,
         "Cancel closes the card, as Escape does"
     );
@@ -250,11 +246,11 @@ fn b02_a_click_on_the_add_plugin_cancel_closes_the_card_and_sends_nothing(cx: &m
 #[gpui::test]
 fn b02_a_click_on_add_plugin_sends_what_enter_sends(cx: &mut TestAppContext) {
     let enter = {
-        let (_, cx, wire) = add_card_typed(cx);
-        entered(cx, &wire)
+        let (_, mut cx, wire) = add_card_typed(cx);
+        entered(&mut cx, &wire)
     };
-    let (plugins, cx, wire) = add_card_typed(cx);
-    click(cx, "plugins-card-action");
+    let (plugins, mut cx, wire) = add_card_typed(cx);
+    click(&mut cx, "plugins-card-action");
     let clicked = wire.0.borrow().clone();
     assert_eq!(clicked.len(), 1, "one request: {clicked:?}");
     assert!(
@@ -264,7 +260,7 @@ fn b02_a_click_on_add_plugin_sends_what_enter_sends(cx: &mut TestAppContext) {
     );
     assert_eq!(clicked, enter, "the click sends exactly what Enter sends");
     let busy = plugins.read_with(
-        cx,
+        &cx,
         |view, _| matches!(view.page().card(), crate::g2::plugin_settings::page::Card::Add(card) if card.busy),
     );
     assert!(busy, "the card waits on its answer, as after Enter");
@@ -294,11 +290,7 @@ pub(super) fn walk_to(cx: &mut gpui::VisualTestContext, plugins: &Entity<Plugins
 /// The Remove card open over a plugin installed from a folder, and nothing sent since it opened.
 fn remove_card(
     cx: &mut TestAppContext,
-) -> (
-    Entity<PluginsPane>,
-    &mut gpui::VisualTestContext,
-    Rc<Recording>,
-) {
+) -> (Entity<PluginsPane>, gpui::VisualTestContext, Rc<Recording>) {
     let (mut manifest, _) = builtin::manifests()
         .into_iter()
         .next()
@@ -315,19 +307,19 @@ fn remove_card(
         shelf: None,
     };
     let wire = Rc::new(Recording::default());
-    let (_, plugins, cx) = open_on(cx, wire.clone(), vec![local]);
-    walk_to(cx, &plugins, "test.local");
+    let (_, plugins, mut cx) = open_on(cx, wire.clone(), vec![local]);
+    walk_to(&mut cx, &plugins, "test.local");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     walk_to(
-        cx,
+        &mut cx,
         &plugins,
         flea::ui_logic_plugin_settings::pages::REMOVE_ID,
     );
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(matches!(
-        plugins.read_with(cx, |view, _| view.page().card().clone()),
+        plugins.read_with(&cx, |view, _| view.page().card().clone()),
         crate::g2::plugin_settings::page::Card::Remove { busy: false, .. }
     ));
     wire.0.borrow_mut().clear();
@@ -338,10 +330,10 @@ fn remove_card(
 fn b02_a_click_on_the_remove_plugin_cancel_closes_the_card_and_sends_nothing(
     cx: &mut TestAppContext,
 ) {
-    let (plugins, cx, wire) = remove_card(cx);
-    click(cx, "plugins-card-cancel");
+    let (plugins, mut cx, wire) = remove_card(cx);
+    click(&mut cx, "plugins-card-cancel");
     assert_eq!(
-        plugins.read_with(cx, |view, _| view.page().card().clone()),
+        plugins.read_with(&cx, |view, _| view.page().card().clone()),
         crate::g2::plugin_settings::page::Card::None,
         "Cancel closes the card, as Escape does"
     );
@@ -355,12 +347,12 @@ fn b02_a_click_on_the_remove_plugin_cancel_closes_the_card_and_sends_nothing(
 #[gpui::test]
 fn b02_a_click_on_remove_plugin_sends_what_enter_sends_once(cx: &mut TestAppContext) {
     let enter = {
-        let (_, cx, wire) = remove_card(cx);
+        let (_, mut cx, wire) = remove_card(cx);
         cx.simulate_keystrokes("tab");
-        entered(cx, &wire)
+        entered(&mut cx, &wire)
     };
-    let (plugins, cx, wire) = remove_card(cx);
-    click(cx, "plugins-card-action");
+    let (plugins, mut cx, wire) = remove_card(cx);
+    click(&mut cx, "plugins-card-action");
     let clicked = wire.0.borrow().clone();
     assert_eq!(clicked.len(), 1, "one request: {clicked:?}");
     assert!(
@@ -368,13 +360,13 @@ fn b02_a_click_on_remove_plugin_sends_what_enter_sends_once(cx: &mut TestAppCont
         "the click asks to remove the open plugin: {clicked:?}"
     );
     assert_eq!(clicked, enter, "the click sends exactly what Enter sends");
-    click(cx, "plugins-card-action");
+    click(&mut cx, "plugins-card-action");
     assert_eq!(
         wire.0.borrow().len(),
         1,
         "a click on the busy Remove sends nothing more, as Enter would not"
     );
-    let busy = plugins.read_with(cx, |view, _| {
+    let busy = plugins.read_with(&cx, |view, _| {
         matches!(
             view.page().card(),
             crate::g2::plugin_settings::page::Card::Remove { busy: true, .. }

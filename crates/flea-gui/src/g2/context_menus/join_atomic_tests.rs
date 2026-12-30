@@ -75,7 +75,7 @@ fn u06_live_menu_slow_preparation_holds_loading_for_its_minimum_stand(cx: &mut T
     let handle = fixture.handle;
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("m");
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         crate::feedback::delay::SHOW_AFTER_MS - 1,
     ));
     cx.run_until_parked();
@@ -84,7 +84,7 @@ fn u06_live_menu_slow_preparation_holds_loading_for_its_minimum_stand(cx: &mut T
             assert!(!root.shell.read(cx).menu.presentation.loading)
         })
         .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     handle
         .update(cx, |root, _, cx| {
@@ -93,18 +93,18 @@ fn u06_live_menu_slow_preparation_holds_loading_for_its_minimum_stand(cx: &mut T
         .unwrap();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
-        assert!(window.simulate_next_frame(cx) > 0);
+        window.draw(cx);
+        assert!(window.run_next_frame_callbacks(cx) > 0);
     })
     .unwrap();
     cx.run_until_parked();
     super::join_tests::ready(cx, &mut fixture);
     cx.run_until_parked();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "false\n");
-    cx.executor().advance_clock(Duration::from_millis(99));
+    cx.advance_clock(Duration::from_millis(99));
     cx.run_until_parked();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "false\n");
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "true\n");
     handle
@@ -181,17 +181,21 @@ fn uish_misc_a_catalogue_that_never_answers_does_not_keep_the_menu_shut(cx: &mut
         .unwrap()
         .contains("\"op\":\"applications\""));
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         super::discovery::APPLICATIONS_WAIT_MS - 1,
     ));
     cx.run_until_parked();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "false\n");
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
-        assert_eq!(window.simulate_next_frame(cx), 0, "menu reveal must snap");
+        window.draw(cx);
+        assert_eq!(
+            window.run_next_frame_callbacks(cx),
+            0,
+            "menu reveal must snap"
+        );
     })
     .unwrap();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "true\n");
@@ -216,14 +220,18 @@ fn hover_open_with_after_deadline(cx: &mut TestAppContext) -> (WindowHandle<Root
     let id = flea::json::field_usize(&snapshot, "id").unwrap();
     receive(cx, handle, &format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"snapshot\",\"ok\":true,\"kinds\":[32768]}}"));
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         super::discovery::APPLICATIONS_WAIT_MS,
     ));
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
-        assert_eq!(window.simulate_next_frame(cx), 0, "menu reveal must snap");
+        window.draw(cx);
+        assert_eq!(
+            window.run_next_frame_callbacks(cx),
+            0,
+            "menu reveal must snap"
+        );
     })
     .unwrap();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "true\n");
@@ -336,58 +344,5 @@ fn f07_a_late_empty_catalogue_keeps_the_open_rows_in_place(cx: &mut TestAppConte
     assert_eq!(check_open_with(cx, handle, OPEN_WITH_OTHER, None), card_id);
 }
 
-#[gpui::test]
-fn uish_misc_script_jobs_keep_their_backend_side(cx: &mut gpui::TestAppContext) {
-    let fixture = open(cx);
-    let handle = fixture.handle;
-    handle
-        .update(cx, |root, _, cx| {
-            root.shell.update(cx, |shell, _| {
-                shell.view = crate::window::startup::View::Dual;
-                shell.panes[1] = Some(crate::window::pane::PaneHost::new(
-                    "/right".into(),
-                    None,
-                    620.,
-                    &shell.locale,
-                ));
-                let _ = shell
-                    .menu
-                    .actions
-                    .run("script:left.sh", vec!["/files/a".into()]);
-            })
-        })
-        .unwrap();
-    let deliver = |cx: &mut gpui::TestAppContext, side, line: &str| {
-        handle
-            .update(cx, |root, _, cx| {
-                root.shell.update(cx, |shell, cx| {
-                    shell.actions_reply(side, line, cx);
-                })
-            })
-            .unwrap();
-    };
-    deliver(
-        cx,
-        0,
-        r#"{"t":"actionstarted","requestId":1,"id":40,"ok":true,"error":""}"#,
-    );
-    deliver(
-        cx,
-        1,
-        r#"{"t":"job","job":{"id":40,"state":"failed","output":["right failure"]}}"#,
-    );
-    assert_eq!(
-        read(cx, handle, "lastMessage").stdout.trim(),
-        "",
-        "right backend's colliding job id must not consume the left script"
-    );
-    deliver(
-        cx,
-        0,
-        r#"{"t":"job","job":{"id":40,"state":"failed","output":["left failure"]}}"#,
-    );
-    assert_eq!(
-        read(cx, handle, "lastMessage").stdout.trim(),
-        "left.sh \u{b7} left failure"
-    );
-}
+#[path = "join_atomic_tests_job_routes.rs"]
+mod job_routes;

@@ -155,7 +155,7 @@ fn selected_grid_tile_under_a_lent_picker_plate_draws_the_selection_icon(
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .expect("the grid test window");
     let state = state.borrow();

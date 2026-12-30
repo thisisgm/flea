@@ -35,9 +35,9 @@ fn stock(slug: &str) -> Theme {
     )
 }
 
-struct MountedFont<'a> {
+struct MountedFont {
     shell: Entity<Shell>,
-    cx: &'a mut VisualTestContext,
+    cx: VisualTestContext,
     font: Entity<FontView>,
     request: Json,
     quick_requests: Option<crate::window::dispatch::preview_tests::Lines>,
@@ -49,15 +49,15 @@ fn open_font(
     theme: Theme,
     base: u32,
     body: u32,
-) -> MountedFont<'_> {
-    let (shell, cx, mut quick_requests) = if is_column {
+) -> MountedFont {
+    let (shell, mut cx, mut quick_requests) = if is_column {
         let (shell, cx) = open(cx, "/files");
         (shell, cx, None)
     } else {
         let (shell, cx, requests) = opened(cx);
         (shell, cx, Some(requests))
     };
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     cx.update(|_, cx| {
         cx.set_global(theme);
         cx.set_global(Fonts::from_sources(
@@ -73,20 +73,20 @@ fn open_font(
             shell.sync_font_settings(cx);
         });
     });
-    land(&shell, cx, "/files", vec![font_row("Inter.ttf")], 1);
+    land(&shell, &mut cx, "/files", vec![font_row("Inter.ttf")], 1);
     let (font, requested) = if let Some(requests) = &mut quick_requests {
         cx.simulate_keystrokes("space");
-        draw(cx);
+        draw(&mut cx);
         let requested = drain_look(requests)
             .into_iter()
             .find(|doc| doc.get("c").and_then(Json::as_str) == Some("fontlook"))
             .unwrap();
-        (quick_font(&shell, cx), requested)
+        (quick_font(&shell, &cx), requested)
     } else {
-        let lines = local(&shell, cx, "/files");
+        let lines = local(&shell, &mut cx, "/files");
         let requested = jsondoc::parse(ask(&lines, "fontlook")).unwrap();
-        meta(&shell, cx, &lines, "");
-        (column(&shell, cx), requested)
+        meta(&shell, &mut cx, &lines, "");
+        (column(&shell, &cx), requested)
     };
     MountedFont {
         shell,
@@ -105,7 +105,7 @@ fn font_r2_wire_uses_one_scaled_size_on_both_desktops_and_surfaces(cx: &mut Test
             for body in [12, 14, 20] {
                 let MountedFont {
                     shell,
-                    cx,
+                    mut cx,
                     request,
                     quick_requests: _requests,
                     ..
@@ -123,7 +123,7 @@ fn font_r2_wire_uses_one_scaled_size_on_both_desktops_and_surfaces(cx: &mut Test
                     f64::from(scale) * (15. * f64::from(body) / 14.).round()
                 );
                 sizes.push(medium);
-                close(&shell, cx);
+                close(&shell, &mut cx);
             }
             assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]));
         }
@@ -142,7 +142,7 @@ fn font_r2_metadata_and_syntax_clear_the_floors_on_both_grounds(cx: &mut TestApp
         for is_column in [false, true] {
             let MountedFont {
                 shell,
-                cx,
+                mut cx,
                 font,
                 request,
                 quick_requests: _requests,
@@ -175,7 +175,7 @@ fn font_r2_metadata_and_syntax_clear_the_floors_on_both_grounds(cx: &mut TestApp
             if ratio < 5.55 {
                 failures.push(format!("metadata {muted} on {bg}: {ratio}"));
             }
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
     assert!(failures.is_empty(), "{failures:?}");
@@ -186,7 +186,7 @@ fn check_switch(cx: &mut TestAppContext, is_column: bool) {
     let light = desktop(true);
     let MountedFont {
         shell,
-        cx,
+        mut cx,
         font,
         mut quick_requests,
         ..
@@ -228,14 +228,15 @@ fn check_switch(cx: &mut TestAppContext, is_column: bool) {
             (image.id, bytes.to_vec())
         })
     };
-    send_sheet(cx, dark);
+    send_sheet(&mut cx, dark);
     for theme in [light, dark] {
-        let (before, old) = painted(cx);
+        let (before, old) = painted(&cx);
         cx.update(|window, cx| {
             cx.set_global(theme);
             shell.update(cx, |shell, cx| shell.restyle_frames(window, cx));
         });
-        draw(cx);
+        draw(&mut cx);
+        cx.run_until_parked_with_frame();
         let id = cx.read(|cx| font.read(cx).page.pending);
         assert_ne!(
             id, 0,
@@ -258,7 +259,7 @@ fn check_switch(cx: &mut TestAppContext, is_column: bool) {
             Some(id as f64)
         );
         assert!(asks.next().is_none());
-        let (pending, retinted) = painted(cx);
+        let (pending, retinted) = painted(&cx);
         let ground = cx.read(|cx| font.read(cx).theme.surface.clone());
         assert_eq!(retinted.len(), old.len(), "the sheet keeps its dimensions");
         assert_eq!(retinted[3], 0, "no opaque background");
@@ -275,14 +276,14 @@ fn check_switch(cx: &mut TestAppContext, is_column: bool) {
             }
         }
         assert_ne!(pending, before);
-        let expected = send_sheet(cx, theme);
-        let (settled, bytes) = painted(cx);
+        let expected = send_sheet(&mut cx, theme);
+        let (settled, bytes) = painted(&cx);
         assert_ne!(settled, pending);
         assert_eq!(bytes[8..11], expected);
         let accent = (24 * 128 + 2) * 4;
         assert_eq!(bytes[accent..accent + 3], [174, 128, 90]);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]

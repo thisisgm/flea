@@ -36,10 +36,10 @@ fn bar_mark(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String>
 
 #[gpui::test]
 fn the_bar_wears_each_code_files_language_logo(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             file("main.rs", "text-x-rust"),
@@ -58,49 +58,49 @@ fn the_bar_wears_each_code_files_language_logo(cx: &mut TestAppContext) {
         (4, "flea-mark:file-text"),
     ];
     for (row, key) in expected {
-        set_cursor(&shell, cx, row);
+        set_cursor(&shell, &mut cx, row);
         cx.simulate_keystrokes("space");
-        draw(cx);
+        draw(&mut cx);
         let asks = sent(&mut requests, "code");
-        answer(&shell, cx, code_reply(token(&asks[0]), &["sample"], 1));
+        answer(&shell, &mut cx, code_reply(token(&asks[0]), &["sample"], 1));
         assert_eq!(
-            bar_mark(&shell, cx).as_deref(),
+            bar_mark(&shell, &mut cx).as_deref(),
             Some(key),
             "row {row} bar mark"
         );
         cx.simulate_keystrokes("escape");
-        draw(cx);
+        draw(&mut cx);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn language_marks_off_keeps_each_kind_mark_in_the_bar(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, mut requests) = opened(cx);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data = jsondoc::parse(r#"{"langMarks":false}"#).unwrap()
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("main.rs", "text-x-rust")],
         1,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     let asks = sent(&mut requests, "code");
-    answer(&shell, cx, code_reply(token(&asks[0]), &["sample"], 1));
-    assert_eq!(bar_mark(&shell, cx).as_deref(), Some("flea-mark:file"));
-    close(&shell, cx);
+    answer(&shell, &mut cx, code_reply(token(&asks[0]), &["sample"], 1));
+    assert_eq!(bar_mark(&shell, &mut cx).as_deref(), Some("flea-mark:file"));
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn the_archive_card_opens_on_its_name_and_entries_with_no_bar(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _script) = mounted(cx);
-    open_kind(&shell, cx, "pack.zip");
-    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+    let (shell, mut cx, _requests, _script) = mounted(cx);
+    open_kind(&shell, &mut cx, "pack.zip");
+    let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
         panic!("the archive mounted")
     };
     let View::Archive(view) = doc.view else {
@@ -117,7 +117,7 @@ fn the_archive_card_opens_on_its_name_and_entries_with_no_bar(cx: &mut TestAppCo
             assert!(view.answered("/files/pack.zip", meta.clone(), cx))
         })
     });
-    draw(cx);
+    draw(&mut cx);
     assert!(
         cx.debug_bounds("pv1-bar").is_none(),
         "an archive card draws no bar"
@@ -130,20 +130,20 @@ fn the_archive_card_opens_on_its_name_and_entries_with_no_bar(cx: &mut TestAppCo
     let line = archive::line(&crate::test_catalogs::english(), &meta);
     assert_eq!(drawn, ["pack.zip".to_string(), line, "main.rs".to_string()]);
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewOpen", &[]),
+        read(&shell, &mut cx, "previewOpen", &[]),
         "false",
         "Escape closes the archive"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn an_unreadable_archive_draws_its_recipe_at_the_card_top_with_no_bar(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _script) = mounted(cx);
-    open_kind(&shell, cx, "pack.zip");
-    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+    let (shell, mut cx, _requests, _script) = mounted(cx);
+    open_kind(&shell, &mut cx, "pack.zip");
+    let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
         panic!("the archive mounted")
     };
     let View::Archive(view) = doc.view else {
@@ -160,7 +160,7 @@ fn an_unreadable_archive_draws_its_recipe_at_the_card_top_with_no_bar(cx: &mut T
             assert!(view.answered("/files/pack.zip", meta.clone(), cx))
         })
     });
-    draw(cx);
+    draw(&mut cx);
     assert!(
         cx.debug_bounds("pv1-bar").is_none(),
         "a failed archive draws no bar"
@@ -174,13 +174,13 @@ fn an_unreadable_archive_draws_its_recipe_at_the_card_top_with_no_bar(cx: &mut T
         offset >= gpui::px(0.) && offset <= gpui::px(1.),
         "the recipe starts at the card top, inside its frame: {offset:?}"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn the_view_words_sit_14_px_apart_and_close_follows_at_the_bar_gap(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _script) = mounted(cx);
-    open_kind(&shell, cx, "readme.md");
+    let (shell, mut cx, _requests, _script) = mounted(cx);
+    open_kind(&shell, &mut cx, "readme.md");
     let [rendered, source, close_slot] =
         ["pv1-word-0", "pv1-word-1", "pv1-close"].map(|selector| {
             cx.debug_bounds(selector)
@@ -196,25 +196,28 @@ fn the_view_words_sit_14_px_apart_and_close_follows_at_the_bar_gap(cx: &mut Test
         9.,
         "close keeps the bar's gap after the last word"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_mounted_documents_bar_follows_the_language_marks_setting(cx: &mut TestAppContext) {
     // The mounted chrome bar reads the card's live langMarks, as the plain card's bar does.
-    let (shell, cx, _requests, _script) = mounted(cx);
-    open_kind(&shell, cx, "readme.md");
-    assert_eq!(bar_mark(&shell, cx).as_deref(), Some("flea-lang:markdown"));
+    let (shell, mut cx, _requests, _script) = mounted(cx);
+    open_kind(&shell, &mut cx, "readme.md");
+    assert_eq!(
+        bar_mark(&shell, &mut cx).as_deref(),
+        Some("flea-lang:markdown")
+    );
     cx.simulate_keystrokes("escape");
-    draw(cx);
-    shell.update(cx, |shell, _| {
+    draw(&mut cx);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data = jsondoc::parse(r#"{"langMarks":false}"#).unwrap()
     });
-    open_kind(&shell, cx, "readme.md");
-    let off = bar_mark(&shell, cx).expect("the mounted bar draws its mark");
+    open_kind(&shell, &mut cx, "readme.md");
+    let off = bar_mark(&shell, &mut cx).expect("the mounted bar draws its mark");
     assert!(
         !off.starts_with("flea-lang:"),
         "langMarks off keeps the kind mark: {off}"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

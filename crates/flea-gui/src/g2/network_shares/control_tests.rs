@@ -26,14 +26,14 @@ fn control(
         node
     });
     window.refresh();
-    window.draw(cx).clear(cx);
+    window.draw(cx);
     node
 }
 
 #[gpui::test]
 fn protocol_track_has_one_tab_stop_and_arrows_move_the_visible_thumb(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(850.), px(770.)));
     cx.update(|window, _| window.activate_window());
@@ -149,7 +149,7 @@ fn protocol_track_has_one_tab_stop_and_arrows_move_the_visible_thumb(cx: &mut Te
 #[gpui::test]
 fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(850.), px(770.)));
     cx.update(|window, _| window.activate_window());
@@ -302,7 +302,7 @@ fn latte_hover_paints_the_resolved_protocol_fill_and_ink(cx: &mut TestAppContext
 
     let (_root, catalog) = input_tests::catalog();
     let theme = Theme::from_text("background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'");
-    let (card, cx) = cx.add_window_view(|window, cx| {
+    let (card, mut cx) = cx.add_window_view(|window, cx| {
         let palette = CardPalette::from_theme(&window.text_style(), theme, 8.);
         NetworkView::new(catalog, palette, cx)
     });
@@ -313,7 +313,7 @@ fn latte_hover_paints_the_resolved_protocol_fill_and_ink(cx: &mut TestAppContext
             view.open(window, cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let drawn = card.read(cx).drawn.borrow();
         let (_, hit) = drawn
             .hits
@@ -331,7 +331,7 @@ fn latte_hover_paints_the_resolved_protocol_fill_and_ink(cx: &mut TestAppContext
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let view = card.read(cx);
         assert_eq!(view.hovered, Some(target));
         assert_eq!(view.model.focus, Focus::Host);
@@ -353,7 +353,7 @@ fn protocol_focus_wash_keeps_square_leading_corners_at_fifteen_pixel_rounding(
     cx: &mut TestAppContext,
 ) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) = cx.add_window_view(|_, cx| {
+    let (card, mut cx) = cx.add_window_view(|_, cx| {
         let mut palette = input_tests::palette();
         palette.radius = 15.;
         NetworkView::new(catalog, palette, cx)
@@ -368,7 +368,7 @@ fn protocol_focus_wash_keeps_square_leading_corners_at_fifteen_pixel_rounding(
             view.changed(cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let view = card.read(cx);
         let drawn = view.drawn.borrow();
         let wash = drawn.boxes.iter().find(|b| b.edge.is_some()).unwrap();

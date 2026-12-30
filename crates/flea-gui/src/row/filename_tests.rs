@@ -130,7 +130,7 @@ pub(crate) fn assert_cross_suffix_match(
 
 fn assert_visual_order(logical: &str, shown: &str, indices: Indices, order: &[usize]) {
     let mut cx = crate::list::bench::real_cx();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, _| {
         let font = gpui::font("monospace");
         let runs = crate::g2::file_search::run::text_runs(shown, None, false, &font);
@@ -272,7 +272,7 @@ fn issue_719_display_path_and_controls_strip_bidi_overrides() {
 
 #[test]
 fn issue_719_caption_strips_bidi_override_controls_for_ltr_and_rtl() {
-    use gpui::{div, prelude::*, px, Render, TestAppContext, TestDispatcher};
+    use gpui::{div, prelude::*, px, Render, TestAppContext};
 
     struct View(String);
     impl Render for View {
@@ -286,8 +286,10 @@ fn issue_719_caption_strips_bidi_override_controls_for_ltr_and_rtl() {
     }
 
     let recorder = crate::font_gate::receipt::Recorder::new();
-    let mut cx =
-        TestAppContext::build_with_text_system(TestDispatcher::new(0), None, recorder.clone());
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(recorder.clone())
+        .build();
     for (raw, expected) in [
         ("photo\u{202e}gpj.exe", "photogpj.exe"),
         ("\u{5d0}\u{202e}.mkv", "\u{5d0}\u{2066}.mkv\u{2069}"),
@@ -296,7 +298,7 @@ fn issue_719_caption_strips_bidi_override_controls_for_ltr_and_rtl() {
         let handle = cx.add_window(|_, _| View(raw.into()));
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let runs = recorder.finish();

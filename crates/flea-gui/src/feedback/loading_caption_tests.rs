@@ -58,7 +58,10 @@ fn setup(cx: &mut TestAppContext) -> Theme {
 fn loading_caption(view: View, cx: &mut TestAppContext) {
     let theme = setup(cx);
     let (handle, _keep) = open(cx, false);
-    cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(700.)));
     shell(cx, handle, |shell, window, cx| {
         window.set_rem_size(px(14.));
         shell.view = view;

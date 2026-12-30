@@ -8,8 +8,10 @@ use flea::ui_logic_settings_pages::{pages::SECTIONS, rows::Kind};
 
 fn settings_labels_fit(native: bool) {
     let platform = gpui_platform::current_platform(true).text_system();
-    let mut app =
-        gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, platform);
+    let mut app = gpui::TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
     if !native {
         app.update(|cx| {
             cx.text_system()
@@ -32,7 +34,7 @@ fn settings_labels_fit(native: bool) {
             Facts::default(),
             catalog,
         );
-        let (view, cx) = app.add_window_view(|_, cx| {
+        let (view, mut cx) = app.add_window_view(|_, cx| {
             let mut view = SettingsView::new(panel, cx);
             view.typeface = view.typeface.at_base(14);
             if !native {
@@ -42,7 +44,7 @@ fn settings_labels_fit(native: bool) {
         });
         cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
         for section in SECTIONS {
-            view.update(cx, |view, _| view.panel.show_section(section.id));
+            view.update(&mut cx, |view, _| view.panel.show_section(section.id));
             cx.update(|window, cx| {
                 let view = view.read(cx);
                 let pane = g::pane_size(g::CARD_W, 684., view.panel.scale).0;

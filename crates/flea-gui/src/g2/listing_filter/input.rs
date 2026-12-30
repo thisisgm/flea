@@ -74,7 +74,10 @@ fn edit_query_entry(
     let command = held.control || held.platform;
     if command && !held.alt && !held.shift && matches!(key, "c" | "x") {
         if let Some(text) = entry.copyable().map(str::to_owned) {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                gpui::ClipboardItem::new_string(text),
+            );
             if key == "x" {
                 entry.replace(None, "");
                 return EntryOutcome::Commit(entry.generation);

@@ -50,15 +50,15 @@ fn open_with_row(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Json {
 
 #[gpui::test]
 fn several_files_light_open_with_with_the_applications_they_share(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    let (_, id, asked) = menu_over_two(&shell, cx, SHARED);
+    let (shell, mut cx) = open(cx);
+    let (_, id, asked) = menu_over_two(&shell, &mut cx, SHARED);
     assert!(
         asked.contains(&format!(
             r#"{{"c":"menuaction","op":"applications","id":{id}}}"#
         )),
         "the menu asks the snapshot's shared applications: {asked:?}"
     );
-    let row = open_with_row(&shell, cx);
+    let row = open_with_row(&shell, &mut cx);
     assert_eq!(row.get("disabled").and_then(Json::as_bool), Some(false));
     let leaves: Vec<(String, String)> = row
         .get("submenu")
@@ -84,29 +84,29 @@ fn several_files_light_open_with_with_the_applications_they_share(cx: &mut TestA
             ("helix.desktop".into(), String::new()),
         ]
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn several_files_no_application_shares_dim_open_with(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    let _ = menu_over_two(&shell, cx, "[]");
-    let row = open_with_row(&shell, cx);
+    let (shell, mut cx) = open(cx);
+    let _ = menu_over_two(&shell, &mut cx, "[]");
+    let row = open_with_row(&shell, &mut cx);
     assert_eq!(row.get("disabled").and_then(Json::as_bool), Some(true));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_shared_application_launches_once_on_the_whole_snapshot(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    let (mut sent, id, _) = menu_over_two(&shell, cx, SHARED);
-    choose(&shell, cx, "openWith");
+    let (shell, mut cx) = open(cx);
+    let (mut sent, id, _) = menu_over_two(&shell, &mut cx, SHARED);
+    choose(&shell, &mut cx, "openWith");
     cx.simulate_keystrokes("enter");
-    super::menus_tests::settle(cx);
+    super::menus_tests::settle(&mut cx);
     sent();
     validated(
         &shell,
-        cx,
+        &mut cx,
         "openWith:nvim.desktop",
         &["/files/notes.txt", "/files/todo.md"],
     );
@@ -119,8 +119,8 @@ fn a_shared_application_launches_once_on_the_whole_snapshot(cx: &mut TestAppCont
         "one launch names the menu's snapshot of both files"
     );
     assert_ne!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "That action is no longer available; reopen the menu."
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

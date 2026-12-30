@@ -55,7 +55,7 @@ fn open(cx: &mut TestAppContext) -> WindowHandle<Shell> {
         host.list.borrow_mut().typeface = bench::bench_typeface();
         shell
     });
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     handle
 }
@@ -109,7 +109,7 @@ fn every_window_writer_keeps_the_copy_current(cx: &mut TestAppContext) {
     }
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let order = |key| Order { key, desc: true };

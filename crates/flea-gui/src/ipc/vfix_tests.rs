@@ -17,9 +17,8 @@ fn vf_readers_permissions_mounted_card_is_observable(cx: &mut TestAppContext) {
             Some(cx.new(|cx| View::new(model, shell.locale.catalog.clone(), 4., cx)));
         cx.notify();
     });
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(200));
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.advance_clock(std::time::Duration::from_millis(200));
+    VisualTestContext::from_window(handle.into(), cx).run_until_parked_with_frame();
     let state = json(cx, handle, "permissionsState");
     opened(&state);
     assert_eq!(state.get("inputReady").and_then(Json::as_bool), Some(false));
@@ -99,9 +98,8 @@ fn vf_readers_properties_reports_its_mounted_card(cx: &mut TestAppContext) {
         Some("properties")
     );
     assert!(state.get("rect").and_then(Json::as_str).unwrap().is_empty());
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(150));
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.advance_clock(std::time::Duration::from_millis(150));
+    VisualTestContext::from_window(handle.into(), cx).run_until_parked_with_frame();
     let state = json(cx, handle, "menuDialogState");
     assert!(!state.get("rect").and_then(Json::as_str).unwrap().is_empty());
     let (card, body) = update(cx, handle, |shell, _, _| {
@@ -148,7 +146,7 @@ fn vf_readers_archive_reports_only_mask_state_and_drawn_eye(cx: &mut TestAppCont
             .take_secret_for_test("private-vfix-secret");
         cx.notify();
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.run_until_parked_with_frame();
     let state = json(cx, handle, "archiveCardsState");
     opened(&state);
     let capture = state.get("extractCapture").unwrap();
@@ -260,7 +258,7 @@ fn vf_readers_unlock_reports_open_fields_and_mask_without_secret(cx: &mut TestAp
                 cx.notify();
             });
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.run_until_parked_with_frame();
     let state = json(cx, handle, "unlockState");
     opened(&state);
     assert_eq!(

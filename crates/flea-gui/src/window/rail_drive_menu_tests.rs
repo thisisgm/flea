@@ -37,123 +37,123 @@ fn open_painted(shell: &Entity<Shell>, keys: &str, cx: &mut VisualTestContext) -
 #[gpui::test]
 fn raildrive_menu_named_key_on_a_mounted_stick_paints_the_device_menu(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (shell, _service, cx) = root_at(cx);
-    walk_to_stick(&shell, cx);
+    let (shell, _service, mut cx) = root_at(cx);
+    walk_to_stick(&shell, &mut cx);
     assert_eq!(
-        open_painted(&shell, "menu", cx),
+        open_painted(&shell, "menu", &mut cx),
         ["open", "unmountVolume", "eject", "flashImage"],
         "the Menu key opens the device menu"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn raildrive_shift_f10_on_a_mounted_stick_paints_the_device_menu(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (shell, _service, cx) = root_at(cx);
-    walk_to_stick(&shell, cx);
+    let (shell, _service, mut cx) = root_at(cx);
+    walk_to_stick(&shell, &mut cx);
     assert_eq!(
-        open_painted(&shell, "shift-f10", cx),
+        open_painted(&shell, "shift-f10", &mut cx),
         ["open", "unmountVolume", "eject", "flashImage"],
         "Shift+F10 opens the device menu"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn raildrive_flash_image_takes_the_keys_and_up_reaches_the_image_row(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (shell, _service, cx) = root_at(cx);
-    walk_to_stick(&shell, cx);
-    let rows = open_painted(&shell, "menu", cx);
+    let (shell, _service, mut cx) = root_at(cx);
+    walk_to_stick(&shell, &mut cx);
+    let rows = open_painted(&shell, "menu", &mut cx);
     let at = rows.iter().position(|id| id == "flashImage").unwrap();
-    choose(&shell, &format!("{}enter", "down ".repeat(at)), cx);
-    assert!(shell.read_with(cx, |shell, _| shell.operations.archive.flash.shown()));
+    choose(&shell, &format!("{}enter", "down ".repeat(at)), &mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.operations.archive.flash.shown()));
     assert!(
         cx.update(|window, cx| shell.read(cx).flash_has_keys(window, cx)),
         "Flash image from the rail gives the flash pane the keys"
     );
     cx.simulate_keystrokes("up");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.operations.archive.flash.park()),
+        shell.read_with(&cx, |shell, _| shell.operations.archive.flash.park()),
         crate::g2::archive_flash::flash::Seat::Image,
         "Up from the drive reaches Choose an image before an image is chosen"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn raildrive_device_menu_unmount_runs_on_the_stick(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_at(cx);
-    walk_to_stick(&shell, cx);
+    let (shell, service, mut cx) = root_at(cx);
+    walk_to_stick(&shell, &mut cx);
     cx.simulate_keystrokes("m");
-    native_frames(cx);
-    choose(&shell, "down enter", cx);
+    native_frames(&mut cx);
+    choose(&shell, "down enter", &mut cx);
     let jobs = argv_lines(&service);
     assert!(
         jobs.iter()
             .any(|job| job == "gio mount -u /run/media/gm/128GB"),
         "Unmount releases the stick's mount: {jobs:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn raildrive_device_menu_mount_runs_on_an_unmounted_stick(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_with(cx, PLACES, SCRATCH);
-    walk_to(&shell, "Scratch", cx);
+    let (shell, service, mut cx) = root_with(cx, PLACES, SCRATCH);
+    walk_to(&shell, "Scratch", &mut cx);
     cx.simulate_keystrokes("m");
-    native_frames(cx);
+    native_frames(&mut cx);
     assert_eq!(
-        menu_rows(&shell, cx),
+        menu_rows(&shell, &mut cx),
         ["mountVolume", "flashImage"],
         "an unmounted stick offers Mount"
     );
-    choose(&shell, "enter", cx);
+    choose(&shell, "enter", &mut cx);
     let jobs = argv_lines(&service);
     assert!(
         jobs.iter().any(|job| job == "gio mount -d /dev/sdc1"),
         "Mount runs gio mount on the stick: {jobs:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn raildrive_device_menu_unmount_runs_on_a_mounted_phone(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_devices(cx, PLACES, BLOCKS, PHONE);
-    walk_to(&shell, "Pixel 8", cx);
+    let (shell, service, mut cx) = root_devices(cx, PLACES, BLOCKS, PHONE);
+    walk_to(&shell, "Pixel 8", &mut cx);
     cx.simulate_keystrokes("m");
-    native_frames(cx);
+    native_frames(&mut cx);
     assert_eq!(
-        menu_rows(&shell, cx),
+        menu_rows(&shell, &mut cx),
         ["open", "unmountPhone"],
         "a mounted phone offers Unmount"
     );
-    choose(&shell, "down enter", cx);
+    choose(&shell, "down enter", &mut cx);
     let jobs = argv_lines(&service);
     assert!(
         jobs.iter().any(|job| job == "gio mount -u mtp://pixel/"),
         "Unmount releases the phone's GVFS mount: {jobs:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn raildrive_device_menu_mount_opens_an_unmounted_phone_through_gvfs(cx: &mut TestAppContext) {
-    let (shell, _service, cx) = root_devices(cx, PLACES, BLOCKS, UNMOUNTED_PHONE);
+    let (shell, _service, mut cx) = root_devices(cx, PLACES, BLOCKS, UNMOUNTED_PHONE);
     // The phone's GVFS flight runs on the network owner's own runner, as in the phone source test.
     let network = Rc::new(FakeDevices::default());
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let join = shell.rail.as_mut().unwrap();
         join.network = None;
         join.network_runner = network.clone();
     });
-    walk_to(&shell, "Pixel 8", cx);
+    walk_to(&shell, "Pixel 8", &mut cx);
     cx.simulate_keystrokes("m");
-    native_frames(cx);
+    native_frames(&mut cx);
     assert_eq!(
-        menu_rows(&shell, cx),
+        menu_rows(&shell, &mut cx),
         ["mountPhone"],
         "an unmounted phone offers Mount"
     );
@@ -179,20 +179,20 @@ fn raildrive_device_menu_mount_opens_an_unmounted_phone_through_gvfs(cx: &mut Te
         });
         window.dispatch_keystroke(key("enter"), cx);
     });
-    let waiting = shell.read_with(cx, |shell, _| shell.user_keys.goto.waiting());
+    let waiting = shell.read_with(&cx, |shell, _| shell.user_keys.goto.waiting());
     assert!(!waiting, "the menu's Mount ends the older check");
-    choose(&shell, "", cx);
+    choose(&shell, "", &mut cx);
     let jobs = argv_lines(&network);
     assert!(
         jobs.iter().any(|job| job == mount),
         "Mount opens the phone through GVFS: {jobs:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn fx_eject2_a_transfer_on_the_phone_refuses_its_unmount(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_devices(cx, PLACES, BLOCKS, PHONE);
+    let (shell, service, mut cx) = root_devices(cx, PLACES, BLOCKS, PHONE);
     let answer = |shell: &Entity<Shell>, line: &str, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             let backend = shell.panes[0].as_ref().unwrap().backend.as_ref().unwrap();
@@ -204,19 +204,19 @@ fn fx_eject2_a_transfer_on_the_phone_refuses_its_unmount(cx: &mut TestAppContext
         })
     };
     let moving = r#"{"c":"transfer","op":"move","paths":["/run/user/1000/gvfs/mtp:host=pixel/DCIM/a.jpg"],"dest":"/fixture/home"}"#;
-    answer(&shell, moving, cx);
+    answer(&shell, moving, &mut cx);
     answer(
         &shell,
         r#"{"t":"transferstarted","id":12,"n":1,"moving":true}"#,
-        cx,
+        &mut cx,
     );
     let unmount = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         cx.simulate_keystrokes("m");
         native_frames(cx);
         choose(shell, "down enter", cx);
     };
-    walk_to(&shell, "Pixel 8", cx);
-    unmount(&shell, cx);
+    walk_to(&shell, "Pixel 8", &mut cx);
+    unmount(&shell, &mut cx);
     let phone = |service: &FakeDevices| {
         argv_lines(service)
             .iter()
@@ -224,7 +224,7 @@ fn fx_eject2_a_transfer_on_the_phone_refuses_its_unmount(cx: &mut TestAppContext
             .count()
     };
     assert_eq!(phone(&service), 0, "{:?}", argv_lines(&service));
-    let said = shell.read_with(cx, |shell, cx| {
+    let said = shell.read_with(&cx, |shell, cx| {
         let footer = shell.surfaces[0].footer.as_ref().unwrap().read(cx);
         let line = footer.line.read(cx);
         line.painted
@@ -239,16 +239,16 @@ fn fx_eject2_a_transfer_on_the_phone_refuses_its_unmount(cx: &mut TestAppContext
     answer(
         &shell,
         r#"{"t":"transferdone","id":12,"ok":1,"failed":0}"#,
-        cx,
+        &mut cx,
     );
-    unmount(&shell, cx);
+    unmount(&shell, &mut cx);
     assert_eq!(
         phone(&service),
         1,
         "the copy has ended: {:?}",
         argv_lines(&service)
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "rail_flash_refusal_tests.rs"]

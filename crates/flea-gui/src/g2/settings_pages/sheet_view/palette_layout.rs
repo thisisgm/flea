@@ -115,19 +115,22 @@ mod tests {
             ),
         ] {
             let mut app = test_app();
-            let (view, cx) = mounted(&mut app, palette(), 560., height, base);
-            let start = get(cx, "palette-search").bottom() + px(8.);
+            let (view, mut cx) = mounted(&mut app, palette(), 560., height, base);
+            let start = get(&mut cx, "palette-search").bottom() + px(8.);
             cx.simulate_keystrokes("pagedown down");
-            draw(cx);
+            draw(&mut cx);
             assert!(
-                (get(cx, first).top() - start).abs() <= px(1.),
+                (get(&mut cx, first).top() - start).abs() <= px(1.),
                 "base {base}"
             );
 
-            query(&view, cx, "");
+            query(&view, &mut cx, "");
             cx.simulate_keystrokes("pageup up");
-            draw(cx);
-            assert!((get(cx, end).top() - start).abs() <= px(1.), "base {base}");
+            draw(&mut cx);
+            assert!(
+                (get(&mut cx, end).top() - start).abs() <= px(1.),
+                "base {base}"
+            );
         }
     }
 
@@ -135,19 +138,19 @@ mod tests {
     fn palette_scroll_small_reverse_stroke_keeps_the_selected_row_painted() {
         for (height, base) in [(720., 14), (510., 20)] {
             let mut app = test_app();
-            let (view, cx) = mounted(&mut app, palette(), 560., height, base);
+            let (view, mut cx) = mounted(&mut app, palette(), 560., height, base);
             cx.simulate_keystrokes("pagedown down");
-            draw(cx);
-            let (body, selected, cursor) = view.read_with(cx, |view, _| {
+            draw(&mut cx);
+            let (body, selected, cursor) = view.read_with(&cx, |view, _| {
                 (
                     view.probe.bounds("body").unwrap(),
                     view.probe.bounds("palette-selected").unwrap(),
                     view.sheet.cursor,
                 )
             });
-            stroke(cx, body.center(), &[3.]);
-            draw(cx);
-            view.read_with(cx, |view, _| {
+            stroke(&mut cx, body.center(), &[3.]);
+            draw(&mut cx);
+            view.read_with(&cx, |view, _| {
                 let painted = view
                     .probe
                     .bounds("palette-selected")
@@ -162,7 +165,7 @@ mod tests {
 
     fn enter_after_wheel(base: u32, height: f32, delta: ScrollDelta) -> (bool, f32) {
         let mut app = test_app();
-        let (view, cx) = mounted(&mut app, palette(), 560., height, base);
+        let (view, mut cx) = mounted(&mut app, palette(), 560., height, base);
         let closed = Rc::new(Cell::new(false));
         let _subscription = cx.update(|_, cx| {
             let closed = Rc::clone(&closed);
@@ -173,8 +176,8 @@ mod tests {
             })
         });
         cx.simulate_keystrokes("pagedown down");
-        draw(cx);
-        let (body, cursor) = view.read_with(cx, |view, _| {
+        draw(&mut cx);
+        let (body, cursor) = view.read_with(&cx, |view, _| {
             let cursor = view.sheet.cursor;
             let row = &view.sheet.ranked[cursor];
             assert_eq!(row.action, "focusPrevious");
@@ -184,21 +187,21 @@ mod tests {
         let decision = Decision::Action {
             action: "focusPrevious".into(),
         };
-        send(cx, body.center(), delta, TouchPhase::Moved);
-        draw(cx);
-        let visible = view.read_with(cx, |view, _| {
+        send(&mut cx, body.center(), delta, TouchPhase::Moved);
+        draw(&mut cx);
+        let visible = view.read_with(&cx, |view, _| {
             let row = view.probe.bounds("palette-selected");
             row.map_or(px(0.), |row| body.bottom() - row.top())
         });
         cx.simulate_keystrokes("enter");
-        draw(cx);
-        let first = view.read_with(cx, |view, _| view.sheet.decided.clone());
+        draw(&mut cx);
+        let first = view.read_with(&cx, |view, _| view.sheet.decided.clone());
         if first.is_some() {
             assert_eq!(first, Some(decision));
             assert!(closed.get());
         } else {
             assert!(!closed.get());
-            view.read_with(cx, |view, _| {
+            view.read_with(&cx, |view, _| {
                 let row = view.probe.bounds("palette-selected").expect("revealed row");
                 assert_eq!(view.sheet.cursor, cursor);
                 assert!(row.top() >= body.top() && row.bottom() <= body.bottom());
@@ -209,10 +212,10 @@ mod tests {
                 prefer_character_input: false,
             });
             assert!(!closed.get());
-            view.read_with(cx, |view, _| assert_eq!(view.sheet.decided, None));
+            view.read_with(&cx, |view, _| assert_eq!(view.sheet.decided, None));
             cx.simulate_keystrokes("enter");
             assert!(closed.get());
-            view.read_with(cx, |view, _| {
+            view.read_with(&cx, |view, _| {
                 assert_eq!(view.sheet.decided, Some(decision));
             });
         }

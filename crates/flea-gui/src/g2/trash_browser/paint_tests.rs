@@ -25,7 +25,7 @@ pub(super) fn record_ink(role: &'static str, ink: Hsla) {
 fn draw(cx: &mut TestAppContext, window: WindowHandle<TrashPane>) {
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -129,7 +129,7 @@ fn a_trash_image_row_keeps_the_generic_icon() {
             row("b.png", Some("/fixture/b.png")),
         ],
     );
-    cx.executor().advance_clock(Duration::from_millis(70));
+    cx.advance_clock(Duration::from_millis(70));
     cx.run_until_parked();
     let asks = sent(&calls)
         .into_iter()

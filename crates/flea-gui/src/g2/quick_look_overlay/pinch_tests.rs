@@ -58,7 +58,7 @@ fn a_wheel_notch_is_one_key_step_from_the_fit() {
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -72,9 +72,9 @@ fn assert_raw_fit_after(
 
     const CAPTION: &str = "Embedded JPEG preview";
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.manual_raster = true;
         look.open(
             Subject {
@@ -95,24 +95,24 @@ fn assert_raw_fit_after(
             cx,
         );
     });
-    draw(cx);
-    look.update(cx, |look, cx| {
-        let image = gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(30, 20))]);
+    draw(&mut cx);
+    look.update(&mut cx, |look, cx| {
+        let image = crate::image_frame::still(image::RgbaImage::new(30, 20));
         let profile = super::super::backdrop::analyze(&image);
         look.land_raster(Arc::new(image), profile, true, None, cx);
     });
-    draw(cx);
+    draw(&mut cx);
 
     let initial = cx.debug_bounds("pv1-picture").expect("the fitted RAW");
     let caption = cx.debug_bounds(CAPTION).expect("the RAW caption");
-    let target = look.read_with(cx, |look, _| {
+    let target = look.read_with(&cx, |look, _| {
         look.svg.as_ref().expect("the fit request").size
     });
     let at = initial.origin + point(initial.size.width / 2., initial.size.height / 2.);
-    gesture(&look, cx, at);
-    draw(cx);
+    gesture(&look, &mut cx, at);
+    draw(&mut cx);
 
-    look.read_with(cx, |look, _| {
+    look.read_with(&cx, |look, _| {
         assert_eq!(look.zoom, ZOOM_MIN);
         assert!(look.scroll.view.is_none());
         assert_eq!(

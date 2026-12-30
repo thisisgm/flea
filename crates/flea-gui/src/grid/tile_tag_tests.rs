@@ -104,7 +104,7 @@ fn painted(
     let quads = cx
         .update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let scale = window.scale_factor();
             let origin = state.borrow().bounds.origin;
             let (left, top) = (f32::from(origin.x), f32::from(origin.y));

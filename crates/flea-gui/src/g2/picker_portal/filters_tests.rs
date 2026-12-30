@@ -43,7 +43,8 @@ fn opened_filter_card_frame_matches_card_height_at_body_18(cx: &mut TestAppConte
         body: px(18.),
         ..Typeface::omarchy_default()
     };
-    let (menu, cx) = cx.add_window_view(move |_, _| ChipMenu::new(catalog.clone(), face.clone()));
+    let (menu, mut cx) =
+        cx.add_window_view(move |_, _| ChipMenu::new(catalog.clone(), face.clone()));
     cx.simulate_resize(size(px(1100.), px(700.)));
     let chips = vec![
         Chip {
@@ -63,12 +64,12 @@ fn opened_filter_card_frame_matches_card_height_at_body_18(cx: &mut TestAppConte
             index: -1,
         },
     ];
-    menu.update_in(cx, |menu, window, cx| {
+    menu.update_in(&mut cx, |menu, window, cx| {
         menu.open(&chips, (40., 40.), window);
         cx.notify();
     });
     cx.run_until_parked();
-    menu.update(cx, |menu, _| {
+    menu.update(&mut cx, |menu, _| {
         let frame = menu.card_frame().expect("the card opened");
         assert_eq!(
             frame.h,

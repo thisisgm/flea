@@ -235,7 +235,7 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
                     glass::mount(window, appearance, cx);
                     DROP_CAPTIONS.replace(Some(Vec::new()));
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                     let quads = window.painted_quads();
                     let themed = selection(theme, window, cx).fill;
                     let greys =
@@ -306,7 +306,7 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                         window.set_layout_mirrored(mirrored);
                         glass::mount(window, appearance, cx);
                         window.refresh();
-                        window.draw(cx).clear(cx);
+                        window.draw(cx);
                         let quads = window.painted_quads();
                         let fill = selection(theme, window, cx).fill;
                         assert_ne!(fill, theme.foreground.opacity(MARK_FILL), "grey plate");

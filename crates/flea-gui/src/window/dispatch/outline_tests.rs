@@ -1,6 +1,7 @@
 //! Tree keys drive the mounted List and preserve the existing pane operation path.
 use super::test_shell::{land, open, row, sent};
 use crate::window::u07_tests::read;
+use gpui::Platform as _;
 use gpui::{TestAppContext, VisualTestContext};
 
 fn key(cx: &mut VisualTestContext, key: &str) {
@@ -10,16 +11,16 @@ fn key(cx: &mut VisualTestContext, key: &str) {
 
 #[gpui::test]
 fn tree_outline_keys_open_once_and_enter_keeps_navigating(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("A", true), row("end.txt", false)],
         1,
     );
     sent();
-    key(cx, "ctrl-right");
+    key(&mut cx, "ctrl-right");
     let commands = sent();
     assert_eq!(
         commands
@@ -37,18 +38,18 @@ fn tree_outline_keys_open_once_and_enter_keeps_navigating(cx: &mut TestAppContex
     child.depth = 1;
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![folder.clone(), child, row("end.txt", false)],
         2,
     );
-    assert_eq!(read(&shell, cx, "rowExpanded", &["0"]), "true");
-    assert_eq!(read(&shell, cx, "rowDepth", &["1"]), "1");
-    assert_eq!(read(&shell, cx, "rowNameText", &["1"]), "child.txt");
-    assert_eq!(read(&shell, cx, "rowGlyph", &["0"]), "folder-open");
+    assert_eq!(read(&shell, &mut cx, "rowExpanded", &["0"]), "true");
+    assert_eq!(read(&shell, &mut cx, "rowDepth", &["1"]), "1");
+    assert_eq!(read(&shell, &mut cx, "rowNameText", &["1"]), "child.txt");
+    assert_eq!(read(&shell, &mut cx, "rowGlyph", &["0"]), "folder-open");
     // The 19:08 native capture drew chooser checkboxes beside nested files: depth is never a check slot.
     cx.run_until_parked();
-    let checks = shell.read_with(cx, |shell, _| {
+    let checks = shell.read_with(&cx, |shell, _| {
         let list = shell.panes[0].as_ref().unwrap().list.borrow();
         (list.painted_marks.get(), list.painted_checks.get())
     });
@@ -58,12 +59,12 @@ fn tree_outline_keys_open_once_and_enter_keeps_navigating(cx: &mut TestAppContex
         "a nested file outside the chooser paints no check slot"
     );
     sent();
-    key(cx, "ctrl-right");
+    key(&mut cx, "ctrl-right");
     assert!(
         !sent().iter().any(|line| line.contains("\"c\":\"outline\"")),
         "an open folder is a no-op"
     );
-    key(cx, "enter");
+    key(&mut cx, "enter");
     assert!(sent()
         .iter()
         .any(|line| flea::json::field_str(line, "path").as_deref() == Some("/files/A")));
@@ -71,13 +72,13 @@ fn tree_outline_keys_open_once_and_enter_keeps_navigating(cx: &mut TestAppContex
 
 #[gpui::test]
 fn tree_outline_5000_row_count_shapes_only_the_viewport(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("A", true)], 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 1);
     sent();
-    let before = shell.read_with(cx, |shell, _| {
+    let before = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.list_requests
     });
-    key(cx, "ctrl-right");
+    key(&mut cx, "ctrl-right");
     let commands = sent();
     assert_eq!(
         commands
@@ -93,8 +94,8 @@ fn tree_outline_5000_row_count_shapes_only_the_viewport(cx: &mut TestAppContext)
         child.depth = 1;
         rows.push(child);
     }
-    super::test_shell::land_on(&shell, cx, 0, "/files", rows, 5001, 2);
-    shell.read_with(cx, |shell, _| {
+    super::test_shell::land_on(&shell, &mut cx, 0, "/files", rows, 5001, 2);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.list_requests - before, 1);
         assert_eq!(host.pane.held.total, 5001);
@@ -109,61 +110,61 @@ fn tree_outline_5000_row_count_shapes_only_the_viewport(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn tree_outline_close_reuses_the_same_listing_anchor(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     let mut folder = row("A", true);
     folder.open = true;
     let mut child = row("A/child.txt", false);
     child.depth = 1;
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![folder, child, row("end.txt", false)],
         1,
     );
     sent();
-    key(cx, "ctrl-left");
+    key(&mut cx, "ctrl-left");
     let commands = sent();
     assert!(commands
         .iter()
         .any(|line| line.contains("\"c\":\"outline\"") && line.contains("\"open\":false")));
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("A", true), row("end.txt", false)],
         2,
     );
-    assert_eq!(read(&shell, cx, "rowExpanded", &["0"]), "false");
-    assert_eq!(read(&shell, cx, "rowNameText", &["1"]), "end.txt");
+    assert_eq!(read(&shell, &mut cx, "rowExpanded", &["0"]), "false");
+    assert_eq!(read(&shell, &mut cx, "rowNameText", &["1"]), "end.txt");
 }
 
 #[gpui::test]
 fn tree_outline_marks_follow_file_identity_when_rows_are_inserted(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("A", true), row("end.txt", false)],
         1,
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
-    key(cx, "ctrl-right");
+    key(&mut cx, "ctrl-right");
     let mut folder = row("A", true);
     folder.open = true;
     let mut child = row("A/child.txt", false);
     child.depth = 1;
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![folder, child, row("end.txt", false)],
         2,
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.selected, [2]);
         assert_eq!(host.pane.cursor, 0);
@@ -172,27 +173,27 @@ fn tree_outline_marks_follow_file_identity_when_rows_are_inserted(cx: &mut TestA
 
 #[gpui::test]
 fn tree_outline_nested_rename_edits_the_leaf_and_sends_the_real_source(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     let mut folder = row("A", true);
     folder.open = true;
     let mut child = row("A/child.txt", false);
     child.depth = 1;
-    land(&shell, cx, "/files", vec![folder, child], 1);
-    super::test_shell::set_cursor(&shell, cx, 1);
+    land(&shell, &mut cx, "/files", vec![folder, child], 1);
+    super::test_shell::set_cursor(&shell, &mut cx, 1);
     sent();
-    key(cx, "f2");
-    shell.read_with(cx, |shell, _| {
+    key(&mut cx, "f2");
+    shell.read_with(&cx, |shell, _| {
         let edit = shell.rename.edit.as_ref().unwrap();
         assert_eq!(edit.source, "/files/A/child.txt");
         assert_eq!(edit.entry.text, "child.txt");
     });
     cx.simulate_input("renamed");
-    key(cx, "enter");
+    key(&mut cx, "enter");
     assert!(sent().iter().any(|line| line
         == r#"{"c":"rename","path":"/files/A/child.txt","to":"renamed.txt","menuId":0,"source":"1:2:32768"}"#));
     super::fileops_tests::reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"renamed","ok":true,"path":"/files/A/renamed.txt"}"#,
     );
     let commands = sent();
@@ -206,8 +207,8 @@ fn tree_outline_nested_rename_edits_the_leaf_and_sends_the_real_source(cx: &mut 
     folder.open = true;
     let mut renamed = row("A/renamed.txt", false);
     renamed.depth = 1;
-    land(&shell, cx, "/files", vec![folder, renamed], 2);
-    shell.read_with(cx, |shell, _| {
+    land(&shell, &mut cx, "/files", vec![folder, renamed], 2);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 1);
         assert_eq!(host.selected, [1]);
@@ -216,15 +217,15 @@ fn tree_outline_nested_rename_edits_the_leaf_and_sends_the_real_source(cx: &mut 
 
 #[gpui::test]
 fn tree_outline_copy_path_and_trash_use_the_nested_row_numbering(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     let mut folder = row("A", true);
     folder.open = true;
     let mut child = row("A/child.txt", false);
     child.depth = 1;
-    land(&shell, cx, "/files", vec![folder, child], 1);
-    super::test_shell::set_cursor(&shell, cx, 1);
+    land(&shell, &mut cx, "/files", vec![folder, child], 1);
+    super::test_shell::set_cursor(&shell, &mut cx, 1);
     sent();
-    key(cx, "ctrl-shift-c");
+    key(&mut cx, "ctrl-shift-c");
     assert!(sent()
         .iter()
         .any(|line| line == r#"{"c":"paths","listing":1,"rows":[1]}"#));
@@ -240,12 +241,13 @@ fn tree_outline_copy_path_and_trash_use_the_nested_row_numbering(cx: &mut TestAp
     });
     cx.run_until_parked();
     assert_eq!(
-        cx.read_from_clipboard()
+        cx.platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|item| item.text())
             .as_deref(),
         Some("/files/A/child.txt")
     );
-    key(cx, "delete");
+    key(&mut cx, "delete");
     assert!(sent()
         .iter()
         .any(|line| line == r#"{"c":"trash","rows":[1],"menuId":0,"listing":1}"#));
@@ -253,37 +255,37 @@ fn tree_outline_copy_path_and_trash_use_the_nested_row_numbering(cx: &mut TestAp
 
 #[gpui::test]
 fn tree_outline_quick_look_requests_the_nested_file(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = super::preview_tests::opened(cx);
+    let (shell, mut cx, mut requests) = super::preview_tests::opened(cx);
     let mut folder = row("A", true);
     folder.open = true;
     let mut child = super::preview_tests::file("A/child.txt", "text-plain");
     child.depth = 1;
-    land(&shell, cx, "/files", vec![folder, child], 1);
-    super::test_shell::set_cursor(&shell, cx, 1);
-    key(cx, "space");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
+    land(&shell, &mut cx, "/files", vec![folder, child], 1);
+    super::test_shell::set_cursor(&shell, &mut cx, 1);
+    key(&mut cx, "space");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
     let asked = super::preview_tests::sent(&mut requests, "code");
     assert_eq!(asked.len(), 1);
     assert_eq!(
         asked[0].get("path").and_then(flea::jsondoc::Json::as_str),
         Some("/files/A/child.txt")
     );
-    key(cx, "escape");
-    super::preview_tests::close(&shell, cx);
+    key(&mut cx, "escape");
+    super::preview_tests::close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn tree_outline_drag_payload_uses_the_nested_file_path(cx: &mut TestAppContext) {
-    let (shell, cx) = super::test_shell::open_root(cx, "default");
+    let (shell, mut cx) = super::test_shell::open_root(cx, "default");
     let mut folder = row("A", true);
     folder.open = true;
     let mut child = row("A/child.txt", false);
     child.depth = 1;
-    land(&shell, cx, "/files", vec![folder, child], 1);
-    shell.update(cx, |shell, _| {
+    land(&shell, &mut cx, "/files", vec![folder, child], 1);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
-    let rect = read(&shell, cx, "rowNameRect", &["1"]);
+    let rect = read(&shell, &mut cx, "rowNameRect", &["1"]);
     let values: Vec<f32> = rect
         .split_whitespace()
         .map(|value| value.parse().unwrap())
@@ -312,13 +314,19 @@ fn tree_outline_drag_payload_uses_the_nested_file_path(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn tree_outline_nested_mark_keeps_its_mark_and_toggles_on_release(cx: &mut TestAppContext) {
-    let (shell, cx) = super::test_shell::open_root(cx, "default");
+    let (shell, mut cx) = super::test_shell::open_root(cx, "default");
     let mut folder = row("A", true);
     folder.open = true;
     let mut child = row("A/empty", true);
     child.depth = 1;
-    land(&shell, cx, "/files", vec![folder.clone(), child.clone()], 1);
-    let values: Vec<f32> = read(&shell, cx, "rowRect", &["1"])
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![folder.clone(), child.clone()],
+        1,
+    );
+    let values: Vec<f32> = read(&shell, &mut cx, "rowRect", &["1"])
         .split_whitespace()
         .map(|value| value.parse().unwrap())
         .collect();
@@ -326,18 +334,18 @@ fn tree_outline_nested_mark_keeps_its_mark_and_toggles_on_release(cx: &mut TestA
         gpui::px(values[0] + 14. + 32. + 11.),
         gpui::px(values[1] + values[3] / 2.),
     );
-    let rest = read(&shell, cx, "rowGlyph", &["1"]);
+    let rest = read(&shell, &mut cx, "rowGlyph", &["1"]);
     sent();
     cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
     cx.run_until_parked();
     assert_eq!(
-        read(&shell, cx, "rowGlyph", &["1"]),
+        read(&shell, &mut cx, "rowGlyph", &["1"]),
         rest,
         "nothing changes under the pointer"
     );
     cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::default());
     cx.run_until_parked();
-    assert_eq!(read(&shell, cx, "rowGlyph", &["1"]), rest);
+    assert_eq!(read(&shell, &mut cx, "rowGlyph", &["1"]), rest);
     assert!(!sent().iter().any(|line| line.contains("\"c\":\"outline\"")));
     cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::default());
     cx.run_until_parked();
@@ -345,10 +353,10 @@ fn tree_outline_nested_mark_keeps_its_mark_and_toggles_on_release(cx: &mut TestA
         .iter()
         .any(|line| line.contains("\"c\":\"outline\",\"rows\":[1],\"open\":true,\"anchor\":0")));
     child.open = true;
-    land(&shell, cx, "/files", vec![folder, child], 2);
-    assert_eq!(read(&shell, cx, "rowGlyph", &["1"]), "folder-open");
+    land(&shell, &mut cx, "/files", vec![folder, child], 2);
+    assert_eq!(read(&shell, &mut cx, "rowGlyph", &["1"]), "folder-open");
     assert_eq!(
-        read(&shell, cx, "cursor", &[]),
+        read(&shell, &mut cx, "cursor", &[]),
         "0",
         "a mark click leaves the cursor where it was"
     );

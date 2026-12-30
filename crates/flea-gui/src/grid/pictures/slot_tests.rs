@@ -1,7 +1,7 @@
 //! EY-526: a row's picture keeps its own pixels inside its mark slot and only a larger one is fitted down, smoothly.
 use super::{decor::slot_rect, faded_tests::attached};
 use crate::grid::element::{Identity, PictureKind, Thumbnail};
-use gpui::{point, px, size, Bounds, Pixels, RenderImage};
+use gpui::{point, px, size, Bounds, Pixels};
 use std::sync::Arc;
 
 const SLOT: f32 = 24.;
@@ -17,7 +17,7 @@ fn picture(side: u32) -> Arc<Thumbnail> {
             mtime: 1,
         },
         kind: PictureKind::Image,
-        image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
+        image: Arc::new(crate::image_frame::still(buffer)),
     })
 }
 

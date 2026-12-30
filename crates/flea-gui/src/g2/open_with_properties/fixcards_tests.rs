@@ -70,9 +70,9 @@ impl Render for Probe {
 
 #[gpui::test]
 fn fixcards_ey413_the_scope_box_wraps_its_sentence_inside_the_card(cx: &mut TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| Probe(folder().card(&english())));
+    let (_, mut cx) = cx.add_window_view(|_, _| Probe(folder().card(&english())));
     cx.simulate_resize(size(px(1100.), px(900.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let card = cx.debug_bounds("op3-card").expect("the card is drawn");
     let scope = cx
         .debug_bounds("op3-scope")

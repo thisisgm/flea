@@ -17,16 +17,17 @@ impl Render for Blank {
 #[gpui::test]
 fn the_sync_starts_once_and_only_after_a_presented_frame(cx: &mut TestAppContext) {
     let runs = Rc::new(Cell::new(0));
-    let (_, cx) = cx.add_window_view(|_, _| Blank);
-    cx.enable_frame_feedback();
+    let (_, mut cx) = cx.add_window_view(|_, _| Blank);
+    cx.platform_window().enable_frame_feedback();
     cx.run_until_parked();
     let started = runs.clone();
     cx.update(|window, cx| once_presented(window, cx, move || started.set(started.get() + 1)));
     assert_eq!(runs.get(), 0, "arming the sync runs nothing");
     for _ in 0..3 {
-        cx.simulate_frame_request(request_presentation());
+        cx.platform_window()
+            .simulate_frame_request(request_presentation());
         let terminal = cx.update(|window, _| presentation(window));
-        cx.simulate_frame_terminal(terminal);
+        cx.platform_window().simulate_frame_terminal(terminal);
         cx.run_until_parked();
     }
     assert_eq!(runs.get(), 1);

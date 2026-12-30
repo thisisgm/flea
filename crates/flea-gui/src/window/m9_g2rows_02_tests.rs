@@ -53,13 +53,13 @@ fn next_update(
 #[gpui::test]
 fn m9_g2rows_02_settings_heading_hint_and_row_search(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_keystrokes(", / t h u m b");
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(panel.title(), "Settings");
         assert_eq!(
@@ -96,7 +96,7 @@ fn m9_g2rows_02_settings_heading_hint_and_row_search(cx: &mut TestAppContext) {
         assert_eq!(panel.hit_target(), Some((group.section, group.hits[0].row)));
     });
     cx.simulate_keystrokes("escape / a l r e a d y");
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(
             search_rows(panel),
@@ -107,7 +107,7 @@ fn m9_g2rows_02_settings_heading_hint_and_row_search(cx: &mut TestAppContext) {
         );
     });
     cx.simulate_keystrokes("escape / z z z z z enter");
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert!(panel.results.is_empty());
         assert_eq!(panel.query.as_deref(), Some("zzzzz"));
@@ -119,13 +119,13 @@ fn m9_g2rows_02_settings_heading_hint_and_row_search(cx: &mut TestAppContext) {
 #[gpui::test]
 fn m9_g2rows_02_enter_targets_real_setting_and_escape_returns(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_keystrokes(", / a l r e a d y enter");
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(panel.query, None);
         assert_eq!(panel.section, "preview");
@@ -136,14 +136,14 @@ fn m9_g2rows_02_enter_targets_real_setting_and_escape_returns(cx: &mut TestAppCo
         );
     });
     cx.simulate_keystrokes("/ t h u m b escape");
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert!(shell.settings.opened);
         assert_eq!(panel.query, None);
         assert_eq!(panel.rows[panel.cursor].kind, Kind::Hint);
     });
     cx.simulate_keystrokes("escape");
-    shell.update_in(cx, |shell, window, _| {
+    shell.update_in(&mut cx, |shell, window, _| {
         assert!(!shell.settings.opened);
         assert!(shell.focus.is_focused(window));
     });
@@ -155,19 +155,19 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
     let stored = flea::uistore::Store::at(&root.join("state"), &root.join("config"));
     stored.update(&Json::Obj(Vec::new())).unwrap();
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
-    let updates = shell.update_in(cx, |shell, window, cx| {
+    let updates = shell.update_in(&mut cx, |shell, window, cx| {
         let updates = shell.m9_g2rows_02_writer(&root);
         shell.receive_settings(next_update(&updates), window, cx);
         updates
     });
     cx.simulate_keystrokes(", / t h u m b");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let at = shell.read_with(cx, |shell, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    let at = shell.read_with(&cx, |shell, cx| {
         shell
             .settings
             .panel
@@ -190,10 +190,10 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
             ..
         }
     ));
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.receive_settings(saved, window, cx)
     });
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(
             panel.query.as_deref(),
@@ -229,7 +229,7 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
         );
     });
     cx.simulate_keystrokes("escape escape ,");
-    shell.update_in(cx, |shell, _window, cx| {
+    shell.update_in(&mut cx, |shell, _window, cx| {
         shell
             .settings
             .panel
@@ -319,8 +319,8 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
         ));
         shell.restyle_settings(&face, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    shell.read_with(cx, |shell, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    shell.read_with(&cx, |shell, cx| {
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert_eq!(view.typeface.body, gpui::px(20.));
         assert_eq!(view.panel.query.as_deref(), Some("vor"));
@@ -331,14 +331,14 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
 #[gpui::test]
 fn m9_g2rows_02_clear_and_rail_restore_the_section(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_keystrokes(", / t h u m b");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let clear = shell.read_with(cx, |shell, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    let clear = shell.read_with(&cx, |shell, cx| {
         shell
             .settings
             .panel
@@ -351,15 +351,15 @@ fn m9_g2rows_02_clear_and_rail_restore_the_section(cx: &mut TestAppContext) {
             .center()
     });
     cx.simulate_click(clear, Modifiers::none());
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(panel.query.as_deref(), Some(""));
         assert!(panel.results.is_empty());
         assert_eq!(panel.title(), "View");
     });
     cx.simulate_keystrokes("t h u m b");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let rail = shell.read_with(cx, |shell, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    let rail = shell.read_with(&cx, |shell, cx| {
         shell
             .settings
             .panel
@@ -372,7 +372,7 @@ fn m9_g2rows_02_clear_and_rail_restore_the_section(cx: &mut TestAppContext) {
             .center()
     });
     cx.simulate_click(rail, Modifiers::none());
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(panel.query, None);
         assert_eq!(panel.section, "preview");

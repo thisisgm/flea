@@ -53,7 +53,7 @@ fn paths_of(ask: &Json) -> Vec<String> {
 
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 fn answer(shell: &Entity<Shell>, cx: &mut VisualTestContext, line: String) {
@@ -68,13 +68,13 @@ fn answer(shell: &Entity<Shell>, cx: &mut VisualTestContext, line: String) {
 fn ready_pane(
     cx: &mut TestAppContext,
     rows: Vec<RowFacts>,
-) -> (Entity<Shell>, &mut VisualTestContext, Lines) {
-    let (shell, cx) = open_root(cx, "default");
+) -> (Entity<Shell>, VisualTestContext, Lines) {
+    let (shell, mut cx) = open_root(cx, "default");
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     let (backend, requests) = Backend::test_lines();
     let mut requests: Lines = Box::new(requests);
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().expect("test pane is open").backend = Some(backend);
         shell.launch.settings.data =
             flea::uistate::patched(&shell.launch.settings.data, &Json::Obj(Vec::new()))
@@ -89,15 +89,15 @@ fn ready_pane(
             )
         })
     });
-    land(&shell, cx, "/files", rows, 1);
-    draw(cx);
+    land(&shell, &mut cx, "/files", rows, 1);
+    draw(&mut cx);
     let asks = drain(&mut requests);
     let status_id = id(of(&asks, "gitstatus")
         .last()
         .expect("Git status request was sent"));
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitstatus","id":{status_id},"path":"/files","ok":true,"root":"/files","label":"main"}}"#
         ),
@@ -108,7 +108,7 @@ fn ready_pane(
         .expect("Git rows request was sent"));
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(r#"{{"t":"gitrows","id":{rows_id},"path":"/files","ok":true,"marks":[]}}"#),
     );
     drain(&mut requests);
@@ -185,8 +185,8 @@ fn paths_match_checks_root_folder_lengths_and_names_without_allocation() {
 #[gpui::test]
 fn unchanged_viewport_triggers_zero_rebuilds_across_render_ticks(cx: &mut TestAppContext) {
     let rows: Vec<_> = (0..60).map(|i| file(&format!("row-{i:03}.txt"))).collect();
-    let (shell, cx, mut requests) = ready_pane(cx, rows);
-    let baseline = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, mut requests) = ready_pane(cx, rows);
+    let baseline = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .expect("test pane is open")
@@ -196,9 +196,9 @@ fn unchanged_viewport_triggers_zero_rebuilds_across_render_ticks(cx: &mut TestAp
     assert_eq!(baseline, 1);
 
     for _ in 0..50 {
-        shell.update(cx, |shell, _| shell.sync_git());
+        shell.update(&mut cx, |shell, _| shell.sync_git());
     }
-    let after = shell.read_with(cx, |shell, _| {
+    let after = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .expect("test pane is open")
@@ -214,18 +214,18 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
     cx: &mut TestAppContext,
 ) {
     let rows: Vec<_> = (0..80).map(|i| file(&format!("row-{i:03}.txt"))).collect();
-    let (shell, cx, mut requests) = ready_pane(cx, rows);
+    let (shell, mut cx, mut requests) = ready_pane(cx, rows);
 
     // 1. Scroll moves the visible range and triggers a fresh gitrows request once painted.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0]
             .as_mut()
             .expect("test pane is open")
             .pane
             .scroll_to(31. * 35.);
     });
-    draw(cx);
-    draw(cx);
+    draw(&mut cx);
+    draw(&mut cx);
     let asks = drain(&mut requests);
     let scrolled = of(&asks, "gitrows");
     assert_eq!(scrolled.len(), 1, "scroll must refresh gitrows");
@@ -236,7 +236,7 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
     );
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitrows","id":{},"path":"/files","ok":true,"marks":[]}}"#,
             id(scrolled[0])
@@ -245,13 +245,13 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
     drain(&mut requests);
 
     // 2. Filter narrows the visible slice and refreshes gitrows once painted.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().expect("test pane is open");
         host.pane.scroll_to(0.);
         host.filter.shown = Some(Rc::from([2usize, 5usize, 9usize]));
     });
-    draw(cx);
-    draw(cx);
+    draw(&mut cx);
+    draw(&mut cx);
     let asks = drain(&mut requests);
     let filtered = of(&asks, "gitrows");
     assert_eq!(filtered.len(), 1, "filter change must refresh gitrows");
@@ -265,7 +265,7 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
     );
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitrows","id":{},"path":"/files","ok":true,"marks":[]}}"#,
             id(filtered[0])
@@ -274,7 +274,7 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
     drain(&mut requests);
 
     // 3. Row mutation inside the same listing refreshes gitrows even when count and bounds stay equal.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().expect("test pane is open");
         let mut mutated = host.pane.held.rows.clone();
         mutated[5].name = "renamed-005.txt".into();
@@ -285,7 +285,7 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
             rows: mutated,
         });
     });
-    draw(cx);
+    draw(&mut cx);
     let asks = drain(&mut requests);
     let mutated = of(&asks, "gitrows");
     assert_eq!(mutated.len(), 1, "row mutation must refresh gitrows");
@@ -299,7 +299,7 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
     );
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitrows","id":{},"path":"/files","ok":true,"marks":[]}}"#,
             id(mutated[0])
@@ -308,20 +308,20 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
     drain(&mut requests);
 
     // 4. Directory / listing change invalidates and asks fresh gitstatus + gitrows.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().expect("test pane is open");
         host.filter.shown = None;
         let now = host.pane.now();
         assert!(host.pane.begin("/other".into(), Default::default(), now));
     });
-    land(&shell, cx, "/other", vec![file("fresh.txt")], 2);
-    draw(cx);
+    land(&shell, &mut cx, "/other", vec![file("fresh.txt")], 2);
+    draw(&mut cx);
     let asks = drain(&mut requests);
     let next_status = of(&asks, "gitstatus");
     assert_eq!(next_status.len(), 1, "new folder must request gitstatus");
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"gitstatus","id":{},"path":"/other","ok":true,"root":"/other","label":"main"}}"#,
             id(next_status[0])

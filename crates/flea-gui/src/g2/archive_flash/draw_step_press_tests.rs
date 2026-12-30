@@ -14,7 +14,7 @@ fn the_press_wash_paints_inside_the_button_without_adding_a_frame() {
             }
         });
         let mut visual = VisualTestContext::from_window(window.into(), &cx);
-        visual.run_until_parked();
+        visual.run_until_parked_with_frame();
         let action = if live {
             visual
                 .debug_bounds("op2-flash-action")
@@ -27,7 +27,7 @@ fn the_press_wash_paints_inside_the_button_without_adding_a_frame() {
         visual.simulate_mouse_move(action.center(), None, Modifiers::none());
         visual.run_until_parked();
         visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
-        visual.run_until_parked();
+        visual.run_until_parked_with_frame();
         let press = visual
             .debug_bounds("op2-flash-wash-press")
             .expect("press target");
@@ -36,7 +36,7 @@ fn the_press_wash_paints_inside_the_button_without_adding_a_frame() {
         assert_eq!(ground, action, "the button fill keeps the resting bounds");
         let (scale, quads) = visual.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             (window.scale_factor(), window.painted_quads())
         });
         assert!(quads.iter().all(|q| {
@@ -45,7 +45,7 @@ fn the_press_wash_paints_inside_the_button_without_adding_a_frame() {
                 || q.border_widths == gpui::Edges::all(gpui::ScaledPixels(2. * scale))
         }));
         visual.simulate_mouse_up(action.center(), MouseButton::Left, Modifiers::none());
-        visual.run_until_parked();
+        visual.run_until_parked_with_frame();
         assert!(
             visual.debug_bounds("op2-flash-wash-press").is_none(),
             "a release lifts the press wash"
@@ -60,14 +60,14 @@ fn a_press_moved_inside_the_action_keeps_the_press_wash() {
         LiveFlash::live_flash_action()
     });
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let action = visual
         .debug_bounds("op2-flash-action")
         .expect("the live step draws its Flash action");
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
     visual.run_until_parked();
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_some(),
         "a press lays the 0.14 ink wash"
@@ -78,7 +78,7 @@ fn a_press_moved_inside_the_action_keeps_the_press_wash() {
         "the moved point is still inside the action"
     );
     visual.simulate_mouse_move(inside, Some(MouseButton::Left), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_some(),
         "DialogButton.qml:32 pressShown: a press held inside the button keeps the press wash"
@@ -92,12 +92,12 @@ fn a_press_dragged_out_and_back_in_regains_the_press_wash() {
     let mut cx = real_cx();
     let window = cx.open_window(size(px(1100.), px(700.)), |_, _| LiveFlash::two_fitting());
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let first = visual
         .debug_bounds("op2-flash-drive-0")
         .expect("drive rows carry their selectors");
     visual.simulate_click(first.center(), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let action = visual
         .debug_bounds("op2-flash-action")
         .expect("the live step draws its Flash action");
@@ -107,13 +107,13 @@ fn a_press_dragged_out_and_back_in_regains_the_press_wash() {
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
     visual.run_until_parked();
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_some(),
         "a press lays the 0.14 ink wash"
     );
     visual.simulate_mouse_move(image.center(), Some(MouseButton::Left), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_none(),
         "a press dragged outside lays no press wash"
@@ -124,7 +124,7 @@ fn a_press_dragged_out_and_back_in_regains_the_press_wash() {
         "the return point is still inside the action"
     );
     visual.simulate_mouse_move(back, Some(MouseButton::Left), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_some(),
         "DialogButton.qml:32 pressShown: a press dragged back inside regains the press wash"
@@ -146,25 +146,19 @@ fn a_press_dragged_out_and_back_in_regains_the_press_wash() {
 #[test]
 fn the_focused_flash_fill_paints_below_the_rasterized_label() {
     use flea::theme::{ratio, Color};
-    use gpui::{AppContext, HeadlessAppContext};
-    use std::sync::Arc;
+    use gpui::AppContext;
 
-    let mut app = HeadlessAppContext::with_platform(
-        gpui_platform::current_platform(true).text_system(),
-        Arc::new(()),
-        gpui_platform::current_headless_renderer,
-    );
-    let window = app
-        .open_window(size(px(908.), px(673.)), |window, cx| {
-            window.set_scale_factor(1.);
-            cx.new(|_| LiveFlash::live_flash_action())
-        })
-        .unwrap();
+    let mut app = crate::test_window::headless();
+    let window = crate::test_window::open_headless(&app, size(px(908.), px(673.)), |window, cx| {
+        window.set_scale_factor(1.);
+        cx.new(|_| LiveFlash::live_flash_action())
+    })
+    .unwrap();
     app.run_until_parked();
     let (bounds, fill) = app
         .update_window(window.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let palette = crate::list::Palette::inherited(
                 &window.text_style(),
                 crate::palette::Theme::default(),
@@ -180,7 +174,7 @@ fn the_focused_flash_fill_paints_below_the_rasterized_label() {
             (quad.bounds, crate::palette::color(fill))
         })
         .unwrap();
-    let image = app.capture_screenshot(window.into()).unwrap();
+    let image = crate::test_window::capture(&mut app, window.into()).unwrap();
     let left = bounds.left().0.ceil() as u32 + 7;
     let right = bounds.right().0.floor() as u32 - 7;
     let top = bounds.top().0.ceil() as u32 + 5;

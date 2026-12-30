@@ -38,8 +38,8 @@ fn pb_network_2_local_cloud_sources_publish_rows_and_the_dropbox_mark(cx: &mut T
     )
     .unwrap();
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    shell.update(&mut cx, |shell, _| {
         let sources = &mut shell.network().unwrap().sources;
         sources.home = home;
         sources.mountinfo = mountinfo;
@@ -52,9 +52,9 @@ fn pb_network_2_local_cloud_sources_publish_rows_and_the_dropbox_mark(cx: &mut T
         .expect("the shown rail asked its listing");
     recorder.answer(listing, 0, "");
     cx.run_until_parked();
-    frame(cx);
-    assert_eq!(read(&shell, cx, "networkBuilt", &[]), "true");
-    let entries = read(&shell, cx, "networkEntries", &[]);
+    frame(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "networkBuilt", &[]), "true");
+    let entries = read(&shell, &mut cx, "networkEntries", &[]);
     assert!(
         entries.contains("Dropbox|network|dropbox|true"),
         "{entries}"
@@ -71,7 +71,7 @@ fn pb_network_2_local_cloud_sources_publish_rows_and_the_dropbox_mark(cx: &mut T
     assert!(entries.contains("Files|network|share|true"), "{entries}");
     assert!(!entries.contains("caf"), "{entries}");
     assert_eq!(entries.matches("|network|share|").count(), 2, "{entries}");
-    let index = shell.read_with(cx, |shell, cx| {
+    let index = shell.read_with(&cx, |shell, cx| {
         let producer = shell.rail.as_ref().unwrap().places.read(cx);
         let index = producer
             .entries()
@@ -84,14 +84,14 @@ fn pb_network_2_local_cloud_sources_publish_rows_and_the_dropbox_mark(cx: &mut T
         assert!(!row.indicator_visible, "Dropbox has no status dot");
         index
     });
-    let centre = read(&shell, cx, "railRowCentre", &[&index.to_string()]);
-    press(cx, &centre, 1);
-    frame(cx);
+    let centre = read(&shell, &mut cx, "railRowCentre", &[&index.to_string()]);
+    press(&mut cx, &centre, 1);
+    frame(&mut cx);
     assert!(
         recorder.mounts().is_empty(),
         "a Dropbox folder opens locally"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     assert!(sandbox.is_absolute() && sandbox.join(".flea-test-sandbox").is_file());
     std::fs::remove_dir_all(&sandbox).unwrap();
 }

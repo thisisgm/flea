@@ -55,13 +55,12 @@ fn read(cx: &mut TestAppContext, window: WindowHandle<Shell>, function: &str) ->
 }
 
 fn frame(cx: &mut TestAppContext, window: WindowHandle<Shell>) {
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     cx.run_until_parked();
-    window
-        .update(cx, |_, window, cx| {
-            window.simulate_next_frame(cx);
-        })
-        .unwrap();
+    cx.platform()
+        .window(window.into())
+        .unwrap()
+        .simulate_scheduled_frame();
     cx.run_until_parked();
 }
 
@@ -220,6 +219,7 @@ fn u05_errors_queue_escape_acknowledges_one_at_a_time_and_a_newer_notice_replace
     );
     // S1B-2: a newer notice replaces the error still standing, and keeps its own whole time.
     say(cx, "done", false, "");
+    cx.run_until_parked_with_frame();
     assert_eq!(read(cx, handle, "statusError"), Reply::value("false"));
     assert_eq!(read(cx, handle, "statusPrimary"), Reply::value("done"));
     for _ in 0..240 {
@@ -239,7 +239,10 @@ fn u05_errors_queue_escape_acknowledges_one_at_a_time_and_a_newer_notice_replace
 #[gpui::test]
 fn u05_footer_reports_painted_counts_filesystem_and_real_activity_owner(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
@@ -315,7 +318,10 @@ fn u05_empty_geometry_observes_the_painted_hero_then_drops_it(cx: &mut TestAppCo
         });
     });
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     assert_eq!(read(cx, handle, "emptyStateRect"), Reply::value(""));
     handle

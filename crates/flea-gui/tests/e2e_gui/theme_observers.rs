@@ -106,7 +106,7 @@ fn theme_observers_real_window(cx: &mut TestAppContext) {
             .unwrap();
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let state = list.borrow();
             assert!(state.drawn.frames > 0);
             let before = (state.drawn.frames, state.rows.misses, state.palette_reads);
@@ -193,7 +193,7 @@ fn theme_observers_real_window(cx: &mut TestAppContext) {
 #[gpui::test]
 fn theme_observers_stale_or_refused(cx: &mut TestAppContext) {
     let list = ListState::new(Typeface::omarchy_default());
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, _| {
         for text in ["", "foreground='invalid'"] {
             let (theme, parsed) = Theme::from_text_observed(text);

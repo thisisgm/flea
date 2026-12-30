@@ -133,7 +133,7 @@ fn dxf_raster() -> Rasterizer {
         .map_err(|e| e.to_string())?;
         let pixels = image::RgbaImage::from_raw(rendered.width, rendered.height, rendered.pixels)
             .ok_or_else(|| "DXF pixel size mismatch".to_string())?;
-        Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
+        Ok(Arc::new(crate::image_frame::still(pixels)))
     })
 }
 

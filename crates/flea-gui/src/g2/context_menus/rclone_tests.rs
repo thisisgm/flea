@@ -60,8 +60,7 @@ fn send_card(cx: &mut TestAppContext) -> (Fixture, Log) {
         })
         .unwrap();
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(200));
+    cx.advance_clock(std::time::Duration::from_millis(200));
     cx.run_until_parked();
     let model = read(cx, handle, "contextMenuModel").stdout;
     assert!(
@@ -171,6 +170,7 @@ fn vf6_configured_rclone_is_reachable_in_live_menu(cx: &mut TestAppContext) {
             assert!(matches!(model.dialog, Some(Dialog::SendTo { .. })));
         })
         .unwrap();
+    cx.run_until_parked_with_frame();
     let focused = |cx: &mut TestAppContext| {
         let state = read(cx, handle, "keyDeliveryState").stdout;
         flea::jsondoc::parse(state.trim())

@@ -220,7 +220,7 @@ impl Heif {
             super::resize::reduce::<3>(&rows, (w, h), fit, [2, 1, 0, 3])
         };
         let held = RgbaImage::from_raw(fit.0, fit.1, bgra).ok_or("held size mismatch")?;
-        Ok(Arc::new(RenderImage::new(vec![image::Frame::new(held)])))
+        Ok(Arc::new(crate::image_frame::still(held)))
     }
 }
 
@@ -310,7 +310,7 @@ pub(crate) fn decode_picture(
 fn held_at(source: RgbaImage, (w, h): (u32, u32)) -> Arc<RenderImage> {
     let size = super::photo_frames::within_source(source.dimensions(), (w, h));
     let held = super::photo_frames::resized_bgra(source, size);
-    Arc::new(RenderImage::new(vec![image::Frame::new(held)]))
+    Arc::new(crate::image_frame::still(held))
 }
 
 #[cfg(test)]

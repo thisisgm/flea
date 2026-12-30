@@ -92,7 +92,7 @@ fn dialog_buttons_keep_cancel_height_bounds_and_label_origin(cx: &mut gpui::Test
     for body in [12., 14.] {
         for corner in [0., 4., 8., 14.] {
             let mut capture = |primary, destructive, focused| {
-                let (_, cx) = cx.add_window_view(|_, _| DialogButtonProbe {
+                let (_, mut cx) = cx.add_window_view(|_, _| DialogButtonProbe {
                     primary,
                     destructive,
                     corner,
@@ -101,7 +101,7 @@ fn dialog_buttons_keep_cancel_height_bounds_and_label_origin(cx: &mut gpui::Test
                 });
                 let button = cx.debug_bounds("test-dialog-button").unwrap();
                 let label = cx.debug_bounds("test-dialog-label").unwrap();
-                let (scale, quads) = crate::presentation::frame_gate::capture(cx);
+                let (scale, quads) = crate::presentation::frame_gate::capture(&mut cx);
                 let theme = Theme::default();
                 let colors = Colors::for_theme(theme, theme.surface, theme.foreground);
                 let paint = button_paint(

@@ -23,7 +23,7 @@ fn warm_quick_look_key_dispatch_never_reads_file_identity_on_the_ui_thread(
     };
     let image = Arc::new(RenderImage::from_bgra(16, 16, vec![255; 16 * 16 * 4]).unwrap());
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;
         *pane = crate::pane::Pane::new(directory.into(), 620.);

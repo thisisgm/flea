@@ -49,10 +49,10 @@ pub(super) fn answer(
 fn enter_on_a_result_row_opens_that_result_and_not_the_folder_row_at_its_index(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             row("alpha", true),
@@ -65,29 +65,29 @@ fn enter_on_a_result_row_opens_that_result_and_not_the_folder_row_at_its_index(
     cx.simulate_keystrokes("f s");
     answer(
         &shell,
-        cx,
+        &mut cx,
         1,
         vec![row("notes.txt", false), row("sub/deep", true)],
     );
     // Down leaves the query line for result 1, the folder's beta row by index; Enter then opens it.
     cx.simulate_keystrokes("down");
-    let (cursor, held) = shell.read_with(cx, |shell, _| {
+    let (cursor, held) = shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         (pane.cursor, pane.held.row(1).map(|row| row.name.clone()))
     });
     assert_eq!((cursor, held.as_deref()), (1, Some("sub/deep")));
     cx.simulate_keystrokes("enter");
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/files/sub/deep",
         "the result under the cursor opens"
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let search = &shell.panes[0].as_ref().unwrap().search.owner;
         assert!(
             search.session.leaving,
             "opening the result leaves the search"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

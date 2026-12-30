@@ -16,7 +16,7 @@ const FILE: u32 = 0o100644;
 pub(super) const REG: u32 = 32768;
 const PAIR: &str = r#""a":"/files/notes.txt","b":"/files/todo.md""#;
 
-pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     // Delete and Permissions shown, Custom Actions hidden, so the menu asks only for snapshot and applications.
     open_root_with(
         cx,
@@ -120,22 +120,22 @@ fn favourites(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> 
     })
 }
 
-fn pair(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2, 3]);
+fn pair(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2, 3]);
     (shell, cx)
 }
 
 #[gpui::test]
 fn compare_on_two_files_opens_the_compare_card(cx: &mut TestAppContext) {
-    let (shell, cx) = pair(cx);
-    let mut sent = wire(&shell, cx);
-    open_menu(&shell, cx, &[REG, REG]);
-    choose(&shell, cx, "compare");
+    let (shell, mut cx) = pair(cx);
+    let mut sent = wire(&shell, &mut cx);
+    open_menu(&shell, &mut cx, &[REG, REG]);
+    choose(&shell, &mut cx, "compare");
     validated(
         &shell,
-        cx,
+        &mut cx,
         "compare",
         &["/files/notes.txt", "/files/todo.md"],
     );
@@ -146,20 +146,20 @@ fn compare_on_two_files_opens_the_compare_card(cx: &mut TestAppContext) {
             .any(|line| line.contains(r#""c":"compare""#) && line.contains(PAIR)),
         "the diff is asked of the validated pair: {lines:?}"
     );
-    assert_eq!(read(&shell, cx, "previewKind", &[]), "compare");
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), "compare");
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn compare_on_two_files_opens_the_compare_card_by_click(cx: &mut TestAppContext) {
-    let (shell, cx) = pair(cx);
-    let mut sent = wire(&shell, cx);
-    open_menu(&shell, cx, &[REG, REG]);
-    click(&shell, cx, "compare");
+    let (shell, mut cx) = pair(cx);
+    let mut sent = wire(&shell, &mut cx);
+    open_menu(&shell, &mut cx, &[REG, REG]);
+    click(&shell, &mut cx, "compare");
     validated(
         &shell,
-        cx,
+        &mut cx,
         "compare",
         &["/files/notes.txt", "/files/todo.md"],
     );
@@ -170,20 +170,20 @@ fn compare_on_two_files_opens_the_compare_card_by_click(cx: &mut TestAppContext)
             .any(|line| line.contains(r#""c":"compare""#) && line.contains(PAIR)),
         "the diff is asked of the validated pair: {lines:?}"
     );
-    assert_eq!(read(&shell, cx, "previewKind", &[]), "compare");
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), "compare");
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn duplicate_runs_on_the_menu_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2]);
-    let mut sent = wire(&shell, cx);
-    open_menu(&shell, cx, &[REG]);
-    choose(&shell, cx, "duplicate");
-    validated(&shell, cx, "duplicate", &["/files/notes.txt"]);
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2]);
+    let mut sent = wire(&shell, &mut cx);
+    open_menu(&shell, &mut cx, &[REG]);
+    choose(&shell, &mut cx, "duplicate");
+    validated(&shell, &mut cx, "duplicate", &["/files/notes.txt"]);
     let lines = sent();
     assert!(
         lines
@@ -191,33 +191,33 @@ fn duplicate_runs_on_the_menu_row(cx: &mut TestAppContext) {
             .any(|line| line.contains(r#""c":"duplicate""#) && line.contains("/files/notes.txt")),
         "the copy is made: {lines:?}"
     );
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn rename_opens_the_editor_on_the_menu_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2]);
-    open_menu(&shell, cx, &[REG]);
-    choose(&shell, cx, "rename");
-    validated(&shell, cx, "rename", &["/files/notes.txt"]);
-    let editing = shell.read_with(cx, |shell, _| shell.rename.edit.is_some());
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2]);
+    open_menu(&shell, &mut cx, &[REG]);
+    choose(&shell, &mut cx, "rename");
+    validated(&shell, &mut cx, "rename", &["/files/notes.txt"]);
+    let editing = shell.read_with(&cx, |shell, _| shell.rename.edit.is_some());
     assert!(editing, "the editor opens on the chosen row");
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn move_to_trash_runs_on_the_menu_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2]);
-    let mut sent = wire(&shell, cx);
-    open_menu(&shell, cx, &[REG]);
-    choose(&shell, cx, "trash");
-    validated(&shell, cx, "trash", &["/files/notes.txt"]);
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2]);
+    let mut sent = wire(&shell, &mut cx);
+    open_menu(&shell, &mut cx, &[REG]);
+    choose(&shell, &mut cx, "trash");
+    validated(&shell, &mut cx, "trash", &["/files/notes.txt"]);
     let lines = sent();
     assert!(
         lines
@@ -225,19 +225,19 @@ fn move_to_trash_runs_on_the_menu_row(cx: &mut TestAppContext) {
             .any(|line| line.contains(r#""c":"trash""#) && line.contains("[2]")),
         "the row is trashed: {lines:?}"
     );
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn move_to_trash_runs_on_the_menu_row_by_click(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2]);
-    let mut sent = wire(&shell, cx);
-    open_menu(&shell, cx, &[REG]);
-    click(&shell, cx, "trash");
-    validated(&shell, cx, "trash", &["/files/notes.txt"]);
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2]);
+    let mut sent = wire(&shell, &mut cx);
+    open_menu(&shell, &mut cx, &[REG]);
+    click(&shell, &mut cx, "trash");
+    validated(&shell, &mut cx, "trash", &["/files/notes.txt"]);
     let lines = sent();
     assert!(
         lines
@@ -245,21 +245,21 @@ fn move_to_trash_runs_on_the_menu_row_by_click(cx: &mut TestAppContext) {
             .any(|line| line.contains(r#""c":"trash""#) && line.contains("[2]")),
         "the row is trashed: {lines:?}"
     );
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn properties_opens_its_card_on_the_menu_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2]);
-    let mut sent = wire(&shell, cx);
-    open_menu(&shell, cx, &[REG]);
-    choose(&shell, cx, "properties");
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2]);
+    let mut sent = wire(&shell, &mut cx);
+    open_menu(&shell, &mut cx, &[REG]);
+    choose(&shell, &mut cx, "properties");
     // The menu's own snapshot carries the same rows, so only what the validated choice sends is the card's.
     sent();
-    validated(&shell, cx, "properties", &["/files/notes.txt"]);
+    validated(&shell, &mut cx, "properties", &["/files/notes.txt"]);
     let lines = sent();
     assert!(
         lines
@@ -267,17 +267,17 @@ fn properties_opens_its_card_on_the_menu_row(cx: &mut TestAppContext) {
             .any(|line| line.contains(r#""op":"snapshot""#) && line.contains(r#""listing":1"#)),
         "the card snapshots the rows it asks about under their listing: {lines:?}"
     );
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let card = cx
         .debug_bounds("op3-card")
         .expect("the Properties card is drawn");
     let inside = card.center();
-    press_at(cx, f32::from(inside.x), f32::from(inside.y));
+    press_at(&mut cx, f32::from(inside.x), f32::from(inside.y));
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |shell, _| shell.properties.is_some()),
+        shell.read_with(&cx, |shell, _| shell.properties.is_some()),
         "a press on the card keeps it up"
     );
     let outside = (f32::from(card.origin.x) / 2., f32::from(card.origin.y) / 2.);
@@ -285,22 +285,22 @@ fn properties_opens_its_card_on_the_menu_row(cx: &mut TestAppContext) {
         outside.0 > 0. && outside.1 > 0.,
         "the scrim shows around the card: {card:?}"
     );
-    press_at(cx, outside.0, outside.1);
+    press_at(&mut cx, outside.0, outside.1);
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |shell, _| shell.properties.is_none()),
+        shell.read_with(&cx, |shell, _| shell.properties.is_none()),
         "a press on the scrim cancels the card"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// The actions one context's drawn, enabled, leaf-less rows offer, read off the painted model.
 fn drawn_actions(cx: &mut TestAppContext, rows: &[usize], kinds: &[u32]) -> Vec<String> {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, rows);
-    open_menu(&shell, cx, kinds);
-    let model = flea::jsondoc::parse(&read(&shell, cx, "contextMenuModel", &[])).unwrap();
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, rows);
+    open_menu(&shell, &mut cx, kinds);
+    let model = flea::jsondoc::parse(&read(&shell, &mut cx, "contextMenuModel", &[])).unwrap();
     let out = model
         .as_array()
         .unwrap()
@@ -312,7 +312,7 @@ fn drawn_actions(cx: &mut TestAppContext, rows: &[usize], kinds: &[u32]) -> Vec<
             (!disabled && !flyout && !action.is_empty()).then(|| action.to_owned())
         })
         .collect();
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     out
 }
 
@@ -324,14 +324,14 @@ fn delivered(
     action: &str,
     paths: &[&str],
 ) -> String {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, rows);
-    open_menu(&shell, cx, kinds);
-    choose(&shell, cx, action);
-    validated(&shell, cx, action, paths);
-    let said = status(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, rows);
+    open_menu(&shell, &mut cx, kinds);
+    choose(&shell, &mut cx, action);
+    validated(&shell, &mut cx, action, paths);
+    let said = status(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     said
 }
 
@@ -371,14 +371,14 @@ fn every_drawn_enabled_row_reaches_an_owner(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn add_to_favourites_adds_the_folder_on_the_menu_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
+    let (shell, mut cx) = open(cx);
     let rows: Vec<RowFacts> = vec![entry("alpha", DIR), entry("notes.txt", FILE)];
-    land(&shell, cx, "/files", rows, 1);
-    select(&shell, cx, &[0]);
-    open_menu(&shell, cx, &[0o040000]);
-    choose(&shell, cx, "addFavourite");
-    validated(&shell, cx, "addFavourite", &["/files/alpha"]);
-    assert_eq!(favourites(&shell, cx), ["/files/alpha"]);
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    land(&shell, &mut cx, "/files", rows, 1);
+    select(&shell, &mut cx, &[0]);
+    open_menu(&shell, &mut cx, &[0o040000]);
+    choose(&shell, &mut cx, "addFavourite");
+    validated(&shell, &mut cx, "addFavourite", &["/files/alpha"]);
+    assert_eq!(favourites(&shell, &mut cx), ["/files/alpha"]);
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

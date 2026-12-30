@@ -58,8 +58,8 @@ pub(super) fn actual_path_baseline(path: &str) -> Pixels {
         "the exact board path is the glyph oracle"
     );
     let mut app = super::super::fix11_paint_tests::app();
-    let handle = app
-        .open_window(size(px(1100.), px(700.)), |window, cx| {
+    let handle =
+        crate::test_window::open_headless(&app, size(px(1100.), px(700.)), |window, cx| {
             window.set_scale_factor(1.);
             window.set_rem_size(px(14.));
             let palette = CardPalette::from_theme(
@@ -82,7 +82,7 @@ pub(super) fn actual_path_baseline(path: &str) -> Pixels {
     app.update_window(handle.into(), |_, window, cx| {
         assert!(window.dispatch_keystroke(gpui::Keystroke::parse("tab").unwrap(), cx));
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let (run, paint, palette) = handle
@@ -107,8 +107,7 @@ pub(super) fn actual_path_baseline(path: &str) -> Pixels {
             (run, paint, view.palette)
         })
         .unwrap();
-    let image = app
-        .capture_screenshot(handle.into())
+    let image = crate::test_window::capture(&mut app, handle.into())
         .expect("actual editor WGPU screenshot");
     let rect = [
         f32::from(paint.mask.left()).ceil() as u32,
@@ -129,8 +128,8 @@ pub(super) fn actual_path_baseline(path: &str) -> Pixels {
     );
     let reference_x = 20. + f32::from(paint.origin) - origin as f32;
     assert!(reference_x + f32::from(run.line().width) < 398.);
-    let reference = app
-        .open_window(size(px(400.), px(80.)), |window, cx| {
+    let reference =
+        crate::test_window::open_headless(&app, size(px(400.), px(80.)), |window, cx| {
             window.set_scale_factor(1.);
             cx.new(|_| Reference {
                 run,
@@ -143,11 +142,10 @@ pub(super) fn actual_path_baseline(path: &str) -> Pixels {
     app.run_until_parked();
     app.update_window(reference.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
-    let reference_image = app
-        .capture_screenshot(reference.into())
+    let reference_image = crate::test_window::capture(&mut app, reference.into())
         .expect("actual reference WGPU screenshot");
     let expected = mask(
         &reference_image,

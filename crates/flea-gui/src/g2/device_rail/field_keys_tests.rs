@@ -16,8 +16,8 @@ impl Runner for Quiet {
 
 const SECRET: &str = "s3cret-\u{e9}";
 
-fn mounted(cx: &mut TestAppContext) -> (Entity<UnlockView>, &mut VisualTestContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| {
+fn mounted(cx: &mut TestAppContext) -> (Entity<UnlockView>, VisualTestContext) {
+    let (view, mut cx) = cx.add_window_view(|_, cx| {
         UnlockView::new(
             Arc::new(crate::test_catalogs::english()),
             Rc::new(Quiet),
@@ -25,18 +25,18 @@ fn mounted(cx: &mut TestAppContext) -> (Entity<UnlockView>, &mut VisualTestConte
         )
     });
     cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(cx, |v, w, cx| {
+    view.update_in(&mut cx, |v, w, cx| {
         v.open_for("/dev/test", "Test", 1024, "crypto_LUKS", w, cx)
     });
     cx.run_until_parked();
-    draw(cx);
+    draw(&mut cx);
     (view, cx)
 }
 
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|w, cx| {
         w.refresh();
-        w.draw(cx).clear(cx);
+        w.draw(cx);
     });
 }
 
@@ -99,16 +99,16 @@ fn shaped(view: &Entity<UnlockView>, cx: &mut VisualTestContext) -> String {
 
 #[gpui::test]
 fn backspace_after_a_refused_try_clears_every_held_dot(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
-    refused(&view, cx);
+    let (view, mut cx) = mounted(cx);
+    refused(&view, &mut cx);
     cx.simulate_keystrokes("backspace");
     assert_eq!(
-        dots(&view, cx),
+        dots(&view, &mut cx),
         0,
         "one Backspace clears dots whose bytes went to udisks"
     );
-    assert_eq!(painted(&view, cx), "");
-    let state = reading(&view, cx);
+    assert_eq!(painted(&view, &mut cx), "");
+    let state = reading(&view, &mut cx);
     assert!(
         state.contains("\"noteIsError\":false") && state.contains("\"masked\":false"),
         "the erase clears the refusal as typing does: {state}"
@@ -116,7 +116,7 @@ fn backspace_after_a_refused_try_clears_every_held_dot(cx: &mut TestAppContext) 
     cx.simulate_input("ab");
     cx.simulate_keystrokes("backspace");
     assert_eq!(
-        dots(&view, cx),
+        dots(&view, &mut cx),
         1,
         "then Backspace deletes one typed character"
     );
@@ -124,49 +124,49 @@ fn backspace_after_a_refused_try_clears_every_held_dot(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn delete_after_a_refused_try_clears_every_held_dot(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
-    refused(&view, cx);
+    let (view, mut cx) = mounted(cx);
+    refused(&view, &mut cx);
     cx.simulate_keystrokes("delete");
-    assert_eq!(dots(&view, cx), 0);
+    assert_eq!(dots(&view, &mut cx), 0);
 }
 
 #[gpui::test]
 fn the_eye_over_held_dots_keeps_them_and_reveals_nothing(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
-    refused(&view, cx);
-    let at = eye(&view, cx);
-    press(at, cx);
+    let (view, mut cx) = mounted(cx);
+    refused(&view, &mut cx);
+    let at = eye(&view, &mut cx);
+    press(at, &mut cx);
     assert!(
-        view.read_with(cx, |v, _| v.host.card.as_ref().unwrap().field.revealed),
+        view.read_with(&cx, |v, _| v.host.card.as_ref().unwrap().field.revealed),
         "the press reaches the eye"
     );
     assert_eq!(
-        painted(&view, cx),
+        painted(&view, &mut cx),
         "\u{2022}".repeat(7),
         "the bytes went to udisks"
     );
-    assert!(reading(&view, cx).contains("\"revealed\":false"));
+    assert!(reading(&view, &mut cx).contains("\"revealed\":false"));
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
-    assert_eq!(dots(&view, cx), 7);
+    assert_eq!(dots(&view, &mut cx), 7);
 }
 
 #[gpui::test]
 fn holding_the_eye_shows_the_typed_text_until_the_release(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
+    let (view, mut cx) = mounted(cx);
     cx.simulate_input(SECRET);
     assert_eq!(
-        painted(&view, cx),
+        painted(&view, &mut cx),
         "\u{2022}".repeat(SECRET.chars().count())
     );
-    let at = eye(&view, cx);
-    press(at, cx);
-    assert!(reading(&view, cx).contains("\"revealed\":true"));
+    let at = eye(&view, &mut cx);
+    press(at, &mut cx);
+    assert!(reading(&view, &mut cx).contains("\"revealed\":true"));
     assert_eq!(
-        painted(&view, cx),
+        painted(&view, &mut cx),
         SECRET,
         "the held eye shows what was typed"
     );
-    view.read_with(cx, |v, _| {
+    view.read_with(&cx, |v, _| {
         let entry = &v.host.card.as_ref().unwrap().field.entry;
         assert!(
             !entry.text.contains("s3cret"),
@@ -175,11 +175,11 @@ fn holding_the_eye_shows_the_typed_text_until_the_release(cx: &mut TestAppContex
     });
     cx.simulate_input("x");
     assert_eq!(
-        painted(&view, cx),
+        painted(&view, &mut cx),
         format!("{SECRET}x"),
         "typing under a held eye shows the new text"
     );
-    assert!(shaped(&view, cx).contains("s3cret"));
+    assert!(shaped(&view, &mut cx).contains("s3cret"));
     // Dispatch directly because simulate_mouse_up can run a frame before it returns.
     cx.update(|window, cx| {
         window.dispatch_event(
@@ -196,95 +196,95 @@ fn holding_the_eye_shows_the_typed_text_until_the_release(cx: &mut TestAppContex
             "the release drops the shown copy before repaint"
         );
     });
-    assert!(reading(&view, cx).contains("\"revealed\":false"));
+    assert!(reading(&view, &mut cx).contains("\"revealed\":false"));
     assert_eq!(
-        painted(&view, cx),
+        painted(&view, &mut cx),
         "\u{2022}".repeat(SECRET.chars().count() + 1)
     );
 }
 
 #[gpui::test]
 fn deactivating_the_window_releases_the_eye(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
+    let (view, mut cx) = mounted(cx);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     assert!(cx.update(|window, _| window.is_window_active()));
     cx.simulate_input(SECRET);
-    press(eye(&view, cx), cx);
-    assert_eq!(painted(&view, cx), SECRET);
+    press(eye(&view, &mut cx), &mut cx);
+    assert_eq!(painted(&view, &mut cx), SECRET);
 
     cx.deactivate_window();
     cx.run_until_parked();
     assert!(!cx.update(|window, _| window.is_window_active()));
-    assert!(reading(&view, cx).contains("\"revealed\":false"));
-    assert!(!shaped(&view, cx).contains("s3cret"));
+    assert!(reading(&view, &mut cx).contains("\"revealed\":false"));
+    assert!(!shaped(&view, &mut cx).contains("s3cret"));
     assert_eq!(
-        painted(&view, cx),
+        painted(&view, &mut cx),
         "\u{2022}".repeat(SECRET.chars().count())
     );
 }
 
 #[gpui::test]
 fn a_release_dragged_off_the_eye_still_masks(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
+    let (view, mut cx) = mounted(cx);
     cx.simulate_input(SECRET);
-    draw(cx);
-    let at = eye(&view, cx);
-    press(at, cx);
-    assert_eq!(painted(&view, cx), SECRET);
+    draw(&mut cx);
+    let at = eye(&view, &mut cx);
+    press(at, &mut cx);
+    assert_eq!(painted(&view, &mut cx), SECRET);
     let away = gpui::point(gpui::px(5.), gpui::px(5.));
     cx.simulate_mouse_move(away, Some(MouseButton::Left), Modifiers::default());
     cx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
-    assert!(reading(&view, cx).contains("\"revealed\":false"));
-    assert!(!painted(&view, cx).contains("s3cret"));
+    assert!(reading(&view, &mut cx).contains("\"revealed\":false"));
+    assert!(!painted(&view, &mut cx).contains("s3cret"));
 }
 
 #[gpui::test]
 fn a_release_outside_the_window_still_masks(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
+    let (view, mut cx) = mounted(cx);
     cx.simulate_input(SECRET);
-    draw(cx);
-    let at = eye(&view, cx);
-    press(at, cx);
-    assert_eq!(painted(&view, cx), SECRET);
+    draw(&mut cx);
+    let at = eye(&view, &mut cx);
+    press(at, &mut cx);
+    assert_eq!(painted(&view, &mut cx), SECRET);
     let outside = gpui::point(gpui::px(1300.), gpui::px(900.));
     cx.simulate_mouse_move(outside, Some(MouseButton::Left), Modifiers::default());
     cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
-    assert!(reading(&view, cx).contains("\"revealed\":false"));
-    assert!(!painted(&view, cx).contains("s3cret"));
+    assert!(reading(&view, &mut cx).contains("\"revealed\":false"));
+    assert!(!painted(&view, &mut cx).contains("s3cret"));
 }
 
 #[gpui::test]
 fn unlock_with_the_eye_held_keeps_no_shown_copy(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
+    let (view, mut cx) = mounted(cx);
     cx.simulate_input(SECRET);
-    draw(cx);
-    press(eye(&view, cx), cx);
-    assert!(reading(&view, cx).contains("\"revealed\":true"));
-    assert_eq!(painted(&view, cx), SECRET);
+    draw(&mut cx);
+    press(eye(&view, &mut cx), &mut cx);
+    assert!(reading(&view, &mut cx).contains("\"revealed\":true"));
+    assert_eq!(painted(&view, &mut cx), SECRET);
     cx.simulate_keystrokes("enter");
-    assert!(reading(&view, cx).contains("\"phase\":\"unlocking\""));
-    assert!(reading(&view, cx).contains("\"revealed\":false"));
+    assert!(reading(&view, &mut cx).contains("\"phase\":\"unlocking\""));
+    assert!(reading(&view, &mut cx).contains("\"revealed\":false"));
     assert!(
-        !shaped(&view, cx).contains("s3cret"),
+        !shaped(&view, &mut cx).contains("s3cret"),
         "Unlock drops the shown copy"
     );
 }
 
 #[gpui::test]
 fn close_with_the_eye_held_keeps_no_shown_copy(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
+    let (view, mut cx) = mounted(cx);
     cx.simulate_input(SECRET);
-    draw(cx);
-    press(eye(&view, cx), cx);
-    assert_eq!(painted(&view, cx), SECRET);
+    draw(&mut cx);
+    press(eye(&view, &mut cx), &mut cx);
+    assert_eq!(painted(&view, &mut cx), SECRET);
     cx.simulate_keystrokes("escape");
     assert!(
-        view.read_with(cx, |v, _| v.reading().is_none()),
+        view.read_with(&cx, |v, _| v.reading().is_none()),
         "esc closes the card"
     );
     assert!(
-        !shaped(&view, cx).contains("s3cret"),
+        !shaped(&view, &mut cx).contains("s3cret"),
         "Close drops the shown copy"
     );
 }
@@ -309,7 +309,7 @@ fn the_cards_own_backspace_clears_held_dots_too() {
 
 #[gpui::test]
 fn unlock_leaves_composing_keys_with_no_key_char_to_the_platform(cx: &mut TestAppContext) {
-    let (view, cx) = mounted(cx);
+    let (view, mut cx) = mounted(cx);
     cx.update(|window, cx| {
         let key = gpui::Keystroke {
             key: "a".into(),
@@ -328,14 +328,14 @@ fn unlock_leaves_composing_keys_with_no_key_char_to_the_platform(cx: &mut TestAp
         );
         assert!(result.propagate);
     });
-    assert_eq!(dots(&view, cx), 0);
+    assert_eq!(dots(&view, &mut cx), 0);
     cx.simulate_input("\u{e1}");
-    assert_eq!(dots(&view, cx), 1);
+    assert_eq!(dots(&view, &mut cx), 1);
 }
 
 #[gpui::test]
 fn unlock_password_eye_remasks_on_space_release_and_tab(cx: &mut TestAppContext) {
-    let (view, visual) = mounted(cx);
+    let (view, mut visual) = mounted(cx);
     let tab = || gpui::KeyDownEvent {
         keystroke: gpui::Keystroke::parse("tab").unwrap(),
         is_held: false,
@@ -343,7 +343,7 @@ fn unlock_password_eye_remasks_on_space_release_and_tab(cx: &mut TestAppContext)
     };
     visual.simulate_input(SECRET);
     visual.simulate_event(tab());
-    assert!(reading(&view, visual).contains(r#""focus":"eye""#));
+    assert!(reading(&view, &mut visual).contains(r#""focus":"eye""#));
     let space = gpui::Keystroke::parse("space").unwrap();
     let down = || gpui::KeyDownEvent {
         keystroke: space.clone(),
@@ -351,12 +351,12 @@ fn unlock_password_eye_remasks_on_space_release_and_tab(cx: &mut TestAppContext)
         prefer_character_input: false,
     };
     visual.simulate_event(down());
-    assert!(reading(&view, visual).contains(r#""revealed":true"#));
+    assert!(reading(&view, &mut visual).contains(r#""revealed":true"#));
     visual.simulate_event(gpui::KeyUpEvent {
         keystroke: space.clone(),
     });
-    assert!(reading(&view, visual).contains(r#""revealed":false"#));
+    assert!(reading(&view, &mut visual).contains(r#""revealed":false"#));
     visual.simulate_event(down());
     visual.simulate_event(tab());
-    assert!(reading(&view, visual).contains(r#""revealed":false"#));
+    assert!(reading(&view, &mut visual).contains(r#""revealed":false"#));
 }

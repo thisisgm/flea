@@ -38,7 +38,7 @@ fn r20_frame(f: &mut Fixture) -> Vec<usize> {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         r20_drawn(picker.read(cx), cx)
     })
 }

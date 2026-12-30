@@ -9,10 +9,10 @@ thread_local! { static LAUNCHED: RefCell<Vec<Vec<String>>> = const { RefCell::ne
 
 #[gpui::test]
 fn pb_network_2_control_t_opens_the_shown_directory(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("child", true)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("child", true)], 1);
     LAUNCHED.with(|calls| calls.borrow_mut().clear());
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.opener[0].launch = |argv| {
             LAUNCHED.with(|calls| calls.borrow_mut().push(argv.to_vec()));
             (Some(0), String::new())
@@ -23,18 +23,18 @@ fn pb_network_2_control_t_opens_the_shown_directory(cx: &mut TestAppContext) {
     let calls = LAUNCHED.with(|calls| calls.borrow().clone());
     assert_eq!(calls.len(), 1, "the terminal key must run its launcher");
     assert_eq!(&calls[0][1..], &["--terminal", "/files"]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_network_2_quick_look_snaps_open_and_closed(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let mut file = row("opaque.bin", false);
     file.kind = "Binary file".into();
-    land(&shell, cx, "/files", vec![file], 1);
+    land(&shell, &mut cx, "/files", vec![file], 1);
     cx.update(|_, cx| cx.set_reduce_motion(false));
     cx.simulate_keystrokes("space");
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     let top = |cx: &mut gpui::VisualTestContext| {
         f32::from(
             cx.debug_bounds("pv1-card")
@@ -43,9 +43,9 @@ fn pb_network_2_quick_look_snaps_open_and_closed(cx: &mut TestAppContext) {
                 .y,
         )
     };
-    let first = top(cx);
-    super::preview_tests::draw(cx);
-    assert_eq!(top(cx), first);
+    let first = top(&mut cx);
+    super::preview_tests::draw(&mut cx);
+    assert_eq!(top(&mut cx), first);
     let button = cx.debug_bounds("pv1-open-with").unwrap();
     let events = std::rc::Rc::new(RefCell::new(Vec::new()));
     let seen = events.clone();
@@ -61,14 +61,14 @@ fn pb_network_2_quick_look_snaps_open_and_closed(cx: &mut TestAppContext) {
         })
     });
     cx.simulate_keystrokes("escape");
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     assert!(cx.debug_bounds("pv1-card").is_none());
     assert!(cx.debug_bounds("pv1-open-with").is_none());
     cx.simulate_click(button.center(), gpui::Modifiers::none());
     assert!(!events
         .borrow()
         .contains(&crate::g2::quick_look_overlay::Event::OpenWith));
-    assert!(shell.read_with(cx, |shell, cx| shell
+    assert!(shell.read_with(&cx, |shell, cx| shell
         .quick_look
         .as_ref()
         .unwrap()
@@ -77,21 +77,21 @@ fn pb_network_2_quick_look_snaps_open_and_closed(cx: &mut TestAppContext) {
         .subject()
         .is_none()));
     drop(subscription);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn text_gate(cx: &mut TestAppContext, class: &str, limit: u64) {
-    let (shell, cx) = open_root_with(
+    let (shell, mut cx) = open_root_with(
         cx,
         r#""keys":"default","view":"columns","preview":{"column":true,"thumbNetwork":true,"thumbPhone":true}"#,
         None,
     );
-    land(&shell, cx, "/files", Vec::new(), 1);
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
     let mut file = row("large.txt", false);
     file.mode = 0o100644;
     file.icon = "text-plain".into();
     file.size = 400_000;
-    land(&shell, cx, "/files", vec![file], 2);
+    land(&shell, &mut cx, "/files", vec![file], 2);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive(
@@ -105,8 +105,8 @@ fn text_gate(cx: &mut TestAppContext, class: &str, limit: u64) {
             )
         })
     });
-    super::menus_tests::settle(cx);
-    let gate = shell.read_with(cx, |shell, cx| {
+    super::menus_tests::settle(&mut cx);
+    let gate = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).expect("the column is mounted");
         let preview = preview.read(cx);
         let frame = preview
@@ -135,8 +135,8 @@ fn text_gate(cx: &mut TestAppContext, class: &str, limit: u64) {
                 )
             })
         });
-        super::menus_tests::settle(cx);
-        let limit = shell.read_with(cx, |shell, cx| {
+        super::menus_tests::settle(&mut cx);
+        let limit = shell.read_with(&cx, |shell, cx| {
             let preview = shell.selection_preview(0).unwrap();
             let preview = preview.read(cx);
             let frame = preview.pending.as_ref().or(preview.drawn.as_ref()).unwrap();
@@ -150,7 +150,7 @@ fn text_gate(cx: &mut TestAppContext, class: &str, limit: u64) {
             "reclassification also replaces the current text policy"
         );
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -171,12 +171,12 @@ fn pb_network_2_local_text_keeps_the_local_gate(cx: &mut TestAppContext) {
 #[gpui::test]
 fn pb_network_2_network_thumbnail_menu_changes_the_class_setting(cx: &mut TestAppContext) {
     use super::menus_tests::{actions, choose, right_click, settle};
-    let (shell, cx) = open_root_with(
+    let (shell, mut cx) = open_root_with(
         cx,
         r#""keys":"default","view":"list","menu":{"hidden":[]}"#,
         None,
     );
-    land(&shell, cx, "/files", Vec::new(), 1);
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive(
@@ -190,23 +190,23 @@ fn pb_network_2_network_thumbnail_menu_changes_the_class_setting(cx: &mut TestAp
             )
         })
     });
-    settle(cx);
+    settle(&mut cx);
     // Below the empty listing the right click lands on the background menu, which holds the view rows.
-    right_click(cx, 600., 500.);
-    settle(cx);
+    right_click(&mut cx, 600., 500.);
+    settle(&mut cx);
     assert!(
-        actions(&shell, cx).contains(&"extThumbs".to_owned()),
+        actions(&shell, &mut cx).contains(&"extThumbs".to_owned()),
         "a network folder offers its class switch: {:?}, class {:?}",
-        actions(&shell, cx),
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        actions(&shell, &mut cx),
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .sizes
             .class()
             .map(str::to_owned))
     );
-    choose(&shell, cx, "extThumbs");
-    let on = shell.read_with(cx, |shell, _| {
+    choose(&shell, &mut cx, "extThumbs");
+    let on = shell.read_with(&cx, |shell, _| {
         shell
             .launch
             .settings
@@ -220,7 +220,7 @@ fn pb_network_2_network_thumbnail_menu_changes_the_class_setting(cx: &mut TestAp
         Some(true),
         "the menu enables thumbnails for the storage class"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -256,7 +256,7 @@ fn pb_network_2_remote_code_sends_bounded_text_instead_of_its_path(cx: &mut Test
     let body = "fn main() {}\n";
     std::fs::write(sandbox.0.join("main.rs"), body).unwrap();
     let path = sandbox.0.to_str().unwrap();
-    let (shell, cx) = open_root_with(
+    let (shell, mut cx) = open_root_with(
         cx,
         r#""keys":"default","view":"columns","preview":{"column":true,"thumbNetwork":true}"#,
         None,
@@ -265,11 +265,11 @@ fn pb_network_2_remote_code_sends_bounded_text_instead_of_its_path(cx: &mut Test
     file.mode = 0o100644;
     file.icon = "text-x-rust".into();
     file.size = body.len() as u64;
-    land(&shell, cx, "/files", Vec::new(), 1);
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
     cx.simulate_keystrokes("ctrl-l");
     cx.simulate_input(path);
     cx.simulate_keystrokes("enter");
-    land(&shell, cx, path, vec![file], 2);
+    land(&shell, &mut cx, path, vec![file], 2);
     sent();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -284,7 +284,7 @@ fn pb_network_2_remote_code_sends_bounded_text_instead_of_its_path(cx: &mut Test
             )
         })
     });
-    super::menus_tests::settle(cx);
+    super::menus_tests::settle(&mut cx);
     let code = sent()
         .iter()
         .filter_map(|line| jsondoc::parse(line).ok())
@@ -295,5 +295,5 @@ fn pb_network_2_remote_code_sends_bounded_text_instead_of_its_path(cx: &mut Test
         code.get("path").is_none(),
         "the code backend receives bytes, never the remote path"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

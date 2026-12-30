@@ -35,38 +35,38 @@ fn refused_clash(
     view: View,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     super::super::rename_tests::Lines,
 ) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     let rows = vec![
         super::super::test_shell::row("alpha", true),
         super::super::test_shell::row("beta", true),
         super::super::test_shell::row("notes.txt", false),
         super::super::test_shell::row("gamma.txt", false),
     ];
-    super::super::test_shell::land(&shell, cx, "/files", rows, 2);
-    switch(&shell, cx, view);
+    super::super::test_shell::land(&shell, &mut cx, "/files", rows, 2);
+    switch(&shell, &mut cx, view);
     sent(&mut lines);
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("beta.md");
     cx.simulate_keystrokes("enter");
     assert_eq!(sent(&mut lines), [CLASH_SEND]);
-    receive(&shell, cx, clash_refusal());
-    draw(cx);
+    receive(&shell, &mut cx, clash_refusal());
+    draw(&mut cx);
     (shell, cx, lines)
 }
 
 fn clash_grows_the_row(cx: &mut TestAppContext, view: View) {
-    let (shell, cx, _lines) = refused_clash(cx, view);
+    let (shell, mut cx, _lines) = refused_clash(cx, view);
     assert_eq!(
-        editing(&shell, cx).map(|(row, text, _)| (row, text)),
+        editing(&shell, &mut cx).map(|(row, text, _)| (row, text)),
         Some((2, "beta.md".into())),
         "{view:?} keeps the editor open on the clashing draft"
     );
-    let (said, exists) = shell.read_with(cx, |shell, _| {
+    let (said, exists) = shell.read_with(&cx, |shell, _| {
         let said = shell.rename.edit.as_ref().unwrap().error.clone();
         (
             said,
@@ -84,15 +84,15 @@ fn clash_grows_the_row(cx: &mut TestAppContext, view: View) {
             .unwrap_or_default();
         crate::list::Palette::inherited(&window.text_style(), theme).error
     });
-    let (area, frame_ink, error_ink) = shell.read_with(cx, |shell, _| {
+    let (area, frame_ink, error_ink) = shell.read_with(&cx, |shell, _| {
         let line = &shell.rename.edit.as_ref().unwrap().line;
         (line.error_area, line.frame_ink, line.error_ink)
     });
-    let frame = frame(&shell, cx).expect("the field drew over the row");
+    let frame = frame(&shell, &mut cx).expect("the field drew over the row");
     let area = area.expect("the refusal drew under the field");
     let row = match view {
         View::Columns => crate::list::pane::ROW_HEIGHT,
-        _ => shell.read_with(cx, |shell, _| {
+        _ => shell.read_with(&cx, |shell, _| {
             shell.panes[0]
                 .as_ref()
                 .unwrap()
@@ -103,9 +103,9 @@ fn clash_grows_the_row(cx: &mut TestAppContext, view: View) {
                 .row
         }),
     };
-    let bounds = clip(&shell, cx, view);
-    let scroll = scrolled(&shell, cx, view);
-    let grow = shell.read_with(cx, |shell, _| {
+    let bounds = clip(&shell, &mut cx, view);
+    let scroll = scrolled(&shell, &mut cx, view);
+    let grow = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         match view {
             View::Columns => {
@@ -128,7 +128,7 @@ fn clash_grows_the_row(cx: &mut TestAppContext, view: View) {
         "{view:?} draws the refusal in the error ink"
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .rename
             .edit
             .as_ref()
@@ -156,7 +156,7 @@ fn clash_grows_the_row(cx: &mut TestAppContext, view: View) {
         "{view:?} keeps the refusal clear of the row below: {area:?} against {:?}",
         top(3)
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -219,15 +219,15 @@ fn drawn_band(shell: &Entity<Shell>, cx: &mut VisualTestContext, view: View) -> 
 
 // A grown view reports the band it drew as errorHeight, so the readers agree with the paint.
 fn error_height_is_the_drawn_band(cx: &mut TestAppContext, view: View) {
-    let (shell, cx, _lines) = refused_clash(cx, view);
-    let drawn = drawn_band(&shell, cx, view);
+    let (shell, mut cx, _lines) = refused_clash(cx, view);
+    let drawn = drawn_band(&shell, &mut cx, view);
     assert!(drawn > 0., "{view:?} grew its row for the refusal");
-    let reported = error_height(&shell, cx);
+    let reported = error_height(&shell, &mut cx);
     assert!(
         (reported - drawn).abs() < 0.01,
         "{view:?} reports the band it drew: {reported} against {drawn}"
     );
-    let state = flea::jsondoc::parse(&read(&shell, cx, "renameState", &[])).unwrap();
+    let state = flea::jsondoc::parse(&read(&shell, &mut cx, "renameState", &[])).unwrap();
     let height = |key| {
         state
             .get(key)
@@ -236,7 +236,7 @@ fn error_height_is_the_drawn_band(cx: &mut TestAppContext, view: View) {
     };
     assert!(height("rowHeight") > height("normalRowHeight"), "{state:?}");
     assert_eq!(height("currentRowHeight"), height("rowHeight"));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -252,8 +252,8 @@ fn a_clashing_columns_rename_reports_its_drawn_band_as_errorheight(cx: &mut Test
 // Grid draws the refusal under its tile without growing the tile, and reports the caption line and gap v0.3.12 reports.
 #[gpui::test]
 fn a_clashing_grid_rename_reports_the_caption_band_as_errorheight(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = refused_clash(cx, View::Grid);
-    let (area, gap) = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _lines) = refused_clash(cx, View::Grid);
+    let (area, gap) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let typeface = host.list.borrow().typeface.clone();
         (
@@ -268,20 +268,20 @@ fn a_clashing_grid_rename_reports_the_caption_band_as_errorheight(cx: &mut TestA
             crate::list::Metrics::for_typeface(&typeface).gap,
         )
     });
-    let reported = error_height(&shell, cx);
+    let reported = error_height(&shell, &mut cx);
     let caption = f32::from(area.size.height) + gap;
     assert!(
         (reported - caption).abs() < 0.5,
         "Grid reports the caption line and gap: {reported} against {caption}"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // Grid never grows its row, so the refusal paints the window ground under itself; a grown row keeps its own plate instead.
 #[gpui::test]
 fn a_clashing_grid_rename_paints_its_refusal_on_the_window_ground(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = refused_clash(cx, View::Grid);
-    let (area, ground) = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _lines) = refused_clash(cx, View::Grid);
+    let (area, ground) = shell.read_with(&cx, |shell, _| {
         let line = &shell.rename.edit.as_ref().unwrap().line;
         (line.error_area, line.error_ground)
     });
@@ -291,5 +291,5 @@ fn a_clashing_grid_rename_paints_its_refusal_on_the_window_ground(cx: &mut TestA
         Some(area),
         "Grid paints the refusal on the window ground"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

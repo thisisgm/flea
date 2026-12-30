@@ -152,7 +152,7 @@ mod tests {
             AppContext, FrameOutcome, FrameTerminal, PresentationTime, RequestFrameOptions,
         };
         let (backend, _requests) = Backend::test_channel();
-        let (root, cx) = cx.add_window_view(|_, cx| Root {
+        let (root, mut cx) = cx.add_window_view(|_, cx| Root {
             shell: cx.new(|cx| {
                 let mut shell = shell_with(backend, cx);
                 shell.strip.tabs[0].tabs = Some(Tabs {
@@ -172,19 +172,20 @@ mod tests {
                 shell
             }),
         });
-        let shell = root.read_with(cx, |root, _| root.shell.clone());
-        cx.enable_frame_feedback();
+        let shell = root.read_with(&cx, |root, _| root.shell.clone());
+        cx.platform_window().enable_frame_feedback();
         cx.update(|_, cx| {
             Shell::observe_empty_omi_shell_renders(cx);
             shell.update(cx, |_, cx| cx.notify());
         });
         cx.run_until_parked();
         let submit = |cx: &mut gpui::VisualTestContext| {
-            cx.simulate_frame_request(RequestFrameOptions {
-                require_presentation: true,
-                ..Default::default()
-            });
-            cx.run_until_parked();
+            cx.platform_window()
+                .simulate_frame_request(RequestFrameOptions {
+                    require_presentation: true,
+                    ..Default::default()
+                });
+            cx.run_until_parked_with_frame();
             cx.update(|window, _| window.presented_frames().unwrap().committed)
         };
         let presented = || {
@@ -193,8 +194,8 @@ mod tests {
                 clock_id: None,
             })
         };
-        let first = submit(cx);
-        let draw = shell.read_with(cx, |shell, _| {
+        let first = submit(&mut cx);
+        let draw = shell.read_with(&cx, |shell, _| {
             let frames = shell.strip.frames.borrow();
             assert!(frames.observer.is_some());
             assert_eq!(
@@ -209,15 +210,15 @@ mod tests {
                 .1
                 .draw
         });
-        cx.simulate_frame_terminal(FrameTerminal {
+        cx.platform_window().simulate_frame_terminal(FrameTerminal {
             frame_id: first,
             outcome: presented(),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let renders = cx.update(|_, cx| Shell::empty_omi_shell_renders(cx));
-        root.update(cx, |_, cx| cx.notify());
-        let second = submit(cx);
-        shell.read_with(cx, |shell, _| {
+        cx.update(|window, cx| window.draw(cx));
+        let second = submit(&mut cx);
+        shell.read_with(&cx, |shell, _| {
             let frames = shell.strip.frames.borrow();
             let next = frames
                 .pending
@@ -238,18 +239,18 @@ mod tests {
             renders,
             "Shell stayed cached"
         );
-        cx.simulate_frame_terminal(FrameTerminal {
+        cx.platform_window().simulate_frame_terminal(FrameTerminal {
             frame_id: second,
             outcome: FrameOutcome::Discarded,
         });
         cx.run_until_parked();
-        let third = submit(cx);
-        cx.simulate_frame_terminal(FrameTerminal {
+        let third = submit(&mut cx);
+        cx.platform_window().simulate_frame_terminal(FrameTerminal {
             frame_id: third,
             outcome: presented(),
         });
-        cx.run_until_parked();
-        shell.read_with(cx, |shell, _| {
+        cx.run_until_parked_with_frame();
+        shell.read_with(&cx, |shell, _| {
             let frames = shell.strip.frames.borrow();
             assert_eq!(frames.frames, 2, "only the two presented receipts count");
             assert_eq!(frames.lost, 0);

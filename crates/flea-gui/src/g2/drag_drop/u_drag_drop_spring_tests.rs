@@ -53,7 +53,7 @@ fn ey264_a_folder_sprung_open_under_a_still_pointer_lights_the_row_now_under_it(
     );
     vcx.simulate_mouse_move(folder, Some(MouseButton::Left), Modifiers::default());
     vcx.run_until_parked();
-    vcx.executor().advance_clock(Duration::from_millis(300));
+    vcx.advance_clock(Duration::from_millis(300));
     vcx.run_until_parked();
     let asked = drain(&mut lines);
     assert!(
@@ -88,11 +88,11 @@ fn ey264_a_folder_sprung_open_under_a_still_pointer_lights_the_row_now_under_it(
             );
         })
         .unwrap();
-    vcx.executor().advance_clock(Duration::from_millis(200));
+    vcx.advance_clock(Duration::from_millis(200));
     vcx.run_until_parked();
     vcx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     vcx.run_until_parked();
     let path = handle

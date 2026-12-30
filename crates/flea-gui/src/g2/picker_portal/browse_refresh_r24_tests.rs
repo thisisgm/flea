@@ -8,11 +8,7 @@ use crate::g2::picker_portal::pointer_tests::notch;
 use crate::grid::geometry::ThumbSize;
 use gpui::{px, size, TestAppContext};
 
-pub(super) fn r24_open<'a>(
-    cx: &'a mut TestAppContext,
-    thumb: &str,
-    names: &[String],
-) -> Fixture<'a> {
+pub(super) fn r24_open(cx: &mut TestAppContext, thumb: &str, names: &[String]) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
     f.listing.say(Line::Reply(
@@ -102,7 +98,7 @@ pub(super) fn r24_frame(f: &mut Fixture) -> Seen {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         r24_seen(picker.read(cx), cx)
     })
 }

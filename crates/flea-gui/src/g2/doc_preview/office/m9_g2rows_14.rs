@@ -61,7 +61,7 @@ fn view_on(cx: &mut TestAppContext) -> WindowHandle<OfficeView> {
 
 fn image(width: u32, height: u32) -> Arc<RenderImage> {
     let buffer = image::RgbaImage::from_pixel(width, height, image::Rgba([255; 4]));
-    Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))
+    Arc::new(crate::image_frame::still(buffer))
 }
 
 fn disabled_zoom_controls(bar: &Bar) -> bool {

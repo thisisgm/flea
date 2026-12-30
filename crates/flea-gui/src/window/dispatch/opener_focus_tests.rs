@@ -24,27 +24,27 @@ fn parked_archive(
     dual: bool,
 ) -> (
     Entity<crate::state::Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     Actions,
     Vec<gpui::Subscription>,
     usize,
     usize,
 ) {
-    let (shell, cx, (actions, _), keep) = shell(cx);
+    let (shell, mut cx, (actions, _), keep) = shell(cx);
     if dual {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.set_view(View::Dual, window, cx))
         });
-        let right = asked_on(&shell, cx, 1);
-        land_on(&shell, cx, 1, &right, vec![row("gamma", true)], 1, 1);
+        let right = asked_on(&shell, &mut cx, 1);
+        land_on(&shell, &mut cx, 1, &right, vec![row("gamma", true)], 1, 1);
     }
     cx.simulate_keystrokes("f5");
-    let count = shell.read_with(cx, |shell, _| {
+    let count = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.first_count()
     });
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         (0..count)
@@ -54,21 +54,21 @@ fn parked_archive(
         2,
     );
     let (backend, mut windows) = Backend::test_channel();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.backend = Some(backend);
         *host.selected = vec![900];
     });
     cx.simulate_keystrokes("enter");
-    let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.sequence);
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"kinds":[32768]}}"#),
     );
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"validate","action":"open","id":{id},"ok":true,"paths":["/files/backup.tar.zst"]}}"#
         ),
@@ -108,78 +108,78 @@ fn deliver_rows(
 
 #[gpui::test]
 fn gh350_archive_wait_ends_quietly_when_focus_moves_to_the_other_pane(cx: &mut TestAppContext) {
-    let (shell, cx, actions, _keep, start, count) = parked_archive(cx, true);
+    let (shell, mut cx, actions, _keep, start, count) = parked_archive(cx, true);
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     cx.simulate_keystrokes("tab");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.focus_side),
+        shell.read_with(&cx, |shell, _| shell.focus_side),
         1,
         "Tab moves focus to the right pane"
     );
     actions.borrow_mut().clear();
-    let before = status(&shell, cx);
-    deliver_rows(&shell, cx, start, count, "backup.tar.zst");
+    let before = status(&shell, &mut cx);
+    deliver_rows(&shell, &mut cx, start, count, "backup.tar.zst");
     assert!(
         actions.borrow().is_empty(),
         "a bare preview acts on the focused pane's cursor, so the abandoned wait must not preview: {:?}",
         actions.borrow()
     );
-    assert_eq!(looking(&shell, cx), "false", "no Quick Look opens");
+    assert_eq!(looking(&shell, &mut cx), "false", "no Quick Look opens");
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         before,
         "an abandoned wait posts no refusal"
     );
     assert!(
-        !shell.read_with(cx, |shell, _| shell.open_selection_parked(0)),
+        !shell.read_with(&cx, |shell, _| shell.open_selection_parked(0)),
         "the abandoned wait releases its capture"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_archive_wait_ends_quietly_when_the_cursor_leaves_its_row(cx: &mut TestAppContext) {
-    let (shell, cx, actions, _keep, start, count) = parked_archive(cx, false);
+    let (shell, mut cx, actions, _keep, start, count) = parked_archive(cx, false);
     cx.simulate_keystrokes("down");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+        shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
         901,
         "down moves the cursor off the archive row"
     );
     actions.borrow_mut().clear();
-    let before = status(&shell, cx);
-    deliver_rows(&shell, cx, start, count, "backup.tar.zst");
+    let before = status(&shell, &mut cx);
+    deliver_rows(&shell, &mut cx, start, count, "backup.tar.zst");
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         before,
         "an abandoned wait posts no not_loaded refusal"
     );
     assert!(actions.borrow().is_empty(), "{:?}", actions.borrow());
-    assert_eq!(looking(&shell, cx), "false", "no Quick Look opens");
+    assert_eq!(looking(&shell, &mut cx), "false", "no Quick Look opens");
     assert!(
-        !shell.read_with(cx, |shell, _| shell.open_selection_parked(0)),
+        !shell.read_with(&cx, |shell, _| shell.open_selection_parked(0)),
         "the abandoned wait releases its capture"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_archive_wait_when_its_row_vanishes(cx: &mut TestAppContext) {
-    let (shell, cx, actions, _keep, start, count) = parked_archive(cx, false);
+    let (shell, mut cx, actions, _keep, start, count) = parked_archive(cx, false);
     actions.borrow_mut().clear();
     assert!(
-        shell.read_with(cx, |shell, _| shell.open_selection_parked(0)),
+        shell.read_with(&cx, |shell, _| shell.open_selection_parked(0)),
         "the archive wait is still parked when the shrink arrives"
     );
-    let refusal = shell.read_with(cx, |shell, _| {
+    let refusal = shell.read_with(&cx, |shell, _| {
         shell.locale.catalog.tr("feedback.refusal.not_loaded")
     });
-    let held = shell.read_with(cx, |shell, _| {
+    let held = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.held.rows.len()
     });
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         (0..held)
@@ -189,7 +189,7 @@ fn gh350_archive_wait_when_its_row_vanishes(cx: &mut TestAppContext) {
         3,
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .pane
@@ -199,7 +199,7 @@ fn gh350_archive_wait_when_its_row_vanishes(cx: &mut TestAppContext) {
         "the same folder listing shrinks below the parked archive row 900"
     );
     assert!(
-        !shell.read_with(cx, |shell, _| shell.open_selection_parked(0)),
+        !shell.read_with(&cx, |shell, _| shell.open_selection_parked(0)),
         "the shrink itself ends the wait"
     );
     let notice = cx.update(|_, cx| {
@@ -213,45 +213,45 @@ fn gh350_archive_wait_when_its_row_vanishes(cx: &mut TestAppContext) {
         notice, refusal,
         "the shrink that ends the wait posts no not_loaded refusal"
     );
-    let before = status(&shell, cx);
-    deliver_rows(&shell, cx, start, count, "backup.tar.zst");
+    let before = status(&shell, &mut cx);
+    deliver_rows(&shell, &mut cx, start, count, "backup.tar.zst");
     assert!(
         actions.borrow().is_empty(),
         "a vanished row previews nothing: {:?}",
         actions.borrow()
     );
-    assert_eq!(looking(&shell, cx), "false", "no Quick Look opens");
+    assert_eq!(looking(&shell, &mut cx), "false", "no Quick Look opens");
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         before,
         "an abandoned wait posts no not_loaded refusal"
     );
     assert!(
-        !shell.read_with(cx, |shell, _| shell.open_selection_parked(0)),
+        !shell.read_with(&cx, |shell, _| shell.open_selection_parked(0)),
         "the abandoned wait releases its capture"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_archive_wait_refuses_when_its_row_is_replaced(cx: &mut TestAppContext) {
-    let (shell, cx, actions, _keep, start, count) = parked_archive(cx, false);
+    let (shell, mut cx, actions, _keep, start, count) = parked_archive(cx, false);
     actions.borrow_mut().clear();
-    deliver_rows(&shell, cx, start, count, "other.tar.zst");
+    deliver_rows(&shell, &mut cx, start, count, "other.tar.zst");
     assert!(
         actions.borrow().is_empty(),
         "a replaced row previews nothing: {:?}",
         actions.borrow()
     );
-    assert_eq!(looking(&shell, cx), "false", "no Quick Look opens");
+    assert_eq!(looking(&shell, &mut cx), "false", "no Quick Look opens");
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "Some marked files haven’t loaded yet.",
         "a replaced target row is refused"
     );
     assert!(
-        !shell.read_with(cx, |shell, _| shell.open_selection_parked(0)),
+        !shell.read_with(&cx, |shell, _| shell.open_selection_parked(0)),
         "the refused wait releases its capture"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }

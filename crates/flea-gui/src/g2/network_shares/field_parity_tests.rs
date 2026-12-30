@@ -9,9 +9,9 @@ fn server_first_plain_key_edits_the_new_field_before_its_first_paint(
 ) {
     use super::dialog::Focus;
     let (_root, catalog) = catalog();
-    let (card, cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
-    card.update_in(cx, |view, window, cx| view.open(window, cx));
-    card.update_in(cx, |view, window, cx| {
+    let (card, mut cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
+    card.update_in(&mut cx, |view, window, cx| view.open(window, cx));
+    card.update_in(&mut cx, |view, window, cx| {
         view.model.focus = Focus::Host;
         view.load_input();
         assert!(!view.ime_active(window));
@@ -34,9 +34,9 @@ fn server_first_plain_key_edits_the_new_field_before_its_first_paint(
 #[gpui::test]
 fn window_deactivation_releases_the_network_password_eye(cx: &mut gpui::TestAppContext) {
     let (_root, catalog) = catalog();
-    let (card, cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
+    let (card, mut cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
     cx.update(|window, _| window.activate_window());
-    card.update_in(cx, |view, window, cx| {
+    card.update_in(&mut cx, |view, window, cx| {
         view.open(window, cx);
         view.model.pick(0);
         view.model.focus = super::dialog::Focus::Password;
@@ -45,8 +45,8 @@ fn window_deactivation_releases_the_network_password_eye(cx: &mut gpui::TestAppC
         view.reveal_held(true, cx);
         assert!(view.model.reveal);
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.run_until_parked();
     cx.deactivate_window();
-    assert!(!card.read_with(cx, |view, _| view.model.reveal));
+    assert!(!card.read_with(&cx, |view, _| view.model.reveal));
 }

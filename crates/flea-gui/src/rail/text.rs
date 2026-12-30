@@ -281,7 +281,8 @@ fn smooth_rail_elision_searches_cold_long_labels() {
 
 #[gpui::test]
 fn smooth_rail_bound_keeps_the_most_recent_distinct_entries(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = crate::window::dispatch::test_shell::open_root_with(cx, r#""view":"list""#, None);
+    let (_, mut cx) =
+        crate::window::dispatch::test_shell::open_root_with(cx, r#""view":"list""#, None);
     cx.update(|window, cx| {
         let face = Typeface::for_window(window, cx);
         let mut cache = Cache::default();

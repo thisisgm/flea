@@ -24,24 +24,24 @@ fn english() -> I18n {
 // pickerpath.js:14; the chrome builds its shared entry synchronously.
 #[gpui::test]
 fn the_main_chrome_holds_the_shared_entry(cx: &mut TestAppContext) {
-    let (bar, cx) = cx.add_window_view(|_, cx| PathBar::new(&english(), cx));
-    let shared = bar.read_with(cx, |bar, _| bar.path());
-    bar.update(cx, |bar, cx| {
+    let (bar, mut cx) = cx.add_window_view(|_, cx| PathBar::new(&english(), cx));
+    let shared = bar.read_with(&cx, |bar, _| bar.path());
+    bar.update(&mut cx, |bar, cx| {
         bar.path()
             .update(cx, |view, _| assert!(view.entry.start("/d")));
     });
     assert_eq!(
-        shared.read_with(cx, |view, _| view.entry.text.clone()),
+        shared.read_with(&cx, |view, _| view.entry.text.clone()),
         "/d/"
     );
-    shared.update(cx, |view, _| view.entry.text = "/d/typed".into());
-    let reread = bar.read_with(cx, |bar, _| bar.path());
+    shared.update(&mut cx, |view, _| view.entry.text = "/d/typed".into());
+    let reread = bar.read_with(&cx, |bar, _| bar.path());
     assert_eq!(
         reread, shared,
         "the bar returns the entity its renderer holds"
     );
     assert_eq!(
-        reread.read_with(cx, |view, _| view.entry.text.clone()),
+        reread.read_with(&cx, |view, _| view.entry.text.clone()),
         "/d/typed"
     );
 }
@@ -49,13 +49,13 @@ fn the_main_chrome_holds_the_shared_entry(cx: &mut TestAppContext) {
 // pickerpath.js:16; the held view keeps its entry across syncs.
 #[gpui::test]
 fn the_picker_holds_the_shared_entry(cx: &mut TestAppContext) {
-    let (bar, cx) = cx.add_window_view(|_, cx| PathBar::new(&english(), cx));
-    bar.update(cx, |bar, cx| {
+    let (bar, mut cx) = cx.add_window_view(|_, cx| PathBar::new(&english(), cx));
+    bar.update(&mut cx, |bar, cx| {
         bar.path().update(cx, |view, _| {
             assert!(view.entry.start("/d"), "the picker holds an entry");
         });
     });
-    bar.update(cx, |bar, cx| {
+    bar.update(&mut cx, |bar, cx| {
         bar.sync(
             Inputs {
                 paths: [SharedString::from("/e"), SharedString::default()],
@@ -136,8 +136,8 @@ fn the_chrome_delegates_its_open(cx: &mut TestAppContext) {
 }
 
 fn commit_entry(cx: &mut TestAppContext, text: &str, expected: Vec<Out>) {
-    let (bar, cx) = cx.add_window_view(|_, cx| PathBar::new(&english(), cx));
-    let path = bar.read_with(cx, |bar, _| bar.path());
+    let (bar, mut cx) = cx.add_window_view(|_, cx| PathBar::new(&english(), cx));
+    let path = bar.read_with(&cx, |bar, _| bar.path());
     let events = Rc::new(RefCell::new(Vec::new()));
     let recorded = events.clone();
     let _subscription = cx.update(|_, cx| {
@@ -145,8 +145,8 @@ fn commit_entry(cx: &mut TestAppContext, text: &str, expected: Vec<Out>) {
             recorded.borrow_mut().push(out.clone())
         })
     });
-    assert!(!path.read_with(cx, |view, _| view.built));
-    bar.update(cx, |bar, cx| {
+    assert!(!path.read_with(&cx, |view, _| view.built));
+    bar.update(&mut cx, |bar, cx| {
         bar.sync(
             Inputs {
                 paths: ["/b".into(), SharedString::default()],
@@ -158,7 +158,7 @@ fn commit_entry(cx: &mut TestAppContext, text: &str, expected: Vec<Out>) {
     });
     cx.update(|window, cx| path.update(cx, |view, cx| view.open(window, cx)));
     cx.run_until_parked();
-    assert!(path.read_with(cx, |view, _| view.built && view.editing()));
+    assert!(path.read_with(&cx, |view, _| view.built && view.editing()));
     assert!(cx.update(|window, cx| path.read(cx).holds_keyboard(window)));
     let opened = std::mem::take(&mut *events.borrow_mut());
     assert!(
@@ -175,7 +175,7 @@ fn commit_entry(cx: &mut TestAppContext, text: &str, expected: Vec<Out>) {
         expected,
         "the real entry must emit its host events"
     );
-    assert!(!path.read_with(cx, |view, _| view.editing()));
+    assert!(!path.read_with(&cx, |view, _| view.editing()));
 }
 
 // pickerpath.js:33; the entry stays shut until starting builds it.

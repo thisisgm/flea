@@ -53,17 +53,17 @@ fn command_palette_from_sidebar_copy_and_move_to_other_open_dialog_on_snapshot_r
         ("copyToOther", "copy to other", false),
         ("moveToOther", "move to other", true),
     ] {
-        let (shell, cx, mut sent) = shell_with_files(&["notes.txt"], cx);
-        shell.update_in(cx, |shell, window, cx| {
+        let (shell, mut cx, mut sent) = shell_with_files(&["notes.txt"], cx);
+        shell.update_in(&mut cx, |shell, window, cx| {
             shell.observe_operations(window, cx);
         });
-        focus_sidebar(&shell, cx);
+        focus_sidebar(&shell, &mut cx);
         let _ = sent();
 
         // Open Command Palette from the focused sidebar and run copyToOther / moveToOther.
         cx.simulate_keystrokes("ctrl-shift-p");
         cx.run_until_parked();
-        shell.update_in(cx, |shell, _, cx| {
+        shell.update_in(&mut cx, |shell, _, cx| {
             let view = shell
                 .settings
                 .sheet
@@ -86,7 +86,7 @@ fn command_palette_from_sidebar_copy_and_move_to_other_open_dialog_on_snapshot_r
         cx.run_until_parked();
 
         let id = snapshot_id(&sent());
-        shell.update_in(cx, |shell, window, _| {
+        shell.update_in(&mut cx, |shell, window, _| {
             assert!(shell.settings.sheet.is_none(), "palette closes on dispatch");
             assert_eq!(
                 shell.keyboard.context,
@@ -101,30 +101,30 @@ fn command_palette_from_sidebar_copy_and_move_to_other_open_dialog_on_snapshot_r
 
         // Deliver the backend snapshot reply and confirm Copy To / Move To opens.
         let reply = format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#);
-        shell.update_in(cx, |shell, window, cx| {
+        shell.update_in(&mut cx, |shell, window, cx| {
             shell.receive(0, Backend::test_reply_line(&reply), window, cx);
         });
         cx.run_until_parked();
         assert!(
             matches!(
-                dialog_on_pane(&shell, cx),
+                dialog_on_pane(&shell, &mut cx),
                 Some(Dialog::CopyTo { menu, moving, .. }) if menu == id && moving == want_moving
             ),
             "{action} from sidebar must open Dialog::CopyTo(moving={want_moving}) after snapshot reply, got {:?}",
-            dialog_on_pane(&shell, cx)
+            dialog_on_pane(&shell, &mut cx)
         );
     }
 
     // Focus guard in fileops_copy_other_reply remains intact if focus returns to sidebar before reply arrives.
-    let (shell, cx, mut sent) = shell_with_files(&["notes.txt"], cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx, mut sent) = shell_with_files(&["notes.txt"], cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.observe_operations(window, cx);
     });
-    focus_sidebar(&shell, cx);
+    focus_sidebar(&shell, &mut cx);
     let _ = sent();
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    shell.update_in(cx, |shell, _, cx| {
+    shell.update_in(&mut cx, |shell, _, cx| {
         let view = shell.settings.sheet.as_ref().unwrap().clone();
         view.update(cx, |view, _| {
             view.sheet.query_changed("copy to other".into());
@@ -142,15 +142,15 @@ fn command_palette_from_sidebar_copy_and_move_to_other_open_dialog_on_snapshot_r
     let id = snapshot_id(&sent());
 
     // Move focus back to the sidebar before delivering the snapshot reply.
-    focus_sidebar(&shell, cx);
+    focus_sidebar(&shell, &mut cx);
     let _ = sent();
     let reply = format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#);
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.receive(0, Backend::test_reply_line(&reply), window, cx);
     });
     cx.run_until_parked();
     assert!(
-        dialog_on_pane(&shell, cx).is_none(),
+        dialog_on_pane(&shell, &mut cx).is_none(),
         "late snapshot reply after focus returned to sidebar must still be dropped"
     );
     assert!(
@@ -161,12 +161,12 @@ fn command_palette_from_sidebar_copy_and_move_to_other_open_dialog_on_snapshot_r
 
 #[gpui::test]
 fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut TestAppContext) {
-    let (shell, cx, _) = shell_with_files(&["alpha.txt", "alpine.txt", "beta.txt"], cx);
+    let (shell, mut cx, _) = shell_with_files(&["alpha.txt", "alpine.txt", "beta.txt"], cx);
 
     // Without a standing jump, Jump to is enabled and next/prev jump match stay hidden.
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         assert!(
             sheet
@@ -185,7 +185,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     });
 
     // Activating Jump to from the Command Palette closes the palette and opens jump typing.
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().unwrap();
         view.update(cx, |view, _| {
             let pos = view
@@ -199,7 +199,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     });
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell.settings.sheet.is_none(),
             "palette closed after jumpTo"
@@ -211,7 +211,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     // Type query, deliver fuzzyjumped reply, and commit into a standing jump.
     cx.simulate_keystrokes("a l");
     cx.run_until_parked();
-    let (listing, total, query) = shell.read_with(cx, |shell, _| {
+    let (listing, total, query) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (
             host.pane.held.listing,
@@ -223,12 +223,12 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     let reply = format!(
         r#"{{"t":"fuzzyjumped","id":2,"query":"al","n":{total},"rows":[0,1],"best":0,"listing":{listing},"ms":0.1}}"#
     );
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.receive(0, Backend::test_reply_line(&reply), window, cx);
     });
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.jump.owner.standing(), "Enter commits jump to standing");
         assert_eq!(host.pane.cursor, 0);
@@ -237,7 +237,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     // Opening Command Palette while jump stands exposes next/prev jump match; Escape closes palette only.
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         assert!(
             sheet
@@ -256,7 +256,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     });
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.sheet.is_none(), "Escape closes palette");
         let host = shell.panes[0].as_ref().unwrap();
         assert!(
@@ -268,7 +268,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     // Activating nextJumpMatch from the Command Palette advances the jump cursor.
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().unwrap();
         view.update(cx, |view, _| {
             let pos = view
@@ -282,7 +282,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     });
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.sheet.is_none());
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 1, "nextJumpMatch stepped to second match");

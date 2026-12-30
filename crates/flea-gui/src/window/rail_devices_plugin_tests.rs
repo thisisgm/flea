@@ -33,17 +33,17 @@ fn painted(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<(String, f3
 
 #[gpui::test]
 fn rail_plugins_and_late_drives_publish_together(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(SETTINGS, cx);
-    publish_tailnet(&shell, cx);
+    let (shell, service, mut cx) = open(SETTINGS, cx);
+    publish_tailnet(&shell, &mut cx);
     service.answer("gio", 0, "");
-    frame(cx);
-    let before = painted(&shell, cx);
+    frame(&mut cx);
+    let before = painted(&shell, &mut cx);
     assert!(before.iter().any(|(label, _)| label == "My Work"));
     assert!(!before.iter().any(|(label, _)| label == "nas"));
 
     service.answer("lsblk", 0, BLOCKS);
-    frame(cx);
-    let after = painted(&shell, cx);
+    frame(&mut cx);
+    let after = painted(&shell, &mut cx);
     assert!(after.starts_with(&before));
     let devices = after
         .iter()
@@ -55,21 +55,20 @@ fn rail_plugins_and_late_drives_publish_together(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn rail_plugins_publish_when_startup_deadline_passes_without_an_answer(cx: &mut TestAppContext) {
-    let (shell, _, cx) = open("{}", cx);
-    publish_tailnet(&shell, cx);
-    cx.executor()
-        .advance_clock(Duration::from_millis(SETTLE_MS - 1));
-    frame(cx);
-    assert!(!labels(&shell, cx).iter().any(|label| label == "nas"));
+    let (shell, _, mut cx) = open("{}", cx);
+    publish_tailnet(&shell, &mut cx);
+    cx.advance_clock(Duration::from_millis(SETTLE_MS - 1));
+    frame(&mut cx);
+    assert!(!labels(&shell, &mut cx).iter().any(|label| label == "nas"));
 
-    cx.executor().advance_clock(Duration::from_millis(1));
-    frame(cx);
-    assert!(labels(&shell, cx).iter().any(|label| label == "nas"));
+    cx.advance_clock(Duration::from_millis(1));
+    frame(&mut cx);
+    assert!(labels(&shell, &mut cx).iter().any(|label| label == "nas"));
 }
 
 #[gpui::test]
 fn rail_late_network_and_phone_publish_above_plugins(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(SETTINGS, cx);
+    let (shell, service, mut cx) = open(SETTINGS, cx);
     let (_answer, probe) = crate::window::network::seed::Probe::fixture();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -78,10 +77,10 @@ fn rail_late_network_and_phone_publish_above_plugins(cx: &mut TestAppContext) {
             shell.ensure_network(window, cx);
         });
     });
-    publish_tailnet(&shell, cx);
+    publish_tailnet(&shell, &mut cx);
     service.answer("lsblk", 0, BLOCKS);
-    frame(cx);
-    let before = painted(&shell, cx);
+    frame(&mut cx);
+    let before = painted(&shell, &mut cx);
     for label in ["NAS share", "Archive", "Pixel 8", "nas"] {
         assert!(!before.iter().any(|(shown, _)| shown == label));
     }
@@ -91,8 +90,8 @@ fn rail_late_network_and_phone_publish_above_plugins(cx: &mut TestAppContext) {
         0,
         &format!("{PHONE}\nMount(1): NAS share -> smb://nas/media/\n"),
     );
-    frame(cx);
-    let after = painted(&shell, cx);
+    frame(&mut cx);
+    let after = painted(&shell, &mut cx);
     assert!(after.starts_with(&before));
     let names: Vec<_> = after.iter().map(|(label, _)| label.as_str()).collect();
     let labels = ["NAS share", "Archive", "Pixel 8", "nas"];
@@ -104,17 +103,17 @@ fn rail_late_network_and_phone_publish_above_plugins(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn rail_late_phone_holds_plugins_but_leaves_drives_visible(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(r#"{"places":{"showNetwork":false}}"#, cx);
-    publish_tailnet(&shell, cx);
+    let (shell, service, mut cx) = open(r#"{"places":{"showNetwork":false}}"#, cx);
+    publish_tailnet(&shell, &mut cx);
     service.answer("lsblk", 0, BLOCKS);
-    frame(cx);
-    let before = painted(&shell, cx);
+    frame(&mut cx);
+    let before = painted(&shell, &mut cx);
     assert!(before.iter().any(|(label, _)| label == "Archive"));
     assert!(!before.iter().any(|(label, _)| label == "nas"));
 
     service.answer("gio", 0, PHONE);
-    frame(cx);
-    let after = painted(&shell, cx);
+    frame(&mut cx);
+    let after = painted(&shell, &mut cx);
     assert!(after.starts_with(&before));
     assert!(after.iter().any(|(label, _)| label == "Pixel 8"));
     assert!(after.iter().any(|(label, _)| label == "nas"));
@@ -122,17 +121,17 @@ fn rail_late_phone_holds_plugins_but_leaves_drives_visible(cx: &mut TestAppConte
 
 #[gpui::test]
 fn rail_plugins_do_not_wait_for_a_disabled_device_section(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(r#"{"places":{"showDevices":false}}"#, cx);
-    publish_tailnet(&shell, cx);
+    let (shell, service, mut cx) = open(r#"{"places":{"showDevices":false}}"#, cx);
+    publish_tailnet(&shell, &mut cx);
     service.answer("gio", 0, "");
-    frame(cx);
-    assert!(labels(&shell, cx).iter().any(|label| label == "nas"));
+    frame(&mut cx);
+    assert!(labels(&shell, &mut cx).iter().any(|label| label == "nas"));
 
     // Devices switched on while its first answer is still out must not take the visible rows away.
     let shown = flea::jsondoc::parse("{}").unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&shown, cx));
-    frame(cx);
-    assert!(labels(&shell, cx).iter().any(|label| label == "nas"));
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&shown, cx));
+    frame(&mut cx);
+    assert!(labels(&shell, &mut cx).iter().any(|label| label == "nas"));
 }
 
 #[gpui::test]
@@ -141,18 +140,22 @@ fn rail_plugins_show_after_empty_devices_and_stay_visible_through_a_hotplug(
 ) {
     use crate::g2::device_rail::watch::WakeKind;
 
-    let (shell, service, cx) = open("{}", cx);
-    publish_tailnet(&shell, cx);
+    let (shell, service, mut cx) = open("{}", cx);
+    publish_tailnet(&shell, &mut cx);
     service.answer("gio", 0, "");
     service.answer("lsblk", 0, r#"{"blockdevices":[]}"#);
-    frame(cx);
-    assert!(labels(&shell, cx).iter().any(|label| label == "nas"));
-    source(&shell, cx).update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
-    frame(cx);
-    assert!(labels(&shell, cx).iter().any(|label| label == "nas"));
+    frame(&mut cx);
+    assert!(labels(&shell, &mut cx).iter().any(|label| label == "nas"));
+    source(&shell, &mut cx).update(&mut cx, |source, cx| {
+        source.on_watch_wake(WakeKind::ALL, cx)
+    });
+    frame(&mut cx);
+    assert!(labels(&shell, &mut cx).iter().any(|label| label == "nas"));
     service.answer("lsblk", 1, BLOCKS);
     service.answer("gio", 1, "");
-    frame(cx);
-    assert!(labels(&shell, cx).iter().any(|label| label == "Archive"));
-    assert!(labels(&shell, cx).iter().any(|label| label == "nas"));
+    frame(&mut cx);
+    assert!(labels(&shell, &mut cx)
+        .iter()
+        .any(|label| label == "Archive"));
+    assert!(labels(&shell, &mut cx).iter().any(|label| label == "nas"));
 }

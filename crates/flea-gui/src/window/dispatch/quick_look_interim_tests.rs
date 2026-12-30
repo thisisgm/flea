@@ -38,12 +38,12 @@ fn retired(shell: &Entity<Shell>, image: ImageId, cx: &gpui::App) -> bool {
     look.retired_ids.contains(&image)
 }
 
-fn column<'a>(
-    cx: &'a mut TestAppContext,
+fn column(
+    cx: &mut TestAppContext,
     root: &Root,
 ) -> (
     Entity<Shell>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     ImageId,
     super::preview_tests::Lines,
 ) {
@@ -75,12 +75,12 @@ fn column<'a>(
             monitor: None,
         });
     });
-    let (root_view, cx) = cx.add_window_view(|window, cx| crate::window::root::Root {
+    let (root_view, mut cx) = cx.add_window_view(|window, cx| crate::window::root::Root {
         shell: cx.new(|cx| Shell::new(launch, locale, events, window, cx)),
     });
-    let shell = root_view.read_with(cx, |root, _| root.shell.clone());
+    let shell = root_view.read_with(&cx, |root, _| root.shell.clone());
     let (backend, mut requests) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let pane = shell.panes[0].as_mut().unwrap();
         pane.backend = Some(backend);
         *pane.nav.writer.borrow_mut() = Writer::default();
@@ -89,7 +89,7 @@ fn column<'a>(
     cx.run_until_parked();
     land(
         &shell,
-        cx,
+        &mut cx,
         path,
         vec![
             host::file("picture.png", "image-png", "PNG image", 0o100644),
@@ -99,17 +99,17 @@ fn column<'a>(
     );
     host::answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"fsinfo","path":"{path}","fs":"tmpfs","dev":1,"total":100,"free":90,"class":"local"}}"#
         ),
     );
-    host::pump(cx);
+    host::pump(&mut cx);
     let lines: Vec<String> = std::iter::from_fn(&mut requests).collect();
-    host::meta(&shell, cx, &lines, r#","w":80,"h":60,"orient":1"#);
-    host::pump(cx);
+    host::meta(&shell, &mut cx, &lines, r#","w":80,"h":60,"orient":1"#);
+    host::pump(&mut cx);
     let interim = Arc::new(RenderImage::from_bgra(4, 3, [0, 0, 240, 255].repeat(12)).unwrap());
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let preview = shell.selection_preview(0).unwrap();
         preview.update(cx, |view, _| {
             let mut frame = view.drawn.take().or_else(|| view.pending.take()).unwrap();
@@ -128,7 +128,7 @@ fn column<'a>(
 #[gpui::test]
 fn quick_look_column_interim_paints_without_cap_and_lands_the_original(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, interim, _requests) = column(cx, &root);
+    let (shell, mut cx, interim, _requests) = column(cx, &root);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert!(shell.open_quick_look(0, window, cx));
@@ -165,8 +165,8 @@ fn quick_look_column_interim_paints_without_cap_and_lands_the_original(cx: &mut 
     });
     let started = std::time::Instant::now();
     loop {
-        host::pump(cx);
-        if shell.read_with(cx, |shell, cx| {
+        host::pump(&mut cx);
+        if shell.read_with(&cx, |shell, cx| {
             shell
                 .quick_look
                 .as_ref()
@@ -184,7 +184,7 @@ fn quick_look_column_interim_paints_without_cap_and_lands_the_original(cx: &mut 
         );
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let look = shell.quick_look.as_ref().unwrap().view.read(cx);
         let final_image = look.svg_raster().expect("the original decoded");
         assert!(final_image.id != interim, "interim must be replaced");
@@ -194,24 +194,24 @@ fn quick_look_column_interim_paints_without_cap_and_lands_the_original(cx: &mut 
         );
         assert_eq!(&final_image.as_bytes(0).unwrap()[..4], &[220, 40, 20, 255]);
     });
-    host::pump(cx);
+    host::pump(&mut cx);
     cx.update(|_, cx| {
         assert!(
             !retired(&shell, interim, cx),
             "the column still paints its interim, so Quick Look keeps the tile"
         );
     });
-    let landed = read(&shell, cx, "previewSwapState", &[]);
+    let landed = read(&shell, &mut cx, "previewSwapState", &[]);
     assert!(landed.contains(r#""landed":true"#), "{landed}");
     assert!(landed.contains(r#""revealedEarly":false"#), "{landed}");
     assert!(landed.contains(r#""revealCaps":0"#), "{landed}");
     cx.simulate_keystrokes("escape");
-    host::pump(cx);
+    host::pump(&mut cx);
 }
 
 fn reject_interim(cx: &mut TestAppContext, pending: bool) {
     let root = root();
-    let (shell, cx, interim, _requests) = column(cx, &root);
+    let (shell, mut cx, interim, _requests) = column(cx, &root);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.selection_preview(0).unwrap().update(cx, |view, _| {
@@ -257,7 +257,7 @@ fn reject_interim(cx: &mut TestAppContext, pending: bool) {
         });
     });
     cx.simulate_keystrokes("escape");
-    host::pump(cx);
+    host::pump(&mut cx);
 }
 
 #[gpui::test]
@@ -273,7 +273,7 @@ fn quick_look_column_interim_rejects_pending_frame(cx: &mut TestAppContext) {
 #[gpui::test]
 fn quick_look_column_interim_metadata_refusal_lands_the_error_card(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, interim, _requests) = column(cx, &root);
+    let (shell, mut cx, interim, _requests) = column(cx, &root);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert!(shell.open_quick_look(0, window, cx));
@@ -292,23 +292,23 @@ fn quick_look_column_interim_metadata_refusal_lands_the_error_card(cx: &mut Test
             );
         });
     });
-    host::pump(cx);
+    host::pump(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "This file could not be read."
     );
-    let state = read(&shell, cx, "previewSwapState", &[]);
+    let state = read(&shell, &mut cx, "previewSwapState", &[]);
     assert!(state.contains(r#""landed":true"#), "{state}");
     assert!(state.contains(r#""revealedEarly":false"#), "{state}");
     assert!(state.contains(r#""revealCaps":0"#), "{state}");
     cx.simulate_keystrokes("escape");
-    host::pump(cx);
+    host::pump(&mut cx);
 }
 
 #[gpui::test]
 fn quick_look_column_interim_raster_refusal_drops_the_interim(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, interim, _requests) = column(cx, &root);
+    let (shell, mut cx, interim, _requests) = column(cx, &root);
     std::fs::write(root.0.join("picture.png"), b"not a png").unwrap();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -322,10 +322,10 @@ fn quick_look_column_interim_raster_refusal_drops_the_interim(cx: &mut TestAppCo
             started.elapsed() < std::time::Duration::from_secs(30),
             "a refused original removes the interim"
         );
-        host::pump(cx);
+        host::pump(&mut cx);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    host::pump(cx);
+    host::pump(&mut cx);
     cx.update(|_, cx| {
         let look = shell.read(cx).quick_look.as_ref().unwrap().view.read(cx);
         assert!(
@@ -337,16 +337,16 @@ fn quick_look_column_interim_raster_refusal_drops_the_interim(cx: &mut TestAppCo
             "the column still paints its interim, so Quick Look keeps the tile"
         );
     });
-    let state = read(&shell, cx, "previewSwapState", &[]);
+    let state = read(&shell, &mut cx, "previewSwapState", &[]);
     assert!(state.contains(r#""landed":true"#), "{state}");
     cx.simulate_keystrokes("escape");
-    host::pump(cx);
+    host::pump(&mut cx);
 }
 
 #[gpui::test]
 fn quick_look_column_interim_frees_the_tile_the_column_let_go(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, interim, _requests) = column(cx, &root);
+    let (shell, mut cx, interim, _requests) = column(cx, &root);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert!(shell.open_quick_look(0, window, cx));
@@ -362,7 +362,7 @@ fn quick_look_column_interim_frees_the_tile_the_column_let_go(cx: &mut TestAppCo
             started.elapsed() < std::time::Duration::from_secs(30),
             "Quick Look frees an interim it alone holds once the original lands"
         );
-        host::pump(cx);
+        host::pump(&mut cx);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     cx.update(|_, cx| {
@@ -370,7 +370,7 @@ fn quick_look_column_interim_frees_the_tile_the_column_let_go(cx: &mut TestAppCo
         assert!(look.svg_raster().is_some_and(|image| image.id != interim));
     });
     cx.simulate_keystrokes("escape");
-    host::pump(cx);
+    host::pump(&mut cx);
 }
 
 #[path = "quick_look_covered_tests.rs"]

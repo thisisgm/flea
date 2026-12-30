@@ -80,8 +80,7 @@ fn reread(cx: &mut TestAppContext, trigger: Trigger) {
                 );
             })
             .unwrap();
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(601));
+        cx.advance_clock(std::time::Duration::from_millis(601));
         cx.run_until_parked();
     } else if trigger == Trigger::Hidden {
         handle
@@ -145,8 +144,7 @@ fn reread(cx: &mut TestAppContext, trigger: Trigger) {
             }
         })
         .unwrap();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(401));
+    cx.advance_clock(std::time::Duration::from_millis(401));
     cx.run_until_parked();
     frame(cx, handle);
     handle

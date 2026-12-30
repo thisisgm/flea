@@ -28,12 +28,7 @@ type Log = Rc<RefCell<Vec<String>>>;
 /// A service waiting on an unserved bridge whose Starting line has just shown, and its event log.
 fn started(
     cx: &mut gpui::TestAppContext,
-) -> (
-    Rc<Bridge>,
-    Entity<Service>,
-    Log,
-    &mut gpui::VisualTestContext,
-) {
+) -> (Rc<Bridge>, Entity<Service>, Log, gpui::VisualTestContext) {
     let runner = Rc::new(Bridge::default());
     let service = cx.new(|_| {
         Service::new(
@@ -44,7 +39,7 @@ fn started(
     });
     let seen: Log = Rc::new(RefCell::new(Vec::new()));
     let log = seen.clone();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         cx.subscribe(&service, move |_, event: &ServiceEvent, _| {
             log.borrow_mut().push(match &event.0 {
@@ -67,7 +62,7 @@ fn started(
         });
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         flea::ui_logic_network_shares::bridge::STARTING_MS + 1,
     ));
     cx.run_until_parked();
@@ -78,7 +73,7 @@ fn started(
 /// Runs the clock past the whole bridge wait, so a late timeout or second settle would land.
 fn outlast_the_wait(cx: &mut gpui::VisualTestContext) {
     for _ in 0..(flea::ui_logic_network_shares::bridge::ENSURE_MS / 1_000) {
-        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
     }
 }
@@ -87,8 +82,8 @@ fn outlast_the_wait(cx: &mut gpui::VisualTestContext) {
 fn uish_misc_unserved_bridge_settles_its_starting_line_then_says_the_timeout(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (_, _service, seen, cx) = started(cx);
-    outlast_the_wait(cx);
+    let (_, _service, seen, mut cx) = started(cx);
+    outlast_the_wait(&mut cx);
     assert_eq!(
         &*seen.borrow(),
         &[
@@ -101,13 +96,13 @@ fn uish_misc_unserved_bridge_settles_its_starting_line_then_says_the_timeout(
 
 #[gpui::test]
 fn uish_misc_served_bridge_settles_its_starting_line(cx: &mut gpui::TestAppContext) {
-    let (runner, _service, seen, cx) = started(cx);
+    let (runner, _service, seen, mut cx) = started(cx);
     runner.served.set(true);
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         flea::ui_logic_network_shares::bridge::POLL_MS + 1,
     ));
     cx.run_until_parked();
-    outlast_the_wait(cx);
+    outlast_the_wait(&mut cx);
     assert_eq!(
         &*seen.borrow(),
         &["starting network.bridge_starting", "settled 7"]
@@ -116,7 +111,7 @@ fn uish_misc_served_bridge_settles_its_starting_line(cx: &mut gpui::TestAppConte
 
 #[gpui::test]
 fn uish_misc_dropped_bridge_settles_its_starting_line(cx: &mut gpui::TestAppContext) {
-    let (_, service, seen, cx) = started(cx);
+    let (_, service, seen, mut cx) = started(cx);
     cx.update(|_, cx| {
         service.update(cx, |service, cx| {
             let now = service.now(cx);
@@ -124,7 +119,7 @@ fn uish_misc_dropped_bridge_settles_its_starting_line(cx: &mut gpui::TestAppCont
         })
     });
     cx.run_until_parked();
-    outlast_the_wait(cx);
+    outlast_the_wait(&mut cx);
     assert_eq!(
         &*seen.borrow(),
         &["starting network.bridge_starting", "settled 7"]

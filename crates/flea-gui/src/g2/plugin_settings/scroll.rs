@@ -105,7 +105,11 @@ impl PluginsPane {
         if *self.page.card() != Card::None {
             return;
         }
-        self.scroll = (self.scroll + travel(event.delta)).clamp(0., self.most());
+        let viewport = self
+            .probe
+            .bounds("pane")
+            .map_or(0., |bounds| bounds.size.height.into());
+        self.scroll = (self.scroll + travel(event.delta, viewport)).clamp(0., self.most());
         cx.notify();
     }
 }

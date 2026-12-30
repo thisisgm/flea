@@ -32,7 +32,7 @@ fn open(
 fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

@@ -52,6 +52,7 @@ fn jobs_r2_writing_refuses_both_transfers_and_keeps_other_jobs_stoppable(cx: &mu
         r#"{"t":"job","job":{"id":15,"kind":"compress","head":"Compressing c.bin","state":"running","done":0,"total":1}}"#,
     );
     advance(cx, handle, 150);
+    cx.run_until_parked_with_frame();
     let bounds = VisualTestContext::from_window(handle.into(), cx)
         .debug_bounds("op1-job-13")
         .unwrap();

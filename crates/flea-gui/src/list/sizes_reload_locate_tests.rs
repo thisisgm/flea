@@ -18,7 +18,7 @@ fn second_reload_keeps_held_and_offscreen_marks_until_its_own_locate(cx: &mut Te
         (vec![0, OUTSIDE], &[2, OUTSIDE][..]),
     ] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -59,7 +59,7 @@ fn second_reload_keeps_held_and_offscreen_marks_until_its_own_locate(cx: &mut Te
 #[gpui::test]
 fn reload_paths_keep_named_marks_with_colliding_indices(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -110,7 +110,7 @@ fn reread_carries_only_a_live_locate_for_the_same_path_without_select(cx: &mut T
         (false, false, false, true),
     ] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {

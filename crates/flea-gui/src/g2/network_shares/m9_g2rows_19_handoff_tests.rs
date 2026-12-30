@@ -5,7 +5,7 @@ use super::*;
 fn m9_g2rows_19_window_never_forwards_nearby_replies(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
     let (backend, mut lines) = crate::backend::Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         let mut join = crate::window::rail::mount(
             shell.locale.catalog.clone(),
@@ -19,9 +19,9 @@ fn m9_g2rows_19_window_never_forwards_nearby_replies(cx: &mut TestAppContext) {
         shell
     });
     cx.simulate_resize(gpui::size(px(1100.), px(700.)));
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.network_add(0, window, cx)));
-    frame(cx);
+    frame(&mut cx);
     let card = cx.update(|_, cx| {
         shell
             .read(cx)
@@ -49,7 +49,7 @@ fn m9_g2rows_19_window_never_forwards_nearby_replies(cx: &mut TestAppContext) {
             })
         });
     }
-    frame(cx);
+    frame(&mut cx);
     cx.update(|_, cx| {
         let view = card.read(cx);
         assert!(
@@ -59,7 +59,7 @@ fn m9_g2rows_19_window_never_forwards_nearby_replies(cx: &mut TestAppContext) {
         assert_eq!(view.model.focus, Focus::Host);
     });
     cx.simulate_keystrokes("down enter");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|_, cx| {
         let view = card.read(cx);
         assert!(
@@ -69,7 +69,7 @@ fn m9_g2rows_19_window_never_forwards_nearby_replies(cx: &mut TestAppContext) {
         assert!(!view.model.connecting && !view.model.saving);
     });
     cx.update(|_, cx| card.update(cx, |card, cx| card.close(cx)));
-    frame(cx);
+    frame(&mut cx);
     assert!(
         std::iter::from_fn(&mut lines).all(|line| !line.contains("nearby")),
         "closing the card stops no discovery"

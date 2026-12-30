@@ -11,16 +11,12 @@ const LAYOUTS: [&str; 3] = [
     "close:minimize,maximize",
 ];
 
-fn framed<'a>(
-    cx: &'a mut TestAppContext,
-    text: u8,
-    layout: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+fn framed(cx: &mut TestAppContext, text: u8, layout: &str) -> (Entity<Shell>, VisualTestContext) {
     let display = format!(r#"{ALWAYS},"textSize":{{"mode":{text}}}"#);
-    let (shell, cx) = mounted(cx, &display, "list");
+    let (shell, mut cx) = mounted(cx, &display, "list");
     let layout = Layout::parse(layout).unwrap();
     cx.update(|_, cx| cx.set_global(layout));
-    decorate(cx, CLIENT);
+    decorate(&mut cx, CLIENT);
     (shell, cx)
 }
 
@@ -76,16 +72,17 @@ fn quads(cx: &mut VisualTestContext) -> Vec<(Bounds<Pixels>, Option<Hsla>, Hsla,
 fn every_gap_beside_the_buttons_is_the_toolbars_own(cx: &mut TestAppContext) {
     for text in [14, 20] {
         for layout in LAYOUTS {
-            let (shell, cx) = framed(cx, text, layout);
+            let (shell, mut cx) = framed(cx, text, layout);
             for width in [1280., 640.] {
                 cx.simulate_resize(size(px(width), px(720.)));
-                draw(cx);
+                draw(&mut cx);
                 let case = format!("text {text}, {width}, {layout}");
-                let gap = bounds_of(&shell, cx, 6).left() - bounds_of(&shell, cx, 5).right();
+                let gap =
+                    bounds_of(&shell, &mut cx, 6).left() - bounds_of(&shell, &mut cx, 5).right();
                 let mark = cx.update(|_, cx| Sizes::at(&shell.read(cx).active_typeface()).mark);
                 // Controls and hairlines in one row, left to right; the path is the only stretch between them.
-                let mut row: Vec<_> = controls(&shell, cx);
-                let hairs = quads(cx).into_iter().filter(|(at, ..)| {
+                let mut row: Vec<_> = controls(&shell, &mut cx);
+                let hairs = quads(&mut cx).into_iter().filter(|(at, ..)| {
                     at.size.width == px(1.)
                         && (at.size.height - px(mark - 1.)).abs() < px(0.6)
                         && at.bottom() < px(60.)
@@ -108,7 +105,7 @@ fn every_gap_beside_the_buttons_is_the_toolbars_own(cx: &mut TestAppContext) {
                 }
                 assert!(around > 6, "{case}: {row:?}");
             }
-            shell.update(cx, |shell, _| shell.stop_for_app_quit());
+            shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
         }
     }
 }
@@ -127,9 +124,9 @@ fn the_window_corner_pixel_belongs_to_the_outermost_button(cx: &mut TestAppConte
     for text in [14, 20] {
         for layout in LAYOUTS {
             for mirrored in [false, true] {
-                let (shell, cx) = framed(cx, text, layout);
+                let (shell, mut cx) = framed(cx, text, layout);
                 if mirrored {
-                    mirror(&shell, cx);
+                    mirror(&shell, &mut cx);
                 }
                 let width = cx.update(|window, _| window.viewport_size().width);
                 let ends = [px(0.), width - px(0.5)];
@@ -140,10 +137,10 @@ fn the_window_corner_pixel_belongs_to_the_outermost_button(cx: &mut TestAppConte
                     let Some(index) = index else { continue };
                     let case = format!("text {text}, {layout}, mirrored {mirrored}, {index}");
                     // The corner is reached by a wider hit box; the plate keeps the toolbar's end padding.
-                    let slot = |index| bounds_of(&shell, cx, index).size.width;
+                    let slot = |index| bounds_of(&shell, &mut cx, index).size.width;
                     let [outer, list] = [index, 5].map(slot);
                     assert!(outer >= list + px(5.), "{case}: {outer} beside {list}");
-                    let at = painted(cx, point(x, px(0.)));
+                    let at = painted(&mut cx, point(x, px(0.)));
                     let at = point(at.x.min(width - px(0.5)), at.y);
                     cx.simulate_mouse_move(at, None, Modifiers::default());
                     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
@@ -152,18 +149,18 @@ fn the_window_corner_pixel_belongs_to_the_outermost_button(cx: &mut TestAppConte
                     cx.simulate_mouse_move(away, Some(MouseButton::Left), Modifiers::default());
                     cx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
                     assert!(
-                        requested(cx).is_empty() && !drive::closing(&shell, cx),
+                        requested(&mut cx).is_empty() && !drive::closing(&shell, &mut cx),
                         "{case}"
                     );
                     cx.simulate_click(at, Modifiers::default());
                     cx.run_until_parked();
                     match index {
-                        CLOSE => assert!(drive::closing(&shell, cx), "{case}"),
-                        MAXIMIZE => assert_eq!(requested(cx), ["toggleMaximize"], "{case}"),
-                        _ => assert_eq!(requested(cx), ["toggleFullscreen"], "{case}"),
+                        CLOSE => assert!(drive::closing(&shell, &mut cx), "{case}"),
+                        MAXIMIZE => assert_eq!(requested(&mut cx), ["toggleMaximize"], "{case}"),
+                        _ => assert_eq!(requested(&mut cx), ["toggleFullscreen"], "{case}"),
                     }
                 }
-                shell.update(cx, |shell, _| shell.stop_for_app_quit());
+                shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
             }
         }
     }
@@ -173,18 +170,18 @@ fn the_window_corner_pixel_belongs_to_the_outermost_button(cx: &mut TestAppConte
 fn every_tooltip_hangs_below_the_toolbar_inside_the_window(cx: &mut TestAppContext) {
     for text in [14, 20] {
         for mirrored in [false, true] {
-            let (shell, cx) = framed(cx, text, LAYOUTS[0]);
+            let (shell, mut cx) = framed(cx, text, LAYOUTS[0]);
             if mirrored {
-                mirror(&shell, cx);
+                mirror(&shell, &mut cx);
             }
             let window = cx.update(|window, _| window.viewport_size());
             for index in [11, MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE] {
-                let slot = bounds_of(&shell, cx, index);
+                let slot = bounds_of(&shell, &mut cx, index);
                 for y in [slot.top() + px(1.), slot.center().y, slot.bottom() - px(1.)] {
-                    let at = painted(cx, point(slot.center().x, y));
+                    let at = painted(&mut cx, point(slot.center().x, y));
                     cx.simulate_mouse_move(at, None, Modifiers::default());
-                    cx.executor().advance_clock(Duration::from_millis(700));
-                    draw(cx);
+                    cx.advance_clock(Duration::from_millis(700));
+                    draw(&mut cx);
                     let case = format!("text {text}, mirrored {mirrored}, {index} at {y}");
                     let tip = cx.debug_bounds("chrome-tip");
                     let tip = tip.unwrap_or_else(|| panic!("{case}: no tooltip"));
@@ -196,11 +193,11 @@ fn every_tooltip_hangs_below_the_toolbar_inside_the_window(cx: &mut TestAppConte
                     );
                     let away = point(window.width / 2., px(300.));
                     cx.simulate_mouse_move(away, None, Modifiers::default());
-                    draw(cx);
+                    draw(&mut cx);
                     assert!(cx.debug_bounds("chrome-tip").is_none(), "{case}");
                 }
             }
-            shell.update(cx, |shell, _| shell.stop_for_app_quit());
+            shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
         }
     }
 }
@@ -208,7 +205,7 @@ fn every_tooltip_hangs_below_the_toolbar_inside_the_window(cx: &mut TestAppConte
 #[gpui::test]
 fn keyboard_focus_uses_only_a_borderless_tonal_plate(cx: &mut TestAppContext) {
     use crate::theme_gate::contrast::contrast;
-    let (shell, cx) = framed(cx, 14, LAYOUTS[0]);
+    let (shell, mut cx) = framed(cx, 14, LAYOUTS[0]);
     for (name, theme) in drive::themes() {
         cx.update(|_, cx| cx.set_global(theme));
         let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
@@ -220,17 +217,17 @@ fn keyboard_focus_uses_only_a_borderless_tonal_plate(cx: &mut TestAppContext) {
             },
         );
         for index in [5, 9, MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE] {
-            shell.update_in(cx, |shell, window, cx| {
+            shell.update_in(&mut cx, |shell, window, cx| {
                 let handle = shell.chrome.view.as_ref().unwrap().read(cx).focus[index].clone();
                 window.focus(&handle, cx);
             });
-            draw(cx);
-            let slot = bounds_of(&shell, cx, index);
-            let ink = shell.read_with(cx, |shell, cx| {
+            draw(&mut cx);
+            let slot = bounds_of(&shell, &mut cx, index);
+            let ink = shell.read_with(&cx, |shell, cx| {
                 let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
                 chrome.frame.borrow().controls[index].mark_ink.unwrap()
             });
-            let (plate, ..) = quads(cx)
+            let (plate, ..) = quads(&mut cx)
                 .into_iter()
                 .find(|(at, fill, _, _)| slot.contains(&at.center()) && *fill == Some(focus.ground))
                 .unwrap_or_else(|| panic!("{name}, {index}: missing focus plate"));
@@ -253,23 +250,23 @@ fn keyboard_focus_uses_only_a_borderless_tonal_plate(cx: &mut TestAppContext) {
             );
         }
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_window_mark_and_its_plate_share_one_centre(cx: &mut TestAppContext) {
     for text in [12, 14, 20] {
-        let (shell, cx) = framed(cx, text, LAYOUTS[0]);
+        let (shell, mut cx) = framed(cx, text, LAYOUTS[0]);
         for index in [MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE] {
-            let slot = bounds_of(&shell, cx, index);
+            let slot = bounds_of(&shell, &mut cx, index);
             cx.simulate_mouse_move(slot.center(), None, Modifiers::default());
-            draw(cx);
-            let mark = shell.read_with(cx, |shell, cx| {
+            draw(&mut cx);
+            let mark = shell.read_with(&cx, |shell, cx| {
                 let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
                 let bounds = chrome.frame.borrow().controls[index].mark_bounds;
                 bounds.unwrap()
             });
-            let plate = quads(cx).into_iter().find(|(at, ..)| {
+            let plate = quads(&mut cx).into_iter().find(|(at, ..)| {
                 slot.contains(&at.center())
                     && at.size.width == at.size.height
                     && at.size.width >= mark.size.width
@@ -277,19 +274,19 @@ fn a_window_mark_and_its_plate_share_one_centre(cx: &mut TestAppContext) {
             let (plate, ..) = plate.unwrap_or_else(|| panic!("text {text}, {index}: no plate"));
             assert_eq!(plate.center(), mark.center(), "text {text}, {index}");
         }
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn fullscreen_turns_maximize_off_in_place(cx: &mut TestAppContext) {
-    let (shell, cx) = framed(cx, 14, LAYOUTS[0]);
-    let before = controls(&shell, cx);
+    let (shell, mut cx) = framed(cx, 14, LAYOUTS[0]);
+    let before = controls(&shell, &mut cx);
     cx.simulate_keystrokes("f11");
-    draw(cx);
-    assert_eq!(requested(cx), ["toggleFullscreen"]);
+    draw(&mut cx);
+    assert_eq!(requested(&mut cx), ["toggleFullscreen"]);
     assert_eq!(
-        controls(&shell, cx),
+        controls(&shell, &mut cx),
         before,
         "no button moves under the pointer"
     );
@@ -301,19 +298,19 @@ fn fullscreen_turns_maximize_off_in_place(cx: &mut TestAppContext) {
         requested(cx)
     };
     assert!(
-        press(cx, MAXIMIZE).is_empty(),
+        press(&mut cx, MAXIMIZE).is_empty(),
         "nothing to maximize in fullscreen"
     );
-    assert_eq!(press(cx, FULLSCREEN), ["toggleFullscreen"]);
-    draw(cx);
-    assert_eq!(press(cx, MAXIMIZE), ["toggleMaximize"]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(press(&mut cx, FULLSCREEN), ["toggleFullscreen"]);
+    draw(&mut cx);
+    assert_eq!(press(&mut cx, MAXIMIZE), ["toggleMaximize"]);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn an_unfocused_window_quiets_its_marks_and_keeps_them_readable(cx: &mut TestAppContext) {
     use crate::theme_gate::contrast::contrast;
-    let (shell, cx) = framed(cx, 14, LAYOUTS[0]);
+    let (shell, mut cx) = framed(cx, 14, LAYOUTS[0]);
     let inks = |cx: &mut VisualTestContext| {
         draw(cx);
         shell.read_with(cx, |shell, cx| {
@@ -324,18 +321,22 @@ fn an_unfocused_window_quiets_its_marks_and_keeps_them_readable(cx: &mut TestApp
     };
     for (name, theme) in drive::themes() {
         cx.update(|_, cx| cx.set_global(theme));
-        assert_eq!(inks(cx), [theme.foreground; 4], "{name}: the window in use");
+        assert_eq!(
+            inks(&mut cx),
+            [theme.foreground; 4],
+            "{name}: the window in use"
+        );
     }
     cx.deactivate_window();
     for (name, theme) in drive::themes() {
         cx.update(|_, cx| cx.set_global(theme));
-        for ink in inks(cx) {
+        for ink in inks(&mut cx) {
             assert_ne!(ink, theme.foreground, "{name}");
             let got = contrast(ink, theme.chrome());
             assert!(got >= 3., "{name}: {got:.2}");
         }
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "window_controls_card_tests.rs"]

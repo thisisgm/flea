@@ -11,8 +11,8 @@ fn gridchrome_search_menu_sorts_results_without_changing_folder_preferences(
         for mode in [Mode::Typing, Mode::Results] {
             for (leaf, _) in SORT_ORDERS {
                 let (backend, mut requests) = Backend::test_lines();
-                let (shell, cx) = open(backend, cx);
-                shell.update(cx, |shell, _| {
+                let (shell, mut cx) = open(backend, cx);
+                shell.update(&mut cx, |shell, _| {
                     let host = shell.panes[0].as_mut().unwrap();
                     host.search.owner.session.kind = kind;
                     host.search.owner.session.mode = mode;
@@ -21,7 +21,7 @@ fn gridchrome_search_menu_sorts_results_without_changing_folder_preferences(
                     host.nav.folders.borrow_mut().remember_sort = true;
                 });
                 while requests().is_some() {}
-                let before = shell.read_with(cx, |shell, _| {
+                let before = shell.read_with(&cx, |shell, _| {
                     shell.panes[0]
                         .as_ref()
                         .unwrap()
@@ -65,7 +65,7 @@ fn gridchrome_search_menu_sorts_results_without_changing_folder_preferences(
                     sorts[0].get("desc").and_then(Json::as_bool),
                     Some(matches!(leaf, "name" | "size" | "mtime" | "btime"))
                 );
-                shell.read_with(cx, |shell, _| {
+                shell.read_with(&cx, |shell, _| {
                     let host = shell.panes[0].as_ref().unwrap();
                     assert_eq!(host.search.owner.session.kind, kind);
                     assert_eq!(host.search.owner.session.mode, mode);
@@ -75,7 +75,7 @@ fn gridchrome_search_menu_sorts_results_without_changing_folder_preferences(
                     assert!(host.nav.folders.borrow().get(&host.path).is_none());
                     assert!(host.nav.pending_sort.is_none());
                 });
-                shell.update(cx, |shell, _| shell.stop_for_app_quit());
+                shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
             }
         }
     }

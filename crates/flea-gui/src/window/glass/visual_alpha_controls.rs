@@ -171,10 +171,10 @@ fn glass_rail_highlight_fills_keep_the_original_palette(cx: &mut TestAppContext)
         let draw_rail = |cx: &mut TestAppContext| {
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             })
             .unwrap();
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         draw_rail(cx);
         // 0402-rail-hover: the pointer's row washes only under Highlight on hover; unticked it draws nothing.
@@ -246,7 +246,7 @@ fn listing_hidden_name_uses_glass_only_for_the_listing_roles(cx: &mut TestAppCon
     };
     use gpui::WindowBackgroundAppearance;
 
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let theme = Theme {
             glass: glass::Inputs::resolve(LATTE, "", "", false, true),

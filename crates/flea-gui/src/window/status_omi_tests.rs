@@ -6,13 +6,12 @@ fn u05_empty_omi_observes_the_mounted_player_and_its_lifecycle(cx: &mut TestAppC
     use crate::window::root::Root;
     use gpui::AppContext;
     fn tick(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
-        handle
-            .update(cx, |_, window, cx| {
-                window.simulate_next_frame(cx);
-            })
-            .unwrap();
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_scheduled_frame();
         cx.run_until_parked();
     }
     fn observed(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> flea::jsondoc::Json {
@@ -62,7 +61,10 @@ fn u05_empty_omi_observes_the_mounted_player_and_its_lifecycle(cx: &mut TestAppC
             }),
         }
     });
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     crate::g2::status_feedback::hero_tests::focus(cx, handle);
     // Inside the welcome, before its second caption: the mark rests once the welcome is over.
     for _ in 0..90 {
@@ -143,7 +145,10 @@ fn u05_empty_omi_observes_the_mounted_player_and_its_lifecycle(cx: &mut TestAppC
             "normal motion must resume before hidden-window proof: {key}"
         );
     }
-    cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Hidden);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_visibility_change(gpui::WindowVisibility::Hidden);
     tick(cx, handle);
     let hidden = observed(cx, handle);
     for _ in 0..64 {

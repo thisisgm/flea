@@ -10,7 +10,7 @@ use flea::{
     jsondoc::Json,
     protocol::{Reply as BackendReply, RowFacts},
 };
-use gpui::{px, size, AppContext, TestAppContext, TestDispatcher, WindowHandle};
+use gpui::{px, size, AppContext, TestAppContext, WindowHandle};
 use std::rc::Rc;
 
 fn ask(
@@ -47,11 +47,10 @@ fn field<'a>(value: &'a Json, key: &str) -> &'a str {
 }
 
 fn geometry(view: View, filtered: bool) {
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     let (backend, mut requests) = Backend::test_channel();
     let window = cx.open_window(size(px(1100.), px(700.)), |_, cx| {
         let mut shell = shell_with(backend, cx);
@@ -87,7 +86,7 @@ fn geometry(view: View, filtered: bool) {
     });
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let reply = ask(&mut cx, window, "dragPaneGeometry", &["0", "1"]);

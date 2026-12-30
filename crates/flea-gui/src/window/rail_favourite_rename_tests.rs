@@ -77,7 +77,7 @@ fn favourite_row(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
 
 #[gpui::test]
 fn f2_ignores_rail_rows_without_an_editable_saved_favorite(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     let mut candidates = Vec::new();
     for (group, kind) in [
         (Group::Home, Kind::Home),
@@ -105,12 +105,12 @@ fn f2_ignores_rail_rows_without_an_editable_saved_favorite(cx: &mut TestAppConte
         });
     }
     let count = candidates.len();
-    rows(&shell, candidates, cx);
+    rows(&shell, candidates, &mut cx);
     for index in 0..count {
-        focus_row(&shell, index, cx);
+        focus_row(&shell, index, &mut cx);
         cx.simulate_keystrokes("f2");
-        frame(cx);
-        producer(&shell, cx).read_with(cx, |producer, _| {
+        frame(&mut cx);
+        producer(&shell, &mut cx).read_with(&cx, |producer, _| {
             assert_eq!(producer.cursor(), Some(index));
             assert_eq!(producer.rename_index(), None, "rail row {index}");
         });
@@ -119,7 +119,7 @@ fn f2_ignores_rail_rows_without_an_editable_saved_favorite(cx: &mut TestAppConte
 
 #[gpui::test]
 fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     let scratch = crate::dirwake::tests::scratch("favorite-rename");
     let folder = scratch.path().join("docs");
     fs::create_dir(&folder).unwrap();
@@ -155,17 +155,17 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
     )
     .unwrap();
 
-    let producer = producer(&shell, cx);
-    fixture_places(&shell, cx);
+    let producer = producer(&shell, &mut cx);
+    fixture_places(&shell, &mut cx);
     let worker = Worker::at(path, script).unwrap();
     let updates = worker.updates.clone();
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.set_settings_worker(worker);
         shell.rail_state(&initial, cx);
     });
-    frame(cx);
-    let index = favourite_row(&shell, cx);
-    focus_row(&shell, index, cx);
+    frame(&mut cx);
+    let index = favourite_row(&shell, &mut cx);
+    focus_row(&shell, index, &mut cx);
 
     for (draft, finish) in [
         (None, "enter"),
@@ -174,8 +174,8 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
         (Some("Draft"), "escape"),
     ] {
         cx.simulate_keystrokes("f2");
-        frame(cx);
-        producer.read_with(cx, |producer, _| {
+        frame(&mut cx);
+        producer.read_with(&cx, |producer, _| {
             assert_eq!(producer.rename_index(), Some(index));
             assert_eq!(producer.rename_text(), " Docs ");
             assert!(producer.field_shown());
@@ -183,20 +183,20 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
         if let Some(draft) = draft {
             cx.simulate_input(draft);
             assert_eq!(
-                producer.read_with(cx, |producer, _| producer.rename_text()),
+                producer.read_with(&cx, |producer, _| producer.rename_text()),
                 draft
             );
         }
         cx.simulate_keystrokes(finish);
-        frame(cx);
-        assert!(producer.read_with(cx, |producer, _| producer.rename_index().is_none()));
-        shell.read_with(cx, |shell, _| {
+        frame(&mut cx);
+        assert!(producer.read_with(&cx, |producer, _| producer.rename_index().is_none()));
+        shell.read_with(&cx, |shell, _| {
             assert_eq!(shell.settings.revision, 0, "a no-op queues no write");
         });
     }
 
-    rename_with_keys(&shell, "  Archive  ", cx);
-    deliver(&shell, write_result(&updates), cx);
+    rename_with_keys(&shell, "  Archive  ", &mut cx);
+    deliver(&shell, write_result(&updates), &mut cx);
     let operation = jsondoc::parse(&fs::read_to_string(&wire).unwrap()).unwrap();
     assert_eq!(operation.get("op").and_then(Json::as_str), Some("rename"));
     assert_eq!(operation.get("index").and_then(Json::as_f64), Some(0.));
@@ -208,7 +208,7 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
         flea::favourites::changed(&initial, &operation).unwrap(),
         renamed
     );
-    producer.read_with(cx, |producer, _| {
+    producer.read_with(&cx, |producer, _| {
         let favorite = producer
             .entries()
             .into_iter()
@@ -222,12 +222,12 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
 
 #[gpui::test]
 fn favorite_rename_refuses_an_index_or_record_changed_before_delivery(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
-    let producer = producer(&shell, cx);
-    fixture_places(&shell, cx);
+    let (shell, mut cx) = open(false, cx);
+    let producer = producer(&shell, &mut cx);
+    fixture_places(&shell, &mut cx);
     let (writes, queue) = std::sync::mpsc::channel();
     let (_send, updates) = async_channel::unbounded();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.set_settings_worker(Worker { writes, updates })
     });
     let original =
@@ -237,74 +237,78 @@ fn favorite_rename_refuses_an_index_or_record_changed_before_delivery(cx: &mut T
         r#"{"places":{"favourites":[]}}"#,
         r#"{"places":{"favourites":[{"label":"Other","path":"/docs"}]}}"#,
     ] {
-        shell.update(cx, |shell, cx| shell.rail_state(&original, cx));
-        frame(cx);
-        let index = favourite_row(&shell, cx);
-        focus_row(&shell, index, cx);
+        shell.update(&mut cx, |shell, cx| shell.rail_state(&original, cx));
+        frame(&mut cx);
+        let index = favourite_row(&shell, &mut cx);
+        focus_row(&shell, index, &mut cx);
         cx.simulate_keystrokes("f2");
-        frame(cx);
+        frame(&mut cx);
         cx.simulate_input("Draft");
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             producer.update(cx, |producer, cx| producer.commit_rename(cx));
             shell.rail_state(&jsondoc::parse(changed).unwrap(), cx);
         });
-        frame(cx);
+        frame(&mut cx);
         assert_eq!(
-            ipc(&shell, "railRenameEditorLive", &[], cx).stdout.trim(),
+            ipc(&shell, "railRenameEditorLive", &[], &mut cx)
+                .stdout
+                .trim(),
             "false"
         );
-        assert!(!ipc(&shell, "railLabels", &[], cx).stdout.contains("Draft"));
+        assert!(!ipc(&shell, "railLabels", &[], &mut cx)
+            .stdout
+            .contains("Draft"));
         assert!(queue.try_recv().is_err(), "a stale rename queues no write");
-        assert_notice(&shell, "menu.refusal.unavailable", cx);
+        assert_notice(&shell, "menu.refusal.unavailable", &mut cx);
     }
 }
 
 #[gpui::test]
 fn u08_failed_favorite_write_keeps_the_old_rows_and_reports_the_failure(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
-    fixture_places(&shell, cx);
+    let (shell, mut cx) = open(false, cx);
+    fixture_places(&shell, &mut cx);
     let scratch = crate::dirwake::tests::scratch("favorite-rename-failed");
     let path = scratch.path().join("ui.json");
     let original = r#"{"places":{"favourites":[{"label":"Docs","path":"/docs"}]}}"#;
     fs::write(&path, original).unwrap();
     let worker = Worker::at(path, "/bin/false".into()).unwrap();
     let updates = worker.updates.clone();
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.set_settings_worker(worker);
         shell.rail_state(&jsondoc::parse(original).unwrap(), cx);
     });
-    frame(cx);
+    frame(&mut cx);
 
-    rename_with_keys(&shell, "Lost", cx);
+    rename_with_keys(&shell, "Lost", &mut cx);
     let failed = write_result(&updates);
     assert!(matches!(failed, Update::FavouriteFailed { .. }));
 
     // Hold the first acknowledgment so the second edit reaches the busy writer.
-    rename_with_keys(&shell, "Busy", cx);
-    assert_notice(&shell, "places.favorite.busy", cx);
-    shell.read_with(cx, |shell, _| {
+    rename_with_keys(&shell, "Busy", &mut cx);
+    assert_notice(&shell, "places.favorite.busy", &mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.settings.favourite_writes, [1]);
         assert_eq!(shell.settings.revision, 1, "the busy edit queues no write");
     });
 
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.status_messages(cx, |messages, now| messages.dismiss(now))
     });
-    frame(cx);
-    deliver(&shell, failed, cx);
-    assert_notice(&shell, "settings.error.not_saved", cx);
-    let labels = ipc(&shell, "railLabels", &[], cx).stdout;
+    frame(&mut cx);
+    deliver(&shell, failed, &mut cx);
+    assert_notice(&shell, "settings.error.not_saved", &mut cx);
+    let labels = ipc(&shell, "railLabels", &[], &mut cx).stdout;
     assert!(labels.contains("Docs"));
     assert!(!labels.contains("Lost") && !labels.contains("Busy"));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.favourite_writes.is_empty())
     });
 }
 
 #[gpui::test]
 fn late_favorite_rename_reply_does_not_restore_a_removed_favorite(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
-    fixture_places(&shell, cx);
+    let (shell, mut cx) = open(false, cx);
+    fixture_places(&shell, &mut cx);
     let scratch = crate::dirwake::tests::scratch("favorite-rename-overlap");
     let path = scratch.path().join("ui.json");
     let script = scratch.path().join("flea");
@@ -328,13 +332,13 @@ fn late_favorite_rename_reply_does_not_restore_a_removed_favorite(cx: &mut TestA
     .unwrap();
     let worker = Worker::at(path.clone(), script).unwrap();
     let updates = worker.updates.clone();
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.set_settings_worker(worker);
         shell.rail_state(&jsondoc::parse(initial).unwrap(), cx);
     });
-    frame(cx);
+    frame(&mut cx);
 
-    rename_with_keys(&shell, "B", cx);
+    rename_with_keys(&shell, "B", &mut cx);
     let reply = write_result(&updates);
     assert!(matches!(reply, Update::Loaded { saved: false, .. }));
     let body = fs::read_to_string(path).unwrap();
@@ -347,13 +351,13 @@ fn late_favorite_rename_reply_does_not_restore_a_removed_favorite(cx: &mut TestA
             through: 0,
             saved: false,
         },
-        cx,
+        &mut cx,
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.settings.favourite_writes, [1]);
     });
-    deliver(&shell, reply, cx);
-    shell.read_with(cx, |shell, _| {
+    deliver(&shell, reply, &mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.favourite_writes.is_empty());
         assert!(
             flea::ui_logic_rail_places::order::saved_places(&shell.launch.settings.data)
@@ -361,7 +365,7 @@ fn late_favorite_rename_reply_does_not_restore_a_removed_favorite(cx: &mut TestA
                 .is_empty()
         );
     });
-    producer(&shell, cx).read_with(cx, |producer, cx| {
+    producer(&shell, &mut cx).read_with(&cx, |producer, cx| {
         assert!(producer.places.read(cx).favourites.records.is_empty());
         assert!(producer
             .entries()

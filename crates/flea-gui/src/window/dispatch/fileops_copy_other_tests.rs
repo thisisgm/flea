@@ -119,25 +119,25 @@ fn assert_copy_card(
 fn commander_f5_and_f6_prefill_opposite_pane_in_dual_and_confirm_or_cancel(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root_with(cx, r#""keys":"commander","view":"dual""#, None);
-    land(&shell, cx, "/files", home(), 1);
-    let right_start = asked_on(&shell, cx, 1);
-    land_on(&shell, cx, 1, &right_start, home(), 4, 1);
-    open_folder(&shell, cx, 0, "/left", home());
-    open_folder(&shell, cx, 1, "/right", home());
-    settle(cx);
+    let (shell, mut cx) = open_root_with(cx, r#""keys":"commander","view":"dual""#, None);
+    land(&shell, &mut cx, "/files", home(), 1);
+    let right_start = asked_on(&shell, &mut cx, 1);
+    land_on(&shell, &mut cx, 1, &right_start, home(), 4, 1);
+    open_folder(&shell, &mut cx, 0, "/left", home());
+    open_folder(&shell, &mut cx, 1, "/right", home());
+    settle(&mut cx);
 
-    let mut left_sent = spy(&shell, 0, cx);
-    let mut right_sent = spy(&shell, 1, cx);
+    let mut left_sent = spy(&shell, 0, &mut cx);
+    let mut right_sent = spy(&shell, 1, &mut cx);
 
     // Left pane F5 -> Copy To pre-filled with /right, Enter confirms through collisions to transfer.
     cx.simulate_keystrokes("f5");
-    frame(cx);
+    frame(&mut cx);
     let id = snapshot_id(&left_sent());
-    snapshot_ok(&shell, 0, id, cx);
-    assert_copy_card(&shell, 0, (id, false, "/right"), cx);
+    snapshot_ok(&shell, 0, id, &mut cx);
+    assert_copy_card(&shell, 0, (id, false, "/right"), &mut cx);
     cx.simulate_keystrokes("enter");
-    frame(cx);
+    frame(&mut cx);
     let after_enter = left_sent();
     assert!(
         after_enter.iter().any(|l| {
@@ -151,17 +151,17 @@ fn commander_f5_and_f6_prefill_opposite_pane_in_dual_and_confirm_or_cancel(
     let ok = format!(
         r#"{{"t":"menuaction","id":{id},"op":"validate","ok":true,"action":"copyTo","paths":["/left/notes.txt"],"dest":"/right"}}"#
     );
-    reply(&shell, 0, &ok, cx);
-    frame(cx);
+    reply(&shell, 0, &ok, &mut cx);
+    frame(&mut cx);
     assert!(
-        card(&shell, 0, cx).is_none(),
+        card(&shell, 0, &mut cx).is_none(),
         "validated Copy To closes card"
     );
     let cid = req_id(&left_sent(), "collisions", None);
     let clear =
         format!(r#"{{"t":"collisions","id":{cid},"total":0,"names":[],"mergeable":false}}"#);
-    reply(&shell, 0, &clear, cx);
-    frame(cx);
+    reply(&shell, 0, &clear, &mut cx);
+    frame(&mut cx);
     let after_collisions = left_sent();
     assert!(
         after_collisions.iter().any(|l| {
@@ -173,16 +173,19 @@ fn commander_f5_and_f6_prefill_opposite_pane_in_dual_and_confirm_or_cancel(
     );
 
     // Switch to right pane (side 1): F6 -> Move To pre-filled with /left, Escape cancels.
-    shell.update(cx, |shell, cx| shell.focus_pane(1, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.focus_pane(1, cx));
+    frame(&mut cx);
     cx.simulate_keystrokes("f6");
-    frame(cx);
+    frame(&mut cx);
     let move_id = snapshot_id(&right_sent());
-    snapshot_ok(&shell, 1, move_id, cx);
-    assert_copy_card(&shell, 1, (move_id, true, "/left"), cx);
+    snapshot_ok(&shell, 1, move_id, &mut cx);
+    assert_copy_card(&shell, 1, (move_id, true, "/left"), &mut cx);
     cx.simulate_keystrokes("escape");
-    frame(cx);
-    assert!(card(&shell, 1, cx).is_none(), "Escape cancels Move To card");
+    frame(&mut cx);
+    assert!(
+        card(&shell, 1, &mut cx).is_none(),
+        "Escape cancels Move To card"
+    );
     let after_esc = right_sent();
     assert!(
         closed_snapshot(&after_esc, move_id),
@@ -194,40 +197,43 @@ fn commander_f5_and_f6_prefill_opposite_pane_in_dual_and_confirm_or_cancel(
             .any(|l| field_str(l, "c").as_deref() == Some("transfer")),
         "Escape must never start a transfer"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn commander_f5_and_f6_prefill_current_folder_outside_dual(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""keys":"commander","view":"list""#, None);
-    land(&shell, cx, "/files", home(), 1);
-    settle(cx);
-    let mut sent = spy(&shell, 0, cx);
+    let (shell, mut cx) = open_root_with(cx, r#""keys":"commander","view":"list""#, None);
+    land(&shell, &mut cx, "/files", home(), 1);
+    settle(&mut cx);
+    let mut sent = spy(&shell, 0, &mut cx);
 
     for (key, expect_moving) in [("f5", false), ("f6", true)] {
         cx.simulate_keystrokes(key);
-        frame(cx);
+        frame(&mut cx);
         let id = snapshot_id(&sent());
-        snapshot_ok(&shell, 0, id, cx);
-        assert_copy_card(&shell, 0, (id, expect_moving, "/files"), cx);
+        snapshot_ok(&shell, 0, id, &mut cx);
+        assert_copy_card(&shell, 0, (id, expect_moving, "/files"), &mut cx);
         cx.simulate_keystrokes("escape");
-        frame(cx);
-        assert!(card(&shell, 0, cx).is_none(), "Escape closes {key} card");
+        frame(&mut cx);
+        assert!(
+            card(&shell, 0, &mut cx).is_none(),
+            "Escape closes {key} card"
+        );
         let _ = sent();
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn commander_f7_f8_ctrl_r_and_default_f5_reload(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""keys":"commander","view":"list""#, None);
-    land(&shell, cx, "/files", home(), 1);
-    settle(cx);
-    let mut sent = spy(&shell, 0, cx);
+    let (shell, mut cx) = open_root_with(cx, r#""keys":"commander","view":"list""#, None);
+    land(&shell, &mut cx, "/files", home(), 1);
+    settle(&mut cx);
+    let mut sent = spy(&shell, 0, &mut cx);
 
     for (key, cmd) in [("f7", "mkdir"), ("f8", "trash"), ("ctrl-r", "list")] {
         cx.simulate_keystrokes(key);
-        frame(cx);
+        frame(&mut cx);
         let lines = sent();
         assert!(
             lines
@@ -236,15 +242,15 @@ fn commander_f7_f8_ctrl_r_and_default_f5_reload(cx: &mut TestAppContext) {
             "Commander {key} must send {cmd}: {lines:?}"
         );
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 
     // Default preset keeps F5 = reload.
-    let (shell, cx) = open_root_with(cx, r#""keys":"default","view":"list""#, None);
-    land(&shell, cx, "/files", home(), 1);
-    settle(cx);
-    let mut sent = spy(&shell, 0, cx);
+    let (shell, mut cx) = open_root_with(&mut cx, r#""keys":"default","view":"list""#, None);
+    land(&shell, &mut cx, "/files", home(), 1);
+    settle(&mut cx);
+    let mut sent = spy(&shell, 0, &mut cx);
     cx.simulate_keystrokes("f5");
-    frame(cx);
+    frame(&mut cx);
     let lines = sent();
     assert!(
         lines
@@ -258,34 +264,34 @@ fn commander_f7_f8_ctrl_r_and_default_f5_reload(cx: &mut TestAppContext) {
             .any(|l| field_str(l, "c").as_deref() == Some("menuaction")),
         "Default F5 must not open Copy To"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn copy_to_other_refuses_empty_folder_and_drops_stale_snapshot(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""keys":"commander","view":"list""#, None);
-    land(&shell, cx, "/files", Vec::new(), 1);
-    settle(cx);
-    let mut sent = spy(&shell, 0, cx);
+    let (shell, mut cx) = open_root_with(cx, r#""keys":"commander","view":"list""#, None);
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
+    settle(&mut cx);
+    let mut sent = spy(&shell, 0, &mut cx);
 
     cx.simulate_keystrokes("f5");
-    frame(cx);
+    frame(&mut cx);
     assert!(sent().is_empty(), "empty folder sends no snapshot");
-    assert!(card(&shell, 0, cx).is_none());
+    assert!(card(&shell, 0, &mut cx).is_none());
 
     // Open a populated folder, start F5 snapshot, then navigate to another folder before reply.
-    open_folder(&shell, cx, 0, "/populated", home());
-    settle(cx);
+    open_folder(&shell, &mut cx, 0, "/populated", home());
+    settle(&mut cx);
     let _ = sent();
     cx.simulate_keystrokes("f5");
-    frame(cx);
+    frame(&mut cx);
     let id = snapshot_id(&sent());
-    open_folder(&shell, cx, 0, "/other", home());
-    settle(cx);
+    open_folder(&shell, &mut cx, 0, "/other", home());
+    settle(&mut cx);
     let _ = sent();
-    snapshot_ok(&shell, 0, id, cx);
+    snapshot_ok(&shell, 0, id, &mut cx);
     assert!(
-        card(&shell, 0, cx).is_none(),
+        card(&shell, 0, &mut cx).is_none(),
         "stale snapshot must not open card"
     );
     let closed = sent();
@@ -293,19 +299,19 @@ fn copy_to_other_refuses_empty_folder_and_drops_stale_snapshot(cx: &mut TestAppC
         closed_snapshot(&closed, id),
         "stale snapshot must close itself: {closed:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn copy_to_other_drops_reply_while_busy_or_quick_look_open(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""keys":"commander","view":"list""#, None);
-    land(&shell, cx, "/files", home(), 1);
-    settle(cx);
-    let mut sent = spy(&shell, 0, cx);
+    let (shell, mut cx) = open_root_with(cx, r#""keys":"commander","view":"list""#, None);
+    land(&shell, &mut cx, "/files", home(), 1);
+    settle(&mut cx);
+    let mut sent = spy(&shell, 0, &mut cx);
 
     // Mid-navigation: pane becomes busy before the snapshot reply lands.
     cx.simulate_keystrokes("f5");
-    frame(cx);
+    frame(&mut cx);
     let busy_id = snapshot_id(&sent());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -315,12 +321,15 @@ fn copy_to_other_drops_reply_while_busy_or_quick_look_open(cx: &mut TestAppConte
         })
     });
     assert!(
-        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().pane.busy()),
+        shell.read_with(&cx, |s, _| s.panes[0].as_ref().unwrap().pane.busy()),
         "pane must be busy while awaiting /next"
     );
     let _ = sent();
-    snapshot_ok(&shell, 0, busy_id, cx);
-    assert!(card(&shell, 0, cx).is_none(), "busy pane drops late reply");
+    snapshot_ok(&shell, 0, busy_id, &mut cx);
+    assert!(
+        card(&shell, 0, &mut cx).is_none(),
+        "busy pane drops late reply"
+    );
     let closed = sent();
     assert!(
         closed_snapshot(&closed, busy_id),
@@ -328,17 +337,17 @@ fn copy_to_other_drops_reply_while_busy_or_quick_look_open(cx: &mut TestAppConte
     );
 
     // Land /next, put cursor on notes.txt, start F5, then open Quick Look before reply.
-    open_folder(&shell, cx, 0, "/next", home());
-    set_cursor(&shell, cx, 2);
-    settle(cx);
+    open_folder(&shell, &mut cx, 0, "/next", home());
+    set_cursor(&shell, &mut cx, 2);
+    settle(&mut cx);
     let _ = sent();
     cx.simulate_keystrokes("f5");
-    frame(cx);
+    frame(&mut cx);
     let ql_id = snapshot_id(&sent());
     cx.simulate_keystrokes("space");
-    frame(cx);
+    frame(&mut cx);
     assert!(
-        shell.read_with(cx, |s, cx| s.quick_look_open(cx)),
+        shell.read_with(&cx, |s, cx| s.quick_look_open(cx)),
         "Space opens Quick Look on notes.txt"
     );
     let closed = sent();
@@ -346,49 +355,16 @@ fn copy_to_other_drops_reply_while_busy_or_quick_look_open(cx: &mut TestAppConte
         closed_snapshot(&closed, ql_id),
         "Quick Look closes the pending snapshot: {closed:?}"
     );
-    snapshot_ok(&shell, 0, ql_id, cx);
+    snapshot_ok(&shell, 0, ql_id, &mut cx);
     assert!(
-        card(&shell, 0, cx).is_none(),
+        card(&shell, 0, &mut cx).is_none(),
         "Quick Look blocks late Copy To card"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
-#[gpui::test]
-fn copy_to_other_drops_reply_after_tab_switches_pane_in_dual(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""keys":"commander","view":"dual""#, None);
-    land(&shell, cx, "/files", home(), 1);
-    let right_start = asked_on(&shell, cx, 1);
-    land_on(&shell, cx, 1, &right_start, home(), 4, 1);
-    open_folder(&shell, cx, 0, "/left", home());
-    open_folder(&shell, cx, 1, "/right", home());
-    settle(cx);
-
-    let mut left_sent = spy(&shell, 0, cx);
-    cx.simulate_keystrokes("f5");
-    frame(cx);
-    let id = snapshot_id(&left_sent());
-
-    // Tab switches focus to the right pane before the left snapshot reply arrives.
-    cx.simulate_keystrokes("tab");
-    frame(cx);
-    assert_eq!(shell.read_with(cx, |s, _| s.focus_side), 1);
-
-    snapshot_ok(&shell, 0, id, cx);
-    assert!(card(&shell, 0, cx).is_none(), "left Copy To must not open");
-    assert!(
-        card(&shell, 1, cx).is_none(),
-        "right pane must have no card"
-    );
-    assert_eq!(shell.read_with(cx, |s, _| s.focus_side), 1);
-    assert!(shell.read_with(cx, |s, cx| !s.modal_card_holds_keyboard(cx)));
-    let closed = left_sent();
-    assert!(
-        closed_snapshot(&closed, id),
-        "dropped snapshot must close itself: {closed:?}"
-    );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
-}
+#[path = "fileops_copy_other_tests_pane_switch.rs"]
+mod pane_switch;
 
 #[path = "fileops_copy_other_input_tests.rs"]
 mod input;

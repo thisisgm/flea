@@ -30,10 +30,10 @@ fn choose(cx: &mut VisualTestContext, name: &str) {
 
 #[gpui::test]
 fn pb_rest_sheet_search_starts_the_mounted_search(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
-    choose(cx, "find");
-    shell.read_with(cx, |shell, cx| {
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
+    choose(&mut cx, "find");
+    shell.read_with(&cx, |shell, cx| {
         assert!(
             shell.settings.sheet.is_none(),
             "the chosen sheet closed: {:?}",
@@ -48,35 +48,35 @@ fn pb_rest_sheet_search_starts_the_mounted_search(cx: &mut TestAppContext) {
             "Search entered its input state"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_sheet_reveal_uses_the_search_result(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     cx.simulate_keystrokes("f s");
-    answer(&shell, cx, 1, vec![row("sub/notes.txt", false)]);
+    answer(&shell, &mut cx, 1, vec![row("sub/notes.txt", false)]);
     cx.simulate_keystrokes("enter");
-    choose(cx, "reveal");
+    choose(&mut cx, "reveal");
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/files/sub",
         "Reveal opens the result's containing folder"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_open_mode_single_opens_on_release_and_never_arms_rename(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(
+    let (shell, mut cx) = open_root_with(
         cx,
         r#""view":"list","openMode":"single","clickRename":true"#,
         None,
     );
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
-    prepare_open(&shell, cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
+    prepare_open(&shell, &mut cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let at = point(
@@ -88,29 +88,28 @@ fn pb_rest_open_mode_single_opens_on_release_and_never_arms_rename(cx: &mut Test
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     assert_eq!(OPENED.with(|opened| opened.take()), ["/files/notes.txt"]);
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell
             .rename
             .slow
             .as_ref()
             .is_none_or(|slow| !slow.pending()))
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_neighbour_double_click_runs_the_file_opener(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list""#, None);
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
-    prepare_open(&shell, cx);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"list""#, None);
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
+    prepare_open(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-2");
     cx.run_until_parked();
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 2);
-    answer_columns(&shell, cx);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(300));
-    super::preview_tests::draw(cx);
-    let at = shell.read_with(cx, |shell, _| {
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 2);
+    answer_columns(&shell, &mut cx);
+    cx.advance_clock(std::time::Duration::from_millis(300));
+    super::preview_tests::draw(&mut cx);
+    let at = shell.read_with(&cx, |shell, _| {
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
         let paint = columns
             .painters
@@ -127,7 +126,7 @@ fn pb_rest_neighbour_double_click_runs_the_file_opener(cx: &mut TestAppContext) 
         point(drawn.bounds.left() + px(60.), drawn.bounds.top() + px(15.))
     });
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     for click_count in 1..=2 {
         cx.simulate_event(gpui::MouseDownEvent {
             position: at,
@@ -137,13 +136,13 @@ fn pb_rest_neighbour_double_click_runs_the_file_opener(cx: &mut TestAppContext) 
         });
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         assert_eq!(
-            asked(&shell, cx),
+            asked(&shell, &mut cx),
             "/",
             "the first tap lists the clicked file's own directory"
         );
         if click_count == 1 {
             assert!(OPENED.with(|opened| opened.borrow().is_empty()));
-            shell.read_with(cx, |shell, _| {
+            shell.read_with(&cx, |shell, _| {
                 assert_eq!(
                     shell.panes[0]
                         .as_ref()
@@ -158,7 +157,7 @@ fn pb_rest_neighbour_double_click_runs_the_file_opener(cx: &mut TestAppContext) 
         }
     }
     cx.run_until_parked();
-    let state = shell.read_with(cx, |shell, cx| {
+    let state = shell.read_with(&cx, |shell, cx| {
         let host = shell.panes[0].as_ref().unwrap();
         let columns = host.columns.as_ref().unwrap();
         let paint = columns
@@ -182,11 +181,11 @@ fn pb_rest_neighbour_double_click_runs_the_file_opener(cx: &mut TestAppContext) 
         "{state:?}"
     );
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/",
         "the double click keeps the directory selected by its first tap"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 pub(super) fn answer_columns(shell: &Entity<Shell>, cx: &mut VisualTestContext) {

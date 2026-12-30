@@ -5,7 +5,7 @@ use super::tests::fixture::{fixture, Fixture};
 use flea::jsondoc::{self, Json};
 use gpui::{px, size, TestAppContext};
 
-fn check_heights(f: &mut Fixture<'_>, bar: f32, ratio: f32) {
+fn check_heights(f: &mut Fixture, bar: f32, ratio: f32) {
     let body =
         f.cx.update(|window, cx| f32::from(crate::list::Typeface::for_window(window, cx).body));
     let button = crate::controls::button_height(body);
@@ -29,7 +29,7 @@ fn check_heights(f: &mut Fixture<'_>, bar: f32, ratio: f32) {
 }
 
 // Installs Omarchy's fonts and Flea's stored text size as the chooser's launch does, then draws a fresh frame.
-fn install(f: &mut Fixture<'_>, settings: &str) -> u32 {
+fn install(f: &mut Fixture, settings: &str) -> u32 {
     let base = f.cx.update(|window, cx| {
         let fonts = crate::presentation::Fonts::from_sources("", "", "DejaVu Sans Mono".into());
         let settings: Json = jsondoc::parse(settings).unwrap();
@@ -42,7 +42,7 @@ fn install(f: &mut Fixture<'_>, settings: &str) -> u32 {
     f.cx.run_until_parked();
     f.read(|picker| picker.drawn.arm());
     f.cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     base
 }

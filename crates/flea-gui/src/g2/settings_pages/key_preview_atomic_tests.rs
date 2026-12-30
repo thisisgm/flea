@@ -15,7 +15,7 @@ fn first_frame(
     reference_gap: Option<f32>,
 ) -> f32 {
     // No parked executor, next-frame callback or second draw may correct this frame.
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let (items, hint, row, metrics) = view.read_with(cx, |view, _| {
         let preview = view
             .panel
@@ -152,21 +152,21 @@ fn first_frame_uses_only_the_key_preview_columns_that_fit(cx: &mut TestAppContex
     let mut checked = 0;
     for preset in ["default", "vim", "mac", "windows", "commander"] {
         let document = format!(r#"{{"keys":"{preset}"}}"#);
-        let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel(&document), cx));
+        let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel(&document), cx));
         for body in [14, 20] {
             let mut reference = None;
             for scale in [1., 0.5, 0.75, 1.25, 1.5, 1.6, 2.] {
                 cx.simulate_scale_factor_change(scale);
                 for width in [650., 651., 1100.] {
                     cx.simulate_resize(size(px(width), px(1000.)));
-                    view.update(cx, |view, cx| {
+                    view.update(&mut cx, |view, cx| {
                         view.typeface = crate::list::Typeface::omarchy_default().at_base(body);
                         view.panel.set_scale(g::Scale::at(&view.typeface));
                         view.panel.show_section("keys");
                         cx.notify();
                     });
                     let phase = format!("{preset} text={body} width={width} scale={scale}");
-                    let gap = first_frame(&view, cx, &phase, scale, reference);
+                    let gap = first_frame(&view, &mut cx, &phase, scale, reference);
                     if reference.is_none() {
                         reference = Some(gap);
                     }
@@ -184,30 +184,36 @@ fn first_frame_uses_only_the_key_preview_columns_that_fit(cx: &mut TestAppContex
 fn fx482_first_frame_is_atomic_after_open_resize_preset_and_language_change(
     cx: &mut TestAppContext,
 ) {
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
     cx.simulate_resize(size(px(650.), px(1000.)));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.panel.show_section("keys");
         cx.notify();
     });
-    let gap = first_frame(&view, cx, "scale-1 reference", 1., None);
+    let gap = first_frame(&view, &mut cx, "scale-1 reference", 1., None);
     cx.simulate_scale_factor_change(1.6);
-    first_frame(&view, cx, "open at 650", 1.6, Some(gap));
+    first_frame(&view, &mut cx, "open at 650", 1.6, Some(gap));
     for width in [1100., 650.] {
         cx.simulate_resize(size(px(width), px(1000.)));
-        first_frame(&view, cx, &format!("resize to {width}"), 1.6, Some(gap));
+        first_frame(
+            &view,
+            &mut cx,
+            &format!("resize to {width}"),
+            1.6,
+            Some(gap),
+        );
     }
     for preset in 1..=3 {
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.panel.press(1, Press::Pick(preset));
             cx.notify();
         });
-        first_frame(&view, cx, "preset change", 1.6, Some(gap));
+        first_frame(&view, &mut cx, "preset change", 1.6, Some(gap));
     }
     let catalog = super::geometry_tests::settings_in("de").catalog;
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.panel.set_catalog(catalog);
         cx.notify();
     });
-    first_frame(&view, cx, "language change", 1.6, Some(gap));
+    first_frame(&view, &mut cx, "language change", 1.6, Some(gap));
 }

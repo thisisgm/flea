@@ -44,6 +44,7 @@ fn ey380_trash_rail_menu_rows_and_width_follow_the_text_size(cx: &mut TestAppCon
         .expect("test window exists");
         crate::g2::context_menus::element::MARKED.with(|marks| marks.borrow_mut().clear());
         draw(cx, handle);
+        cx.run_until_parked_with_frame();
         crate::g2::context_menus::element::MARKED.with(|marks| {
             let marks = marks.borrow();
             assert!(!marks.is_empty(), "the menu painted its actual SVG marks");

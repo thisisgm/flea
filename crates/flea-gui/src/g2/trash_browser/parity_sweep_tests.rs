@@ -55,12 +55,12 @@ fn pb_trash_delayed_sweep_honours_opt_in_day_guard_and_open_view() {
             );
         });
         cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_millis(1999));
+        cx.advance_clock(Duration::from_millis(1999));
         cx.run_until_parked();
         shell(&mut cx, window, |shell, _, cx| {
             assert!(!shell.trash.as_ref().unwrap().pane.read(cx).host.sweeping())
         });
-        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.advance_clock(Duration::from_millis(1));
         cx.run_until_parked();
         shell(&mut cx, window, |shell, _, cx| {
             assert_eq!(
@@ -88,7 +88,7 @@ fn pb_trash_sweep_records_only_success_and_open_cancels_it() {
                 .update(cx, |pane, _| pane.monitor_start = None);
         });
         cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         cx.run_until_parked();
         shell(&mut cx, window, |shell, window, cx| {
             assert!(shell.trash.as_ref().unwrap().pane.read(cx).host.sweeping());
@@ -143,7 +143,7 @@ fn pb_trash_sweep_deletes_only_reviewed_expired_identities() {
         shell.mount_trash(window, cx);
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
     let request = browse(&mut lines);
     assert_eq!(request.get("op").and_then(Json::as_str), Some("list"));

@@ -16,7 +16,7 @@ fn flash_paints_disjoint_translucent_strip_and_body_grounds() {
         live
     });
     let mut visual = VisualTestContext::from_window(handle.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let strip = visual
         .debug_bounds("op2-flash-strip")
         .expect("the Flash strip");

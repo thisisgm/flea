@@ -165,7 +165,10 @@ fn undo_lane(cx: &mut TestAppContext) -> (WindowHandle<MessageLine>, Rc<Cell<usi
             });
         })
         .unwrap();
-    cx.simulate_window_resize(handle.into(), size(px(400.), px(24.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(400.), px(24.)));
     frame(cx, handle);
     frame(cx, handle);
     (handle, undone)
@@ -228,7 +231,10 @@ fn a_notice_stays_whole_while_the_retry_line_beside_it_gives_way(cx: &mut TestAp
         })
         .unwrap();
     let mut lane = |width: f32| {
-        cx.simulate_window_resize(handle.into(), size(px(width), px(24.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(size(px(width), px(24.)));
         frame(cx, handle);
         frame(cx, handle);
         handle

@@ -25,17 +25,17 @@ enum Dismiss {
 }
 
 fn exercise(cx: &mut TestAppContext, fixture: Fixture, dismiss: Dismiss) {
-    let (shell, cx) = open_root(cx, "windows");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open_root(cx, "windows");
+    land(&shell, &mut cx, "/files", home(), 1);
     let rows: &[usize] = match fixture {
         Fixture::CountingFolder | Fixture::FinishedFolder => &[0],
         Fixture::Several => &[0, 2, 3],
         Fixture::File | Fixture::Tagged => &[2],
     };
-    select(&shell, cx, rows);
-    let mut sent = wire(&shell, cx);
+    select(&shell, &mut cx, rows);
+    let mut sent = wire(&shell, &mut cx);
     cx.simulate_keystrokes("alt-enter");
-    settle(cx);
+    settle(&mut cx);
     let snapshot = sent();
     let id = snapshot
         .iter()
@@ -44,7 +44,7 @@ fn exercise(cx: &mut TestAppContext, fixture: Fixture, dismiss: Dismiss) {
         .expect("the listing shortcut opens Properties through window dispatch");
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true}}"#),
     );
     assert_eq!(
@@ -63,7 +63,7 @@ fn exercise(cx: &mut TestAppContext, fixture: Fixture, dismiss: Dismiss) {
     };
     let properties =
         format!(r#"{{"t":"menuaction","op":"properties","id":{id},"ok":true,{facts}}}"#);
-    reply(&shell, cx, &properties);
+    reply(&shell, &mut cx, &properties);
     let contents = sent();
     if matches!(fixture, Fixture::CountingFolder | Fixture::FinishedFolder) {
         assert_eq!(
@@ -72,7 +72,7 @@ fn exercise(cx: &mut TestAppContext, fixture: Fixture, dismiss: Dismiss) {
         );
         reply(
             &shell,
-            cx,
+            &mut cx,
             &format!(
                 r#"{{"t":"menuaction","op":"contents","id":{id},"ok":true,"items":11,"bytes":2560562,"done":{},"partial":false}}"#,
                 matches!(fixture, Fixture::FinishedFolder)
@@ -81,9 +81,9 @@ fn exercise(cx: &mut TestAppContext, fixture: Fixture, dismiss: Dismiss) {
     } else {
         assert!(contents.is_empty());
     }
-    settle(cx);
+    settle(&mut cx);
     let close = cx.debug_bounds("op3-button-0").expect("Close is drawn");
-    assert!(shell.read_with(cx, |shell, _| {
+    assert!(shell.read_with(&cx, |shell, _| {
         let open = shell.properties.as_ref().expect("the card is open");
         let card = open.card().card(&shell.locale.catalog);
         assert_eq!(card.buttons.len(), 1);
@@ -93,12 +93,12 @@ fn exercise(cx: &mut TestAppContext, fixture: Fixture, dismiss: Dismiss) {
     }));
     sent();
     match dismiss {
-        Dismiss::Pointer => click(cx, close.center()),
+        Dismiss::Pointer => click(&mut cx, close.center()),
         Dismiss::Enter | Dismiss::Space => {
             cx.simulate_keystrokes("tab");
-            settle(cx);
+            settle(&mut cx);
             assert!(
-                shell.read_with(cx, |shell, _| {
+                shell.read_with(&cx, |shell, _| {
                     shell
                         .properties
                         .as_ref()
@@ -118,18 +118,18 @@ fn exercise(cx: &mut TestAppContext, fixture: Fixture, dismiss: Dismiss) {
         }
         Dismiss::Escape => cx.simulate_keystrokes("escape"),
     }
-    settle(cx);
-    let dismissed = shell.read_with(cx, |shell, _| shell.properties.is_none());
+    settle(&mut cx);
+    let dismissed = shell.read_with(&cx, |shell, _| shell.properties.is_none());
     let lines = sent();
     let painted = cx.debug_bounds("op3-card");
-    let selection = shell.read_with(cx, |shell, _| {
+    let selection = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().selected.clone()
     });
     // A reply already in flight must neither reopen the card nor start another folder walk.
-    reply(&shell, cx, &properties);
-    let reopened = shell.read_with(cx, |shell, _| shell.properties.is_some());
+    reply(&shell, &mut cx, &properties);
+    let reopened = shell.read_with(&cx, |shell, _| shell.properties.is_some());
     let late_lines = sent();
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     assert!(dismissed, "{fixture:?} {dismiss:?}: Properties stays open");
     assert!(painted.is_none(), "the dismissed card leaves the window");
     assert_eq!(

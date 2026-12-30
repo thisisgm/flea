@@ -64,7 +64,7 @@ fn parts_sum(row: &Json) -> f64 {
 
 // A menu of rows with every trailing-part mix, opened in a real window and read through the joined adapter.
 fn rows_with_every_trailing_mix(cx: &mut TestAppContext) -> (Rc<RefCell<Menu>>, String, String) {
-    let (_, visual) = cx.add_window_view(|_, _| Blank);
+    let (_, mut visual) = cx.add_window_view(|_, _| Blank);
     let menu = Rc::new(RefCell::new(Menu::default()));
     let catalog = catalog();
     let typeface = Typeface::omarchy_default();

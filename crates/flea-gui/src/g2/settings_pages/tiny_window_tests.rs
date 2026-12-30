@@ -7,15 +7,15 @@ use gpui::{px, size, TestAppContext};
 
 #[gpui::test]
 fn s1a6_labels_elide_and_never_vanish_in_a_tiny_window(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
     for (width, height) in [(320., 200.), (360., 240.), (400., 260.)] {
         cx.simulate_resize(size(px(width), px(height)));
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.panel.show_section("view");
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let (rows, heights, floor, line) = view.read_with(cx, |view, _| {
+        cx.update(|window, cx| window.draw(cx));
+        let (rows, heights, floor, line) = view.read_with(&cx, |view, _| {
             (
                 view.panel.rows.clone(),
                 view.panel.heights(),

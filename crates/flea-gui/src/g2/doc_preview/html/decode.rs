@@ -12,10 +12,7 @@ pub fn png(path: &str) -> Option<(Arc<RenderImage>, (u32, u32))> {
         pixel.0.swap(0, 2);
     }
     let size = rgba.dimensions();
-    Some((
-        Arc::new(RenderImage::new(vec![image::Frame::new(rgba)])),
-        size,
-    ))
+    Some((Arc::new(crate::image_frame::still(rgba)), size))
 }
 
 impl super::HtmlView {

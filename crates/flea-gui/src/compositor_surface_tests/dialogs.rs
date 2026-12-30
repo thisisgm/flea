@@ -70,7 +70,7 @@ fn controls() -> Card {
 }
 
 pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
-    let (shell, view, vcx) = mounted(cx, corner, |_, _, cx| {
+    let (shell, view, mut vcx) = mounted(cx, corner, |_, _, cx| {
         cx.new(|cx| device_rail::view::UnlockView::new(Arc::default(), Rc::new(Idle), cx))
     });
     vcx.update(|window, cx| {
@@ -85,16 +85,22 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             cx.notify();
         })
     });
-    frames("unlock-card-password-buttons", &shell, vcx, corner, &[]);
-    let button = view.read_with(vcx, |view, _| view.probes.unlock.painted.get().unwrap());
+    frames(
+        "unlock-card-password-buttons",
+        &shell,
+        &mut vcx,
+        corner,
+        &[],
+    );
+    let button = view.read_with(&vcx, |view, _| view.probes.unlock.painted.get().unwrap());
     vcx.simulate_mouse_move(button.center(), None, gpui::Modifiers::default());
-    frames("unlock-pointer-wash", &shell, vcx, corner, &[]);
-    let (scale, quads) = painted(vcx);
+    frames("unlock-pointer-wash", &shell, &mut vcx, corner, &[]);
+    let (scale, quads) = painted(&mut vcx);
     let colors = vcx.read(|cx| {
         let theme = *cx.global::<crate::palette::Theme>();
         crate::controls::Colors::for_theme(theme, theme.background, theme.foreground)
     });
-    super::assert_field_fill(vcx, "unlock-password-field", colors.field);
+    super::assert_field_fill(&mut vcx, "unlock-password-field", colors.field);
     assert!(
         quads.iter().any(|quad| {
             quad.bounds == button.scale(scale)
@@ -131,18 +137,18 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     ];
     for body in [14., 18.] {
         for (name, card) in &cards {
-            let (shell, _, vcx) = mounted(cx, corner, |_, _, cx| {
+            let (shell, _, mut vcx) = mounted(cx, corner, |_, _, cx| {
                 let shell = cx.entity();
                 cx.new(|_| Operations(card.clone(), shell, body))
             });
             let side = CHECK * body / BOARD_BODY;
-            frames(name, &shell, vcx, corner, &[side, side + 4.]);
+            frames(name, &shell, &mut vcx, corner, &[side, side + 4.]);
             if *name == "bulk-rename" {
-                super::assert_field_fill(vcx, "bulk-rename-new-names", colors.field);
+                super::assert_field_fill(&mut vcx, "bulk-rename-new-names", colors.field);
             }
         }
     }
-    let (shell, view, vcx) = mounted(cx, corner, |shell, window, cx| {
+    let (shell, view, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         let palette = crate::list::Palette::inherited(&window.text_style(), super::theme());
         let view = cx.new(|_| {
             file_ops::host::Overlay::new(
@@ -154,9 +160,9 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         shell.overlay = Some(view.clone());
         view
     });
-    view.update(vcx, |view, cx| view.copy_to(0, false, "/files", cx));
-    frames("copy-to-card-field-buttons", &shell, vcx, corner, &[]);
-    view.update(vcx, |view, cx| {
+    view.update(&mut vcx, |view, cx| view.copy_to(0, false, "/files", cx));
+    frames("copy-to-card-field-buttons", &shell, &mut vcx, corner, &[]);
+    view.update(&mut vcx, |view, cx| {
         view.model.dialog = None;
         view.model.line(
             &view.catalog,
@@ -167,8 +173,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         view.model.jobs.folded = false;
         cx.notify();
     });
-    painted(vcx);
-    vcx.executor()
-        .advance_clock(std::time::Duration::from_millis(200));
-    frames("operation-jobs-card", &shell, vcx, corner, &[]);
+    painted(&mut vcx);
+    vcx.advance_clock(std::time::Duration::from_millis(200));
+    frames("operation-jobs-card", &shell, &mut vcx, corner, &[]);
 }

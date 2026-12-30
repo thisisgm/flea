@@ -23,10 +23,10 @@ fn compact_hit_floor_pin_this_folder(cx: &mut TestAppContext) {
         settings: vec![],
         shelf: Some(shelf::input(&state, vec![])),
     };
-    let (settings, plugins, cx) = open_on(cx, Rc::new(Wire), vec![shelf]);
-    walk_to(cx, &plugins, builtin::SHELF);
+    let (settings, plugins, mut cx) = open_on(cx, Rc::new(Wire), vec![shelf]);
+    walk_to(&mut cx, &plugins, builtin::SHELF);
     cx.simulate_keystrokes("enter");
-    assert!(plugins.read_with(cx, |view, _| view.page().title() == "Shelf"));
+    assert!(plugins.read_with(&cx, |view, _| view.page().title() == "Shelf"));
     for body in [9, 10, 12] {
         cx.update(|window, cx| {
             settings.update(cx, |view, cx| {
@@ -34,10 +34,10 @@ fn compact_hit_floor_pin_this_folder(cx: &mut TestAppContext) {
                 cx.notify();
             });
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
-        walk_to(cx, &plugins, "pinFolder");
-        let clip = plugins.read_with(cx, |view, _| view.probe.bounds("pane").unwrap());
+        walk_to(&mut cx, &plugins, "pinFolder");
+        let clip = plugins.read_with(&cx, |view, _| view.probe.bounds("pane").unwrap());
         let target = cx.debug_bounds("st2-pin-folder").unwrap().intersect(&clip);
         let floor = px(crate::controls::HIT_MIN);
         assert!(

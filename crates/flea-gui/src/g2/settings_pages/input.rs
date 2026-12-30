@@ -245,7 +245,10 @@ impl Editor {
             "a" if command => self.entry.select_all(),
             "c" | "x" if command => {
                 if let Some(text) = self.entry.copyable() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(text.to_owned()),
+                    );
                     if key == "x" {
                         self.entry.replace(None, "");
                     }

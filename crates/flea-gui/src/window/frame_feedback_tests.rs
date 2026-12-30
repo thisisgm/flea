@@ -15,9 +15,9 @@ mod typed;
 fn painted_content_keeps_the_composed_rows_cursor_path_and_status_after_model_changes(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _requests) = root(cx);
-    draw(cx);
-    let content = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _requests) = root(cx);
+    draw(&mut cx);
+    let content = shell.read_with(&cx, |shell, _| {
         let frame = shell.presentation.rendered[0].as_ref().unwrap();
         Rc::new(frame.content.painted(&frame.list.borrow(), frame.ready))
     });
@@ -34,15 +34,15 @@ fn painted_content_keeps_the_composed_rows_cursor_path_and_status_after_model_ch
     });
     reply(
         &shell,
-        cx,
+        &mut cx,
         Reply::Listed {
             path: "/next".into(),
             total: 2,
         },
     );
-    reply(&shell, cx, rows(3));
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    reply(&shell, &mut cx, rows(3));
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let current = shell.presentation.rendered[0].as_ref().unwrap();
         assert_eq!(current.content.path.as_ref(), "/next");
         assert_eq!(current.content.status.as_deref(), Some("2 items"));
@@ -64,19 +64,19 @@ fn painted_content_keeps_the_composed_rows_cursor_path_and_status_after_model_ch
 fn real_root_paints_cannot_create_submission_or_loading_ack_without_feedback(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _requests) = root(cx);
+    let (shell, mut cx, _requests) = root(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert!(shell.navigate(0, "/next".into(), None, Options::default(), window, cx));
         });
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(CAP_MS));
+    cx.advance_clock(Duration::from_millis(CAP_MS));
     cx.run_until_parked();
     for _ in 0..3 {
-        draw(cx);
+        draw(&mut cx);
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let pane = shell.pane(0).unwrap();
         assert!(
             pane.swap.frames.loading.get() > 0,
@@ -98,17 +98,17 @@ fn real_root_paints_cannot_create_submission_or_loading_ack_without_feedback(
             Some(&Json::Null)
         );
     });
-    cx.executor().advance_clock(Duration::from_millis(2500));
+    cx.advance_clock(Duration::from_millis(2500));
     cx.run_until_parked();
     reply(
         &shell,
-        cx,
+        &mut cx,
         Reply::Listed {
             path: "/next".into(),
             total: 2,
         },
     );
-    reply(&shell, cx, rows(3));
-    draw(cx);
-    assert!(!shell.read_with(cx, |shell, _| shell.pane(0).unwrap().busy()));
+    reply(&shell, &mut cx, rows(3));
+    draw(&mut cx);
+    assert!(!shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().busy()));
 }

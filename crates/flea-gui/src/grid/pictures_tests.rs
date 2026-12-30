@@ -80,7 +80,7 @@ fn deliver(cx: &mut TestAppContext, handle: WindowHandle<Shell>, line: &str) -> 
 }
 
 fn settle(cx: &mut TestAppContext, handle: WindowHandle<Shell>, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
     step(cx, handle);
 }
@@ -171,7 +171,7 @@ fn visible_files_are_asked_once_after_the_first_settle_and_cancelled_when_scroll
     drained(&mut lines);
     deliver(cx, handle, LOCAL);
     step(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(60));
+    cx.advance_clock(Duration::from_millis(60));
     cx.run_until_parked();
     assert!(
         drained(&mut lines)

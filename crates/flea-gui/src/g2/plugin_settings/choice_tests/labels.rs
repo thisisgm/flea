@@ -29,11 +29,11 @@ fn duplicate_swatch_colors_render_as_labelled_chips(cx: &mut TestAppContext) {
 
 fn assert_labelled_choices(cx: &mut TestAppContext, manifest: &str) {
     let plugin = plugin_from(manifest, Some(r#"{"sum":"sha1"}"#));
-    let (pane, wire, cx) = opened_from(cx, plugin, 462., 700.);
-    let index = index_of(&pane, cx, "mtorvik.checksums:sum");
-    assert!(drawn(&pane, cx, &format!("strip:{index}")).is_none());
+    let (pane, wire, mut cx) = opened_from(cx, plugin, 462., 700.);
+    let index = index_of(&pane, &mut cx, "mtorvik.checksums:sum");
+    assert!(drawn(&pane, &mut cx, &format!("strip:{index}")).is_none());
     cx.simulate_accessibility_activation();
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, _| {
         use flea::jsondoc::{self, Json};
 
@@ -53,9 +53,9 @@ fn assert_labelled_choices(cx: &mut TestAppContext, manifest: &str) {
     });
     let before = wire.lines.borrow().len();
     for option in 0..3 {
-        assert!(drawn(&pane, cx, &format!("chip-all:{index}:{option}")).is_some());
+        assert!(drawn(&pane, &mut cx, &format!("chip-all:{index}:{option}")).is_some());
     }
-    let chip = drawn(&pane, cx, &format!("chip-all:{index}:2")).unwrap();
+    let chip = drawn(&pane, &mut cx, &format!("chip-all:{index}:2")).unwrap();
     cx.simulate_click(chip.center(), Modifiers::none());
     assert_eq!(wire.lines.borrow().len(), before + 1);
     assert!(wire.last().ends_with(r#""key":"sum","value":"md5"}"#));

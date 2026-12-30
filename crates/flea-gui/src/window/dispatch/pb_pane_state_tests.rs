@@ -20,13 +20,13 @@ fn writable_empty(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize
 /// EY-112: v0.3.12 PaneStates.qml:38 names the bound newFolder chord under the empty hero while key hints are on.
 #[gpui::test]
 fn pb_pane_empty_folder_hint_follows_the_key_hints_setting(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list","keyHints":true"#, None);
-    writable_empty(&shell, cx, 0, 1);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"list","keyHints":true"#, None);
+    writable_empty(&shell, &mut cx, 0, 1);
     assert!(
         cx.debug_bounds("fb1-empty-key-hint").is_some(),
         "the empty folder draws its hint"
     );
-    let hint = shell.read_with(cx, |shell, cx| {
+    let hint = shell.read_with(&cx, |shell, cx| {
         shell.surfaces[0]
             .hero
             .as_ref()
@@ -39,14 +39,14 @@ fn pb_pane_empty_folder_hint_follows_the_key_hints_setting(cx: &mut TestAppConte
             .to_string()
     });
     assert_eq!(hint, "Press Ctrl+Shift+N for a new folder.");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// EY-112: switching key hints on over a shown empty folder draws the hint in the metadata ink, and off takes it away.
 #[gpui::test]
 fn fixchrome_ey112_the_empty_hint_follows_a_live_key_hints_change(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list""#, None);
-    writable_empty(&shell, cx, 0, 1);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"list""#, None);
+    writable_empty(&shell, &mut cx, 0, 1);
     assert!(cx.debug_bounds("fb1-empty-key-hint").is_none());
     for (on, drawn) in [(true, true), (false, false)] {
         cx.update(|window, cx| {
@@ -59,8 +59,8 @@ fn fixchrome_ey112_the_empty_hint_follows_a_live_key_hints_change(cx: &mut TestA
             })
         });
         // A settings write re-reads the folder; it lands empty again.
-        writable_empty(&shell, cx, 0, if on { 2 } else { 3 });
-        let (held, saved) = shell.read_with(cx, |shell, cx| {
+        writable_empty(&shell, &mut cx, 0, if on { 2 } else { 3 });
+        let (held, saved) = shell.read_with(&cx, |shell, cx| {
             (
                 shell.surfaces[0]
                     .hero
@@ -105,8 +105,8 @@ fn fixchrome_ey112_the_empty_hint_follows_a_live_key_hints_change(cx: &mut TestA
             );
         })
     });
-    writable_empty(&shell, cx, 0, 4);
-    let (hint, metadata) = shell.read_with(cx, |shell, cx| {
+    writable_empty(&shell, &mut cx, 0, 4);
+    let (hint, metadata) = shell.read_with(&cx, |shell, cx| {
         let hero = shell.surfaces[0].hero.as_ref().unwrap().read(cx);
         (
             hero.painted.get("hint").unwrap(),
@@ -118,26 +118,26 @@ fn fixchrome_ey112_the_empty_hint_follows_a_live_key_hints_change(cx: &mut TestA
         hint.color, metadata,
         "v0.3.12 EmptyState.qml dim: Theme.color.metadata"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_pane_empty_folder_hint_stays_off_by_default(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list""#, None);
-    writable_empty(&shell, cx, 0, 1);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"list""#, None);
+    writable_empty(&shell, &mut cx, 0, 1);
     assert!(cx.debug_bounds("fb1-empty-key-hint").is_none());
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let hero = shell.surfaces[0].hero.as_ref().unwrap().read(cx);
         assert!(hero.hint().is_empty());
         assert!(hero.painted.get("hint").is_none());
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn empty_help_requires_matching_local_and_writable_answers(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"grid","keyHints":true"#, None);
-    land(&shell, cx, "/files", vec![], 1);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"grid","keyHints":true"#, None);
+    land(&shell, &mut cx, "/files", vec![], 1);
     for (path, class, writable, shown) in [
         ("/elsewhere", "", Some(true), false),
         ("/files", "", None, false),
@@ -148,7 +148,7 @@ fn empty_help_requires_matching_local_and_writable_answers(cx: &mut TestAppConte
         ("/files", "", Some(true), true),
         ("/files", "", Some(false), false),
     ] {
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             let backend = shell.panes[0].as_ref().unwrap().backend.as_ref().unwrap();
             if let Some(writable) = writable {
                 backend.test_writable(path, writable);
@@ -163,21 +163,21 @@ fn empty_help_requires_matching_local_and_writable_answers(cx: &mut TestAppConte
             );
             cx.notify();
         });
-        settle(cx);
+        settle(&mut cx);
         assert_eq!(
             cx.debug_bounds("fb1-empty-key-hint").is_some(),
             shown,
             "{path} {class} {writable:?}"
         );
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn empty_help_clears_when_the_listing_becomes_unavailable(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list","keyHints":true"#, None);
-    writable_empty(&shell, cx, 0, 1);
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx) = open_root_with(cx, r#""view":"list","keyHints":true"#, None);
+    writable_empty(&shell, &mut cx, 0, 1);
+    shell.update(&mut cx, |shell, cx| {
         let hero = shell.surfaces[0].hero.clone().unwrap();
         let host = shell.panes[0].as_mut().unwrap();
         let local = std::mem::take(&mut host.sizes);
@@ -199,13 +199,13 @@ fn empty_help_clears_when_the_listing_becomes_unavailable(cx: &mut TestAppContex
             assert_eq!(hero.read(cx).hint().is_empty(), state != "ready", "{state}");
         }
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn empty_help_tracks_live_key_overrides_on_the_same_hero(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list","keyHints":true"#, None);
-    writable_empty(&shell, cx, 0, 1);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"list","keyHints":true"#, None);
+    writable_empty(&shell, &mut cx, 0, 1);
     for (bindings, expected) in [
         (
             "[[preset]]\nname = \"vim\"\nmods = \"ctrlshift\"\nkey = \"K\"\naction = \"newFolder\"\n",
@@ -232,8 +232,8 @@ fn empty_help_tracks_live_key_overrides_on_the_same_hero(cx: &mut TestAppContext
                 shell.user_keys_changed(window, cx);
             });
         });
-        settle(cx);
-        shell.read_with(cx, |shell, cx| {
+        settle(&mut cx);
+        shell.read_with(&cx, |shell, cx| {
             let hero = shell.surfaces[0].hero.as_ref().unwrap().read(cx);
             assert_eq!(hero.hint().as_ref(), expected);
         });
@@ -242,14 +242,14 @@ fn empty_help_tracks_live_key_overrides_on_the_same_hero(cx: &mut TestAppContext
             !expected.is_empty()
         );
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn empty_help_follows_focus_and_suspends_for_other_pane_transfers(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"dual","keyHints":true"#, None);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"dual","keyHints":true"#, None);
     for side in 0..2 {
-        writable_empty(&shell, cx, side, 1);
+        writable_empty(&shell, &mut cx, side, 1);
     }
     let shown = |cx: &mut VisualTestContext| {
         settle(cx);
@@ -265,13 +265,13 @@ fn empty_help_follows_focus_and_suspends_for_other_pane_transfers(cx: &mut TestA
             })
         })
     };
-    assert_eq!(shown(cx), [true, false]);
-    shell.update(cx, |shell, cx| {
+    assert_eq!(shown(&mut cx), [true, false]);
+    shell.update(&mut cx, |shell, cx| {
         shell.focus_side = 1;
         cx.notify();
     });
-    assert_eq!(shown(cx), [false, true]);
-    shell.read_with(cx, |shell, _| {
+    assert_eq!(shown(&mut cx), [false, true]);
+    shell.read_with(&cx, |shell, _| {
         let backend = shell.panes[0].as_ref().unwrap().backend.as_ref().unwrap();
         backend
             .operation(
@@ -279,7 +279,7 @@ fn empty_help_follows_focus_and_suspends_for_other_pane_transfers(cx: &mut TestA
             )
             .unwrap();
     });
-    assert_eq!(shown(cx), [false, false]);
+    assert_eq!(shown(&mut cx), [false, false]);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let backend = shell.panes[0].as_ref().unwrap().backend.as_ref().unwrap();
@@ -288,23 +288,23 @@ fn empty_help_follows_focus_and_suspends_for_other_pane_transfers(cx: &mut TestA
             view.update(cx, |view, _| view.model.wire.transfer.running = true);
         });
     });
-    assert_eq!(shown(cx), [false, false]);
-    shell.update(cx, |shell, cx| {
+    assert_eq!(shown(&mut cx), [false, false]);
+    shell.update(&mut cx, |shell, cx| {
         shell
             .operation_view(0)
             .unwrap()
             .update(cx, |view, _| view.model.wire.transfer.running = false);
     });
-    assert_eq!(shown(cx), [false, true]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(shown(&mut cx), [false, true]);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_pane_global_sort_is_saved_after_landing_with_remember_sort_off(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list","rememberSort":false"#, None);
-    land(&shell, cx, "/files", vec![row("folder", true)], 1);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"list","rememberSort":false"#, None);
+    land(&shell, &mut cx, "/files", vec![row("folder", true)], 1);
     cx.simulate_keystrokes("s");
-    let before = shell.read_with(cx, |shell, _| {
+    let before = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -318,8 +318,8 @@ fn pb_pane_global_sort_is_saved_after_landing_with_remember_sort_off(cx: &mut Te
         !before.iter().any(|patch| patch.contains("\"sort\"")),
         "an unlanded order is not persisted"
     );
-    land(&shell, cx, "/files", vec![row("folder", true)], 2);
-    let patches = shell.read_with(cx, |shell, _| {
+    land(&shell, &mut cx, "/files", vec![row("folder", true)], 2);
+    let patches = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -336,9 +336,15 @@ fn pb_pane_global_sort_is_saved_after_landing_with_remember_sort_off(cx: &mut Te
         "landed sort patches: {patches:?}"
     );
     cx.simulate_keystrokes("enter");
-    land(&shell, cx, "/files/folder", vec![row("file", false)], 3);
+    land(
+        &shell,
+        &mut cx,
+        "/files/folder",
+        vec![row("file", false)],
+        3,
+    );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .nav
@@ -346,16 +352,16 @@ fn pb_pane_global_sort_is_saved_after_landing_with_remember_sort_off(cx: &mut Te
             .key),
         "size"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_pane_remembered_sort_does_not_replace_the_global_default(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list","rememberSort":true"#, None);
-    land(&shell, cx, "/files", vec![row("folder", true)], 1);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"list","rememberSort":true"#, None);
+    land(&shell, &mut cx, "/files", vec![row("folder", true)], 1);
     cx.simulate_keystrokes("s");
-    land(&shell, cx, "/files", vec![row("folder", true)], 2);
-    let patches = shell.read_with(cx, |shell, _| {
+    land(&shell, &mut cx, "/files", vec![row("folder", true)], 2);
+    let patches = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -369,5 +375,5 @@ fn pb_pane_remembered_sort_does_not_replace_the_global_default(cx: &mut TestAppC
         .iter()
         .any(|patch| patch.contains("\"folderSorts\"")));
     assert!(!patches.iter().any(|patch| patch.contains("\"sort\"")));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

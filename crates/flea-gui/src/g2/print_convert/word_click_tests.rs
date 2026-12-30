@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 #[gpui::test]
 fn a_double_click_in_the_combine_name_selects_one_word(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|w, cx| {
+    let (view, mut cx) = cx.add_window_view(|w, cx| {
         let palette =
             crate::list::Palette::inherited(&w.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -22,7 +22,7 @@ fn a_double_click_in_the_combine_name_selects_one_word(cx: &mut TestAppContext) 
         )
     });
     cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(cx, |v, w, cx| {
+    view.update_in(&mut cx, |v, w, cx| {
         assert!(v.open(
             Action::Combine,
             selected(Kind::Image, &["a.pdf", "b.pdf"]),
@@ -40,16 +40,16 @@ fn a_double_click_in_the_combine_name_selects_one_word(cx: &mut TestAppContext) 
     let draw = |cx: &mut gpui::VisualTestContext| {
         cx.update(|w, cx| {
             w.refresh();
-            w.draw(cx).clear(cx);
+            w.draw(cx);
         })
     };
-    draw(cx);
-    view.update_in(cx, |v, w, cx| {
+    draw(&mut cx);
+    view.update_in(&mut cx, |v, w, cx| {
         v.editor.entry.select_all();
         v.replace_text_in_range(None, "alpha beta", w, cx);
     });
-    draw(cx);
-    let at = view.read_with(cx, |v, _| {
+    draw(&mut cx);
+    let at = view.read_with(&cx, |v, _| {
         let bounds = v.editor.drawn.borrow().bounds.expect("field is painted");
         gpui::point(bounds.left() + gpui::px(6.), bounds.center().y)
     });
@@ -68,8 +68,8 @@ fn a_double_click_in_the_combine_name_selects_one_word(cx: &mut TestAppContext) 
             modifiers: Modifiers::none(),
             click_count: clicks,
         });
-        draw(cx);
-        words.push(view.read_with(cx, |v, _| {
+        draw(&mut cx);
+        words.push(view.read_with(&cx, |v, _| {
             let entry = &v.editor.entry;
             entry.text[entry.selected.clone()].to_owned()
         }));

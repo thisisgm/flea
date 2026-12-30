@@ -14,8 +14,8 @@ use std::time::Duration;
 
 #[gpui::test]
 fn mtp_critic_waiting_disk_does_not_borrow_the_previous_folders_space(cx: &mut TestAppContext) {
-    let (shell, cx) = super::open(cx, "default");
-    land(&shell, cx, "/files", vec![row("phone", true)], 1);
+    let (shell, mut cx) = super::open(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("phone", true)], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive(
@@ -36,11 +36,10 @@ fn mtp_critic_waiting_disk_does_not_borrow_the_previous_folders_space(cx: &mut T
             );
         })
     });
-    cx.executor()
-        .advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
+    cx.advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
     cx.run_until_parked();
-    draw(cx);
-    let footer = flea::jsondoc::parse(&read(&shell, cx, "statusFooterState", &[])).unwrap();
+    draw(&mut cx);
+    let footer = flea::jsondoc::parse(&read(&shell, &mut cx, "statusFooterState", &[])).unwrap();
     assert_eq!(
         footer
             .get("filesystem")
@@ -48,27 +47,27 @@ fn mtp_critic_waiting_disk_does_not_borrow_the_previous_folders_space(cx: &mut T
         Some("unknown"),
         "F2: the previous filesystem cannot supply the requested folder's free space"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
 
-fn pending(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = super::open(cx, "default");
+fn pending(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = super::open(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("phone", true), row("keep.txt", false)],
         1,
     );
-    set_cursor(&shell, cx, 1);
+    set_cursor(&shell, &mut cx, 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert_eq!(
@@ -78,21 +77,20 @@ fn pending(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         })
     });
     assert_eq!(
-        read(&shell, cx, "path", &[]),
+        read(&shell, &mut cx, "path", &[]),
         "/files",
         "the hold keeps its old place"
     );
-    cx.executor()
-        .advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
+    cx.advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
     cx.run_until_parked();
-    draw(cx);
+    draw(&mut cx);
     (shell, cx)
 }
 
 #[gpui::test]
 fn mtp_critic_waiting_count_is_unavailable(cx: &mut TestAppContext) {
-    let (shell, cx) = pending(cx);
-    let count = shell.read_with(cx, |shell, cx| {
+    let (shell, mut cx) = pending(cx);
+    let count = shell.read_with(&cx, |shell, cx| {
         shell.surfaces[0]
             .footer
             .as_ref()
@@ -105,13 +103,13 @@ fn mtp_critic_waiting_count_is_unavailable(cx: &mut TestAppContext) {
         count, "unavailable",
         "F1: Waiting uses the Error count recipe"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mtp_critic_waiting_place_reaches_every_path_owner(cx: &mut TestAppContext) {
-    let (shell, cx) = pending(cx);
-    let paths = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = pending(cx);
+    let paths = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         vec![
             host.pane.path().to_owned(),
@@ -121,22 +119,22 @@ fn mtp_critic_waiting_place_reaches_every_path_owner(cx: &mut TestAppContext) {
         ]
     });
     let mut paths = paths;
-    paths.push(read(&shell, cx, "path", &[]));
-    paths.push(read(&shell, cx, "crumbText", &[]));
+    paths.push(read(&shell, &mut cx, "path", &[]));
+    paths.push(read(&shell, &mut cx, "crumbText", &[]));
     assert_eq!(
         paths,
         vec!["/files/phone"; 6],
         "F2: all folder readers must name the requested place"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mtp_critic_waiting_back_restores_the_old_cursor_without_duplicate_history(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = pending(cx);
-    let before = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = pending(cx);
+    let before = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().nav.history.back.clone()
     });
     assert_eq!(before.len(), 1);
@@ -148,26 +146,26 @@ fn mtp_critic_waiting_back_restores_the_old_cursor_without_duplicate_history(
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("phone", true), row("keep.txt", false)],
         2,
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.path, "/files");
         assert_eq!(host.pane.cursor, 1);
         assert!(host.nav.history.back.is_empty());
         assert_eq!(host.nav.history.forward[0].path, "/files/phone");
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mtp_critic_waiting_answer_keeps_one_history_entry_and_write_keys_send_nothing(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = pending(cx);
+    let (shell, mut cx) = pending(cx);
     let _ = super::sent();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -181,8 +179,14 @@ fn mtp_critic_waiting_answer_keeps_one_history_entry_and_write_keys_send_nothing
         })
     });
     assert!(super::sent().is_empty());
-    land(&shell, cx, "/files/phone", vec![row("photo.jpg", false)], 2);
-    shell.read_with(cx, |shell, _| {
+    land(
+        &shell,
+        &mut cx,
+        "/files/phone",
+        vec![row("photo.jpg", false)],
+        2,
+    );
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.path, "/files/phone");
         assert_eq!(host.nav.history.back.len(), 1);
@@ -190,16 +194,16 @@ fn mtp_critic_waiting_answer_keeps_one_history_entry_and_write_keys_send_nothing
         assert_eq!(host.nav.history.back[0].name, "keep.txt");
         assert!(host.nav.history.forward.is_empty());
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mtp_critic_waiting_place_changes_only_its_dual_pane(cx: &mut TestAppContext) {
-    let (shell, cx) = super::open_with(cx, r#""keys":"default","view":"dual""#, None);
+    let (shell, mut cx) = super::open_with(cx, r#""keys":"default","view":"dual""#, None);
     for side in 0..2 {
         super::land_on(
             &shell,
-            cx,
+            &mut cx,
             side,
             "/files",
             vec![row("keep.txt", false)],
@@ -215,11 +219,10 @@ fn mtp_critic_waiting_place_changes_only_its_dual_pane(cx: &mut TestAppContext) 
             );
         })
     });
-    cx.executor()
-        .advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
+    cx.advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
     cx.run_until_parked();
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().path, "/phone");
         assert_eq!(shell.path_labels[0].as_ref(), "/phone");
         let other = shell.panes[1].as_ref().unwrap();
@@ -230,7 +233,7 @@ fn mtp_critic_waiting_place_changes_only_its_dual_pane(cx: &mut TestAppContext) 
         assert!(other.nav.history.back.is_empty());
         assert!(other.nav.history.forward.is_empty());
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // C2: the Reload label shares its frame's centre at every scale and window height, so it sits alike in every view.
@@ -289,27 +292,34 @@ fn label_centred_at(cx: &mut VisualTestContext, panes: usize) {
 
 #[gpui::test]
 fn mtp_critic_reload_label_offset_list(cx: &mut TestAppContext) {
-    let (shell, cx) = pending(cx);
-    assert_label_centred(cx, 1);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = pending(cx);
+    assert_label_centred(&mut cx, 1);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mtp_critic_reload_label_offset_grid(cx: &mut TestAppContext) {
-    let (shell, cx) = super::open_with(cx, r#""keys":"default","view":"grid""#, None);
-    cx.executor()
-        .advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
+    let (shell, mut cx) = super::open_with(cx, r#""keys":"default","view":"grid""#, None);
+    cx.advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
     cx.run_until_parked();
-    assert_label_centred(cx, 1);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_label_centred(&mut cx, 1);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mtp_critic_reload_label_offset_dual(cx: &mut TestAppContext) {
     use super::{land_on, open_with};
-    let (shell, cx) = open_with(cx, r#""keys":"default","view":"dual""#, None);
+    let (shell, mut cx) = open_with(cx, r#""keys":"default","view":"dual""#, None);
     for side in 0..2 {
-        land_on(&shell, cx, side, "/files", vec![row("phone", true)], 1, 1);
+        land_on(
+            &shell,
+            &mut cx,
+            side,
+            "/files",
+            vec![row("phone", true)],
+            1,
+            1,
+        );
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 let _ = shell.step(
@@ -321,30 +331,29 @@ fn mtp_critic_reload_label_offset_dual(cx: &mut TestAppContext) {
             })
         });
     }
-    cx.executor()
-        .advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
+    cx.advance_clock(Duration::from_millis(LISTING_WAIT_MS + 1));
     cx.run_until_parked();
-    assert_label_centred(cx, 2);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_label_centred(&mut cx, 2);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mtp_reload_of_a_listed_folder_that_waits_keeps_the_change_count(cx: &mut TestAppContext) {
-    let (shell, cx) = super::open(cx, "default");
+    let (shell, mut cx) = super::open(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("phone", true), row("local", true)],
         1,
     );
     cx.simulate_keystrokes("f5");
-    wait(cx);
+    wait(&mut cx);
     let at = cx.debug_bounds("fb1-reload").unwrap().center();
     cx.simulate_click(at, Modifiers::none());
-    draw(cx);
-    assert_eq!(super::asked(&shell, cx), "/files");
-    land(&shell, cx, "/files", vec![row("phone", true)], 2);
-    assert_eq!(notice(&shell, cx), "Reloaded · 1 item changed");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    draw(&mut cx);
+    assert_eq!(super::asked(&shell, &mut cx), "/files");
+    land(&shell, &mut cx, "/files", vec![row("phone", true)], 2);
+    assert_eq!(notice(&shell, &mut cx), "Reloaded · 1 item changed");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

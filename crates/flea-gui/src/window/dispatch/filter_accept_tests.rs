@@ -35,21 +35,17 @@ const PANES: [(&str, usize); 5] = [
 ];
 
 /// `view` with /files landed as notes.txt, nuts.txt and zeta.md, and the keys on `side`.
-fn mounted<'a>(
-    cx: &'a mut TestAppContext,
-    view: &str,
-    side: usize,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let (shell, cx) = open_root_with(cx, &format!(r#""keys":"default","view":"{view}""#), None);
+fn mounted(cx: &mut TestAppContext, view: &str, side: usize) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root_with(cx, &format!(r#""keys":"default","view":"{view}""#), None);
     for pane in 0..if view == "dual" { 2 } else { 1 } {
         let rows = ["notes.txt", "nuts.txt", "zeta.md"].map(|name| row(name, false));
-        land_on(&shell, cx, pane, "/files", rows.to_vec(), 3, 1);
+        land_on(&shell, &mut cx, pane, "/files", rows.to_vec(), 3, 1);
     }
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.focus_side = side;
         shell.opener[side].launch = record;
     });
-    launched(cx);
+    launched(&mut cx);
     sent();
     (shell, cx)
 }
@@ -72,7 +68,7 @@ fn matched(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) {
             shell.receive(side, Backend::test_reply_line(&line), window, cx)
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -115,33 +111,33 @@ fn list_has_keys(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
 fn shift_enter_accepts_the_filter_and_the_list_takes_the_next_keys(cx: &mut TestAppContext) {
     for (view, side) in PANES {
         let step = format!("{view} pane {side}");
-        let (shell, cx) = mounted(cx, view, side);
-        type_n(cx);
-        matched(&shell, cx, side);
-        assert!(filter(&shell, cx, side).1, "{step}: the line types");
+        let (shell, mut cx) = mounted(cx, view, side);
+        type_n(&mut cx);
+        matched(&shell, &mut cx, side);
+        assert!(filter(&shell, &mut cx, side).1, "{step}: the line types");
         cx.simulate_keystrokes("shift-enter");
-        assert_eq!(filter(&shell, cx, side), accepted(0), "{step}");
-        assert!(list_has_keys(&shell, cx), "{step}");
-        opened_nothing(&shell, cx, side, &step);
+        assert_eq!(filter(&shell, &mut cx, side), accepted(0), "{step}");
+        assert!(list_has_keys(&shell, &mut cx), "{step}");
+        opened_nothing(&shell, &mut cx, side, &step);
         // Grid draws both matches in one row, so its next match is to the right.
         cx.simulate_keystrokes(if view == "grid" { "right" } else { "j" });
-        assert_eq!(filter(&shell, cx, side), accepted(1), "{step}");
+        assert_eq!(filter(&shell, &mut cx, side), accepted(1), "{step}");
         cx.simulate_keystrokes("v");
         assert!(
-            shell.read_with(cx, |shell, _| {
+            shell.read_with(&cx, |shell, _| {
                 !shell.panes[side].as_ref().unwrap().selected.is_empty()
             }),
             "{step}: v marks the row"
         );
-        assert!(shell.read_with(cx, |shell, _| shell.quick_look.is_none()));
+        assert!(shell.read_with(&cx, |shell, _| shell.quick_look.is_none()));
         cx.simulate_keystrokes("space");
         assert!(
-            shell.read_with(cx, |shell, _| shell.quick_look.is_some()),
+            shell.read_with(&cx, |shell, _| shell.quick_look.is_some()),
             "{step}: Space opens Quick Look"
         );
-        assert_eq!(filter(&shell, cx, side).0, "n", "{step}: no key typed");
-        opened_nothing(&shell, cx, side, &step);
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        assert_eq!(filter(&shell, &mut cx, side).0, "n", "{step}: no key typed");
+        opened_nothing(&shell, &mut cx, side, &step);
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -149,20 +145,20 @@ fn shift_enter_accepts_the_filter_and_the_list_takes_the_next_keys(cx: &mut Test
 fn enter_opens_and_slash_escape_clears_after_an_accepted_filter(cx: &mut TestAppContext) {
     for (view, side) in PANES {
         let step = format!("{view} pane {side}");
-        let (shell, cx) = mounted(cx, view, side);
-        type_n(cx);
-        matched(&shell, cx, side);
+        let (shell, mut cx) = mounted(cx, view, side);
+        type_n(&mut cx);
+        matched(&shell, &mut cx, side);
         cx.simulate_keystrokes("shift-enter enter");
-        assert_eq!(launched(cx), ["/files/notes.txt"], "{step}");
-        assert_eq!(filter(&shell, cx, side), accepted(0), "{step}");
+        assert_eq!(launched(&mut cx), ["/files/notes.txt"], "{step}");
+        assert_eq!(filter(&shell, &mut cx, side), accepted(0), "{step}");
         // Issue 452: Shift+Enter pinned the filter, so the list's Escape leaves it and the line's clears it.
         cx.simulate_keystrokes("escape");
-        assert_eq!(filter(&shell, cx, side), accepted(0), "{step}");
+        assert_eq!(filter(&shell, &mut cx, side), accepted(0), "{step}");
         cx.simulate_keystrokes("/ escape");
-        let (query, typing, shown, _) = filter(&shell, cx, side);
+        let (query, typing, shown, _) = filter(&shell, &mut cx, side);
         assert_eq!((query.as_str(), typing, shown), ("", false, None), "{step}");
-        opened_nothing(&shell, cx, side, &step);
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        opened_nothing(&shell, &mut cx, side, &step);
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -170,60 +166,63 @@ fn enter_opens_and_slash_escape_clears_after_an_accepted_filter(cx: &mut TestApp
 fn plain_enter_still_opens_in_one_press_and_escape_still_cancels(cx: &mut TestAppContext) {
     for (view, side) in PANES {
         let step = format!("{view} pane {side}");
-        let (shell, cx) = mounted(cx, view, side);
-        type_n(cx);
-        matched(&shell, cx, side);
+        let (shell, mut cx) = mounted(cx, view, side);
+        type_n(&mut cx);
+        matched(&shell, &mut cx, side);
         cx.simulate_keystrokes("escape");
-        let (query, typing, shown, _) = filter(&shell, cx, side);
+        let (query, typing, shown, _) = filter(&shell, &mut cx, side);
         assert_eq!((query.as_str(), typing, shown), ("", false, None), "{step}");
-        opened_nothing(&shell, cx, side, &step);
-        type_n(cx);
-        matched(&shell, cx, side);
+        opened_nothing(&shell, &mut cx, side, &step);
+        type_n(&mut cx);
+        matched(&shell, &mut cx, side);
         cx.simulate_keystrokes("enter");
-        assert_eq!(launched(cx), ["/files/notes.txt"], "{step}");
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        assert_eq!(launched(&mut cx), ["/files/notes.txt"], "{step}");
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn shift_enter_ahead_of_the_answer_opens_nothing_when_it_lands(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, "list", 0);
-    type_n(cx);
+    let (shell, mut cx) = mounted(cx, "list", 0);
+    type_n(&mut cx);
     cx.simulate_keystrokes("shift-enter");
-    assert!(!filter(&shell, cx, 0).1, "the line commits at once");
-    matched(&shell, cx, 0);
-    assert_eq!(filter(&shell, cx, 0), accepted(0));
-    opened_nothing(&shell, cx, 0, "the late answer");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert!(!filter(&shell, &mut cx, 0).1, "the line commits at once");
+    matched(&shell, &mut cx, 0);
+    assert_eq!(filter(&shell, &mut cx, 0), accepted(0));
+    opened_nothing(&shell, &mut cx, 0, "the late answer");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn shift_enter_on_the_search_line_keeps_the_results_and_opens_nothing(cx: &mut TestAppContext) {
     for answered_first in [true, false] {
-        let (shell, cx) = mounted(cx, "list", 0);
+        let (shell, mut cx) = mounted(cx, "list", 0);
         cx.simulate_keystrokes("f n");
-        let generation = shell.read_with(cx, |shell, _| {
+        let generation = shell.read_with(&cx, |shell, _| {
             let owner = &shell.panes[0].as_ref().unwrap().search.owner;
             owner.session.r#gen as usize
         });
         let results = || vec![row("notes.txt", false), row("nuts.txt", false)];
         if answered_first {
-            answer(&shell, cx, generation, results());
+            answer(&shell, &mut cx, generation, results());
         }
         cx.simulate_keystrokes("shift-enter");
         if !answered_first {
-            answer(&shell, cx, generation, results());
+            answer(&shell, &mut cx, generation, results());
         }
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let owner = &host.search.owner;
             assert!(owner.active() && !owner.typing() && !owner.session.leaving);
             assert_eq!(host.search.enter_after, None);
         });
-        assert!(list_has_keys(&shell, cx));
-        assert!(launched(cx).is_empty(), "answered first: {answered_first}");
+        assert!(list_has_keys(&shell, &mut cx));
+        assert!(
+            launched(&mut cx).is_empty(),
+            "answered first: {answered_first}"
+        );
         cx.simulate_keystrokes("j enter");
-        assert_eq!(launched(cx), ["/files/nuts.txt"]);
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        assert_eq!(launched(&mut cx), ["/files/nuts.txt"]);
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }

@@ -29,7 +29,10 @@ impl Render for Host {
 
 fn app() -> TestAppContext {
     let font = gpui_platform::current_platform(true).text_system();
-    let cx = TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, font);
+    let cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(font)
+        .build();
     cx.update(|cx| {
         cx.set_reduce_motion(true);
         let face = include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf");
@@ -53,13 +56,10 @@ fn catalog(root: &Root, catalogs: &Path, code: &str) -> Arc<I18n> {
     Arc::new(catalog)
 }
 
-fn open(
-    cx: &mut TestAppContext,
-    catalog: Arc<I18n>,
-) -> (Entity<NetworkView>, &mut VisualTestContext) {
-    let (host, cx) =
+fn open(cx: &mut TestAppContext, catalog: Arc<I18n>) -> (Entity<NetworkView>, VisualTestContext) {
+    let (host, mut cx) =
         cx.add_window_view(|_, cx| Host(cx.new(|cx| NetworkView::new(catalog, palette(), cx))));
-    let card = host.read_with(cx, |host, _| host.0.clone());
+    let card = host.read_with(&cx, |host, _| host.0.clone());
     cx.update(|window, cx| {
         window.activate_window();
         card.update(cx, |v, cx| {
@@ -90,7 +90,7 @@ fn focus(cx: &mut VisualTestContext, card: &Entity<NetworkView>, user: &str, foc
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -221,31 +221,31 @@ fn every_language(quarter: usize) {
         .skip(quarter)
         .step_by(4);
     for (code, catalogs) in cases {
-        let (card, cx) = open(&mut app, catalog(&root, catalogs, code));
+        let (card, mut cx) = open(&mut app, catalog(&root, catalogs, code));
         let stand_in = catalogs == pseudo;
         assert_eq!(
-            card.read_with(cx, |v, _| v.words.remember.starts_with('[')),
+            card.read_with(&cx, |v, _| v.words.remember.starts_with('[')),
             stand_in
         );
         for text in SIZES {
             for window in WINDOWS {
-                at(cx, text, window);
+                at(&mut cx, text, window);
                 let case = format!("{code} pseudo={stand_in} text {text} {window:?}");
-                focus(cx, &card, "", Focus::Password);
-                let rest = card.read_with(cx, |v, _| assert_password_rows(v, false, &case));
+                focus(&mut cx, &card, "", Focus::Password);
+                let rest = card.read_with(&cx, |v, _| assert_password_rows(v, false, &case));
                 for ticked in [false, true] {
                     for stop in [Focus::Password, Focus::Eye, Focus::Remember, Focus::Connect] {
-                        card.update(cx, |v, _| v.model.remember = ticked);
-                        focus(cx, &card, "sam", stop);
+                        card.update(&mut cx, |v, _| v.model.remember = ticked);
+                        focus(&mut cx, &card, "sam", stop);
                         let case = format!("{case} {stop:?} ticked={ticked}");
-                        card.read_with(cx, |v, _| {
+                        card.read_with(&cx, |v, _| {
                             assert_whole_rows(v, &case);
                             let hint = assert_password_rows(v, true, &case);
                             assert_eq!(hint, rest, "{case}: the hint moved sideways");
                         });
                     }
                 }
-                card.update(cx, |v, _| v.model.remember = false);
+                card.update(&mut cx, |v, _| v.model.remember = false);
             }
         }
         cx.update(|window, _| window.remove_window());
@@ -257,17 +257,17 @@ fn the_keyboard_never_rests_on_a_cut_row() {
     let root = Root::new();
     let mut app = app();
     let english = catalog(&root, Path::new("/nonexistent"), "en");
-    let (card, cx) = open(&mut app, english);
+    let (card, mut cx) = open(&mut app, english);
     for text in SIZES {
         for window in WINDOWS.into_iter().chain([(900., 700.), (680., 480.)]) {
-            at(cx, text, window);
+            at(&mut cx, text, window);
             for user in ["", "sam"] {
                 for status in [None, Some("network.invalid_form")] {
-                    card.update(cx, |v, _| v.model.status = status);
-                    focus(cx, &card, user, Focus::Host);
+                    card.update(&mut cx, |v, _| v.model.status = status);
+                    focus(&mut cx, &card, user, Focus::Host);
                     for key in ["tab", "shift-tab"] {
-                        for _ in 0..card.read_with(cx, |v, _| v.model.ring().len()) {
-                            card.read_with(cx, |v, _| {
+                        for _ in 0..card.read_with(&cx, |v, _| v.model.ring().len()) {
+                            card.read_with(&cx, |v, _| {
                                 let case = format!(
                                     "text {text} {window:?} user {user:?} {status:?} {key} {:?}",
                                     v.model.focus
@@ -275,7 +275,7 @@ fn the_keyboard_never_rests_on_a_cut_row() {
                                 assert_whole_rows(v, &case);
                             });
                             cx.simulate_keystrokes(key);
-                            draw(cx);
+                            draw(&mut cx);
                         }
                     }
                 }

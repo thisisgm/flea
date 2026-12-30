@@ -20,7 +20,7 @@ fn ipc_unlock_answers_the_painted_card(cx: &mut TestAppContext) {
     // EY-325: the open card answers from its model and its last paint, so the lane's waits can pass.
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let reply = read(cx, handle, "unlockState");
@@ -130,7 +130,7 @@ fn ipc_unlock_reopened_before_a_frame_reads_no_old_geometry(cx: &mut TestAppCont
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     // Each reopen closes the painted card and opens another inside one update, then reads before any frame.

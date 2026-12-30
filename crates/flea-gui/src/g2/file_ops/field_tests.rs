@@ -25,7 +25,7 @@ pub(super) fn open(
             })
         })
         .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     (handle, overlay, received)
 }
@@ -146,7 +146,7 @@ fn u13_fix3_absent_prior_focus_never_restores_the_closed_editor(cx: &mut TestApp
         .unwrap();
     // A second draw must not mistake the editor's own acquired focus for its restoration target.
     for _ in 0..2 {
-        cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+        cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
             .unwrap();
     }
     let mut visual = VisualTestContext::from_window(handle.into(), cx);

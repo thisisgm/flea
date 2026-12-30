@@ -65,7 +65,7 @@ fn selected_text_clears_the_painted_plate_and_search_hit_on_every_stock_theme(
     .unwrap();
     let themes = stock.get("palettes").unwrap().as_object().unwrap();
     assert!(themes.len() >= 23);
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let mut below_before = 0;
         for (name, text) in themes {
@@ -155,7 +155,7 @@ fn high_contrast_selection_separates_the_plate_and_its_text(cx: &mut gpui::TestA
         "../../../../tests/fixtures/theme-palettes.json"
     ))
     .unwrap();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         for (name, text) in stock.get("palettes").unwrap().as_object().unwrap() {
             let text = text.as_str().unwrap();

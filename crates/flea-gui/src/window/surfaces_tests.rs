@@ -53,7 +53,7 @@ fn open_startup(cx: &mut TestAppContext) -> WindowHandle<Shell> {
 fn frame<V: 'static>(cx: &mut TestAppContext, handle: WindowHandle<V>) -> Vec<Quad> {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         window.painted_quads()
     })
     .expect("the shell window is open")

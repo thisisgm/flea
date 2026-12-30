@@ -16,21 +16,23 @@ fn uish_def1_provider_choice_waits_for_fresh_status_of_an_installed_peer(cx: &mu
             "tailscale",
             &format!("#!/bin/sh\ntouch \"$0.started\"\nprintf '%s' '{status}'\n"),
         );
-        let (shell, cx, mut lines, id) = warm_at(cx, outside);
-        choose(&shell, cx);
+        let (shell, mut cx, mut lines, id) = warm_at(cx, outside);
+        choose(&shell, &mut cx);
         let asked = drain(&mut lines);
         assert_eq!(with(&asked, "\"c\":\"formats\"").len(), 1);
         feed(
             &shell,
-            cx,
+            &mut cx,
             0,
             &format!(
                 r#"{{"t":"formats","id":{id},"archive":[],"providers":{{"taildrop":{{"installed":true,"command":"{command}"}},"taildropSend":{{"installed":true,"command":"/fixture/send"}}}}}}"#
             ),
         );
-        assert!(shell.read_with(cx, |shell, _| shell.menu.providers.sides[0]
-            .row_on(Role::Tailscale)));
-        let held = super::state_tests::state(&shell, cx);
+        assert!(
+            shell.read_with(&cx, |shell, _| shell.menu.providers.sides[0]
+                .row_on(Role::Tailscale))
+        );
+        let held = super::state_tests::state(&shell, &mut cx);
         assert_eq!(
             held.get("taildrop")
                 .unwrap()
@@ -39,13 +41,13 @@ fn uish_def1_provider_choice_waits_for_fresh_status_of_an_installed_peer(cx: &mu
             Some(true)
         );
         assert!(
-            pending(&shell, cx),
+            pending(&shell, &mut cx),
             "installed provider status must keep activation pending"
         );
         assert!(with(&drain(&mut lines), "\"op\":\"validate\"").is_empty());
 
         let deadline = Instant::now() + Duration::from_secs(3);
-        while shell.read_with(cx, |shell, _| shell.menu.providers.sides[0].td_checking) {
+        while shell.read_with(&cx, |shell, _| shell.menu.providers.sides[0].td_checking) {
             cx.run_until_parked();
             assert!(
                 Instant::now() < deadline,
@@ -73,11 +75,13 @@ fn uish_def1_provider_choice_waits_for_fresh_status_of_an_installed_peer(cx: &mu
             );
         }
         if !remains {
-            assert!(shell.read_with(cx, |shell, _| shell.menu.providers.sides[0]
-                .peers_for(Role::Tailscale)
-                .is_empty()));
-            assert!(!pending(&shell, cx));
-            assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
+            assert!(
+                shell.read_with(&cx, |shell, _| shell.menu.providers.sides[0]
+                    .peers_for(Role::Tailscale)
+                    .is_empty())
+            );
+            assert!(!pending(&shell, &mut cx));
+            assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
         }
     }
 }
@@ -117,8 +121,8 @@ fn flux_revalidates_pairing_before_requesting_the_captured_selection(cx: &mut Te
             if live { "paired" } else { "unpaired" },
             &format!("#!/bin/sh\ntest \"$*\" = 'status --json' && printf '%s' '{status}'\n"),
         );
-        let (shell, cx, mut lines, id) = warm_at(cx, false);
-        shell.update_in(cx, |shell, window, cx| {
+        let (shell, mut cx, mut lines, id) = warm_at(cx, false);
+        shell.update_in(&mut cx, |shell, window, cx| {
             let states = shell.declared_provider_states();
             let facts = flea::ui_logic_send_share::providers::Facts {
                 installed: vec![Role::Flux],
@@ -171,7 +175,7 @@ fn flux_revalidates_pairing_before_requesting_the_captured_selection(cx: &mut Te
         assert_eq!(with(&drain(&mut lines), "\"c\":\"formats\"").len(), 1);
         feed(
             &shell,
-            cx,
+            &mut cx,
             0,
             &format!(
                 r#"{{"t":"formats","id":{id},"archive":[],"providers":{{"flux":{{"installed":true,"command":"{program}"}}}}}}"#
@@ -179,8 +183,10 @@ fn flux_revalidates_pairing_before_requesting_the_captured_selection(cx: &mut Te
         );
         assert!(with(&drain(&mut lines), "\"op\":\"validate\"").is_empty());
         let deadline = Instant::now() + Duration::from_secs(3);
-        while pending(&shell, cx)
-            && shell.read_with(cx, |shell, _| shell.menu.providers.sides[0].flux.checking())
+        while pending(&shell, &mut cx)
+            && shell.read_with(&cx, |shell, _| {
+                shell.menu.providers.sides[0].flux.checking()
+            })
         {
             cx.run_until_parked();
             assert!(Instant::now() < deadline);

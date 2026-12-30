@@ -44,13 +44,13 @@ fn home(folder: Option<&str>) -> Vec<RowFacts> {
 
 #[gpui::test]
 fn ey166_down_after_new_folder_moves_selection_and_footer(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(
+    let (shell, mut cx) = open_root_with(
         cx,
         r#""keys":"default","view":"list""#,
         Some("/files/notes.txt"),
     );
-    land(&shell, cx, "/files", home(None), 1);
-    let mut sent = wire(&shell, cx);
+    land(&shell, &mut cx, "/files", home(None), 1);
+    let mut sent = wire(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-shift-n");
     assert_eq!(
         sent(),
@@ -58,26 +58,26 @@ fn ey166_down_after_new_folder_moves_selection_and_footer(cx: &mut TestAppContex
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"made","ok":true,"path":"/files/New Folder"}"#,
     );
-    land(&shell, cx, "/files", home(Some("New Folder")), 2);
-    assert_eq!(editing(&shell, cx).unwrap().1, "New Folder");
+    land(&shell, &mut cx, "/files", home(Some("New Folder")), 2);
+    assert_eq!(editing(&shell, &mut cx).unwrap().1, "New Folder");
     cx.simulate_input("SA6 today");
     cx.simulate_keystrokes("enter");
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"renamed","ok":true,"path":"/files/SA6 today"}"#,
     );
-    land(&shell, cx, "/files", home(Some("SA6 today")), 3);
-    assert!(editing(&shell, cx).is_none());
-    assert_eq!(state(&shell, cx), (8, vec![8]));
-    let before = footer(&shell, cx);
+    land(&shell, &mut cx, "/files", home(Some("SA6 today")), 3);
+    assert!(editing(&shell, &mut cx).is_none());
+    assert_eq!(state(&shell, &mut cx), (8, vec![8]));
+    let before = footer(&shell, &mut cx);
     assert!(before.starts_with("1 of 11 selected"), "{before}");
     cx.simulate_keystrokes("down");
-    settle(cx);
-    let actual = (state(&shell, cx), footer(&shell, cx));
+    settle(&mut cx);
+    let actual = (state(&shell, &mut cx), footer(&shell, &mut cx));
     assert_eq!(
         actual.0,
         (9, vec![9]),
@@ -85,5 +85,5 @@ fn ey166_down_after_new_folder_moves_selection_and_footer(cx: &mut TestAppContex
     );
     assert!(actual.1.starts_with("1 of 11 selected"), "{actual:?}");
     assert!(actual.1.contains("99 B"), "{actual:?}");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

@@ -240,12 +240,13 @@ impl Picker {
         if state.layout.is_none() || !state.bounds.contains(&event.position) {
             return;
         }
+        let bounds = state.bounds;
         drop(state);
         let zooming = event.modifiers.control && self.preferences.followed.ctrl_zoom;
         if zooming && view.listing().is_pending() {
             return;
         }
-        let Some(delivery) = wheel_delivery(event, true) else {
+        let Some(delivery) = wheel_delivery(event, true, f64::from(bounds.size.height)) else {
             return;
         };
         if delivery.pixel == 0. && delivery.angle == 0. {
@@ -263,7 +264,7 @@ impl Picker {
             } else {
                 let delta = match event.delta {
                     ScrollDelta::Pixels(_) => scroll::touch_distance(delivery.pixel) as f32,
-                    _ => f32::from(scroll::wheel_delta(&event.delta).y),
+                    _ => f32::from(scroll::wheel_delta(&event.delta, bounds.size).y),
                 };
                 let grid = view.grid_view();
                 let shown = view.shown().map_or(
@@ -300,7 +301,7 @@ impl Picker {
 
     fn list_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let bounds = self.browse.listing.read(cx).drawn().drawn.bounds;
-        let Some(delivery) = wheel_delivery(event, true) else {
+        let Some(delivery) = wheel_delivery(event, true, f64::from(bounds.size.height)) else {
             return;
         };
         if !bounds.contains(&event.position) || (delivery.pixel == 0. && delivery.angle == 0.) {
@@ -308,7 +309,7 @@ impl Picker {
         }
         let delta = match event.delta {
             ScrollDelta::Pixels(_) => scroll::touch_distance(delivery.pixel) as f32,
-            _ => f32::from(scroll::wheel_delta(&event.delta).y),
+            _ => f32::from(scroll::wheel_delta(&event.delta, bounds.size).y),
         };
         let ask = self.browse.listing.update(cx, |view, cx| {
             view.list_scroll_by(delta);

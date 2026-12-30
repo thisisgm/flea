@@ -102,7 +102,7 @@ fn opening_with_held_reply(cx: &mut gpui::TestAppContext, expires: bool) {
     use std::os::unix::net::UnixListener;
     use std::rc::Rc;
 
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let dir = crate::dirwake::tests::scratch("glass-wait");
     let socket = dir.path().join("control");
     let listener = UnixListener::bind(&socket).unwrap();
@@ -140,10 +140,10 @@ fn opening_with_held_reply(cx: &mut gpui::TestAppContext, expires: bool) {
     );
 
     if expires {
-        cx.executor().advance_clock(Duration::from_millis(349));
+        cx.advance_clock(Duration::from_millis(349));
         cx.run_until_parked();
         assert!(!opened.get());
-        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.advance_clock(Duration::from_millis(1));
         cx.run_until_parked();
         assert!(
             opened.get(),
@@ -180,7 +180,7 @@ fn opening_with_a_late_file(cx: &mut gpui::TestAppContext, answers: bool) {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let dir = crate::dirwake::tests::scratch("glass-late");
     let tagger = fixture(dir.path(), true);
     let toggle = dir.path().join("omarchy/toggles/hypr/window-glassy.lua");
@@ -199,11 +199,11 @@ fn opening_with_a_late_file(cx: &mut gpui::TestAppContext, answers: bool) {
             gpui::Task::ready(())
         })
     });
-    cx.executor().advance_clock(Duration::from_millis(349));
+    cx.advance_clock(Duration::from_millis(349));
     cx.run_until_parked();
     assert!(!opened.get(), "the window opened before the file was read");
     if !answers {
-        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.advance_clock(Duration::from_millis(1));
         cx.run_until_parked();
         assert!(opened.get(), "a file that does not answer held the window");
     }

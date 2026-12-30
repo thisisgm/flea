@@ -1,9 +1,10 @@
 //! The worker's request and its pixel layout: what the window sends, and every answer it refuses before copying.
 use super::wire::{layout, parse_request, read, request, views, write_pixels, Mode, MAX_FRAMES};
 use gpui::RenderImage;
-use image::{Delay, Frame, RgbaImage};
+use image::RgbaImage;
 use std::fs::File;
 use std::io::Write;
+use std::time::Duration;
 
 struct Dir(std::path::PathBuf);
 impl Dir {
@@ -28,16 +29,10 @@ impl Drop for Dir {
 }
 
 fn picture(frames: &[(u32, u32, u32)]) -> RenderImage {
-    RenderImage::new(
-        frames
-            .iter()
-            .map(|&(w, h, ms)| {
-                let pixels =
-                    RgbaImage::from_fn(w, h, |x, y| image::Rgba([x as u8, y as u8, 7, 255]));
-                Frame::from_parts(pixels, 0, 0, Delay::from_numer_denom_ms(ms, 1))
-            })
-            .collect::<Vec<_>>(),
-    )
+    RenderImage::from_frames(frames.iter().map(|&(w, h, ms)| {
+        let pixels = RgbaImage::from_fn(w, h, |x, y| image::Rgba([x as u8, y as u8, 7, 255]));
+        crate::image_frame::timed(pixels, Duration::from_millis(ms.into())).unwrap()
+    }))
 }
 
 // The bytes the worker would put in its memfd, written to a plain file the reader opens.
@@ -108,7 +103,7 @@ fn an_answer_reads_back_frame_for_frame() {
     for index in 0..2 {
         assert_eq!(back.size(index), image.size(index));
         assert_eq!(back.as_bytes(index), image.as_bytes(index));
-        assert_eq!(back.delay(index), image.delay(index));
+        assert_eq!(back.frame_duration(index), image.frame_duration(index));
     }
 }
 

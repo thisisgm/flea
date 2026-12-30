@@ -48,7 +48,7 @@ pub(super) fn files(paths: &[&str], cut: bool) -> ClipboardItem {
 }
 
 pub(super) fn png(byte: u8) -> ClipboardItem {
-    ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, vec![byte]))
+    ClipboardItem::new_image(&Image::from_bytes(ImageFormat::PNG, vec![byte]))
 }
 
 pub(super) fn text(value: &str) -> ClipboardItem {
@@ -56,7 +56,7 @@ pub(super) fn text(value: &str) -> ClipboardItem {
 }
 
 pub(super) fn write(cx: &mut TestAppContext, item: &ClipboardItem) {
-    cx.update(|cx| cx.write_to_clipboard(item.clone()));
+    cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, item.clone()));
 }
 
 pub(super) fn stop(cx: &mut TestAppContext, handle: Handle) {

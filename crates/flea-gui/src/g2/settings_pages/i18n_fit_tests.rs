@@ -354,9 +354,12 @@ fn sol_i18n_fit_russian_board_width_through_the_rendered_sheet() {
     use super::SheetView;
     use crate::g2::settings_pages::sheet::{Sheet, Sources};
     use crate::g2::settings_pages::tests::english;
-    use gpui::{TestAppContext, TestDispatcher};
+    use gpui::TestAppContext;
     let platform = gpui_platform::current_platform(true).text_system();
-    let mut app = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, platform);
+    let mut app = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
     app.update(|cx| {
         cx.text_system()
             .add_fonts(vec![Cow::Borrowed(
@@ -364,19 +367,19 @@ fn sol_i18n_fit_russian_board_width_through_the_rendered_sheet() {
             )])
             .unwrap();
     });
-    let (view, cx) = app.add_window_view(|_, cx| {
+    let (view, mut cx) = app.add_window_view(|_, cx| {
         let mut view = SheetView::new(Sheet::new("default", english(), Sources::default()), cx);
         view.typeface.font = font("JetBrains Mono");
         view
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     assert_eq!(
-        view.read_with(cx, |view, _| f32::from(
+        view.read_with(&cx, |view, _| f32::from(
             view.probe.bounds("card").unwrap().size.width
         )),
         628.
     );
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         for row in &mut view.sheet.rows {
             if row.action == "openTab" {
                 row.label = "Открыть в новой вкладке".into();
@@ -387,9 +390,9 @@ fn sol_i18n_fit_russian_board_width_through_the_rendered_sheet() {
         }
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     assert_eq!(
-        view.read_with(cx, |view, _| f32::from(
+        view.read_with(&cx, |view, _| f32::from(
             view.probe.bounds("card").unwrap().size.width
         )),
         642.

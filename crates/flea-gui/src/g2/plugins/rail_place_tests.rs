@@ -19,9 +19,9 @@ fn entries(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<RailEntry> 
 
 #[gpui::test]
 fn plugin_runtime_rail_example_paints_after_devices_polls_and_disappears(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("syncthing", cx);
-    fixture.pump(cx);
-    shell.update(cx, |s, cx| {
+    let (mut fixture, shell, mut cx) = Fixture::open("syncthing", cx);
+    fixture.pump(&mut cx);
+    shell.update(&mut cx, |s, cx| {
         s.rail.as_ref().unwrap().devices.update(cx, |d, _| {
             d.sections = vec![RailSection {
                 heading: Heading::Key("settings.places.devices"),
@@ -36,8 +36,8 @@ fn plugin_runtime_rail_example_paints_after_devices_polls_and_disappears(cx: &mu
         });
         s.rail_tail(cx);
     });
-    frame(cx);
-    let rows = entries(&shell, cx);
+    frame(&mut cx);
+    let rows = entries(&shell, &mut cx);
     let photos = rows
         .iter()
         .position(|r| r.label == "Photos")
@@ -45,7 +45,7 @@ fn plugin_runtime_rail_example_paints_after_devices_polls_and_disappears(cx: &mu
     assert!(rows.iter().position(|r| r.label == "Fixture Disk").unwrap() < photos);
     assert_eq!(rows[photos].square, Square::On);
     assert_eq!(rows[photos + 2].square, Square::Off);
-    shell.read_with(cx, |s, cx| {
+    shell.read_with(&cx, |s, cx| {
         let producer = s.rail.as_ref().unwrap().places.read(cx);
         let laid = producer.laid.borrow();
         let row = laid
@@ -59,32 +59,36 @@ fn plugin_runtime_rail_example_paints_after_devices_polls_and_disappears(cx: &mu
             .any(|s| s.heading == Heading::Plugin("Syncthing".into())));
     });
     let before = fixture.count("section");
-    cx.executor().advance_clock(Duration::from_secs(5));
-    fixture.pump(cx);
+    cx.advance_clock(Duration::from_secs(5));
+    fixture.pump(&mut cx);
     assert_eq!(fixture.count("section"), before + 1);
     fixture.plugin.enabled = false;
     fixture.publish();
-    fixture.pump(cx);
-    frame(cx);
-    assert!(!entries(&shell, cx).iter().any(|r| r.group == Group::Plugin));
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    assert!(!entries(&shell, &mut cx)
+        .iter()
+        .any(|r| r.group == Group::Plugin));
     fixture.plugin.enabled = true;
     fixture.publish();
-    fixture.pump(cx);
-    frame(cx);
-    assert!(entries(&shell, cx).iter().any(|r| r.label == "Photos"));
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    assert!(entries(&shell, &mut cx).iter().any(|r| r.label == "Photos"));
     fixture.plugin.failure = Some(Invalid::new("start", "fixture stopped"));
     fixture.publish();
-    fixture.pump(cx);
-    frame(cx);
-    assert!(!entries(&shell, cx).iter().any(|r| r.group == Group::Plugin));
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    assert!(!entries(&shell, &mut cx)
+        .iter()
+        .any(|r| r.group == Group::Plugin));
 }
 
 #[gpui::test]
 fn plugin_runtime_place_example_mounts_navigates_renames_and_revokes_rows(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    fixture.pump(cx);
-    frame(cx);
-    let row = entries(&shell, cx)
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    let row = entries(&shell, &mut cx)
         .into_iter()
         .find(|r| r.label == "Example Files")
         .expect("place has one rail row");
@@ -93,9 +97,9 @@ fn plugin_runtime_place_example_mounts_navigates_renames_and_revokes_rows(cx: &m
             s.plugin_rail_activate(0, &row, Choice::default(), window, cx)
         })
     });
-    fixture.pump(cx);
-    frame(cx);
-    shell.read_with(cx, |s, _| {
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    shell.read_with(&cx, |s, _| {
         let pane = &s.panes[0].as_ref().unwrap().pane;
         assert_eq!(pane.path(), "plugin://example.virtual-place/");
         assert_eq!(pane.held.total, 2);
@@ -106,19 +110,19 @@ fn plugin_runtime_place_example_mounts_navigates_renames_and_revokes_rows(cx: &m
             "the normal name order applies to plugin rows"
         );
     });
-    shell.update(cx, |s, _| s.panes[0].as_mut().unwrap().pane.cursor = 1);
-    navigate(&shell, Step::OpenCursor, cx);
-    fixture.pump(cx);
-    frame(cx);
-    shell.read_with(cx, |s, _| {
+    shell.update(&mut cx, |s, _| s.panes[0].as_mut().unwrap().pane.cursor = 1);
+    navigate(&shell, Step::OpenCursor, &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    shell.read_with(&cx, |s, _| {
         assert_eq!(
             s.panes[0].as_ref().unwrap().pane.held.rows[0].name,
             "lake.png"
         )
     });
-    navigate(&shell, Step::Back, cx);
-    fixture.pump(cx);
-    frame(cx);
+    navigate(&shell, Step::Back, &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {
             s.panes[0].as_mut().unwrap().pane.cursor = 0;
@@ -129,15 +133,15 @@ fn plugin_runtime_place_example_mounts_navigates_renames_and_revokes_rows(cx: &m
             s.rename_commit(cx);
         })
     });
-    fixture.pump(cx);
-    frame(cx);
-    fixture.pump(cx);
-    frame(cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
     assert!(fixture
         .calls
         .iter()
         .any(|r| text(r, "op") == "rename" && text(r, "path") == "/notes.txt"));
-    shell.read_with(cx, |s, _| {
+    shell.read_with(&cx, |s, _| {
         assert!(s.rename.edit.is_none());
         assert!(s.panes[0]
             .as_ref()
@@ -150,17 +154,19 @@ fn plugin_runtime_place_example_mounts_navigates_renames_and_revokes_rows(cx: &m
     });
     fixture.plugin.enabled = false;
     fixture.publish();
-    fixture.pump(cx);
-    frame(cx);
-    assert!(!entries(&shell, cx).iter().any(|r| r.group == Group::Plugin));
-    shell.read_with(cx, |s, _| {
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    assert!(!entries(&shell, &mut cx)
+        .iter()
+        .any(|r| r.group == Group::Plugin));
+    shell.read_with(&cx, |s, _| {
         assert_eq!(s.panes[0].as_ref().unwrap().pane.held.total, 0)
     });
 }
 
 #[gpui::test]
 fn plugin_runtime_local_place_opens_the_local_folder_without_list_runtime(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
     fixture
         .plugin
         .manifest
@@ -171,9 +177,9 @@ fn plugin_runtime_local_place_opens_the_local_folder_without_list_runtime(cx: &m
         .1 =
         jsondoc::parse(r#"{"label":"Fixture Folder","path":"/tmp/flea-local-place"}"#).unwrap();
     fixture.publish();
-    fixture.pump(cx);
-    frame(cx);
-    let row = entries(&shell, cx)
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    let row = entries(&shell, &mut cx)
         .into_iter()
         .find(|r| r.label == "Fixture Folder")
         .unwrap();
@@ -182,8 +188,8 @@ fn plugin_runtime_local_place_opens_the_local_folder_without_list_runtime(cx: &m
             s.plugin_rail_activate(0, &row, Choice::default(), window, cx)
         })
     });
-    fixture.pump(cx);
-    shell.read_with(cx, |s, _| {
+    fixture.pump(&mut cx);
+    shell.read_with(&cx, |s, _| {
         assert_eq!(
             s.panes[0].as_ref().unwrap().pane.place(),
             "/tmp/flea-local-place"
@@ -197,14 +203,14 @@ fn plugin_runtime_place_operation_cards_route_copy_move_and_confirmed_delete(
     cx: &mut TestAppContext,
 ) {
     use flea::ui_logic_file_ops::collide::{text as encoded, texts, Request};
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
     navigate(
         &shell,
         Step::OpenPlace("plugin://example.virtual-place/".into()),
-        cx,
+        &mut cx,
     );
-    fixture.pump(cx);
-    frame(cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
     let source = "plugin://example.virtual-place/notes.txt";
     let dest = "plugin://example.virtual-place/Photos";
     let request = Request::new()
@@ -217,18 +223,18 @@ fn plugin_runtime_place_operation_cards_route_copy_move_and_confirmed_delete(
             assert!(s.ask_operation(0, &request, &[source], false, window, cx))
         })
     });
-    fixture.pump(cx);
-    frame(cx);
-    fixture.pump(cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    fixture.pump(&mut cx);
     assert_eq!(
         fixture.count("copy"),
         1,
         "the operation card sends through the shared host"
     );
-    navigate(&shell, Step::OpenPlace(dest.into()), cx);
-    fixture.pump(cx);
-    frame(cx);
-    shell.read_with(cx, |s, _| {
+    navigate(&shell, Step::OpenPlace(dest.into()), &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    shell.read_with(&cx, |s, _| {
         assert!(s.panes[0]
             .as_ref()
             .unwrap()
@@ -249,14 +255,14 @@ fn plugin_runtime_place_operation_cards_route_copy_move_and_confirmed_delete(
             assert!(s.ask_operation(0, &request, &[source], false, window, cx))
         })
     });
-    fixture.pump(cx);
-    frame(cx);
-    fixture.pump(cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    fixture.pump(&mut cx);
     assert_eq!(fixture.count("move"), 1);
-    navigate(&shell, Step::Up, cx);
-    fixture.pump(cx);
-    frame(cx);
-    shell.update(cx, |s, _| {
+    navigate(&shell, Step::Up, &mut cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    shell.update(&mut cx, |s, _| {
         let p = s.panes[0].as_mut().unwrap();
         p.pane.cursor = p
             .pane
@@ -279,16 +285,16 @@ fn plugin_runtime_place_operation_cards_route_copy_move_and_confirmed_delete(
             )
         })
     });
-    fixture.pump(cx);
-    frame(cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
     assert!(
-        shell.read_with(cx, |s, cx| s.card_holds_keyboard(cx)),
+        shell.read_with(&cx, |s, cx| s.card_holds_keyboard(cx)),
         "the existing Delete permanently card reviews the plugin selection"
     );
     cx.simulate_keystrokes("tab enter");
-    fixture.pump(cx);
-    frame(cx);
-    fixture.pump(cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    fixture.pump(&mut cx);
     assert_eq!(fixture.count("delete"), 1);
     assert!(fixture.calls.iter().any(|r| text(r, "op") == "delete"
         && r.get("paths") == Some(&Json::Arr(vec![string("/lake.png")]))));

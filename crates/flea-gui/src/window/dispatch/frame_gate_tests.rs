@@ -13,39 +13,38 @@ const FRAMELESS_READERS: &[(&str, &str)] =
 const SETTLE: Duration = Duration::from_millis(400);
 
 fn check(cx: &mut TestAppContext, name: &str, file: &str) {
-    let (shell, cx, _requests, _script) = mounted(cx);
+    let (shell, mut cx, _requests, _script) = mounted(cx);
     cx.simulate_resize(size(px(1100.), px(700.)));
     let theme = frame_gate::theme();
     cx.update(|window, cx| {
         cx.set_global(theme);
         shell.update(cx, |shell, cx| shell.apply_corner(8., window, cx));
     });
-    open_kind(&shell, cx, file);
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
-    draw(cx);
+    open_kind(&shell, &mut cx, file);
+    cx.advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
+    draw(&mut cx);
     for radius in [8., 0., 13.] {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.apply_corner(radius, window, cx))
         });
-        draw(cx);
-        cx.executor().advance_clock(SETTLE);
-        draw(cx);
+        draw(&mut cx);
+        cx.advance_clock(SETTLE);
+        draw(&mut cx);
         let waiting = cx.debug_bounds("pv1-waiting");
         let bounds = waiting
             .or_else(|| cx.debug_bounds("pv1-card"))
             .expect("the ready or waiting Quick Look card is mounted");
         if waiting.is_some() {
-            frame_gate::assert_frame(name, cx, bounds, radius, theme);
+            frame_gate::assert_frame(name, &mut cx, bounds, radius, theme);
         } else if let Some((_, board)) =
             FRAMELESS_READERS.iter().find(|(reader, _)| *reader == file)
         {
-            frame_gate::assert_unframed(name, cx, bounds, board);
+            frame_gate::assert_unframed(name, &mut cx, bounds, board);
         } else {
-            frame_gate::assert_frame(name, cx, bounds, radius, theme);
+            frame_gate::assert_frame(name, &mut cx, bounds, radius, theme);
         }
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 macro_rules! reader {
@@ -74,15 +73,15 @@ fn vf_frames_ql_first_open_takes_the_live_corner(cx: &mut TestAppContext) {
         preview_tests::{file, opened},
         test_shell::{land, set_cursor},
     };
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("notes.txt", "text-plain")],
         1,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     let theme = frame_gate::theme();
     cx.update(|window, cx| {
         cx.set_global(theme);
@@ -93,21 +92,21 @@ fn vf_frames_ql_first_open_takes_the_live_corner(cx: &mut TestAppContext) {
     });
     // The compositor says 8 but this window's scene says 13, and only the open path hands the new card 13.
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     let ask = super::preview_tests::sent(&mut requests, "code");
     let token = super::preview_tests::token(&ask[0]);
     super::preview_tests::answer(
         &shell,
-        cx,
+        &mut cx,
         super::preview_tests::code_reply(token, &["notes"], 1),
     );
-    cx.executor().advance_clock(SETTLE);
-    draw(cx);
+    cx.advance_clock(SETTLE);
+    draw(&mut cx);
     let bounds = cx
         .debug_bounds("pv1-card")
         .expect("real Quick Look card mounted");
-    frame_gate::assert_frame("ql-first-open", cx, bounds, 13., theme);
-    close(&shell, cx);
+    frame_gate::assert_frame("ql-first-open", &mut cx, bounds, 13., theme);
+    close(&shell, &mut cx);
 }
 
 fn menu(cx: &mut TestAppContext, header: bool) {
@@ -115,8 +114,14 @@ fn menu(cx: &mut TestAppContext, header: bool) {
         menus_tests::{answer, entry, settle, tags_answer},
         test_shell::{land, open_root},
     };
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![entry("notes.txt", 0o100644)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![entry("notes.txt", 0o100644)],
+        1,
+    );
     let theme = frame_gate::theme();
     cx.update(|window, cx| {
         cx.set_global(theme);
@@ -140,11 +145,11 @@ fn menu(cx: &mut TestAppContext, header: bool) {
         });
     });
     if !header {
-        answer(&shell, cx, &[0o100000]);
-        tags_answer(&shell, cx, &[0o100000]);
+        answer(&shell, &mut cx, &[0o100000]);
+        tags_answer(&shell, &mut cx, &[0o100000]);
     }
-    settle(cx);
-    let frames = shell.read_with(cx, |shell, _| {
+    settle(&mut cx);
+    let frames = shell.read_with(&cx, |shell, _| {
         let menu = shell.menu.menu.borrow();
         let card = menu.card.as_ref().expect("real menu mounted");
         assert!(card
@@ -163,7 +168,7 @@ fn menu(cx: &mut TestAppContext, header: bool) {
         } else {
             "tags-parent-menu"
         },
-        cx,
+        &mut cx,
         frames,
         8.,
         theme,
@@ -186,7 +191,7 @@ fn menu(cx: &mut TestAppContext, header: bool) {
             );
         }
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -204,19 +209,19 @@ fn vf_frames_compare_binary(cx: &mut gpui::TestAppContext) {
         compare_tests::{compare, pair},
         preview_tests::opened,
     };
-    let (shell, cx, mut requests) = opened(cx);
-    pair(&shell, cx);
+    let (shell, mut cx, mut requests) = opened(cx);
+    pair(&shell, &mut cx);
     let theme = frame_gate::theme();
     cx.update(|window, cx| {
         cx.set_global(theme);
         shell.update(cx, |shell, cx| shell.apply_corner(8., window, cx));
     });
-    compare(&shell, cx, &mut requests, "binary", "");
-    cx.executor().advance_clock(SETTLE);
-    draw(cx);
+    compare(&shell, &mut cx, &mut requests, "binary", "");
+    cx.advance_clock(SETTLE);
+    draw(&mut cx);
     let bounds = cx.debug_bounds("pv1-card").unwrap();
-    crate::presentation::frame_gate::assert_frame("compare-binary", cx, bounds, 8., theme);
-    close(&shell, cx);
+    crate::presentation::frame_gate::assert_frame("compare-binary", &mut cx, bounds, 8., theme);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -226,10 +231,10 @@ fn vf_frames_main_views(cx: &mut TestAppContext) {
         test_shell::{land, open_root_with},
     };
     for view in ["list", "columns", "grid", "dual"] {
-        let (shell, cx) = open_root_with(cx, &format!(r#""view":"{view}""#), None);
+        let (shell, mut cx) = open_root_with(cx, &format!(r#""view":"{view}""#), None);
         land(
             &shell,
-            cx,
+            &mut cx,
             "/files",
             vec![file("notes.txt", "text-plain")],
             1,
@@ -238,9 +243,9 @@ fn vf_frames_main_views(cx: &mut TestAppContext) {
             cx.update(|window, cx| {
                 shell.update(cx, |shell, cx| shell.apply_corner(radius, window, cx))
             });
-            draw(cx);
+            draw(&mut cx);
             // HIG list, cols-facts-full, grid and dual: rows and full-width strips stay square.
-            let (_, quads) = frame_gate::capture(cx);
+            let (_, quads) = frame_gate::capture(&mut cx);
             assert!(!quads.is_empty(), "{view}: real root painted");
             assert!(
                 quads
@@ -251,7 +256,7 @@ fn vf_frames_main_views(cx: &mut TestAppContext) {
             );
             println!("VF_FRAMES surface=main-{view} radius={radius} unframed=HIG PASS");
         }
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }
 
@@ -261,7 +266,7 @@ fn vf_frames_preview_column(cx: &mut TestAppContext) {
         previewtypes_tests::{answer, ask, field, file, local, meta, open, pump},
         test_shell::land,
     };
-    let (shell, cx) = open(cx, "/files");
+    let (shell, mut cx) = open(cx, "/files");
     let theme = frame_gate::theme();
     cx.update(|window, cx| {
         cx.set_global(theme);
@@ -269,34 +274,34 @@ fn vf_frames_preview_column(cx: &mut TestAppContext) {
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("notes.txt", "text-plain", "Text", 0o100644)],
         1,
     );
-    let asks = local(&shell, cx, "/files");
+    let asks = local(&shell, &mut cx, "/files");
     let code = ask(&asks, "code").to_owned();
-    meta(&shell, cx, &asks, r#","lines":1"#);
+    meta(&shell, &mut cx, &asks, r#","lines":1"#);
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"plain","first":1,"total":1,"lines":[[0,"notes"]]}}"#,
             field(&code, "token")
         ),
     );
-    pump(cx);
+    pump(&mut cx);
     for radius in [8., 0., 13.] {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.apply_corner(radius, window, cx))
         });
-        draw(cx);
-        cx.executor().advance_clock(SETTLE);
-        draw(cx);
+        draw(&mut cx);
+        cx.advance_clock(SETTLE);
+        draw(&mut cx);
         let bounds = cx
             .debug_bounds("column-preview-frame")
             .expect("real preview frame mounted");
-        frame_gate::assert_frame("preview-column", cx, bounds, radius, theme);
+        frame_gate::assert_frame("preview-column", &mut cx, bounds, radius, theme);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

@@ -92,7 +92,7 @@ fn assert_ninth_page_settles(drag: bool) {
 
 fn redraw(window: &mut Window, cx: &mut gpui::App) {
     window.refresh();
-    window.draw(cx).clear(cx);
+    window.draw(cx);
 }
 
 #[test]

@@ -166,7 +166,7 @@ fn a_cold_window_refuses_actions_instead_of_answering_target_not_found(cx: &mut 
 
 #[gpui::test]
 fn plugin_actions_take_the_menu_row_path_only_while_their_plugin_is_on(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, runtime) = plugin("checksums", &root);
     runtime.shutdown();
@@ -193,7 +193,7 @@ fn plugin_actions_take_the_menu_row_path_only_while_their_plugin_is_on(cx: &mut 
         let mut snapshot = None;
         wait(cx, |cx| {
             // The readiness poll runs on the test executor's clock, which moves only when told to.
-            cx.executor().advance_clock(Duration::from_millis(20));
+            cx.advance_clock(Duration::from_millis(20));
             snapshot = snapshot.take().or_else(|| {
                 std::iter::from_fn(&mut fixture.lines)
                     .map(|line| jsondoc::parse(&line).unwrap())
@@ -336,7 +336,7 @@ fn plugin_readiness_wait_refuses_a_selection_that_moved(cx: &mut TestAppContext)
             host.plugins[0].source = Source::Builtin;
         });
     });
-    cx.executor().advance_clock(Duration::from_millis(20));
+    cx.advance_clock(Duration::from_millis(20));
     cx.run_until_parked();
 
     update(cx, fixture.handle, |shell, _, _| {

@@ -40,19 +40,19 @@ fn a_crashed_plugin_host_starts_again_after_a_doubling_delay(cx: &mut TestAppCon
     crash(&rig, cx);
     rig.host
         .read_with(cx, |host, _| assert!(host.backend.is_none()));
-    cx.executor().advance_clock(Duration::from_millis(900));
+    cx.advance_clock(Duration::from_millis(900));
     cx.run_until_parked();
     assert_eq!(launches(&rig), 1, "no start before the first delay");
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     assert_eq!(launches(&rig), 2);
     rig.host
         .read_with(cx, |host, _| assert!(host.backend.is_some()));
     crash(&rig, cx);
-    cx.executor().advance_clock(Duration::from_millis(1500));
+    cx.advance_clock(Duration::from_millis(1500));
     cx.run_until_parked();
     assert_eq!(launches(&rig), 2, "the second delay is longer");
-    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.advance_clock(Duration::from_millis(600));
     cx.run_until_parked();
     assert_eq!(launches(&rig), 3);
 }
@@ -62,7 +62,7 @@ fn a_plugin_host_that_keeps_dying_stops_after_its_budget(cx: &mut TestAppContext
     let rig = rig(cx);
     for _ in 0..RESTARTS + 3 {
         crash(&rig, cx);
-        cx.executor().advance_clock(Duration::from_secs(60));
+        cx.advance_clock(Duration::from_secs(60));
         cx.run_until_parked();
     }
     assert_eq!(launches(&rig), 1 + RESTARTS as usize);
@@ -74,7 +74,7 @@ fn a_plugin_host_that_keeps_dying_stops_after_its_budget(cx: &mut TestAppContext
 fn a_late_failure_from_a_replaced_host_is_ignored(cx: &mut TestAppContext) {
     let rig = rig(cx);
     crash(&rig, cx);
-    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
     assert_eq!(launches(&rig), 2);
     let current = rig.host.read_with(cx, |host, _| host.restart.generation);

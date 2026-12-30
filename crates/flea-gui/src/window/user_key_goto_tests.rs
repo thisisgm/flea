@@ -22,7 +22,7 @@ fn press(cx: &mut VisualTestContext, chord: &str) {
 fn mount(
     cx: &mut TestAppContext,
     file: PathBuf,
-) -> (Entity<Shell>, &mut VisualTestContext, impl Sized + use<>) {
+) -> (Entity<Shell>, VisualTestContext, impl Sized + use<>) {
     let (backend, requests) = Backend::test_channel();
     let (shell, cx) = mount_with_backend(cx, file, backend, Shell::follow_user_keys);
     (shell, cx, requests)
@@ -102,7 +102,7 @@ fn goto_moves_only_the_focused_pane_and_back_returns_without_duplicate_history(
     std::fs::write(&file, binding("ctrlshift", "Y", &unnormalized)).unwrap();
     let (left, _left_requests) = Backend::test_channel();
     let (backend, _right_requests) = Backend::test_channel();
-    let (shell, cx) = mount_with_backend(cx, file, left, |shell, window, cx| {
+    let (shell, mut cx) = mount_with_backend(cx, file, left, |shell, window, cx| {
         let mut right = PaneHost::new("/right".into(), None, 620., &shell.locale);
         right.backend = Some(backend);
         right.pane.use_executor(cx.background_executor().clone());
@@ -112,25 +112,25 @@ fn goto_moves_only_the_focused_pane_and_back_returns_without_duplicate_history(
         shell.focus_pane(1, cx);
         shell.follow_user_keys(window, cx);
     });
-    press(cx, "ctrl-shift-y");
-    wait_for_goto(&shell, cx);
+    press(&mut cx, "ctrl-shift-y");
+    wait_for_goto(&shell, &mut cx);
     assert_eq!(
-        places(&shell, cx),
+        places(&shell, &mut cx),
         [Some("/files".into()), Some(target.into())]
     );
-    land(&shell, cx, 1, target);
-    press(cx, "ctrl-shift-y");
-    wait_for_goto(&shell, cx);
-    shell.update(cx, |shell, _| {
+    land(&shell, &mut cx, 1, target);
+    press(&mut cx, "ctrl-shift-y");
+    wait_for_goto(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| {
         let right = shell.panes[1].as_ref().unwrap();
         assert!(!right.pane.busy());
         assert_eq!(right.nav.history.paths(Stack::Back), ["/right"]);
         assert_eq!(right.nav.counters.lists, 1);
     });
-    press(cx, "shift-h");
-    land(&shell, cx, 1, "/right");
+    press(&mut cx, "shift-h");
+    land(&shell, &mut cx, 1, "/right");
     assert_eq!(
-        places(&shell, cx),
+        places(&shell, &mut cx),
         [Some("/files".into()), Some("/right".into())]
     );
     cleanup(&root);
@@ -145,23 +145,23 @@ fn goto_expands_home_and_keeps_shortcuts_out_of_the_path_bar(cx: &mut TestAppCon
         binding("ctrlshift", "Y", "~") + &binding("ctrlshift", "U", "~/.."),
     )
     .unwrap();
-    let (shell, cx, _requests) = mount(cx, file);
-    press(cx, "ctrl-l");
-    press(cx, "ctrl-shift-y");
-    assert_eq!(places(&shell, cx)[0].as_deref(), Some("/files"));
-    press(cx, "escape");
+    let (shell, mut cx, _requests) = mount(cx, file);
+    press(&mut cx, "ctrl-l");
+    press(&mut cx, "ctrl-shift-y");
+    assert_eq!(places(&shell, &mut cx)[0].as_deref(), Some("/files"));
+    press(&mut cx, "escape");
 
     let home = std::env::var_os("HOME").expect("test HOME");
     let home = expand("~", Some(&home)).unwrap();
     let path = bytename::path_text(&home);
-    press(cx, "ctrl-shift-y");
-    wait_for_goto(&shell, cx);
-    assert_eq!(places(&shell, cx)[0].as_deref(), Some(path.as_ref()));
-    land(&shell, cx, 0, &path);
-    press(cx, "ctrl-shift-u");
-    wait_for_goto(&shell, cx);
+    press(&mut cx, "ctrl-shift-y");
+    wait_for_goto(&shell, &mut cx);
+    assert_eq!(places(&shell, &mut cx)[0].as_deref(), Some(path.as_ref()));
+    land(&shell, &mut cx, 0, &path);
+    press(&mut cx, "ctrl-shift-u");
+    wait_for_goto(&shell, &mut cx);
     let parent = bytename::path_text(home.parent().unwrap_or(&home));
-    assert_eq!(places(&shell, cx)[0].as_deref(), Some(parent.as_ref()));
+    assert_eq!(places(&shell, &mut cx)[0].as_deref(), Some(parent.as_ref()));
     cleanup(&root);
 }
 
@@ -194,7 +194,7 @@ fn goto_reports_missing_files_and_unreadable_directories_without_changing_panes(
             + &binding("ctrlshift", "I", denied.to_str().unwrap()),
     )
     .unwrap();
-    let (shell, cx, _requests) = mount(cx, file.clone());
+    let (shell, mut cx, _requests) = mount(cx, file.clone());
     for (chord, path, detail) in [
         ("ctrl-shift-y", &missing, "item not found"),
         ("ctrl-shift-u", &file, "not a folder"),
@@ -203,10 +203,10 @@ fn goto_reports_missing_files_and_unreadable_directories_without_changing_panes(
         if path == &denied && check_destination(path).is_ok() {
             continue;
         }
-        press(cx, chord);
-        wait_for_goto(&shell, cx);
-        assert_eq!(places(&shell, cx)[0].as_deref(), Some("/files"));
-        shell.update(cx, |shell, cx| {
+        press(&mut cx, chord);
+        wait_for_goto(&shell, &mut cx);
+        assert_eq!(places(&shell, &mut cx)[0].as_deref(), Some("/files"));
+        shell.update(&mut cx, |shell, cx| {
             shell.status_messages(cx, |messages, _| {
                 let error = &messages.errors().last().expect("status error").text;
                 assert!(
@@ -265,9 +265,9 @@ fn goto_settings_shows_the_configured_path_and_refuses_bad_rows(cx: &mut TestApp
         ));
     }
     std::fs::write(&file, text).unwrap();
-    let (shell, cx, _requests) = mount(cx, file.clone());
-    press(cx, ",");
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx, _requests) = mount(cx, file.clone());
+    press(&mut cx, ",");
+    shell.update(&mut cx, |shell, cx| {
         assert_eq!(shell.user_keys.facts.keys.bindings.len(), 1);
         assert_eq!(shell.user_keys.said.len(), errors.len());
         for (stderr, (line, detail)) in shell.user_keys.said.iter().zip(&errors) {
@@ -306,28 +306,28 @@ fn goto_reloads_and_the_first_replacement_wins(cx: &mut TestAppContext) {
     let target = root.to_str().unwrap();
     let entry = binding("ctrl", "C", target);
     std::fs::write(&file, &entry).unwrap();
-    let (shell, cx, _requests) = mount(cx, file.clone());
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _requests) = mount(cx, file.clone());
+    shell.update(&mut cx, |shell, _| {
         assert_eq!(
             shell.user_keys.facts.current_verdicts("default").unwrap(),
             &[Verdict::Taken("copy")]
         );
     });
-    press(cx, "ctrl-c");
-    assert_eq!(places(&shell, cx)[0].as_deref(), Some("/files"));
+    press(&mut cx, "ctrl-c");
+    assert_eq!(places(&shell, &mut cx)[0].as_deref(), Some("/files"));
     let second = binding("ctrl", "C", "/no-such-folder");
     let replaces = "replaces = \"copy\"\n";
     std::fs::write(&file, entry + replaces + &second + replaces).unwrap();
     await_keys(|| {
         cx.run_until_parked();
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.user_keys.facts.current_verdicts("default")
                 == Some(&[Verdict::Replaces("copy"), Verdict::Repeated])
         })
     });
-    press(cx, "ctrl-c");
-    wait_for_goto(&shell, cx);
-    assert_eq!(places(&shell, cx)[0].as_deref(), Some(target));
+    press(&mut cx, "ctrl-c");
+    wait_for_goto(&shell, &mut cx);
+    assert_eq!(places(&shell, &mut cx)[0].as_deref(), Some(target));
     cleanup(&root);
 }
 
@@ -341,14 +341,14 @@ fn user_keys_goto_ctrl_shift_d_opens_downloads(cx: &mut TestAppContext) {
         let root = PathBuf::from(root);
         let file = root.join("keys.toml");
         std::fs::write(&file, binding("ctrlshift", "D", "~/Downloads")).unwrap();
-        let (shell, cx, _requests) = mount(cx, file);
-        press(cx, "ctrl-shift-d");
-        wait_for_goto(&shell, cx);
+        let (shell, mut cx, _requests) = mount(cx, file);
+        press(&mut cx, "ctrl-shift-d");
+        wait_for_goto(&shell, &mut cx);
         let downloads = root.join("Downloads");
         let path = bytename::path_text(&downloads);
-        assert_eq!(places(&shell, cx)[0].as_deref(), Some(path.as_ref()));
-        land(&shell, cx, 0, &path);
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        assert_eq!(places(&shell, &mut cx)[0].as_deref(), Some(path.as_ref()));
+        land(&shell, &mut cx, 0, &path);
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
         return;
     }
 

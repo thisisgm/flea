@@ -14,24 +14,24 @@ enum Excluded {
 }
 
 fn legacy_minimum(cx: &mut TestAppContext, excluded: Excluded) {
-    let (shell, cx, mut requests) = mount(cx, matches!(excluded, Excluded::Menu));
+    let (shell, mut cx, mut requests) = mount(cx, matches!(excluded, Excluded::Menu));
     match excluded {
-        Excluded::Grid => edit(&shell, cx, |shell, window, cx| {
+        Excluded::Grid => edit(&shell, &mut cx, |shell, window, cx| {
             shell.set_view(View::Grid, window, cx)
         }),
-        Excluded::Menu => open_menu(&shell, cx, &mut requests),
-        Excluded::SettingsModal => edit(&shell, cx, |shell, window, cx| {
+        Excluded::Menu => open_menu(&shell, &mut cx, &mut requests),
+        Excluded::SettingsModal => edit(&shell, &mut cx, |shell, window, cx| {
             shell.open_settings(window, cx)
         }),
     }
-    paint(cx);
-    begin(&shell, cx);
-    step(cx, crate::feedback::delay::SHOW_AFTER_MS);
-    shell.read_with(cx, |shell, _| {
+    paint(&mut cx);
+    begin(&shell, &mut cx);
+    step(&mut cx, crate::feedback::delay::SHOW_AFTER_MS);
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.pane(0).unwrap().swap.fell_back)
     });
-    let loading_receipt = submit(cx);
-    let since = shell.read_with(cx, |shell, cx| {
+    let loading_receipt = submit(&mut cx);
+    let since = shell.read_with(&cx, |shell, cx| {
         match excluded {
             Excluded::Grid => assert_eq!(
                 shell.panes[0].as_ref().unwrap().drawn_view,
@@ -56,7 +56,7 @@ fn legacy_minimum(cx: &mut TestAppContext, excluded: Excluded) {
         );
         pane.swap.mark_since.unwrap()
     });
-    let state = readback(&shell, cx, 0);
+    let state = readback(&shell, &mut cx, 0);
     let coverage = state.get("presentation").unwrap();
     assert_eq!(
         coverage
@@ -69,29 +69,29 @@ fn legacy_minimum(cx: &mut TestAppContext, excluded: Excluded) {
         coverage.get("exhaustive"),
         Some(&flea::jsondoc::Json::Bool(false))
     );
-    terminal(cx, loading_receipt);
-    shell.read_with(cx, |shell, _| {
+    terminal(&mut cx, loading_receipt);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.pane(0).unwrap().swap.observed.borrow().frames,
             0,
             "excluded paint is not terminal coverage"
         );
     });
-    ready(&shell, cx);
-    step(cx, 1);
-    paint(cx);
-    whole(&shell, cx, false);
-    step(cx, 98);
-    paint(cx);
-    whole(&shell, cx, false);
+    ready(&shell, &mut cx);
+    step(&mut cx, 1);
+    paint(&mut cx);
+    whole(&shell, &mut cx, false);
+    step(&mut cx, 98);
+    paint(&mut cx);
+    whole(&shell, &mut cx, false);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.pane(0).unwrap().now()),
+        shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().now()),
         since + 99
     );
-    step(cx, 1);
-    paint(cx);
-    whole(&shell, cx, true);
-    close(&shell, cx);
+    step(&mut cx, 1);
+    paint(&mut cx);
+    whole(&shell, &mut cx, true);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -111,24 +111,24 @@ fn join_settings_modal_loading_keeps_legacy_minimum(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn join_return_to_list_requires_matching_presented(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx, false);
-    edit(&shell, cx, |shell, window, cx| {
+    let (shell, mut cx, _requests) = mount(cx, false);
+    edit(&shell, &mut cx, |shell, window, cx| {
         shell.set_view(View::Grid, window, cx)
     });
-    begin(&shell, cx);
-    step(cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
-    let grid = submit(cx);
-    assert!(shell.read_with(cx, |shell, _| shell
+    begin(&shell, &mut cx);
+    step(&mut cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
+    let grid = submit(&mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell
         .pane(0)
         .unwrap()
         .swap
         .mark_since
         .is_some()));
-    edit(&shell, cx, |shell, window, cx| {
+    edit(&shell, &mut cx, |shell, window, cx| {
         shell.set_view(View::List, window, cx)
     });
-    let list = submit(cx);
-    shell.read_with(cx, |shell, _| {
+    let list = submit(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().drawn_view,
             Some(View::List)
@@ -146,41 +146,41 @@ fn join_return_to_list_requires_matching_presented(cx: &mut TestAppContext) {
             .unwrap();
         assert!(submitted.draw.panes[0].as_ref().unwrap().loading);
     });
-    ready(&shell, cx);
-    step(cx, 1);
-    paint(cx);
-    whole(&shell, cx, false);
-    terminal(cx, grid);
+    ready(&shell, &mut cx);
+    step(&mut cx, 1);
+    paint(&mut cx);
+    whole(&shell, &mut cx, false);
+    terminal(&mut cx, grid);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.pane(0).unwrap().swap.mark_since),
+        shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().swap.mark_since),
         None,
         "delayed Grid terminal must not acknowledge waiting List loading"
     );
-    whole(&shell, cx, false);
-    let arrival = shell.read_with(cx, |shell, _| shell.pane(0).unwrap().now());
-    terminal(cx, list);
+    whole(&shell, &mut cx, false);
+    let arrival = shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().now());
+    terminal(&mut cx, list);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.pane(0).unwrap().swap.mark_since),
+        shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().swap.mark_since),
         Some(arrival)
     );
-    step(cx, 99);
-    paint(cx);
-    whole(&shell, cx, false);
-    step(cx, 1);
-    paint(cx);
-    whole(&shell, cx, true);
-    presented_ready_list(&shell, cx);
-    close(&shell, cx);
+    step(&mut cx, 99);
+    paint(&mut cx);
+    whole(&shell, &mut cx, false);
+    step(&mut cx, 1);
+    paint(&mut cx);
+    whole(&shell, &mut cx, true);
+    presented_ready_list(&shell, &mut cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn join_dual_cover_stages_only_actual_uncovered_pane(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx, true);
-    cover_right(&shell, cx);
-    begin(&shell, cx);
-    step(cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
-    let id = submit(cx);
-    let (draw, identity, generation) = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _requests) = mount(cx, true);
+    cover_right(&shell, &mut cx);
+    begin(&shell, &mut cx);
+    step(&mut cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
+    let id = submit(&mut cx);
+    let (draw, identity, generation) = shell.read_with(&cx, |shell, _| {
         let submitted = shell
             .presentation
             .pending
@@ -208,8 +208,8 @@ fn join_dual_cover_stages_only_actual_uncovered_pane(cx: &mut TestAppContext) {
             frame.content.generation,
         )
     });
-    let left = readback(&shell, cx, 0);
-    let right = readback(&shell, cx, 1);
+    let left = readback(&shell, &mut cx, 0);
+    let right = readback(&shell, &mut cx, 1);
     assert_eq!(
         left.get("presentation")
             .unwrap()
@@ -229,13 +229,13 @@ fn join_dual_cover_stages_only_actual_uncovered_pane(cx: &mut TestAppContext) {
         right.get("presentation").unwrap().get("frames"),
         Some(&flea::jsondoc::Json::Null)
     );
-    ready(&shell, cx);
-    step(cx, 1);
-    paint(cx);
-    whole(&shell, cx, false);
-    let arrival = shell.read_with(cx, |shell, _| shell.pane(0).unwrap().now());
-    terminal(cx, id);
-    shell.read_with(cx, |shell, _| {
+    ready(&shell, &mut cx);
+    step(&mut cx, 1);
+    paint(&mut cx);
+    whole(&shell, &mut cx, false);
+    let arrival = shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().now());
+    terminal(&mut cx, id);
+    shell.read_with(&cx, |shell, _| {
         let pane = shell.pane(0).unwrap();
         let observed = pane.swap.observed.borrow();
         assert_eq!(observed.frames, 1, "one actual matching terminal");
@@ -249,9 +249,9 @@ fn join_dual_cover_stages_only_actual_uncovered_pane(cx: &mut TestAppContext) {
             .iter()
             .any(|frame| frame.id == id && frame.draw.id == draw));
     });
-    terminal(cx, id);
+    terminal(&mut cx, id);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .pane(0)
             .unwrap()
             .swap
@@ -261,20 +261,20 @@ fn join_dual_cover_stages_only_actual_uncovered_pane(cx: &mut TestAppContext) {
         1,
         "duplicate feedback cannot add a frame"
     );
-    step(cx, 99);
-    paint(cx);
-    whole(&shell, cx, false);
-    step(cx, 1);
-    paint(cx);
-    whole(&shell, cx, true);
-    presented_ready_list(&shell, cx);
-    close(&shell, cx);
+    step(&mut cx, 99);
+    paint(&mut cx);
+    whole(&shell, &mut cx, false);
+    step(&mut cx, 1);
+    paint(&mut cx);
+    whole(&shell, &mut cx, true);
+    presented_ready_list(&shell, &mut cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn join_hidden_secondary_cannot_reuse_legacy_minimum_on_restore(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx, true);
-    edit(&shell, cx, |shell, window, cx| {
+    let (shell, mut cx, _requests) = mount(cx, true);
+    edit(&shell, &mut cx, |shell, window, cx| {
         shell.open_settings(window, cx);
         assert!(shell.navigate(
             1,
@@ -285,9 +285,9 @@ fn join_hidden_secondary_cannot_reuse_legacy_minimum_on_restore(cx: &mut TestApp
             cx
         ));
     });
-    step(cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
-    paint(cx);
-    let (identity, generation, legacy_since) = edit(&shell, cx, |shell, window, cx| {
+    step(&mut cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
+    paint(&mut cx);
+    let (identity, generation, legacy_since) = edit(&shell, &mut cx, |shell, window, cx| {
         assert_eq!(shell.view, View::Dual);
         assert!(shell.settings.opened && shell.card_holds_keyboard(cx));
         assert!(shell.presentation.observer.is_some());
@@ -308,11 +308,11 @@ fn join_hidden_secondary_cannot_reuse_legacy_minimum_on_restore(cx: &mut TestApp
             pane.swap.mark_since.unwrap(),
         )
     });
-    edit(&shell, cx, |shell, window, cx| {
+    edit(&shell, &mut cx, |shell, window, cx| {
         shell.set_view(View::List, window, cx);
     });
-    paint(cx);
-    shell.read_with(cx, |shell, _| {
+    paint(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.view, View::List);
         assert!(shell.shown_pane(1).is_none());
         assert!(
@@ -325,16 +325,16 @@ fn join_hidden_secondary_cannot_reuse_legacy_minimum_on_restore(cx: &mut TestApp
     });
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    paint(cx);
-    shell.read_with(cx, |shell, cx| {
+    paint(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert!(!shell.settings.opened && !shell.card_holds_keyboard(cx));
     });
-    step(cx, crate::pane::swap::MIN_SHOW_MS + 1);
-    edit(&shell, cx, |shell, window, cx| {
+    step(&mut cx, crate::pane::swap::MIN_SHOW_MS + 1);
+    edit(&shell, &mut cx, |shell, window, cx| {
         shell.set_view(View::Dual, window, cx);
     });
-    paint(cx);
-    edit(&shell, cx, |shell, window, cx| {
+    paint(&mut cx);
+    edit(&shell, &mut cx, |shell, window, cx| {
         assert_eq!(shell.view, View::Dual);
         assert!(shell.mark_drawn(1));
         assert!(shell.feedback_eligible(1, window, cx));
@@ -348,8 +348,8 @@ fn join_hidden_secondary_cannot_reuse_legacy_minimum_on_restore(cx: &mut TestApp
             "restored eligible secondary must await fresh Presented, not reuse legacy minimum"
         );
     });
-    let id = submit(cx);
-    let arrival = shell.read_with(cx, |shell, _| {
+    let id = submit(&mut cx);
+    let arrival = shell.read_with(&cx, |shell, _| {
         let submitted = shell
             .presentation
             .pending
@@ -367,11 +367,11 @@ fn join_hidden_secondary_cannot_reuse_legacy_minimum_on_restore(cx: &mut TestApp
         );
         pane.now()
     });
-    terminal(cx, id);
-    shell.read_with(cx, |shell, _| {
+    terminal(&mut cx, id);
+    shell.read_with(&cx, |shell, _| {
         let pane = shell.pane(1).unwrap();
         assert_eq!(pane.swap.observed.borrow().frames, 1);
         assert_eq!(pane.swap.mark_since, Some(arrival));
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

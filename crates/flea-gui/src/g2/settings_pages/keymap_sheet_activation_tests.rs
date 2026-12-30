@@ -18,7 +18,7 @@ fn opened(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Vec<String> + use<>,
 ) {
     let (backend, mut read) = Backend::test_lines();
@@ -154,25 +154,25 @@ fn validated(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: &str) ->
 
 #[gpui::test]
 fn keymap_sheet_menu_enter_dispatches_the_current_selection(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = opened(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, mut sent) = opened(cx);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![2]
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data =
             flea::jsondoc::parse(r#"{"menu":{"hidden":["duplicate"]}}"#).unwrap();
     });
-    query(&shell, cx, "duplicate");
+    query(&shell, &mut cx, "duplicate");
     pick(
         &shell,
-        cx,
+        &mut cx,
         Decision::Menu {
             menu_action: "duplicate".into(),
             leaf: String::new(),
         },
     );
-    let id = validated(&shell, cx, "duplicate");
-    let request = shell.read_with(cx, |shell, _| shell.menu.sequence);
+    let id = validated(&shell, &mut cx, "duplicate");
+    let request = shell.read_with(&cx, |shell, _| shell.menu.sequence);
     let sent = sent();
     assert!(
         sent.iter().any(|line| line.contains(r#""rows":[2]"#)),
@@ -189,9 +189,9 @@ fn keymap_sheet_menu_enter_dispatches_the_current_selection(cx: &mut TestAppCont
 
 #[gpui::test]
 fn keymap_sheet_confirm_enter_opens_the_existing_confirmation(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = opened(cx);
+    let (shell, mut cx, mut sent) = opened(cx);
     // A menu-only dangerous row exercises Confirm independently of an equivalent bound action.
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell
             .settings
             .sheet
@@ -203,37 +203,37 @@ fn keymap_sheet_confirm_enter_opens_the_existing_confirmation(cx: &mut TestAppCo
                     .retain(|row| row.action != "deletePermanently");
             })
     });
-    query(&shell, cx, "permanently");
+    query(&shell, &mut cx, "permanently");
     pick(
         &shell,
-        cx,
+        &mut cx,
         Decision::Confirm {
             menu_action: "deletePermanently".into(),
             leaf: String::new(),
         },
     );
-    let id = validated(&shell, cx, "deletePermanently");
+    let id = validated(&shell, &mut cx, "deletePermanently");
     assert!(sent()
         .iter()
         .any(|line| line == &format!(r#"{{"c":"menuaction","op":"prepareDelete","id":{id}}}"#)));
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"prepareDelete","id":{id},"ok":true,"token":77,"count":1,"bytes":12}}"#
         ),
     );
     assert!(
-        shell.read_with(cx, |shell, cx| shell.card_holds_keyboard(cx)),
+        shell.read_with(&cx, |shell, cx| shell.card_holds_keyboard(cx)),
         "the existing confirm card owns the keyboard"
     );
 }
 
 #[gpui::test]
 fn keymap_sheet_sources_find_home_and_a_recent_file(cx: &mut TestAppContext) {
-    let (shell, cx, _) = opened(cx);
-    query(&shell, cx, "home");
-    shell.read_with(cx, |shell, cx| {
+    let (shell, mut cx, _) = opened(cx);
+    query(&shell, &mut cx, "home");
+    shell.read_with(&cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().unwrap().read(cx);
         assert!(view
             .sheet
@@ -242,8 +242,8 @@ fn keymap_sheet_sources_find_home_and_a_recent_file(cx: &mut TestAppContext) {
             .any(|row| row.section == 2 && row.label.resolve(&view.sheet.catalog) == "Open Home"));
     });
     cx.simulate_keystrokes("backspace backspace backspace backspace");
-    query(&shell, cx, "newer");
-    shell.read_with(cx, |shell, cx| {
+    query(&shell, &mut cx, "newer");
+    shell.read_with(&cx, |shell, cx| {
         assert!(shell
             .settings
             .sheet
@@ -259,9 +259,9 @@ fn keymap_sheet_sources_find_home_and_a_recent_file(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn keymap_sheet_new_sources_requery_a_typed_query(cx: &mut TestAppContext) {
-    let (shell, cx, _) = opened(cx);
-    query(&shell, cx, "later");
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx, _) = opened(cx);
+    query(&shell, &mut cx, "later");
+    shell.update(&mut cx, |shell, cx| {
         shell
             .settings
             .sheet
@@ -273,7 +273,7 @@ fn keymap_sheet_new_sources_requery_a_typed_query(cx: &mut TestAppContext) {
                 view.set_sources(sources, cx);
             })
     });
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         assert_eq!(sheet.query, "later", "the typed query survives new sources");
         assert!(
@@ -296,9 +296,9 @@ fn keymap_sheet_new_sources_requery_a_typed_query(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn keymap_sheet_place_enter_uses_the_rail_activation(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = opened(cx);
+    let (shell, mut cx, mut sent) = opened(cx);
     // Supply a candidate so missing source population cannot mask a broken Enter handoff.
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell
             .settings
             .sheet
@@ -312,8 +312,8 @@ fn keymap_sheet_place_enter_uses_the_rail_activation(cx: &mut TestAppContext) {
                 }];
             })
     });
-    query(&shell, cx, "home");
-    let decision = shell.read_with(cx, |shell, cx| {
+    query(&shell, &mut cx, "home");
+    let decision = shell.read_with(&cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().unwrap().read(cx);
         sheet::dispatch(
             view.sheet
@@ -330,7 +330,7 @@ fn keymap_sheet_place_enter_uses_the_rail_activation(cx: &mut TestAppContext) {
             .any(|line| flea::json::field_str(line, "path").as_deref() == Some("/home/test")),
         "nothing before Enter opens Home"
     );
-    pick(&shell, cx, decision);
+    pick(&shell, &mut cx, decision);
     assert!(
         sent()
             .iter()
@@ -350,9 +350,9 @@ fn launch(argv: &[String]) -> crate::g2::open_with_properties::lane::Exit {
 
 #[gpui::test]
 fn keymap_sheet_recent_enter_uses_the_existing_file_opener(cx: &mut TestAppContext) {
-    let (shell, cx, _) = opened(cx);
+    let (shell, mut cx, _) = opened(cx);
     OPENED.with(|opened| opened.borrow_mut().clear());
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.opener[0].launch = launch;
         shell
             .settings
@@ -363,10 +363,10 @@ fn keymap_sheet_recent_enter_uses_the_existing_file_opener(cx: &mut TestAppConte
                 view.sheet.sources.recent = vec!["/files/photo.png".into()]
             });
     });
-    query(&shell, cx, "photo");
+    query(&shell, &mut cx, "photo");
     pick(
         &shell,
-        cx,
+        &mut cx,
         Decision::Recent {
             path: "/files/photo.png".into(),
         },

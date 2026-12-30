@@ -9,7 +9,7 @@ use crate::grid::{
     element::{Identity, PictureKind, Thumbnail},
     geometry::Rect,
 };
-use gpui::{AppContext, RenderImage, TestAppContext};
+use gpui::{AppContext, TestAppContext};
 use std::{rc::Rc, sync::Arc};
 
 fn named(name: &str, w: u32, h: u32, image: bool) -> Slot {
@@ -23,7 +23,7 @@ fn named(name: &str, w: u32, h: u32, image: bool) -> Slot {
                 mtime: 1,
             },
             kind: PictureKind::Image,
-            image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
+            image: Arc::new(crate::image_frame::still(buffer)),
         }),
         image,
         capped: None,

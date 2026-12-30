@@ -22,28 +22,16 @@ use std::time::{Duration, Instant};
 const CARD: (f32, f32) = (902., 574.);
 const CLOCK_MONOTONIC: c_int = 1;
 
-#[repr(C)]
-struct Timespec {
-    seconds: i64,
-    nanoseconds: i64,
-}
-
 unsafe extern "C" {
-    fn clock_gettime(clock: c_int, time: *mut Timespec) -> c_int;
+    fn clock_gettime(clock: c_int, time: *mut [i64; 2]) -> c_int;
 }
 
 /// CLOCK_MONOTONIC now, the clock Wayland's presentation feedback reports on.
 fn monotonic() -> Duration {
-    let mut time = Timespec {
-        seconds: 0,
-        nanoseconds: 0,
-    };
+    let mut time = [0; 2];
     // SAFETY: clock_gettime fills the struct it is given.
     unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) };
-    Duration::new(
-        time.seconds.max(0) as u64,
-        time.nanoseconds.clamp(0, 999_999_999) as u32,
-    )
+    Duration::new(time[0].max(0) as u64, time[1].clamp(0, 999_999_999) as u32)
 }
 
 /// One open in flight: when it was asked for, and the frame number its first picture commits as.
@@ -219,6 +207,7 @@ impl Render for Kit {
         let card = QuickLook {
             player: &self.player,
             known: &known,
+            poster: None,
             catalog: &self.catalog,
             ink,
             typeface: self.typeface.clone(),

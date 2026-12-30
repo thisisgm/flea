@@ -31,7 +31,7 @@ impl Render for Host {
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -84,9 +84,9 @@ fn popup(
     Entity<PathView>,
     Rc<RefCell<Vec<Out>>>,
     Subscription,
-    &mut VisualTestContext,
+    VisualTestContext,
 ) {
-    let (host, cx) = cx.add_window_view(|_, cx| {
+    let (host, mut cx) = cx.add_window_view(|_, cx| {
         Host(cx.new(|cx| {
             PathView::new(
                 Arc::new(crate::test_catalogs::english()),
@@ -96,7 +96,7 @@ fn popup(
         }))
     });
     cx.simulate_resize(size(px(700.), px(360.)));
-    let view = host.read_with(cx, |host, _| host.0.clone());
+    let view = host.read_with(&cx, |host, _| host.0.clone());
     let events = Rc::new(RefCell::new(Vec::new()));
     let log = events.clone();
     let subscription = cx.update(|_, cx| {
@@ -104,7 +104,7 @@ fn popup(
             log.borrow_mut().push(out.clone())
         })
     });
-    view.update_in(cx, |view, window, cx| {
+    view.update_in(&mut cx, |view, window, cx| {
         view.sync(
             Inputs {
                 paths: ["/test".into(), Default::default()],
@@ -115,35 +115,35 @@ fn popup(
         );
         view.open(window, cx);
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let paths: Vec<String> = ["a", "b", "c"]
         .iter()
         .map(|end| format!("/test/Projects-{end}"))
         .collect();
-    answer(&view, cx, jump_id(&events), &paths);
-    view.update(cx, |view, cx| view.history_read(Vec::new(), cx));
-    answer(&view, cx, jump_id(&events), &paths);
-    view.update_in(cx, |view, window, cx| {
+    answer(&view, &mut cx, jump_id(&events), &paths);
+    view.update(&mut cx, |view, cx| view.history_read(Vec::new(), cx));
+    answer(&view, &mut cx, jump_id(&events), &paths);
+    view.update_in(&mut cx, |view, window, cx| {
         view.replace_text_in_range(None, "pro", window, cx)
     });
-    draw(cx);
-    assert_eq!(view.read_with(cx, |view, _| view.jump.entries.len()), 3);
+    draw(&mut cx);
+    assert_eq!(view.read_with(&cx, |view, _| view.jump.entries.len()), 3);
     (view, events, subscription, cx)
 }
 
 #[gpui::test]
 fn highlight_hover_governs_the_path_suggestion_cursor(cx: &mut TestAppContext) {
-    let (view, _events, _subscription, cx) = popup(cx);
+    let (view, _events, _subscription, mut cx) = popup(cx);
     // The popup has drawn its first frame and seen the pointer once, so the next move is real travel.
-    view.update(cx, |view, _| view.pointer.settling = false);
-    let cursor = view.read_with(cx, |view, _| view.jump.cursor);
-    let (x, y) = row_point(&view, cx, 2);
+    view.update(&mut cx, |view, _| view.pointer.settling = false);
+    let cursor = view.read_with(&cx, |view, _| view.jump.cursor);
+    let (x, y) = row_point(&view, &mut cx, 2);
     cx.simulate_mouse_move(point(px(x - 6.), px(y)), None, Modifiers::none());
     for (on, nudge) in [(false, 0.), (true, 4.)] {
         cx.update(|_, cx| cx.set_global(HoverWash(on)));
         cx.simulate_mouse_move(point(px(x + nudge), px(y)), None, Modifiers::none());
-        draw(cx);
-        let now = view.read_with(cx, |view, _| view.jump.cursor);
+        draw(&mut cx);
+        let now = view.read_with(&cx, |view, _| view.jump.cursor);
         if on {
             assert_eq!(
                 now,
@@ -162,10 +162,10 @@ fn highlight_hover_governs_the_path_suggestion_cursor(cx: &mut TestAppContext) {
 // A key pressed between press and release hides the hover, but the release on the same row still chooses it.
 #[gpui::test]
 fn a_key_mid_click_keeps_the_suggestion_release(cx: &mut TestAppContext) {
-    let (view, events, _subscription, cx) = popup(cx);
-    let (x, y) = row_point(&view, cx, 1);
+    let (view, events, _subscription, mut cx) = popup(cx);
+    let (x, y) = row_point(&view, &mut cx, 1);
     let at = point(px(x), px(y));
-    let path = view.read_with(cx, |view, _| view.jump.entries[1].path.clone());
+    let path = view.read_with(&cx, |view, _| view.jump.entries[1].path.clone());
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_keystrokes("f12");
@@ -181,11 +181,11 @@ fn a_key_mid_click_keeps_the_suggestion_release(cx: &mut TestAppContext) {
 #[gpui::test]
 fn non_left_presses_dismiss_the_address_popup_without_choosing(cx: &mut TestAppContext) {
     for button in [MouseButton::Middle, MouseButton::Right] {
-        let (view, events, _subscription, cx) = popup(cx);
-        let (x, y) = row_point(&view, cx, 1);
+        let (view, events, _subscription, mut cx) = popup(cx);
+        let (x, y) = row_point(&view, &mut cx, 1);
         let at = point(px(x), px(y));
         cx.simulate_mouse_down(at, button, Modifiers::none());
-        assert!(view.read_with(cx, |view, _| !view.jump.shown()));
+        assert!(view.read_with(&cx, |view, _| !view.jump.shown()));
         cx.simulate_mouse_up(at, button, Modifiers::none());
         cx.run_until_parked();
         let events = events.borrow();

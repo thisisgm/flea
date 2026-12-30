@@ -19,7 +19,7 @@ fn reveal(rig: &mut Rig) {
     rig.cx.simulate_mouse_move(edge, None, Modifiers::none());
     rig.cx.run_until_parked();
     let dwell = std::time::Duration::from_millis(crate::rail::DWELL_MS);
-    rig.cx.executor().advance_clock(dwell);
+    rig.cx.advance_clock(dwell);
     rig.draw();
 }
 
@@ -44,15 +44,15 @@ fn control_04_the_revealed_sidebar_stands_over_a_cover(cx: &mut TestAppContext) 
     });
     reveal(&mut rig);
     let shell = rig.shell.clone();
-    let row = read(&shell, rig.cx, "railRowCentre", &["0"]);
+    let row = read(&shell, &mut rig.cx, "railRowCentre", &["0"]);
     assert!(
         !row.is_empty(),
         "the revealed sidebar draws its first place"
     );
     rig.enter(Place::Flash, 0);
     // Where the place stands now: a cover that moves the sidebar is the chrome tests' finding, not this one's.
-    let row = read(&shell, rig.cx, "railRowCentre", &["0"]);
-    press(rig.cx, &row, 1);
+    let row = read(&shell, &mut rig.cx, "railRowCentre", &["0"]);
+    press(&mut rig.cx, &row, 1);
     rig.draw();
     assert!(
         !rig.shows(Place::Flash, 0),
@@ -83,7 +83,7 @@ fn control_05_a_tab_switch_clears_the_cover(cx: &mut TestAppContext) {
 fn first_pane(rig: &mut Rig) -> [f32; 5] {
     let strip = rig.edit(|shell, _, _| shell.slots.strip_height_for(0));
     let shell = rig.shell.clone();
-    let area = read(&shell, rig.cx, "columnActiveRect", &[]);
+    let area = read(&shell, &mut rig.cx, "columnActiveRect", &[]);
     let area: Vec<f32> = area
         .split_whitespace()
         .map(|n| n.parse().unwrap())

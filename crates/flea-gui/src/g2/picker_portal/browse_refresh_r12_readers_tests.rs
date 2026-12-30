@@ -24,7 +24,7 @@ fn ipc_value(f: &mut Fixture, function: &str, args: &[&str]) -> String {
     })
 }
 
-fn sparse_focus(cx: &mut TestAppContext) -> Fixture<'_> {
+fn sparse_focus(cx: &mut TestAppContext) -> Fixture {
     let (mut f, _) = sparse(cx, false, &[400, 999], false);
     f.update(|picker, cx| picker.move_cursor(999, cx));
     f
@@ -46,7 +46,7 @@ fn r12_cursor_name_uses_raw_index(cx: &mut TestAppContext) {
 
 fn agent_read(f: &mut Fixture, method: &str, params: Option<Json>) -> Json {
     let (answer, replies) = std::sync::mpsc::sync_channel(1);
-    f.picker.update_in(f.cx, |picker, window, cx| {
+    f.picker.update_in(&mut f.cx, |picker, window, cx| {
         picker.agent_call(
             crate::ipc::server::AgentRequest {
                 client_id: 1,

@@ -17,7 +17,7 @@ fn review(token: &str) -> trash::Review {
     }
 }
 
-fn overlay(cx: &mut TestAppContext) -> (gpui::Entity<Overlay>, &mut gpui::VisualTestContext) {
+fn overlay(cx: &mut TestAppContext) -> (gpui::Entity<Overlay>, gpui::VisualTestContext) {
     let (overlay, vcx) = cx.add_window_view(|window, cx| {
         window.set_rem_size(gpui::px(14.));
         let theme = cx
@@ -163,13 +163,13 @@ fn a_delete_out_survives_a_new_card() {
 // r2-4: the Overlay seam opens the card on its own clock and arms the 2.5 s check; no caller schedules.
 #[gpui::test]
 fn the_overlay_seam_arms_the_check(cx: &mut TestAppContext) {
-    let (overlay, vcx) = overlay(cx);
-    overlay.update(vcx, |o, cx| {
+    let (overlay, mut vcx) = overlay(cx);
+    overlay.update(&mut vcx, |o, cx| {
         o.confirm_delete(review("4"), trash::Scope::TrashItems, trash_source(), cx)
     });
-    vcx.executor().advance_clock(Duration::from_millis(2500));
+    vcx.advance_clock(Duration::from_millis(2500));
     vcx.run_until_parked();
-    let out = overlay.read_with(vcx, |o, _| o.model.outbox.clone());
+    let out = overlay.read_with(&vcx, |o, _| o.model.outbox.clone());
     assert_eq!(
         out,
         vec![r#"{"c":"trashbrowse","op":"check","id":1,"token":4}"#]
@@ -179,21 +179,21 @@ fn the_overlay_seam_arms_the_check(cx: &mut TestAppContext) {
 // r2-4 and r3-1: while the Trash view has its own request out the check waits, then a full 2500 ms interval runs before it goes out.
 #[gpui::test]
 fn the_check_waits_while_the_trash_view_is_busy(cx: &mut TestAppContext) {
-    let (overlay, vcx) = overlay(cx);
-    overlay.update(vcx, |o, cx| {
+    let (overlay, mut vcx) = overlay(cx);
+    overlay.update(&mut vcx, |o, cx| {
         o.confirm_delete(review("4"), trash::Scope::TrashItems, trash_source(), cx);
         o.trash_busy(true, cx);
     });
-    vcx.executor().advance_clock(Duration::from_millis(10_000));
+    vcx.advance_clock(Duration::from_millis(10_000));
     vcx.run_until_parked();
-    assert!(overlay.read_with(vcx, |o, _| o.model.outbox.is_empty()));
-    overlay.update(vcx, |o, cx| o.trash_busy(false, cx));
-    vcx.executor().advance_clock(Duration::from_millis(1));
+    assert!(overlay.read_with(&vcx, |o, _| o.model.outbox.is_empty()));
+    overlay.update(&mut vcx, |o, cx| o.trash_busy(false, cx));
+    vcx.advance_clock(Duration::from_millis(1));
     vcx.run_until_parked();
-    assert!(overlay.read_with(vcx, |o, _| o.model.outbox.is_empty()));
-    vcx.executor().advance_clock(Duration::from_millis(2499));
+    assert!(overlay.read_with(&vcx, |o, _| o.model.outbox.is_empty()));
+    vcx.advance_clock(Duration::from_millis(2499));
     vcx.run_until_parked();
-    let out = overlay.read_with(vcx, |o, _| o.model.outbox.clone());
+    let out = overlay.read_with(&vcx, |o, _| o.model.outbox.clone());
     assert_eq!(
         out,
         vec![r#"{"c":"trashbrowse","op":"check","id":1,"token":4}"#]

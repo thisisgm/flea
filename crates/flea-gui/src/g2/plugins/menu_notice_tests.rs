@@ -36,7 +36,7 @@ fn notice(fixture: &Fixture, cx: &mut TestAppContext) -> Notice {
 }
 
 fn fixture(cx: &mut TestAppContext) -> (Fixture, PathBuf) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, runtime) = plugin("checksums", &root);
     runtime.shutdown();

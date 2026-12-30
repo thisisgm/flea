@@ -15,19 +15,16 @@ fn home() -> Vec<flea::protocol::RowFacts> {
 }
 
 // The production Shell on a landed /files, with `seed` written through the settings writer the panel uses.
-fn landed<'a>(
-    cx: &'a mut TestAppContext,
-    seed: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+fn landed(cx: &mut TestAppContext, seed: &str) -> (Entity<Shell>, VisualTestContext) {
     cx.update(|cx| cx.set_global(crate::state::constructor_fixture::NoSettingsWorker));
-    let (shell, cx) = open_with(cx, r#""keys":"default","view":"list""#, None);
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open_with(cx, r#""keys":"default","view":"list""#, None);
+    land(&shell, &mut cx, "/files", home(), 1);
     if !seed.is_empty() {
         let patch = flea::jsondoc::parse(seed).unwrap();
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.change_settings(patch, window, cx))
         });
-        relanded(&shell, cx);
+        relanded(&shell, &mut cx);
     }
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     cx.run_until_parked();
@@ -53,7 +50,7 @@ fn keys(shell: &Entity<Shell>, cx: &mut VisualTestContext, strokes: &[&str]) {
         cx.simulate_keystrokes(stroke);
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
         relanded(shell, cx);
@@ -93,14 +90,14 @@ fn panel(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (String, String, 
 // EY-21, TextSize.js announce: a text size chord says the size it left and its way back in the footer.
 #[gpui::test]
 fn ey21_text_size_chords_say_the_size_in_the_footer(cx: &mut TestAppContext) {
-    let (shell, cx) = landed(cx, "");
+    let (shell, mut cx) = landed(cx, "");
     let mut said = Vec::new();
     for stroke in ["ctrl-shift-+", "ctrl-shift-0", "ctrl-shift--"] {
-        keys(&shell, cx, &[stroke]);
+        keys(&shell, &mut cx, &[stroke]);
         said.push((
             stroke,
-            stored(&shell, cx, &["display", "textSize", "mode"]),
-            read(&shell, cx, "lastMessage", &[]),
+            stored(&shell, &mut cx, &["display", "textSize", "mode"]),
+            read(&shell, &mut cx, "lastMessage", &[]),
         ));
     }
     eprintln!("EY21 {said:?}");
@@ -119,49 +116,49 @@ fn ey21_text_size_chords_say_the_size_in_the_footer(cx: &mut TestAppContext) {
         "{:?}",
         said[2]
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // EY-181: returning to the first tab's Grid after switching the second to List must store Grid for the next launch.
 #[gpui::test]
 fn ey181_a_tab_switch_makes_its_view_the_standing_one(cx: &mut TestAppContext) {
-    let (shell, cx) = landed(cx, "");
-    keys(&shell, cx, &["ctrl-3"]);
-    assert_eq!(read(&shell, cx, "viewMode", &[]), "grid");
-    assert_eq!(stored(&shell, cx, &["view"]).as_deref(), Some("grid"));
-    keys(&shell, cx, &["t"]);
-    keys(&shell, cx, &["ctrl-1"]);
-    assert_eq!(read(&shell, cx, "tabCount", &[]), "2");
+    let (shell, mut cx) = landed(cx, "");
+    keys(&shell, &mut cx, &["ctrl-3"]);
+    assert_eq!(read(&shell, &mut cx, "viewMode", &[]), "grid");
+    assert_eq!(stored(&shell, &mut cx, &["view"]).as_deref(), Some("grid"));
+    keys(&shell, &mut cx, &["t"]);
+    keys(&shell, &mut cx, &["ctrl-1"]);
+    assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "2");
     assert_eq!(
-        stored(&shell, cx, &["view"]).as_deref(),
+        stored(&shell, &mut cx, &["view"]).as_deref(),
         Some("list"),
         "the second tab's own switch is stored"
     );
-    keys(&shell, cx, &["ctrl-pagedown"]);
-    assert_eq!(read(&shell, cx, "tabIndex", &[]), "0");
+    keys(&shell, &mut cx, &["ctrl-pagedown"]);
+    assert_eq!(read(&shell, &mut cx, "tabIndex", &[]), "0");
     assert_eq!(
-        read(&shell, cx, "viewMode", &[]),
+        read(&shell, &mut cx, "viewMode", &[]),
         "grid",
         "the first tab brings back its Grid"
     );
     assert_eq!(
-        stored(&shell, cx, &["view"]).as_deref(),
+        stored(&shell, &mut cx, &["view"]).as_deref(),
         Some("grid"),
         "the Grid the window is left on is the standing view"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // EY-220, pf.settings.display-size: from the listing, Ctrl+comma, Tab, Down to Display, Tab, Down, Right steps 14 to 16.
 #[gpui::test]
 fn ey220_display_answers_the_keys_from_the_listing(cx: &mut TestAppContext) {
-    let (shell, cx) = landed(cx, r#"{"display":{"textSize":{"mode":14}}}"#);
+    let (shell, mut cx) = landed(cx, r#"{"display":{"textSize":{"mode":14}}}"#);
     let mut seen = Vec::new();
     for stroke in [
         "ctrl-,", "tab", "down", "down", "down", "down", "down", "tab", "down", "right",
     ] {
-        keys(&shell, cx, &[stroke]);
-        seen.push((stroke, panel(&shell, cx)));
+        keys(&shell, &mut cx, &[stroke]);
+        seen.push((stroke, panel(&shell, &mut cx)));
     }
     eprintln!("EY220 {seen:?}");
     assert_eq!(
@@ -170,35 +167,35 @@ fn ey220_display_answers_the_keys_from_the_listing(cx: &mut TestAppContext) {
         "Down lights the Text size ruler"
     );
     assert_eq!(
-        stored(&shell, cx, &["display", "textSize", "mode"]).as_deref(),
+        stored(&shell, &mut cx, &["display", "textSize", "mode"]).as_deref(),
         Some("Num(\"16\")")
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // EY-197, pf.places.favorite-reorder: comma, Tab, Down to Places, Tab, Return adds the folder after Docs, Down, Shift+J moves Docs down.
 #[gpui::test]
 fn ey197_shift_j_moves_the_favourite_under_the_cursor(cx: &mut TestAppContext) {
-    let (shell, cx) = landed(
+    let (shell, mut cx) = landed(
         cx,
         r#"{"display":{"textSize":{"mode":14}},"places":{"favourites":[{"label":"Docs","path":"/docs"}]}}"#,
     );
     let mut seen = Vec::new();
     for stroke in [",", "tab", "down", "tab", "enter", "down", "shift-j"] {
-        keys(&shell, cx, &[stroke]);
+        keys(&shell, &mut cx, &[stroke]);
         seen.push((
             stroke,
-            panel(&shell, cx),
-            stored(&shell, cx, &["places", "favourites"]),
+            panel(&shell, &mut cx),
+            stored(&shell, &mut cx, &["places", "favourites"]),
         ));
     }
     eprintln!("EY197 {seen:#?}");
-    let order = stored(&shell, cx, &["places", "favourites"]).unwrap_or_default();
+    let order = stored(&shell, &mut cx, &["places", "favourites"]).unwrap_or_default();
     let docs = order.find("/docs");
     let files = order.find("/files");
     assert!(
         files.is_some() && docs.is_some() && files < docs,
         "Shift+J moves Docs below the added folder: {order}"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

@@ -91,7 +91,7 @@ fn ey271_the_held_crumb_takes_the_drop_frame_and_the_release_clears_it() {
     let (slot, index) = held.unwrap();
     let (quads, scale) = vcx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.painted_quads(), window.scale_factor())
     });
     let (want, text) = handle

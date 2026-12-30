@@ -75,10 +75,10 @@ type Lines = Box<dyn FnMut() -> Option<String>>;
 fn open(
     recorder: Rc<Recorder>,
     cx: &mut TestAppContext,
-) -> (Entity<Shell>, &mut VisualTestContext, [Lines; 2]) {
+) -> (Entity<Shell>, VisualTestContext, [Lines; 2]) {
     let (left, left_lines) = Backend::test_lines();
     let (right, right_lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(left, cx);
         shell.panes[1] = shell_with(right, cx).panes[0].take();
         shell.view = crate::window::startup::View::Dual;
@@ -98,22 +98,20 @@ fn open(
         shell
     });
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     (shell, cx, [Box::new(left_lines), Box::new(right_lines)])
 }
 
 fn frame(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-    });
     cx.run_until_parked();
+    cx.platform_window().force_frame();
+    cx.run_until_parked_with_frame();
 }
 
 #[gpui::test]
 fn uish_misc_network_and_phone_rows_share_one_mount_listing(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _) = open(recorder.clone(), cx);
+    let (shell, mut cx, _) = open(recorder.clone(), cx);
     let listings = recorder.find("-li");
     assert_eq!(
         listings.len(),
@@ -123,13 +121,13 @@ fn uish_misc_network_and_phone_rows_share_one_mount_listing(cx: &mut TestAppCont
     let text = "Mount(0): NAS -> smb://host/share/\nVolume(0): Phone\n  Type: GProxyVolume (GProxyVolumeMonitorMTP)\n  activation_root=mtp://phone/\n  can_mount=1\n  Mount(1): Phone -> mtp://phone/\n";
     recorder.answer(listings[0], 0, text);
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let join = shell.rail.as_ref().unwrap();
         assert_eq!(join.devices.read(cx).mount_snapshot().1.text, text);
         assert_eq!(join.network.as_ref().unwrap().listing.text, text);
         assert_eq!(join.devices.read(cx).phones.entries.len(), 1);
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn drain(lines: &mut Lines) -> Vec<String> {
@@ -186,19 +184,19 @@ fn answer_mount(recorder: &Recorder, path: &str, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn m9_integ_network_mount_reply_opens_only_originating_pane(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, mut lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, mut lines) = open(recorder.clone(), cx);
     assert!(
         cx.update(|_, cx| shell.read(cx).rail.as_ref().unwrap().network.is_some()),
         "the first frame builds the network join"
     );
     drain(&mut lines[0]);
     drain(&mut lines[1]);
-    press_share(&shell, 1, cx);
+    press_share(&shell, 1, &mut cx);
     assert!(
         recorder.find("info").is_empty() && recorder.mounts().len() == 1,
         "the rail row's Activate must reach the service as one gio mount"
     );
-    answer_mount(&recorder, "/fixture/mnt", cx);
+    answer_mount(&recorder, "/fixture/mnt", &mut cx);
     let (left, right) = (drain(&mut lines[0]), drain(&mut lines[1]));
     assert!(
         right.iter().any(|line| line.contains("/fixture/mnt")),
@@ -210,7 +208,7 @@ fn m9_integ_network_mount_reply_opens_only_originating_pane(cx: &mut TestAppCont
     );
 
     // Negative control: the originating pane is replaced before the reply lands, so the reply is stale.
-    press_share(&shell, 1, cx);
+    press_share(&shell, 1, &mut cx);
     let (fresh, fresh_lines) = Backend::test_lines();
     let mut fresh_lines: Lines = Box::new(fresh_lines);
     cx.update(|_, cx| {
@@ -219,7 +217,7 @@ fn m9_integ_network_mount_reply_opens_only_originating_pane(cx: &mut TestAppCont
         })
     });
     drain(&mut fresh_lines);
-    answer_mount(&recorder, "/fixture/stale", cx);
+    answer_mount(&recorder, "/fixture/stale", &mut cx);
     let [left, right] = &mut lines;
     let landed: Vec<String> = [left, right, &mut fresh_lines]
         .into_iter()
@@ -234,7 +232,7 @@ fn m9_integ_network_mount_reply_opens_only_originating_pane(cx: &mut TestAppCont
 #[gpui::test]
 fn m9_integ_network_unmount_releases_the_rows_own_identity(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     let fuse = RailEntry {
         path: "/mnt/rclone".into(),
         uri: "/mnt/rclone".into(),
@@ -264,7 +262,7 @@ fn m9_integ_network_unmount_releases_the_rows_own_identity(cx: &mut TestAppConte
 #[gpui::test]
 fn m9_integ_add_network_key_and_rail_plus_open_the_card(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder, cx);
+    let (shell, mut cx, _lines) = open(recorder, cx);
     let card = cx.update(|_, cx| {
         shell
             .read(cx)
@@ -288,15 +286,15 @@ fn m9_integ_add_network_key_and_rail_plus_open_the_card(cx: &mut TestAppContext)
     });
     assert!(cx.update(|_, cx| card.read(cx).model.opened));
     cx.update(|_, cx| card.update(cx, |card, cx| card.close(cx)));
-    frame(cx);
+    frame(&mut cx);
     assert!(!cx.update(|_, cx| card.read(cx).model.opened));
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data =
             flea::jsondoc::parse(r#"{"places":{"nearbyHosts":false}}"#).unwrap()
     });
     let producer = cx.update(|_, cx| shell.read(cx).rail.as_ref().unwrap().places.clone());
     cx.update(|_, cx| producer.update(cx, |p, _| p.model.borrow_mut().add_presses += 1));
-    frame(cx);
+    frame(&mut cx);
     assert!(
         cx.update(|_, cx| card.read(cx).model.opened),
         "a press on the NETWORK heading's plus opens the card"

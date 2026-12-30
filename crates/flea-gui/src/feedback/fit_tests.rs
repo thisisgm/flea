@@ -134,7 +134,10 @@ fn omi_fit_real_menu_slot_takes_hero_sizes_and_the_job_spiral_its_card_size(
     ] {
         let handle = cx.add_window(|_, _| Surfaces(mode));
         for (scale, hero) in [(1., 66.), (1.25, 66.), (1.5, 88.), (2., 132.)] {
-            cx.simulate_window_scale_factor_change(handle.into(), scale);
+            cx.platform()
+                .window(handle.into())
+                .unwrap()
+                .simulate_scale_factor_change(scale);
             frame(cx, handle);
             let mut visual = gpui::VisualTestContext::from_window(handle.into(), cx);
             // A job lays out its 16 px card slot, never floored to Omi's 22 px grid; spin_tests checks its paint.
@@ -170,7 +173,10 @@ fn omi_fit_real_menu_slot_takes_hero_sizes_and_the_job_spiral_its_card_size(
 fn omi_fit_loading_does_not_follow_message_line_count(cx: &mut TestAppContext) {
     for view in [View::List, View::Grid, View::Columns, View::Dual] {
         let (handle, _keep) = open(cx, view == View::Dual);
-        cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(size(px(1100.), px(700.)));
         shell(cx, handle, |shell, _, cx| {
             shell.view = view;
             cx.notify();
@@ -214,7 +220,10 @@ fn omi_fit_empty_does_not_follow_rotating_caption_metrics(cx: &mut TestAppContex
     });
     for view in [View::List, View::Grid, View::Columns, View::Dual] {
         let (handle, _keep) = open(cx, view == View::Dual);
-        cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(size(px(1100.), px(700.)));
         crate::g2::status_feedback::hero_tests::focus(cx, handle);
         shell(cx, handle, |shell, window, cx| {
             window.set_rem_size(px(14.));
@@ -277,7 +286,10 @@ fn omi_fit_empty_caption_line_holds_across_beats(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(crate::g2::status_feedback::hero::EmptyLook::with_omi()));
     for view in [View::List, View::Grid, View::Columns, View::Dual] {
         let (handle, _keep) = open(cx, view == View::Dual);
-        cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(size(px(1100.), px(700.)));
         crate::g2::status_feedback::hero_tests::focus(cx, handle);
         shell(cx, handle, |shell, window, cx| {
             window.set_rem_size(px(14.));

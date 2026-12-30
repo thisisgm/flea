@@ -13,7 +13,7 @@ use std::{rc::Rc, time::Duration};
 #[path = "press_select_grid_tests.rs"]
 mod grid;
 
-fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     let (backend, _) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
@@ -21,7 +21,7 @@ fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         shell
     });
     cx.simulate_resize(size(px(900.), px(600.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     (shell, cx)
 }
 
@@ -35,6 +35,7 @@ fn row_in(
     side: usize,
     row: f32,
 ) -> Point<Pixels> {
+    cx.run_until_parked_with_frame();
     shell.read_with(cx, |shell, _| {
         let frame = shell.panes[side].as_ref().unwrap().input.frame.unwrap();
         point(
@@ -61,30 +62,38 @@ fn selection_in(
 
 #[gpui::test]
 fn gh506_a_press_on_an_unselected_row_selects_it_before_release(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = row_at(&shell, cx, 2.);
+    let (shell, mut cx) = mounted(cx);
+    let at = row_at(&shell, &mut cx, 2.);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(selection(&shell, cx), (vec![2], 2), "the press selects");
+    assert_eq!(
+        selection(&shell, &mut cx),
+        (vec![2], 2),
+        "the press selects"
+    );
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(selection(&shell, cx), (vec![2], 2), "the release keeps it");
+    assert_eq!(
+        selection(&shell, &mut cx),
+        (vec![2], 2),
+        "the release keeps it"
+    );
 }
 
 #[gpui::test]
 fn gh506_columns_keeps_its_existing_release_selection(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    named(&shell, cx);
+    let (shell, mut cx) = mounted(cx);
+    named(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.set_view(View::Columns, window, cx));
     });
     cx.run_until_parked();
-    let at = row_at(&shell, cx, 2.);
+    let at = row_at(&shell, &mut cx, 2.);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let press = host.input.press.as_ref().unwrap();
         assert_eq!(press.row, 2);
@@ -93,30 +102,30 @@ fn gh506_columns_keeps_its_existing_release_selection(cx: &mut TestAppContext) {
     });
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(selection(&shell, cx), (vec![2], 2));
+    assert_eq!(selection(&shell, &mut cx), (vec![2], 2));
 }
 
 #[gpui::test]
 fn gh506_a_press_inside_the_selection_waits_for_release(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         *host.selected = vec![2, 4];
         host.pane.cursor = 4;
     });
-    let at = row_at(&shell, cx, 2.);
+    let at = row_at(&shell, &mut cx, 2.);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     assert_eq!(
-        selection(&shell, cx).0,
+        selection(&shell, &mut cx).0,
         vec![2, 4],
         "the press keeps the selection, so it can still be dragged"
     );
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     assert_eq!(
-        selection(&shell, cx),
+        selection(&shell, &mut cx),
         (vec![2], 2),
         "a release without drag reduces it"
     );
@@ -124,18 +133,18 @@ fn gh506_a_press_inside_the_selection_waits_for_release(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn gh506_modified_presses_still_decide_on_release(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = row_at(&shell, cx, 3.);
+    let (shell, mut cx) = mounted(cx);
+    let at = row_at(&shell, &mut cx, 3.);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::control());
     cx.run_until_parked();
     assert!(
-        selection(&shell, cx).0.is_empty(),
+        selection(&shell, &mut cx).0.is_empty(),
         "a Ctrl press waits for its toggle"
     );
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::control());
     cx.run_until_parked();
-    assert!(selection(&shell, cx).0.contains(&3));
+    assert!(selection(&shell, &mut cx).0.contains(&3));
 }
 
 // The fixture's rows have no names, and the slow click needs a drawn name under the pointer.
@@ -154,7 +163,7 @@ fn named(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         });
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 fn on_name(shell: &Entity<Shell>, cx: &mut VisualTestContext, row: usize) -> Point<Pixels> {
@@ -179,21 +188,21 @@ fn tap(cx: &mut VisualTestContext, at: Point<Pixels>) {
 
 #[gpui::test]
 fn gh506_a_slow_tap_that_selects_its_row_arms_no_rename(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    named(&shell, cx);
-    let at = on_name(&shell, cx, 2);
+    let (shell, mut cx) = mounted(cx);
+    named(&shell, &mut cx);
+    let at = on_name(&shell, &mut cx, 2);
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    tap(cx, at);
-    assert_eq!(selection(&shell, cx), (vec![2], 2));
+    tap(&mut cx, at);
+    assert_eq!(selection(&shell, &mut cx), (vec![2], 2));
     // The selection moves away from the tapped row, so it is no longer the sole marked row.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         *host.selected = vec![4];
         host.pane.cursor = 4;
     });
-    cx.executor().advance_clock(Duration::from_millis(500));
-    tap(cx, at);
-    shell.read_with(cx, |shell, _| {
+    cx.advance_clock(Duration::from_millis(500));
+    tap(&mut cx, at);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, [2]);
         assert!(
             shell
@@ -227,7 +236,7 @@ fn right(shell: &Shell) -> PaneHost {
 #[gpui::test]
 fn gh506_both_dual_lists_select_on_press(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         shell.view = View::Dual;
@@ -237,12 +246,12 @@ fn gh506_both_dual_lists_select_on_press(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(1200.), px(600.)));
     cx.run_until_parked();
     for (side, row) in [(0, 2), (1, 3)] {
-        let at = row_in(&shell, cx, side, row as f32);
+        let at = row_in(&shell, &mut cx, side, row as f32);
         cx.simulate_mouse_move(at, None, Modifiers::none());
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(
-            selection_in(&shell, cx, side),
+            selection_in(&shell, &mut cx, side),
             (vec![row], row),
             "pane {side} selects on press"
         );

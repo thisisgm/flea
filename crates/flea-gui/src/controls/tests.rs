@@ -20,8 +20,8 @@ impl gpui::Render for FieldProbe {
 #[gpui::test]
 fn text_field_fill_and_outline_share_all_four_corners(cx: &mut gpui::TestAppContext) {
     for (corner, focused) in [(0., false), (0., true), (8., false), (8., true)] {
-        let (_, cx) = cx.add_window_view(|_, _| FieldProbe { corner, focused });
-        let (scale, quads) = crate::presentation::frame_gate::capture(cx);
+        let (_, mut cx) = cx.add_window_view(|_, _| FieldProbe { corner, focused });
+        let (scale, quads) = crate::presentation::frame_gate::capture(&mut cx);
         let bounds = cx.debug_bounds("shared-text-field").unwrap().scale(scale);
         let expected = gpui::Corners::all(gpui::ScaledPixels(
             control_radius(corner, Radius::Standard) * scale,

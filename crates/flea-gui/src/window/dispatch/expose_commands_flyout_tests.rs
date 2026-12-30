@@ -34,18 +34,18 @@ fn flyout_action(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<St
 
 #[gpui::test]
 fn bound_taildrop_routes_to_plugin_send_and_waits_for_in_flight_peers(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    seed_builtin_plugins(&shell, cx);
-    land(&shell, cx, "/files", home(), 1);
-    set_cursor(&shell, cx, 2); // notes.txt
+    let (shell, mut cx) = open_root(cx, "default");
+    seed_builtin_plugins(&shell, &mut cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    set_cursor(&shell, &mut cx, 2); // notes.txt
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"S\"\naction = \"taildrop\"\n",
     );
 
     // 1. Cached peer: bound taildrop opens plugin-send:flea.tailscale flyout immediately.
-    shell.update_in(cx, |s, _, _| {
+    shell.update_in(&mut cx, |s, _, _| {
         let mut sender = ProviderSend::default();
         sender.menu_opened(
             &NoWire,
@@ -62,16 +62,16 @@ fn bound_taildrop_routes_to_plugin_send_and_waits_for_in_flight_peers(cx: &mut T
         s.menu.providers.sides[0] = sender;
     });
     cx.simulate_keystrokes("ctrl-shift-s");
-    answer(&shell, cx, &[FILE]);
+    answer(&shell, &mut cx, &[FILE]);
     assert_eq!(
-        flyout_action(&shell, cx).as_deref(),
+        flyout_action(&shell, &mut cx).as_deref(),
         Some("plugin-send:flea.tailscale"),
         "taildrop key must open the plugin-send:flea.tailscale flyout"
     );
-    shell.update_in(cx, |s, window, cx| s.retire_menu(window, cx));
+    shell.update_in(&mut cx, |s, window, cx| s.retire_menu(window, cx));
 
     // 2. In-flight peer discovery: waits while td_checking is true, then opens when peers land.
-    shell.update_in(cx, |s, _, _| {
+    shell.update_in(&mut cx, |s, _, _| {
         let mut sender = ProviderSend::default();
         sender.menu_opened(
             &NoWire,
@@ -87,22 +87,22 @@ fn bound_taildrop_routes_to_plugin_send_and_waits_for_in_flight_peers(cx: &mut T
         s.menu.providers.sides[0] = sender;
     });
     cx.simulate_keystrokes("ctrl-shift-s");
-    let id = capture_id(&shell, cx);
+    let id = capture_id(&shell, &mut cx);
     assert!(id > 0);
-    answer(&shell, cx, &[FILE]);
+    answer(&shell, &mut cx, &[FILE]);
     assert!(
-        shell.read_with(cx, |s, _| s.menu.captured.is_some()),
+        shell.read_with(&cx, |s, _| s.menu.captured.is_some()),
         "taildrop must wait while peer discovery is in flight instead of refusing"
     );
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         let catalog = s.locale.catalog.clone();
         s.menu.providers.asked[0] = 0;
         s.menu.providers.sides[0].taildrop_done(1, 0, TD_READY, "", &catalog);
         s.provider_refresh(window, cx);
     });
-    settle(cx);
+    settle(&mut cx);
     assert_eq!(
-        flyout_action(&shell, cx).as_deref(),
+        flyout_action(&shell, &mut cx).as_deref(),
         Some("plugin-send:flea.tailscale"),
         "taildrop flyout must open once peers land"
     );
@@ -122,7 +122,7 @@ fn bound_taildrop_routes_to_plugin_send_and_waits_for_in_flight_peers(cx: &mut T
             "peer1",
             flea::ui_logic_context_menus::Text::Data("Peer 1".into()),
         )]);
-        shell.update_in(cx, |s, window, _| {
+        shell.update_in(&mut cx, |s, window, _| {
             let list = s.panes[0].as_ref().unwrap().list.borrow();
             let env = s.menu_env(&list.typeface);
             let mut menu = s.menu.menu.borrow_mut();
@@ -149,7 +149,7 @@ fn bound_taildrop_routes_to_plugin_send_and_waits_for_in_flight_peers(cx: &mut T
             );
         });
     }
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -160,25 +160,25 @@ fn bound_run_script_discovers_under_shipped_hidden_and_runs_selected_script(
         r#"{"menu":{"hidden":["runScript"]}}"#,
         r#"{"menu":{"hidden":["runScript","actions"]}}"#,
     ] {
-        let (shell, cx) = open_root(cx, "default");
-        shell.update(cx, |s, _| {
+        let (shell, mut cx) = open_root(cx, "default");
+        shell.update(&mut cx, |s, _| {
             s.launch.settings.data = jsondoc::parse(hidden_json).unwrap();
         });
-        land(&shell, cx, "/files", home(), 1);
-        set_cursor(&shell, cx, 2);
+        land(&shell, &mut cx, "/files", home(), 1);
+        set_cursor(&shell, &mut cx, 2);
         bind(
             &shell,
-            cx,
+            &mut cx,
             "[[ctrlshift]]\nkey = \"R\"\naction = \"runScript\"\n",
         );
 
         let _ = sent();
         cx.simulate_keystrokes("ctrl-shift-r");
-        let id = capture_id(&shell, cx);
+        let id = capture_id(&shell, &mut cx);
         assert!(id > 0, "runScript must capture under {hidden_json}");
         deliver(
             &shell,
-            cx,
+            &mut cx,
             &format!(
                 r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{FILE}]}}"#
             ),
@@ -190,7 +190,7 @@ fn bound_run_script_discovers_under_shipped_hidden_and_runs_selected_script(
         );
         deliver(
             &shell,
-            cx,
+            &mut cx,
             &format!(
                 r#"{{"t":"menuaction","id":{id},"op":"validate","ok":true,"action":"__menuScripts","paths":["/files/notes.txt"]}}"#
             ),
@@ -204,27 +204,27 @@ fn bound_run_script_discovers_under_shipped_hidden_and_runs_selected_script(
         );
         deliver(
             &shell,
-            cx,
+            &mut cx,
             &format!(
                 r#"{{"t":"actions","id":{id},"actions":[{{"id":"custom:fmt","name":"Format","mode":"run","script":false,"mime":["text/plain"]}},{{"id":"script:hello","name":"Hello","mode":"run","script":true,"mime":[]}}]}}"#
             ),
         );
         reply(
             &shell,
-            cx,
+            &mut cx,
             &format!(
                 r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[]}}"#
             ),
         );
         assert_eq!(
-            flyout_action(&shell, cx).as_deref(),
+            flyout_action(&shell, &mut cx).as_deref(),
             Some("runScript"),
             "runScript must open scripts flyout and not be swallowed by actions ({hidden_json})"
         );
 
         let _ = sent();
         cx.simulate_keystrokes("enter");
-        settle(cx);
+        settle(&mut cx);
         let val_req = sent();
         assert!(
             val_req.iter().any(|l| l.contains(r#""op":"validate""#)
@@ -233,7 +233,7 @@ fn bound_run_script_discovers_under_shipped_hidden_and_runs_selected_script(
         );
         reply(
             &shell,
-            cx,
+            &mut cx,
             &format!(
                 r#"{{"t":"menuaction","id":{id},"op":"validate","ok":true,"action":"runScript:script:hello","paths":["/files/notes.txt"]}}"#
             ),
@@ -245,8 +245,8 @@ fn bound_run_script_discovers_under_shipped_hidden_and_runs_selected_script(
                 && l.contains(r#""action":"script:hello""#)),
             "expected actions run for script:hello: {run_req:?}"
         );
-        assert!(shell.read_with(cx, |s, _| s.menu.captured.is_none()));
-        shell.update(cx, |s, _| s.stop_for_app_quit());
+        assert!(shell.read_with(&cx, |s, _| s.menu.captured.is_none()));
+        shell.update(&mut cx, |s, _| s.stop_for_app_quit());
     }
 }
 
@@ -254,37 +254,37 @@ fn bound_run_script_discovers_under_shipped_hidden_and_runs_selected_script(
 fn hidden_compress_stays_open_across_refresh_and_closes_safely_if_row_vanishes(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    shell.update(cx, |s, _| {
+    let (shell, mut cx) = open_root(cx, "default");
+    shell.update(&mut cx, |s, _| {
         s.launch.settings.data = jsondoc::parse(r#"{"menu":{"hidden":["compress"]}}"#).unwrap();
     });
-    land(&shell, cx, "/files", home(), 1);
+    land(&shell, &mut cx, "/files", home(), 1);
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"formats","archive":["zip","tar"],"extract":{"archive":true,"sevenZip":false,"zip":true}}"#,
     );
-    set_cursor(&shell, cx, 2);
+    set_cursor(&shell, &mut cx, 2);
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"J\"\naction = \"compress\"\n",
     );
 
     // 1. Hidden compress opens its flyout, survives a refresh, and Enter validates compress:zip (never openTerminal).
     cx.simulate_keystrokes("ctrl-shift-j");
-    answer(&shell, cx, &[FILE]);
-    assert_eq!(flyout_action(&shell, cx).as_deref(), Some("compress"));
-    shell.update_in(cx, |s, window, cx| s.provider_refresh(window, cx));
-    settle(cx);
+    answer(&shell, &mut cx, &[FILE]);
+    assert_eq!(flyout_action(&shell, &mut cx).as_deref(), Some("compress"));
+    shell.update_in(&mut cx, |s, window, cx| s.provider_refresh(window, cx));
+    settle(&mut cx);
     assert_eq!(
-        flyout_action(&shell, cx).as_deref(),
+        flyout_action(&shell, &mut cx).as_deref(),
         Some("compress"),
         "hidden compress flyout must stay open across menu refresh"
     );
     let _ = sent();
     cx.simulate_keystrokes("enter");
-    settle(cx);
+    settle(&mut cx);
     let lines = sent();
     assert!(
         lines
@@ -296,68 +296,68 @@ fn hidden_compress_stays_open_across_refresh_and_closes_safely_if_row_vanishes(
         !lines.iter().any(|l| l.contains("openTerminal")),
         "Enter must NEVER validate openTerminal: {lines:?}"
     );
-    shell.update_in(cx, |s, window, cx| s.retire_menu(window, cx));
+    shell.update_in(&mut cx, |s, window, cx| s.retire_menu(window, cx));
 
     // 2. If compress row disappears during refresh, whole menu closes cleanly so Enter never runs openTerminal.
     cx.simulate_keystrokes("ctrl-shift-j");
-    answer(&shell, cx, &[FILE]);
-    assert_eq!(flyout_action(&shell, cx).as_deref(), Some("compress"));
-    shell.update_in(cx, |s, window, cx| {
+    answer(&shell, &mut cx, &[FILE]);
+    assert_eq!(flyout_action(&shell, &mut cx).as_deref(), Some("compress"));
+    shell.update_in(&mut cx, |s, window, cx| {
         s.output.archive[0] = Some(Vec::new());
         s.provider_refresh(window, cx);
     });
-    settle(cx);
+    settle(&mut cx);
     assert!(
-        !shell.read_with(cx, |s, _| s.menu_opened()),
+        !shell.read_with(&cx, |s, _| s.menu_opened()),
         "menu must close if a key-opened hidden flyout loses its parent row"
     );
-    assert!(shell.read_with(cx, |s, _| s.menu.captured.is_none()));
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    assert!(shell.read_with(&cx, |s, _| s.menu.captured.is_none()));
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn hidden_open_with_canonical_openwith_id_opens_and_validates(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    shell.update(cx, |s, _| {
+    let (shell, mut cx) = open_root(cx, "default");
+    shell.update(&mut cx, |s, _| {
         s.launch.settings.data = jsondoc::parse(r#"{"menu":{"hidden":["openwith"]}}"#).unwrap();
     });
-    land(&shell, cx, "/files", home(), 1);
-    set_cursor(&shell, cx, 2);
+    land(&shell, &mut cx, "/files", home(), 1);
+    set_cursor(&shell, &mut cx, 2);
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"O\"\naction = \"openWith\"\n",
     );
 
     cx.simulate_keystrokes("ctrl-shift-o");
-    let id = capture_id(&shell, cx);
+    let id = capture_id(&shell, &mut cx);
     assert!(id > 0);
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{FILE}]}}"#),
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[{{"id":"gedit.desktop","label":"Text Editor","icon":"text-editor","default":true}}]}}"#
         ),
     );
     assert_eq!(
-        flyout_action(&shell, cx).as_deref(),
+        flyout_action(&shell, &mut cx).as_deref(),
         Some("openWith"),
         "bound openWith must open even when openwith is in menu.hidden"
     );
 
     let _ = sent();
     cx.simulate_keystrokes("enter");
-    settle(cx);
+    settle(&mut cx);
     let lines = sent();
     assert!(
         lines.iter().any(|l| l.contains(r#""op":"validate""#)
             && l.contains(r#""action":"openWith:gedit.desktop""#)),
         "Enter in hidden openWith flyout must validate openWith:gedit.desktop: {lines:?}"
     );
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }

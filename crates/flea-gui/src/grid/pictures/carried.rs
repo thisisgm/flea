@@ -190,7 +190,7 @@ mod tests {
     use super::*;
     use crate::grid::element::{Identity, PictureKind, Thumbnail};
     use flea::protocol::RowFacts;
-    use gpui::RenderImage;
+
     use std::sync::Arc;
 
     fn picture(name: &str) -> Slot {
@@ -206,9 +206,7 @@ mod tests {
                     mtime: 1,
                 },
                 kind: PictureKind::Image,
-                image: Arc::new(RenderImage::new(vec![image::Frame::new(
-                    image::RgbaImage::new(8, 8),
-                )])),
+                image: Arc::new(crate::image_frame::still(image::RgbaImage::new(8, 8))),
             }),
         }
     }

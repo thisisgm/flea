@@ -122,7 +122,7 @@ fn edge_ink(
         .expect("the cursor edge is drawn");
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let scale = window.scale_factor();
         let theme = *cx.global::<crate::palette::Theme>();
         let palette = crate::list::Palette::inherited(&window.text_style(), theme);

@@ -214,7 +214,7 @@ fn mirrored_crumbs_match_painted_line_positions_in_wide_bar(cx: &mut TestAppCont
 
     let (view, _, _sub) = logged_path(cx);
     let checked = Rc::new(Cell::new(false));
-    let (_, cx) = cx.add_window_view(|window, _| {
+    let (_, mut cx) = cx.add_window_view(|window, _| {
         window.set_layout_mirrored(true);
         MirroredBar {
             view,
@@ -225,7 +225,7 @@ fn mirrored_crumbs_match_painted_line_positions_in_wide_bar(cx: &mut TestAppCont
     cx.simulate_accessibility_activation();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     assert!(checked.get(), "mirrored crumb bounds check must run");
 }

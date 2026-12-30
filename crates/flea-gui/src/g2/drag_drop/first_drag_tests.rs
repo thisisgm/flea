@@ -237,7 +237,7 @@ fn cold_drag(rehearsed: bool) {
             !REHEARSED.load(Ordering::Relaxed),
             "a window that has not settled must not rehearse"
         );
-        cx.executor().advance_clock(SETTLE);
+        cx.advance_clock(SETTLE);
         cx.run_until_parked();
         assert!(
             REHEARSED.load(Ordering::Relaxed),

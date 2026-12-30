@@ -12,11 +12,10 @@ const ID: &str = "display.windowControls";
 #[test]
 fn arabic_window_controls_label_fits_whole_in_the_narrow_row() {
     let text_system = gpui_platform::current_platform(true).text_system();
-    let mut app = TestAppContext::build_with_text_system(
-        gpui::TestDispatcher::new(0),
-        None,
-        text_system.clone(),
-    );
+    let mut app = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(text_system.clone())
+        .build();
     for mode in ["auto", "always", "never"] {
         let settings =
             flea::jsondoc::parse(&format!(r#"{{"display":{{"windowControls":"{mode}"}}}}"#))
@@ -29,22 +28,22 @@ fn arabic_window_controls_label_fits_whole_in_the_narrow_row() {
         panel.show_section("display");
         panel.side = Side::Pane;
         panel.cursor = panel.rows.iter().position(|row| row.id == ID).unwrap();
-        let (view, cx) = app.add_window_view(|window, cx| {
+        let (view, mut cx) = app.add_window_view(|window, cx| {
             window.set_layout_mirrored(true);
             let mut view = SettingsView::new(panel, cx);
             view.typeface = view.typeface.at_base(20);
             view
         });
         cx.simulate_scale_factor_change(2.);
-        view.update_in(cx, |view, window, cx| window.focus(&view.focus, cx));
+        view.update_in(&mut cx, |view, window, cx| window.focus(&view.focus, cx));
         let mut reference = None;
         for width in [560., 500.] {
             cx.simulate_resize(size(px(width), px(720.)));
-            draw(cx);
+            draw(&mut cx);
             for opened in [false, true] {
                 if opened {
                     cx.simulate_keystrokes("enter");
-                    draw(cx);
+                    draw(&mut cx);
                 }
                 let label = cx
                     .debug_bounds("settings-label-display.windowControls")
@@ -124,7 +123,7 @@ fn narrow_settings_keeps_each_window_controls_value_legible(cx: &mut TestAppCont
             panel.show_section("display");
             let row = panel.rows.iter().position(|row| row.id == ID).unwrap();
             panel.cursor = row;
-            let (view, cx) = cx.add_window_view(|window, cx| {
+            let (view, mut cx) = cx.add_window_view(|window, cx| {
                 window.set_layout_mirrored(locale == "ar");
                 let mut view = SettingsView::new(panel, cx);
                 view.typeface = view.typeface.at_base(20);
@@ -135,12 +134,12 @@ fn narrow_settings_keeps_each_window_controls_value_legible(cx: &mut TestAppCont
                 if width == 1280. && locale == "pseudo" {
                     continue;
                 }
-                view.update(cx, |view, cx| {
+                view.update(&mut cx, |view, cx| {
                     view.typeface = view.typeface.clone().at_base(text);
                     cx.notify();
                 });
                 cx.simulate_resize(size(px(width), px(720.)));
-                draw(cx);
+                draw(&mut cx);
                 let case = format!("{locale} {mode} at {width}");
                 let label = cx
                     .debug_bounds("settings-label-display.windowControls")

@@ -8,6 +8,7 @@ fn a_clipped_result_fades_and_less_than_half_of_one_is_not_drawn() {
     for (width, height) in [(1280., 800.), (720., 540.)] {
         let cx = &mut f.open.cx;
         cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
+        cx.run_until_parked_with_frame();
         for offset in [0., 4.5, 9.5, 14., 18.5, 23.] {
             f.open.view.update(cx, |view, cx| {
                 view.sheet.scroll = offset;

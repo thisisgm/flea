@@ -283,7 +283,7 @@ mod tests {
 
     #[gpui::test]
     fn narrow_rail_never_grows_row_for_zero_width_bar(cx: &mut gpui::TestAppContext) {
-        let (_view, cx) = cx.add_window_view(|_, _| gpui::Empty);
+        let (_view, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
         let sections = vec![DrawnSection {
             heading: "DEVICES".into(),
             caseless: false,
@@ -333,7 +333,7 @@ mod tests {
     fn usage_row_aligns_mark_with_label_while_compact_row_stays_centered(
         cx: &mut gpui::TestAppContext,
     ) {
-        let (_view, cx) = cx.add_window_view(|_, _| gpui::Empty);
+        let (_view, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
         let sections = vec![DrawnSection {
             heading: "DEVICES".into(),
             caseless: false,

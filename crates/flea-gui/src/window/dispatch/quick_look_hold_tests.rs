@@ -10,17 +10,17 @@ use gpui::TestAppContext;
 fn quick_look_picture_metadata_keeps_the_card_held_until_raster_completion(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("picture.png", "image-png")],
         1,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     let asked = token(&sent(&mut requests, "meta")[0]);
     let line = format!(
         r#"{{"t":"meta","row":0,"w":800,"h":600,"orient":1,"ms":0,"rate":0,"entries":0,"unpacked":0,"afailed":false,"names":[],"lines":0,"partial":false,"lfailed":false,"frames":0,"photo":null,"target":"","targetdir":false,"raw":null,"owner":"gm","token":{asked}}}"#
@@ -40,17 +40,17 @@ fn quick_look_picture_metadata_keeps_the_card_held_until_raster_completion(
             );
         });
     });
-    let state = read(&shell, cx, "previewSwapState", &[]);
+    let state = read(&shell, &mut cx, "previewSwapState", &[]);
     assert!(state.contains(r#""revealedEarly":false"#), "{state}");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "image",
         "the terminal decode refusal can draw"
     );
-    let state = read(&shell, cx, "previewSwapState", &[]);
+    let state = read(&shell, &mut cx, "previewSwapState", &[]);
     assert!(state.contains(r#""revealedEarly":false"#), "{state}");
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -59,8 +59,8 @@ fn quick_look_ended_video_picture_rect_uses_the_empty_surface_layout(cx: &mut Te
     use flea::ui_logic_media_preview::frame::Event;
     use std::sync::Arc;
 
-    let (shell, cx, _requests, script) = mounted(cx);
-    open_kind(&shell, cx, "clip.mp4");
+    let (shell, mut cx, _requests, script) = mounted(cx);
+    open_kind(&shell, &mut cx, "clip.mp4");
     let picture = Arc::new(gpui::RenderImage::from_bgra(4, 2, vec![128; 32]).unwrap());
     assert!(script.feeds.borrow()[0].event(Event::Loaded {
         video: true,
@@ -68,11 +68,11 @@ fn quick_look_ended_video_picture_rect_uses_the_empty_surface_layout(cx: &mut Te
     }));
     assert!(script.feeds.borrow()[0].frame(picture.clone()));
     assert!(script.feeds.borrow()[0].event(Event::Playing));
-    draw(cx);
-    let surface = read(&shell, cx, "previewSurfaceRect", &[]);
+    draw(&mut cx);
+    let surface = read(&shell, &mut cx, "previewSurfaceRect", &[]);
     assert!(!surface.is_empty());
     assert_ne!(
-        read(&shell, cx, "previewPictureRect", &[]),
+        read(&shell, &mut cx, "previewPictureRect", &[]),
         surface,
         "playing video is letterboxed"
     );
@@ -80,14 +80,14 @@ fn quick_look_ended_video_picture_rect_uses_the_empty_surface_layout(cx: &mut Te
         assert!(script.feeds.borrow()[0].event(event));
     }
     assert!(script.feeds.borrow()[0].frame(picture));
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewState", &[]), "stopped");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewState", &[]), "stopped");
     assert_eq!(
-        read(&shell, cx, "previewPictureRect", &[]),
-        read(&shell, cx, "previewSurfaceRect", &[]),
+        read(&shell, &mut cx, "previewPictureRect", &[]),
+        read(&shell, &mut cx, "previewSurfaceRect", &[]),
         "the native oracle's empty VideoOutput retains its surface layout bounds"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -95,14 +95,19 @@ fn quick_look_immediate_escape_space_keeps_the_new_subject_and_pending_reply(
     cx: &mut TestAppContext,
 ) {
     use gpui::{KeyDownEvent, Keystroke, Modifiers};
-    let (shell, cx, _requests) = opened(cx);
-    land(&shell, cx, "/files", vec![file("slow.png", "image-png")], 1);
-    set_cursor(&shell, cx, 0);
+    let (shell, mut cx, _requests) = opened(cx);
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![file("slow.png", "image-png")],
+        1,
+    );
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::CAP_MS));
-    draw(cx);
+    draw(&mut cx);
+    cx.advance_clock(std::time::Duration::from_millis(crate::pane::swap::CAP_MS));
+    draw(&mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             for key in ["escape", "space"] {
@@ -128,8 +133,8 @@ fn quick_look_immediate_escape_space_keeps_the_new_subject_and_pending_reply(
             );
         });
     });
-    draw(cx);
-    shell.read_with(cx, |shell, cx| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let look = shell.quick_look.as_ref().unwrap();
         assert!(
             look.view.read(cx).is_open(),
@@ -142,18 +147,17 @@ fn quick_look_immediate_escape_space_keeps_the_new_subject_and_pending_reply(
         );
         assert_ne!(look.token, 0, "the new metadata request stays live");
     });
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::CAP_MS));
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
+    cx.advance_clock(std::time::Duration::from_millis(crate::pane::swap::CAP_MS));
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
     cx.simulate_keystrokes("escape space");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewOpen", &[]),
+        read(&shell, &mut cx, "previewOpen", &[]),
         "true",
         "real window dispatch also reopens inside the fade"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -170,15 +174,15 @@ fn quick_look_pdf_cursor_keys_pan_the_zoomed_page_and_keep_the_listing_cursor(
     };
 
     render::without_threads(|| {
-        let (shell, cx, _requests, _script) = mounted(cx);
-        open_kind(&shell, cx, "book.pdf");
-        let Some(Body::Doc(doc)) = body(&shell, cx) else {
+        let (shell, mut cx, _requests, _script) = mounted(cx);
+        open_kind(&shell, &mut cx, "book.pdf");
+        let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
             panic!("PDF mounted")
         };
         let View::Pdf(pdf) = doc.view else {
             panic!("PDF view")
         };
-        pdf.update(cx, |pdf, cx| {
+        pdf.update(&mut cx, |pdf, cx| {
             pdf.surface.sizes = vec![(440., 1100.); 3];
             pdf.surface.page = 1;
             let viewer = pdf.viewer.as_mut().unwrap();
@@ -186,33 +190,33 @@ fn quick_look_pdf_cursor_keys_pan_the_zoomed_page_and_keep_the_listing_cursor(
             viewer.control = Some(5);
             cx.notify();
         });
-        draw(cx);
+        draw(&mut cx);
         assert!(
             cx.read(|cx| pdf.read(cx).frame.1 > 0.),
             "the PDF has a laid-out viewport"
         );
-        let cursor = read(&shell, cx, "cursor", &[]);
+        let cursor = read(&shell, &mut cx, "cursor", &[]);
         cx.simulate_keystrokes("down");
-        draw(cx);
+        draw(&mut cx);
         assert!(
             cx.read(|cx| pdf.read(cx).pan.1 > 0.),
             "Down scrolls the zoomed PDF instead of following the listing"
         );
-        assert_eq!(read(&shell, cx, "cursor", &[]), cursor);
-        assert_eq!(read(&shell, cx, "previewPdfPage", &[]), "1");
-        assert_eq!(read(&shell, cx, "previewPdfFocus", &[]), "5");
+        assert_eq!(read(&shell, &mut cx, "cursor", &[]), cursor);
+        assert_eq!(read(&shell, &mut cx, "previewPdfPage", &[]), "1");
+        assert_eq!(read(&shell, &mut cx, "previewPdfFocus", &[]), "5");
         cx.simulate_keystrokes("up");
-        draw(cx);
+        draw(&mut cx);
         assert_eq!(cx.read(|cx| pdf.read(cx).pan.1), 0.);
-        assert_eq!(read(&shell, cx, "cursor", &[]), cursor);
+        assert_eq!(read(&shell, &mut cx, "cursor", &[]), cursor);
         cx.simulate_keystrokes("ctrl-tab");
-        draw(cx);
+        draw(&mut cx);
         assert_eq!(
-            read(&shell, cx, "previewOpen", &[]),
+            read(&shell, &mut cx, "previewOpen", &[]),
             "false",
             "Ctrl+Tab exits the PDF viewer"
         );
-        close(&shell, cx);
+        close(&shell, &mut cx);
     });
 }
 
@@ -223,10 +227,10 @@ fn quick_look_column_pdf_expands_collapses_and_returns_keys_to_the_listing(
     use super::super::previewtypes_tests as host;
     use crate::{g2::doc_preview::render, window::selection_preview::Mounted};
     render::without_threads(|| {
-        let (shell, cx) = host::open(cx, "/files");
+        let (shell, mut cx) = host::open(cx, "/files");
         land(
             &shell,
-            cx,
+            &mut cx,
             "/files",
             vec![
                 host::file("book.pdf", "application-pdf", "PDF", 0o100644),
@@ -234,17 +238,17 @@ fn quick_look_column_pdf_expands_collapses_and_returns_keys_to_the_listing(
             ],
             2,
         );
-        let lines = host::local(&shell, cx, "/files");
-        host::meta(&shell, cx, &lines, "");
-        host::pump(cx);
-        let pdf = shell.read_with(cx, |shell, cx| {
+        let lines = host::local(&shell, &mut cx, "/files");
+        host::meta(&shell, &mut cx, &lines, "");
+        host::pump(&mut cx);
+        let pdf = shell.read_with(&cx, |shell, cx| {
             let view = shell.selection_preview(0).unwrap().read(cx);
             let Mounted::Pdf(pdf) = &view.pending.as_ref().expect("column pending").mounted else {
                 panic!("column PDF mounted")
             };
             pdf.clone()
         });
-        pdf.update(cx, |pdf, cx| {
+        pdf.update(&mut cx, |pdf, cx| {
             let surface = &mut pdf.surface;
             surface.set_active(true, 0);
             surface.opening(1);
@@ -276,22 +280,22 @@ fn quick_look_column_pdf_expands_collapses_and_returns_keys_to_the_listing(
             );
             cx.notify();
         });
-        host::pump(cx);
-        shell.read_with(cx, |shell, cx| {
+        host::pump(&mut cx);
+        shell.read_with(&cx, |shell, cx| {
             assert!(
                 shell.selection_preview(0).unwrap().read(cx).drawn.is_some(),
                 "column PDF drawn"
             );
         });
         cx.simulate_keystrokes("ctrl-tab e");
-        draw(cx);
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
+        draw(&mut cx);
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
         assert_eq!(
-            read(&shell, cx, "previewExpanded", &[]),
+            read(&shell, &mut cx, "previewExpanded", &[]),
             "true",
             "e expands the PDF that opens from the column"
         );
-        shell.read_with(cx, |shell, cx| {
+        shell.read_with(&cx, |shell, cx| {
             assert!(
                 shell
                     .quick_look
@@ -304,11 +308,11 @@ fn quick_look_column_pdf_expands_collapses_and_returns_keys_to_the_listing(
             );
         });
         cx.simulate_keystrokes("e");
-        draw(cx);
-        assert_eq!(read(&shell, cx, "previewExpanded", &[]), "false");
+        draw(&mut cx);
+        assert_eq!(read(&shell, &mut cx, "previewExpanded", &[]), "false");
         cx.simulate_keystrokes("escape");
-        draw(cx);
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+        draw(&mut cx);
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
         assert!(
             cx.update(|window, cx| shell.read_with(cx, |shell, cx| !shell
                 .selection_preview(0)
@@ -324,16 +328,16 @@ fn quick_look_column_pdf_expands_collapses_and_returns_keys_to_the_listing(
                 assert_eq!(shell.keyboard.context, flea::keys::Context::Listing);
             });
         });
-        assert_eq!(read(&shell, cx, "cursor", &[]), "0");
+        assert_eq!(read(&shell, &mut cx, "cursor", &[]), "0");
         cx.simulate_keystrokes("down");
-        draw(cx);
+        draw(&mut cx);
         assert_eq!(
-            read(&shell, cx, "cursor", &[]),
+            read(&shell, &mut cx, "cursor", &[]),
             "1",
             "Down moves the listing"
         );
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
-        close(&shell, cx);
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
+        close(&shell, &mut cx);
     });
 }
 

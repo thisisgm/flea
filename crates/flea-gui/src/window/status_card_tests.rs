@@ -36,7 +36,7 @@ pub(super) fn state(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> flea
 pub(super) fn draw(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -65,8 +65,7 @@ fn u05_transfer_observer_reads_the_painted_job_block_and_its_fold(cx: &mut TestA
         });
     })).unwrap();
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     draw(cx, handle);
     let seen = state(cx, handle);
@@ -188,8 +187,7 @@ fn uish_misc_failed_job_exposes_its_painted_dismiss(cx: &mut TestAppContext) {
         });
     })).unwrap();
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     draw(cx, handle);
     let seen = state(cx, handle);

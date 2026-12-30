@@ -67,15 +67,15 @@ fn stood(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) -> (Str
     (place.cursor, place.offset)
 }
 
-fn open_deep<'a>(
-    cx: &'a mut TestAppContext,
+fn open_deep(
+    cx: &mut TestAppContext,
     view: &str,
     offset: f32,
-) -> (Entity<Shell>, &'a mut VisualTestContext, (String, f32)) {
-    let (shell, cx) = open_in(cx, "default", view);
-    serve(&shell, cx, 0, "/files", &folders(TOTAL));
-    stand(&shell, cx, 0, DEEP, offset);
-    let before = stood(&shell, cx, 0);
+) -> (Entity<Shell>, VisualTestContext, (String, f32)) {
+    let (shell, mut cx) = open_in(cx, "default", view);
+    serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+    stand(&shell, &mut cx, 0, DEEP, offset);
+    let before = stood(&shell, &mut cx, 0);
     assert_eq!(before, (name(DEEP), offset), "{view}");
     (shell, cx, before)
 }
@@ -114,8 +114,7 @@ fn first_pair(shell: &Entity<Shell>, cx: &mut VisualTestContext, start: usize) {
 // Up's answer leaves the child outside its first window; the reply to the locate that asks where it is.
 fn unheld_landing(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> BackendEvent {
     first_pair(shell, cx, 0);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(400));
+    cx.advance_clock(std::time::Duration::from_millis(400));
     cx.run_until_parked();
     let id = shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
@@ -138,67 +137,71 @@ fn back_up_and_forward_keep_the_line_in_every_view(cx: &mut TestAppContext) {
     // Mid viewport, and one the plain reveal's three rows of context would move.
     for view in VIEWS {
         for offset in [217., 5.] {
-            let (shell, cx, before) = open_deep(cx, view, offset);
+            let (shell, mut cx, before) = open_deep(cx, view, offset);
             let inside = format!("/files/{}", name(DEEP));
             for back in [Step::Back, Step::Up, Step::MouseBack] {
                 cx.simulate_keystrokes("enter");
-                assert_eq!(asked_on(&shell, cx, 0), inside);
-                serve(&shell, cx, 0, &inside, &child());
-                step(&shell, cx, 0, back.clone());
-                serve(&shell, cx, 0, "/files", &folders(TOTAL));
-                assert_eq!(stood(&shell, cx, 0), before, "{view} {back:?} {offset}");
+                assert_eq!(asked_on(&shell, &mut cx, 0), inside);
+                serve(&shell, &mut cx, 0, &inside, &child());
+                step(&shell, &mut cx, 0, back.clone());
+                serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+                assert_eq!(
+                    stood(&shell, &mut cx, 0),
+                    before,
+                    "{view} {back:?} {offset}"
+                );
             }
-            step(&shell, cx, 0, Step::Open("/other".into()));
-            serve(&shell, cx, 0, "/other", &child());
-            step(&shell, cx, 0, Step::Back);
-            serve(&shell, cx, 0, "/files", &folders(TOTAL));
-            step(&shell, cx, 0, Step::Forward);
-            serve(&shell, cx, 0, "/other", &child());
-            step(&shell, cx, 0, Step::Back);
-            serve(&shell, cx, 0, "/files", &folders(TOTAL));
-            assert_eq!(stood(&shell, cx, 0), before, "{view} after Forward");
-            close(&shell, cx);
+            step(&shell, &mut cx, 0, Step::Open("/other".into()));
+            serve(&shell, &mut cx, 0, "/other", &child());
+            step(&shell, &mut cx, 0, Step::Back);
+            serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+            step(&shell, &mut cx, 0, Step::Forward);
+            serve(&shell, &mut cx, 0, "/other", &child());
+            step(&shell, &mut cx, 0, Step::Back);
+            serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+            assert_eq!(stood(&shell, &mut cx, 0), before, "{view} after Forward");
+            close(&shell, &mut cx);
         }
     }
 }
 
 #[gpui::test]
 fn right_and_left_keep_the_line_in_columns(cx: &mut TestAppContext) {
-    let (shell, cx, before) = open_deep(cx, "columns", 217.);
+    let (shell, mut cx, before) = open_deep(cx, "columns", 217.);
     let inside = format!("/files/{}", name(DEEP));
     cx.simulate_keystrokes("right");
-    serve(&shell, cx, 0, &inside, &child());
+    serve(&shell, &mut cx, 0, &inside, &child());
     cx.simulate_keystrokes("left");
-    serve(&shell, cx, 0, "/files", &folders(TOTAL));
-    assert_eq!(stood(&shell, cx, 0), before);
-    close(&shell, cx);
+    serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+    assert_eq!(stood(&shell, &mut cx, 0), before);
+    close(&shell, &mut cx);
 }
 
 // The space under the last row is part of the scroll, so a list left at its very end returns to it.
 #[gpui::test]
 fn a_view_left_at_its_end_returns_to_its_end(cx: &mut TestAppContext) {
     for view in VIEWS {
-        let (shell, cx) = open_in(cx, "default", view);
-        serve(&shell, cx, 0, "/files", &folders(TOTAL));
+        let (shell, mut cx) = open_in(cx, "default", view);
+        serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
         // A negative offset asks past the end, so both scrolls clamp to it.
-        stand(&shell, cx, 0, TOTAL - 1, -5000.);
-        let before = stood(&shell, cx, 0);
+        stand(&shell, &mut cx, 0, TOTAL - 1, -5000.);
+        let before = stood(&shell, &mut cx, 0);
         let inside = format!("/files/{}", name(TOTAL - 1));
         for back in [Step::Back, Step::Up] {
-            step(&shell, cx, 0, Step::OpenCursor);
-            serve(&shell, cx, 0, &inside, &child());
-            step(&shell, cx, 0, back.clone());
-            serve(&shell, cx, 0, "/files", &folders(TOTAL));
-            assert_eq!(stood(&shell, cx, 0), before, "{view} {back:?}");
+            step(&shell, &mut cx, 0, Step::OpenCursor);
+            serve(&shell, &mut cx, 0, &inside, &child());
+            step(&shell, &mut cx, 0, back.clone());
+            serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+            assert_eq!(stood(&shell, &mut cx, 0), before, "{view} {back:?}");
         }
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn a_changed_folder_keeps_the_line_and_clamps_to_its_new_bounds(cx: &mut TestAppContext) {
     for view in VIEWS {
-        let (shell, cx, before) = open_deep(cx, view, 217.);
+        let (shell, mut cx, before) = open_deep(cx, view, 217.);
         let inside = format!("/files/{}", name(DEEP));
         let mut rows = folders(TOTAL);
         let visit = |cx: &mut VisualTestContext, back: Step, rows: &[RowFacts]| {
@@ -210,37 +213,49 @@ fn a_changed_folder_keeps_the_line_and_clamps_to_its_new_bounds(cx: &mut TestApp
             stood(&shell, cx, 0)
         };
         rows.drain(100..140);
-        assert_eq!(visit(cx, Step::Back, &rows), before, "{view} files left");
+        assert_eq!(
+            visit(&mut cx, Step::Back, &rows),
+            before,
+            "{view} files left"
+        );
         for at in 0..60 {
             rows.insert(0, row(&format!("a{at:02}"), true));
         }
-        assert_eq!(visit(cx, Step::Up, &rows), before, "{view} files arrived");
+        assert_eq!(
+            visit(&mut cx, Step::Up, &rows),
+            before,
+            "{view} files arrived"
+        );
         rows.retain(|row| !inside.ends_with(&row.name));
         let next = (name(DEEP + 1), before.1);
-        assert_eq!(visit(cx, Step::Back, &rows), next, "{view} the row left");
+        assert_eq!(
+            visit(&mut cx, Step::Back, &rows),
+            next,
+            "{view} the row left"
+        );
         // Too few rows to scroll: the view stands at its top and the row stays drawn.
         let few = vec![row(&name(0), true), row(&name(DEEP + 1), true)];
-        let (cursor, offset) = visit(cx, Step::Up, &few);
+        let (cursor, offset) = visit(&mut cx, Step::Up, &few);
         assert_eq!(cursor, name(DEEP + 1), "{view}");
         assert!((0. ..217.).contains(&offset), "{view} {offset}");
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn a_smaller_window_returns_the_row_whole(cx: &mut TestAppContext) {
     for view in VIEWS {
-        let (shell, cx, _) = open_deep(cx, view, 400.);
+        let (shell, mut cx, _) = open_deep(cx, view, 400.);
         let inside = format!("/files/{}", name(DEEP));
-        step(&shell, cx, 0, Step::OpenCursor);
-        serve(&shell, cx, 0, &inside, &child());
+        step(&shell, &mut cx, 0, Step::OpenCursor);
+        serve(&shell, &mut cx, 0, &inside, &child());
         cx.simulate_resize(size(px(1100.), px(420.)));
         cx.run_until_parked();
-        step(&shell, cx, 0, Step::Back);
-        serve(&shell, cx, 0, "/files", &folders(TOTAL));
-        let (cursor, offset) = stood(&shell, cx, 0);
+        step(&shell, &mut cx, 0, Step::Back);
+        serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+        let (cursor, offset) = stood(&shell, &mut cx, 0);
         assert_eq!(cursor, name(DEEP), "{view}");
-        let (height, row) = shell.read_with(cx, |shell, _| {
+        let (height, row) = shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             match host.grid.as_ref().filter(|grid| grid.view.visible) {
                 Some(grid) => {
@@ -255,35 +270,35 @@ fn a_smaller_window_returns_the_row_whole(cx: &mut TestAppContext) {
             offset >= 0. && offset + row <= height + 0.01,
             "{view} the row is whole: {offset} + {row} in {height}"
         );
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn dual_panes_keep_their_own_lines(cx: &mut TestAppContext) {
-    let (shell, cx) = open_in(cx, "default", "dual");
-    serve(&shell, cx, 0, "/files", &folders(TOTAL));
-    let right = asked_on(&shell, cx, 1);
-    serve(&shell, cx, 1, &right, &folders(TOTAL));
+    let (shell, mut cx) = open_in(cx, "default", "dual");
+    serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+    let right = asked_on(&shell, &mut cx, 1);
+    serve(&shell, &mut cx, 1, &right, &folders(TOTAL));
     if right != "/files" {
-        step(&shell, cx, 1, Step::Open("/files".into()));
-        serve(&shell, cx, 1, "/files", &folders(TOTAL));
+        step(&shell, &mut cx, 1, Step::Open("/files".into()));
+        serve(&shell, &mut cx, 1, "/files", &folders(TOTAL));
     }
     // The same folder and row on both sides, on different lines.
-    stand(&shell, cx, 0, DEEP, 120.);
-    stand(&shell, cx, 1, DEEP, 260.);
+    stand(&shell, &mut cx, 0, DEEP, 120.);
+    stand(&shell, &mut cx, 1, DEEP, 260.);
     let inside = format!("/files/{}", name(DEEP));
     for side in [0, 1] {
-        step(&shell, cx, side, Step::OpenCursor);
-        serve(&shell, cx, side, &inside, &child());
+        step(&shell, &mut cx, side, Step::OpenCursor);
+        serve(&shell, &mut cx, side, &inside, &child());
     }
     for (side, back) in [(1, Step::Up), (0, Step::Back)] {
-        step(&shell, cx, side, back);
-        serve(&shell, cx, side, "/files", &folders(TOTAL));
+        step(&shell, &mut cx, side, back);
+        serve(&shell, &mut cx, side, "/files", &folders(TOTAL));
     }
-    assert_eq!(stood(&shell, cx, 0), (name(DEEP), 120.));
-    assert_eq!(stood(&shell, cx, 1), (name(DEEP), 260.));
-    close(&shell, cx);
+    assert_eq!(stood(&shell, &mut cx, 0), (name(DEEP), 120.));
+    assert_eq!(stood(&shell, &mut cx, 1), (name(DEEP), 260.));
+    close(&shell, &mut cx);
 }
 
 // Two steps before either listing lands: the last one asked for lands on its own folder's line.
@@ -291,18 +306,24 @@ fn dual_panes_keep_their_own_lines(cx: &mut TestAppContext) {
 fn rapid_returns_land_on_the_last_folders_line(cx: &mut TestAppContext) {
     for view in VIEWS {
         for back in [Step::Back, Step::Up] {
-            let (shell, cx, before) = open_deep(cx, view, 217.);
+            let (shell, mut cx, before) = open_deep(cx, view, 217.);
             let inside = format!("/files/{}", name(DEEP));
-            step(&shell, cx, 0, Step::OpenCursor);
-            serve(&shell, cx, 0, &inside, &folders(TOTAL));
-            stand(&shell, cx, 0, 300, 90.);
-            step(&shell, cx, 0, Step::OpenCursor);
-            serve(&shell, cx, 0, &format!("{inside}/{}", name(300)), &child());
-            step(&shell, cx, 0, back.clone());
-            step(&shell, cx, 0, back.clone());
-            serve(&shell, cx, 0, "/files", &folders(TOTAL));
-            assert_eq!(stood(&shell, cx, 0), before, "{view} {back:?}");
-            close(&shell, cx);
+            step(&shell, &mut cx, 0, Step::OpenCursor);
+            serve(&shell, &mut cx, 0, &inside, &folders(TOTAL));
+            stand(&shell, &mut cx, 0, 300, 90.);
+            step(&shell, &mut cx, 0, Step::OpenCursor);
+            serve(
+                &shell,
+                &mut cx,
+                0,
+                &format!("{inside}/{}", name(300)),
+                &child(),
+            );
+            step(&shell, &mut cx, 0, back.clone());
+            step(&shell, &mut cx, 0, back.clone());
+            serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+            assert_eq!(stood(&shell, &mut cx, 0), before, "{view} {back:?}");
+            close(&shell, &mut cx);
         }
     }
 }
@@ -311,16 +332,16 @@ fn rapid_returns_land_on_the_last_folders_line(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_located_row_keeps_the_line(cx: &mut TestAppContext) {
     for view in VIEWS {
-        let (shell, cx, before) = open_deep(cx, view, 217.);
+        let (shell, mut cx, before) = open_deep(cx, view, 217.);
         let inside = format!("/files/{}", name(DEEP));
-        step(&shell, cx, 0, Step::OpenCursor);
-        serve(&shell, cx, 0, &inside, &child());
-        step(&shell, cx, 0, Step::Up);
-        let located = unheld_landing(&shell, cx);
-        receive(&shell, cx, 0, located);
-        serve(&shell, cx, 0, "/files", &folders(TOTAL));
-        assert_eq!(stood(&shell, cx, 0), before, "{view}");
-        close(&shell, cx);
+        step(&shell, &mut cx, 0, Step::OpenCursor);
+        serve(&shell, &mut cx, 0, &inside, &child());
+        step(&shell, &mut cx, 0, Step::Up);
+        let located = unheld_landing(&shell, &mut cx);
+        receive(&shell, &mut cx, 0, located);
+        serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+        assert_eq!(stood(&shell, &mut cx, 0), before, "{view}");
+        close(&shell, &mut cx);
     }
 }
 
@@ -328,9 +349,9 @@ fn a_located_row_keeps_the_line(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_row_opened_under_a_filter_returns_to_its_drawn_line(cx: &mut TestAppContext) {
     for view in VIEWS {
-        let (shell, cx) = open_in(cx, "default", view);
-        serve(&shell, cx, 0, "/files", &folders(TOTAL));
-        let listing = shell.read_with(cx, |shell, _| {
+        let (shell, mut cx) = open_in(cx, "default", view);
+        serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+        let listing = shell.read_with(&cx, |shell, _| {
             shell.panes[0].as_ref().unwrap().pane.held.listing
         });
         cx.simulate_keystrokes("/ 9");
@@ -340,8 +361,8 @@ fn a_row_opened_under_a_filter_returns_to_its_drawn_line(cx: &mut TestAppContext
         let answer = format!(
             r#"{{"t":"filtered","id":1,"query":"9","n":{TOTAL},"rows":{rows:?},"listing":{listing}}}"#
         );
-        receive(&shell, cx, 0, Backend::test_reply_line(&answer));
-        serve(&shell, cx, 0, "/files", &folders(TOTAL));
+        receive(&shell, &mut cx, 0, Backend::test_reply_line(&answer));
+        serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
         let (cursor, line) = cx.update(|_, cx| {
             shell.update(cx, |shell, _| {
                 let host = shell.panes[0].as_mut().unwrap();
@@ -351,15 +372,21 @@ fn a_row_opened_under_a_filter_returns_to_its_drawn_line(cx: &mut TestAppContext
                 (host.pane.cursor, host.nav.line.expect("a drawn row"))
             })
         });
-        step(&shell, cx, 0, Step::OpenCursor);
-        serve(&shell, cx, 0, &format!("/files/{}", name(cursor)), &child());
-        step(&shell, cx, 0, Step::Back);
-        serve(&shell, cx, 0, "/files", &folders(TOTAL));
-        shell.read_with(cx, |shell, _| {
+        step(&shell, &mut cx, 0, Step::OpenCursor);
+        serve(
+            &shell,
+            &mut cx,
+            0,
+            &format!("/files/{}", name(cursor)),
+            &child(),
+        );
+        step(&shell, &mut cx, 0, Step::Back);
+        serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert!(host.filter.shown.is_none(), "{view} the filter is gone");
         });
-        assert_eq!(stood(&shell, cx, 0), (name(cursor), line), "{view}");
-        close(&shell, cx);
+        assert_eq!(stood(&shell, &mut cx, 0), (name(cursor), line), "{view}");
+        close(&shell, &mut cx);
     }
 }

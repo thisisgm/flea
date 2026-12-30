@@ -24,7 +24,7 @@ fn switch(shell: &Entity<Shell>, cx: &mut VisualTestContext, view: View) {
     set_cursor(shell, cx, 2);
     // The view's own element mounts once the swap that follows the cursor has had its time.
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(400));
+        cx.advance_clock(Duration::from_millis(400));
         draw(cx);
     }
     assert_eq!(
@@ -55,17 +55,17 @@ fn types_and_sends(
 
 #[gpui::test]
 fn f2_in_columns_draws_the_field_over_the_active_tracks_name(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
-    switch(&shell, cx, View::Columns);
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    switch(&shell, &mut cx, View::Columns);
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        editing(&shell, cx),
+        editing(&shell, &mut cx),
         Some((2, "notes.txt".into(), "notes".into())),
         "the editor opens on the cursor row with its stem selected"
     );
-    let frame = frame(&shell, cx).expect("Columns drew the rename field");
-    let (track, scroll, name_x) = shell.read_with(cx, |shell, _| {
+    let frame = frame(&shell, &mut cx).expect("Columns drew the rename field");
+    let (track, scroll, name_x) = shell.read_with(&cx, |shell, _| {
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
         let paint = columns.painters.get(Slot::Active).unwrap().borrow();
         let drawn = paint.drawn.as_ref().unwrap();
@@ -84,27 +84,27 @@ fn f2_in_columns_draws_the_field_over_the_active_tracks_name(cx: &mut TestAppCon
     );
     assert_eq!(
         frame.right(),
-        columns_name_right(&shell, cx, false),
+        columns_name_right(&shell, &mut cx, false),
         "the file's field ends at the drawn name cell"
     );
-    types_and_sends(&shell, cx, &mut lines);
-    close(&shell, cx);
+    types_and_sends(&shell, &mut cx, &mut lines);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn f2_in_grid_draws_the_field_in_place_of_the_tiles_caption(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
-    switch(&shell, cx, View::Grid);
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    switch(&shell, &mut cx, View::Grid);
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        editing(&shell, cx),
+        editing(&shell, &mut cx),
         Some((2, "notes.txt".into(), "notes".into())),
         "the editor opens on the cursor tile with its stem selected: {}",
-        notice(&shell, cx)
+        notice(&shell, &mut cx)
     );
-    let frame = frame(&shell, cx).expect("Grid drew the rename field");
-    let (cell, caption, origin, hidden) = shell.read_with(cx, |shell, _| {
+    let frame = frame(&shell, &mut cx).expect("Grid drew the rename field");
+    let (cell, caption, origin, hidden) = shell.read_with(&cx, |shell, _| {
         let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
         let state = grid.state.borrow();
         let tile = state.drawn_row(2).expect("the cursor tile was drawn");
@@ -125,77 +125,77 @@ fn f2_in_grid_draws_the_field_in_place_of_the_tiles_caption(cx: &mut TestAppCont
         frame.right() <= origin.x + px(cell.x + cell.width),
         "the frame stays inside its tile"
     );
-    types_and_sends(&shell, cx, &mut lines);
-    close(&shell, cx);
+    types_and_sends(&shell, &mut cx, &mut lines);
+    close(&shell, &mut cx);
 }
 
 // PaneWire.qml openRenameOnArrival: New Folder's arrival opens the same field in Columns and Grid, its whole name selected.
 #[gpui::test]
 fn a_new_folder_arrival_opens_the_field_in_columns_and_grid(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = ready(cx, "default");
+    let (shell, mut cx, _lines) = ready(cx, "default");
     for view in [View::Columns, View::Grid] {
-        switch(&shell, cx, view);
-        set_cursor(&shell, cx, 0);
+        switch(&shell, &mut cx, view);
+        set_cursor(&shell, &mut cx, 0);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 shell.operations.fileops.arrival[0] = Some("/files/beta".into());
                 shell.fileops_arrival(0, window, cx);
             })
         });
-        draw(cx);
+        draw(&mut cx);
         assert_eq!(
-            editing(&shell, cx),
+            editing(&shell, &mut cx),
             Some((1, "beta".into(), "beta".into())),
             "{view:?} opens the editor on the new folder with its name selected"
         );
-        let frame = frame(&shell, cx).expect("the field drew over the new folder");
-        let clip = clip(&shell, cx, view);
+        let frame = frame(&shell, &mut cx).expect("the field drew over the new folder");
+        let clip = clip(&shell, &mut cx, view);
         assert!(
             frame.top() >= clip.top() && frame.bottom() <= clip.bottom(),
             "{view:?} drew the field inside its view"
         );
         cx.simulate_keystrokes("escape");
-        assert_eq!(editing(&shell, cx), None);
+        assert_eq!(editing(&shell, &mut cx), None);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // A New Folder that sorts past the first screen still opens its field: the landing reveals it before the field asks where it stands.
 fn new_folder_off_screen(cx: &mut TestAppContext, view: View) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     let mut rows: Vec<_> = (0..120)
         .map(|at| super::test_shell::row(&format!("d{at:03}"), true))
         .collect();
     rows.insert(110, super::test_shell::row("New Folder", true));
-    switch(&shell, cx, view);
+    switch(&shell, &mut cx, view);
     sent(&mut lines);
     cx.simulate_keystrokes("ctrl-shift-n");
     assert_eq!(
         sent(&mut lines),
         [super::fileops_tests::creation_request(
             &shell,
-            cx,
+            &mut cx,
             r#"{"c":"mkdir","path":"/files","defaultBase":"New Folder"}"#
         )]
     );
     super::fileops_tests::reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"made","ok":true,"path":"/files/New Folder"}"#,
     );
-    super::test_shell::land(&shell, cx, "/files", rows, 2);
-    draw(cx);
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 2);
+    draw(&mut cx);
     assert_eq!(
-        editing(&shell, cx),
+        editing(&shell, &mut cx),
         Some((110, "New Folder".into(), "New Folder".into())),
         "{view:?} keeps the editor on the off-screen arrival"
     );
     assert!(
-        scrolled(&shell, cx, view) > 0.,
+        scrolled(&shell, &mut cx, view) > 0.,
         "{view:?} scrolled to reveal the arrival"
     );
-    let frame = frame(&shell, cx).expect("the field drew over the arrival");
-    let clip = clip(&shell, cx, view);
+    let frame = frame(&shell, &mut cx).expect("the field drew over the arrival");
+    let clip = clip(&shell, &mut cx, view);
     assert!(
         frame.top() >= clip.top() && frame.bottom() <= clip.bottom(),
         "{view:?} drew the field inside the scrolled view: {frame:?} in {clip:?}"
@@ -203,11 +203,11 @@ fn new_folder_off_screen(cx: &mut TestAppContext, view: View) {
     if view == View::Columns {
         assert_eq!(
             frame.right(),
-            columns_name_right(&shell, cx, true),
+            columns_name_right(&shell, &mut cx, true),
             "the folder's field ends before its chevron"
         );
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 fn columns_name_right(shell: &Entity<Shell>, cx: &mut VisualTestContext, chevron: bool) -> Pixels {
@@ -276,20 +276,20 @@ fn a_new_folder_off_screen_keeps_its_field_in_grid(cx: &mut TestAppContext) {
 // A Grid edit stays while any of its tile shows, even with the field itself scrolled away, and drops uncommitted once the tile has gone.
 #[gpui::test]
 fn a_grid_edit_drops_only_once_its_whole_tile_leaves_the_view(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     let rows: Vec<_> = (0..120)
         .map(|at| super::test_shell::row(&format!("d{at:03}"), true))
         .collect();
-    super::test_shell::land(&shell, cx, "/files", rows, 2);
-    switch(&shell, cx, View::Grid);
-    set_cursor(&shell, cx, 0);
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 2);
+    switch(&shell, &mut cx, View::Grid);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        editing(&shell, cx).is_some(),
+        editing(&shell, &mut cx).is_some(),
         "F2 opens the editor on the first tile"
     );
-    let (cell, field) = shell.read_with(cx, |shell, _| {
+    let (cell, field) = shell.read_with(&cx, |shell, _| {
         let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
         let state = grid.state.borrow();
         let tile = state.drawn_row(0).expect("the first tile was drawn");
@@ -298,44 +298,44 @@ fn a_grid_edit_drops_only_once_its_whole_tile_leaves_the_view(cx: &mut TestAppCo
     });
     cx.simulate_input("draft");
     // The field's band is above the view, the tile's lower edge still shows.
-    grid_scroll(&shell, cx, field + 1.);
+    grid_scroll(&shell, &mut cx, field + 1.);
     assert!(
         field + 1. < cell.y + cell.height,
         "the tile still reaches into the view"
     );
     assert!(
-        editing(&shell, cx).is_some(),
+        editing(&shell, &mut cx).is_some(),
         "a partly shown tile keeps its edit"
     );
     sent(&mut lines);
-    grid_scroll(&shell, cx, cell.y + cell.height + 1.);
+    grid_scroll(&shell, &mut cx, cell.y + cell.height + 1.);
     assert_eq!(
-        editing(&shell, cx),
+        editing(&shell, &mut cx),
         None,
         "a tile wholly out drops its edit"
     );
     assert_eq!(sent(&mut lines), Vec::<String>::new(), "with no commit");
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // A List or Columns edit outlives its field band while the row still shows, and drops uncommitted, typed draft and all, once the whole row has gone.
 fn drops_once_row_leaves(cx: &mut TestAppContext, view: View) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     let rows: Vec<_> = (0..120)
         .map(|at| super::test_shell::row(&format!("f{at:03}.txt"), false))
         .collect();
-    super::test_shell::land(&shell, cx, "/files", rows, 2);
-    switch(&shell, cx, view);
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 2);
+    switch(&shell, &mut cx, view);
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        editing(&shell, cx).is_some(),
+        editing(&shell, &mut cx).is_some(),
         "F2 opens the editor on row 2"
     );
     cx.simulate_input("draft");
     let row = match view {
         View::Columns => crate::list::pane::ROW_HEIGHT,
-        _ => shell.read_with(cx, |shell, _| {
+        _ => shell.read_with(&cx, |shell, _| {
             shell.panes[0]
                 .as_ref()
                 .unwrap()
@@ -347,25 +347,25 @@ fn drops_once_row_leaves(cx: &mut TestAppContext, view: View) {
         }),
     };
     // Row 2's last pixel still shows.
-    list_scroll(&shell, cx, 3. * row - 1.);
+    list_scroll(&shell, &mut cx, 3. * row - 1.);
     assert!(
-        editing(&shell, cx).is_some(),
+        editing(&shell, &mut cx).is_some(),
         "{view:?}: a partly shown row keeps its edit"
     );
-    let field = frame(&shell, cx).expect("the field still stands over its row");
+    let field = frame(&shell, &mut cx).expect("the field still stands over its row");
     assert!(
-        field.bottom() <= clip(&shell, cx, view).top(),
+        field.bottom() <= clip(&shell, &mut cx, view).top(),
         "{view:?}: the field band itself is above the view"
     );
     sent(&mut lines);
-    list_scroll(&shell, cx, 3. * row + 1.);
+    list_scroll(&shell, &mut cx, 3. * row + 1.);
     assert_eq!(
-        editing(&shell, cx),
+        editing(&shell, &mut cx),
         None,
         "{view:?}: a row wholly out drops its edit"
     );
     assert_eq!(sent(&mut lines), Vec::<String>::new(), "with no commit");
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 fn grid_scroll(shell: &Entity<Shell>, cx: &mut VisualTestContext, to: f32) {

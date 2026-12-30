@@ -36,8 +36,8 @@ fn saved_home(
 
 #[gpui::test]
 fn rail_accessibility_saved_click_leaves_trash_for_home(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![], 1);
     let (click, destination) = cx.update(|window, cx| {
         let producer = shell.read(cx).rail.as_ref().unwrap().places.clone();
         let (click, _, destination) = saved_home(&producer, cx);
@@ -63,10 +63,10 @@ fn rail_accessibility_saved_click_leaves_trash_for_home(cx: &mut TestAppContext)
         (click, destination)
     });
     for _ in 0..3 {
-        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.advance_clock(Duration::from_millis(200));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -84,16 +84,16 @@ fn rail_accessibility_saved_click_leaves_trash_for_home(cx: &mut TestAppContext)
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), destination);
         });
     });
-    land(&shell, cx, &destination, vec![], 2);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    land(&shell, &mut cx, &destination, vec![], 2);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn assert_saved_click_refused(
     cx: &mut TestAppContext,
     block: impl FnOnce(&mut Shell, &mut Window, &mut Context<Shell>),
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![], 1);
     cx.update(|window, cx| {
         let producer = shell.read(cx).rail.as_ref().unwrap().places.clone();
         let (click, index, destination) = saved_home(&producer, cx);

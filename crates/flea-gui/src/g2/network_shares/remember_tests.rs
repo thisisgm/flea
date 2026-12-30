@@ -273,7 +273,7 @@ fn storing_never_holds_the_open_and_says_when_it_failed(cx: &mut TestAppContext)
 #[gpui::test]
 fn remember_joins_above_the_hint_and_moves_no_field(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(850.), px(770.)));
     cx.update(|window, cx| {
@@ -288,7 +288,7 @@ fn remember_joins_above_the_hint_and_moves_no_field(cx: &mut TestAppContext) {
     });
     // Every field by place: the row must arrive, tick and leave without shifting one, and only what is under it steps down.
     let frame = |cx: &mut gpui::VisualTestContext| {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         card.read_with(cx, |v, _| {
             let d = v.drawn.borrow();
             let hits: Vec<_> = d
@@ -310,11 +310,11 @@ fn remember_joins_above_the_hint_and_moves_no_field(cx: &mut TestAppContext) {
             v.drawn.borrow().text.iter().any(|t| &*t.source == text)
         })
     };
-    let rest = frame(cx);
-    assert!(said(cx, "The password is not saved."));
-    assert!(!said(cx, "Remember password"));
+    let rest = frame(&mut cx);
+    assert!(said(&mut cx, "The password is not saved."));
+    assert!(!said(&mut cx, "Remember password"));
     cx.simulate_input("gm");
-    let shown = frame(cx);
+    let shown = frame(&mut cx);
     assert_eq!((shown.0, &shown.1), (rest.0, &rest.1));
     let lower = |rect: Rect| Rect {
         y: rect.y + 30.,
@@ -322,20 +322,24 @@ fn remember_joins_above_the_hint_and_moves_no_field(cx: &mut TestAppContext) {
     };
     assert_eq!(shown.2, rest.2.map(lower), "straight down");
     assert_eq!(shown.3, rest.3 + 30.);
-    assert!(said(cx, "Remember password") && said(cx, "The password is not saved."));
+    assert!(said(&mut cx, "Remember password") && said(&mut cx, "The password is not saved."));
     cx.simulate_keystrokes("tab tab tab");
     assert_eq!(
-        card.read_with(cx, |v, _| v.model.focus),
+        card.read_with(&cx, |v, _| v.model.focus),
         Focus::Remember,
         "after the password and its eye"
     );
     for (key, ticked) in [("space", true), ("enter", false), ("space", true)] {
         cx.simulate_keystrokes(key);
-        assert_eq!(card.read_with(cx, |v, _| v.model.remember), ticked, "{key}");
-        assert_eq!(frame(cx), shown);
-        assert_eq!(said(cx, "Saved in the system keyring."), ticked);
+        assert_eq!(
+            card.read_with(&cx, |v, _| v.model.remember),
+            ticked,
+            "{key}"
+        );
+        assert_eq!(frame(&mut cx), shown);
+        assert_eq!(said(&mut cx, "Saved in the system keyring."), ticked);
     }
-    let row = card.read_with(cx, |v, _| {
+    let row = card.read_with(&cx, |v, _| {
         let d = v.drawn.borrow();
         let row = d
             .hits
@@ -349,9 +353,9 @@ fn remember_joins_above_the_hint_and_moves_no_field(cx: &mut TestAppContext) {
         point(px(d.origin.0 + row.x + 20.), px(d.origin.1 + row.y + 12.))
     });
     cx.simulate_click(row, Modifiers::default());
-    assert!(!card.read_with(cx, |v, _| v.model.remember));
+    assert!(!card.read_with(&cx, |v, _| v.model.remember));
     cx.simulate_keystrokes("tab");
-    assert_eq!(card.read_with(cx, |v, _| v.model.focus), Focus::Discover);
+    assert_eq!(card.read_with(&cx, |v, _| v.model.focus), Focus::Discover);
     cx.simulate_keystrokes("escape");
-    assert!(!card.read_with(cx, |v, _| v.model.opened));
+    assert!(!card.read_with(&cx, |v, _| v.model.opened));
 }

@@ -33,22 +33,22 @@ fn plugin(at: usize, rows: usize) -> RailSection {
 fn open(
     sections: Vec<RailSection>,
     cx: &mut TestAppContext,
-) -> (Entity<Producer>, &mut VisualTestContext) {
-    let (rail, cx) = cx.add_window_view(|_, cx| {
+) -> (Entity<Producer>, VisualTestContext) {
+    let (rail, mut cx) = cx.add_window_view(|_, cx| {
         Rail(cx.new(|cx| {
             let catalog = Arc::new(crate::test_catalogs::english());
             Producer::from_sections(catalog, sections, "/bin/false".into(), cx)
         }))
     });
-    draw(cx);
-    let producer = rail.read_with(cx, |rail, _| rail.0.clone());
+    draw(&mut cx);
+    let producer = rail.read_with(&cx, |rail, _| rail.0.clone());
     (producer, cx)
 }
 
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -60,13 +60,13 @@ fn read(producer: &Entity<Producer>, cx: &mut VisualTestContext) -> Vec<Control>
 
 #[gpui::test]
 fn a_heading_announces_its_fold_and_its_focus(cx: &mut TestAppContext) {
-    let (producer, cx) = open(vec![plugin(0, 2), plugin(1, 1)], cx);
-    producer.update(cx, |p, cx| {
+    let (producer, mut cx) = open(vec![plugin(0, 2), plugin(1, 1)], cx);
+    producer.update(&mut cx, |p, cx| {
         p.model.borrow_mut().focused = true;
         p.set_cursor(2, cx);
         assert!(p.heading_key("left", cx));
     });
-    draw(cx);
+    draw(&mut cx);
     let state = |cx: &mut VisualTestContext| -> Vec<_> {
         let headings = read(&producer, cx)
             .into_iter()
@@ -75,24 +75,24 @@ fn a_heading_announces_its_fold_and_its_focus(cx: &mut TestAppContext) {
             .map(|control| (control.node.is_expanded(), control.focused))
             .collect()
     };
-    assert_eq!(state(cx), [(Some(true), false), (Some(true), true)]);
-    producer.update(cx, |p, cx| assert!(p.heading_key("enter", cx)));
-    draw(cx);
-    assert_eq!(state(cx), [(Some(true), false), (Some(false), true)]);
-    producer.update(cx, |p, cx| assert!(p.heading_key("up", cx)));
-    draw(cx);
-    assert_eq!(state(cx), [(Some(true), true), (Some(false), false)]);
-    producer.update(cx, |p, _| p.model.borrow_mut().pointer_focus = true);
-    assert_eq!(state(cx), [(Some(true), false), (Some(false), false)]);
-    let read = read(&producer, cx);
+    assert_eq!(state(&mut cx), [(Some(true), false), (Some(true), true)]);
+    producer.update(&mut cx, |p, cx| assert!(p.heading_key("enter", cx)));
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), [(Some(true), false), (Some(false), true)]);
+    producer.update(&mut cx, |p, cx| assert!(p.heading_key("up", cx)));
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), [(Some(true), true), (Some(false), false)]);
+    producer.update(&mut cx, |p, _| p.model.borrow_mut().pointer_focus = true);
+    assert_eq!(state(&mut cx), [(Some(true), false), (Some(false), false)]);
+    let read = read(&producer, &mut cx);
     let labels: Vec<_> = read.iter().map(|c| c.node.label().unwrap()).collect();
     assert_eq!(labels, ["PLUGIN 0", "Row 0 0", "Row 0 1", "PLUGIN 1"]);
 }
 
 #[gpui::test]
 fn headings_outside_the_viewport_expose_no_control(cx: &mut TestAppContext) {
-    let (producer, cx) = open((0..60).map(|at| plugin(at, 1)).collect(), cx);
-    for control in read(&producer, cx) {
+    let (producer, mut cx) = open((0..60).map(|at| plugin(at, 1)).collect(), cx);
+    for control in read(&producer, &mut cx) {
         let bounds = control.bounds;
         assert!(
             bounds.bottom() > px(0.) && bounds.top() < px(300.),
@@ -103,17 +103,17 @@ fn headings_outside_the_viewport_expose_no_control(cx: &mut TestAppContext) {
 }
 
 fn looks(count: usize, cx: &mut TestAppContext) -> usize {
-    let (producer, cx) = open((0..count).map(|at| plugin(at, 1)).collect(), cx);
+    let (producer, mut cx) = open((0..count).map(|at| plugin(at, 1)).collect(), cx);
     cx.update(|_, cx| cx.set_reduce_motion(true));
-    producer.update(cx, |p, cx| {
+    producer.update(&mut cx, |p, cx| {
         for index in 0..count - 1 {
             p.toggle_heading(index, cx);
         }
         p.model.borrow_mut().scroll = f32::MAX;
     });
-    draw(cx);
+    draw(&mut cx);
     LOOKS.with(|looks| looks.set(0));
-    assert!(!read(&producer, cx).is_empty());
+    assert!(!read(&producer, &mut cx).is_empty());
     LOOKS.with(Cell::get)
 }
 

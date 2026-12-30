@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn issue_719_breadcrumb_lays_out_the_partial_rtl_suffix_in_ltr_order() {
         let mut cx = crate::list::bench::real_cx();
-        let handle = cx.add_empty_window();
+        let mut handle = cx.add_empty_window();
         handle.update(|window, _| {
             let mut paint = Paint::new();
             paint.typeface.font = gpui::font("DejaVu Sans");

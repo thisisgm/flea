@@ -90,7 +90,10 @@ fn fix9_card_inherits_the_oem_family_and_live_body(cx: &mut TestAppContext) {
         window.set_rem_size(px(14.));
         Card(seen.clone())
     });
-    cx.simulate_window_resize(view.into(), size(px(1100.), px(700.)));
+    cx.platform()
+        .window(view.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(700.)));
     for base in [12., 14., 16.] {
         view.update(cx, |_, window, cx| {
             window.set_rem_size(px(base));
@@ -100,7 +103,7 @@ fn fix9_card_inherits_the_oem_family_and_live_body(cx: &mut TestAppContext) {
         cx.run_until_parked();
         cx.update_window(view.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let style = seen.borrow().clone().expect("the body laid out");
@@ -146,7 +149,10 @@ fn ey254_the_collision_body_line_grows_with_the_text_size(cx: &mut TestAppContex
         window.set_rem_size(px(14.));
         Caption(seen.clone())
     });
-    cx.simulate_window_resize(view.into(), size(px(1100.), px(700.)));
+    cx.platform()
+        .window(view.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(700.)));
     // The title scales with the text size; the body line takes the caption token, 12 at 14 and 17 at 20.
     for (base, drawn) in [(14., 12.), (20., 17.)] {
         view.update(cx, |_, window, cx| {
@@ -157,7 +163,7 @@ fn ey254_the_collision_body_line_grows_with_the_text_size(cx: &mut TestAppContex
         cx.run_until_parked();
         cx.update_window(view.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let style = seen.borrow().clone().expect("the body line laid out");
@@ -209,7 +215,10 @@ fn ey350_the_delete_sentence_takes_the_live_body_size(cx: &mut TestAppContext) {
         window.set_rem_size(px(14.));
         Sentence(seen.clone())
     });
-    cx.simulate_window_resize(view.into(), size(px(1100.), px(700.)));
+    cx.platform()
+        .window(view.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(700.)));
     for base in [12., 14., 20.] {
         view.update(cx, |_, window, cx| {
             window.set_rem_size(px(base));
@@ -219,7 +228,7 @@ fn ey350_the_delete_sentence_takes_the_live_body_size(cx: &mut TestAppContext) {
         cx.run_until_parked();
         cx.update_window(view.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let style = seen.borrow().clone().expect("the sentence laid out");

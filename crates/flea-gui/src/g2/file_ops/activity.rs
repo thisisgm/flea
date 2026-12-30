@@ -11,7 +11,7 @@ use flea::ui_logic_file_ops::{
     card::{self, ButtonState},
     jobs::{Action, Block, State},
 };
-use gpui::{div, prelude::*, px, Div, Hsla};
+use gpui::{div, memo, prelude::*, px, AnyElement, Div, Hsla};
 
 fn bar(palette: &CardPalette, track: f32, share: f64) -> Div {
     let (remaining, played) =
@@ -51,11 +51,11 @@ pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode, can_cancel: b
     let still = (block.state == State::Waiting)
         .then(|| spinner::spiral_seconds(WAITING_PHASE))
         .or(scene.pinned);
-    let (head_ink, mark): (Hsla, Glyph) = match block.state {
+    let (head_ink, mark) = match block.state {
         // A failed head and its alert take the error role as text on the card's surface.
         State::Failed => (
             palette.error_on_surface,
-            Glyph::svg(glyph::ALERT, card::JOBS_MARK, palette.error_on_surface),
+            Glyph::svg(glyph::ALERT, card::JOBS_MARK, palette.error_on_surface).into_any_element(),
         ),
         // Waiting stops the spiral without dimming its strokes.
         _ => {
@@ -153,12 +153,16 @@ pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode, can_cancel: b
 // The jobs board's still frame: the dash on the inner turns, units 46 to 96 of the spiral.
 const WAITING_PHASE: f32 = 23.;
 
-fn spiral(still: Option<f32>, id: u64, mode: Mode, ink: Hsla) -> Glyph {
-    Glyph {
+fn spiral(still: Option<f32>, id: u64, mode: Mode, ink: Hsla) -> AnyElement {
+    // Give the spiral its own notification so a tick does not invalidate the cached file pane.
+    memo(("job-spiral", id), (still, mode, ink), move |_, _| Glyph {
         paint: Paint::Spiral { id, mode, still },
         side: card::JOBS_MARK,
         ink,
-    }
+    })
+    .size(px(card::JOBS_MARK))
+    .flex_none()
+    .into_any_element()
 }
 
 // The Jobs card: every unfinished or failed job as its own block, newest on top, full-width hairlines between.

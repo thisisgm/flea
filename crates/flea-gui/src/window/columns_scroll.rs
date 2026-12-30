@@ -160,7 +160,7 @@ impl Scrolling {
             return false;
         };
         // Columns touchpad pixels pass through ungained, as v0.3.12's FastScrollHandler moves them.
-        let Some(wheel) = ungained(event, in_stroke) else {
+        let Some(wheel) = ungained(event, in_stroke, axis.size) else {
             self.input.kinetic.press(&mut axis);
             self.input.kinetic.start_return(&mut axis, true);
             self.input.glide = None;

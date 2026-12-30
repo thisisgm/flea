@@ -333,7 +333,10 @@ pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
         && !mods.shift
     {
         if let Some(text) = &state.copied {
-            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(text.clone()),
+            );
             cx.stop_propagation();
             return true;
         }

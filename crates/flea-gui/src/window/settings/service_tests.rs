@@ -173,7 +173,7 @@ fn fx_state_a_held_lock_a_fifo_or_binary_bytes_are_named_and_never_block() {
 #[gpui::test]
 fn u11_failed_writes_keep_session_values_but_never_hide_the_failure(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let shell = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
         shell.update(cx, |shell, cx| {
@@ -239,7 +239,7 @@ fn u11_refused_favourite_moves_never_show_an_optimistic_blink_back(cx: &mut Test
     let root = Fixture::new();
     let worker = Worker::at(root.0.join("ui.json"), root.0.join("no-flea")).unwrap();
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -267,7 +267,7 @@ fn u11_a_default_command_that_never_starts_draws_its_error_without_saving_a_sett
     assert_eq!(claim.start(), Some(true));
     let failed = super::claim::completed(claim, PathBuf::from("/nonexistent-u11-flea"));
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.open_settings(window, cx);
         shell.settings.claim = failed;
@@ -275,7 +275,7 @@ fn u11_a_default_command_that_never_starts_draws_its_error_without_saving_a_sett
         shell.sync_settings_claim(cx);
         shell
     });
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell
             .settings
             .panel
@@ -286,8 +286,8 @@ fn u11_a_default_command_that_never_starts_draws_its_error_without_saving_a_sett
                 cx.notify();
             });
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    shell.read_with(cx, |shell, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         let index = panel
             .rows
@@ -333,7 +333,7 @@ fn readers3_favourites_saving_reads_true_while_a_move_is_in_flight(cx: &mut Test
     let root = Fixture::new();
     let worker = Worker::at(root.0.join("ui.json"), root.0.join("no-flea")).unwrap();
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
         entity.update(cx, |shell, cx| {

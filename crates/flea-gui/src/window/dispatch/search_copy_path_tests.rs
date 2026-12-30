@@ -4,28 +4,38 @@ use super::super::{
     test_shell::{land, open, row, sent},
 };
 use crate::backend::{Backend, Event};
+use gpui::Platform as _;
 use gpui::{ClipboardItem, TestAppContext};
 
 #[gpui::test]
 fn search_copy_path_keeps_query_focus(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("original.txt", false)], 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![row("original.txt", false)],
+        1,
+    );
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     cx.simulate_keystrokes("f s");
     answer(
         &shell,
-        cx,
+        &mut cx,
         1,
         vec![row("sub/first.txt", false), row("other/second.txt", false)],
     );
     cx.simulate_keystrokes("down");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 1);
         assert!(host.search.owner.typing());
     });
     sent();
-    cx.write_to_clipboard(ClipboardItem::new_string("untouched".into()));
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        ClipboardItem::new_string("untouched".into()),
+    );
     cx.simulate_keystrokes("ctrl-shift-c");
     cx.run_until_parked();
     let requests = sent();
@@ -48,45 +58,55 @@ fn search_copy_path_keeps_query_focus(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(
-        cx.read_from_clipboard()
+        cx.platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|item| item.text())
             .as_deref(),
         Some("/files/other/second.txt")
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let owner = &shell.panes[0].as_ref().unwrap().search.owner;
         assert!(owner.typing());
         assert!(!owner.session.leaving);
         assert_eq!(owner.session.query, "s");
     });
     cx.simulate_keystrokes("z");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().search.owner.session.query,
             "sz"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn search_copy_path_refuses_replaced_results_and_releases_the_request(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("original.txt", false)], 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![row("original.txt", false)],
+        1,
+    );
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     cx.simulate_keystrokes("f s");
-    answer(&shell, cx, 1, vec![row("old/result.txt", false)]);
+    answer(&shell, &mut cx, 1, vec![row("old/result.txt", false)]);
     // Query 2 has reached the backend, but its replacement rows have not reached the window.
     cx.simulate_keystrokes("z");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.search.owner.session.r#gen, 2);
         assert_eq!(host.pane.held.listing, 11);
         assert_eq!(host.pane.held.row(0).unwrap().name, "old/result.txt");
     });
     sent();
-    cx.write_to_clipboard(ClipboardItem::new_string("unchanged".into()));
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        ClipboardItem::new_string("unchanged".into()),
+    );
     cx.simulate_keystrokes("ctrl-shift-c");
     cx.run_until_parked();
     let requests = sent();
@@ -114,18 +134,19 @@ fn search_copy_path_refuses_replaced_results_and_releases_the_request(cx: &mut T
     });
     cx.run_until_parked();
     assert_eq!(
-        cx.read_from_clipboard()
+        cx.platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|item| item.text())
             .as_deref(),
         Some("unchanged"),
         "a stale row must not overwrite the clipboard"
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(!shell.clipboard.board.paths_pending(0));
         assert!(shell.panes[0].as_ref().unwrap().search.owner.typing());
     });
     // Delayed replacement rows finally arrive; a new copy can resolve their current numbering.
-    answer(&shell, cx, 2, vec![row("new/result.txt", false)]);
+    answer(&shell, &mut cx, 2, vec![row("new/result.txt", false)]);
     sent();
     cx.simulate_keystrokes("ctrl-shift-c");
     cx.run_until_parked();
@@ -145,28 +166,35 @@ fn search_copy_path_refuses_replaced_results_and_releases_the_request(cx: &mut T
     });
     cx.run_until_parked();
     assert_eq!(
-        cx.read_from_clipboard()
+        cx.platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|item| item.text())
             .as_deref(),
         Some("/files/new/result.txt")
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn search_copy_and_cut_resolve_results_while_the_query_is_typing(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("original.txt", false)], 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![row("original.txt", false)],
+        1,
+    );
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     cx.simulate_keystrokes("f s");
     answer(
         &shell,
-        cx,
+        &mut cx,
         1,
         vec![row("sub/search.txt", false), row("other/search.txt", false)],
     );
     cx.simulate_keystrokes("home down");
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let search = &shell.panes[0].as_ref().unwrap().search.owner;
         search.entry.borrow_mut().move_to(1);
         assert!(search.entry.borrow().copyable().is_none());
@@ -202,7 +230,7 @@ fn search_copy_and_cut_resolve_results_while_the_query_is_typing(cx: &mut TestAp
         );
     }
     for (chord, query) in [("ctrl-c", "s"), ("ctrl-x", "")] {
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             let search = &shell.panes[0].as_ref().unwrap().search.owner;
             assert!(search.typing());
             assert_eq!(search.session.query, "s");
@@ -210,46 +238,56 @@ fn search_copy_and_cut_resolve_results_while_the_query_is_typing(cx: &mut TestAp
             entry.select_all();
             assert_eq!(entry.copyable(), Some("s"));
         });
-        cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into()));
+        cx.platform().write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string("sentinel".into()),
+        );
         cx.simulate_keystrokes(chord);
         assert!(sent().iter().all(|line| !line.contains(r#""c":"paths""#)));
         assert_eq!(
-            cx.read_from_clipboard()
+            cx.platform()
+                .read_clipboard(gpui::ClipboardKind::Standard)
                 .and_then(|item| item.text())
                 .as_deref(),
             Some("s"),
             "{chord} should copy the selected query text"
         );
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let search = &shell.panes[0].as_ref().unwrap().search.owner;
             assert!(search.typing());
             assert_eq!(search.session.query, query, "{chord}");
         });
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn search_shift_arrows_extend_results_while_the_query_is_typing(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("original.txt", false)], 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![row("original.txt", false)],
+        1,
+    );
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     cx.simulate_keystrokes("f s");
     answer(
         &shell,
-        cx,
+        &mut cx,
         1,
         vec![row("sub/search.txt", false), row("other/search.txt", false)],
     );
     cx.simulate_keystrokes("home shift-down");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 1);
         assert_eq!(host.selected, [0, 1]);
         assert!(host.search.owner.typing());
     });
     cx.simulate_keystrokes("shift-up");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 0);
         assert_eq!(host.selected, [0]);
@@ -272,7 +310,7 @@ fn search_shift_arrows_extend_results_while_the_query_is_typing(cx: &mut TestApp
             crate::controls::CursorEdge::Covered
         ));
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn click_search_result(cx: &mut TestAppContext, view: &str) {
@@ -281,20 +319,26 @@ fn click_search_result(cx: &mut TestAppContext, view: &str) {
     use gpui::{point, px, Modifiers};
 
     let settings = format!(r#""keys":"default","view":"{view}""#);
-    let (shell, cx) = open_root_with(cx, &settings, None);
-    land(&shell, cx, "/files", vec![row("original.txt", false)], 1);
+    let (shell, mut cx) = open_root_with(cx, &settings, None);
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![row("original.txt", false)],
+        1,
+    );
     cx.simulate_keystrokes("f s");
     answer(
         &shell,
-        cx,
+        &mut cx,
         1,
         vec![row("sub/search.txt", false), row("other/search.txt", false)],
     );
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    let position = shell.read_with(cx, |shell, _| {
+    let position = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.search.owner.typing());
         assert_ne!(host.pane.cursor, 1, "{view}");
@@ -322,13 +366,13 @@ fn click_search_result(cx: &mut TestAppContext, view: &str) {
     });
     cx.simulate_click(position, Modifiers::none());
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 1, "{view}");
         assert!(!host.search.owner.typing(), "{view}");
         assert_eq!(host.search.owner.session.query, "s");
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]

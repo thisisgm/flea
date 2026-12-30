@@ -62,7 +62,7 @@ impl crate::state::Shell {
                     pixels: delta.y.into(),
                     angle: 0.,
                 },
-                gpui::ScrollDelta::Lines(delta) => ZoomInput {
+                gpui::ScrollDelta::Lines(delta) | gpui::ScrollDelta::Pages(delta) => ZoomInput {
                     touchpad: false,
                     pixels: 0.,
                     angle: delta.y * 40.,
@@ -104,7 +104,8 @@ impl crate::state::Shell {
             self.grid_touch_at(event, clock, cx);
             return;
         }
-        let delta = -f32::from(crate::input::scroll::wheel_delta(&event.delta).y);
+        let delta =
+            -f32::from(crate::input::scroll::wheel_delta(&event.delta, window.viewport_size()).y);
         let glide_at = (matches!(event.delta, gpui::ScrollDelta::Lines(_)) && !cx.reduce_motion())
             .then(|| cx.background_executor().now());
         self.grid_scroll_at(delta, glide_at, cx);

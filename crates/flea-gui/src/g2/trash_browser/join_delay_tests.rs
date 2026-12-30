@@ -25,7 +25,7 @@ fn open(cx: &mut TestAppContext) -> WindowHandle<crate::window::root::Root> {
 }
 
 fn step(cx: &mut TestAppContext, window: WindowHandle<crate::window::root::Root>, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
     draw(cx, window);
 }

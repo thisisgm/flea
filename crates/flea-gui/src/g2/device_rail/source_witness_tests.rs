@@ -127,8 +127,7 @@ fn a_seeded_rail_without_a_watch_still_polls(cx: &mut TestAppContext) {
     drop(send);
     cx.run_until_parked();
     assert_eq!(calls.starts(), 0);
-    cx.executor()
-        .advance_clock(Duration::from_millis(POLL_MS + 1));
+    cx.advance_clock(Duration::from_millis(POLL_MS + 1));
     cx.run_until_parked();
     assert_eq!(calls.starts(), 1);
 }

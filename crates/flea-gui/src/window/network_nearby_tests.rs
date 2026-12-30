@@ -66,24 +66,30 @@ fn n343_option_off_plus_opens_the_card_at_rest_and_asks_the_network_nothing(
     cx: &mut TestAppContext,
 ) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, mut lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, mut lines) = open(recorder.clone(), cx);
     let enabled = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.read_with(cx, |s, _| {
             crate::window::network::nearby::enabled(&s.launch.settings.data)
         })
     };
-    assert!(enabled(&shell, cx), "a file without the key lists hosts");
-    tick(&shell, cx, false);
+    assert!(
+        enabled(&shell, &mut cx),
+        "a file without the key lists hosts"
+    );
+    tick(&shell, &mut cx, false);
     // An explicit off keeps 0.4.0's plus every time.
     for _ in 0..2 {
-        assert!(!enabled(&shell, cx));
-        press_plus(&shell, cx);
-        let card = card(&shell, cx);
+        assert!(!enabled(&shell, &mut cx));
+        press_plus(&shell, &mut cx);
+        let card = card(&shell, &mut cx);
         assert!(
             cx.update(|_, cx| card.read(cx).model.opened),
             "the plus opens the card"
         );
-        assert!(!menu_open(&shell, cx), "no hosts menu with the option off");
+        assert!(
+            !menu_open(&shell, &mut cx),
+            "no hosts menu with the option off"
+        );
         cx.update(|_, cx| {
             let model = &card.read(cx).model;
             assert_eq!(model.form, Form::default(), "the card opens at rest");
@@ -94,7 +100,7 @@ fn n343_option_off_plus_opens_the_card_at_rest_and_asks_the_network_nothing(
             "no discovery runs with the option off"
         );
         cx.update(|_, cx| card.update(cx, |card, cx| card.close(cx)));
-        frame(cx);
+        frame(&mut cx);
     }
     assert!(recorder.mounts().is_empty());
 }
@@ -104,11 +110,11 @@ fn n343_option_on_lists_hosts_and_a_pick_fills_the_card_without_connecting(
     cx: &mut TestAppContext,
 ) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, mut lines) = open(recorder.clone(), cx);
-    tick(&shell, cx, true);
-    press_plus(&shell, cx);
-    assert!(menu_open(&shell, cx), "the plus opens the hosts menu");
-    let card = card(&shell, cx);
+    let (shell, mut cx, mut lines) = open(recorder.clone(), cx);
+    tick(&shell, &mut cx, true);
+    press_plus(&shell, &mut cx);
+    assert!(menu_open(&shell, &mut cx), "the plus opens the hosts menu");
+    let card = card(&shell, &mut cx);
     assert!(!cx.update(|_, cx| card.read(cx).model.opened));
     assert_eq!(nearby_lines(&mut lines[0]), [nearby::request("start", 1)]);
     let entries = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
@@ -126,7 +132,7 @@ fn n343_option_on_lists_hosts_and_a_pick_fills_the_card_without_connecting(
             (card.entries.clone(), card.cursor, card.frame.w)
         })
     };
-    let (looking, cursor, width) = entries(&shell, cx);
+    let (looking, cursor, width) = entries(&shell, &mut cx);
     assert!(looking[0].busy);
     assert_eq!(looking.last().unwrap().action, nearby::ADD_SHARE);
     assert_eq!(
@@ -145,13 +151,13 @@ fn n343_option_on_lists_hosts_and_a_pick_fills_the_card_without_connecting(
             s.receive(0, BackendEvent::Producer(stale), window, cx)
         })
     });
-    assert!(entries(&shell, cx).0[0].busy);
+    assert!(entries(&shell, &mut cx).0[0].busy);
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {
             s.receive(0, BackendEvent::Producer(FOUND.into()), window, cx)
         })
     });
-    let (found, cursor, _) = entries(&shell, cx);
+    let (found, cursor, _) = entries(&shell, &mut cx);
     assert_eq!(found.len(), 4);
     assert_eq!(
         cursor,
@@ -170,8 +176,8 @@ fn n343_option_on_lists_hosts_and_a_pick_fills_the_card_without_connecting(
             )
         })
     });
-    frame(cx);
-    assert!(!menu_open(&shell, cx));
+    frame(&mut cx);
+    assert!(!menu_open(&shell, &mut cx));
     cx.update(|_, cx| {
         let model = &card.read(cx).model;
         assert!(model.opened);
@@ -196,9 +202,9 @@ fn n343_option_on_lists_hosts_and_a_pick_fills_the_card_without_connecting(
 #[gpui::test]
 fn n343_add_a_network_share_row_opens_the_card_at_rest_and_ends_the_scan(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, mut lines) = open(recorder, cx);
-    tick(&shell, cx, true);
-    press_plus(&shell, cx);
+    let (shell, mut cx, mut lines) = open(recorder, cx);
+    tick(&shell, &mut cx, true);
+    press_plus(&shell, &mut cx);
     assert_eq!(nearby_lines(&mut lines[0]).len(), 1);
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {
@@ -212,8 +218,8 @@ fn n343_add_a_network_share_row_opens_the_card_at_rest_and_ends_the_scan(cx: &mu
             )
         })
     });
-    frame(cx);
-    let card = card(&shell, cx);
+    frame(&mut cx);
+    let card = card(&shell, &mut cx);
     cx.update(|_, cx| {
         let model = &card.read(cx).model;
         assert!(model.opened);
@@ -274,9 +280,9 @@ fn n343_a_key_pressed_while_looking_keeps_the_cursor_on_add_a_network_share(
     cx: &mut TestAppContext,
 ) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    tick(&shell, cx, true);
-    press_plus(&shell, cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    tick(&shell, &mut cx, true);
+    press_plus(&shell, &mut cx);
     let cursor = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
             let network = shell
@@ -302,7 +308,7 @@ fn n343_a_key_pressed_while_looking_keeps_the_cursor_on_add_a_network_share(
             s.receive(0, BackendEvent::Producer(FOUND.into()), window, cx)
         })
     });
-    let (at, len) = cursor(&shell, cx).unwrap();
+    let (at, len) = cursor(&shell, &mut cx).unwrap();
     assert_eq!(
         (at, len),
         (Some(3), 4),
@@ -310,8 +316,8 @@ fn n343_a_key_pressed_while_looking_keeps_the_cursor_on_add_a_network_share(
     );
     // Enter now opens Add a Network Share at rest, never the first host.
     cx.update(|window, cx| shell.update(cx, |s, cx| assert!(s.network_run("open", window, cx))));
-    frame(cx);
-    let card = card(&shell, cx);
+    frame(&mut cx);
+    let card = card(&shell, &mut cx);
     cx.update(|_, cx| {
         let model = &card.read(cx).model;
         assert!(model.opened);
@@ -323,19 +329,19 @@ fn n343_a_key_pressed_while_looking_keeps_the_cursor_on_add_a_network_share(
 #[gpui::test]
 fn n343_enter_while_looking_opens_add_a_network_share(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder, cx);
-    tick(&shell, cx, true);
-    press_plus(&shell, cx);
+    let (shell, mut cx, _lines) = open(recorder, cx);
+    tick(&shell, &mut cx, true);
+    press_plus(&shell, &mut cx);
     cx.update(|window, cx| shell.update(cx, |s, cx| assert!(s.network_run("open", window, cx))));
-    frame(cx);
+    frame(&mut cx);
     // The answer that lands after Enter finds no menu and moves nothing.
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {
             s.receive(0, BackendEvent::Producer(FOUND.into()), window, cx)
         })
     });
-    assert!(!menu_open(&shell, cx));
-    let card = card(&shell, cx);
+    assert!(!menu_open(&shell, &mut cx));
+    let card = card(&shell, &mut cx);
     cx.update(|_, cx| {
         let model = &card.read(cx).model;
         assert!(model.opened);
@@ -348,9 +354,9 @@ fn n343_a_backend_that_never_answers_drops_the_busy_row_after_the_quiet_time(
     cx: &mut TestAppContext,
 ) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, mut lines) = open(recorder, cx);
-    tick(&shell, cx, true);
-    press_plus(&shell, cx);
+    let (shell, mut cx, mut lines) = open(recorder, cx);
+    tick(&shell, &mut cx, true);
+    press_plus(&shell, &mut cx);
     assert_eq!(nearby_lines(&mut lines[0]).len(), 1);
     let rows = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
@@ -368,16 +374,16 @@ fn n343_a_backend_that_never_answers_drops_the_busy_row_after_the_quiet_time(
             (actions, card.cursor)
         })
     };
-    cx.executor().advance_clock(Duration::from_secs(4));
+    cx.advance_clock(Duration::from_secs(4));
     cx.run_until_parked();
     assert!(
-        rows(&shell, cx).0.len() == 3,
+        rows(&shell, &mut cx).0.len() == 3,
         "still looking inside the quiet time"
     );
-    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
     assert_eq!(
-        rows(&shell, cx),
+        rows(&shell, &mut cx),
         (vec![nearby::ADD_SHARE.to_string()], Some(0)),
         "the busy row gives way to Add a Network Share alone"
     );

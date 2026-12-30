@@ -103,7 +103,7 @@ pub(super) fn mount(
     // Columns slides its tracks into place, so points are read only after the motion settles.
     for _ in 0..4 {
         frame(cx, handle);
-        cx.executor().advance_clock(Duration::from_millis(500));
+        cx.advance_clock(Duration::from_millis(500));
     }
     handle
         .read_with(cx, |shell, _| {
@@ -172,7 +172,7 @@ fn run(view: View, native: bool, action: &str) {
         })
         .unwrap();
     if matches!(action, "move" | "stationary") {
-        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.advance_clock(Duration::from_millis(200));
         cx.run_until_parked();
         cx.simulate_mouse_move(
             folder + point(px(if action == "move" { 1. } else { 0. }), px(0.)),
@@ -186,12 +186,11 @@ fn run(view: View, native: bool, action: &str) {
     } else if action == "escape" {
         cx.simulate_keystrokes("escape");
     }
-    cx.executor()
-        .advance_clock(Duration::from_millis(if action == "stationary" {
-            100
-        } else {
-            300
-        }));
+    cx.advance_clock(Duration::from_millis(if action == "stationary" {
+        100
+    } else {
+        300
+    }));
     cx.run_until_parked();
     let expected = if matches!(action, "open" | "move" | "stationary") {
         format!("{}/alpha", root.src())

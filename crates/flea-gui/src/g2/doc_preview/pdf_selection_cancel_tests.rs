@@ -128,7 +128,7 @@ fn cancelled_error_allows_copy(text: ExtractedText, queued: bool) {
         assert_eq!(clipboard(cx).as_deref(), Some(SENTINEL));
 
         let mut app = cx.cx.clone();
-        let (shell, footer_cx) = open_root(&mut app, "omarchy");
+        let (shell, mut footer_cx) = open_root(&mut app, "omarchy");
         footer_cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.selection_footer.mount(window, cx);
@@ -154,7 +154,7 @@ fn cancelled_error_allows_copy(text: ExtractedText, queued: bool) {
         }
         assert_eq!(clipboard(cx).as_deref(), Some(copied.as_str()));
         footer_cx.run_until_parked();
-        shell.update(footer_cx, |shell, cx| {
+        shell.update(&mut footer_cx, |shell, cx| {
             assert!(shell
                 .footer(cx)
                 .read(cx)
@@ -234,7 +234,7 @@ fn active_error_blocks_copy(
         seed_clipboard(cx);
 
         let mut app = cx.cx.clone();
-        let (shell, footer_cx) = open_root(&mut app, "omarchy");
+        let (shell, mut footer_cx) = open_root(&mut app, "omarchy");
         let footer = |cx: &mut VisualTestContext| {
             cx.run_until_parked();
             shell.update(cx, |shell, cx| {
@@ -248,8 +248,8 @@ fn active_error_blocks_copy(
                     .to_string()
             })
         };
-        assert!(footer(footer_cx).is_empty());
-        let message = shell.read_with(footer_cx, |shell, _| {
+        assert!(footer(&mut footer_cx).is_empty());
+        let message = shell.read_with(&footer_cx, |shell, _| {
             let catalog = &shell.locale.catalog;
             match limit {
                 CopyLimit::Unreadable => catalog.tr("document.pdf_unreadable"),
@@ -277,14 +277,14 @@ fn active_error_blocks_copy(
                 "active page failure blocks copy"
             );
         });
-        assert_eq!(footer(footer_cx), message);
+        assert_eq!(footer(&mut footer_cx), message);
         cx.simulate_keystrokes("ctrl-c");
         assert_eq!(clipboard(cx).as_deref(), Some(SENTINEL));
-        assert_eq!(footer(footer_cx), message);
+        assert_eq!(footer(&mut footer_cx), message);
         cx.simulate_keystrokes("escape");
         view.read_with(cx, |view, _| assert!(view.text.copy_limited.is_none()));
-        assert!(footer(footer_cx).is_empty());
-        shell.update(footer_cx, |shell, _| shell.stop_for_app_quit());
+        assert!(footer(&mut footer_cx).is_empty());
+        shell.update(&mut footer_cx, |shell, _| shell.stop_for_app_quit());
     });
 }
 

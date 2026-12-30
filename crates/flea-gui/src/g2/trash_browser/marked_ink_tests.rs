@@ -43,7 +43,7 @@ fn a_marked_trash_row_reads_in_the_selection_ink(cx: &mut TestAppContext) {
         line("c.txt", false),
     ];
     paint.total = paint.lines.len();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let selection = window.update(|window, cx| {
         cx.set_global(theme);
         ink.selection.for_window(ink.background, window, cx)

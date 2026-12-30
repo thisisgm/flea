@@ -47,24 +47,24 @@ fn column_code(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<Code
 #[gpui::test]
 fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAppContext) {
     use super::preview_tests::{code_reply, opened, sent, token};
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("long.rs", "text-x-rust", "Rust source code", 0o100644)],
         1,
     );
-    super::test_shell::set_cursor(&shell, cx, 0);
+    super::test_shell::set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     let asks = sent(&mut requests, "code");
     let text: Vec<String> = (0..164).map(|n| format!("let value_{n} = {n};")).collect();
     let lines: Vec<&str> = text.iter().map(String::as_str).collect();
-    super::preview_tests::answer(&shell, cx, code_reply(token(&asks[0]), &lines, 164));
+    super::preview_tests::answer(&shell, &mut cx, code_reply(token(&asks[0]), &lines, 164));
     cx.simulate_keystrokes("w");
-    super::preview_tests::draw(cx);
-    let Some(Body::Doc(doc)) = super::preview_tests::body(&shell, cx) else {
+    super::preview_tests::draw(&mut cx);
+    let Some(Body::Doc(doc)) = super::preview_tests::body(&shell, &mut cx) else {
         panic!("Quick Look draws code")
     };
     let View::Code(code) = doc.view else {
@@ -95,13 +95,13 @@ fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAp
             "one wheel detent at {lines} lines per click"
         );
     }
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     assert!(
         cx.debug_bounds("pv1-scroll-knob").is_some(),
         "wheel reveals the code scroll thumb"
     );
-    cx.executor().advance_clock(Duration::from_millis(1001));
-    super::preview_tests::draw(cx);
+    cx.advance_clock(Duration::from_millis(1001));
+    super::preview_tests::draw(&mut cx);
     assert!(
         cx.debug_bounds("pv1-scroll-knob").is_none(),
         "thumb retires after rest"
@@ -110,13 +110,13 @@ fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAp
     let inset = cx.read(|cx| code.read(cx).metrics.top);
     let lane = point(bounds.right() - px(inset + 1.), bounds.center().y);
     cx.simulate_mouse_move(lane, None, gpui::Modifiers::none());
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     assert!(
         cx.debug_bounds("pv1-scroll-knob").is_some(),
         "hover reveals the lane"
     );
     cx.simulate_mouse_move(point(px(30.), px(30.)), None, gpui::Modifiers::none());
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     assert!(
         cx.debug_bounds("pv1-scroll-knob").is_none(),
         "leaving the code clears hover"
@@ -130,23 +130,23 @@ mod wheel;
 #[gpui::test]
 fn pvcode_quick_look_end_keeps_the_pad_under_the_last_line(cx: &mut TestAppContext) {
     use super::preview_tests::{code_reply, opened, sent, token};
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("long.log", "text-plain", "Log", 0o100644)],
         1,
     );
-    super::test_shell::set_cursor(&shell, cx, 0);
+    super::test_shell::set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     let asks = sent(&mut requests, "code");
     let text: Vec<String> = (0..120).map(|n| format!("line {n}")).collect();
     let lines: Vec<&str> = text.iter().map(String::as_str).collect();
-    super::preview_tests::answer(&shell, cx, code_reply(token(&asks[0]), &lines, 120));
-    super::preview_tests::draw(cx);
-    let Some(Body::Doc(doc)) = super::preview_tests::body(&shell, cx) else {
+    super::preview_tests::answer(&shell, &mut cx, code_reply(token(&asks[0]), &lines, 120));
+    super::preview_tests::draw(&mut cx);
+    let Some(Body::Doc(doc)) = super::preview_tests::body(&shell, &mut cx) else {
         panic!("Quick Look draws the text")
     };
     let View::Code(code) = doc.view else {
@@ -160,7 +160,7 @@ fn pvcode_quick_look_end_keeps_the_pad_under_the_last_line(cx: &mut TestAppConte
             ..Default::default()
         });
     }
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     let (pad, row) = cx.read(|cx| (code.read(cx).metrics.top, code.read(cx).metrics.row));
     let last = cx.update(|window, cx| {
         code.update(cx, |code, cx| {
@@ -187,26 +187,26 @@ fn pvcode_quick_look_end_keeps_the_pad_under_the_last_line(cx: &mut TestAppConte
 #[gpui::test]
 fn pvcode_quick_look_pitch_tracks_the_body_font_before_and_after_wrapping(cx: &mut TestAppContext) {
     use super::preview_tests::{code_reply, opened, sent, token};
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("long.rs", "text-x-rust", "Rust source code", 0o100644)],
         1,
     );
-    super::test_shell::set_cursor(&shell, cx, 0);
+    super::test_shell::set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    super::preview_tests::draw(cx);
+    super::preview_tests::draw(&mut cx);
     let asks = sent(&mut requests, "code");
     let line = "let measured_value = values.iter().map(|value| value + 1).collect(); ".repeat(40);
-    super::preview_tests::answer(&shell, cx, code_reply(token(&asks[0]), &[&line], 1));
+    super::preview_tests::answer(&shell, &mut cx, code_reply(token(&asks[0]), &[&line], 1));
     for wrap in [false, true] {
         if wrap {
             cx.simulate_keystrokes("w");
         }
-        super::preview_tests::draw(cx);
-        let Some(Body::Doc(doc)) = super::preview_tests::body(&shell, cx) else {
+        super::preview_tests::draw(&mut cx);
+        let Some(Body::Doc(doc)) = super::preview_tests::body(&shell, &mut cx) else {
             panic!("Quick Look draws code")
         };
         let View::Code(code) = doc.view else {
@@ -242,22 +242,22 @@ fn pvcode_quick_look_pitch_tracks_the_body_font_before_and_after_wrapping(cx: &m
 
 #[gpui::test]
 fn pvcode_columns_end_on_a_whole_line_at_rest_and_after_paging(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "/files");
+    let (shell, mut cx) = open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("long.rs", "text-x-rust", "Rust source code", 0o100644)],
         1,
     );
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","lines":164"#);
-    code_answer(&shell, cx, &lines, "column");
-    let code = column_code(&shell, cx);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","lines":164"#);
+    code_answer(&shell, &mut cx, &lines, "column");
+    let code = column_code(&shell, &mut cx);
     for key in [None, Some("shift-f->F"), Some("shift-b->B")] {
         if let Some(key) = key {
             cx.simulate_keystrokes(key);
-            pump(cx);
+            pump(&mut cx);
         }
         cx.update(|window, cx| {
             code.update(cx, |code, cx| {
@@ -286,10 +286,10 @@ fn pvcode_focused_column_pdf_h_and_left_return_to_page_one(cx: &mut TestAppConte
 
 fn pdf_keys(cx: &mut TestAppContext) {
     use crate::g2::doc_preview::{render::Reply, surface::Surface};
-    let (shell, cx) = open(cx, "/files");
+    let (shell, mut cx) = open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file(
             "pages.pdf",
@@ -299,9 +299,9 @@ fn pdf_keys(cx: &mut TestAppContext) {
         )],
         1,
     );
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","pages":3"#);
-    let pdf = shell.read_with(cx, |shell, cx| {
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","pages":3"#);
+    let pdf = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).unwrap();
         let preview = preview.read(cx);
         let frame = preview.pending.as_ref().or(preview.drawn.as_ref()).unwrap();
@@ -344,21 +344,21 @@ fn pdf_keys(cx: &mut TestAppContext) {
             cx.notify();
         })
     });
-    pump(cx);
-    assert_eq!(read(&shell, cx, "columnPdfPages", &[]), "3");
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "columnPdfPages", &[]), "3");
     cx.simulate_keystrokes("ctrl-tab");
     for (forward, back) in [("l", "h"), ("right", "left")] {
         cx.simulate_keystrokes(forward);
-        pump(cx);
+        pump(&mut cx);
         assert_eq!(
-            read(&shell, cx, "columnPdfPage", &[]),
+            read(&shell, &mut cx, "columnPdfPage", &[]),
             "1",
             "{forward} shows page two"
         );
         cx.simulate_keystrokes(back);
-        pump(cx);
+        pump(&mut cx);
         assert_eq!(
-            read(&shell, cx, "columnPdfPage", &[]),
+            read(&shell, &mut cx, "columnPdfPage", &[]),
             "0",
             "{back} returns to page one"
         );

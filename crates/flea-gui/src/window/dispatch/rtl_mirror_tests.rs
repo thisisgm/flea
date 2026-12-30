@@ -31,25 +31,31 @@ pub(super) fn arabic(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         };
         shell.apply_locale(locale, cx)
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(cx.update(|window, _| window.layout_mirrored()));
 }
 
 #[gpui::test]
 fn i50_rtl_an_arabic_listing_opens_on_left_and_climbs_on_right(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_at(cx, "/files/beta");
-    land(&shell, cx, "/files/beta", vec![row("inner", true)], 1);
-    arabic(&shell, cx);
+    let (shell, mut cx) = open_root_at(cx, "/files/beta");
+    land(&shell, &mut cx, "/files/beta", vec![row("inner", true)], 1);
+    arabic(&shell, &mut cx);
     cx.simulate_keystrokes("left");
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/files/beta/inner",
         "Left reads as Right and opens"
     );
-    land(&shell, cx, "/files/beta/inner", vec![row("leaf", false)], 2);
+    land(
+        &shell,
+        &mut cx,
+        "/files/beta/inner",
+        vec![row("leaf", false)],
+        2,
+    );
     cx.simulate_keystrokes("right");
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/files/beta",
         "Right reads as Left and climbs"
     );
@@ -57,14 +63,14 @@ fn i50_rtl_an_arabic_listing_opens_on_left_and_climbs_on_right(cx: &mut TestAppC
 
 #[gpui::test]
 fn i50_rtl_an_arabic_outline_opens_a_folder_from_its_reflected_mark(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let mut folder = row("A", true);
     folder.open = true;
     let mut child = row("A/empty", true);
     child.depth = 1;
-    land(&shell, cx, "/files", vec![folder, child], 1);
-    arabic(&shell, cx);
-    let values: Vec<f32> = read(&shell, cx, "rowRect", &["1"])
+    land(&shell, &mut cx, "/files", vec![folder, child], 1);
+    arabic(&shell, &mut cx);
+    let values: Vec<f32> = read(&shell, &mut cx, "rowRect", &["1"])
         .split_whitespace()
         .map(|value| value.parse().unwrap())
         .collect();
@@ -74,15 +80,15 @@ fn i50_rtl_an_arabic_outline_opens_a_folder_from_its_reflected_mark(cx: &mut Tes
         width - gpui::px(values[0] + 14. + 32. + 11.),
         gpui::px(values[1] + values[3] / 2.),
     );
-    let rest = read(&shell, cx, "rowGlyph", &["1"]);
+    let rest = read(&shell, &mut cx, "rowGlyph", &["1"]);
     cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
     cx.run_until_parked();
     assert_eq!(
-        read(&shell, cx, "rowGlyph", &["1"]),
+        read(&shell, &mut cx, "rowGlyph", &["1"]),
         rest,
         "nothing changes under the pointer"
     );
-    assert_eq!(read(&shell, cx, "rowGlyph", &["0"]), "folder-open");
+    assert_eq!(read(&shell, &mut cx, "rowGlyph", &["0"]), "folder-open");
     super::test_shell::sent();
     cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::default());
     cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::default());

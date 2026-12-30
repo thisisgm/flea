@@ -77,7 +77,7 @@ fn ey497_a_mounted_removable_drive_ends_in_the_eject_mark(cx: &mut TestAppContex
         picker.rail.labels = vec!["FLEAEXFAT".into(), "vda2".into()];
         cx.notify();
     });
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert!(
         f.cx.debug_bounds("picker-rail-eject-0").is_some(),
         "a mounted removable drive ends in the eject mark"
@@ -115,14 +115,14 @@ fn ey497_a_mounted_removable_drive_ends_in_the_eject_mark(cx: &mut TestAppContex
 #[gpui::test]
 fn ey509_a_click_on_recent_from_the_rail_moves_the_keyboard_to_the_files(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     seed(&mut f);
     let rail = f.read(|picker| picker.rail.focus.clone());
     f.cx.update(|window, cx| window.focus(&rail, cx));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let recent = f.cx.debug_bounds("picker-rail-row-0").unwrap().center();
     f.cx.simulate_click(recent, gpui::Modifiers::none());
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert_eq!(
         f.read(|picker| picker.listing.location.clone()),
         flea::ui_logic_picker_portal::RECENT

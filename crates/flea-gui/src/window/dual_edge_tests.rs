@@ -53,7 +53,7 @@ fn draw(
     let quads = cx
         .update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             window.painted_quads()
         })
         .unwrap();

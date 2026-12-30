@@ -3,14 +3,14 @@ use super::*;
 
 #[gpui::test]
 fn rail_devices_draw_with_lsblk_and_phones_join_when_gio_answers(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    frame(cx);
-    assert_eq!(labels(&shell, cx), ["Home", "Downloads", "Trash"]);
+    let (shell, service, mut cx) = open("{}", cx);
+    frame(&mut cx);
+    assert_eq!(labels(&shell, &mut cx), ["Home", "Downloads", "Trash"]);
     // SW-07: the drives never wait on gio mount -li, which is a hundred times slower than lsblk.
     service.answer("lsblk", 0, BLOCKS);
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -22,8 +22,8 @@ fn rail_devices_draw_with_lsblk_and_phones_join_when_gio_answers(cx: &mut TestAp
         ]
     );
     service.answer("gio", 0, PHONE);
-    frame(cx);
-    assert_eq!(labels(&shell, cx).last().unwrap(), "Pixel 8");
+    frame(&mut cx);
+    assert_eq!(labels(&shell, &mut cx).last().unwrap(), "Pixel 8");
 }
 
 #[gpui::test]
@@ -33,10 +33,10 @@ fn rail_devices_draw_in_the_first_frame_from_the_launch_seed(cx: &mut TestAppCon
         hostname: "testhost\n".into(),
         witness: None,
     };
-    let (shell, _service, cx) = open_seeded("{}", Some(seed), cx);
-    frame(cx);
+    let (shell, _service, mut cx) = open_seeded("{}", Some(seed), cx);
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -57,20 +57,20 @@ fn rail_devices_hidden_rail_ignores_the_launch_seed(cx: &mut TestAppContext) {
         hostname: "testhost\n".into(),
         witness: None,
     };
-    let (shell, _service, cx) = open_seeded(r#"{"places":{"rail":"hidden"}}"#, Some(seed), cx);
-    frame(cx);
+    let (shell, _service, mut cx) = open_seeded(r#"{"places":{"rail":"hidden"}}"#, Some(seed), cx);
+    frame(&mut cx);
     assert!(
-        source(&shell, cx).read_with(cx, |source, _| source.devices.entries.is_empty()),
+        source(&shell, &mut cx).read_with(&cx, |source, _| source.devices.entries.is_empty()),
         "a rail hidden at launch lists fresh when it is revealed"
     );
 }
 
 #[gpui::test]
 fn rail_heading_line_box_preserves_the_board_group_pitch(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(SETTINGS, cx);
-    ready(&service, cx);
-    frame(cx);
-    let producer = producer(&shell, cx);
+    let (shell, service, mut cx) = open(SETTINGS, cx);
+    ready(&service, &mut cx);
+    frame(&mut cx);
+    let producer = producer(&shell, &mut cx);
     cx.update(|window, cx| {
         let producer = producer.read(cx);
         let laid = producer.laid.borrow();
@@ -105,10 +105,10 @@ fn rail_heading_line_box_preserves_the_board_group_pitch(cx: &mut TestAppContext
 
 #[gpui::test]
 fn rail_devices_unmounted_setting_keeps_optical_and_removable_rows(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(r#"{"places":{"showUnmounted":false}}"#, cx);
-    ready(&service, cx);
+    let (shell, service, mut cx) = open(r#"{"places":{"showUnmounted":false}}"#, cx);
+    ready(&service, &mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -123,19 +123,19 @@ fn rail_devices_unmounted_setting_keeps_optical_and_removable_rows(cx: &mut Test
 
 #[gpui::test]
 fn rail_devices_hidden_host_starts_no_jobs_and_withdrawal_parks_polling(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(r#"{"places":{"rail":"hidden"}}"#, cx);
-    frame(cx);
+    let (shell, service, mut cx) = open(r#"{"places":{"rail":"hidden"}}"#, cx);
+    frame(&mut cx);
     assert!(service.jobs.borrow().is_empty());
     let state = flea::jsondoc::parse(r#"{"places":{"rail":"shown"}}"#).unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&state, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&state, cx));
+    frame(&mut cx);
     assert_eq!(service.jobs.borrow().len(), 2);
-    ready(&service, cx);
+    ready(&service, &mut cx);
     let hidden = flea::jsondoc::parse(r#"{"places":{"rail":"hidden"}}"#).unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&hidden, cx));
-    frame(cx);
-    cx.executor().advance_clock(Duration::from_millis(20_000));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&hidden, cx));
+    frame(&mut cx);
+    cx.advance_clock(Duration::from_millis(20_000));
+    frame(&mut cx);
     assert_eq!(
         service.jobs.borrow().len(),
         2,

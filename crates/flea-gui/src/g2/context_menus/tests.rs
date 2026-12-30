@@ -93,10 +93,10 @@ pub(super) fn with<R>(
 }
 
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<Host>) {
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.simulate_next_frame(cx)
+        window.run_next_frame_callbacks(cx)
     })
     .unwrap();
 }

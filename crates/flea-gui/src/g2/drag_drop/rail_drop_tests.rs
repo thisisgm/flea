@@ -353,7 +353,7 @@ fn pb_drag_3_raildrop_entries_changing_under_a_held_drag_re_aim_it() {
         })
         .unwrap();
     frame(&mut vcx, handle);
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     frame(&mut vcx, handle);
     let (_, lines) = cue(&mut vcx, handle);
     assert!(

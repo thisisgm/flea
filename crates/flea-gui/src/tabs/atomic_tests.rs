@@ -4,9 +4,9 @@ use crate::ipc::Adapter;
 #[gpui::test]
 fn u25_tab_strip_keeps_its_completed_frame_until_the_pane_lands(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| shell.update(cx, |shell, cx| key(shell, "t", window, cx)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let before = cx.update(|_, cx| {
         shell
             .read(cx)
@@ -22,7 +22,7 @@ fn u25_tab_strip_keeps_its_completed_frame_until_the_pane_lands(cx: &mut TestApp
             shell.open_tab(0, "/next".into(), window, cx)
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert_eq!(
@@ -50,7 +50,7 @@ fn u25_tab_strip_keeps_its_completed_frame_until_the_pane_lands(cx: &mut TestApp
             land(shell, "/next", &[("one", false)], 3, window, cx);
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| {
         shell.update(cx, |shell, _| {
             let frame = &shell.strip.snapshot.as_ref().unwrap().frame;
@@ -73,14 +73,14 @@ fn u25_tab_strip_keeps_its_completed_frame_until_the_pane_lands(cx: &mut TestApp
 fn u25_held_centres_follow_identity_and_resize_the_completed_frame(cx: &mut TestAppContext) {
     use gpui::{px, size};
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
             key(shell, "t", window, cx);
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_tab(0, "/next".into(), window, cx);
@@ -104,7 +104,7 @@ fn u25_held_centres_follow_identity_and_resize_the_completed_frame(cx: &mut Test
             cx.notify();
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| {
         shell.update(cx, |shell, _| {
             let snapshot = shell.strip.snapshot.as_ref().unwrap();
@@ -156,14 +156,14 @@ fn u25_held_centres_follow_identity_and_resize_the_completed_frame(cx: &mut Test
 fn u25_press_identity_survives_removal_before_the_drag_threshold(cx: &mut TestAppContext) {
     use gpui::{point, px, Modifiers, MouseButton};
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
             key(shell, "t", window, cx);
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let (start, identity) = cx.update(|_, cx| {
         let shell = shell.read(cx);
         let bounds = shell.strip.bounds.get().unwrap();
@@ -206,7 +206,7 @@ fn u25_press_identity_survives_removal_before_the_drag_threshold(cx: &mut TestAp
 #[gpui::test]
 fn u25_a_tab_held_past_the_cap_draws_and_answers_its_centre(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_tab(0, "/held".into(), window, cx)
@@ -240,7 +240,7 @@ fn u25_a_tab_held_past_the_cap_draws_and_answers_its_centre(cx: &mut TestAppCont
             cx.notify();
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| {
         shell.update(cx, |shell, _| {
             assert!(
@@ -275,7 +275,7 @@ fn u25_a_tab_held_past_the_cap_draws_and_answers_its_centre(cx: &mut TestAppCont
 #[gpui::test]
 fn fix_views_2_ey517_a_loading_tab_is_labelled_by_its_live_path(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| shell.update(cx, |shell, cx| key(shell, "t", window, cx)));
     cx.run_until_parked();
     cx.update(|window, cx| {

@@ -16,9 +16,9 @@ fn record(argv: &[String]) -> crate::g2::open_with_properties::lane::Exit {
     (Some(0), String::new())
 }
 
-fn ready<'a>(cx: &'a mut TestAppContext, view: &str) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let (shell, cx) = open_in(cx, "default", view);
-    land(&shell, cx, "/files", vec![row("Music", true)], 1);
+fn ready(cx: &mut TestAppContext, view: &str) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_in(cx, "default", view);
+    land(&shell, &mut cx, "/files", vec![row("Music", true)], 1);
     OPENED.with(|opened| opened.borrow_mut().clear());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -55,13 +55,13 @@ fn opened(shell: &Entity<Shell>, cx: &mut VisualTestContext, path: &str) {
 }
 
 fn search(cx: &mut TestAppContext, view: &str) {
-    let (shell, cx) = ready(cx, view);
+    let (shell, mut cx) = ready(cx, view);
     cx.simulate_keystrokes("f s");
     let mut track = row("Music/Album/track-60.flac", false);
     track.icon = "audio-x-generic".into();
-    answer(&shell, cx, 1, vec![row("Music/Album", true), track]);
+    answer(&shell, &mut cx, 1, vec![row("Music/Album", true), track]);
     cx.simulate_keystrokes("end");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         assert_eq!(pane.cursor, 1, "Enter must target the file result");
         assert_eq!(
@@ -71,25 +71,25 @@ fn search(cx: &mut TestAppContext, view: &str) {
     });
     sent();
     cx.simulate_keystrokes("enter");
-    opened(&shell, cx, "/files/Music/Album/track-60.flac");
+    opened(&shell, &mut cx, "/files/Music/Album/track-60.flac");
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/files",
         "Enter does not reveal the file"
     );
     assert!(!sent().iter().any(|line| line.contains("\"searchclose\"")));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let search = &shell.panes[0].as_ref().unwrap().search.owner;
         assert!(
             search.active() && !search.session.leaving,
             "the results stay"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn filter(cx: &mut TestAppContext, view: &str, multiple: bool) {
-    let (shell, cx) = ready(cx, view);
+    let (shell, mut cx) = ready(cx, view);
     let mut track = row("track-60.flac", false);
     track.icon = "audio-x-generic".into();
     cx.update(|window, cx| {
@@ -106,7 +106,7 @@ fn filter(cx: &mut TestAppContext, view: &str, multiple: bool) {
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files/Music/Album",
         vec![row("Other", true), track],
         2,
@@ -123,7 +123,7 @@ fn filter(cx: &mut TestAppContext, view: &str, multiple: bool) {
         shell.receive(0, crate::backend::Backend::test_reply_line(&line), window, cx);
     }));
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(
             host.filter.owner.drawn(host.pane.held.listing).is_some(),
@@ -137,20 +137,20 @@ fn filter(cx: &mut TestAppContext, view: &str, multiple: bool) {
     if multiple {
         cx.simulate_keystrokes("end");
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         assert_eq!(pane.held.row(pane.cursor).unwrap().name, "track-60.flac");
     });
     cx.simulate_keystrokes("enter");
-    opened(&shell, cx, "/files/Music/Album/track-60.flac");
-    assert_eq!(asked(&shell, cx), "/files/Music/Album");
-    shell.read_with(cx, |shell, _| {
+    opened(&shell, &mut cx, "/files/Music/Album/track-60.flac");
+    assert_eq!(asked(&shell, &mut cx), "/files/Music/Album");
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell.panes[0].as_ref().unwrap().filter.owner.up(),
             "the filter stands over the folder it opened from"
         )
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -193,11 +193,11 @@ fn search_enter_opens_standing_filter_grid(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn search_enter_standing_filter_keeps_rail_enter(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx, "list");
+    let (shell, mut cx) = ready(cx, "list");
     cx.simulate_keystrokes("/ t enter tab");
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
     cx.update(|window, cx| {
@@ -209,7 +209,7 @@ fn search_enter_standing_filter_keeps_rail_enter(cx: &mut TestAppContext) {
         });
     });
     cx.simulate_keystrokes("home enter");
-    assert_eq!(asked(&shell, cx), std::env::var("HOME").unwrap());
-    no_open(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(asked(&shell, &mut cx), std::env::var("HOME").unwrap());
+    no_open(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

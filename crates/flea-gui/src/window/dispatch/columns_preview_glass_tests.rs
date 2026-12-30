@@ -8,7 +8,7 @@ use gpui::WindowBackgroundAppearance;
 
 #[gpui::test]
 fn glass_p1_columns_preview_and_archive_paint_lifted_names(cx: &mut TestAppContext) {
-    let (shell, cx) = host::open(cx, "/files");
+    let (shell, mut cx) = host::open(cx, "/files");
     let colors = r##"
 mode = "light"
 muted = "#acb0be"
@@ -29,15 +29,15 @@ foreground = "#4c4f69"
 
     let mut row = host::file("pack.zip", "package-x-generic", "Archive", 0o100644);
     row.rule_hidden = true;
-    super::super::test_shell::land(&shell, cx, "/files", vec![row], 1);
-    let lines = host::local(&shell, cx, "/files");
+    super::super::test_shell::land(&shell, &mut cx, "/files", vec![row], 1);
+    let lines = host::local(&shell, &mut cx, "/files");
     host::meta(
         &shell,
-        cx,
+        &mut cx,
         &lines,
         r#","entries":2,"names":[{"n":".secret","d":false},{"n":"readme","d":false}]"#,
     );
-    host::pump(cx);
+    host::pump(&mut cx);
 
     let glass_muted = theme.glass.chrome_inks.expect("glass roles")[2];
     assert_ne!(theme.muted, glass_muted);
@@ -53,7 +53,7 @@ foreground = "#4c4f69"
         let (entries, name) = cx.update(|window, cx| {
             glass::mount(window, appearance, cx);
             window.refresh();
-            capture_name_ink(|| capture_inks(|| window.draw(cx).clear(cx)))
+            capture_name_ink(|| capture_inks(|| window.draw(cx)))
         });
         assert_eq!(
             (name, entries.as_slice()),
@@ -71,7 +71,7 @@ fn glass_p1_columns_document_paints_lifted_syntax(cx: &mut TestAppContext) {
     };
     use WindowBackgroundAppearance::{Opaque, Transparent};
 
-    let (shell, cx) = host::open(cx, "/files");
+    let (shell, mut cx) = host::open(cx, "/files");
     let colors =
         "background='#2e3440'\ndark_background='#222730'\nforeground='#d8dee9'\nmagenta='#506175'";
     let theme = Theme {
@@ -99,20 +99,20 @@ fn glass_p1_columns_document_paints_lifted_syntax(cx: &mut TestAppContext) {
     });
 
     let row = host::file("main.rs", "text-x-rust", "Rust source code", 0o100644);
-    super::super::test_shell::land(&shell, cx, "/files", vec![row], 1);
-    let lines = host::local(&shell, cx, "/files");
+    super::super::test_shell::land(&shell, &mut cx, "/files", vec![row], 1);
+    let lines = host::local(&shell, &mut cx, "/files");
     let code = host::ask(&lines, "code");
-    host::meta(&shell, cx, &lines, r#","lines":1"#);
+    host::meta(&shell, &mut cx, &lines, r#","lines":1"#);
     host::answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"styled","first":{},"total":1,"lines":[[5,"fn"]]}}"#,
             host::field(code, "token"),
             host::field(code, "first")
         ),
     );
-    host::pump(cx);
+    host::pump(&mut cx);
 
     for (appearance, expected) in [
         (Transparent, &lifted),
@@ -122,9 +122,9 @@ fn glass_p1_columns_document_paints_lifted_syntax(cx: &mut TestAppContext) {
         cx.update(|window, cx| {
             glass::mount(window, appearance, cx);
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
-        let capture = shell.read_with(cx, |shell, cx| {
+        let capture = shell.read_with(&cx, |shell, cx| {
             let preview = shell
                 .selection_preview(0)
                 .expect("selection preview")

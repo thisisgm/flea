@@ -39,7 +39,7 @@ fn vf4_markdown_source_uses_the_body_line_box(cx: &mut TestAppContext) {
         accent_frame: theme.accent_frame,
         inks: theme.code_inks,
     };
-    let (view, cx) = cx.add_window_view(move |_, cx| {
+    let (view, mut cx) = cx.add_window_view(move |_, cx| {
         let mut view = MarkdownView::new(
             palette,
             tokens(false),
@@ -51,7 +51,7 @@ fn vf4_markdown_source_uses_the_body_line_box(cx: &mut TestAppContext) {
         view._tasks.clear();
         view
     });
-    view.update(cx, |view, _| {
+    view.update(&mut cx, |view, _| {
         view.source_frame(900., 600.);
         assert_eq!(view.source.frame.line, 20.);
         view.tokens.body = 18.;

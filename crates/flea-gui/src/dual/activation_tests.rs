@@ -13,7 +13,7 @@ fn u26_dual_activation_presents_the_secondary_only_with_a_complete_listing(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -67,7 +67,7 @@ fn u26_dual_activation_presents_the_secondary_only_with_a_complete_listing(
 #[gpui::test]
 fn u26_cancelled_dual_activation_never_blinks_back_when_rows_arrive(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -104,7 +104,7 @@ fn u26_dual_activation_uses_the_existing_fallback_and_shows_a_stopped_secondary(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -131,7 +131,7 @@ fn u26_dual_activation_uses_the_existing_fallback_and_shows_a_stopped_secondary(
 #[gpui::test]
 fn rem_j2_dual_reentry_and_start_pane_keep_the_live_host(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {

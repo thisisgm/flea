@@ -15,6 +15,7 @@ use gpui::{point, px, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, Visu
 use std::sync::Arc;
 
 fn table(cx: &mut TestAppContext, handle: gpui::WindowHandle<crate::window::root::Root>) -> Json {
+    cx.run_until_parked_with_frame();
     let reply = read(cx, handle, "previewTable", &[]);
     assert_eq!(reply.code, 0, "{reply:?}");
     jsondoc::parse(&reply.stdout).unwrap()
@@ -130,7 +131,7 @@ fn vf_readers_table_reports_painted_geometry_and_wheel_position(cx: &mut TestApp
         source: gpui::ScrollSource::Pointer,
         modifiers: Default::default(),
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    VisualTestContext::from_window(handle.into(), cx).run_until_parked_with_frame();
     let after = table(cx, handle);
     assert_eq!(after.get("scrollX").and_then(Json::as_f64), Some(288.));
     assert_eq!(before.get("view"), after.get("view"));
@@ -185,7 +186,7 @@ fn vfix_table_markdown_source_wheel_moves_by_source_rows(cx: &mut TestAppContext
     });
 
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let position = visual.debug_bounds("pv1-doc").unwrap().center();
     let line = visual.read(|cx| view.read(cx).source.frame.line);
     assert!(line > 0., "Source rows are laid out");

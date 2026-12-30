@@ -4,13 +4,14 @@ use super::{
     side_button_tests::{echo, landed},
     tests::fixture::{fixture, Fixture},
 };
+use gpui::Platform as _;
 use gpui::{ClipboardItem, TestAppContext};
 
 pub(super) const OPEN: &str = r#"{"folder":"/d"}"#;
 pub(super) const FILE: &str = r#","failed":true,"mode":33188"#;
 pub(super) const MISSING: &str = r#","failed":true"#;
 
-pub(super) fn opened<'a>(cx: &'a mut TestAppContext, request: &str) -> Fixture<'a> {
+pub(super) fn opened(cx: &mut TestAppContext, request: &str) -> Fixture {
     let mut f = fixture(cx, request, None);
     f.cx.run_until_parked();
     listed(&mut f, "/d");
@@ -44,7 +45,10 @@ pub(super) fn listed(f: &mut Fixture, path: &str) {
 
 pub(super) fn paste(f: &mut Fixture, text: &str) -> Vec<String> {
     let before = f.listing.sent().len();
-    f.cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
+    f.cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        ClipboardItem::new_string(text.into()),
+    );
     f.cx.simulate_keystrokes("ctrl-v");
     f.cx.run_until_parked();
     f.listing.sent().split_off(before)

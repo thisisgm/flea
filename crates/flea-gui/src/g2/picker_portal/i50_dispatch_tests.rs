@@ -99,7 +99,7 @@ fn i50_picker_cancel_detaches_the_mounted_path(cx: &mut TestAppContext) {
     f.cx.run_until_parked();
     let path = f.update(|picker, cx| picker.browse.path_view(cx));
     f.cx.update(|window, cx| path.update(cx, |path, cx| path.open(window, cx)));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     f.cx.update(|window, cx| {
         path.update(cx, |path, cx| {
             path.replace_and_mark_text_in_range(None, "/d/\u{65e5}", None, window, cx);

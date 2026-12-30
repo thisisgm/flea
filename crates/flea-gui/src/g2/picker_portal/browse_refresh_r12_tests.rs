@@ -26,12 +26,12 @@ fn drain_windows(f: &mut Fixture, mut after: usize, names: &[String], stamp: usi
     replies
 }
 
-fn sparse<'a>(
-    cx: &'a mut TestAppContext,
+fn sparse(
+    cx: &mut TestAppContext,
     grid: bool,
     matches: &[usize],
     bottom: bool,
-) -> (Fixture<'a>, Vec<String>) {
+) -> (Fixture, Vec<String>) {
     let names: Vec<_> = (0..1000)
         .map(|i| {
             let suffix = if matches.contains(&i) {

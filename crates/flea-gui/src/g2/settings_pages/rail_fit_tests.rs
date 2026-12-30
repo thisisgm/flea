@@ -33,19 +33,22 @@ fn languages() -> Vec<String> {
 fn every_rail_label_stays_inside_its_row_in_every_language() {
     // The platform's own shaper and fonts, so a Tamil label measures as it draws.
     let platform = gpui_platform::current_platform(true).text_system();
-    let mut app =
-        gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, platform);
+    let mut app = gpui::TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
     let cx = &mut app;
     let languages = languages();
     assert!(languages.iter().any(|language| language == "ta"));
     for language in &languages {
-        let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(settings_in(language), cx));
+        let (view, mut cx) =
+            cx.add_window_view(|_, cx| SettingsView::new(settings_in(language), cx));
         cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         for section in SECTIONS {
             let id = section.id;
             let row = view
-                .read_with(cx, |view, _| view.probe.bounds(&format!("rail:{id}")))
+                .read_with(&cx, |view, _| view.probe.bounds(&format!("rail:{id}")))
                 .unwrap_or_else(|| panic!("{language}: the {id} rail row is drawn"));
             let selector: &'static str =
                 Box::leak(format!("settings-rail-label-{id}").into_boxed_str());
@@ -65,20 +68,22 @@ fn every_rail_label_stays_inside_its_row_in_every_language() {
 #[test]
 fn focused_preview_section_wraps_without_displacing_the_next_hit_target() {
     let platform = gpui_platform::current_platform(true).text_system();
-    let mut app =
-        gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, platform);
-    let (view, cx) = app.add_window_view(|window, cx| {
+    let mut app = gpui::TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
+    let (view, mut cx) = app.add_window_view(|window, cx| {
         let view = SettingsView::new(settings_in("uk"), cx);
         window.focus(&view.focus, cx);
         view
     });
     cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(730.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let next = view.read_with(cx, |view, _| view.probe.bounds("rail:keys").unwrap());
+    cx.update(|window, cx| window.draw(cx));
+    let next = view.read_with(&cx, |view, _| view.probe.bounds("rail:keys").unwrap());
     cx.simulate_keystrokes("tab j j j");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let label = cx.debug_bounds("settings-rail-label-preview").unwrap();
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.section, "preview");
         assert_eq!(view.panel.side, super::Side::Rail);
         let row = view.probe.bounds("rail:preview").unwrap();

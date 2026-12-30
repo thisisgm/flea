@@ -19,8 +19,10 @@ const NOTES: [&str; 6] = [
 #[test]
 fn i18n_fit_drive_switch_notes_are_never_cut_at_text_12_and_14() {
     let platform = gpui_platform::current_platform(true).text_system();
-    let mut app =
-        gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, platform);
+    let mut app = gpui::TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
     app.update(|cx| {
         cx.text_system()
             .add_fonts(vec![std::borrow::Cow::Borrowed(
@@ -41,7 +43,7 @@ fn i18n_fit_drive_switch_notes_are_never_cut_at_text_12_and_14() {
                 Facts::default(),
                 crate::row::fit_tests::catalog(code),
             );
-            let (view, cx) = app.add_window_view(|_, cx| {
+            let (view, mut cx) = app.add_window_view(|_, cx| {
                 let mut view = SettingsView::new(panel, cx);
                 view.typeface = view.typeface.at_base(size);
                 view.typeface.font = gpui::font("JetBrains Mono");

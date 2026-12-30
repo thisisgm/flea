@@ -245,6 +245,7 @@ fn listen(viewport: &Viewport, bounds: Bounds<Pixels>, hitbox: Hitbox, window: &
         let (delta, lines) = match e.delta {
             ScrollDelta::Pixels(p) => (-f32::from(p.y), false),
             ScrollDelta::Lines(l) => (-l.y, true),
+            ScrollDelta::Pages(p) => (-p.y, true),
         };
         let (x, y) = local(e.position);
         let mut live = live.borrow_mut();

@@ -346,8 +346,7 @@ fn u06_live_menu_closing_rearms_a_watch_that_fired_under_the_menu(cx: &mut TestA
         host.nav.watch.due = Some(host.pane.now());
     });
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(401));
+    cx.advance_clock(std::time::Duration::from_millis(401));
     cx.run_until_parked();
     update(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();

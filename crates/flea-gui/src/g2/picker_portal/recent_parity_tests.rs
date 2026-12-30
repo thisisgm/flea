@@ -7,7 +7,7 @@ use gpui::TestAppContext;
 fn draw(f: &mut Fixture) {
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     f.cx.run_until_parked();
 }

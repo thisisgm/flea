@@ -11,7 +11,10 @@ fn native31_registered_column_active_rect_is_actual_mounted_track() {
     });
     host::frame(&mut cx, handle);
     for width in [1400., 1100.] {
-        cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(width), gpui::px(700.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(gpui::size(gpui::px(width), gpui::px(700.)));
         host::frame(&mut cx, handle);
         let mut click_at = None;
         host::change(&mut cx, handle, |shell, window, cx| {
@@ -103,7 +106,10 @@ fn native31_file_without_preview_paints_its_mounted_right_hairline() {
     });
     host::frame(&mut cx, handle);
     for width in [1400., 1280., 900., 1400.] {
-        cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(width), gpui::px(700.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(gpui::size(gpui::px(width), gpui::px(700.)));
         for populated in [true, false] {
             host::change(&mut cx, handle, |shell, window, cx| {
                 let host = shell.panes[0].as_mut().unwrap();

@@ -38,7 +38,7 @@ pub(super) fn receive(
     let unreadable = |why| Err((RasterRefusal::Unreadable, why));
     let until = Instant::now() + DEADLINE + GRACE;
     let mut refusal = RasterRefusal::Unreadable;
-    let mut frames: Vec<image::Frame> = Vec::new();
+    let mut frames: Vec<gpui::ImageFrame> = Vec::new();
     let mut spanned: u64 = 0;
     loop {
         // Returning drops the socket, and the worker ends a child whose caller hung up.
@@ -92,7 +92,7 @@ pub(super) fn receive(
             }
             ([wire::END], []) if !frames.is_empty() => {
                 return Ok(Heard::Whole(
-                    Arc::new(RenderImage::new(std::mem::take(&mut frames))),
+                    Arc::new(RenderImage::from_frames(std::mem::take(&mut frames))),
                     true,
                 ));
             }

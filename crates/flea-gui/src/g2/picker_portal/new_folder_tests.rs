@@ -3,7 +3,7 @@ use super::process::Line;
 use super::tests::fixture::{fixture, Fixture};
 use gpui::{Modifiers, TestAppContext};
 
-fn seeded(cx: &mut TestAppContext) -> Fixture<'_> {
+fn seeded(cx: &mut TestAppContext) -> Fixture {
     let f = fixture(cx, r#"{"mode":"save","folder":"/d","name":"a.txt"}"#, None);
     f.listing
         .say(Line::Reply(r#"{"t":"listed","n":2,"path":"/d"}"#.into()));
@@ -15,7 +15,7 @@ fn seeded(cx: &mut TestAppContext) -> Fixture<'_> {
 fn open_card(f: &mut Fixture) {
     let at = f.cx.debug_bounds("picker-new-folder").unwrap().center();
     f.cx.simulate_click(at, Modifiers::none());
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
 }
 
 fn mkdirs(f: &Fixture) -> Vec<String> {
@@ -46,6 +46,7 @@ fn card_focused(f: &mut Fixture) -> bool {
 }
 
 fn save_focused(f: &mut Fixture) -> bool {
+    f.cx.run_until_parked_with_frame();
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         let field = picker.read(cx).browse.filename.clone().unwrap();
@@ -77,7 +78,7 @@ fn picker_new_folder_names_the_folder_before_it_is_made(cx: &mut TestAppContext)
     f.checks.say(Line::Reply(
         r#"{"t":"picker","id":1,"op":"save","ok":true,"review":1,"path":"/d/a.txt","collision":false}"#.into(),
     ));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     open_card(&mut f);
     assert!(
         mkdirs(&f).is_empty(),
@@ -130,7 +131,7 @@ fn picker_new_folder_names_the_folder_before_it_is_made(cx: &mut TestAppContext)
     f.listing.say(Line::Reply(
         r#"{"t":"listed","n":0,"path":"/d/Invoices"}"#.into(),
     ));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert_eq!(
         f.read(|picker| picker.chrome.history.clone()),
         ["/d"],
@@ -318,7 +319,7 @@ fn picker_new_folder_refusal_after_the_card_closed_is_said(cx: &mut TestAppConte
     open_card(&mut f);
     f.cx.simulate_input("sub");
     f.cx.simulate_keystrokes("enter");
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let at = f.cx.debug_bounds("op1-button-0").unwrap().center();
     f.cx.simulate_click(at, Modifiers::none());
     f.cx.run_until_parked();

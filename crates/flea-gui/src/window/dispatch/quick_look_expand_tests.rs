@@ -58,7 +58,7 @@ fn enable_open_expanded(
 
 #[gpui::test]
 fn e_expands_and_toggles_back_for_every_quick_look_kind(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _script) = mounted(cx);
+    let (shell, mut cx, _requests, _script) = mounted(cx);
     cx.simulate_resize(size(px(1200.), px(760.)));
     let cases = [
         ("photo.png", "image-png"),
@@ -80,22 +80,30 @@ fn e_expands_and_toggles_back_for_every_quick_look_kind(cx: &mut TestAppContext)
     ];
     let mut rows = vec![row("alpha", true)];
     rows.extend(cases.iter().map(|(name, icon)| file(name, icon)));
-    land(&shell, cx, "/files", rows, 2);
+    land(&shell, &mut cx, "/files", rows, 2);
 
     for (offset, (name, _)) in cases.iter().enumerate() {
-        open_row(&shell, cx, offset + 1);
-        let (rest, viewport, expanded) = card_bounds(&shell, cx);
+        open_row(&shell, &mut cx, offset + 1);
+        let (rest, viewport, expanded) = card_bounds(&shell, &mut cx);
         assert!(!expanded, "{name} opens unexpanded by default");
-        assert_eq!(read(&shell, cx, "previewExpanded", &[]), "false", "{name}");
+        assert_eq!(
+            read(&shell, &mut cx, "previewExpanded", &[]),
+            "false",
+            "{name}"
+        );
         assert!(
             rest.size.width < viewport.width && rest.size.height < viewport.height,
             "{name} unexpanded card is inset: {rest:?} in {viewport:?}"
         );
 
-        press(cx, "e");
-        let (full, viewport, expanded) = card_bounds(&shell, cx);
+        press(&mut cx, "e");
+        let (full, viewport, expanded) = card_bounds(&shell, &mut cx);
         assert!(expanded, "{name} expands on e");
-        assert_eq!(read(&shell, cx, "previewExpanded", &[]), "true", "{name}");
+        assert_eq!(
+            read(&shell, &mut cx, "previewExpanded", &[]),
+            "true",
+            "{name}"
+        );
         assert_eq!(
             (
                 full.origin.x,
@@ -107,42 +115,46 @@ fn e_expands_and_toggles_back_for_every_quick_look_kind(cx: &mut TestAppContext)
             "{name} fills the whole window when expanded"
         );
         if *name == "book.pdf" {
-            let View::Pdf(pdf) = mounted_view(&shell, cx) else {
+            let View::Pdf(pdf) = mounted_view(&shell, &mut cx) else {
                 panic!("PDF view");
             };
             assert!(
-                pdf.read_with(cx, |pdf, _| pdf.viewer.as_ref().unwrap().expanded),
+                pdf.read_with(&cx, |pdf, _| pdf.viewer.as_ref().unwrap().expanded),
                 "PDF viewer flag agrees with expanded card"
             );
         }
         if *name == "report.docx" {
-            let View::Office(office) = mounted_view(&shell, cx) else {
+            let View::Office(office) = mounted_view(&shell, &mut cx) else {
                 panic!("Office view");
             };
             assert!(
-                office.read_with(cx, |office, cx| {
+                office.read_with(&cx, |office, cx| {
                     office.pdf.read(cx).viewer.as_ref().unwrap().expanded
                 }),
                 "Office PDF viewer flag stays synced while pending"
             );
         }
 
-        press(cx, "e");
-        let (back, _, expanded) = card_bounds(&shell, cx);
+        press(&mut cx, "e");
+        let (back, _, expanded) = card_bounds(&shell, &mut cx);
         assert!(!expanded, "{name} collapses on second e");
-        assert_eq!(read(&shell, cx, "previewExpanded", &[]), "false", "{name}");
+        assert_eq!(
+            read(&shell, &mut cx, "previewExpanded", &[]),
+            "false",
+            "{name}"
+        );
         assert_eq!(back, rest, "{name} returns to its original card rect");
 
-        press(cx, "escape");
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "false", "{name}");
-        assert_eq!(read(&shell, cx, "previewExpanded", &[]), "", "{name}");
+        press(&mut cx, "escape");
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false", "{name}");
+        assert_eq!(read(&shell, &mut cx, "previewExpanded", &[]), "", "{name}");
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn quick_look_expanded_setting_opens_expanded_and_e_toggles_for_that_card(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, script) = mounted(cx);
+    let (shell, mut cx, _requests, script) = mounted(cx);
     cx.simulate_resize(size(px(1200.), px(760.)));
     let cases = [
         ("photo.png", "image-png"),
@@ -154,16 +166,20 @@ fn quick_look_expanded_setting_opens_expanded_and_e_toggles_for_that_card(cx: &m
     ];
     let mut rows = vec![row("alpha", true)];
     rows.extend(cases.iter().map(|(name, icon)| file(name, icon)));
-    land(&shell, cx, "/files", rows.clone(), 2);
-    enable_open_expanded(&shell, cx, true);
-    land(&shell, cx, "/files", rows, 3);
+    land(&shell, &mut cx, "/files", rows.clone(), 2);
+    enable_open_expanded(&shell, &mut cx, true);
+    land(&shell, &mut cx, "/files", rows, 3);
 
     for (offset, (name, _)) in cases.iter().enumerate() {
         let starts_before = script.starts.borrow().len();
-        open_row(&shell, cx, offset + 1);
-        let (full, viewport, expanded) = card_bounds(&shell, cx);
+        open_row(&shell, &mut cx, offset + 1);
+        let (full, viewport, expanded) = card_bounds(&shell, &mut cx);
         assert!(expanded, "{name} opens expanded when setting is on");
-        assert_eq!(read(&shell, cx, "previewExpanded", &[]), "true", "{name}");
+        assert_eq!(
+            read(&shell, &mut cx, "previewExpanded", &[]),
+            "true",
+            "{name}"
+        );
         assert_eq!(
             (
                 full.origin.x,
@@ -184,25 +200,29 @@ fn quick_look_expanded_setting_opens_expanded_and_e_toggles_for_that_card(cx: &m
             );
         }
         if *name == "book.pdf" {
-            let View::Pdf(pdf) = mounted_view(&shell, cx) else {
+            let View::Pdf(pdf) = mounted_view(&shell, &mut cx) else {
                 panic!("PDF view");
             };
             assert!(
-                pdf.read_with(cx, |pdf, _| pdf.viewer.as_ref().unwrap().expanded),
+                pdf.read_with(&cx, |pdf, _| pdf.viewer.as_ref().unwrap().expanded),
                 "PDF opens with viewer.expanded true"
             );
         }
 
         // Pressing e toggles back for this card without turning off the setting.
-        press(cx, "e");
-        let (shrunk, viewport, expanded) = card_bounds(&shell, cx);
+        press(&mut cx, "e");
+        let (shrunk, viewport, expanded) = card_bounds(&shell, &mut cx);
         assert!(!expanded, "{name} toggles back on e");
-        assert_eq!(read(&shell, cx, "previewExpanded", &[]), "false", "{name}");
+        assert_eq!(
+            read(&shell, &mut cx, "previewExpanded", &[]),
+            "false",
+            "{name}"
+        );
         assert!(
             shrunk.size.width < viewport.width && shrunk.size.height < viewport.height,
             "{name} shrinks back inside window"
         );
-        let stored = shell.read_with(cx, |shell, _| {
+        let stored = shell.read_with(&cx, |shell, _| {
             shell
                 .launch
                 .settings
@@ -218,11 +238,11 @@ fn quick_look_expanded_setting_opens_expanded_and_e_toggles_for_that_card(cx: &m
         );
 
         // Closing and reopening starts expanded again.
-        press(cx, "escape");
-        open_row(&shell, cx, offset + 1);
-        let (_, _, reopened) = card_bounds(&shell, cx);
+        press(&mut cx, "escape");
+        open_row(&shell, &mut cx, offset + 1);
+        let (_, _, reopened) = card_bounds(&shell, &mut cx);
         assert!(reopened, "next Quick Look card opens expanded again");
-        press(cx, "escape");
+        press(&mut cx, "escape");
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

@@ -85,13 +85,13 @@ fn u13_fix4_pending_collision_escape_releases_focus_and_sends_no_transfer(cx: &m
         .unwrap();
     assert!(second_lines().unwrap().contains("collisions"));
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     handle.update(&mut visual, |root, window, cx| root.shell.update(cx, |shell, cx| {
         shell.receive(1, crate::backend::Event::Operations(r#"{"t":"collisions","id":1,"total":1,"names":[{"n":"notes.txt","d":false,"i":""}],"mergeable":false}"#.into()), window, cx);
     })).unwrap();
     visual.run_until_parked();
     visual.simulate_keystrokes("escape");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(collision.read_with(&visual, |view, _| matches!(
         view.drawn_dialog(),
         Some(Dialog::Collide { .. })
@@ -99,7 +99,7 @@ fn u13_fix4_pending_collision_escape_releases_focus_and_sends_no_transfer(cx: &m
     let focus = collision.read_with(&visual, |view, _| view.editor.focus.clone().unwrap());
     assert!(visual.update(|window, _| focus.is_focused(window)));
     visual.simulate_keystrokes("escape");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(collision.read_with(&visual, |view, _| !view.model.open()
         && view.model.collide.state() == "idle"));
     assert_eq!(
@@ -240,7 +240,7 @@ fn u13_fix4_copy_confirm_copy_queue_keeps_keyboard_and_originating_backends(
         .unwrap();
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     visual.simulate_keystrokes("escape");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(second.read_with(&visual, |view, _| matches!(
         view.drawn_dialog(),
         Some(Dialog::Delete {
@@ -256,7 +256,7 @@ fn u13_fix4_copy_confirm_copy_queue_keeps_keyboard_and_originating_backends(
         })
         .unwrap();
     visual.simulate_keystrokes("enter");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(!second.read_with(&visual, |view, _| view.model.open()));
     assert!(first.read_with(&visual, |view, _| matches!(
         view.drawn_dialog(),
@@ -265,7 +265,7 @@ fn u13_fix4_copy_confirm_copy_queue_keeps_keyboard_and_originating_backends(
     visual.simulate_input("/after");
     assert_eq!(super::field_tests::state(&first, &visual).0, "/after");
     visual.simulate_keystrokes("escape");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert_eq!(
         first_lines().as_deref(),
         Some(r#"{"c":"menuaction","op":"close","id":71}"#)
@@ -313,7 +313,7 @@ fn i50_ime_blur_commits_the_composition(cx: &mut TestAppContext) {
     // A pointer submit blurs the field mid-composition; the preedit commits as shown.
     let copy = visual.debug_bounds("op1-button-1").unwrap();
     visual.simulate_click(copy.center(), Modifiers::none());
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(view.read_with(&visual, |v, _| v.editor.entry.marked.is_none()));
     let (path, _, busy) = super::field_tests::state(&view, &visual);
     assert_eq!((path.as_str(), busy), ("/dir\u{3081}", true));

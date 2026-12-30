@@ -15,9 +15,9 @@ fn receive(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext, line
 
 #[gpui::test]
 fn gh350_enter_resolves_offscreen_marks_before_one_ordered_handoff(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
+    let (shell, mut cx, _, _keep) = shell(cx);
     cx.simulate_keystrokes("f5");
-    let count = shell.read_with(cx, |shell, _| {
+    let count = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.first_count()
     });
     let rows = (0..count)
@@ -32,16 +32,16 @@ fn gh350_enter_resolves_offscreen_marks_before_one_ordered_handoff(cx: &mut Test
             )
         })
         .collect();
-    land_on(&shell, cx, 0, "/files", rows, 1000, 2);
+    land_on(&shell, &mut cx, 0, "/files", rows, 1000, 2);
     assert!(
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let held = &shell.panes[0].as_ref().unwrap().pane.held;
             held.row(900).is_none() && held.row(901).is_none()
         }),
         "the marked tail must really be outside the held window"
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .pane
@@ -50,13 +50,13 @@ fn gh350_enter_resolves_offscreen_marks_before_one_ordered_handoff(cx: &mut Test
         2,
         "the fresh listing must have landed"
     );
-    assert!(!shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()));
-    set_cursor(&shell, cx, 0);
+    assert!(!shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()));
+    set_cursor(&shell, &mut cx, 0);
     let (backend, mut requests) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![0, 1, 900, 901]
     });
     cx.simulate_keystrokes("enter");
@@ -65,7 +65,7 @@ fn gh350_enter_resolves_offscreen_marks_before_one_ordered_handoff(cx: &mut Test
         launched().is_empty(),
         "Enter must resolve every marked row before launching, including offscreen rows"
     );
-    let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.sequence);
     let snapshot = requests().expect("Enter requests the backend snapshot");
     assert!(
         snapshot.contains(r#""rows":[0,1,900,901]"#) && snapshot.contains(r#""listing":2"#),
@@ -73,7 +73,7 @@ fn gh350_enter_resolves_offscreen_marks_before_one_ordered_handoff(cx: &mut Test
     );
     receive(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"count":4,"kinds":[32768,32768,32768,32768]}}"#
         ),
@@ -86,63 +86,63 @@ fn gh350_enter_resolves_offscreen_marks_before_one_ordered_handoff(cx: &mut Test
     let reply = format!(
         r#"{{"t":"menuaction","op":"validate","action":"open","id":{id},"ok":true,"paths":["/files/one.png","/files/two.png","/files/three.png","/files/notes.txt"]}}"#
     );
-    receive(&shell, cx, &reply);
+    receive(&shell, &mut cx, &reply);
     assert_eq!(
         launched(),
         ["/files/one.png /files/two.png /files/three.png /files/notes.txt"]
     );
-    receive(&shell, cx, &reply);
+    receive(&shell, &mut cx, &reply);
     assert!(
         launched().is_empty(),
         "duplicate replies cannot launch twice"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_marked_folder_with_files_refuses_without_navigating(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    set_cursor(&shell, cx, 0);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _, _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 0);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
     });
     cx.simulate_keystrokes("enter");
     assert_eq!(
-        super::test_shell::asked(&shell, cx),
+        super::test_shell::asked(&shell, &mut cx),
         "/files",
         "a mixed batch must not enter its cursor folder"
     );
-    let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.sequence);
     receive(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"count":2,"kinds":[16877,33188]}}"#
         ),
     );
     assert!(launched().is_empty());
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A folder can’t be opened together with files."
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_changed_selection_discards_a_late_snapshot(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    set_cursor(&shell, cx, 1);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _, _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![1, 3]
     });
     cx.simulate_keystrokes("enter");
-    let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
-    shell.update(cx, |shell, _| {
+    let id = shell.read_with(&cx, |shell, _| shell.menu.sequence);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     receive(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"kinds":[32768,32768]}}"#
         ),
@@ -158,41 +158,44 @@ fn gh350_changed_selection_discards_a_late_snapshot(cx: &mut TestAppContext) {
         ["/files/notes.txt"],
         "the abandoned resolution releases the single-flight lane"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_incomplete_snapshot_refuses_instead_of_opening_a_subset(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    set_cursor(&shell, cx, 1);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _, _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![1, 3]
     });
     cx.simulate_keystrokes("enter");
-    let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.sequence);
     receive(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"kinds":[32768]}}"#),
     );
     assert!(launched().is_empty());
-    assert_eq!(status(&shell, cx), "Some marked files haven’t loaded yet.");
-    quit(&shell, cx);
+    assert_eq!(
+        status(&shell, &mut cx),
+        "Some marked files haven’t loaded yet."
+    );
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_enter_with_one_marked_cursor_folder_keeps_single_folder_navigation(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _, _keep) = shell(cx);
-    set_cursor(&shell, cx, 0);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _, _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 0);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![0]
     });
     cx.simulate_keystrokes("enter");
-    assert_eq!(super::test_shell::asked(&shell, cx), "/files/alpha");
+    assert_eq!(super::test_shell::asked(&shell, &mut cx), "/files/alpha");
     assert!(launched().is_empty());
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 pub(super) fn resolve_archive(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) {
@@ -213,13 +216,13 @@ pub(super) fn resolve_archive(shell: &Entity<crate::state::Shell>, cx: &mut Visu
 
 #[gpui::test]
 fn gh350_one_marked_archive_uses_quick_look_for_its_validated_row(cx: &mut TestAppContext) {
-    let (shell, cx, (actions, _), _keep) = shell(cx);
-    set_cursor(&shell, cx, 1);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, (actions, _), _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![2]
     });
     cx.simulate_keystrokes("enter");
-    resolve_archive(&shell, cx);
+    resolve_archive(&shell, &mut cx);
     assert!(
         launched().is_empty(),
         "a marked archive must never reach an external handler"
@@ -227,26 +230,26 @@ fn gh350_one_marked_archive_uses_quick_look_for_its_validated_row(cx: &mut TestA
     // The preview family owns the key, so the archive opens Quick Look instead of handing preview on.
     assert!(actions.borrow().is_empty(), "{:?}", actions.borrow());
     assert_eq!(
-        looking(&shell, cx),
+        looking(&shell, &mut cx),
         "true",
         "the marked archive opens in Quick Look"
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+        shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
         2
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
-    let (shell, cx, (actions, _), _keep) = shell(cx);
+    let (shell, mut cx, (actions, _), _keep) = shell(cx);
     cx.simulate_keystrokes("f5");
-    let count = shell.read_with(cx, |shell, _| {
+    let count = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.first_count()
     });
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         (0..count)
@@ -255,12 +258,12 @@ fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
         1000,
         2,
     );
-    assert!(shell.read_with(cx, |shell, _| {
+    assert!(shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         !host.pane.busy() && host.pane.held.listing == 2 && host.pane.held.row(900).is_none()
     }));
     let (backend, mut windows) = Backend::test_channel();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.backend = Some(backend);
         *host.selected = vec![900];
@@ -275,7 +278,7 @@ fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
         }
     });
     cx.simulate_keystrokes("enter");
-    resolve_archive(&shell, cx);
+    resolve_archive(&shell, &mut cx);
     assert!(
         launched().is_empty(),
         "the offscreen archive must stay inside Flea"
@@ -285,7 +288,7 @@ fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
         "Quick Look waits for its own row"
     );
     assert_eq!(
-        looking(&shell, cx),
+        looking(&shell, &mut cx),
         "false",
         "Quick Look waits for its own row"
     );
@@ -333,13 +336,13 @@ fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
     // The preview family owns the key, so the archive opens Quick Look instead of handing preview on.
     assert!(actions.borrow().is_empty(), "{:?}", actions.borrow());
     assert_eq!(
-        looking(&shell, cx),
+        looking(&shell, &mut cx),
         "true",
         "the marked archive opens in Quick Look"
     );
     assert!(launched().is_empty());
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .pane
@@ -350,7 +353,7 @@ fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
             .clone()),
         "backup.tar.zst"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]

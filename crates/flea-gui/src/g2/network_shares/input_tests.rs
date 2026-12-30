@@ -44,7 +44,7 @@ fn uish_misc_native_protocol_click_keeps_a_visible_field_and_its_selection(
 ) {
     use super::dialog::Focus;
     let (_root, catalog) = catalog();
-    let (host, cx) = cx.add_window_view(|_, cx| GlobalKey {
+    let (host, mut cx) = cx.add_window_view(|_, cx| GlobalKey {
         card: cx.new(|cx| NetworkView::new(catalog, palette(), cx)),
         f6: Rc::new(Cell::new(false)),
     });
@@ -74,7 +74,7 @@ fn uish_misc_native_protocol_click_keeps_a_visible_field_and_its_selection(
                 }
             })
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let position = cx.update(|_, cx| {
             let v = card.read(cx);
             let d = v.drawn.borrow();
@@ -123,7 +123,7 @@ fn pl2_browser_hits_are_local_to_the_pane_and_generated_actions_keep_the_owner(
     cx: &mut gpui::TestAppContext,
 ) {
     let (_root, catalog) = catalog();
-    let (host, cx) = cx.add_window_view(|_, cx| Offset {
+    let (host, mut cx) = cx.add_window_view(|_, cx| Offset {
         shares: cx.new(|cx| ShareView::new(catalog, palette(), cx)),
     });
     let shares = cx.update(|_, cx| host.read(cx).shares.clone());
@@ -147,7 +147,7 @@ fn pl2_browser_hits_are_local_to_the_pane_and_generated_actions_keep_the_owner(
             )
         })
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let position = point(px(220.), px(167.));
     cx.simulate_mouse_down(
         position,
@@ -201,13 +201,13 @@ impl Render for GlobalKey {
 fn pl2_card_leaves_global_f6_available_while_it_owns_modal_focus(cx: &mut gpui::TestAppContext) {
     let (_root, catalog) = catalog();
     let seen = Rc::new(Cell::new(false));
-    let (host, cx) = cx.add_window_view(|_, cx| GlobalKey {
+    let (host, mut cx) = cx.add_window_view(|_, cx| GlobalKey {
         card: cx.new(|cx| NetworkView::new(catalog, palette(), cx)),
         f6: seen.clone(),
     });
     let card = cx.update(|_, cx| host.read(cx).card.clone());
     cx.update(|window, cx| card.update(cx, |v, cx| v.open(window, cx)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.simulate_keystrokes("f6");
     assert!(seen.get());
     cx.update(|_, cx| assert!(card.read(cx).model.opened));
@@ -218,7 +218,7 @@ fn pl2_field_pointer_places_the_caret_and_drag_replaces_only_its_selection(
     cx: &mut gpui::TestAppContext,
 ) {
     let (_root, catalog) = catalog();
-    let (host, cx) = cx.add_window_view(|_, cx| GlobalKey {
+    let (host, mut cx) = cx.add_window_view(|_, cx| GlobalKey {
         card: cx.new(|cx| NetworkView::new(catalog, palette(), cx)),
         f6: Rc::new(Cell::new(false)),
     });
@@ -231,7 +231,7 @@ fn pl2_field_pointer_places_the_caret_and_drag_replaces_only_its_selection(
             v.changed(cx);
         })
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let (from, to) = cx.update(|_, cx| {
         let v = card.read(cx);
         let drawn = v.drawn.borrow();
@@ -290,7 +290,7 @@ fn pl2_password_ime_refuses_composition_and_ignores_closed_callbacks(
     .unwrap();
     cx.update_window(view.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     view.update(cx, |v, window, cx| {
@@ -314,7 +314,7 @@ fn share_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(
     cx: &mut gpui::TestAppContext,
 ) {
     let (_root, catalog) = catalog();
-    let (host, cx) = cx.add_window_view(|_, cx| Offset {
+    let (host, mut cx) = cx.add_window_view(|_, cx| Offset {
         shares: cx.new(|cx| ShareView::new(catalog, palette(), cx)),
     });
     let shares = cx.update(|_, cx| host.read(cx).shares.clone());
@@ -325,7 +325,7 @@ fn share_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(
             v.show("smb://host/".into(), "Host".into(), names, 9, window, cx)
         })
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let wash = palette().foreground.opacity(0.08);
     for body in [12, 14, 20] {
         let height = flea::ui_logic_context_menus::fit::Metrics::at(body as f32).row as f32;
@@ -333,14 +333,14 @@ fn share_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(
         cx.update(|window, cx| {
             cx.set_global(crate::list::Typeface::omarchy_default().at_base(body));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         for on in [false, true, false] {
             cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
             cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
             let washed = cx.update(|window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 let scale = window.scale_factor();
                 window.painted_quads().iter().any(|quad| {
                     let top = quad.bounds.top().0 / scale;
@@ -357,7 +357,7 @@ fn share_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(
         }
     }
     assert_eq!(
-        shares.read_with(cx, |v, _| v.model.cursor),
+        shares.read_with(&cx, |v, _| v.model.cursor),
         0,
         "the pointer moves no cursor"
     );
@@ -368,12 +368,12 @@ fn mounted_share_browser_paints_a_translucent_listing_ground(cx: &mut gpui::Test
     use crate::window::glass::{assert_translucent_ground, test_translucent};
 
     let (_root, catalog) = catalog();
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         cx.set_reduce_motion(true);
         test_translucent(window, cx, Theme::default());
         ShareView::new(catalog, palette(), cx)
     });
-    view.update_in(cx, |view, window, cx| {
+    view.update_in(&mut cx, |view, window, cx| {
         view.show(
             "smb://nas".into(),
             "nas".into(),
@@ -384,7 +384,7 @@ fn mounted_share_browser_paints_a_translucent_listing_ground(cx: &mut gpui::Test
         );
     });
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         assert_translucent_ground(window, palette().background);
     });
 }

@@ -81,7 +81,7 @@ fn bfx_picker_pointer_controls_refuse_during_submission(cx: &mut TestAppContext)
     assert_eq!(thumb(&mut f), "large");
     f.update(|picker, cx| picker.accept(cx));
     assert!(f.read(|picker| picker.accept_state().submitting()));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let at = f.cx.debug_bounds("picker-path-slot").unwrap().center();
     f.cx.simulate_click(at, Modifiers::none());
     f.cx.run_until_parked();
@@ -194,6 +194,7 @@ fn bfx_picker_zoom_adopts_saved_size_and_reports_write_failure(cx: &mut TestAppC
 fn bfx_picker_zoom_uses_filtered_cursor_and_ignores_cancelled_pixels(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
     grid(&mut f);
+    f.cx.run_until_parked_with_frame();
     // Every other row stays, so arena row 600 draws at view index 300, many rows below the top.
     let kept: std::rc::Rc<[usize]> = (0..1000).step_by(2).collect();
     let (arena, view_index) = (600, 300);
@@ -211,20 +212,23 @@ fn bfx_picker_zoom_uses_filtered_cursor_and_ignores_cancelled_pixels(cx: &mut Te
             cx.notify();
         });
         picker.move_cursor(arena, cx);
-        // The cursor rides the last visible row, so a zoom that reads it at the wrong index scrolls it away.
+    });
+    f.cx.run_until_parked_with_frame();
+    f.update(|picker, cx| {
+        // The cursor rides the last visible row in the completed Grid layout.
         picker.browse.listing.update(cx, |view, _| {
             let layout = view.grid_view().layout(crate::grid::Shown::Only(&kept));
             let top = layout.row_top(view_index / layout.columns);
             view.set_scroll_y(layout.clamp(top + layout.cell_height - layout.height));
         });
     });
-    f.cx.run_until_parked();
     assert!(
         covered(&mut f, &kept),
         "the filtered cursor is in view before the zoom"
     );
     let before = f.listing.sent().len();
     notch(&mut f, 9., true);
+    f.cx.run_until_parked_with_frame();
     assert_eq!(thumb(&mut f), "huge");
     assert_eq!(
         f.read(|picker| picker.listing.cursor),
@@ -266,7 +270,7 @@ fn bfx_picker_zoom_reports_a_closed_settings_writer(cx: &mut TestAppContext) {
     assert!(f.read(|picker| picker.message.as_ref().is_some_and(|message| message.error)));
 }
 
-fn filter_menu(cx: &mut TestAppContext) -> Fixture<'_> {
+fn filter_menu(cx: &mut TestAppContext) -> Fixture {
     let mut f = fixture(
         cx,
         r#"{"folder":"/d/sub","filters":[{"label":"Text","globs":["*.txt"]}]}"#,

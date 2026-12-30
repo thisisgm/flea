@@ -15,7 +15,7 @@ fn tip(cx: &mut VisualTestContext) -> Option<(bool, Bounds<Pixels>)> {
 }
 
 fn wait(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(700));
+    cx.advance_clock(Duration::from_millis(700));
     cx.run_until_parked();
 }
 
@@ -23,26 +23,26 @@ fn wait(cx: &mut VisualTestContext) {
 fn a_press_inside_the_show_delay_never_leaves_the_old_words_up(cx: &mut TestAppContext) {
     for (view, side) in PANES {
         let step = format!("{view} pane {side}");
-        let (shell, cx) = narrowed(cx, view, side);
+        let (shell, mut cx) = narrowed(cx, view, side);
         for pins in [true, false] {
-            let at = pin_box(cx).center();
+            let at = pin_box(&mut cx).center();
             cx.simulate_mouse_move(at, None, Modifiers::none());
             cx.simulate_click(at, Modifiers::none());
-            assert_eq!(pinned(&shell, cx, side), pins, "{step}");
-            assert_eq!(tip(cx), None, "{step}: the delay still runs");
-            wait(cx);
-            let (offers_pin, plate) = tip(cx).expect("the tooltip shows");
+            assert_eq!(pinned(&shell, &mut cx, side), pins, "{step}");
+            assert_eq!(tip(&mut cx), None, "{step}: the delay still runs");
+            wait(&mut cx);
+            let (offers_pin, plate) = tip(&mut cx).expect("the tooltip shows");
             assert_eq!(offers_pin, !pins, "{step}: it names the next press");
-            let strip = shell.read_with(cx, |shell, _| {
+            let strip = shell.read_with(&cx, |shell, _| {
                 let host = shell.panes[side].as_ref().unwrap();
                 host.filter.strip.borrow().laid.unwrap().rule
             });
             assert!(plate.top() > strip.bottom(), "{step}: {plate:?} {strip:?}");
             // A press on a shown tooltip takes it down, and the pointer leaving keeps it down.
             cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::none());
-            assert_eq!(tip(cx), None, "{step}");
+            assert_eq!(tip(&mut cx), None, "{step}");
         }
-        stop(&shell, cx);
+        stop(&shell, &mut cx);
     }
 }
 
@@ -71,13 +71,13 @@ fn text_size(shell: &Entity<Shell>, cx: &mut VisualTestContext, base: i64) {
 #[gpui::test]
 fn the_buttons_keep_the_pointer_floor_and_the_strip_its_height(cx: &mut TestAppContext) {
     for (view, side) in PANES {
-        let (shell, cx) = narrowed(cx, view, side);
+        let (shell, mut cx) = narrowed(cx, view, side);
         for (base, height) in SIZES {
             let step = format!("{view} pane {side} at {base}");
-            text_size(&shell, cx, base);
-            let pin = pin_box(cx);
+            text_size(&shell, &mut cx, base);
+            let pin = pin_box(&mut cx);
             let clear = cx.debug_bounds("filter-clear").expect("the clear button");
-            let laid = shell.read_with(cx, |shell, _| {
+            let laid = shell.read_with(&cx, |shell, _| {
                 assert_eq!(shell.slots.strip_height_for(side), height, "{step}");
                 let host = shell.panes[side].as_ref().unwrap();
                 host.filter.strip.borrow().laid.unwrap()
@@ -94,7 +94,7 @@ fn the_buttons_keep_the_pointer_floor_and_the_strip_its_height(cx: &mut TestAppC
             assert!(laid.way_out.right() <= pin.left(), "{step}");
             assert!(pin.right() <= clear.left(), "{step}: {pin:?} {clear:?}");
         }
-        stop(&shell, cx);
+        stop(&shell, &mut cx);
     }
 }
 
@@ -103,24 +103,24 @@ fn a_filter_opened_at_a_small_text_size_answers_a_press_at_a_buttons_edge(cx: &m
     for (view, side) in PANES {
         for base in [9, 10] {
             let step = format!("{view} pane {side} at {base}");
-            let (shell, cx) = mounted(cx, view, side);
-            text_size(&shell, cx, base);
-            type_n(cx);
-            matched(&shell, cx, side);
+            let (shell, mut cx) = mounted(cx, view, side);
+            text_size(&shell, &mut cx, base);
+            type_n(&mut cx);
+            matched(&shell, &mut cx, side);
             for pins in [true, false] {
-                let pin = pin_box(cx);
+                let pin = pin_box(&mut cx);
                 assert_eq!(pin.size.height, px(HIT_MIN), "{step}");
                 let edge = point(pin.center().x, pin.bottom() - px(1.));
                 cx.simulate_click(edge, Modifiers::none());
-                assert_eq!(pinned(&shell, cx, side), pins, "{step}");
+                assert_eq!(pinned(&shell, &mut cx, side), pins, "{step}");
             }
-            draw(cx);
+            draw(&mut cx);
             let clear = cx.debug_bounds("filter-clear").expect("the clear button");
             assert_eq!(clear.size.height, px(HIT_MIN), "{step}");
             let edge = point(clear.center().x, clear.top() + px(1.));
             cx.simulate_click(edge, Modifiers::none());
-            assert_eq!(standing(&shell, cx, side), cleared(), "{step}");
-            stop(&shell, cx);
+            assert_eq!(standing(&shell, &mut cx, side), cleared(), "{step}");
+            stop(&shell, &mut cx);
         }
     }
 }

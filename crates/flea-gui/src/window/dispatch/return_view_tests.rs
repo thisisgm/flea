@@ -22,7 +22,7 @@ fn view(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 
 // Columns draws the List until its neighbour columns answer or their wait ends.
 fn settle(shell: &Entity<Shell>, cx: &mut VisualTestContext, path: &str) {
-    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
     serve(shell, cx, 0, path, &folders(TOTAL));
     shell.read_with(cx, |shell, _| {
@@ -55,28 +55,28 @@ fn a_folder_with_its_own_view_returns_to_the_line(cx: &mut TestAppContext) {
     for own in VIEWS {
         for other in VIEWS.into_iter().filter(|other| *other != own) {
             for at in [At::Middle, At::Bottom, At::End] {
-                let (shell, cx) = open_own(cx, own, other);
-                assert_eq!(view(&shell, cx), own);
+                let (shell, mut cx) = open_own(cx, own, other);
+                assert_eq!(view(&shell, &mut cx), own);
                 let (cursor, offset) = match at {
                     At::Middle => (DEEP, 217.),
-                    At::Bottom => (DEEP, bottom(&shell, cx)),
+                    At::Bottom => (DEEP, bottom(&shell, &mut cx)),
                     // A negative offset asks past the end, so the scroll clamps to it.
                     At::End => (TOTAL - 1, -5000.),
                 };
-                stand(&shell, cx, 0, cursor, offset);
-                let before = stood(&shell, cx, 0);
+                stand(&shell, &mut cx, 0, cursor, offset);
+                let before = stood(&shell, &mut cx, 0);
                 let inside = format!("/files/{}", name(cursor));
                 for back in [Step::Back, Step::Up] {
-                    step(&shell, cx, 0, Step::OpenCursor);
-                    serve(&shell, cx, 0, &inside, &child());
-                    cx.executor().advance_clock(Duration::from_secs(2));
+                    step(&shell, &mut cx, 0, Step::OpenCursor);
+                    serve(&shell, &mut cx, 0, &inside, &child());
+                    cx.advance_clock(Duration::from_secs(2));
                     cx.run_until_parked();
-                    assert_eq!(view(&shell, cx), other);
-                    step(&shell, cx, 0, back.clone());
-                    serve(&shell, cx, 0, "/files", &folders(TOTAL));
-                    settle(&shell, cx, "/files");
-                    assert_eq!(view(&shell, cx), own);
-                    let after = stood(&shell, cx, 0);
+                    assert_eq!(view(&shell, &mut cx), other);
+                    step(&shell, &mut cx, 0, back.clone());
+                    serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+                    settle(&shell, &mut cx, "/files");
+                    assert_eq!(view(&shell, &mut cx), own);
+                    let after = stood(&shell, &mut cx, 0);
                     assert_eq!(after.0, before.0, "{other} to {own} {at:?} {back:?}");
                     assert!(
                         (after.1 - before.1).abs() < 0.01,
@@ -85,23 +85,19 @@ fn a_folder_with_its_own_view_returns_to_the_line(cx: &mut TestAppContext) {
                         after.1
                     );
                 }
-                close(&shell, cx);
+                close(&shell, &mut cx);
             }
         }
     }
 }
 
-fn open_own<'a>(
-    cx: &'a mut TestAppContext,
-    own: &str,
-    other: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+fn open_own(cx: &mut TestAppContext, own: &str, other: &str) -> (Entity<Shell>, VisualTestContext) {
     let settings = format!(
         r#""keys":"default","view":"{other}","rememberViewPerFolder":true,"folderViews":{{"/files":"{own}"}}"#
     );
-    let (shell, cx) = open_with(cx, &settings, None);
-    serve(&shell, cx, 0, "/files", &folders(TOTAL));
-    settle(&shell, cx, "/files");
+    let (shell, mut cx) = open_with(cx, &settings, None);
+    serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+    settle(&shell, &mut cx, "/files");
     (shell, cx)
 }
 
@@ -138,17 +134,17 @@ fn return_and_leave_undrawn(shell: &Entity<Shell>, cx: &mut VisualTestContext, i
 fn a_row_left_before_it_is_drawn_keeps_its_line(cx: &mut TestAppContext) {
     for own in VIEWS {
         for other in VIEWS {
-            let (shell, cx) = open_own(cx, own, other);
-            let line = bottom(&shell, cx);
-            stand(&shell, cx, 0, DEEP, line);
-            let before = stood(&shell, cx, 0);
+            let (shell, mut cx) = open_own(cx, own, other);
+            let line = bottom(&shell, &mut cx);
+            stand(&shell, &mut cx, 0, DEEP, line);
+            let before = stood(&shell, &mut cx, 0);
             let inside = format!("/files/{}", name(DEEP));
-            return_and_leave_undrawn(&shell, cx, &inside);
-            serve(&shell, cx, 0, &inside, &child());
-            step(&shell, cx, 0, Step::Back);
-            serve(&shell, cx, 0, "/files", &folders(TOTAL));
-            settle(&shell, cx, "/files");
-            let after = stood(&shell, cx, 0);
+            return_and_leave_undrawn(&shell, &mut cx, &inside);
+            serve(&shell, &mut cx, 0, &inside, &child());
+            step(&shell, &mut cx, 0, Step::Back);
+            serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+            settle(&shell, &mut cx, "/files");
+            let after = stood(&shell, &mut cx, 0);
             assert_eq!(after.0, before.0, "{other} to {own}");
             assert!(
                 (after.1 - before.1).abs() < 0.01,
@@ -156,7 +152,7 @@ fn a_row_left_before_it_is_drawn_keeps_its_line(cx: &mut TestAppContext) {
                 before.1,
                 after.1
             );
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
 }
@@ -165,19 +161,19 @@ fn a_row_left_before_it_is_drawn_keeps_its_line(cx: &mut TestAppContext) {
 fn a_new_folder_takes_no_line_from_a_return_never_drawn(cx: &mut TestAppContext) {
     for own in VIEWS {
         for other in VIEWS {
-            let (shell, cx) = open_own(cx, own, other);
-            stand(&shell, cx, 0, DEEP, 217.);
+            let (shell, mut cx) = open_own(cx, own, other);
+            stand(&shell, &mut cx, 0, DEEP, 217.);
             let inside = format!("/files/{}", name(DEEP));
-            return_and_leave_undrawn(&shell, cx, &inside);
-            serve(&shell, cx, 0, &inside, &folders(TOTAL));
-            let host_at = shell.read_with(cx, |shell, _| {
+            return_and_leave_undrawn(&shell, &mut cx, &inside);
+            serve(&shell, &mut cx, 0, &inside, &folders(TOTAL));
+            let host_at = shell.read_with(&cx, |shell, _| {
                 let host = shell.panes[0].as_ref().unwrap();
                 assert_eq!(host.nav.landing, None, "{other} to {own}");
                 assert_eq!(host.nav.grid_landing, None, "{other} to {own}");
                 (host.pane.cursor, host.pane.scroll_y)
             });
             assert_eq!(host_at, (0, 0.), "{other} to {own}");
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
 }
@@ -218,57 +214,57 @@ fn staged(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<View> {
 #[gpui::test]
 fn a_folders_own_grid_ends_the_exit_its_parent_staged(cx: &mut TestAppContext) {
     for (own, exit) in [("list", View::List), ("columns", View::Columns)] {
-        let (shell, cx) = open_own(cx, own, "grid");
-        let (inside, before) = staged_exit(&shell, cx);
-        assert_eq!(staged(&shell, cx), Some(exit));
+        let (shell, mut cx) = open_own(cx, own, "grid");
+        let (inside, before) = staged_exit(&shell, &mut cx);
+        assert_eq!(staged(&shell, &mut cx), Some(exit));
         // Files arrived above the row, so the scroll the Grid still holds is not the line's.
         let mut rows = folders(TOTAL);
         rows.splice(0..0, (0..60).map(|at| row(&format!("a{at:02}"), true)));
-        step(&shell, cx, 0, Step::Forward);
-        serve(&shell, cx, 0, &inside, &rows);
-        cx.executor().advance_clock(Duration::from_secs(2));
+        step(&shell, &mut cx, 0, Step::Forward);
+        serve(&shell, &mut cx, 0, &inside, &rows);
+        cx.advance_clock(Duration::from_secs(2));
         cx.run_until_parked();
-        assert_eq!(view(&shell, cx), "grid", "{own}");
-        assert_eq!(staged(&shell, cx), None, "{own}");
-        assert_eq!(stood(&shell, cx, 0), before, "{own}");
-        close(&shell, cx);
+        assert_eq!(view(&shell, &mut cx), "grid", "{own}");
+        assert_eq!(staged(&shell, &mut cx), None, "{own}");
+        assert_eq!(stood(&shell, &mut cx, 0), before, "{own}");
+        close(&shell, &mut cx);
     }
 }
 
 // No folder remembers a view here, so the view the user chose still lands on the next folder.
 #[gpui::test]
 fn a_chosen_view_outlives_the_folder_it_was_staged_in(cx: &mut TestAppContext) {
-    let (shell, cx) = open_with(cx, r#""keys":"default","view":"grid""#, None);
-    serve(&shell, cx, 0, "/files", &folders(TOTAL));
-    let (inside, before) = staged_exit(&shell, cx);
+    let (shell, mut cx) = open_with(cx, r#""keys":"default","view":"grid""#, None);
+    serve(&shell, &mut cx, 0, "/files", &folders(TOTAL));
+    let (inside, before) = staged_exit(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.set_view(View::List, window, cx));
     });
-    assert_eq!(staged(&shell, cx), Some(View::List));
-    step(&shell, cx, 0, Step::Forward);
-    serve(&shell, cx, 0, &inside, &folders(TOTAL));
-    settle(&shell, cx, &inside);
-    assert_eq!(view(&shell, cx), "list");
-    assert_eq!(stood(&shell, cx, 0), before);
-    close(&shell, cx);
+    assert_eq!(staged(&shell, &mut cx), Some(View::List));
+    step(&shell, &mut cx, 0, Step::Forward);
+    serve(&shell, &mut cx, 0, &inside, &folders(TOTAL));
+    settle(&shell, &mut cx, &inside);
+    assert_eq!(view(&shell, &mut cx), "list");
+    assert_eq!(stood(&shell, &mut cx, 0), before);
+    close(&shell, &mut cx);
 }
 
 // Dual takes no folder's own view, so the next folder leaves a Dual still staged alone.
 #[gpui::test]
 fn a_staged_dual_takes_no_folders_view(cx: &mut TestAppContext) {
-    let (shell, cx) = open_own(cx, "list", "grid");
-    staged_exit(&shell, cx);
+    let (shell, mut cx) = open_own(cx, "list", "grid");
+    staged_exit(&shell, &mut cx);
     let arriving = |cx: &mut VisualTestContext| {
         shell.update(cx, |shell, _| {
             shell.settings.listed_paths[0].clear();
             shell.arriving_view()
         })
     };
-    assert_eq!(arriving(cx), Some(View::List));
+    assert_eq!(arriving(&mut cx), Some(View::List));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.set_view(View::Dual, window, cx));
     });
-    assert_eq!(staged(&shell, cx), Some(View::Dual));
-    assert_eq!(arriving(cx), None);
-    close(&shell, cx);
+    assert_eq!(staged(&shell, &mut cx), Some(View::Dual));
+    assert_eq!(arriving(&mut cx), None);
+    close(&shell, &mut cx);
 }

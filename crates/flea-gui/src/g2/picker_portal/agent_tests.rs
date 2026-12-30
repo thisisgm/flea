@@ -17,7 +17,7 @@ const CLIENT: u64 = 1;
 
 fn serve(f: &mut Fixture) -> Sender<Event> {
     let (events, received) = async_channel::unbounded();
-    f.picker.update_in(f.cx, |picker, window, cx| {
+    f.picker.update_in(&mut f.cx, |picker, window, cx| {
         let served = launch::serve_ipc(received, picker, window, cx);
         picker.keep(served);
     });
@@ -54,16 +54,17 @@ fn frame(json: &Json) -> u64 {
 }
 
 fn present(f: &mut Fixture) {
-    f.cx.simulate_frame_request(request_presentation());
+    f.cx.platform_window()
+        .simulate_frame_request(request_presentation());
     let terminal = f.cx.update(|window, _| presentation(window));
-    f.cx.simulate_frame_terminal(terminal);
+    f.cx.platform_window().simulate_frame_terminal(terminal);
     f.cx.run_until_parked();
 }
 
 #[gpui::test]
 fn picker_frame_wait_wakes_on_presentation(cx: &mut TestAppContext) {
     let mut f = fixture(cx, "{}", None);
-    f.cx.enable_frame_feedback();
+    f.cx.platform_window().enable_frame_feedback();
     let events = serve(&mut f);
     present(&mut f);
 

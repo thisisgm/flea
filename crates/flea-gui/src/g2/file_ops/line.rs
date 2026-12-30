@@ -65,12 +65,13 @@ impl Element for Line {
                 _ => None,
             });
             let line = if let (Some(overflow), Some(width)) = (&style.text_overflow, width) {
-                if original.width() > width {
-                    let (affix, from) = match overflow {
-                        TextOverflow::Truncate(affix) => (affix, TruncateFrom::End),
-                        TextOverflow::TruncateStart(affix) => (affix, TruncateFrom::Start),
-                        TextOverflow::TruncateMiddle(affix) => (affix, TruncateFrom::Middle),
-                    };
+                let truncation = match overflow {
+                    TextOverflow::Truncate(affix) => Some((affix, TruncateFrom::End)),
+                    TextOverflow::TruncateStart(affix) => Some((affix, TruncateFrom::Start)),
+                    TextOverflow::TruncateMiddle(affix) => Some((affix, TruncateFrom::Middle)),
+                    TextOverflow::Fade(_) => None,
+                };
+                if let Some((affix, from)) = truncation.filter(|_| original.width() > width) {
                     let (text, runs) = cx
                         .text_system()
                         .line_wrapper(style.font(), font_size)

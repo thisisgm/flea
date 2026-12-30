@@ -42,18 +42,18 @@ fn retries(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> 
 fn a_back_retried_before_its_turn_keeps_its_row_and_line(cx: &mut TestAppContext) {
     for answered in [true, false] {
         let case = format!("child answered {answered}");
-        let (shell, cx) = twice_visited(cx);
-        returning(&shell, cx, answered, Step::Back);
-        assert_eq!(pending(&shell, cx), Some(owed()), "{case}");
-        swap(&shell, cx);
-        assert_eq!(retries(&shell, cx), Some(inside(OWN[1])), "{case}");
-        assert_eq!(pending(&shell, cx), Some(owed()), "{case}");
-        let (left, _) = left_right(&shell, cx);
+        let (shell, mut cx) = twice_visited(cx);
+        returning(&shell, &mut cx, answered, Step::Back);
+        assert_eq!(pending(&shell, &mut cx), Some(owed()), "{case}");
+        swap(&shell, &mut cx);
+        assert_eq!(retries(&shell, &mut cx), Some(inside(OWN[1])), "{case}");
+        assert_eq!(pending(&shell, &mut cx), Some(owed()), "{case}");
+        let (left, _) = left_right(&shell, &mut cx);
         assert_eq!(left, owed(), "{case}");
-        step(&shell, cx, 1, Step::Back);
-        serve(&shell, cx, 1, OWN[1], &folders(TOTAL));
-        assert_eq!(stood(&shell, cx, 1), (name(DEEP), LINES[1]), "{case}");
-        close(&shell, cx);
+        step(&shell, &mut cx, 1, Step::Back);
+        serve(&shell, &mut cx, 1, OWN[1], &folders(TOTAL));
+        assert_eq!(stood(&shell, &mut cx, 1), (name(DEEP), LINES[1]), "{case}");
+        close(&shell, &mut cx);
     }
 }
 
@@ -61,37 +61,37 @@ fn a_back_retried_before_its_turn_keeps_its_row_and_line(cx: &mut TestAppContext
 fn an_undone_swap_gives_a_retried_back_its_row_and_line(cx: &mut TestAppContext) {
     for answered in [true, false] {
         let case = format!("child answered {answered}");
-        let (shell, cx) = twice_visited(cx);
-        returning(&shell, cx, answered, Step::Back);
-        let before = histories(&shell, cx);
-        swap(&shell, cx);
-        retries(&shell, cx);
-        serve(&shell, cx, 0, OWN[1], &folders(TOTAL));
-        assert_eq!(asked_on(&shell, cx, 1), OWN[0], "{case}");
+        let (shell, mut cx) = twice_visited(cx);
+        returning(&shell, &mut cx, answered, Step::Back);
+        let before = histories(&shell, &mut cx);
+        swap(&shell, &mut cx);
+        retries(&shell, &mut cx);
+        serve(&shell, &mut cx, 0, OWN[1], &folders(TOTAL));
+        assert_eq!(asked_on(&shell, &mut cx, 1), OWN[0], "{case}");
         sent();
-        refuses(&shell, cx, 1);
-        assert_eq!(histories(&shell, cx), before, "{case}");
-        let select = answers_the_request(&shell, cx, 1, OWN[1]);
+        refuses(&shell, &mut cx, 1);
+        assert_eq!(histories(&shell, &mut cx), before, "{case}");
+        let select = answers_the_request(&shell, &mut cx, 1, OWN[1]);
         assert_eq!(select, Some(inside(OWN[1])), "{case}");
-        serve(&shell, cx, 1, OWN[1], &folders(TOTAL));
-        assert_eq!(stood(&shell, cx, 1), (name(DEEP), LINES[1]), "{case}");
-        close(&shell, cx);
+        serve(&shell, &mut cx, 1, OWN[1], &folders(TOTAL));
+        assert_eq!(stood(&shell, &mut cx, 1), (name(DEEP), LINES[1]), "{case}");
+        close(&shell, &mut cx);
     }
 }
 
 // The rows drawn before the Up stood on another row, which the retried listing must not return to.
 #[gpui::test]
 fn an_up_retried_before_its_turn_lands_on_its_child(cx: &mut TestAppContext) {
-    let (shell, cx) = twice_visited(cx);
-    stand(&shell, cx, 1, 300, 90.);
-    returning(&shell, cx, false, Step::Up);
-    swap(&shell, cx);
-    assert_eq!(retries(&shell, cx), Some(inside(OWN[1])));
-    serve(&shell, cx, 1, OWN[1], &folders(TOTAL));
-    assert_eq!(stood(&shell, cx, 1).0, name(DEEP));
-    let (left, _) = left_right(&shell, cx);
+    let (shell, mut cx) = twice_visited(cx);
+    stand(&shell, &mut cx, 1, 300, 90.);
+    returning(&shell, &mut cx, false, Step::Up);
+    swap(&shell, &mut cx);
+    assert_eq!(retries(&shell, &mut cx), Some(inside(OWN[1])));
+    serve(&shell, &mut cx, 1, OWN[1], &folders(TOTAL));
+    assert_eq!(stood(&shell, &mut cx, 1).0, name(DEEP));
+    let (left, _) = left_right(&shell, &mut cx);
     assert_eq!((left.name, left.index), (name(DEEP), DEEP));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // An Up from a folder that landed names its child and line whether its Retry is answered or refused with the swap.
@@ -99,25 +99,25 @@ fn an_up_retried_before_its_turn_lands_on_its_child(cx: &mut TestAppContext) {
 fn an_up_retried_before_its_turn_keeps_its_child_and_line(cx: &mut TestAppContext) {
     for refused in [false, true] {
         let case = format!("refused {refused}");
-        let (shell, cx) = twice_visited(cx);
-        returning(&shell, cx, true, Step::Up);
-        let up = pending(&shell, cx);
+        let (shell, mut cx) = twice_visited(cx);
+        returning(&shell, &mut cx, true, Step::Up);
+        let up = pending(&shell, &mut cx);
         assert_eq!(up, Some(Entry { index: 0, ..owed() }), "{case}");
-        let before = histories(&shell, cx);
-        swap(&shell, cx);
-        assert_eq!(retries(&shell, cx), Some(inside(OWN[1])), "{case}");
-        assert_eq!(pending(&shell, cx), up, "{case}");
+        let before = histories(&shell, &mut cx);
+        swap(&shell, &mut cx);
+        assert_eq!(retries(&shell, &mut cx), Some(inside(OWN[1])), "{case}");
+        assert_eq!(pending(&shell, &mut cx), up, "{case}");
         if refused {
-            serve(&shell, cx, 0, OWN[1], &folders(TOTAL));
-            refuses(&shell, cx, 1);
-            assert_eq!(histories(&shell, cx), before, "{case}");
+            serve(&shell, &mut cx, 0, OWN[1], &folders(TOTAL));
+            refuses(&shell, &mut cx, 1);
+            assert_eq!(histories(&shell, &mut cx), before, "{case}");
         } else {
-            assert_eq!(Some(left_right(&shell, cx).0), up, "{case}");
-            step(&shell, cx, 1, Step::Back);
+            assert_eq!(Some(left_right(&shell, &mut cx).0), up, "{case}");
+            step(&shell, &mut cx, 1, Step::Back);
         }
-        serve(&shell, cx, 1, OWN[1], &folders(TOTAL));
-        assert_eq!(stood(&shell, cx, 1), (name(DEEP), LINES[1]), "{case}");
-        close(&shell, cx);
+        serve(&shell, &mut cx, 1, OWN[1], &folders(TOTAL));
+        assert_eq!(stood(&shell, &mut cx, 1), (name(DEEP), LINES[1]), "{case}");
+        close(&shell, &mut cx);
     }
 }
 
@@ -149,12 +149,12 @@ fn returns_to_its_line(
 fn the_same_place_opened_before_its_turn_keeps_the_row_a_back_owes(cx: &mut TestAppContext) {
     for (retried, refused) in [(false, false), (false, true), (true, false), (true, true)] {
         let case = format!("retried {retried}, refused {refused}");
-        let (shell, cx) = twice_visited(cx);
-        returning(&shell, cx, true, Step::Back);
-        let before = histories(&shell, cx);
-        swap(&shell, cx);
+        let (shell, mut cx) = twice_visited(cx);
+        returning(&shell, &mut cx, true, Step::Back);
+        let before = histories(&shell, &mut cx);
+        swap(&shell, &mut cx);
         if retried {
-            assert_eq!(retries(&shell, cx), Some(inside(OWN[1])), "{case}");
+            assert_eq!(retries(&shell, &mut cx), Some(inside(OWN[1])), "{case}");
         }
         sent();
         cx.update(|window, cx| {
@@ -167,9 +167,9 @@ fn the_same_place_opened_before_its_turn_keeps_the_row_a_back_owes(cx: &mut Test
             .into_iter()
             .filter(|line| field_str(line, "c").as_deref() == Some("list"));
         assert_eq!(lists.count(), 0, "{case}");
-        assert_eq!(pending(&shell, cx), Some(owed()), "{case}");
-        returns_to_its_line(&shell, cx, refused.then_some(&before), &case);
-        close(&shell, cx);
+        assert_eq!(pending(&shell, &mut cx), Some(owed()), "{case}");
+        returns_to_its_line(&shell, &mut cx, refused.then_some(&before), &case);
+        close(&shell, &mut cx);
     }
 }
 
@@ -178,15 +178,15 @@ fn the_same_place_opened_before_its_turn_keeps_the_row_a_back_owes(cx: &mut Test
 fn a_back_refused_then_retried_before_its_turn_keeps_its_row_and_line(cx: &mut TestAppContext) {
     for (answered, refused) in [(true, false), (true, true), (false, false), (false, true)] {
         let case = format!("child answered {answered}, refused {refused}");
-        let (shell, cx) = twice_visited(cx);
-        returning(&shell, cx, answered, Step::Back);
-        let before = histories(&shell, cx);
-        swap(&shell, cx);
-        refuses(&shell, cx, 1);
-        assert_eq!(retries(&shell, cx), None, "{case}");
+        let (shell, mut cx) = twice_visited(cx);
+        returning(&shell, &mut cx, answered, Step::Back);
+        let before = histories(&shell, &mut cx);
+        swap(&shell, &mut cx);
+        refuses(&shell, &mut cx, 1);
+        assert_eq!(retries(&shell, &mut cx), None, "{case}");
         let blank = Entry::new(OWN[1], "", 0);
-        assert_eq!(pending(&shell, cx), Some(blank), "{case}");
-        returns_to_its_line(&shell, cx, refused.then_some(&before), &case);
-        close(&shell, cx);
+        assert_eq!(pending(&shell, &mut cx), Some(blank), "{case}");
+        returns_to_its_line(&shell, &mut cx, refused.then_some(&before), &case);
+        close(&shell, &mut cx);
     }
 }

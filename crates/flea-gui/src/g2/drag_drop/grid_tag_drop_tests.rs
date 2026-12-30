@@ -15,7 +15,7 @@ use std::rc::Rc;
 fn drawn(vcx: &mut VisualTestContext, handle: WindowHandle<Shell>) -> (Option<DropKind>, usize) {
     vcx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     handle
         .update(vcx, |shell, window, _| {

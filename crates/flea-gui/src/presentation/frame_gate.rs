@@ -40,7 +40,7 @@ pub(crate) fn capture(cx: &mut VisualTestContext) -> (f32, Vec<Quad>) {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.scale_factor(), window.painted_quads())
     })
 }

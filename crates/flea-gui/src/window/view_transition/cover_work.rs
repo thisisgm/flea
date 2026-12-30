@@ -17,16 +17,14 @@ fn relist(rig: &mut Rig, listing: usize) {
             facts
         })
         .collect();
-    let (shell, cx) = (rig.shell.clone(), &mut *rig.cx);
+    let (shell, cx) = (rig.shell.clone(), &mut rig.cx);
     land(&shell, cx, "/files", rows, listing);
 }
 
 /// The requests a drawn listing makes for its own rows.
 fn work(rig: &mut Rig) -> Vec<String> {
     for _ in 0..3 {
-        rig.cx
-            .executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+        rig.cx.advance_clock(std::time::Duration::from_millis(400));
         rig.paint();
         rig.cx.run_until_parked();
     }

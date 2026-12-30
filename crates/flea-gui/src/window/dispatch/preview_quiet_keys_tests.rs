@@ -34,25 +34,29 @@ fn quiet(shell: &Entity<Shell>, cx: &mut VisualTestContext, keys: &[&str]) {
 #[gpui::test]
 fn focused_column_pdf_keeps_tab_and_takes_zoom_keys_silently(cx: &mut TestAppContext) {
     crate::g2::doc_preview::render::without_threads(|| {
-        let (shell, cx, _) = super::pb_preview_fixture::pdf(cx);
+        let (shell, mut cx, _) = super::pb_preview_fixture::pdf(cx);
         cx.simulate_keystrokes("ctrl-tab");
-        pump(cx);
-        assert!(preview_focused(&shell, cx), "Ctrl+Tab focuses the PDF");
-        quiet(&shell, cx, &["tab", "shift-tab", "shift-=->+", "-", "="]);
-        assert_eq!(read(&shell, cx, "columnPdfPage", &[]), "0");
+        pump(&mut cx);
+        assert!(preview_focused(&shell, &mut cx), "Ctrl+Tab focuses the PDF");
+        quiet(
+            &shell,
+            &mut cx,
+            &["tab", "shift-tab", "shift-=->+", "-", "="],
+        );
+        assert_eq!(read(&shell, &mut cx, "columnPdfPage", &[]), "0");
         cx.simulate_keystrokes("ctrl-tab");
-        pump(cx);
-        assert!(!preview_focused(&shell, cx), "Ctrl+Tab still returns");
-        assert_eq!(read(&shell, cx, "focusView", &[]), "list");
+        pump(&mut cx);
+        assert!(!preview_focused(&shell, &mut cx), "Ctrl+Tab still returns");
+        assert_eq!(read(&shell, &mut cx, "focusView", &[]), "list");
     });
 }
 
 #[gpui::test]
 fn focused_column_text_takes_seek_keys_silently(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "/files");
+    let (shell, mut cx) = open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file(
             "code-rs.rs",
@@ -62,23 +66,26 @@ fn focused_column_text_takes_seek_keys_silently(cx: &mut TestAppContext) {
         )],
         1,
     );
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","lines":3"#);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","lines":3"#);
     let asked = ask(&lines, "code");
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"styled","first":{},"total":3,"lines":[[0,"fn a() {{}}"],[0,"fn b() {{}}"],[0,"fn c() {{}}"]]}}"#,
             field(asked, "token"),
             field(asked, "first")
         ),
     );
-    pump(cx);
+    pump(&mut cx);
     cx.simulate_keystrokes("ctrl-tab");
-    pump(cx);
-    assert!(preview_focused(&shell, cx), "Ctrl+Tab focuses the text");
-    quiet(&shell, cx, &["h", "left", "right", "tab", "shift-tab"]);
+    pump(&mut cx);
+    assert!(
+        preview_focused(&shell, &mut cx),
+        "Ctrl+Tab focuses the text"
+    );
+    quiet(&shell, &mut cx, &["h", "left", "right", "tab", "shift-tab"]);
 }
 
 // EY-331: htmlState answers for Quick Look's HTML, so the capture can wait on it and see R switch to Source.
@@ -90,34 +97,35 @@ fn quick_look_html_state_follows_r_to_source(cx: &mut TestAppContext) {
         let dir = root.0.to_string_lossy().into_owned();
         let text = (0..61).map(|n| format!("<p>{n}</p>\n")).collect::<String>();
         std::fs::write(root.0.join("index.html"), &text).unwrap();
-        let (shell, cx) = open(cx, &dir);
+        let (shell, mut cx) = open(cx, &dir);
         super::test_shell::land(
             &shell,
-            cx,
+            &mut cx,
             &dir,
             vec![file("index.html", "text-html", "HTML document", 0o100644)],
             1,
         );
-        let lines = local(&shell, cx, &dir);
-        meta(&shell, cx, &lines, r#","lines":61"#);
-        let column = fixture::view(&shell, cx, false);
-        fixture::seed(&column, &text, cx);
-        fixture::ready(&column, cx);
-        let column_state = flea::jsondoc::parse(&read(&shell, cx, "htmlState", &["true"])).unwrap();
+        let lines = local(&shell, &mut cx, &dir);
+        meta(&shell, &mut cx, &lines, r#","lines":61"#);
+        let column = fixture::view(&shell, &mut cx, false);
+        fixture::seed(&column, &text, &mut cx);
+        fixture::ready(&column, &mut cx);
+        let column_state =
+            flea::jsondoc::parse(&read(&shell, &mut cx, "htmlState", &["true"])).unwrap();
         assert_eq!(
             column_state.get("facts").and_then(Json::as_str),
             Some("HTML document · 600 B · 61 lines"),
             "the reader reports the compact facts the mounted HTML column draws"
         );
         cx.simulate_keystrokes("space");
-        pump(cx);
-        let look = fixture::view(&shell, cx, true);
-        fixture::seed(&look, &text, cx);
-        fixture::ready(&look, cx);
+        pump(&mut cx);
+        let look = fixture::view(&shell, &mut cx, true);
+        fixture::seed(&look, &text, &mut cx);
+        fixture::ready(&look, &mut cx);
         let state = |cx: &mut VisualTestContext| {
             flea::jsondoc::parse(&read(&shell, cx, "htmlState", &["false"])).unwrap()
         };
-        let rendered = state(cx);
+        let rendered = state(&mut cx);
         assert_eq!(
             rendered.get("view").and_then(Json::as_str),
             Some("rendered")
@@ -126,9 +134,12 @@ fn quick_look_html_state_follows_r_to_source(cx: &mut TestAppContext) {
         assert_eq!(rendered.get("mark").and_then(Json::as_str), Some("html"));
         assert_eq!(rendered.get("facts").and_then(Json::as_str), Some(""));
         cx.simulate_keystrokes("r");
-        pump(cx);
-        assert_eq!(state(cx).get("view").and_then(Json::as_str), Some("source"));
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        pump(&mut cx);
+        assert_eq!(
+            state(&mut cx).get("view").and_then(Json::as_str),
+            Some("source")
+        );
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     });
 }
 
@@ -141,20 +152,20 @@ fn column_html_state_answers_the_column(cx: &mut TestAppContext) {
         let dir = root.0.to_string_lossy().into_owned();
         let text = (0..61).map(|n| format!("<p>{n}</p>\n")).collect::<String>();
         std::fs::write(root.0.join("index.html"), &text).unwrap();
-        let (shell, cx) = open(cx, &dir);
+        let (shell, mut cx) = open(cx, &dir);
         super::test_shell::land(
             &shell,
-            cx,
+            &mut cx,
             &dir,
             vec![file("index.html", "text-html", "HTML document", 0o100644)],
             1,
         );
-        let lines = local(&shell, cx, &dir);
-        meta(&shell, cx, &lines, r#","lines":61"#);
-        let column = fixture::view(&shell, cx, false);
-        fixture::seed(&column, &text, cx);
-        fixture::ready(&column, cx);
-        let state = flea::jsondoc::parse(&read(&shell, cx, "htmlState", &["true"])).unwrap();
+        let lines = local(&shell, &mut cx, &dir);
+        meta(&shell, &mut cx, &lines, r#","lines":61"#);
+        let column = fixture::view(&shell, &mut cx, false);
+        fixture::seed(&column, &text, &mut cx);
+        fixture::ready(&column, &mut cx);
+        let state = flea::jsondoc::parse(&read(&shell, &mut cx, "htmlState", &["true"])).unwrap();
         assert_eq!(state.get("column"), Some(&Json::Bool(true)), "{state:?}");
         assert_eq!(state.get("visible"), Some(&Json::Bool(true)));
         assert_eq!(state.get("view").and_then(Json::as_str), Some("rendered"));
@@ -162,10 +173,10 @@ fn column_html_state_answers_the_column(cx: &mut TestAppContext) {
         let path = state.get("path").and_then(Json::as_str).unwrap_or_default();
         assert!(path.ends_with("index.html"), "{path}");
         assert_eq!(
-            read(&shell, cx, "htmlState", &["false"]),
+            read(&shell, &mut cx, "htmlState", &["false"]),
             "{}",
             "no card is open"
         );
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     });
 }

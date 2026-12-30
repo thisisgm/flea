@@ -39,12 +39,12 @@ fn r19_frame(f: &mut Fixture) -> Vec<usize> {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         r19_drawn(picker.read(cx), cx)
     })
 }
 
-fn r19_keyboard_fixture<'a>(cx: &'a mut TestAppContext, grid: bool) -> Fixture<'a> {
+fn r19_keyboard_fixture(cx: &mut TestAppContext, grid: bool) -> Fixture {
     let names: Vec<_> = (0..200).map(|i| format!("file-{i:03}.txt")).collect();
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
@@ -68,10 +68,9 @@ fn r19_keyboard_wake_key(cx: &mut TestAppContext, grid: bool, key: &str) {
     if key == "home" {
         keys(&mut f, "end");
         draw(&mut f);
-        f.cx.executor()
-            .advance_clock(std::time::Duration::from_millis(
-                flea::ui_logic_preview_core::scroll::HOLD_MS + 1,
-            ));
+        f.cx.advance_clock(std::time::Duration::from_millis(
+            flea::ui_logic_preview_core::scroll::HOLD_MS + 1,
+        ));
         f.cx.run_until_parked();
         draw(&mut f);
         assert!(
@@ -160,7 +159,7 @@ fn r19_pending_switch_refresh(cx: &mut TestAppContext, start_grid: bool) {
             picker.refresh_folder(cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         r19_drawn(picker.read(cx), cx)
     });
     assert!(
@@ -349,7 +348,7 @@ fn r19_knob_frame(cx: &mut TestAppContext, start_grid: bool) {
     let (frame, bar, body_scroll, content) = f.cx.update(|window, cx| {
         picker.update(cx, |picker, cx| picker.user_set_view(mode, cx));
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let listing = picker.read(cx).browse.listing.clone();
         let (bar, body_scroll, content) = listing.update(cx, |view, _| {
             let bar = view.overlay().painted_lane().expect("hovered scrollbar");

@@ -6,7 +6,12 @@ use gpui::{point, px, AppContext, ClipboardItem, MouseButton, TestAppContext, Vi
 #[gpui::test]
 fn s2_ey577_right_click_on_locked_hero_opens_its_folder_menu(cx: &mut TestAppContext) {
     for view in [View::List, View::Grid, View::Columns] {
-        cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string("unchanged".into())));
+        cx.update(|cx| {
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string("unchanged".into()),
+            )
+        });
         let fixture = open(cx);
         let handle = fixture.handle;
         handle
@@ -52,7 +57,7 @@ fn s2_ey577_right_click_on_locked_hero_opens_its_folder_menu(cx: &mut TestAppCon
             .unwrap();
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let at = if view == View::Columns {
@@ -122,7 +127,10 @@ fn s2_ey577_right_click_on_locked_hero_opens_its_folder_menu(cx: &mut TestAppCon
         }
         assert!(selected_copy_path, "Copy Path is keyboard reachable");
         VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("enter");
-        let copied = cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        let copied = cx.update(|cx| {
+            cx.read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|item| item.text())
+        });
         assert_eq!(copied.as_deref(), Some("/files/Locked"));
     }
 }
@@ -135,7 +143,7 @@ fn s2_int70_native_notches_step_one_enabled_menu_row(cx: &mut TestAppContext) {
     ready(cx, &mut fixture);
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let (at, expected) = handle

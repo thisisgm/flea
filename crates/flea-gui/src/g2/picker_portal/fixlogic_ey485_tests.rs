@@ -50,7 +50,7 @@ fn snapshot_field(f: &mut Fixture, key: &str) -> String {
 }
 
 // Save File on /d naming notes.txt, which the probe answers as taken.
-fn taken(cx: &mut TestAppContext) -> Fixture<'_> {
+fn taken(cx: &mut TestAppContext) -> Fixture {
     let mut f = fixture(
         cx,
         r#"{"title":"Save File","mode":"save","folder":"/d"}"#,

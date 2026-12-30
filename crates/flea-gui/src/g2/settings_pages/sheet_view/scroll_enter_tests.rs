@@ -7,7 +7,7 @@ use std::{cell::Cell, rc::Rc};
 
 fn assert_wheel_enter_reveals(base: u32, height: f32, delta: f32, key: &'static str, visible: f32) {
     let mut app = test_app();
-    let (view, cx) = mounted(&mut app, palette(), 560., height, base);
+    let (view, mut cx) = mounted(&mut app, palette(), 560., height, base);
     let closed = Rc::new(Cell::new(false));
     let _subscription = cx.update(|_, cx| {
         let closed = Rc::clone(&closed);
@@ -19,12 +19,12 @@ fn assert_wheel_enter_reveals(base: u32, height: f32, delta: f32, key: &'static 
     });
     let action = if delta > 0. {
         cx.simulate_keystrokes("pagedown down");
-        draw(cx);
+        draw(&mut cx);
         "focusPrevious"
     } else {
         "goHome"
     };
-    let (body, cursor) = view.read_with(cx, |view, _| {
+    let (body, cursor) = view.read_with(&cx, |view, _| {
         let cursor = view.sheet.cursor;
         let row = &view.sheet.ranked[cursor];
         assert_eq!(row.action, action);
@@ -32,13 +32,13 @@ fn assert_wheel_enter_reveals(base: u32, height: f32, delta: f32, key: &'static 
         (view.probe.bounds("body").unwrap(), cursor)
     });
     send(
-        cx,
+        &mut cx,
         body.center(),
         ScrollDelta::Pixels(point(px(0.), px(delta))),
         TouchPhase::Moved,
     );
-    draw(cx);
-    view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| {
         let row = view.probe.bounds("palette-selected").unwrap();
         assert_eq!(
             row.bottom().min(body.bottom()) - row.top().max(body.top()),
@@ -47,8 +47,8 @@ fn assert_wheel_enter_reveals(base: u32, height: f32, delta: f32, key: &'static 
     });
 
     cx.simulate_keystrokes(key);
-    draw(cx);
-    view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.sheet.decided, None, "first {key} must only reveal");
         assert_eq!(view.sheet.cursor, cursor);
         let row = view.probe.bounds("palette-selected").expect("revealed row");
@@ -62,11 +62,11 @@ fn assert_wheel_enter_reveals(base: u32, height: f32, delta: f32, key: &'static 
         prefer_character_input: false,
     });
     assert!(!closed.get());
-    view.read_with(cx, |view, _| assert_eq!(view.sheet.decided, None));
+    view.read_with(&cx, |view, _| assert_eq!(view.sheet.decided, None));
 
     cx.simulate_keystrokes(key);
     assert!(closed.get());
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(
             view.sheet.decided,
             Some(Decision::Action {

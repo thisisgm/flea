@@ -17,32 +17,32 @@ fn gh505_pinch_event(
 fn gh505_pinch_zooms_the_picture_about_the_fingers(cx: &mut TestAppContext) {
     use gpui::TouchPhase::{Ended, Moved, Started};
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         image_listing(&root.0),
         1,
     );
-    open_picture(&shell, cx, &mut requests, 1, 300, 600);
-    let look = look(&shell, cx);
-    raster_other_than(cx, &look, None);
-    let initial = picture_rect(cx);
+    open_picture(&shell, &mut cx, &mut requests, 1, 300, 600);
+    let look = look(&shell, &mut cx);
+    raster_other_than(&mut cx, &look, None);
+    let initial = picture_rect(&mut cx);
     let w = |r: Bounds<Pixels>| f64::from(f32::from(r.size.width));
     // A quarter of the way into the picture on both axes, so a zoom about the centre would move it.
     let at = initial.origin + gpui::point(initial.size.width / 4., initial.size.height / 4.);
     cx.simulate_event(gh505_pinch_event(at, Started, 0.));
     cx.simulate_event(gh505_pinch_event(at, Moved, 1.5));
-    draw(cx);
-    let rect = picture_rect(cx);
+    draw(&mut cx);
+    let rect = picture_rect(&mut cx);
     assert!(
         (w(rect) / w(initial) - 2.5).abs() < 0.01,
         "a 2.5x pinch zooms to 250 %"
     );
-    let view = look.read_with(cx, |look, _| {
+    let view = look.read_with(&cx, |look, _| {
         look.scroll.view.expect("a zoomed picture scrolls")
     });
     let fraction = |p: Pixels, o: Pixels, s: Pixels| f32::from(p - o) / f32::from(s);
@@ -68,14 +68,14 @@ fn gh505_pinch_zooms_the_picture_about_the_fingers(cx: &mut TestAppContext) {
         "at 250 % the picture overflows on at least one axis"
     );
     cx.simulate_event(gh505_pinch_event(at, Moved, 5.));
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        (w(picture_rect(cx)) / w(initial) - 4.).abs() < 0.01,
+        (w(picture_rect(&mut cx)) / w(initial) - 4.).abs() < 0.01,
         "the pinch holds at 400 %"
     );
     cx.simulate_event(gh505_pinch_event(at, Moved, -0.5));
-    draw(cx);
-    let back = w(picture_rect(cx)) / w(initial);
+    draw(&mut cx);
+    let back = w(picture_rect(&mut cx)) / w(initial);
     assert!(
         back < 3.9,
         "pinching back from the hold zooms out at once, at {back}"
@@ -85,17 +85,17 @@ fn gh505_pinch_zooms_the_picture_about_the_fingers(cx: &mut TestAppContext) {
     cx.simulate_event(gh505_pinch_event(at, Started, 0.));
     cx.simulate_event(gh505_pinch_event(at, Moved, -0.95));
     cx.simulate_event(gh505_pinch_event(at, Ended, 0.));
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        picture_rect(cx),
+        picture_rect(&mut cx),
         initial,
         "a pinch to the fit draws the picture as it opened"
     );
     assert!(
-        look.read_with(cx, |look, _| look.scroll.view.is_none()),
+        look.read_with(&cx, |look, _| look.scroll.view.is_none()),
         "at the fit nothing scrolls"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 fn gh505_wheel_event(at: gpui::Point<Pixels>, notches: f32, control: bool) -> gpui::ScrollEvent {
@@ -115,40 +115,40 @@ fn gh505_wheel_event(at: gpui::Point<Pixels>, notches: f32, control: bool) -> gp
 #[gpui::test]
 fn gh505_ctrl_wheel_zooms_the_picture_about_the_pointer(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         image_listing(&root.0),
         1,
     );
-    open_picture(&shell, cx, &mut requests, 1, 300, 600);
-    let look = look(&shell, cx);
-    raster_other_than(cx, &look, None);
-    let initial = picture_rect(cx);
+    open_picture(&shell, &mut cx, &mut requests, 1, 300, 600);
+    let look = look(&shell, &mut cx);
+    raster_other_than(&mut cx, &look, None);
+    let initial = picture_rect(&mut cx);
     let w = |r: Bounds<Pixels>| f64::from(f32::from(r.size.width));
     let at = initial.origin + gpui::point(initial.size.width / 4., initial.size.height / 4.);
     cx.simulate_event(gh505_wheel_event(at, 1., false));
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        picture_rect(cx),
+        picture_rect(&mut cx),
         initial,
         "the wheel alone does not zoom a picture at the fit"
     );
     for _ in 0..4 {
         cx.simulate_event(gh505_wheel_event(at, 1., true));
     }
-    draw(cx);
-    let rect = picture_rect(cx);
+    draw(&mut cx);
+    let rect = picture_rect(&mut cx);
     let zoom = w(rect) / w(initial);
     assert!(
         (zoom - 1.25f64.powi(4)).abs() < 0.01,
         "four notches up zoom by 1.25 each, at {zoom}"
     );
-    let view = look.read_with(cx, |look, _| {
+    let view = look.read_with(&cx, |look, _| {
         look.scroll.view.expect("a zoomed picture scrolls")
     });
     let fraction = |p: Pixels, o: Pixels, s: Pixels| f32::from(p - o) / f32::from(s);
@@ -176,22 +176,22 @@ fn gh505_ctrl_wheel_zooms_the_picture_about_the_pointer(cx: &mut TestAppContext)
     for _ in 0..9 {
         cx.simulate_event(gh505_wheel_event(at, 1., true));
     }
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        (w(picture_rect(cx)) / w(initial) - 4.).abs() < 0.01,
+        (w(picture_rect(&mut cx)) / w(initial) - 4.).abs() < 0.01,
         "the wheel holds at 400 %"
     );
     for _ in 0..12 {
         cx.simulate_event(gh505_wheel_event(at, -1., true));
     }
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        picture_rect(cx),
+        picture_rect(&mut cx),
         initial,
         "turning back down returns to the fit"
     );
     assert!(
-        look.read_with(cx, |look, _| look.scroll.view.is_none()),
+        look.read_with(&cx, |look, _| look.scroll.view.is_none()),
         "at the fit nothing scrolls"
     );
     for enabled in [false, true] {
@@ -209,12 +209,12 @@ fn gh505_ctrl_wheel_zooms_the_picture_about_the_pointer(cx: &mut TestAppContext)
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(48.))),
             ..gh505_wheel_event(at, 1., true)
         });
-        draw(cx);
+        draw(&mut cx);
         let expected = if enabled { 1.25 } else { 1. };
         assert!(
-            (w(picture_rect(cx)) / w(initial) - expected).abs() < 0.01,
+            (w(picture_rect(&mut cx)) / w(initial) - expected).abs() < 0.01,
             "preview.ctrlZoom={enabled} takes effect while the picture stays open"
         );
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

@@ -30,7 +30,7 @@ fn failed_refresh_does_not_loop_and_cache_only_never_requests_refresh(cx: &mut T
     std::fs::write(&big, b"\x89PNG\r\n\x1a\ncorrupt").unwrap();
     switch(cx, handle, View::Grid);
     while lines().is_some() {}
-    cx.executor().advance_clock(Duration::from_millis(130));
+    cx.advance_clock(Duration::from_millis(130));
     cx.run_until_parked();
     step(cx, handle);
     let first: Vec<String> = std::iter::from_fn(&mut lines).collect();
@@ -51,7 +51,7 @@ fn failed_refresh_does_not_loop_and_cache_only_never_requests_refresh(cx: &mut T
         })
         .unwrap());
     while lines().is_some() {}
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     step(cx, handle);
     let second: Vec<String> = std::iter::from_fn(&mut lines).collect();
@@ -68,7 +68,7 @@ fn failed_refresh_does_not_loop_and_cache_only_never_requests_refresh(cx: &mut T
         r#"{"t":"fsinfo","path":"/files","class":"network"}"#,
     );
     step(cx, net_handle);
-    cx.executor().advance_clock(Duration::from_millis(70));
+    cx.advance_clock(Duration::from_millis(70));
     cx.run_until_parked();
     step(cx, net_handle);
     while net_lines().is_some() {}
@@ -99,7 +99,7 @@ fn failed_refresh_does_not_loop_and_cache_only_never_requests_refresh(cx: &mut T
         })
         .unwrap();
     while net_lines().is_some() {}
-    cx.executor().advance_clock(Duration::from_millis(130));
+    cx.advance_clock(Duration::from_millis(130));
     cx.run_until_parked();
     step(cx, net_handle);
     let net_sent: Vec<String> = std::iter::from_fn(&mut net_lines).collect();

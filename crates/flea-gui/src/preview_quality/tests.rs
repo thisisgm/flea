@@ -73,7 +73,7 @@ impl Drop for Root {
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -89,7 +89,7 @@ fn wait(view: &gpui::Entity<Probe>, cx: &mut VisualTestContext, size: (u32, u32)
         if pixels(cx) == size {
             return;
         }
-        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.advance_clock(Duration::from_millis(1));
     }
     assert_eq!(
         pixels(cx),
@@ -106,7 +106,7 @@ fn preview_quality_refines_without_a_blank_or_geometry_change(cx: &mut TestAppCo
     let root = Root::new();
     let path = root.0.join("fine.svg");
     svg(&path);
-    let (view, cx) = cx.add_window_view(|_, _| Probe {
+    let (view, mut cx) = cx.add_window_view(|_, _| Probe {
         refinement: Refinement::default(),
         path,
         width: 301.,
@@ -116,24 +116,24 @@ fn preview_quality_refines_without_a_blank_or_geometry_change(cx: &mut TestAppCo
         version: (1, 1),
         first: None,
     });
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        view.read_with(cx, |v, _| v.first),
+        view.read_with(&cx, |v, _| v.first),
         Some((8, 8)),
         "the thumbnail paints before refinement"
     );
     for scale in [1., 1.25, 1.5, 2.] {
         cx.simulate_scale_factor_change(scale);
-        draw(cx);
+        draw(&mut cx);
         let before = cx.debug_bounds("quality-probe").unwrap();
-        wait(&view, cx, physical(301., 199., scale.into()));
+        wait(&view, &mut cx, physical(301., 199., scale.into()));
         assert_eq!(
             cx.debug_bounds("quality-probe").unwrap(),
             before,
             "only pixels change"
         );
     }
-    view.update(cx, |v, cx| {
+    view.update(&mut cx, |v, cx| {
         v.active = false;
         v.refinement.clear(cx);
     });
@@ -144,7 +144,7 @@ fn preview_quality_vectors_rasterize_again_for_size_and_cancel_old_work(cx: &mut
     let root = Root::new();
     let path = root.0.join("fine.svg");
     svg(&path);
-    let (view, cx) = cx.add_window_view(|_, _| Probe {
+    let (view, mut cx) = cx.add_window_view(|_, _| Probe {
         refinement: Refinement::default(),
         path,
         width: 101.,
@@ -155,23 +155,23 @@ fn preview_quality_vectors_rasterize_again_for_size_and_cancel_old_work(cx: &mut
         first: None,
     });
     cx.simulate_scale_factor_change(1.25);
-    wait(&view, cx, physical(101., 67., 1.25));
-    let prior = view.read_with(cx, |v, _| {
+    wait(&view, &mut cx, physical(101., 67., 1.25));
+    let prior = view.read_with(&cx, |v, _| {
         v.refinement.requested.as_ref().unwrap().current.clone()
     });
-    view.update(cx, |v, _| {
+    view.update(&mut cx, |v, _| {
         v.width = 211.;
         v.height = 139.;
     });
-    wait(&view, cx, physical(211., 139., 1.25));
+    wait(&view, &mut cx, physical(211., 139., 1.25));
     assert!(
         !prior.load(Ordering::Acquire),
         "resizing cancels the old request"
     );
-    let current = view.read_with(cx, |v, _| {
+    let current = view.read_with(&cx, |v, _| {
         v.refinement.requested.as_ref().unwrap().current.clone()
     });
-    view.update(cx, |v, cx| {
+    view.update(&mut cx, |v, cx| {
         v.active = false;
         v.refinement.clear(cx);
     });
@@ -207,7 +207,7 @@ fn preview_quality_a_dropped_refinement_releases_its_picture(cx: &mut TestAppCon
     let root = Root::new();
     let path = root.0.join("fine.svg");
     svg(&path);
-    let (view, cx) = cx.add_window_view(|_, _| Probe {
+    let (view, mut cx) = cx.add_window_view(|_, _| Probe {
         refinement: Refinement::default(),
         path,
         width: 101.,
@@ -218,20 +218,20 @@ fn preview_quality_a_dropped_refinement_releases_its_picture(cx: &mut TestAppCon
         first: None,
     });
     cx.simulate_scale_factor_change(1.25);
-    wait(&view, cx, physical(101., 67., 1.25));
-    let ready = view.read_with(cx, |v, _| {
+    wait(&view, &mut cx, physical(101., 67., 1.25));
+    let ready = view.read_with(&cx, |v, _| {
         Rc::downgrade(v.refinement.result.as_ref().unwrap())
     });
-    view.update(cx, |v, _| {
+    view.update(&mut cx, |v, _| {
         v.refinement = Refinement::default();
         v.width = 103.;
     });
-    wait(&view, cx, physical(103., 67., 1.25));
+    wait(&view, &mut cx, physical(103., 67., 1.25));
     assert!(
         ready.upgrade().is_none(),
         "the dropped request released its result slot"
     );
-    view.update(cx, |v, cx| {
+    view.update(&mut cx, |v, cx| {
         v.active = false;
         v.refinement.clear(cx);
     });
@@ -285,7 +285,7 @@ fn preview_quality_validates_a_direct_recall_after_a_same_version_replacement(
     assert!(reuse::recall(&path, version, (41, 27), current).is_none());
     drop(guard);
     let seed = Arc::new(RenderImage::from_bgra(1, 1, vec![0; 4]).unwrap());
-    let (view, cx) = cx.add_window_view(|_, _| Probe {
+    let (view, mut cx) = cx.add_window_view(|_, _| Probe {
         refinement: Refinement::default(),
         path,
         width: 41.,
@@ -296,8 +296,8 @@ fn preview_quality_validates_a_direct_recall_after_a_same_version_replacement(
         first: None,
     });
     cx.simulate_scale_factor_change(1.);
-    wait(&view, cx, (41, 27));
-    view.read_with(cx, |view, _| {
+    wait(&view, &mut cx, (41, 27));
+    view.read_with(&cx, |view, _| {
         assert!(view.refinement.ready);
         assert!(!Arc::ptr_eq(&view.image, &stale));
         assert_ne!(view.image.as_bytes(0), stale.as_bytes(0));

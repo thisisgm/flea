@@ -122,7 +122,7 @@ fn open(cx: &mut TestAppContext, view: View, density: &str) -> WindowHandle<Rend
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<RenderPhaseRoot>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

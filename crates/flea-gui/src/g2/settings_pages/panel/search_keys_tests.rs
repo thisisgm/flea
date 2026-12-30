@@ -70,7 +70,7 @@ fn focused_unsegmented_choice_row_claims_single_active_descendant_with_value(
     use gpui::{px, size};
 
     app.update(|cx| cx.set_global(crate::palette::Theme::default()));
-    let (view, cx) = app.add_window_view(|window, cx| {
+    let (view, mut cx) = app.add_window_view(|window, cx| {
         window.activate_window();
         let mut panel = crate::g2::settings_pages::geometry_tests::settings_in("en");
         panel.show_section("preview");
@@ -87,7 +87,7 @@ fn focused_unsegmented_choice_row_claims_single_active_descendant_with_value(
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
     cx.simulate_accessibility_activation();
-    let expected = view.read_with(cx, |view, _| {
+    let expected = view.read_with(&cx, |view, _| {
         assert!(view.panel.query.is_none());
         let row = &view.panel.rows[view.panel.cursor];
         assert_eq!(row.id, "preview.thumbSize");
@@ -99,7 +99,7 @@ fn focused_unsegmented_choice_row_claims_single_active_descendant_with_value(
     });
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let tree = jsondoc::parse(&window.debug_a11y_tree_json().expect("a11y tree")).unwrap();
         let nodes = tree.get("nodes").and_then(Json::as_object).unwrap();
         let active_id = tree

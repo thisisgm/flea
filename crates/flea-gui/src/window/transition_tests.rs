@@ -9,7 +9,7 @@ use gpui::{AppContext, TestAppContext};
 #[gpui::test]
 fn navigation_commits_host_path_selection_and_count_only_with_rows(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -61,7 +61,7 @@ fn navigation_commits_host_path_selection_and_count_only_with_rows(cx: &mut Test
 #[gpui::test]
 fn terminal_failure_cancels_a_hold_and_locale_refresh_keeps_the_failure(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {

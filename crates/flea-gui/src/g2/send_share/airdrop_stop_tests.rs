@@ -2,7 +2,7 @@ use super::*;
 
 #[gpui::test]
 fn standalone_off_reports_one_warning_on_error_and_none_on_success(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     for (tag, response, expected) in [
         (
             "off-clean",

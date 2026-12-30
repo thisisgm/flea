@@ -44,7 +44,7 @@ impl Shell {
             image: settled && board.image_available(),
             // The first read of a new offer answers later, so a synchronous one would miss it.
             read: (deferred || !settled || !board.available())
-                .then(|| cx.read_from_clipboard_async()),
+                .then(|| cx.read_clipboard_async(gpui::ClipboardKind::Standard)),
         })
     }
 

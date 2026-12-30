@@ -15,7 +15,7 @@ fn i50_dialog_field_composition_matrix_network(cx: &mut TestAppContext) {
         Focus::User,
         Focus::Password,
     ] {
-        let (view, cx) = cx.add_window_view(|w, cx| {
+        let (view, mut cx) = cx.add_window_view(|w, cx| {
             let p =
                 crate::list::Palette::inherited(&w.text_style(), crate::palette::Theme::default());
             NetworkView::new(
@@ -25,7 +25,7 @@ fn i50_dialog_field_composition_matrix_network(cx: &mut TestAppContext) {
             )
         });
         cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-        view.update_in(cx, |v, w, cx| {
+        view.update_in(&mut cx, |v, w, cx| {
             v.open(w, cx);
             v.model.form.protocol = Protocol::Smb;
             v.model.focus = focus;
@@ -36,9 +36,9 @@ fn i50_dialog_field_composition_matrix_network(cx: &mut TestAppContext) {
         cx.run_until_parked();
         cx.update(|w, cx| {
             w.refresh();
-            w.draw(cx).clear(cx);
+            w.draw(cx);
         });
-        let composes = view.update_in(cx, |v, w, cx| {
+        let composes = view.update_in(&mut cx, |v, w, cx| {
             let composes = !matches!(focus, Focus::Port | Focus::Password);
             assert_eq!(v.accepts_text_input(w, cx), composes);
             v.replace_and_mark_text_in_range(None, "\u{1d11e}猫", Some(2..3), w, cx);
@@ -73,9 +73,9 @@ fn i50_dialog_field_composition_matrix_network(cx: &mut TestAppContext) {
         }
         cx.update(|w, cx| {
             w.refresh();
-            w.draw(cx).clear(cx);
+            w.draw(cx);
         });
-        view.update_in(cx, |v, w, cx| {
+        view.update_in(&mut cx, |v, w, cx| {
             let bounds = gpui::Bounds::new(
                 gpui::point(gpui::px(0.), gpui::px(0.)),
                 gpui::size(gpui::px(1.), gpui::px(1.)),
@@ -84,18 +84,18 @@ fn i50_dialog_field_composition_matrix_network(cx: &mut TestAppContext) {
             assert!(actual.size.width > gpui::px(0.) && actual.size.height == gpui::px(30.));
         });
         cx.simulate_keystrokes("enter");
-        assert!(view.read_with(cx, |v, _| v.model.opened
+        assert!(view.read_with(&cx, |v, _| v.model.opened
             && !v.model.busy()
             && !v.model.committed));
         cx.simulate_keystrokes("escape");
-        assert!(view.read_with(cx, |v, _| v.model.opened && v.input.marked.is_none()));
+        assert!(view.read_with(&cx, |v, _| v.model.opened && v.input.marked.is_none()));
         cx.simulate_keystrokes("ctrl-a");
         cx.simulate_input("a b");
         assert_eq!(
-            view.read_with(cx, |v, _| v.input.ime_selection().range),
+            view.read_with(&cx, |v, _| v.input.ime_selection().range),
             3..3
         );
-        view.update_in(cx, |v, w, cx| {
+        view.update_in(&mut cx, |v, w, cx| {
             v.replace_text_in_range(None, "日", w, cx);
             v.model.focus = if focus == Focus::Host {
                 Focus::Path
@@ -114,7 +114,7 @@ fn i50_dialog_field_composition_matrix_network(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn ime_label_hint_names_the_share_from_committed_text(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|w, cx| {
+    let (view, mut cx) = cx.add_window_view(|w, cx| {
         let p = crate::list::Palette::inherited(&w.text_style(), crate::palette::Theme::default());
         NetworkView::new(
             Arc::new(crate::test_catalogs::english()),
@@ -123,7 +123,7 @@ fn ime_label_hint_names_the_share_from_committed_text(cx: &mut TestAppContext) {
         )
     });
     cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(cx, |v, w, cx| {
+    view.update_in(&mut cx, |v, w, cx| {
         v.open(w, cx);
         v.model.form.protocol = Protocol::Smb;
         v.model.focus = Focus::Port;
@@ -140,9 +140,9 @@ fn ime_label_hint_names_the_share_from_committed_text(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|w, cx| {
         w.refresh();
-        w.draw(cx).clear(cx);
+        w.draw(cx);
     });
-    view.update_in(cx, |v, w, cx| {
+    view.update_in(&mut cx, |v, w, cx| {
         v.replace_text_in_range(None, "nas", w, cx);
         v.replace_and_mark_text_in_range(None, "にほ", None, w, cx);
         assert_eq!(

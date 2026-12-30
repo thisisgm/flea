@@ -10,8 +10,8 @@ const CONVERSION: [(&str, std::ops::Range<usize>); 3] =
 #[gpui::test]
 fn i50_mozc_rename_conversion_caret_and_candidates(cx: &mut TestAppContext) {
     for (view, side) in VIEWS {
-        let (shell, cx, _lines) = ready(cx, view, side);
-        let frame = shell.read_with(cx, |s, _| {
+        let (shell, mut cx, _lines) = ready(cx, view, side);
+        let frame = shell.read_with(&cx, |s, _| {
             s.rename.edit.as_ref().unwrap().line.frame.unwrap()
         });
         let opened = cx.update(|w, _| marks(w, frame));
@@ -26,10 +26,10 @@ fn i50_mozc_rename_conversion_caret_and_candidates(cx: &mut TestAppContext) {
             "{view:?}/{side}: the opened stem is a real selection: {opened:?}"
         );
         for (text, cursor) in CONVERSION {
-            input(cx, &shell, |s, w, cx| {
+            input(&mut cx, &shell, |s, w, cx| {
                 s.replace_and_mark_text_in_range(None, text, Some(cursor), w, cx)
             });
-            draw(cx);
+            draw(&mut cx);
         }
         let painted = cx.update(|w, _| marks(w, frame));
         let (&[], &[caret], &[underline]) = (
@@ -44,7 +44,7 @@ fn i50_mozc_rename_conversion_caret_and_candidates(cx: &mut TestAppContext) {
             underline.right(),
             "{view:?}/{side}: the caret ends the composition"
         );
-        let anchor = input(cx, &shell, |s, w, cx| {
+        let anchor = input(&mut cx, &shell, |s, w, cx| {
             let marked = s.marked_text_range(w, cx);
             let selection = s.selected_text_range(true, w, cx).unwrap();
             PlatformInputHandler::compute_ime_candidate_bounds(marked, &selection, |range| {
@@ -61,6 +61,6 @@ fn i50_mozc_rename_conversion_caret_and_candidates(cx: &mut TestAppContext) {
             (frame.top() - px(3.), frame.bottom() + px(3.)),
             "{view:?}/{side}: candidates open 3 px clear of the field"
         );
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }

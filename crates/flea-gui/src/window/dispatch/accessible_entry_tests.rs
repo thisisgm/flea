@@ -10,35 +10,35 @@ fn accessibility_tracks_the_inline_name_path_and_queries(cx: &mut TestAppContext
         ("ctrl-f", ""),
         ("/", ""),
     ] {
-        let (shell, cx, _lines) = ready_root(cx, "default");
+        let (shell, mut cx, _lines) = ready_root(cx, "default");
         cx.simulate_accessibility_activation();
         cx.simulate_keystrokes(key);
-        draw(cx);
-        focused_entry(cx, Some(initial));
+        draw(&mut cx);
+        focused_entry(&mut cx, Some(initial));
         if !initial.is_empty() {
             cx.simulate_keystrokes("ctrl-a");
         }
         cx.simulate_input("résumé");
-        draw(cx);
-        focused_entry(cx, Some("résumé"));
-        close(&shell, cx);
+        draw(&mut cx);
+        focused_entry(&mut cx, Some("résumé"));
+        close(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn accessibility_reaches_the_filter_after_closing_search(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = ready_root(cx, "default");
+    let (shell, mut cx, _lines) = ready_root(cx, "default");
     cx.simulate_accessibility_activation();
     cx.simulate_keystrokes("ctrl-f");
-    draw(cx);
-    focused_entry(cx, Some(""));
+    draw(&mut cx);
+    focused_entry(&mut cx, Some(""));
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("/");
-    draw(cx);
-    focused_entry(cx, Some(""));
+    draw(&mut cx);
+    focused_entry(&mut cx, Some(""));
     cx.simulate_input("draft");
-    draw(cx);
-    focused_entry(cx, Some("draft"));
-    close(&shell, cx);
+    draw(&mut cx);
+    focused_entry(&mut cx, Some("draft"));
+    close(&shell, &mut cx);
 }

@@ -57,14 +57,15 @@ impl MarkdownView {
     }
 
     pub(super) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        let page = size(px(self.frame.0), px(self.frame.1));
         if self.shown_view() == View::Source {
-            let dy = f32::from(event.delta.pixel_delta(px(self.source.frame.line)).y);
+            let dy = f32::from(event.delta.pixel_delta(px(self.source.frame.line), page).y);
             self.source.scroll_by(-dy);
             self.source_pump(cx);
             cx.notify();
             return;
         }
-        let delta = crate::input::scroll::wheel_delta(&event.delta);
+        let delta = crate::input::scroll::wheel_delta(&event.delta, page);
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
         let at = self.local(event.position);
         let table = self.hits.iter().find_map(|hit| match hit {
@@ -109,7 +110,7 @@ impl MarkdownView {
             }
             None => {
                 let line = px(Metrics::line(self.tokens.body));
-                let dy = f32::from(event.delta.pixel_delta(line).y);
+                let dy = f32::from(event.delta.pixel_delta(line, page).y);
                 self.scroll_to(self.scroll - dy, cx);
             }
         }

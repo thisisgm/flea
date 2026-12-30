@@ -32,8 +32,8 @@ fn provider_state_taildrop_peers_match_the_oracle_contract(cx: &mut TestAppConte
         }
     }
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, _, _| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, _, _| {
         shell.menu.providers.sides[0].menu_opened(
             &Wire,
             &flea::ui_logic_send_share::providers::Facts {
@@ -46,7 +46,7 @@ fn provider_state_taildrop_peers_match_the_oracle_contract(cx: &mut TestAppConte
             0,
         );
     });
-    let waiting = state(&shell, cx);
+    let waiting = state(&shell, &mut cx);
     assert_eq!(
         waiting.get("refreshing").and_then(Json::as_bool),
         Some(true)
@@ -59,7 +59,7 @@ fn provider_state_taildrop_peers_match_the_oracle_contract(cx: &mut TestAppConte
             .and_then(Json::as_bool),
         Some(true)
     );
-    shell.update_in(cx, |shell, _, _| {
+    shell.update_in(&mut cx, |shell, _, _| {
         shell.menu.providers.sides[0].taildrop_done(
             1,
             0,
@@ -70,7 +70,7 @@ fn provider_state_taildrop_peers_match_the_oracle_contract(cx: &mut TestAppConte
             &shell.locale.catalog,
         );
     });
-    let ready = state(&shell, cx);
+    let ready = state(&shell, &mut cx);
     assert_eq!(ready.get("refreshing").and_then(Json::as_bool), Some(false));
     let taildrop = ready.get("taildrop").unwrap();
     assert_eq!(
@@ -98,7 +98,7 @@ fn provider_state_taildrop_peers_match_the_oracle_contract(cx: &mut TestAppConte
 #[gpui::test]
 fn followup_provider_state_reports_selection_identity_and_idle_services(cx: &mut TestAppContext) {
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         let host = shell.panes[0].as_mut().unwrap();
         *host.selected = vec![0, 99999];
@@ -110,7 +110,7 @@ fn followup_provider_state_reports_selection_identity_and_idle_services(cx: &mut
         });
         shell
     });
-    let value = state(&shell, cx);
+    let value = state(&shell, &mut cx);
     assert_eq!(
         value.get("formatsRequests").and_then(Json::as_f64),
         Some(0.)
@@ -144,17 +144,17 @@ fn followup_provider_state_reports_selection_identity_and_idle_services(cx: &mut
 fn followup_provider_state_tracks_formats_and_keeps_panes_separate(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
     let (other, _right_lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell, other));
         shell
     });
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.open_menu(0, Some(0), (10., 10.), window, cx)
     });
     let asked = with(&drain(&mut lines), "\"c\":\"formats\"");
     let id = flea::json::field_usize(&asked[0], "id").unwrap() as u64;
-    let waiting = state(&shell, cx);
+    let waiting = state(&shell, &mut cx);
     assert_eq!(
         waiting.get("formatsRequests").and_then(Json::as_f64),
         Some(1.)
@@ -163,31 +163,33 @@ fn followup_provider_state_tracks_formats_and_keeps_panes_separate(cx: &mut Test
         waiting.get("refreshing").and_then(Json::as_bool),
         Some(true)
     );
-    feed(&shell, cx, 0, &facts(id + 99));
+    feed(&shell, &mut cx, 0, &facts(id + 99));
     assert_eq!(
-        state(&shell, cx).get("refreshing").and_then(Json::as_bool),
+        state(&shell, &mut cx)
+            .get("refreshing")
+            .and_then(Json::as_bool),
         Some(true)
     );
-    feed(&shell, cx, 0, &facts(id));
-    let answered = state(&shell, cx);
+    feed(&shell, &mut cx, 0, &facts(id));
+    let answered = state(&shell, &mut cx);
     assert_eq!(
         answered.get("refreshing").and_then(Json::as_bool),
         Some(false)
     );
     assert!(answered.get("facts").unwrap().get("localsend").is_some());
-    shell.update_in(cx, |shell, _, _| shell.focus_side = 1);
-    let other = state(&shell, cx);
+    shell.update_in(&mut cx, |shell, _, _| shell.focus_side = 1);
+    let other = state(&shell, &mut cx);
     assert_eq!(
         other.get("formatsRequests").and_then(Json::as_f64),
         Some(0.)
     );
     assert!(other.get("facts").unwrap().get("localsend").is_none());
-    shell.update_in(cx, |shell, _, _| shell.focus_side = 0);
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, _, _| shell.focus_side = 0);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.open_menu(0, Some(0), (10., 10.), window, cx)
     });
     assert_eq!(
-        state(&shell, cx)
+        state(&shell, &mut cx)
             .get("formatsRequests")
             .and_then(Json::as_f64),
         Some(2.)
@@ -224,12 +226,12 @@ fn followup_provider_state_counts_other_formats_and_distinguishes_menu_focus(
     cx: &mut TestAppContext,
 ) {
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
-    shell.update_in(cx, |shell, _, _| {
+    shell.update_in(&mut cx, |shell, _, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -239,14 +241,14 @@ fn followup_provider_state_counts_other_formats_and_distinguishes_menu_focus(
             .line(r#"{"c":"formats","id":42}"#.into())
             .unwrap();
     });
-    let list = state(&shell, cx);
+    let list = state(&shell, &mut cx);
     assert_eq!(list.get("formatsRequests").and_then(Json::as_f64), Some(1.));
     assert_eq!(list.get("listFocus").and_then(Json::as_bool), Some(true));
     assert_eq!(list.get("menuFocus").and_then(Json::as_bool), Some(false));
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.open_menu(0, Some(0), (10., 10.), window, cx)
     });
-    let waiting = state(&shell, cx);
+    let waiting = state(&shell, &mut cx);
     assert_eq!(
         waiting.get("listFocus").and_then(Json::as_bool),
         Some(false)
@@ -255,22 +257,22 @@ fn followup_provider_state_counts_other_formats_and_distinguishes_menu_focus(
         waiting.get("menuFocus").and_then(Json::as_bool),
         Some(false)
     );
-    let id = shell.read_with(cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[32768]}}"#),
     );
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[]}}"#
         ),
     );
-    let menu = state(&shell, cx);
+    let menu = state(&shell, &mut cx);
     assert_eq!(menu.get("formatsRequests").and_then(Json::as_f64), Some(2.));
     assert_eq!(menu.get("listFocus").and_then(Json::as_bool), Some(false));
     assert_eq!(menu.get("menuFocus").and_then(Json::as_bool), Some(true));
@@ -285,8 +287,8 @@ fn followup_provider_dropbox_move_waits_for_daemon_and_destination(cx: &mut Test
         }
     }
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    let capture = shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let capture = shell.update_in(&mut cx, |shell, window, cx| {
         shell.open_menu(0, Some(0), (10., 10.), window, cx);
         shell.menu.providers.account[0].path = "/Dropbox".into();
         shell.menu.providers.destination[0] = Some(true);
@@ -319,12 +321,12 @@ fn followup_provider_dropbox_move_waits_for_daemon_and_destination(cx: &mut Test
             shell.provider_chosen(&chosen, window, cx)
         });
     };
-    choose(cx);
+    choose(&mut cx);
     assert!(
-        shell.read_with(cx, |shell, _| shell.operation_view(0).is_none()),
+        shell.read_with(&cx, |shell, _| shell.operation_view(0).is_none()),
         "a daemon check in flight must not reach the collision host"
     );
-    shell.update_in(cx, |shell, _, _| {
+    shell.update_in(&mut cx, |shell, _, _| {
         shell.menu.providers.sides[0].dropbox_done(
             1,
             0,
@@ -333,19 +335,19 @@ fn followup_provider_dropbox_move_waits_for_daemon_and_destination(cx: &mut Test
             &shell.locale.catalog,
         );
     });
-    choose(cx);
+    choose(&mut cx);
     assert!(
-        shell.read_with(cx, |shell, _| shell.operation_view(0).is_none()),
+        shell.read_with(&cx, |shell, _| shell.operation_view(0).is_none()),
         "a failed daemon check cannot authorize a move"
     );
-    shell.update_in(cx, |shell, _, _| {
+    shell.update_in(&mut cx, |shell, _, _| {
         let sender = &mut shell.menu.providers.sides[0];
         sender.dropbox_refresh();
         sender.dropbox_done(2, 0, "Up to date", "", &shell.locale.catalog);
         shell.menu.providers.destination[0] = Some(false);
     });
     assert_eq!(
-        state(&shell, cx)
+        state(&shell, &mut cx)
             .get("dropbox")
             .unwrap()
             .get("ready")
@@ -353,17 +355,17 @@ fn followup_provider_dropbox_move_waits_for_daemon_and_destination(cx: &mut Test
         Some(true),
         "daemon readiness remains distinct from destination validation"
     );
-    choose(cx);
+    choose(&mut cx);
     assert!(
-        shell.read_with(cx, |shell, _| shell.operation_view(0).is_none()),
+        shell.read_with(&cx, |shell, _| shell.operation_view(0).is_none()),
         "a rejected destination cannot authorize a move"
     );
-    shell.update_in(cx, |shell, _, _| {
+    shell.update_in(&mut cx, |shell, _, _| {
         shell.menu.providers.destination[0] = Some(true)
     });
-    choose(cx);
+    choose(&mut cx);
     assert!(
-        shell.read_with(cx, |shell, _| shell.operation_view(0).is_some()),
+        shell.read_with(&cx, |shell, _| shell.operation_view(0).is_some()),
         "a healthy daemon and accepted destination reach the ordinary collision host"
     );
 }

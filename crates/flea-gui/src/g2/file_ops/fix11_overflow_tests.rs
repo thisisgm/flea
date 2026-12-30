@@ -50,7 +50,7 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     let face = cx.global::<Typeface>().clone().at_base(base as u32);
                     cx.set_global(face);
                 });
-                let (view, cx) = app.add_window_view(|window, _| {
+                let (view, mut cx) = app.add_window_view(|window, _| {
                     window.activate_window();
                     window.set_rem_size(px(base));
                     let palette =
@@ -62,11 +62,11 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     )
                 });
                 cx.simulate_resize(size(px(width), px(700.)));
-                view.update(cx, |view, cx| view.copy_to(71, moving, &path, cx));
-                cx.run_until_parked();
-                redraw(cx);
+                view.update(&mut cx, |view, cx| view.copy_to(71, moving, &path, cx));
+                cx.run_until_parked_with_frame();
+                redraw(&mut cx);
                 let field = cx.debug_bounds("op1-field").unwrap();
-                let paint = view.read_with(cx, |view, cx| {
+                let paint = view.read_with(&cx, |view, cx| {
                     let drawn = view.editor.drawn.borrow();
                     let paint = drawn.paint.clone().expect("actual Destination::paint");
                     let face = cx.global::<Typeface>();
@@ -113,7 +113,7 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     "opening Entry end scrolls the full selection"
                 );
                 assert!(paint.caret.is_none());
-                let palette = view.read_with(cx, |view, _| view.palette);
+                let palette = view.read_with(&cx, |view, _| view.palette);
                 cx.update(|window, _| {
                     let scale = window.scale_factor();
                     assert!(window.painted_quads().iter().any(|q| {
@@ -123,15 +123,15 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     }));
                 });
                 cx.simulate_keystrokes("home");
-                redraw(cx);
-                view.read_with(cx, |view, _| {
+                redraw(&mut cx);
+                view.read_with(&cx, |view, _| {
                     assert_eq!(view.editor.entry.cursor(), 0);
                     let drawn = view.editor.drawn.borrow();
                     let paint = drawn.paint.as_ref().unwrap();
                     assert_eq!(paint.scroll, px(0.));
                     assert_eq!(paint.caret.unwrap().left(), paint.bounds.left());
                 });
-                let caret_paint = view.read_with(cx, |view, _| {
+                let caret_paint = view.read_with(&cx, |view, _| {
                     view.editor.drawn.borrow().paint.clone().unwrap()
                 });
                 cx.update(|window, _| {
@@ -150,20 +150,20 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                 ] {
                     cx.simulate_keystrokes(key);
                     assert_eq!(
-                        view.read_with(cx, |view, _| view.editor.entry.cursor()),
+                        view.read_with(&cx, |view, _| view.editor.entry.cursor()),
                         cursor,
                         "copy_key must move the cursor after {key}"
                     );
                 }
-                redraw(cx);
-                view.read_with(cx, |view, _| {
+                redraw(&mut cx);
+                view.read_with(&cx, |view, _| {
                     assert_eq!(view.editor.entry.cursor(), path.len());
                     let drawn = view.editor.drawn.borrow();
                     assert!(drawn.line.scroll > px(0.));
                     let paint = drawn.paint.as_ref().unwrap();
                     assert!(paint.caret.unwrap().right() < paint.mask.right());
                 });
-                let (bounds, expected) = view.read_with(cx, |view, _| {
+                let (bounds, expected) = view.read_with(&cx, |view, _| {
                     let drawn = view.editor.drawn.borrow();
                     let bounds = drawn.bounds.unwrap();
                     (
@@ -182,7 +182,7 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     Modifiers::none(),
                 );
                 assert_eq!(
-                    view.read_with(cx, |view, _| view.editor.entry.cursor()),
+                    view.read_with(&cx, |view, _| view.editor.entry.cursor()),
                     expected
                 );
                 cx.simulate_mouse_down(bounds.origin, gpui::MouseButton::Left, Modifiers::none());
@@ -196,7 +196,7 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     gpui::MouseButton::Left,
                     Modifiers::none(),
                 );
-                assert!(view.read_with(cx, |view, _| !view.editor.entry.selected.is_empty()));
+                assert!(view.read_with(&cx, |view, _| !view.editor.entry.selected.is_empty()));
                 cx.simulate_keystrokes("ctrl-a");
                 cx.update(|window, cx| {
                     view.update(cx, |view, cx| {
@@ -212,7 +212,7 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                         assert_eq!(view.marked_text_range(window, cx), Some(0..units));
                     })
                 });
-                redraw(cx);
+                redraw(&mut cx);
                 cx.update(|window, cx| {
                     view.update(cx, |view, cx| {
                         let units = view.editor.entry.text.encode_utf16().count();
@@ -236,12 +236,12 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                 });
                 cx.simulate_keystrokes("enter");
                 assert!(
-                    view.read_with(cx, |view, _| view.editor.entry.marked.is_some()
+                    view.read_with(&cx, |view, _| view.editor.entry.marked.is_some()
                         && view.model.outbox.is_empty())
                 );
                 cx.simulate_keystrokes("tab");
-                redraw(cx);
-                let (paint, palette) = view.read_with(cx, |view, _| {
+                redraw(&mut cx);
+                let (paint, palette) = view.read_with(&cx, |view, _| {
                     (
                         view.editor.drawn.borrow().paint.clone().unwrap(),
                         view.palette,
@@ -277,8 +277,10 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
             for width in [1100., 360.] {
                 let mut app = super::fix11_paint_tests::app();
                 let path = long_path();
-                let handle = app
-                    .open_window(size(px(width), px(700.)), |window, cx| {
+                let handle = crate::test_window::open_headless(
+                    &app,
+                    size(px(width), px(700.)),
+                    |window, cx| {
                         window.set_scale_factor(1.);
                         window.set_rem_size(px(base));
                         let palette = CardPalette::from_theme(
@@ -295,15 +297,16 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                             view.copy_to(71, moving, &path, cx);
                             view
                         })
-                    })
-                    .unwrap();
+                    },
+                )
+                .unwrap();
                 handle
                     .update(&mut app, |_, window, _| window.activate_window())
                     .unwrap();
                 app.run_until_parked();
                 app.update_window(handle.into(), |_, window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 })
                 .unwrap();
                 let (mask, field) = handle
@@ -329,7 +332,7 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                             assert!(window
                                 .dispatch_keystroke(gpui::Keystroke::parse("tab").unwrap(), cx));
                             window.refresh();
-                            window.draw(cx).clear(cx);
+                            window.draw(cx);
                         })
                         .unwrap();
                     }
@@ -352,8 +355,7 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                             assert_eq!(view.editing_copy(window, cx), !blurred);
                         })
                         .unwrap();
-                    let image = app
-                        .capture_screenshot(handle.into())
+                    let image = crate::test_window::capture(&mut app, handle.into())
                         .expect("actual WGPU glyph paint");
                     let foreground = super::fix11_paint_tests::foreground(blurred);
                     let (left, right, top, bottom) = (

@@ -51,32 +51,32 @@ impl Drop for Fixture {
     }
 }
 
-fn open<'a>(
+fn open(
     fixture: &Fixture,
-    cx: &'a mut TestAppContext,
+    cx: &mut TestAppContext,
     class: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    cx.executor().allow_parking();
+) -> (Entity<Shell>, VisualTestContext) {
+    cx.scheduler().allow_parking();
     let path = fixture.0.to_str().unwrap();
-    let (shell, cx) = open_root_at(cx, path);
+    let (shell, mut cx) = open_root_at(cx, path);
     let mut file = super::preview_tests::file("readme.md", "text-markdown");
     file.size = std::fs::metadata(fixture.0.join("readme.md"))
         .unwrap()
         .len();
     land(
         &shell,
-        cx,
+        &mut cx,
         path,
         vec![file, super::preview_tests::file("next.txt", "text-plain")],
         1,
     );
     line(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"fsinfo","path":"{path}","fs":"ext4","free":1000,"class":"{class}"}}"#),
     );
-    cx.executor().advance_clock(Duration::from_millis(120));
-    super::menus_tests::settle(cx);
+    cx.advance_clock(Duration::from_millis(120));
+    super::menus_tests::settle(&mut cx);
     (shell, cx)
 }
 
@@ -137,11 +137,11 @@ fn shown_ready(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn pb_rest_markdown_rest_prepares_once_and_space_reuses_that_parse(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
-    let (shell, cx) = open(&fixture, cx, "local");
-    let prepared = ready(&shell, cx);
+    let (shell, mut cx) = open(&fixture, cx, "local");
+    let prepared = ready(&shell, &mut cx);
     cx.simulate_keystrokes("space");
-    super::menus_tests::settle(cx);
-    shell.read_with(cx, |shell, cx| {
+    super::menus_tests::settle(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let host = shell.quick_look.as_ref().unwrap();
         let Body::Doc(doc) = &host.view.read(cx).subject().unwrap().body else {
             panic!("Space mounted a document")
@@ -156,7 +156,7 @@ fn pb_rest_markdown_rest_prepares_once_and_space_reuses_that_parse(cx: &mut Test
             "the unchanged document is not reparsed"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -164,8 +164,8 @@ fn pb_rest_network_markdown_never_prepares_and_a_cursor_move_drops_the_entry(
     cx: &mut TestAppContext,
 ) {
     let fixture = Fixture::new();
-    let (shell, cx) = open(&fixture, cx, "network");
-    shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = open(&fixture, cx, "network");
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.panes[0]
             .as_ref()
             .unwrap()
@@ -175,18 +175,18 @@ fn pb_rest_network_markdown_never_prepares_and_a_cursor_move_drops_the_entry(
     });
     line(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"fsinfo","path":"{}","fs":"ext4","free":1000,"class":"local"}}"#,
             fixture.0.display()
         ),
     );
-    cx.executor().advance_clock(Duration::from_millis(120));
-    super::menus_tests::settle(cx);
-    ready(&shell, cx);
+    cx.advance_clock(Duration::from_millis(120));
+    super::menus_tests::settle(&mut cx);
+    ready(&shell, &mut cx);
     cx.simulate_keystrokes("down");
-    super::preview_tests::draw(cx);
-    shell.read_with(cx, |shell, _| {
+    super::preview_tests::draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell.panes[0]
                 .as_ref()
@@ -197,7 +197,7 @@ fn pb_rest_network_markdown_never_prepares_and_a_cursor_move_drops_the_entry(
             "moving releases the prepared entry"
         )
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -205,8 +205,8 @@ fn pb_rest_space_revalidates_prepared_text_even_when_the_listed_size_is_unchange
     cx: &mut TestAppContext,
 ) {
     let fixture = Fixture::new();
-    let (shell, cx) = open(&fixture, cx, "local");
-    ready(&shell, cx);
+    let (shell, mut cx) = open(&fixture, cx, "local");
+    ready(&shell, &mut cx);
     let path = fixture.0.join("readme.md");
     let text = std::fs::read_to_string(&path)
         .unwrap()
@@ -215,7 +215,7 @@ fn pb_rest_space_revalidates_prepared_text_even_when_the_listed_size_is_unchange
     cx.simulate_keystrokes("space");
     let until = Instant::now() + Duration::from_secs(10);
     loop {
-        let fresh = shell.read_with(cx, |shell, cx| {
+        let fresh = shell.read_with(&cx, |shell, cx| {
             let host = shell.quick_look.as_ref().unwrap();
             let Body::Doc(doc) = &host.view.read(cx).subject().unwrap().body else {
                 return false;
@@ -236,21 +236,21 @@ fn pb_rest_space_revalidates_prepared_text_even_when_the_listed_size_is_unchange
             break;
         }
         assert!(Instant::now() < until, "Space kept a stale prepared parse");
-        super::preview_tests::draw(cx);
+        super::preview_tests::draw(&mut cx);
         std::thread::sleep(Duration::from_millis(5));
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn previewq_dismiss_does_not_prepare_the_unchanged_markdown_again(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
-    let (shell, cx) = open(&fixture, cx, "local");
-    let prepared = ready(&shell, cx);
+    let (shell, mut cx) = open(&fixture, cx, "local");
+    let prepared = ready(&shell, &mut cx);
     cx.simulate_keystrokes("space");
-    super::menus_tests::settle(cx);
-    shown_ready(&shell, cx);
-    let shown = shell.read_with(cx, |shell, cx| {
+    super::menus_tests::settle(&mut cx);
+    shown_ready(&shell, &mut cx);
+    let shown = shell.read_with(&cx, |shell, cx| {
         assert!(shell.quick_look_open(cx), "Space opened Quick Look");
         let host = shell.quick_look.as_ref().unwrap();
         let Body::Doc(doc) = &host.view.read(cx).subject().unwrap().body else {
@@ -263,10 +263,10 @@ fn previewq_dismiss_does_not_prepare_the_unchanged_markdown_again(cx: &mut TestA
     });
     assert_eq!(shown.0, prepared, "Space took the rested preparation");
     cx.simulate_keystrokes("escape");
-    super::menus_tests::settle(cx);
-    cx.executor().advance_clock(Duration::from_millis(150));
-    super::menus_tests::settle(cx);
-    shell.read_with(cx, |shell, cx| {
+    super::menus_tests::settle(&mut cx);
+    cx.advance_clock(Duration::from_millis(150));
+    super::menus_tests::settle(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert!(!shell.quick_look_open(cx), "Escape closed Quick Look");
         let doc = shell.panes[0].as_ref().unwrap().look_warm.prepared.as_ref();
         let kept = doc.map(|doc| {
@@ -287,22 +287,22 @@ fn previewq_dismiss_does_not_prepare_the_unchanged_markdown_again(cx: &mut TestA
             "dismissing an unchanged document must not read and prepare it again"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn previewq_dismiss_then_space_reopens_the_unchanged_markdown_warm(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
-    let (shell, cx) = open(&fixture, cx, "local");
-    let shown = ready(&shell, cx);
+    let (shell, mut cx) = open(&fixture, cx, "local");
+    let shown = ready(&shell, &mut cx);
     cx.simulate_keystrokes("space");
-    super::menus_tests::settle(cx);
-    assert!(shell.read_with(cx, |shell, cx| shell.quick_look_open(cx)));
-    shown_ready(&shell, cx);
+    super::menus_tests::settle(&mut cx);
+    assert!(shell.read_with(&cx, |shell, cx| shell.quick_look_open(cx)));
+    shown_ready(&shell, &mut cx);
     cx.simulate_keystrokes("escape");
     // No clock advance: a re-preparation could only land after its 120 ms timer.
-    super::preview_tests::draw(cx);
-    let warm = shell.read_with(cx, |shell, cx| {
+    super::preview_tests::draw(&mut cx);
+    let warm = shell.read_with(&cx, |shell, cx| {
         assert!(!shell.quick_look_open(cx), "Escape closed Quick Look");
         let warm = &shell.panes[0].as_ref().unwrap().look_warm;
         warm.prepared.as_ref().map(|doc| doc.id())
@@ -313,8 +313,8 @@ fn previewq_dismiss_then_space_reopens_the_unchanged_markdown_warm(cx: &mut Test
         "the dismiss hands the shown view back at once"
     );
     cx.simulate_keystrokes("space");
-    super::menus_tests::settle(cx);
-    shell.read_with(cx, |shell, cx| {
+    super::menus_tests::settle(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let host = shell.quick_look.as_ref().unwrap();
         let Body::Doc(doc) = &host.view.read(cx).subject().unwrap().body else {
             panic!("Space mounted a document")
@@ -325,7 +325,7 @@ fn previewq_dismiss_then_space_reopens_the_unchanged_markdown_warm(cx: &mut Test
         };
         assert_eq!(view.read(cx).counts.parses, 1, "the reopen is not reparsed");
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "pb_rest_prepare_assets_tests.rs"]

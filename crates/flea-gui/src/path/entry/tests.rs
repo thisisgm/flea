@@ -1,7 +1,7 @@
 //! The shared field contract on its own: privacy, masked geometry and bidi carets from a real shaper.
 use super::{right_to_left, Entry, Kind};
 use crate::path::field::{ime_bounds, ime_index, Line};
-use gpui::{point, px, size, Bounds, GlyphRun, TestAppContext, TestDispatcher, Window};
+use gpui::{point, px, size, Bounds, GlyphRun, TestAppContext, Window};
 use std::rc::Rc;
 
 #[test]
@@ -66,7 +66,7 @@ fn shaped(window: &mut Window, text: &str) -> Line {
 
 #[gpui::test]
 fn i50_ime_password_surrounding_private(cx: &mut TestAppContext) {
-    let visual = cx.add_empty_window();
+    let mut visual = cx.add_empty_window();
     let mut entry = Entry {
         kind: Kind::Private,
         ..Entry::default()
@@ -158,12 +158,11 @@ fn ime_numbers_refuse_composition_and_consumers_read_committed_text() {
 
 #[test]
 fn i50_ime_bidi_caret_bounds() {
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
-    let visual = cx.add_empty_window();
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
+    let mut visual = cx.add_empty_window();
     let text = "ab\u{5e9}\u{5dc}\u{5d5}\u{5dd}cd";
     let (line, rtl) =
         visual.update(|window, _| (shaped(window, text), shaped(window, "\u{5e9}\u{5dc}")));

@@ -4,7 +4,7 @@ use crate::{backend::Event, window::navigate::Step};
 #[gpui::test]
 fn final_row_cancel_retries_the_inversion_on_the_same_listing(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -41,7 +41,7 @@ fn unsorted() -> Vec<RowFacts> {
 fn same_folder_refresh_retries_after_a_landed_or_failed_correction(cx: &mut TestAppContext) {
     for failed in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -80,7 +80,7 @@ fn same_folder_refresh_retries_after_a_landed_or_failed_correction(cx: &mut Test
 fn paths_cannot_start_a_sort_after_path_listing_or_direction_drift(cx: &mut TestAppContext) {
     for drift in [0, 1, 2] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -118,7 +118,7 @@ fn paths_cannot_start_a_sort_after_path_listing_or_direction_drift(cx: &mut Test
 #[gpui::test]
 fn sort_refusal_can_drop_an_anchor_still_waiting_on_paths(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -151,7 +151,7 @@ fn sort_refusal_can_drop_an_anchor_still_waiting_on_paths(cx: &mut TestAppContex
 fn ask_list_sizes_retries_when_its_last_waiting_row_is_cancelled(cx: &mut TestAppContext) {
     use super::super::super::Key;
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {

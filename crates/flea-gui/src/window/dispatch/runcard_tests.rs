@@ -76,10 +76,10 @@ fn program_glyph(
 }
 
 // The production Shell on /files through the real Root, with test launchers on the opener and the card.
-fn shell(cx: &mut TestAppContext) -> (Entity<crate::state::Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", rows(), 1);
-    shell.update(cx, |shell, _| {
+fn shell(cx: &mut TestAppContext) -> (Entity<crate::state::Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", rows(), 1);
+    shell.update(&mut cx, |shell, _| {
         for lane in &mut shell.opener {
             lane.launch = record;
         }
@@ -124,11 +124,11 @@ fn quit(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn return_on_an_executable_opens_the_run_card(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     answering(Some(4), SCRIPT_ASK);
     cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(
         launched()
             .iter()
@@ -138,11 +138,11 @@ fn return_on_an_executable_opens_the_run_card(cx: &mut TestAppContext) {
         "Return hands the executable to flea --open"
     );
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("hello.sh is a program.")
     );
     assert_eq!(
-        card_buttons(&shell, cx),
+        card_buttons(&shell, &mut cx),
         Some(vec![
             "Cancel".into(),
             "Open as Text".into(),
@@ -155,39 +155,39 @@ fn return_on_an_executable_opens_the_run_card(cx: &mut TestAppContext) {
         "the run card is drawn in the window"
     );
     assert_eq!(
-        program_glyph(&shell, cx),
+        program_glyph(&shell, &mut cx),
         Some(crate::g2::open_with_properties::shell::Glyph::Code),
         "a script draws the board's code mark"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_binary_opens_with_its_listed_rows_mark(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 3);
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 3);
     answering(Some(4), ELF_ASK);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("tool is a program.")
     );
     // v0.3.12 RunFile.listedGlyph: a binary keeps the mark its listed row draws, the terminal for an executable.
     assert_eq!(
-        program_glyph(&shell, cx),
+        program_glyph(&shell, &mut cx),
         Some(crate::g2::open_with_properties::shell::Glyph::Terminal)
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_double_click_on_an_executable_opens_the_run_card(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     answering(Some(4), SCRIPT_ASK);
-    let centre = read(&shell, cx, "rowCentre", &["1"]);
-    press(cx, &centre, 2);
+    let centre = read(&shell, &mut cx, "rowCentre", &["1"]);
+    press(&mut cx, &centre, 2);
     cx.run_until_parked();
     assert_eq!(
         launched()
@@ -198,16 +198,16 @@ fn a_double_click_on_an_executable_opens_the_run_card(cx: &mut TestAppContext) {
         "a double click hands the executable to flea --open"
     );
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("hello.sh is a program.")
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn enter_on_an_appimage_opens_the_run_card_and_escape_closes_it(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 2);
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 2);
     answering(Some(4), APPIMAGE_ASK);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -219,38 +219,38 @@ fn enter_on_an_appimage_opens_the_run_card_and_escape_closes_it(cx: &mut TestApp
         ["/files/tool.AppImage"]
     );
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("tool.AppImage is a program.")
     );
     assert_eq!(
-        card_buttons(&shell, cx),
+        card_buttons(&shell, &mut cx),
         Some(vec!["Cancel".into(), "Run in Terminal".into()]),
         "a binary offers no Open as Text"
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         if let Some(open) = shell.run_card.as_mut() {
             open.launch = record_run;
         }
     });
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert_eq!(card_title(&shell, cx), None, "Escape closes the card");
+    assert_eq!(card_title(&shell, &mut cx), None, "Escape closes the card");
     assert!(run_launched().is_empty(), "Escape launches nothing");
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn enter_on_the_open_run_card_runs_in_a_terminal_and_shift_enter_runs(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     answering(Some(4), SCRIPT_ASK);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("hello.sh is a program.")
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         if let Some(open) = shell.run_card.as_mut() {
             open.launch = record_run;
         }
@@ -261,15 +261,19 @@ fn enter_on_the_open_run_card_runs_in_a_terminal_and_shift_enter_runs(cx: &mut T
     assert_eq!(ran.len(), 1, "Enter on the card launches once: {ran:?}");
     assert_eq!(ran[0][1], "--run-terminal");
     assert_eq!(ran[0][2], "/files/hello.sh");
-    assert_eq!(card_title(&shell, cx), None, "the launch closes the card");
+    assert_eq!(
+        card_title(&shell, &mut cx),
+        None,
+        "the launch closes the card"
+    );
     // Shift held on Enter is Run, not Run in Terminal.
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("hello.sh is a program.")
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         if let Some(open) = shell.run_card.as_mut() {
             open.launch = record_run;
         }
@@ -283,40 +287,40 @@ fn enter_on_the_open_run_card_runs_in_a_terminal_and_shift_enter_runs(cx: &mut T
         "Shift+Enter on the card launches once: {ran:?}"
     );
     assert_eq!(ran[0][1], "--run");
-    assert_eq!(card_title(&shell, cx), None);
-    quit(&shell, cx);
+    assert_eq!(card_title(&shell, &mut cx), None);
+    quit(&shell, &mut cx);
 }
 
 // Down in the listing would move the cursor; with the card up the card takes it and the cursor stays.
 #[gpui::test]
 fn the_run_card_keeps_the_keyboard_while_it_shows(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     answering(Some(4), SCRIPT_ASK);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     launched();
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
-    let cursor = shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor);
+    let cursor = shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor);
     assert_eq!(cursor, 1, "keys belong to the card while it shows");
     assert!(launched().is_empty());
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("hello.sh is a program.")
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 // v0.3.12 RunCard.qml: the scrim's dismiss chooses cancel, so a press beside the card closes it and runs nothing.
 #[gpui::test]
 fn a_press_on_the_scrim_cancels_the_run_card(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     answering(Some(4), SCRIPT_ASK);
     cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    shell.update(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.update(&mut cx, |shell, _| {
         if let Some(open) = shell.run_card.as_mut() {
             open.launch = record_run;
         }
@@ -334,7 +338,7 @@ fn a_press_on_the_scrim_cancels_the_run_card(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(inside, gpui::MouseButton::Left, gpui::Modifiers::none());
     cx.run_until_parked();
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("hello.sh is a program."),
         "a press on the card is not a press on the scrim"
     );
@@ -342,25 +346,25 @@ fn a_press_on_the_scrim_cancels_the_run_card(cx: &mut TestAppContext) {
     cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::none());
     cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(card_title(&shell, cx), None, "the scrim press cancels");
+    assert_eq!(card_title(&shell, &mut cx), None, "the scrim press cancels");
     assert!(run_launched().is_empty(), "a cancel runs nothing");
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 // A click reads Shift from its own press: Shift+Tab then a plain click runs in a terminal, a Shift click runs.
 #[gpui::test]
 fn a_click_reads_shift_from_the_click_not_the_last_key(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     answering(Some(4), SCRIPT_ASK);
     for (shifted, flag) in [(false, "--run-terminal"), (true, "--run")] {
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         assert_eq!(
-            card_title(&shell, cx).as_deref(),
+            card_title(&shell, &mut cx).as_deref(),
             Some("hello.sh is a program.")
         );
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             if let Some(open) = shell.run_card.as_mut() {
                 open.launch = record_run;
             }
@@ -383,7 +387,7 @@ fn a_click_reads_shift_from_the_click_not_the_last_key(cx: &mut TestAppContext) 
             ran[0][1], flag,
             "a click with shift {shifted} launches {flag}"
         );
-        assert_eq!(card_title(&shell, cx), None);
+        assert_eq!(card_title(&shell, &mut cx), None);
     }
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }

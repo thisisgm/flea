@@ -12,10 +12,12 @@ fn rail_mode(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Mode {
 fn rail_user_keys_apply_in_listing_and_rail_focus(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(crate::state::constructor_fixture::NoSettingsWorker));
     for focused in [false, true] {
-        let (shell, cx) = open(false, "list", cx);
-        let path = shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().path.clone());
-        crate::window::dispatch::test_shell::land(&shell, cx, &path, Vec::new(), 1);
-        shell.update_in(cx, |shell, window, cx| {
+        let (shell, mut cx) = open(false, "list", cx);
+        let path = shell.read_with(&cx, |shell, _| {
+            shell.panes[0].as_ref().unwrap().path.clone()
+        });
+        crate::window::dispatch::test_shell::land(&shell, &mut cx, &path, Vec::new(), 1);
+        shell.update_in(&mut cx, |shell, window, cx| {
             assert!(!shell.panes[0].as_ref().unwrap().pane.busy());
             window.focus(&shell.focus, cx);
             crate::window::user_keys::test_fixture::seed(shell, cx);
@@ -51,56 +53,56 @@ replaces = "searchContents"
 
         let shown = |cx: &mut VisualTestContext| rail_mode(&shell, cx) != Mode::Hidden;
         if focused {
-            tab_to_rail(&shell, cx);
+            tab_to_rail(&shell, &mut cx);
         }
-        assert!(shown(cx));
+        assert!(shown(&mut cx));
         cx.simulate_keystrokes("alt-1");
-        frame(cx);
+        frame(&mut cx);
         assert!(
-            !shown(cx),
+            !shown(&mut cx),
             "Alt+1 must hide the sidebar, rail focus={focused}"
         );
         cx.simulate_keystrokes("alt-1");
-        frame(cx);
-        assert!(shown(cx));
+        frame(&mut cx);
+        assert!(shown(&mut cx));
 
         if focused {
-            tab_to_rail(&shell, cx);
+            tab_to_rail(&shell, &mut cx);
         }
         cx.simulate_keystrokes("ctrl-g");
-        frame(cx);
+        frame(&mut cx);
         assert!(
-            !shown(cx),
+            !shown(&mut cx),
             "Ctrl+G must replace Search Contents, rail focus={focused}"
         );
         cx.simulate_keystrokes("alt-1");
-        frame(cx);
-        assert!(shown(cx));
+        frame(&mut cx);
+        assert!(shown(&mut cx));
 
         if focused {
-            tab_to_rail(&shell, cx);
+            tab_to_rail(&shell, &mut cx);
         }
         cx.simulate_keystrokes("a");
-        frame(cx);
+        frame(&mut cx);
         assert!(
-            !shown(cx),
+            !shown(&mut cx),
             "a must replace Add Network, rail focus={focused}"
         );
         cx.simulate_keystrokes("alt-1");
-        frame(cx);
-        assert!(shown(cx));
+        frame(&mut cx);
+        assert!(shown(&mut cx));
 
         if focused {
-            tab_to_rail(&shell, cx);
+            tab_to_rail(&shell, &mut cx);
         }
         cx.simulate_keystrokes("ctrl-b");
-        frame(cx);
-        assert!(shown(cx), "Ctrl+B must leave sidebar visibility alone");
+        frame(&mut cx);
+        assert!(shown(&mut cx), "Ctrl+B must leave sidebar visibility alone");
         assert!(
-            shell.read_with(cx, |shell, _| shell.view == View::Grid),
+            shell.read_with(&cx, |shell, _| shell.view == View::Grid),
             "Ctrl+B must switch to Grid, rail focus={focused}"
         );
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -109,9 +111,9 @@ fn rail_user_keys_sidebar_replacement_only_cuts_with_listing_focus(cx: &mut Test
     use crate::window::dispatch::test_shell::{land, open_root, row, sent};
 
     cx.update(|cx| cx.set_global(crate::state::constructor_fixture::NoSettingsWorker));
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("row-0", false)], 1);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("row-0", false)], 1);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let host = shell.panes[0].as_mut().unwrap();
         assert!(!host.pane.busy());
         *host.selected = vec![0];
@@ -125,11 +127,11 @@ fn rail_user_keys_sidebar_replacement_only_cuts_with_listing_focus(cx: &mut Test
         );
     });
 
-    tab_to_rail(&shell, cx);
-    let mode = rail_mode(&shell, cx);
+    tab_to_rail(&shell, &mut cx);
+    let mode = rail_mode(&shell, &mut cx);
     let _ = sent();
     cx.simulate_keystrokes("ctrl-b");
-    frame(cx);
+    frame(&mut cx);
     let requests = sent();
     assert!(
         !requests.iter().any(|line| matches!(
@@ -138,10 +140,10 @@ fn rail_user_keys_sidebar_replacement_only_cuts_with_listing_focus(cx: &mut Test
         )),
         "the rail must swallow the Cut replacement: {requests:?}"
     );
-    assert_eq!(rail_mode(&shell, cx), mode);
+    assert_eq!(rail_mode(&shell, &mut cx), mode);
 
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         shell.read_with(cx, |shell, _| {
             assert!(shell.focus.is_focused(window));
@@ -150,7 +152,7 @@ fn rail_user_keys_sidebar_replacement_only_cuts_with_listing_focus(cx: &mut Test
     });
     let _ = sent();
     cx.simulate_keystrokes("ctrl-b");
-    frame(cx);
+    frame(&mut cx);
     let requests = sent();
     assert!(
         requests
@@ -158,7 +160,7 @@ fn rail_user_keys_sidebar_replacement_only_cuts_with_listing_focus(cx: &mut Test
             .any(|line| line == r#"{"c":"paths","rows":[0]}"#),
         "listing Cut must resolve the selected row: {requests:?}"
     );
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.receive(
             0,
             crate::backend::Event::Paths(vec!["/files/row-0".into()]),
@@ -173,6 +175,6 @@ fn rail_user_keys_sidebar_replacement_only_cuts_with_listing_focus(cx: &mut Test
         }),
         "listing Cut must publish the selected file: {requests:?}"
     );
-    assert_eq!(rail_mode(&shell, cx), mode);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(rail_mode(&shell, &mut cx), mode);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

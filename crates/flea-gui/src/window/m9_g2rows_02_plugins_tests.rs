@@ -6,13 +6,13 @@ use gpui::TestAppContext;
 #[gpui::test]
 fn m9_g2rows_02_search_from_plugins_owns_the_keyboard_and_pane(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_keystrokes(", tab down down enter");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.sync_settings(window, cx);
         assert!(shell.settings.plugins.pane.is_some());
         assert_eq!(
@@ -27,10 +27,10 @@ fn m9_g2rows_02_search_from_plugins_owns_the_keyboard_and_pane(cx: &mut TestAppC
             "plugins"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.simulate_keystrokes("/ t h u m b");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    shell.update_in(cx, |shell, window, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert_eq!(view.panel.query.as_deref(), Some("thumb"));
         assert!(view.focus.is_focused(window));
@@ -38,7 +38,7 @@ fn m9_g2rows_02_search_from_plugins_owns_the_keyboard_and_pane(cx: &mut TestAppC
         assert_eq!(shell.panes[0].as_ref().unwrap().pane.cursor, 0);
     });
     cx.simulate_keystrokes("escape");
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(panel.query, None);
         assert_eq!(panel.section, "plugins");
@@ -49,12 +49,12 @@ fn m9_g2rows_02_search_from_plugins_owns_the_keyboard_and_pane(cx: &mut TestAppC
 #[gpui::test]
 fn m9_g2rows_02_search_never_types_into_the_live_listing_filter(cx: &mut TestAppContext) {
     let (backend, mut requests) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = configured(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     while requests().is_some() {}
     cx.simulate_keystrokes("/ x");
     assert_eq!(
@@ -62,9 +62,9 @@ fn m9_g2rows_02_search_never_types_into_the_live_listing_filter(cx: &mut TestApp
         Some(r#"{"c":"filter","query":"x","id":1}"#),
         "positive control: listing text reaches the real backend request"
     );
-    shell.update_in(cx, |shell, window, cx| shell.open_settings(window, cx));
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_settings(window, cx));
     cx.simulate_keystrokes("/ t h u m b");
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         assert_eq!(
             shell
                 .settings

@@ -1,14 +1,13 @@
 //! The scrollKeepsCursor setting reaches the panes as soon as the settings change, and never the Columns view.
 use crate::{backend::Backend, state::tests::shell_with, window::startup::View};
-use gpui::{px, size, TestAppContext, TestDispatcher};
+use gpui::{px, size, TestAppContext};
 
 #[test]
 fn a_settings_change_hands_the_choice_to_the_list_pane_but_not_to_columns() {
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     let (backend, _requests) = Backend::test_channel();
     let window = cx.open_window(size(px(1000.), px(700.)), |_, cx| shell_with(backend, cx));
     window
@@ -47,7 +46,7 @@ fn a_cursor_key_after_scrolling_resumes_from_the_original_row(cx: &mut TestAppCo
     use flea::keys::Context as Keys;
 
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(View::List, window, cx);

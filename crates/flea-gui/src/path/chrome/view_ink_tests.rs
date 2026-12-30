@@ -14,7 +14,7 @@ fn rendered_view_inks_distinguish_the_active_mode_on_solid_and_glass(cx: &mut Te
     for name in ["tokyo-night", "catppuccin-latte"] {
         let colors = palettes.get(name).unwrap().as_str().unwrap();
         let material = flea::theme::Theme::resolve(colors, "", "", None, "monospace");
-        let (chrome, cx) = painted(cx, View::List);
+        let (chrome, mut cx) = painted(cx, View::List);
         cx.simulate_resize(gpui::size(px(1200.), px(40.)));
         for glassy in [false, true] {
             let (palette, grounds) = cx.update(|window, cx| {
@@ -44,13 +44,13 @@ fn rendered_view_inks_distinguish_the_active_mode_on_solid_and_glass(cx: &mut Te
                 );
             }
             for (_, active) in MODES {
-                chrome.update(cx, |chrome, _| chrome.inputs.view = active);
+                chrome.update(&mut cx, |chrome, _| chrome.inputs.view = active);
                 assert_eq!(
-                    plates(&chrome, cx),
+                    plates(&chrome, &mut cx),
                     [],
                     "{name}, glassy={glassy}, {active:?}"
                 );
-                chrome.read_with(cx, |chrome, _| {
+                chrome.read_with(&cx, |chrome, _| {
                     let frame = chrome.frame.borrow();
                     for (index, mode) in MODES {
                         let ink = frame.controls[index].mark_ink.unwrap();
@@ -89,7 +89,7 @@ fn inactive_view_ink_has_contrast_on_hover_and_press(cx: &mut TestAppContext) {
 
     for (name, glassy, omarchy) in cases {
         let colors = palettes.get(name).unwrap().as_str().unwrap();
-        let (chrome, cx) = painted(cx, View::List);
+        let (chrome, mut cx) = painted(cx, View::List);
         cx.update(|window, cx| {
             if glassy {
                 glass::test_glassy(window, cx, colors);
@@ -109,8 +109,8 @@ fn inactive_view_ink_has_contrast_on_hover_and_press(cx: &mut TestAppContext) {
         });
         cx.run_until_parked();
         cx.simulate_resize(gpui::size(px(1200.), px(40.)));
-        assert_eq!(plates(&chrome, cx), []);
-        let centre = chrome.read_with(cx, |chrome, _| {
+        assert_eq!(plates(&chrome, &mut cx), []);
+        let centre = chrome.read_with(&cx, |chrome, _| {
             chrome.frame.borrow().controls[inactive]
                 .bounds
                 .unwrap()
@@ -122,7 +122,7 @@ fn inactive_view_ink_has_contrast_on_hover_and_press(cx: &mut TestAppContext) {
                 [active, inactive].map(|index| frame.controls[index].mark_ink.unwrap())
             })
         };
-        let resting = inks(cx);
+        let resting = inks(&mut cx);
         let check = |state, cx: &mut gpui::VisualTestContext| {
             let fills = plates(&chrome, cx);
             let [(slot, ground)] = fills.as_slice() else {
@@ -139,13 +139,17 @@ fn inactive_view_ink_has_contrast_on_hover_and_press(cx: &mut TestAppContext) {
             );
         };
         cx.simulate_mouse_move(centre, None, modifiers);
-        check("hover", cx);
+        check("hover", &mut cx);
         cx.simulate_mouse_down(centre, MouseButton::Left, modifiers);
-        check("press", cx);
+        check("press", &mut cx);
         cx.simulate_mouse_move(outside, MouseButton::Left, modifiers);
         cx.simulate_mouse_up(outside, MouseButton::Left, modifiers);
-        assert_eq!(plates(&chrome, cx), []);
-        assert_eq!(inks(cx), resting, "{name}, glassy={glassy}: pointer exit");
+        assert_eq!(plates(&chrome, &mut cx), []);
+        assert_eq!(
+            inks(&mut cx),
+            resting,
+            "{name}, glassy={glassy}: pointer exit"
+        );
         cx.update(|window, _| window.remove_window());
     }
 }

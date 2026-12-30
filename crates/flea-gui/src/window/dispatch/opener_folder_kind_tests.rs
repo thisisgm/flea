@@ -8,9 +8,9 @@ use flea::{protocol::Reply, ui_logic_open_with_properties::runfile::IS_DIRECTORY
 use gpui::TestAppContext;
 
 fn marked_archive_named_directory(cx: &mut TestAppContext, offscreen: bool) {
-    let (shell, cx, _, _keep) = shell(cx);
+    let (shell, mut cx, _, _keep) = shell(cx);
     cx.simulate_keystrokes("f5");
-    let first = shell.read_with(cx, |shell, _| {
+    let first = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.first_count()
     });
     let (selected, total, rows) = if offscreen {
@@ -28,21 +28,21 @@ fn marked_archive_named_directory(cx: &mut TestAppContext, offscreen: bool) {
             vec![row("backup.tar.zst", true), row("notes.txt", false)],
         )
     };
-    land_on(&shell, cx, 0, "/files", rows, total, 2);
-    assert!(shell.read_with(cx, |shell, _| {
+    land_on(&shell, &mut cx, 0, "/files", rows, total, 2);
+    assert!(shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         !host.pane.busy()
             && host.pane.held.listing == 2
             && host.pane.held.row(selected).is_none() == offscreen
     }));
-    set_cursor(&shell, cx, 1);
-    shell.update(cx, |shell, _| {
+    set_cursor(&shell, &mut cx, 1);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![selected]
     });
     // The real opener's directory status is the seam between file classification and navigation.
     answering(Some(IS_DIRECTORY), "");
     cx.simulate_keystrokes("enter");
-    let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.sequence);
     for line in [
         format!(r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"kinds":[16877]}}"#),
         format!(
@@ -57,10 +57,10 @@ fn marked_archive_named_directory(cx: &mut TestAppContext, offscreen: bool) {
         cx.run_until_parked();
     }
     assert_eq!(launched(), ["/files/backup.tar.zst"], "a captured directory must reach the existing single-path opener instead of archive preview");
-    assert_eq!(asked(&shell, cx), "/files/backup.tar.zst");
-    assert_eq!(looking(&shell, cx), "false");
-    assert!(!shell.read_with(cx, |shell, _| shell.open_selection_parked(0)));
-    quit(&shell, cx);
+    assert_eq!(asked(&shell, &mut cx), "/files/backup.tar.zst");
+    assert_eq!(looking(&shell, &mut cx), "false");
+    assert!(!shell.read_with(&cx, |shell, _| shell.open_selection_parked(0)));
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -80,9 +80,9 @@ fn open_unloaded_cursor(
     filtered: bool,
     key: &str,
 ) {
-    let (shell, cx, _, _keep) = shell(cx);
+    let (shell, mut cx, _, _keep) = shell(cx);
     cx.simulate_keystrokes("f5");
-    let first = shell.read_with(cx, |shell, _| {
+    let first = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.first_count()
     });
     let cursor = 900;
@@ -90,7 +90,7 @@ fn open_unloaded_cursor(
     let listing = 2;
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         (0..first)
@@ -100,7 +100,7 @@ fn open_unloaded_cursor(
         listing,
     );
     let (backend, mut requests) = Backend::test_window_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let flea::jsondoc::Json::Obj(fields) = &mut shell.launch.settings.data else {
             panic!("settings must be an object");
         };
@@ -122,7 +122,7 @@ fn open_unloaded_cursor(
 
     cx.simulate_keystrokes(key);
     assert!(launched().is_empty());
-    assert_eq!(asked(&shell, cx), "/files");
+    assert_eq!(asked(&shell, &mut cx), "/files");
     let (start, count) = std::iter::from_fn(&mut requests)
         .find_map(|line| {
             let start = flea::json::field_usize(&line, "start")?;
@@ -161,15 +161,15 @@ fn open_unloaded_cursor(
     cx.run_until_parked();
 
     if target.dir {
-        assert_eq!(asked(&shell, cx), "/files/backup.tar.zst");
+        assert_eq!(asked(&shell, &mut cx), "/files/backup.tar.zst");
         assert!(launched().is_empty(), "a cursor folder opens in the pane");
-        assert_eq!(looking(&shell, cx), "false");
+        assert_eq!(looking(&shell, &mut cx), "false");
     } else {
         assert_eq!(launched(), ["/files/first.png"]);
         assert!(!std::iter::from_fn(&mut requests).any(|line| line.contains(r#""c":"paths""#)));
     }
-    assert!(!shell.read_with(cx, |shell, _| shell.open_selection_parked(0)));
-    quit(&shell, cx);
+    assert!(!shell.read_with(&cx, |shell, _| shell.open_selection_parked(0)));
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]

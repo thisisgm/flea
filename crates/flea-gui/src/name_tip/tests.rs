@@ -194,7 +194,7 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
         r#""keys":"default","view":"list","#,
         r#""columnWidths":{"size":300,"date":300}"#,
     );
-    let (shell, cx) = test_shell::open_root_with(&mut cx, settings, None);
+    let (shell, mut cx) = test_shell::open_root_with(&mut cx, settings, None);
     let long = "-long-file-name".repeat(3);
     let names = [format!("a{long}.txt"), format!("\u{5d0}{long}.txt")];
     let rows = names
@@ -205,7 +205,7 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
             row
         })
         .collect();
-    test_shell::land(&shell, cx, "/files", rows, 1);
+    test_shell::land(&shell, &mut cx, "/files", rows, 1);
 
     for view in [View::List, View::Columns] {
         cx.update(|window, cx| {
@@ -219,7 +219,7 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
         cx.run_until_parked();
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let pane = shell.read(cx).panes[0].as_ref().unwrap();
             let right = window.viewport_size().width - px(14.);
             for (index, name) in names.iter().enumerate() {
@@ -270,7 +270,7 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
             }
         });
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[test]
@@ -285,9 +285,9 @@ fn columns_tip_follows_the_name_into_the_room_of_a_hidden_size() {
     for mode in ["size", "items"] {
         let mut cx = host::context();
         let settings = format!(r#""keys":"default","view":"columns","folderSize":"{mode}""#);
-        let (shell, cx) = test_shell::open_root_with(&mut cx, &settings, None);
+        let (shell, mut cx) = test_shell::open_root_with(&mut cx, &settings, None);
         let rows = vec![host::row(&long, false), host::row(whole, false)];
-        test_shell::land(&shell, cx, "/files", rows, 1);
+        test_shell::land(&shell, &mut cx, "/files", rows, 1);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 shell.set_view(View::Columns, window, cx);
@@ -299,7 +299,7 @@ fn columns_tip_follows_the_name_into_the_room_of_a_hidden_size() {
             cx.run_until_parked();
             cx.update(|window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 let pane = shell.read(cx).panes[0].as_ref().unwrap();
                 let tracks = pane.columns.as_ref().unwrap();
                 let paint = tracks.painters.get(Slot::Active).unwrap().borrow();
@@ -322,6 +322,6 @@ fn columns_tip_follows_the_name_into_the_room_of_a_hidden_size() {
                 assert!(tip(1, left + px(1.)).is_none(), "{width}px {mode}");
             });
         }
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }

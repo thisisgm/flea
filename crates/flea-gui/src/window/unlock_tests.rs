@@ -37,11 +37,11 @@ impl Devices {
     }
 }
 
-fn open<'a>(
+fn open(
     settings: &str,
     device: Option<&str>,
-    cx: &'a mut TestAppContext,
-) -> (Entity<Shell>, Rc<Devices>, &'a mut VisualTestContext) {
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, Rc<Devices>, VisualTestContext) {
     let devices = Rc::new(Devices::default());
     cx.update(|cx| {
         cx.set_global(crate::state::constructor_fixture::Services {
@@ -69,9 +69,9 @@ fn open<'a>(
         catalog: Arc::new(crate::test_catalogs::english()),
     };
     let (_send, events) = async_channel::unbounded();
-    let (shell, cx) =
+    let (shell, mut cx) =
         cx.add_window_view(|window, cx| Shell::new(launch, locale, events, window, cx));
-    frame(cx);
+    frame(&mut cx);
     (shell, devices, cx)
 }
 
@@ -79,7 +79,7 @@ fn frame(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -96,13 +96,13 @@ fn view(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<UnlockView>
 fn unlock_launch_opens_once_over_the_focused_dual_pane_and_escape_restores_focus(
     cx: &mut TestAppContext,
 ) {
-    let (shell, devices, cx) = open(
+    let (shell, devices, mut cx) = open(
         r#"{"view":"dual","dual":{"focus":1,"paths":["/fixture/left","/fixture/right"]}}"#,
         Some("/dev/sdb1"),
         cx,
     );
-    let card = view(&shell, cx);
-    shell.read_with(cx, |shell, cx| {
+    let card = view(&shell, &mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert!(
             shell.launch.unlock.is_none(),
             "the request is consumed once"
@@ -124,21 +124,21 @@ fn unlock_launch_opens_once_over_the_focused_dual_pane_and_escape_restores_focus
     });
     cx.update(|window, cx| assert!(card.read(cx).focus_handle().is_focused(window)));
     cx.simulate_keystrokes("escape");
-    frame(cx);
-    shell.read_with(cx, |shell, cx| assert!(!shell.card_holds_keyboard(cx)));
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| assert!(!shell.card_holds_keyboard(cx)));
     cx.update(|window, cx| assert!(shell.read(cx).focus.is_focused(window)));
     assert!(devices
         .0
         .borrow()
         .iter()
         .all(|(job, _)| job.argv[0] != "udisksctl"));
-    frame(cx);
-    shell.read_with(cx, |shell, cx| assert!(shell.unlock_layer(cx).is_none()));
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| assert!(shell.unlock_layer(cx).is_none()));
 }
 
 #[gpui::test]
 fn unlock_launch_hidden_rail_names_the_device_and_mounts_with_stdin_only(cx: &mut TestAppContext) {
-    let (shell, devices, cx) = open(
+    let (shell, devices, mut cx) = open(
         r#"{"view":"list","places":{"rail":"hidden"}}"#,
         Some("/dev/sdb1"),
         cx,
@@ -149,9 +149,9 @@ fn unlock_launch_hidden_rail_names_the_device_and_mounts_with_stdin_only(cx: &mu
         "only the CLI card's one-shot lsblk runs"
     );
     devices.answer("lsblk", r#"{"blockdevices":[{"name":"sdb1","path":"/dev/sdb1","type":"part","label":"Backup","fstype":"crypto_LUKS","fsver":"2","size":2000000}]}"#);
-    frame(cx);
-    let card = view(&shell, cx);
-    card.read_with(cx, |view, _| {
+    frame(&mut cx);
+    let card = view(&shell, &mut cx);
+    card.read_with(&cx, |view, _| {
         let state = view.host.card.as_ref().unwrap();
         assert_eq!(
             (state.label.as_str(), state.crypto.as_str()),
@@ -159,7 +159,7 @@ fn unlock_launch_hidden_rail_names_the_device_and_mounts_with_stdin_only(cx: &mu
         );
     });
     cx.simulate_keystrokes("s e c r e t enter");
-    frame(cx);
+    frame(&mut cx);
     {
         let jobs = devices.0.borrow();
         let job = &jobs.last().unwrap().0;
@@ -178,14 +178,14 @@ fn unlock_launch_hidden_rail_names_the_device_and_mounts_with_stdin_only(cx: &mu
         assert_eq!(job.env, [("LC_ALL".into(), "C".into())]);
     }
     devices.answer("udisksctl", "Unlocked /dev/sdb1 as /dev/dm-0.\n");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
         devices.0.borrow().last().unwrap().0.argv,
         ["udisksctl", "mount", "--block-device", "/dev/dm-0"]
     );
     devices.answer("udisksctl", "Mounted /dev/dm-0 at /run/media/gm/Backup.\n");
-    frame(cx);
-    shell.read_with(cx, |shell, cx| {
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert!(!shell.card_holds_keyboard(cx));
         assert_eq!(
             shell.panes[0].as_ref().unwrap().pane.place(),
@@ -197,7 +197,7 @@ fn unlock_launch_hidden_rail_names_the_device_and_mounts_with_stdin_only(cx: &mu
 #[gpui::test]
 fn unlock_launch_without_a_request_keeps_the_card_lazy(cx: &mut TestAppContext) {
     let (shell, devices, cx) = open(r#"{"places":{"rail":"hidden"}}"#, None, cx);
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         assert!(shell.unlock_view().is_none());
         assert!(shell.unlock_layer(cx).is_none());
     });
@@ -206,7 +206,7 @@ fn unlock_launch_without_a_request_keeps_the_card_lazy(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn atomicity_unlock_escape_returns_keyboard_focus_to_open_trash(cx: &mut TestAppContext) {
-    let (shell, _, cx) = open(r#"{"view":"list"}"#, None, cx);
+    let (shell, _, mut cx) = open(r#"{"view":"list"}"#, None, cx);
     let trash = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert!(shell.trash_action("openTrash", window, cx));
@@ -217,10 +217,10 @@ fn atomicity_unlock_escape_returns_keyboard_focus_to_open_trash(cx: &mut TestApp
             trash
         })
     });
-    frame(cx);
-    shell.read_with(cx, |shell, cx| assert!(shell.unlock_holds_keyboard(cx)));
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| assert!(shell.unlock_holds_keyboard(cx)));
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         assert!(!shell.read(cx).unlock_holds_keyboard(cx));
         assert!(shell.read(cx).trash_opened(cx));

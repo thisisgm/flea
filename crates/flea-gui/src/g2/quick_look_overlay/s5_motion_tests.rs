@@ -8,9 +8,9 @@ use std::{sync::Arc, time::Duration};
 #[gpui::test]
 fn s5_quick_look_picture_reveals_on_the_first_frame_with_its_raster(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(false));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.open(
             Subject {
                 hidden: false,
@@ -40,27 +40,27 @@ fn s5_quick_look_picture_reveals_on_the_first_frame_with_its_raster(cx: &mut Tes
     let draw = |cx: &mut gpui::VisualTestContext| {
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
     };
-    draw(cx);
-    cx.executor().advance_clock(Duration::from_millis(80));
-    draw(cx);
-    let hidden = look.read_with(cx, |look, _| look.motion.drawn());
+    draw(&mut cx);
+    cx.advance_clock(Duration::from_millis(80));
+    draw(&mut cx);
+    let hidden = look.read_with(&cx, |look, _| look.motion.drawn());
     assert_eq!(hidden.opacity, 0., "the first frame waits for pixels");
     // The real request has already installed its size and path. Land pixels there.
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         let picture = look.svg.as_mut().expect("the decode was requested");
-        picture.image = Some(Arc::new(RenderImage::new(vec![image::Frame::new(
-            image::RgbaImage::new(32, 24),
-        )])));
+        picture.image = Some(Arc::new(crate::image_frame::still(image::RgbaImage::new(
+            32, 24,
+        ))));
         cx.notify();
     });
-    draw(cx);
-    let first = look.read_with(cx, |look, _| look.motion.drawn());
+    draw(&mut cx);
+    let first = look.read_with(&cx, |look, _| look.motion.drawn());
     assert_eq!(first.opacity, 1.);
-    draw(cx);
-    assert_eq!(look.read_with(cx, |look, _| look.motion.drawn()), first);
+    draw(&mut cx);
+    assert_eq!(look.read_with(&cx, |look, _| look.motion.drawn()), first);
     cx.update(|window, _| window.remove_window());
 }
 
@@ -89,14 +89,12 @@ fn picture(name: &str) -> Subject {
 fn draw(cx: &mut gpui::VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
 fn land(look: &gpui::Entity<QuickLook>, cx: &mut gpui::VisualTestContext) -> gpui::ImageId {
-    let image = Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(32, 24),
-    )]));
+    let image = Arc::new(crate::image_frame::still(image::RgbaImage::new(32, 24)));
     let id = image.id;
     look.update(cx, |look, cx| {
         let picture = look.svg.as_mut().expect("the decode was requested");
@@ -112,7 +110,7 @@ fn land(look: &gpui::Entity<QuickLook>, cx: &mut gpui::VisualTestContext) -> gpu
 /// Every frame from here for `ms` draws the card whole: scrim and card at full opacity, no rise.
 fn steady(look: &gpui::Entity<QuickLook>, cx: &mut gpui::VisualTestContext, ms: u64, what: &str) {
     for _ in 0..ms / 16 {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         draw(cx);
         let frame = look.read_with(cx, |look, _| look.motion.drawn());
         assert_eq!(frame.opacity, 1., "{what}: {frame:?}");
@@ -124,37 +122,37 @@ fn shown(
     cx: &mut TestAppContext,
 ) -> (
     gpui::Entity<QuickLook>,
-    &mut gpui::VisualTestContext,
+    gpui::VisualTestContext,
     gpui::ImageId,
 ) {
     cx.update(|cx| cx.set_reduce_motion(false));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.open(picture("a.png"), false, cx);
         look.manual_raster = true;
     });
-    draw(cx);
-    let first = land(&look, cx);
-    draw(cx);
-    cx.executor().advance_clock(Duration::from_millis(400));
-    draw(cx);
-    steady(&look, cx, 32, "the first picture is shown");
+    draw(&mut cx);
+    let first = land(&look, &mut cx);
+    draw(&mut cx);
+    cx.advance_clock(Duration::from_millis(400));
+    draw(&mut cx);
+    steady(&look, &mut cx, 32, "the first picture is shown");
     (look, cx, first)
 }
 
 #[gpui::test]
 fn b17_quick_look_move_between_pictures_swaps_without_a_fade(cx: &mut TestAppContext) {
-    let (look, cx, first) = shown(cx);
-    look.update(cx, |look, cx| look.open(picture("b.png"), false, cx));
-    draw(cx);
+    let (look, mut cx, first) = shown(cx);
+    look.update(&mut cx, |look, cx| look.open(picture("b.png"), false, cx));
+    draw(&mut cx);
     steady(
         &look,
-        cx,
+        &mut cx,
         240,
         "the old picture holds while the next decodes",
     );
-    look.read_with(cx, |look, _| {
+    look.read_with(&cx, |look, _| {
         assert!(
             !look.retired_ids.contains(&first),
             "the held picture still draws"
@@ -162,23 +160,23 @@ fn b17_quick_look_move_between_pictures_swaps_without_a_fade(cx: &mut TestAppCon
     });
     assert!(cx.debug_bounds("pv1-card-held").is_some());
     assert!(cx.debug_bounds("pv1-card").is_none());
-    let (surface, picture_bounds) = look.read_with(cx, |look, _| {
+    let (surface, picture_bounds) = look.read_with(&cx, |look, _| {
         let observed = look.observations.borrow();
         (observed.surface, observed.picture)
     });
     assert!(surface.is_some() && picture_bounds.is_some());
-    look.read_with(cx, |look, _| {
+    look.read_with(&cx, |look, _| {
         assert_eq!(look.held_raster().unwrap().id, first)
     });
-    look.update(cx, |look, cx| look.open(picture("c.png"), false, cx));
-    draw(cx);
+    look.update(&mut cx, |look, cx| look.open(picture("c.png"), false, cx));
+    draw(&mut cx);
     steady(
         &look,
-        cx,
+        &mut cx,
         200,
         "the first ready picture persists across skipped rows",
     );
-    look.read_with(cx, |look, app| {
+    look.read_with(&cx, |look, app| {
         let observed = look.observations.borrow();
         assert_eq!(
             (observed.surface, observed.picture),
@@ -189,9 +187,9 @@ fn b17_quick_look_move_between_pictures_swaps_without_a_fade(cx: &mut TestAppCon
         assert!(!look.revealed);
     });
     assert!(cx.debug_bounds("pv1-waiting").is_none());
-    let next = land(&look, cx);
-    draw(cx);
-    look.read_with(cx, |look, _| {
+    let next = land(&look, &mut cx);
+    draw(&mut cx);
+    look.read_with(&cx, |look, _| {
         assert!(
             look.retired_ids.contains(&first),
             "the swap lets the held picture go"
@@ -199,14 +197,14 @@ fn b17_quick_look_move_between_pictures_swaps_without_a_fade(cx: &mut TestAppCon
         assert!(look.held.is_none());
         assert_eq!(look.svg_raster().map(|image| image.id), Some(next));
     });
-    steady(&look, cx, 48, "the new picture is shown");
+    steady(&look, &mut cx, 48, "the new picture is shown");
     cx.update(|window, _| window.remove_window());
 }
 
 #[gpui::test]
 fn b17_quick_look_move_past_the_cap_shows_the_new_card_never_the_listing(cx: &mut TestAppContext) {
-    let (look, cx, first) = shown(cx);
-    look.update(cx, |look, cx| {
+    let (look, mut cx, first) = shown(cx);
+    look.update(&mut cx, |look, cx| {
         look.open(
             Subject {
                 hidden: false,
@@ -224,23 +222,28 @@ fn b17_quick_look_move_past_the_cap_shows_the_new_card_never_the_listing(cx: &mu
             cx,
         )
     });
-    draw(cx);
+    draw(&mut cx);
     steady(
         &look,
-        cx,
+        &mut cx,
         64,
         "the old picture holds while the text is asked for",
     );
-    look.update(cx, |look, cx| look.reveal_waiting(cx));
-    draw(cx);
-    look.read_with(cx, |look, _| {
+    look.update(&mut cx, |look, cx| look.reveal_waiting(cx));
+    draw(&mut cx);
+    look.read_with(&cx, |look, _| {
         assert!(look.retired_ids.contains(&first));
         assert!(look.held.is_none());
     });
-    steady(&look, cx, 240, "the text card's loading state is shown");
-    look.update(cx, |look, cx| look.close(cx));
-    draw(cx);
-    let closing = look.read_with(cx, |look, _| look.motion.drawn());
+    steady(
+        &look,
+        &mut cx,
+        240,
+        "the text card's loading state is shown",
+    );
+    look.update(&mut cx, |look, cx| look.close(cx));
+    draw(&mut cx);
+    let closing = look.read_with(&cx, |look, _| look.motion.drawn());
     assert_eq!(closing.opacity, 0., "close hides the first frame");
     assert!(cx.debug_bounds("pv1-card").is_none());
     cx.update(|window, _| window.remove_window());
@@ -250,20 +253,23 @@ fn b17_quick_look_move_past_the_cap_shows_the_new_card_never_the_listing(cx: &mu
 #[gpui::test]
 fn an_animated_picture_plays_on_its_own_clock_with_motion_off(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.open(picture("loop.gif"), true, cx);
         look.manual_raster = true;
     });
-    draw(cx);
+    draw(&mut cx);
     let held = |ms| {
-        let delay = image::Delay::from_numer_denom_ms(ms, 1);
-        image::Frame::from_parts(image::RgbaImage::new(32, 24), 0, 0, delay)
+        crate::image_frame::timed(
+            image::RgbaImage::new(32, 24),
+            std::time::Duration::from_millis(ms),
+        )
+        .unwrap()
     };
-    let image = Arc::new(RenderImage::new(vec![held(500), held(500)]));
+    let image = Arc::new(RenderImage::from_frames([held(500), held(500)]));
     // The decode lands in the card's own slot, so every render between the reads keeps the same picture.
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.svg.as_mut().expect("the decode was requested").image = Some(Arc::clone(&image));
         cx.notify();
     });
@@ -274,36 +280,38 @@ fn an_animated_picture_plays_on_its_own_clock_with_motion_off(cx: &mut TestAppCo
     };
     // The card's render paints the frame; the selector names the frame its canvas painted.
     let painted = |cx: &mut gpui::VisualTestContext| {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         draw(cx);
         ["pv1-picture-frame-0", "pv1-picture-frame-1"]
             .iter()
             .position(|selector| cx.debug_bounds(selector).is_some())
     };
-    assert_eq!(painted(cx), Some(0));
-    cx.executor().advance_clock(Duration::from_millis(550));
+    assert_eq!(painted(&mut cx), Some(0));
+    cx.advance_clock(Duration::from_millis(550));
     assert_eq!(
-        painted(cx),
+        painted(&mut cx),
         Some(1),
         "the second frame paints after the first one's 500 ms"
     );
-    cx.executor().advance_clock(Duration::from_millis(500));
-    assert_eq!(painted(cx), Some(0), "and the loop starts over");
+    cx.advance_clock(Duration::from_millis(500));
+    assert_eq!(painted(&mut cx), Some(0), "and the loop starts over");
     assert_eq!(
-        look.update(cx, |look, cx| look.picture_frame(&raster, 600., 400., cx)),
+        look.update(&mut cx, |look, cx| look
+            .picture_frame(&raster, 600., 400., cx)),
         0
     );
     let still = RasterState {
         size: Some((32, 24)),
-        image: Some(Arc::new(RenderImage::new(vec![held(500)]))),
+        image: Some(Arc::new(RenderImage::from_frames([held(500)]))),
         refusal: None,
     };
     assert_eq!(
-        look.update(cx, |look, cx| look.picture_frame(&still, 600., 400., cx)),
+        look.update(&mut cx, |look, cx| look
+            .picture_frame(&still, 600., 400., cx)),
         0
     );
     assert!(
-        look.read_with(cx, |look, _| look.gif.is_none()),
+        look.read_with(&cx, |look, _| look.gif.is_none()),
         "a still keeps no clock"
     );
     cx.update(|window, _| window.remove_window());

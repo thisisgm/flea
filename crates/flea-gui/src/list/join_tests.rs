@@ -56,7 +56,7 @@ fn open(cx: &mut TestAppContext) -> WindowHandle<Shell> {
 fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -255,7 +255,10 @@ fn u04_width_shrink_preserves_stored_widths_and_partial_rows_stay_below_header()
         shell.launch.settings.data = flea::jsondoc::parse(r#"{"columns":["mode","size","date","created","kind"],"columnWidths":{"mode":480,"size":480,"date":480,"created":480,"kind":480}}"#).unwrap();
     }).unwrap();
     for width in [3100., 1100., 600., 3100.] {
-        cx.simulate_window_resize(handle.into(), size(px(width), px(700.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(size(px(width), px(700.)));
         frame(&mut cx, handle);
         handle
             .update(&mut cx, |shell, _, _| {
@@ -326,7 +329,10 @@ fn u04_an_empty_or_failed_body_has_current_geometry_and_no_old_rows() {
             })
             .unwrap();
         for width in [1100., 800.] {
-            cx.simulate_window_resize(handle.into(), size(px(width), px(700.)));
+            cx.platform()
+                .window(handle.into())
+                .unwrap()
+                .simulate_resize(size(px(width), px(700.)));
             frame(&mut cx, handle);
             let rect = ask(&mut cx, handle, "listAreaRect", &[]);
             assert_eq!(rect, format!("192 60 {} 610", width as i32 - 192));

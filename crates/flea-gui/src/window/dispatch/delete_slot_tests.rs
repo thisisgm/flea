@@ -80,8 +80,7 @@ fn lands_on_the_slot(
             Answer::Done => receive(shell, cx, 0, BackendEvent::Operations(DONE.into())),
             Answer::Rereading => {
                 receive(shell, cx, 0, Backend::test_reply_line(CHANGED));
-                cx.executor()
-                    .advance_clock(WATCH + Duration::from_millis(1));
+                cx.advance_clock(WATCH + Duration::from_millis(1));
                 cx.run_until_parked();
                 let busy =
                     shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy());
@@ -90,7 +89,7 @@ fn lands_on_the_slot(
         }
     }
     serve(shell, cx, 0, "/files", &after);
-    cx.executor().advance_clock(WATCH * 3);
+    cx.advance_clock(WATCH * 3);
     cx.run_until_parked();
     serve(shell, cx, 0, "/files", &after);
     let replacement = after[rows[0]].name.clone();
@@ -108,9 +107,9 @@ fn lands_on_the_slot(
 
 // Delete on the marks, then the answers.
 fn delete(cx: &mut TestAppContext, view: &str, marks: &[isize], answers: &[Answer]) {
-    let (shell, cx, before) = deep(cx, view);
-    let rows = marked(&shell, cx, &before, marks);
-    let slot_drawn = drawn(&shell, cx, rows[0]);
+    let (shell, mut cx, before) = deep(cx, view);
+    let rows = marked(&shell, &mut cx, &before, marks);
+    let slot_drawn = drawn(&shell, &mut cx, rows[0]);
     sent();
     cx.simulate_keystrokes("delete");
     let wanted = format!(
@@ -127,7 +126,7 @@ fn delete(cx: &mut TestAppContext, view: &str, marks: &[isize], answers: &[Answe
             .any(|line| line.contains(r#""c":"trash""#) && line.contains(&wanted)),
         "Delete trashes the marked rows: {requests:?}"
     );
-    lands_on_the_slot(&shell, cx, &rows, slot_drawn, answers);
+    lands_on_the_slot(&shell, &mut cx, &rows, slot_drawn, answers);
 }
 
 const TRASH: [Answer; 2] = [Answer::Trashed, Answer::Done];
@@ -188,9 +187,9 @@ fn gh476_delete_lands_on_its_slot_when_a_watched_reread_is_out(cx: &mut TestAppC
 // A drag of the marked rows released on the rail's Trash.
 #[gpui::test]
 fn gh476_trash_drop_lands_on_the_first_dropped_slot(cx: &mut TestAppContext) {
-    let (shell, cx, before) = deep(cx, "list");
-    let rows = marked(&shell, cx, &before, &[-3, 3]);
-    let slot_drawn = drawn(&shell, cx, rows[0]);
+    let (shell, mut cx, before) = deep(cx, "list");
+    let rows = marked(&shell, &mut cx, &before, &[-3, 3]);
+    let slot_drawn = drawn(&shell, &mut cx, rows[0]);
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
             let line = format!(
@@ -201,15 +200,15 @@ fn gh476_trash_drop_lands_on_the_first_dropped_slot(cx: &mut TestAppContext) {
             shell.trash_dropped(0, line, &rows, true, cx);
         })
     });
-    lands_on_the_slot(&shell, cx, &rows, slot_drawn, &TRASH);
+    lands_on_the_slot(&shell, &mut cx, &rows, slot_drawn, &TRASH);
 }
 
 // Delete Permanently: the reviewed snapshot's delete answers, and the landing is the trash's.
 #[gpui::test]
 fn gh476_delete_permanently_lands_on_the_first_deleted_slot(cx: &mut TestAppContext) {
-    let (shell, cx, before) = deep(cx, "list");
-    let rows = marked(&shell, cx, &before, &[-3]);
-    let slot_drawn = drawn(&shell, cx, rows[0]);
+    let (shell, mut cx, before) = deep(cx, "list");
+    let rows = marked(&shell, &mut cx, &before, &[-3]);
+    let slot_drawn = drawn(&shell, &mut cx, rows[0]);
     sent();
     cx.simulate_keystrokes("shift-delete");
     let asked = sent();
@@ -222,11 +221,11 @@ fn gh476_delete_permanently_lands_on_the_first_deleted_slot(cx: &mut TestAppCont
         receive(&shell, cx, 0, Backend::test_reply_line(&line));
     };
     reply(
-        cx,
+        &mut cx,
         format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[32768]}}"#),
     );
     reply(
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"menuaction","id":{id},"op":"prepareDelete","ok":true,"token":77,"count":1,"bytes":12}}"#
         ),
@@ -240,21 +239,21 @@ fn gh476_delete_permanently_lands_on_the_first_deleted_slot(cx: &mut TestAppCont
         "the card's Delete sends the reviewed token: {confirmed:?}"
     );
     reply(
-        cx,
+        &mut cx,
         format!(r#"{{"t":"menuaction","id":{id},"op":"delete","ok":true,"deleted":1}}"#),
     );
-    lands_on_the_slot(&shell, cx, &rows, slot_drawn, &[]);
+    lands_on_the_slot(&shell, &mut cx, &rows, slot_drawn, &[]);
 }
 
 // Marks on the folder's last two rows with the cursor above them: the slot is past the new end, so the cursor takes the new last row.
 #[gpui::test]
 fn gh476_list_delete_of_the_last_rows_lands_on_the_new_last_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open_in(cx, "default", "list");
-    serve(&shell, cx, 0, "/files", &folder());
+    let (shell, mut cx) = open_in(cx, "default", "list");
+    serve(&shell, &mut cx, 0, "/files", &folder());
     cx.simulate_keystrokes("end");
-    serve(&shell, cx, 0, "/files", &folder());
+    serve(&shell, &mut cx, 0, "/files", &folder());
     cx.simulate_keystrokes("up up up up");
-    serve(&shell, cx, 0, "/files", &folder());
+    serve(&shell, &mut cx, 0, "/files", &folder());
     let rows = vec![TOTAL - 2, TOTAL - 1];
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
@@ -279,19 +278,19 @@ fn gh476_list_delete_of_the_last_rows_lands_on_the_new_last_row(cx: &mut TestApp
         "Delete trashes the last two rows: {requests:?}"
     );
     let line = format!(r#"{{"t":"trashed","ok":{},"failed":0}}"#, rows.len());
-    receive(&shell, cx, 0, Backend::test_reply_line(&line));
-    receive(&shell, cx, 0, BackendEvent::Operations(DONE.into()));
+    receive(&shell, &mut cx, 0, Backend::test_reply_line(&line));
+    receive(&shell, &mut cx, 0, BackendEvent::Operations(DONE.into()));
     let after = without(&[name(TOTAL - 2), name(TOTAL - 1)]);
-    serve(&shell, cx, 0, "/files", &after);
-    cx.executor().advance_clock(WATCH * 3);
+    serve(&shell, &mut cx, 0, "/files", &after);
+    cx.advance_clock(WATCH * 3);
     cx.run_until_parked();
-    serve(&shell, cx, 0, "/files", &after);
-    let landed = place(&shell, cx, 0);
+    serve(&shell, &mut cx, 0, "/files", &after);
+    let landed = place(&shell, &mut cx, 0);
     let last = name(TOTAL - 3);
     assert_eq!(
         (landed.cursor, landed.marked),
         (last.clone(), vec![last]),
         "the cursor took the new last row as the lone mark"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

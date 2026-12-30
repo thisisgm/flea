@@ -59,7 +59,7 @@ mod tests {
 
     #[gpui::test]
     fn smooth_footer_reuses_layouts_until_their_inputs_change(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         cx.update(|window, _| {
             let mut lines = Lines::default();
             let style = window.text_style();

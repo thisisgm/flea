@@ -12,7 +12,7 @@ fn the_cursor_edge_paints_in_the_accent_frame() {
     let (bounds, colour, scale) = cx
         .update_window(window.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let scale = window.scale_factor();
             let mut edges: Vec<_> = window
                 .painted_quads()
@@ -55,7 +55,7 @@ fn ey380_the_trash_rows_strip_and_header_follow_the_text_size() {
     let edges = cx
         .update_window(window.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let scale = window.scale_factor();
             window
                 .painted_quads()
@@ -177,7 +177,7 @@ fn adv_trash_text_size_draws_only_a_complete_viewport() {
         .unwrap();
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     // The held margin covers the smaller pitch's viewport, so the new pitch draws at once and whole.
@@ -211,7 +211,7 @@ fn compact_trash_actions_accept_both_edge_rows() {
                     .unwrap();
                 cx.update_window(window.into(), |_, window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 })
                 .unwrap();
                 let mut visual = VisualTestContext::from_window(window.into(), &cx);

@@ -39,7 +39,7 @@ pub(super) fn failed(f: &mut Fixture, path: &str) {
     f.listing.say(Line::Reply(format!(
         r#"{{"t":"error","where":"scan","path":"{path}","msg":"refused"{tag}}}"#
     )));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
 }
 
 pub(super) fn press(f: &mut Fixture, direction: NavigationDirection) {

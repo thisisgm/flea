@@ -68,13 +68,13 @@ fn typeface() -> Typeface {
 }
 
 fn draw_card(cx: &mut TestAppContext, card: Card, radius: f32) -> bool {
-    let (_, cx) = cx.add_window_view(|_, _| CardProbe {
+    let (_, mut cx) = cx.add_window_view(|_, _| CardProbe {
         card,
         typeface: typeface(),
         radius,
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.debug_bounds("op2-card").is_some()
 }
 
@@ -131,7 +131,7 @@ fn compress_format_options_fit_at_both_radii() {
     let mut cx = crate::list::bench::real_cx();
     for (base, radius) in (9..=20).flat_map(|base| [0., 8.].map(|radius| (base, radius))) {
         let face = crate::list::bench::bench_typeface().at_base(base);
-        let (_, vcx) = cx.add_window_view(|window, _| {
+        let (_, mut vcx) = cx.add_window_view(|window, _| {
             window.set_scale_factor(1.);
             CardProbe {
                 card: compress_card(&english()),
@@ -140,7 +140,7 @@ fn compress_format_options_fit_at_both_radii() {
             }
         });
         vcx.simulate_resize(size(px(1100.), px(700.)));
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
         let card = vcx.debug_bounds("op2-card").unwrap();
         let name = vcx.debug_bounds("op2-field-0").unwrap();
         let first = vcx.debug_bounds("op2-chip-0").unwrap();
@@ -163,13 +163,13 @@ fn cards_draw_frame_buttons_and_format_label_at_both_radii(cx: &mut TestAppConte
             draw_card(cx, compress_card(&i18n), radius),
             "compress draws at radius {radius}"
         );
-        let (_, cx) = cx.add_window_view(|_, _| CardProbe {
+        let (_, mut cx) = cx.add_window_view(|_, _| CardProbe {
             card: compress_card(&i18n),
             typeface: typeface(),
             radius,
         });
         cx.simulate_resize(size(px(1100.), px(700.)));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(
             cx.debug_bounds("op2-compress-format-label").is_some(),
             "FORMAT caption over the chips"
@@ -195,13 +195,13 @@ fn cards_draw_frame_buttons_and_format_label_at_both_radii(cx: &mut TestAppConte
             cx.debug_bounds(other).is_none(),
             "the card frame never carries the other radius"
         );
-        let (_, cx) = cx.add_window_view(|_, _| CardProbe {
+        let (_, mut cx) = cx.add_window_view(|_, _| CardProbe {
             card: extract_card(&i18n).1,
             typeface: typeface(),
             radius,
         });
         cx.simulate_resize(size(px(1100.), px(700.)));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(
             cx.debug_bounds("op2-card").is_some(),
             "extract draws at radius {radius}"
@@ -213,13 +213,13 @@ fn cards_draw_frame_buttons_and_format_label_at_both_radii(cx: &mut TestAppConte
 fn flash_rest_draws_flash_action_and_no_run_states(cx: &mut TestAppContext) {
     let i18n = english();
     let view = opened().view(&i18n);
-    let (_, cx) = cx.add_window_view(|_, _| FlashProbe {
+    let (_, mut cx) = cx.add_window_view(|_, _| FlashProbe {
         view,
         i18n: i18n.clone(),
         radius: 8.,
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(cx.debug_bounds("op2-flash").is_some());
     assert!(
         cx.debug_bounds("op2-flash-action").is_some(),
@@ -265,13 +265,13 @@ fn flash_running_draws_cancel_bar_and_byte_line(cx: &mut TestAppContext) {
         3000,
     );
     let drawn = view.view(&i18n);
-    let (_, cx) = cx.add_window_view(|_, _| FlashProbe {
+    let (_, mut cx) = cx.add_window_view(|_, _| FlashProbe {
         view: drawn,
         i18n: i18n.clone(),
         radius: 8.,
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         cx.debug_bounds("op2-flash-cancel").is_some(),
         "running draws Cancel, not Flash"
@@ -300,13 +300,13 @@ fn flash_ending_draws_its_end_button(cx: &mut TestAppContext) {
     .unwrap();
     view.finish_transfer(&i18n, &wire::parse_flashdone(&done));
     let drawn = view.view(&i18n);
-    let (_, cx) = cx.add_window_view(|_, _| FlashProbe {
+    let (_, mut cx) = cx.add_window_view(|_, _| FlashProbe {
         view: drawn,
         i18n: i18n.clone(),
         radius: 8.,
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         cx.debug_bounds("op2-flash-end").is_some(),
         "a failure draws its end button"
@@ -331,13 +331,13 @@ fn flash_refused_image_and_empty_drives_draw_their_marks(cx: &mut TestAppContext
         },
     );
     let drawn = view.view(&i18n);
-    let (_, cx) = cx.add_window_view(|_, _| FlashProbe {
+    let (_, mut cx) = cx.add_window_view(|_, _| FlashProbe {
         view: drawn,
         i18n: i18n.clone(),
         radius: 8.,
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         cx.debug_bounds("op2-flash-image-hint").is_some(),
         "a refused image draws its hint"
@@ -346,13 +346,13 @@ fn flash_refused_image_and_empty_drives_draw_their_marks(cx: &mut TestAppContext
     bare.open();
     bare.receive_targets(Vec::new());
     let picker = bare.view(&i18n);
-    let (_, cx) = cx.add_window_view(|_, _| FlashProbe {
+    let (_, mut cx) = cx.add_window_view(|_, _| FlashProbe {
         view: picker,
         i18n: i18n.clone(),
         radius: 0.,
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         cx.debug_bounds("op2-flash-empty-mark").is_some(),
         "the empty row takes the drive mark"
@@ -381,13 +381,13 @@ fn ejected_flash_draws_no_action(cx: &mut TestAppContext) {
     let eject = flea::jsondoc::parse(r#"{"t":"flasheject","ok":true,"err":""}"#).unwrap();
     view.finish_eject(&i18n, &wire::parse_flasheject(&eject));
     let drawn = view.view(&i18n);
-    let (_, cx) = cx.add_window_view(|_, _| FlashProbe {
+    let (_, mut cx) = cx.add_window_view(|_, _| FlashProbe {
         view: drawn,
         i18n: i18n.clone(),
         radius: 8.,
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(cx.debug_bounds("op2-flash-action").is_none());
     assert!(cx.debug_bounds("op2-flash-end").is_none());
     assert!(

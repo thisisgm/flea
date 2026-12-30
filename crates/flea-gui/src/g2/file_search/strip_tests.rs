@@ -84,7 +84,7 @@ fn frame(cx: &mut TestAppContext, window: WindowHandle<View>, words: Option<Word
     }
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .expect("the strip window is open");
 }
@@ -120,6 +120,7 @@ fn a_still_strip_shapes_once_and_a_key_reshapes_once() {
         "a still frame reshaped the strip"
     );
     frame(&mut cx, window, Some(words("repo", "in ~/Work")));
+    frame(&mut cx, window, None);
     assert_eq!(state.borrow().shapings, 2);
     let heap = allocations();
     for _ in 0..10 {

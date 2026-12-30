@@ -5,7 +5,7 @@ fn compact_settings_targets_accept_both_vertical_edges(cx: &mut TestAppContext) 
     use flea::ui_logic_settings_pages::pages::SECTIONS;
     for body in [9, 10, 12, 14] {
         for bottom in [false, true] {
-            let (view, cx) = cx.add_window_view(|window, cx| {
+            let (view, mut cx) = cx.add_window_view(|window, cx| {
                 let mut view = SettingsView::new(panel("{}"), cx);
                 view.typeface = view.typeface.clone().at_base(body);
                 window.focus(&view.focus, cx);
@@ -36,24 +36,24 @@ fn compact_settings_targets_accept_both_vertical_edges(cx: &mut TestAppContext) 
                 };
                 cx.simulate_click(point(x, y), Modifiers::none());
             };
-            click(cx, "search-toggle");
+            click(&mut cx, "search-toggle");
             cx.simulate_keystrokes("t h u m b");
-            view.read_with(cx, |view, _| {
+            view.read_with(&cx, |view, _| {
                 assert_eq!(view.panel.query.as_deref(), Some("thumb"))
             });
             cx.update(|window, cx| window.blur(cx));
-            click(cx, "search-field");
+            click(&mut cx, "search-field");
             cx.update(|window, cx| assert!(view.read(cx).focus.is_focused(window)));
-            click(cx, "search-clear");
-            view.read_with(cx, |view, _| {
+            click(&mut cx, "search-clear");
+            view.read_with(&cx, |view, _| {
                 assert_eq!(view.panel.query.as_deref(), Some(""))
             });
             for section in SECTIONS {
-                click(cx, &format!("rail:{}", section.id));
-                view.read_with(cx, |view, _| assert_eq!(view.panel.section, section.id));
+                click(&mut cx, &format!("rail:{}", section.id));
+                view.read_with(&cx, |view, _| assert_eq!(view.panel.section, section.id));
             }
-            click(cx, "close");
-            view.read_with(cx, |view, _| assert!(view.editor.retired));
+            click(&mut cx, "close");
+            view.read_with(&cx, |view, _| assert!(view.editor.retired));
         }
     }
 }
@@ -64,7 +64,7 @@ fn mirrored_settings_search_field_click_and_drag_match_painted_arabic_text(
 ) {
     // Fits inside the search field without scrolling so mirrored right-alignment shifts text.origin.x.
     const QUERY: &str = "\u{0646}\u{0633}\u{062e}\u{0647}";
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         window.activate_window();
         window.set_layout_mirrored(true);
         let view = SettingsView::new(panel("{}"), cx);
@@ -73,13 +73,13 @@ fn mirrored_settings_search_field_click_and_drag_match_painted_arabic_text(
     });
     cx.simulate_resize(gpui::size(px(1100.), px(700.)));
     cx.simulate_keystrokes("/");
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.panel.query_changed(QUERY.to_owned());
         view.flush(cx);
         cx.notify();
     });
-    super::super::scroll_tests::draw(cx);
-    let (y, physical_left, physical_right, mid) = view.read_with(cx, |view, _| {
+    super::super::scroll_tests::draw(&mut cx);
+    let (y, physical_left, physical_right, mid) = view.read_with(&cx, |view, _| {
         let drawn = view.editor.drawn.borrow();
         assert_eq!(drawn.line.scroll, px(0.), "unscrolled right-aligned text");
         let text = drawn.bounds.expect("search text bounds");
@@ -97,12 +97,12 @@ fn mirrored_settings_search_field_click_and_drag_match_painted_arabic_text(
     // Under the mirrored window, Field::mount wraps both text paint and mouse listeners
     // in Unmirrored so clicking and dragging over right-aligned text hit the exact run.
     cx.simulate_click(point(physical_left + px(1.), y), Modifiers::none());
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.editor.entry.cursor(), 0, "left edge hits run start");
         assert!(view.editor.entry.selected.is_empty());
     });
     cx.simulate_click(point(physical_right - px(1.), y), Modifiers::none());
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(
             view.editor.entry.cursor(),
             QUERY.len(),
@@ -121,7 +121,7 @@ fn mirrored_settings_search_field_click_and_drag_match_painted_arabic_text(
         Modifiers::none(),
     );
     cx.simulate_mouse_up(point(mid, y), gpui::MouseButton::Left, Modifiers::none());
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         let selected = &view.editor.entry.selected;
         assert_eq!(selected.start, 0, "drag from left edge anchors at 0");
         assert!(
@@ -144,7 +144,7 @@ fn mirrored_settings_search_field_click_and_drag_match_painted_arabic_text(
         gpui::MouseButton::Left,
         Modifiers::none(),
     );
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(
             view.editor.entry.selected,
             0..QUERY.len(),

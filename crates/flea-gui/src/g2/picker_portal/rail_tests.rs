@@ -214,13 +214,13 @@ fn picker_drive_squares_share_the_sidebar_inks_and_solid_fill(cx: &mut TestAppCo
         picker.rail.labels = vec!["mounted".into(), "unmounted".into()];
         cx.notify();
     });
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let dots = [
         f.cx.debug_bounds("picker-rail-dot-0").unwrap(),
         f.cx.debug_bounds("picker-rail-dot-1").unwrap(),
     ];
     let (quads, scale, inks) = f.cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -266,13 +266,13 @@ fn picker_drive_squares_clear_three_to_one_on_the_keyboard_row(cx: &mut TestAppC
             picker.rail.cursor = index;
             cx.notify();
         });
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         let [row, dot] = ["row", "dot"].map(|part| {
             let id: &'static str = format!("picker-rail-{part}-{index}").leak();
             f.cx.debug_bounds(id).unwrap()
         });
         let (quads, scale, theme) = f.cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
             (window.painted_quads(), window.scale_factor(), theme)
         });
@@ -320,7 +320,7 @@ fn picker_drive_squares_keep_the_sidebar_size_on_every_desktop_base(cx: &mut Tes
             window.refresh();
         });
         f.cx.run_until_parked();
-        f.cx.update(|window, cx| window.draw(cx).clear(cx));
+        f.cx.update(|window, cx| window.draw(cx));
         let square = f.cx.debug_bounds("picker-rail-dot-0").unwrap();
         assert_eq!(
             square.size,

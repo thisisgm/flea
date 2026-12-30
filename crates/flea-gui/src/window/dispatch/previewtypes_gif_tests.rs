@@ -28,10 +28,10 @@ fn s5_native_gif_reader_reports_loaded_and_painted_indices_without_driving_them(
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("anim.gif"), ANIMATED_GIF).unwrap();
     std::fs::write(root.0.join("still.png"), STILL_PNG).unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![
             file("anim.gif", "image-gif", "GIF image", 0o100644),
@@ -39,14 +39,14 @@ fn s5_native_gif_reader_reports_loaded_and_painted_indices_without_driving_them(
         ],
         1,
     );
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","frames":2,"w":8,"h":8"#);
-    thumbed(&shell, cx, &lines, 0, &format!("{dir}/still.png"));
-    settle_pictures(cx);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","frames":2,"w":8,"h":8"#);
+    thumbed(&shell, &mut cx, &lines, 0, &format!("{dir}/still.png"));
+    settle_pictures(&mut cx);
     let state = |cx: &mut VisualTestContext| {
         flea::jsondoc::parse(&read(&shell, cx, "columnAnimationState", &[])).unwrap()
     };
-    let first = state(cx);
+    let first = state(&mut cx);
     assert_eq!(
         first
             .get("loadedFrames")
@@ -60,25 +60,24 @@ fn s5_native_gif_reader_reports_loaded_and_painted_indices_without_driving_them(
     };
     assert_eq!(
         Some(index(&first)),
-        shown_frame(cx),
+        shown_frame(&mut cx),
         "the reader reports the painted canvas index"
     );
-    assert_eq!(first, state(cx), "reading never advances a frame");
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(550));
+    assert_eq!(first, state(&mut cx), "reading never advances a frame");
+    cx.advance_clock(std::time::Duration::from_millis(550));
     cx.run_until_parked();
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    let second = state(cx);
+    let second = state(&mut cx);
     assert_eq!(index(&second), (index(&first) + 1) % 2);
-    assert_eq!(Some(index(&second)), shown_frame(cx));
+    assert_eq!(Some(index(&second)), shown_frame(&mut cx));
     cx.simulate_keystrokes("down");
-    let lines = pump(cx);
-    meta(&shell, cx, &lines, r#","frames":1,"w":8,"h":8"#);
-    thumbed(&shell, cx, &lines, 1, &format!("{dir}/still.png"));
-    settle_pictures(cx);
-    let replacement = state(cx);
+    let lines = pump(&mut cx);
+    meta(&shell, &mut cx, &lines, r#","frames":1,"w":8,"h":8"#);
+    thumbed(&shell, &mut cx, &lines, 1, &format!("{dir}/still.png"));
+    settle_pictures(&mut cx);
+    let replacement = state(&mut cx);
     assert_eq!(
         replacement
             .get("loadedFrames")
@@ -90,17 +89,16 @@ fn s5_native_gif_reader_reports_loaded_and_painted_indices_without_driving_them(
         Some(&flea::jsondoc::Json::Null),
         "a replacement cannot report the retired GIF's index"
     );
-    super::preview_tests::close(&shell, cx);
+    super::preview_tests::close(&shell, &mut cx);
 }
 
 /// Frames and real time for a picture decode, which runs on the background executor.
 fn settle_pictures(cx: &mut VisualTestContext) {
     for _ in 0..40 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(300));
+        cx.advance_clock(std::time::Duration::from_millis(300));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -120,15 +118,14 @@ fn shown_frame(cx: &mut VisualTestContext) -> Option<usize> {
 /// A draw after the executor clock moves on, the way the preview's wake timer fires.
 fn after(cx: &mut VisualTestContext, ms: u64, wakes: &Cell<usize>) {
     let before = wakes.get();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(ms));
+    cx.advance_clock(std::time::Duration::from_millis(ms));
     cx.run_until_parked();
     assert!(
         wakes.get() > before,
         "the GIF timer notifies its unfocused preview without a forced refresh"
     );
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -142,18 +139,18 @@ fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
     std::fs::write(root.0.join("notes.txt"), "hello\n").unwrap();
     let still = root.0.join("still.png");
     std::fs::write(&still, STILL_PNG).unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![
         file("anim.gif", "image-gif", "GIF image", 0o100644),
         file("notes.txt", "text-plain", "Plain text document", 0o100644),
     ];
-    super::test_shell::land(&shell, cx, &dir, rows, 1);
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","frames":4,"w":8,"h":8"#);
-    thumbed(&shell, cx, &lines, 0, &still.to_string_lossy());
-    settle_pictures(cx);
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "image");
-    let frames = shell.read_with(cx, |shell, cx| {
+    super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","frames":4,"w":8,"h":8"#);
+    thumbed(&shell, &mut cx, &lines, 0, &still.to_string_lossy());
+    settle_pictures(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "image");
+    let frames = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).expect("the column is mounted");
         preview
             .read(cx)
@@ -174,23 +171,23 @@ fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
     cx.deactivate_window();
     assert!(!cx.update(|window, _| window.is_window_active()));
     cx.update(|_, cx| cx.set_reduce_motion(true));
-    let preview = shell.read_with(cx, |shell, _| shell.selection_preview(0).unwrap());
+    let preview = shell.read_with(&cx, |shell, _| shell.selection_preview(0).unwrap());
     let wakes = Rc::new(Cell::new(0));
     let _subscription = cx.update(|_, cx| {
         let wakes = Rc::clone(&wakes);
         cx.observe(&preview, move |_, _| wakes.set(wakes.get() + 1))
     });
     cx.run_until_parked();
-    let first = shown_frame(cx).expect("the drawn GIF paints a frame");
-    after(cx, 550, &wakes);
-    let second = shown_frame(cx);
+    let first = shown_frame(&mut cx).expect("the drawn GIF paints a frame");
+    after(&mut cx, 550, &wakes);
+    let second = shown_frame(&mut cx);
     assert_eq!(
         second,
         Some((first + 1) % 2),
         "the GIF advances to its next frame"
     );
-    after(cx, 500, &wakes);
-    assert_eq!(shown_frame(cx), Some(first), "and loops back");
+    after(&mut cx, 500, &wakes);
+    assert_eq!(shown_frame(&mut cx), Some(first), "and loops back");
     // The moving layer takes the still's place, so it keeps the still's own-pixel fit for a raster GIF.
     let layer = cx
         .debug_bounds(if first == 0 {
@@ -207,25 +204,25 @@ fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
             "an 8x8 GIF moves at its own 8x8 device pixels in the wide column frame, never enlarged: {pixels}"
         );
     }
-    let moving = shell.read_with(cx, |shell, cx| {
+    let moving = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).expect("the column is mounted");
         let frame = preview.read(cx).drawn.as_ref().expect("the GIF is drawn");
         std::sync::Arc::downgrade(frame.animation.as_ref().expect("its frames are in"))
     });
     cx.simulate_keystrokes("down");
-    let lines = pump(cx);
+    let lines = pump(&mut cx);
     let code = ask(&lines, "code").to_owned();
-    meta(&shell, cx, &lines, r#","lines":1"#);
+    meta(&shell, &mut cx, &lines, r#","lines":1"#);
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"plain","first":1,"total":1,"lines":[[0,"hello"]]}}"#,
             field(&code, "token")
         ),
     );
-    settle_pictures(cx);
-    let after = shell.read_with(cx, |shell, cx| {
+    settle_pictures(&mut cx);
+    let after = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).expect("the column is mounted");
         preview.read(cx).drawn.as_ref().map(|frame| {
             (
@@ -243,7 +240,7 @@ fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
         cx.debug_bounds("column-preview-animation").is_none(),
         "no moving layer draws for the next file"
     );
-    assert_eq!(shown_frame(cx), None, "a still paints no GIF frame");
+    assert_eq!(shown_frame(&mut cx), None, "a still paints no GIF frame");
     assert!(
         moving.upgrade().is_none(),
         "the retired GIF frame releases its decoded frames from the asset cache"
@@ -257,15 +254,15 @@ fn a_gif_past_the_raster_budget_stays_a_still_in_the_column(cx: &mut TestAppCont
     std::fs::write(root.0.join("anim.gif"), ANIMATED_GIF).unwrap();
     let still = root.0.join("still.png");
     std::fs::write(&still, STILL_PNG).unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![file("anim.gif", "image-gif", "GIF image", 0o100644)];
-    super::test_shell::land(&shell, cx, &dir, rows, 1);
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","frames":4,"w":4000,"h":4000"#);
-    thumbed(&shell, cx, &lines, 0, &still.to_string_lossy());
-    settle_pictures(cx);
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "image");
-    let moving = shell.read_with(cx, |shell, cx| {
+    super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","frames":4,"w":4000,"h":4000"#);
+    thumbed(&shell, &mut cx, &lines, 0, &still.to_string_lossy());
+    settle_pictures(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "image");
+    let moving = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).expect("the column is mounted");
         preview
             .read(cx)

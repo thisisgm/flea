@@ -259,7 +259,7 @@ fn i50_gui_keycap_rtl_isolation() {
 
 #[gpui::test]
 fn i50_gui_keycap_menu_hint_same_snapshot(cx: &mut gpui::TestAppContext) {
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let snapshot = keycaps::sync("German");
     let mut sheet = Sheet::new("default", english(), Sources::default());
     sheet.set_keycaps(keycaps::current());
@@ -306,7 +306,7 @@ fn i50_gui_keycap_menu_hint_same_snapshot(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 fn i50_gui_keycap_sheet_view_reads_the_platform_group(cx: &mut gpui::TestAppContext) {
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let mut sheet = Sheet::new("default", english(), Sources::default());
     sheet.set_keycaps(Some(group("German")));
     let view = window.update(|_, cx| cx.new(|cx| super::SheetView::new(sheet, cx)));

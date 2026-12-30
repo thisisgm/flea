@@ -103,7 +103,7 @@ pub(super) fn receive(socket: &OwnedFd) -> Option<Drawn> {
         return None;
     }
     let frames = wire::read_frames(&memfd, (MAX_EDGE, MAX_EDGE))?;
-    Some((Arc::new(RenderImage::new(frames)), natural))
+    Some((Arc::new(RenderImage::from_frames(frames)), natural))
 }
 
 #[cfg(test)]

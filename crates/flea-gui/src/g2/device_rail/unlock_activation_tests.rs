@@ -2,11 +2,11 @@ use super::*;
 
 #[gpui::test]
 fn inactive_unlock_hides_all_focus_frames_and_restores_the_stop(cx: &mut TestAppContext) {
-    let (view, cx, drawn) = card(cx, Some(Part::Field));
+    let (view, mut cx, drawn) = card(cx, Some(Part::Field));
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     for part in [Part::Field, Part::Eye, Part::Cancel, Part::Unlock] {
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.host.card.as_mut().unwrap().focus = Some(part);
             cx.notify();
         });
@@ -20,9 +20,9 @@ fn inactive_unlock_hides_all_focus_frames_and_restores_the_stop(cx: &mut TestApp
                 .map(|quad| quad.bounds)
                 .collect::<Vec<_>>()
         };
-        let active = frames(cx);
-        let (cancel, unlock) = button_bounds(&view, cx, drawn.scale);
-        let eye = view.read_with(cx, |v, _| v.probes.eye.get().unwrap().scale(drawn.scale));
+        let active = frames(&mut cx);
+        let (cancel, unlock) = button_bounds(&view, &cx, drawn.scale);
+        let eye = view.read_with(&cx, |v, _| v.probes.eye.get().unwrap().scale(drawn.scale));
         let colors = drawn.ink.controls;
         let plate = match part {
             Part::Field => None,
@@ -43,18 +43,22 @@ fn inactive_unlock_hides_all_focus_frames_and_restores_the_stop(cx: &mut TestApp
             }
         };
         assert_eq!(active.len(), usize::from(part == Part::Field), "{part:?}");
-        focused_plate(cx);
+        focused_plate(&mut cx);
         cx.deactivate_window();
         cx.run_until_parked();
-        assert!(frames(cx).is_empty(), "{part:?}");
-        assert!(quad_has_fill(&paint(cx), unlock, colors.primary_tint[0]));
+        assert!(frames(&mut cx).is_empty(), "{part:?}");
+        assert!(quad_has_fill(
+            &paint(&mut cx),
+            unlock,
+            colors.primary_tint[0]
+        ));
         assert_eq!(
-            view.read_with(cx, |v, _| v.host.card.as_ref().unwrap().focus),
+            view.read_with(&cx, |v, _| v.host.card.as_ref().unwrap().focus),
             Some(part)
         );
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
-        assert_eq!(frames(cx), active, "{part:?}");
-        focused_plate(cx);
+        assert_eq!(frames(&mut cx), active, "{part:?}");
+        focused_plate(&mut cx);
     }
 }

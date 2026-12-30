@@ -7,7 +7,7 @@ fn restore_click_follows_the_painted_selection_and_never_empties_trash() {
     let mut cx = real_cx();
     let (window, calls) = opened(&mut cx, &[row("first", None), row("second", None)]);
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let restore = visual.debug_bounds("trash-restore").unwrap();
     let empty = visual.debug_bounds("trash-empty").unwrap();
     assert!(restore.right() < empty.left());
@@ -43,7 +43,7 @@ fn restore_losing_its_selection_returns_focus_to_the_list() {
     let mut cx = real_cx();
     let (window, calls) = opened(&mut cx, &[row("draft", None)]);
     let mut visual = gpui::VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(visual.debug_bounds("trash-restore").is_some());
     window
         .update(&mut cx, |pane, _, cx| {
@@ -65,7 +65,7 @@ fn a_narrow_strip_drops_restore_without_transferring_focus_to_empty() {
     let mut cx = real_cx();
     let (window, calls) = opened(&mut cx, &[row("draft", None)]);
     let mut visual = gpui::VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(visual.debug_bounds("trash-restore").is_some());
     window
         .update(&mut cx, |pane, _, cx| {
@@ -74,7 +74,7 @@ fn a_narrow_strip_drops_restore_without_transferring_focus_to_empty() {
             cx.notify();
         })
         .unwrap();
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(visual.debug_bounds("trash-restore").is_none());
     window
         .update(&mut cx, |pane, _, cx| {

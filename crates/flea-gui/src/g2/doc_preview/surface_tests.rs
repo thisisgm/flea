@@ -5,7 +5,7 @@ pub(super) const LANDSCAPE: (f64, f64) = (792., 612.);
 
 pub(super) fn image() -> Arc<RenderImage> {
     let buffer = image::RgbaImage::from_raw(1, 1, vec![255; 4]).unwrap();
-    Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))
+    Arc::new(crate::image_frame::still(buffer))
 }
 
 pub(super) fn renders(commands: &[Command]) -> Vec<(usize, u32)> {

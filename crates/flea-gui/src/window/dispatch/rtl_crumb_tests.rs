@@ -8,9 +8,9 @@ use gpui::{point, px, Modifiers, TestAppContext};
 
 #[gpui::test]
 fn i50_rtl_a_git_labelled_path_hovers_the_crumb_painted_under_the_pointer(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_at(cx, "/files/beta");
-    land(&shell, cx, "/files/beta", vec![row("inner", true)], 1);
-    arabic(&shell, cx);
+    let (shell, mut cx) = open_root_at(cx, "/files/beta");
+    land(&shell, &mut cx, "/files/beta", vec![row("inner", true)], 1);
+    arabic(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.panes[0].as_mut().unwrap().git.paint =
@@ -21,8 +21,8 @@ fn i50_rtl_a_git_labelled_path_hovers_the_crumb_painted_under_the_pointer(cx: &m
             shell.sync_chrome(window, cx);
         })
     });
-    draw(cx);
-    let path = shell.read_with(cx, |shell, cx| {
+    draw(&mut cx);
+    let path = shell.read_with(&cx, |shell, cx| {
         shell.chrome.view.as_ref().unwrap().read(cx).path.clone()
     });
     // The unit is moved whole: its logical left lands at the window width minus its logical right.
@@ -56,8 +56,8 @@ fn i50_rtl_a_git_labelled_path_hovers_the_crumb_painted_under_the_pointer(cx: &m
     assert!(centres.len() >= 2, "a root and a leaf crumb");
     for (index, x) in centres.into_iter().enumerate() {
         cx.simulate_mouse_move(point(px(x), px(row)), None, Modifiers::default());
-        cx.run_until_parked();
-        let hovered = path.read_with(cx, |view, _| view.strips[0].hovered);
+        cx.run_until_parked_with_frame();
+        let hovered = path.read_with(&cx, |view, _| view.strips[0].hovered);
         assert_eq!(hovered, Some(index), "crumb {index} painted at x {x}");
     }
 }
@@ -65,12 +65,12 @@ fn i50_rtl_a_git_labelled_path_hovers_the_crumb_painted_under_the_pointer(cx: &m
 #[gpui::test]
 fn narrow_toolbar_rtl_keeps_the_leaf_and_only_painted_ancestors_answer(cx: &mut TestAppContext) {
     let folder = "/an-unusually-long-parent/Studio";
-    let (shell, cx) = open_root_at(cx, folder);
-    land(&shell, cx, folder, vec![row("inner", true)], 1);
-    arabic(&shell, cx);
+    let (shell, mut cx) = open_root_at(cx, folder);
+    land(&shell, &mut cx, folder, vec![row("inner", true)], 1);
+    arabic(&shell, &mut cx);
     cx.simulate_resize(gpui::size(px(350.), px(700.)));
-    draw(cx);
-    let path = shell.read_with(cx, |shell, cx| {
+    draw(&mut cx);
+    let path = shell.read_with(&cx, |shell, cx| {
         shell.chrome.view.as_ref().unwrap().read(cx).path.clone()
     });
     let (root, leaf) = cx.update(|window, cx| {
@@ -92,11 +92,11 @@ fn narrow_toolbar_rtl_keeps_the_leaf_and_only_painted_ancestors_answer(cx: &mut 
     });
     for (target, index) in [(leaf, 2), (root, 0)] {
         cx.simulate_mouse_move(target, None, Modifiers::default());
-        draw(cx);
+        draw(&mut cx);
         assert_eq!(
-            path.read_with(cx, |view, _| view.strips[0].hovered),
+            path.read_with(&cx, |view, _| view.strips[0].hovered),
             Some(index)
         );
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

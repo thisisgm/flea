@@ -196,7 +196,7 @@ fn the_users_own_key_is_marked_theirs_and_the_tables_keys_are_not(cx: &mut TestA
     });
     cx.run_until_parked();
     let keyboard = shell
-        .read_with(cx, |shell, _| {
+        .read_with(&cx, |shell, _| {
             shell.sheet_keyboard_from("default", false, samples)
         })
         .expect("the fixture samples a keymap");

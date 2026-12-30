@@ -110,7 +110,7 @@ fn selection_preview_name_ink_follows_the_selected_row(cx: &mut gpui::TestAppCon
     use flea::protocol::RowFacts;
     use gpui::AppContext;
 
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let preview = cx.new(|cx| {
             SelectionPreview::new(

@@ -82,19 +82,19 @@ fn rows() -> Vec<RowFacts> {
 /// The window with the card built once, its media playing through the scripted decoder.
 pub(super) fn mounted(
     cx: &mut TestAppContext,
-) -> (Entity<Shell>, &mut VisualTestContext, Lines, Rc<Script>) {
+) -> (Entity<Shell>, VisualTestContext, Lines, Rc<Script>) {
     // The Markdown parse, picture and PDF render threads are real, so their wakes come from outside the scheduler.
-    cx.executor().allow_parking();
-    let (shell, cx, mut requests) = opened(cx);
-    land(&shell, cx, "/files", rows(), 1);
-    set_cursor(&shell, cx, 1);
+    cx.scheduler().allow_parking();
+    let (shell, mut cx, mut requests) = opened(cx);
+    land(&shell, &mut cx, "/files", rows(), 1);
+    set_cursor(&shell, &mut cx, 1);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     let script = Rc::new(Script::default());
     let fake = Rc::new(Fake(script.clone())) as Rc<dyn Backend>;
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.quick_look.as_mut().unwrap().backend = Some(fake)
     });
     std::iter::from_fn(&mut requests).for_each(drop);
@@ -109,11 +109,11 @@ pub(super) fn open_kind(shell: &Entity<Shell>, cx: &mut VisualTestContext, name:
     set_cursor(shell, cx, index);
     cx.simulate_keystrokes("space");
     draw(cx);
-    cx.simulate_frame_request(gpui::RequestFrameOptions::default());
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(
-            flea::ui_logic_doc_preview::html::SETTLE_MS,
-        ));
+    cx.platform_window()
+        .simulate_frame_request(gpui::RequestFrameOptions::default());
+    cx.advance_clock(std::time::Duration::from_millis(
+        flea::ui_logic_doc_preview::html::SETTLE_MS,
+    ));
     draw(cx);
     super::live_md_chrome_tests::land_markdown(shell, cx);
 }
@@ -126,22 +126,22 @@ pub(super) fn doc_kind(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Opt
 }
 
 fn check(cx: &mut TestAppContext, name: &str) {
-    let (shell, cx, mut requests, script) = mounted(cx);
+    let (shell, mut cx, mut requests, script) = mounted(cx);
     let (_, _, kind, ask) = *KINDS.iter().find(|(n, ..)| *n == name).unwrap();
-    open_kind(&shell, cx, name);
+    open_kind(&shell, &mut cx, name);
     assert_eq!(
-        read(&shell, cx, "previewOpen", &[]),
+        read(&shell, &mut cx, "previewOpen", &[]),
         "true",
         "{name} opens the card"
     );
     assert_eq!(
-        doc_kind(&shell, cx),
+        doc_kind(&shell, &mut cx),
         Some(kind),
         "{name} mounts its own view, not the refusal"
     );
-    assert_eq!(read(&shell, cx, "previewKind", &[]), kind);
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), kind);
     assert_ne!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "This file cannot be previewed.",
         "{name} is never the calm refusal"
     );
@@ -149,7 +149,7 @@ fn check(cx: &mut TestAppContext, name: &str) {
         .filter_map(|line| jsondoc::parse(&line).ok())
         .collect();
     if ask == "markdown-local" {
-        let Some(Body::Doc(doc)) = body(&shell, cx) else {
+        let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
             panic!("Markdown mounted")
         };
         let View::Markdown(md) = doc.view else {
@@ -168,7 +168,7 @@ fn check(cx: &mut TestAppContext, name: &str) {
             assert_eq!(md.slot, "look");
         });
     } else if ask == "pdf-local" {
-        let Some(Body::Doc(doc)) = body(&shell, cx) else {
+        let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
             panic!("PDF mounted")
         };
         let View::Pdf(pdf) = doc.view else {
@@ -213,13 +213,13 @@ fn check(cx: &mut TestAppContext, name: &str) {
             video: true,
             duration_ms: 20_000,
         }));
-        draw(cx);
+        draw(&mut cx);
         assert!(cx.debug_bounds("pv1-media").is_none());
         script.frame();
-        draw(cx);
+        draw(&mut cx);
         assert!(cx.debug_bounds("pv1-media").is_some());
     }
-    let ready = shell.read_with(cx, |shell, cx| {
+    let ready = shell.read_with(&cx, |shell, cx| {
         shell
             .quick_look
             .as_ref()
@@ -246,13 +246,13 @@ fn check(cx: &mut TestAppContext, name: &str) {
         assert!(starts[0].autoplay);
     }
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewOpen", &[]),
+        read(&shell, &mut cx, "previewOpen", &[]),
         "false",
         "Escape closes {name}"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 macro_rules! kinds {
@@ -282,24 +282,27 @@ kinds! {
 
 #[gpui::test]
 fn a_blob_keeps_the_calm_refusal_as_the_negative_control(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests, script) = mounted(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx, mut requests, script) = mounted(cx);
+    set_cursor(&shell, &mut cx, 1);
     cx.simulate_keystrokes("space");
-    draw(cx);
-    assert_eq!(doc_kind(&shell, cx), None, "a blob mounts no view");
-    assert!(matches!(body(&shell, cx), Some(Body::CannotShow { .. })));
+    draw(&mut cx);
+    assert_eq!(doc_kind(&shell, &mut cx), None, "a blob mounts no view");
+    assert!(matches!(
+        body(&shell, &mut cx),
+        Some(Body::CannotShow { .. })
+    ));
     assert_eq!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "This file cannot be previewed."
     );
     assert!(sent(&mut requests, "code").is_empty());
     assert!(script.starts.borrow().is_empty());
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn w_wraps_the_open_text_and_tab_keys_stay_in_the_card(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _) = mounted(cx);
+    let (shell, mut cx, _requests, _) = mounted(cx);
     // A middle tab of three tells tabNext (to 2) from tabPrevious (to 0) and from a close.
     for (action, listing) in [("tabNew", 2), ("tabNew", 3), ("tabPrevious", 4)] {
         cx.update(|window, cx| {
@@ -308,10 +311,10 @@ fn w_wraps_the_open_text_and_tab_keys_stay_in_the_card(cx: &mut TestAppContext) 
                 |shell, cx| assert!(shell.tab_action(action, window, cx)),
             )
         });
-        land(&shell, cx, "/files", rows(), listing);
+        land(&shell, &mut cx, "/files", rows(), listing);
     }
-    assert_eq!(strip(&shell, cx), (3, 1));
-    open_kind(&shell, cx, "notes.txt");
+    assert_eq!(strip(&shell, &mut cx), (3, 1));
+    open_kind(&shell, &mut cx, "notes.txt");
     let wrap = |shell: &Entity<Shell>, cx: &mut VisualTestContext| match body(shell, cx) {
         Some(Body::Doc(doc)) => match &doc.view {
             View::Code(code) => cx.read(|cx| code.read(cx).wrap),
@@ -319,26 +322,30 @@ fn w_wraps_the_open_text_and_tab_keys_stay_in_the_card(cx: &mut TestAppContext) 
         },
         other => panic!("no mounted view: {other:?}"),
     };
-    assert!(!wrap(&shell, cx));
-    press(cx, "w");
-    assert!(wrap(&shell, cx), "w toggles wrap in the card");
+    assert!(!wrap(&shell, &mut cx));
+    press(&mut cx, "w");
+    assert!(wrap(&shell, &mut cx), "w toggles wrap in the card");
     assert_eq!(
-        read(&shell, cx, "previewOpen", &[]),
+        read(&shell, &mut cx, "previewOpen", &[]),
         "true",
         "w never closes the card"
     );
     // EY-438: v0.3.12 keeps every tab key inside Quick Look, so the card stays and no tab opens or moves.
     for key in ["t", "ctrl-pagedown", "ctrl-t", "2"] {
         cx.simulate_keystrokes(key);
-        draw(cx);
+        draw(&mut cx);
         assert_eq!(
-            read(&shell, cx, "previewOpen", &[]),
+            read(&shell, &mut cx, "previewOpen", &[]),
             "true",
             "{key} keeps the card open"
         );
-        assert_eq!(strip(&shell, cx), (3, 1), "{key} opens or moves no tab");
+        assert_eq!(
+            strip(&shell, &mut cx),
+            (3, 1),
+            "{key} opens or moves no tab"
+        );
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 fn strip(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (usize, usize) {
@@ -347,55 +354,5 @@ fn strip(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (usize, usize) {
     })
 }
 
-#[gpui::test]
-fn media_plays_and_p_m_and_the_arrows_reach_the_player(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, script) = mounted(cx);
-    open_kind(&shell, cx, "song.ogg");
-    assert_eq!(script.starts.borrow().len(), 1, "Quick Look starts playing");
-    assert!(script.starts.borrow()[0].autoplay);
-    assert_eq!(context(&shell, cx), Context::Media);
-    for event in [
-        Event::Loaded {
-            video: false,
-            duration_ms: 20_000,
-        },
-        Event::Playing,
-        Event::Position(10_000),
-    ] {
-        assert!(script.feeds.borrow()[0].event(event));
-    }
-    draw(cx);
-    // EY-447: previewState is the player's word, as PreviewMedia.status, never the kind.
-    assert_eq!(read(&shell, cx, "previewState", &[]), "playing");
-    let muted = shell.read_with(cx, |_, cx| {
-        crate::g2::media_preview::sound::MediaSound::get(cx).muted
-    });
-    for (key, command) in [
-        ("p", Command::Pause),
-        ("m", Command::Mute(!muted)),
-        ("right", Command::Seek(15_000)),
-        ("left", Command::Seek(10_000)),
-    ] {
-        script.commands.borrow_mut().clear();
-        cx.simulate_keystrokes(key);
-        draw(cx);
-        assert_eq!(
-            read(&shell, cx, "previewOpen", &[]),
-            "true",
-            "{key} keeps the card open"
-        );
-        assert!(
-            script.commands.borrow().contains(&command),
-            "{key} sends {command:?}, got {:?}",
-            script.commands.borrow()
-        );
-    }
-    cx.simulate_keystrokes("space");
-    draw(cx);
-    assert_eq!(
-        read(&shell, cx, "previewOpen", &[]),
-        "false",
-        "Space closes the player"
-    );
-    close(&shell, cx);
-}
+#[path = "quick_look_body_tests_media_keys.rs"]
+mod media_keys;

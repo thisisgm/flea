@@ -2,6 +2,7 @@
 use super::wire::{coordinate, word};
 use flea::jsondoc::Json;
 use flea_gui::window::root::Root;
+use gpui::Platform as _;
 use gpui::{
     point, px, ClipboardItem, Keystroke, Modifiers, MouseButton, ScrollDelta, ScrollEvent,
     TestAppContext, TouchPhase, VisualTestContext, WindowHandle,
@@ -31,7 +32,10 @@ pub(super) fn deliver(
         "key" | "paste" => {
             let mut key = match op {
                 "paste" => {
-                    cx.write_to_clipboard(ClipboardItem::new_string(word(command, "text")?.into()));
+                    cx.platform().write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(word(command, "text")?.into()),
+                    );
                     Keystroke::parse_with_os(
                         command
                             .get("key")

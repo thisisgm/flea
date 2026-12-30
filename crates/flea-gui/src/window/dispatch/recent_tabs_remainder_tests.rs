@@ -31,33 +31,33 @@ fn pair(shell: &Entity<Shell>, cx: &mut VisualTestContext, path: &str, recent: b
     frame(cx);
 }
 
-fn setup<'a>(
-    cx: &'a mut TestAppContext,
+fn setup(
+    cx: &mut TestAppContext,
     origin: &str,
     count: usize,
     remember: bool,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     let settings = format!(
         r#""keys":"default","view":"list","newTab":"current","rememberSort":{remember},"sort":{{"key":"name","reverse":false}},"folderSorts":{{"/":{{"key":"size","reverse":true}}}}"#
     );
-    let (shell, cx) = open_root_with(cx, &settings, None);
+    let (shell, mut cx) = open_root_with(cx, &settings, None);
     if origin != "/files" {
-        act(&shell, cx, |shell, window, cx| {
+        act(&shell, &mut cx, |shell, window, cx| {
             assert_eq!(
                 shell.step(0, Step::Open(origin.into()), window, cx),
                 Ok(true)
             );
         });
     }
-    pair(&shell, cx, origin, false);
+    pair(&shell, &mut cx, origin, false);
     for _ in 1..count {
         cx.simulate_keystrokes("t");
-        frame(cx);
+        frame(&mut cx);
     }
-    assert_eq!(read(&shell, cx, "tabCount"), count.to_string());
+    assert_eq!(read(&shell, &mut cx, "tabCount"), count.to_string());
     rows(
         &shell,
-        cx,
+        &mut cx,
         vec![flea::ui_logic_rail_places::order::recent_entry()],
     );
     (shell, cx)
@@ -168,67 +168,67 @@ fn left_recent(shell: &Entity<Shell>, cx: &mut VisualTestContext, path: &str) {
 fn sol_recent_tabs_remainder_new_tab_drops_recent_and_uses_its_resting_folder(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = setup(cx, "/files", 2, true);
-    recent(&shell, cx);
-    click(&shell, cx, Hit::New);
-    assert_eq!(read(&shell, cx, "tabCount"), "3");
-    assert_eq!(read(&shell, cx, "tabIndex"), "2");
-    left_recent(&shell, cx, "/files");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = setup(cx, "/files", 2, true);
+    recent(&shell, &mut cx);
+    click(&shell, &mut cx, Hit::New);
+    assert_eq!(read(&shell, &mut cx, "tabCount"), "3");
+    assert_eq!(read(&shell, &mut cx, "tabIndex"), "2");
+    left_recent(&shell, &mut cx, "/files");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn sol_recent_tabs_remainder_new_tab_relists_when_recent_and_target_both_stand_on_root(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = setup(cx, "/", 2, true);
-    recent(&shell, cx);
-    click(&shell, cx, Hit::New);
-    assert_eq!(read(&shell, cx, "tabCount"), "3");
-    left_recent(&shell, cx, "/");
-    assert_eq!(read(&shell, cx, "sortMark"), "size:desc");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = setup(cx, "/", 2, true);
+    recent(&shell, &mut cx);
+    click(&shell, &mut cx, Hit::New);
+    assert_eq!(read(&shell, &mut cx, "tabCount"), "3");
+    left_recent(&shell, &mut cx, "/");
+    assert_eq!(read(&shell, &mut cx, "sortMark"), "size:desc");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn sol_recent_tabs_remainder_switch_drops_recent_and_return_restores_the_source_folder(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = setup(cx, "/files", 2, true);
-    recent(&shell, cx);
-    click(&shell, cx, Hit::Tab(0));
-    assert_eq!(read(&shell, cx, "tabIndex"), "0");
-    left_recent(&shell, cx, "/files");
-    click(&shell, cx, Hit::Tab(1));
-    assert_eq!(read(&shell, cx, "path"), "/files");
-    assert_eq!(read(&shell, cx, "recentMode"), "");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = setup(cx, "/files", 2, true);
+    recent(&shell, &mut cx);
+    click(&shell, &mut cx, Hit::Tab(0));
+    assert_eq!(read(&shell, &mut cx, "tabIndex"), "0");
+    left_recent(&shell, &mut cx, "/files");
+    click(&shell, &mut cx, Hit::Tab(1));
+    assert_eq!(read(&shell, &mut cx, "path"), "/files");
+    assert_eq!(read(&shell, &mut cx, "recentMode"), "");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn sol_recent_tabs_remainder_refused_add_current_tab_and_hidden_close_keep_recent(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = setup(cx, "/files", crate::tabs::MAX, true);
-    recent(&shell, cx);
-    act(&shell, cx, |shell, window, cx| {
+    let (shell, mut cx) = setup(cx, "/files", crate::tabs::MAX, true);
+    recent(&shell, &mut cx);
+    act(&shell, &mut cx, |shell, window, cx| {
         shell.tab_tap_hit(Hit::New, false, window, cx);
         shell.tab_tap_hit(Hit::Tab(crate::tabs::MAX - 1), false, window, cx);
         shell.tab_tap_hit(Hit::Tab(0), true, window, cx);
     });
     assert_eq!(
-        read(&shell, cx, "tabCount"),
+        read(&shell, &mut cx, "tabCount"),
         (crate::tabs::MAX - 1).to_string()
     );
-    assert_eq!(read(&shell, cx, "recentMode"), "results");
-    assert_eq!(read(&shell, cx, "recentFrom"), "/files");
+    assert_eq!(read(&shell, &mut cx, "recentMode"), "results");
+    assert_eq!(read(&shell, &mut cx, "recentFrom"), "/files");
     assert!(!sent().iter().any(|line| line.contains("\"c\":\"list\"")));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.list.borrow().view.place_recent.is_some());
         assert!(host.recent.stashed.is_some());
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -236,35 +236,35 @@ fn sol_recent_tabs_remainder_sort_keeps_root_memory_and_existing_global_fallback
     cx: &mut TestAppContext,
 ) {
     for remember in [true, false] {
-        let (shell, cx) = setup(cx, "/files", 2, remember);
-        let before = shell.read_with(cx, |shell, _| shell.launch.settings.data.clone());
-        recent(&shell, cx);
+        let (shell, mut cx) = setup(cx, "/files", 2, remember);
+        let before = shell.read_with(&cx, |shell, _| shell.launch.settings.data.clone());
+        recent(&shell, &mut cx);
         for (keys, mark) in [("s", "btime:desc"), ("shift-s", "btime:asc")] {
             cx.simulate_keystrokes(keys);
-            assert_eq!(read(&shell, cx, "sortMark"), mark);
+            assert_eq!(read(&shell, &mut cx, "sortMark"), mark);
             assert!(sent().iter().any(|line| {
                 let command = flea::jsondoc::parse(line).unwrap();
                 command.get("c").and_then(Json::as_str) == Some("sort")
                     && command.get("by").and_then(Json::as_str) == Some("btime")
                     && command.get("desc").and_then(Json::as_bool) == Some(keys == "s")
             }));
-            pair(&shell, cx, "/", true);
+            pair(&shell, &mut cx, "/", true);
         }
-        act(&shell, cx, |shell, window, cx| {
+        act(&shell, &mut cx, |shell, window, cx| {
             assert_eq!(
                 shell.step(0, Step::SortColumn("size".into()), window, cx),
                 Ok(true)
             );
         });
-        pair(&shell, cx, "/", true);
-        assert_eq!(read(&shell, cx, "sortMark"), "size:desc");
-        act(&shell, cx, |shell, window, cx| {
+        pair(&shell, &mut cx, "/", true);
+        assert_eq!(read(&shell, &mut cx, "sortMark"), "size:desc");
+        act(&shell, &mut cx, |shell, window, cx| {
             assert_eq!(shell.step(0, Step::Back, window, cx), Ok(true));
         });
-        left_recent(&shell, cx, "/files");
-        assert_eq!(read(&shell, cx, "sortMark"), "name:asc");
+        left_recent(&shell, &mut cx, "/files");
+        assert_eq!(read(&shell, &mut cx, "sortMark"), "name:asc");
         let global_writes = if remember { 0 } else { 3 };
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert_eq!(
                 shell.launch.settings.data.get("folderSorts"),
                 before.get("folderSorts")
@@ -289,8 +289,8 @@ fn sol_recent_tabs_remainder_sort_keeps_root_memory_and_existing_global_fallback
             }));
         });
         cx.simulate_keystrokes("shift-s");
-        pair(&shell, cx, "/files", false);
-        shell.read_with(cx, |shell, _| {
+        pair(&shell, &mut cx, "/files", false);
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.nav.writer.borrow().sort_writes(), global_writes + 1);
             let folders = host.nav.folders.borrow();
@@ -299,7 +299,7 @@ fn sol_recent_tabs_remainder_sort_keeps_root_memory_and_existing_global_fallback
             assert_eq!(folders.get("/").unwrap().key, "size");
             assert!(folders.get("/").unwrap().desc);
         });
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -308,27 +308,27 @@ fn sol_recent_tabs_remainder_late_recent_sort_keeps_root_memory_and_existing_fal
     cx: &mut TestAppContext,
 ) {
     for remember in [true, false] {
-        let (shell, cx) = setup(cx, "/", 2, remember);
-        let before = shell.read_with(cx, |shell, _| {
+        let (shell, mut cx) = setup(cx, "/", 2, remember);
+        let before = shell.read_with(&cx, |shell, _| {
             shell.launch.settings.data.get("folderSorts").cloned()
         });
-        recent(&shell, cx);
+        recent(&shell, &mut cx);
         cx.simulate_keystrokes("s");
-        assert_eq!(read(&shell, cx, "sortMark"), "btime:desc");
-        click(&shell, cx, Hit::New);
-        assert_eq!(read(&shell, cx, "tabCount"), "3");
-        assert_eq!(read(&shell, cx, "recentMode"), "");
+        assert_eq!(read(&shell, &mut cx, "sortMark"), "btime:desc");
+        click(&shell, &mut cx, Hit::New);
+        assert_eq!(read(&shell, &mut cx, "tabCount"), "3");
+        assert_eq!(read(&shell, &mut cx, "recentMode"), "");
         folder_request("/");
-        let stale = act_late_sort(&shell, cx);
+        let stale = act_late_sort(&shell, &mut cx);
         land(
             &shell,
-            cx,
+            &mut cx,
             "/",
             vec![row("A", true), row("notes.txt", false)],
             stale + 1,
         );
         let mark = if remember { "size:desc" } else { "name:asc" };
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(
                 shell.launch.settings.data.get("folderSorts"),
@@ -342,8 +342,8 @@ fn sol_recent_tabs_remainder_late_recent_sort_keeps_root_memory_and_existing_fal
             assert_eq!(host.pane.held.listing, stale + 1);
             assert_eq!(host.pane.held.rows[0].name, "A");
         });
-        assert_eq!(read(&shell, cx, "sortMark"), mark);
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        assert_eq!(read(&shell, &mut cx, "sortMark"), mark);
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 

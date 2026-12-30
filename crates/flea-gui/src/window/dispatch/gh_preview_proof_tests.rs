@@ -65,23 +65,23 @@ fn gh336_space_svg_rasterizes_at_physical_pixels_at_scale_2_and_1_and_on_each_sc
 ) {
     let _watchdog = watchdog(300);
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         image_listing(&root.0),
         1,
     );
-    open_picture(&shell, cx, &mut requests, 1, 400, 300);
-    let look = look(&shell, cx);
+    open_picture(&shell, &mut cx, &mut requests, 1, 400, 300);
+    let look = look(&shell, &mut cx);
     assert_eq!(
         cx.update(|window, _| window.scale_factor()),
         2.0,
         "the test window starts at scale 2"
     );
-    let first = raster_other_than(cx, &look, None);
-    let rect = picture_rect(cx);
+    let first = raster_other_than(&mut cx, &look, None);
+    let rect = picture_rect(&mut cx);
     let s = first.size(0);
     eprintln!(
         "gh336 svg scale2 fit={rect:?} raster={}x{}",
@@ -95,9 +95,9 @@ fn gh336_space_svg_rasterizes_at_physical_pixels_at_scale_2_and_1_and_on_each_sc
     let mut prev = first.id.0;
     for scale in [1.0f32, 2.0, 1.5, 1.0] {
         cx.simulate_scale_factor_change(scale);
-        draw(cx);
-        let next = raster_other_than(cx, &look, Some(prev));
-        let now = picture_rect(cx);
+        draw(&mut cx);
+        let next = raster_other_than(&mut cx, &look, Some(prev));
+        let now = picture_rect(&mut cx);
         let s = next.size(0);
         eprintln!(
             "gh336 svg scale{scale} fit={now:?} raster={}x{}",
@@ -124,25 +124,25 @@ fn gh336_space_svg_rasterizes_at_physical_pixels_at_scale_2_and_1_and_on_each_sc
         );
         prev = next.id.0;
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh336_space_svg_zoomed_2x_at_scale_2_rasterizes_at_4x_its_fit(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         image_listing(&root.0),
         1,
     );
-    open_picture(&shell, cx, &mut requests, 1, 400, 300);
-    let look = look(&shell, cx);
-    let first = raster_other_than(cx, &look, None);
-    let rect = picture_rect(cx);
+    open_picture(&shell, &mut cx, &mut requests, 1, 400, 300);
+    let look = look(&shell, &mut cx);
+    let first = raster_other_than(&mut cx, &look, None);
+    let rect = picture_rect(&mut cx);
     // ZOOM_STEP is 0.25, so four zoomIn presses take the picture from fit to 2x, as v0.3.12 PreviewImage zoomBy does.
     let zoom_in = flea::keys::binding_rows("default", flea::keys::Frontend::Gui)
         .find(|binding| binding.action == "zoomIn")
@@ -150,14 +150,14 @@ fn gh336_space_svg_zoomed_2x_at_scale_2_rasterizes_at_4x_its_fit(cx: &mut TestAp
         .expect("default binds zoomIn");
     for step in 1..=4 {
         cx.simulate_event(zoom_in.clone());
-        draw(cx);
+        draw(&mut cx);
         let want = physical(rect, 2. * (1. + step as f64 * 0.25));
-        wait(cx, "the SVG raster at this zoom step", |cx| {
+        wait(&mut cx, "the SVG raster at this zoom step", |cx| {
             look.read_with(cx, |look, _| look.svg_raster())
                 .filter(|i| (i.size(0).width.0, i.size(0).height.0) == want)
         });
         assert_eq!(
-            read(&shell, cx, "previewOpen", &[]),
+            read(&shell, &mut cx, "previewOpen", &[]),
             "true",
             "zoomIn keeps the card open"
         );
@@ -165,10 +165,10 @@ fn gh336_space_svg_zoomed_2x_at_scale_2_rasterizes_at_4x_its_fit(cx: &mut TestAp
     let start = Instant::now();
     let mut seen = None;
     while start.elapsed() < Duration::from_secs(10) {
-        cx.executor().advance_clock(Duration::from_millis(50));
-        draw(cx);
+        cx.advance_clock(Duration::from_millis(50));
+        draw(&mut cx);
         seen = look
-            .read_with(cx, |look, _| look.svg_raster())
+            .read_with(&cx, |look, _| look.svg_raster())
             .filter(|i| i.id.0 != first.id.0);
         if seen.is_some() {
             break;
@@ -189,7 +189,7 @@ fn gh336_space_svg_zoomed_2x_at_scale_2_rasterizes_at_4x_its_fit(cx: &mut TestAp
         Some(want),
         "MISSING-PRODUCER: a 2x zoom at scale 2 redraws the SVG at 4x its logical fit"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -198,10 +198,10 @@ fn gh336_space_raster_pictures_decode_at_the_fit_times_scale_bounded_by_the_sour
 ) {
     let _watchdog = watchdog(300);
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         image_listing(&root.0),
         1,
@@ -210,11 +210,13 @@ fn gh336_space_raster_pictures_decode_at_the_fit_times_scale_bounded_by_the_sour
     for (index, name, w, h) in [(0, "big.png", 4000u32, 3000u32), (2, "small.png", 800, 600)] {
         for scale in [2.0f32, 1.0] {
             cx.simulate_scale_factor_change(scale);
-            draw(cx);
-            open_picture(&shell, cx, &mut requests, index, w, h);
+            draw(&mut cx);
+            open_picture(&shell, &mut cx, &mut requests, index, w, h);
             let path = root.0.join(name);
-            let image = wait(cx, "the picture decodes", |cx| decoded(cx, &shell, &path));
-            let rect = picture_rect(cx);
+            let image = wait(&mut cx, "the picture decodes", |cx| {
+                decoded(cx, &shell, &path)
+            });
+            let rect = picture_rect(&mut cx);
             let want = flea::ui_logic_preview_core::pixels::decode_size(
                 f64::from(f32::from(rect.size.width)),
                 f64::from(f32::from(rect.size.height)),
@@ -227,7 +229,7 @@ fn gh336_space_raster_pictures_decode_at_the_fit_times_scale_bounded_by_the_sour
             eprintln!("gh336 raster {name} scale{scale} fit={rect:?} spec_request={want:?} decoded={got:?}");
             verdicts.push((name, scale, want, got));
             cx.simulate_keystrokes("escape");
-            draw(cx);
+            draw(&mut cx);
             cx.update(|_, cx| {
                 cx.remove_asset::<ImgResourceLoader>(&Resource::Path(Arc::from(path.as_path())))
             });
@@ -241,7 +243,7 @@ fn gh336_space_raster_pictures_decode_at_the_fit_times_scale_bounded_by_the_sour
         wrong.is_empty(),
         "decode not at fit x scale bounded by source: {wrong:?}"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -250,27 +252,27 @@ fn gh336_raster_zoom_requests_larger_pixels_retains_on_zoom_out_and_releases_at_
 ) {
     let _watchdog = watchdog(300);
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         image_listing(&root.0),
         1,
     );
-    open_picture(&shell, cx, &mut requests, 0, 4000, 3000);
-    let look = look(&shell, cx);
-    let first = wait(cx, "the fit photo", |cx| {
+    open_picture(&shell, &mut cx, &mut requests, 0, 4000, 3000);
+    let look = look(&shell, &mut cx);
+    let first = wait(&mut cx, "the fit photo", |cx| {
         look.read_with(cx, |look, _| look.svg_raster())
     });
-    let rect = picture_rect(cx);
+    let rect = picture_rect(&mut cx);
     let zoom_in = flea::keys::binding_rows("default", flea::keys::Frontend::Gui)
         .find(|binding| binding.action == "zoomIn")
         .map(keystroke)
         .unwrap();
     for step in 1..=12 {
         cx.simulate_event(zoom_in.clone());
-        draw(cx);
+        draw(&mut cx);
         let zoom = 1. + step as f64 * 0.25;
         let want = flea::ui_logic_preview_core::pixels::decode_size(
             f64::from(f32::from(rect.size.width)) * zoom,
@@ -280,47 +282,47 @@ fn gh336_raster_zoom_requests_larger_pixels_retains_on_zoom_out_and_releases_at_
             3000.,
             false,
         );
-        wait(cx, "the photo at this zoom step", |cx| {
+        wait(&mut cx, "the photo at this zoom step", |cx| {
             look.read_with(cx, |look, _| look.svg_raster())
                 .filter(|i| (i.size(0).width.0 as u32, i.size(0).height.0 as u32) == want)
         });
     }
-    let full = wait(cx, "the final sharp decode at full zoom", |cx| {
+    let full = wait(&mut cx, "the final sharp decode at full zoom", |cx| {
         look.read_with(cx, |look, _| {
             look.svg_raster()
                 .filter(|_| look.quality_pixels().is_some_and(|(_, ready)| ready))
         })
     });
     cx.simulate_event(zoom_in);
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        look.read_with(cx, |look, _| look.svg_raster()).unwrap().id,
+        look.read_with(&cx, |look, _| look.svg_raster()).unwrap().id,
         full.id,
         "4x is the ceiling"
     );
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.action("zoomOut", cx);
     });
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        look.read_with(cx, |look, _| look.svg_raster()).unwrap().id,
+        look.read_with(&cx, |look, _| look.svg_raster()).unwrap().id,
         full.id,
         "zoom out reuses the sharp decode"
     );
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.action("zoomFit", cx);
     });
-    draw(cx);
-    wait(cx, "fit retires the large decode", |cx| {
+    draw(&mut cx);
+    wait(&mut cx, "fit retires the large decode", |cx| {
         look.read_with(cx, |look, _| look.svg_raster())
             .filter(|i| i.size(0) == first.size(0))
     });
     assert_eq!(
-        picture_rect(cx).size,
+        picture_rect(&mut cx).size,
         rect.size,
         "fit restores logical geometry"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 include!("gh_preview_animation_test.rs");
@@ -338,19 +340,19 @@ include!("mdlook_tests.rs");
 fn preview_quality_look_picture_refines_in_place_at_its_device_pixels(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         image_listing(&root.0),
         1,
     );
     cx.simulate_scale_factor_change(1.5);
-    draw(cx);
-    open_picture(&shell, cx, &mut requests, 0, 4000, 3000);
-    let look = look(&shell, cx);
-    let size = wait(cx, "the refined picture", |cx| {
+    draw(&mut cx);
+    open_picture(&shell, &mut cx, &mut requests, 0, 4000, 3000);
+    let look = look(&shell, &mut cx);
+    let size = wait(&mut cx, "the refined picture", |cx| {
         look.read_with(cx, |look, _| {
             let (size, ready) = look.quality_pixels()?;
             let raster = look.svg_raster()?;
@@ -361,14 +363,14 @@ fn preview_quality_look_picture_refines_in_place_at_its_device_pixels(cx: &mut T
             (ready && drawn == size).then_some(size)
         })
     });
-    let want = physical(picture_rect(cx), 1.5);
+    let want = physical(picture_rect(&mut cx), 1.5);
     assert!(
         (size.0 as i32 - want.0).abs() <= 1 && (size.1 as i32 - want.1).abs() <= 1,
         "refined {size:?} covers the card picture's device pixels {want:?}"
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
-    close(&shell, cx);
+    draw(&mut cx);
+    close(&shell, &mut cx);
 }
 
 include!("preview_backdrop_test.rs");

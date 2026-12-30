@@ -86,7 +86,7 @@ fn recent_cancelled_ends_a_queued_history_on_its_own_side_only(cx: &mut gpui::Te
 #[gpui::test]
 fn recent_routing_takes_a_whole_burst_in_order_and_keeps_no_room(cx: &mut gpui::TestAppContext) {
     let (backend, _requests) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         shell.mount_rail(cx);
         shell
@@ -100,20 +100,20 @@ fn recent_routing_takes_a_whole_burst_in_order_and_keeps_no_room(cx: &mut gpui::
         })
         .detach()
     });
-    let places = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
+    let places = shell.read_with(&cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
     // No Trash is mounted here, so each request reaches the window's observers.
-    let asked: Vec<u64> = places.update(cx, |producer, _| {
+    let asked: Vec<u64> = places.update(&mut cx, |producer, _| {
         (0..128).for_each(|_| producer.queue(Event::Trash));
         let events = producer.events.borrow();
         events.iter().map(|request| request.id).collect()
     });
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
     assert_eq!(*heard.borrow(), asked);
-    places.read_with(cx, |producer, _| {
+    places.read_with(&cx, |producer, _| {
         assert_eq!(producer.events.borrow().capacity(), 0)
     });
 }

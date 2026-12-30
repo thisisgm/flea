@@ -14,14 +14,10 @@ use gpui::{
 const LATTE: &str = "background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e3e4e8'\nmuted='#acb0be'";
 const SUNSET: &str = "background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'\ndark_background='#150d0a'\nmuted='#68544b'";
 
-fn mounted<'a>(
-    cx: &'a mut TestAppContext,
-    theme: &str,
-    dual: bool,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+fn mounted(cx: &mut TestAppContext, theme: &str, dual: bool) -> (Entity<Shell>, VisualTestContext) {
     let (backend, _) = Backend::test_channel();
     let theme = Theme::from_text(theme);
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         cx.set_global(theme);
         let mut shell = shell_with(backend, cx);
         if dual {
@@ -59,7 +55,7 @@ fn mounted<'a>(
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -107,7 +103,7 @@ fn mark(shell: &mut Shell, side: usize, rows: &[usize], cursor: usize) {
 fn fixlist_ey417_marked_plate_stays_while_the_menu_holds_the_keyboard(cx: &mut TestAppContext) {
     for (name, theme) in [("catppuccin-latte", LATTE), ("sunset", SUNSET)] {
         let mut app = cx.clone();
-        let (shell, cx) = mounted(&mut app, theme, false);
+        let (shell, mut cx) = mounted(&mut app, theme, false);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 key(shell, "v", window, cx);
@@ -115,7 +111,7 @@ fn fixlist_ey417_marked_plate_stays_while_the_menu_holds_the_keyboard(cx: &mut T
                 assert_eq!(shell.panes[0].as_ref().unwrap().selected, [0]);
             })
         });
-        draw(cx);
+        draw(&mut cx);
         cx.update(|window, cx| {
             let shell = shell.read(cx);
             let palette = palette(shell, 0);
@@ -132,7 +128,7 @@ fn fixlist_ey417_marked_plate_stays_while_the_menu_holds_the_keyboard(cx: &mut T
             })
         });
         cx.run_until_parked();
-        draw(cx);
+        draw(&mut cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 assert!(shell.menu_opened(), "{name}: the menu opened");
@@ -162,11 +158,11 @@ mod selection_paint_tests;
 fn fixlist_ey117_list_hover_follows_the_rows_a_wheel_brings_under_the_pointer(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = mounted(cx, SUNSET, false);
+    let (shell, mut cx) = mounted(cx, SUNSET, false);
     // The wash under test is Settings > View > Highlight on hover ticked; unticked it never draws.
     cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
-    draw(cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let at = point(
@@ -175,7 +171,7 @@ fn fixlist_ey117_list_hover_follows_the_rows_a_wheel_brings_under_the_pointer(
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.run_until_parked();
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert_eq!(shell.list_states(0, window, cx).hovered, Some(2));
@@ -188,7 +184,7 @@ fn fixlist_ey117_list_hover_follows_the_rows_a_wheel_brings_under_the_pointer(
     });
     cx.run_until_parked();
     // One frame: the frame the wheel's scroll prepares must itself paint the row now under the pointer.
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_ref().unwrap();
@@ -221,9 +217,9 @@ fn size_edge(shell: &Shell) -> gpui::Point<gpui::Pixels> {
 fn fixlist_ey307_header_drag_writes_and_release_or_f4_leaves_no_stale_line(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = mounted(cx, SUNSET, false);
-    draw(cx);
-    let (start, before) = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx, SUNSET, false);
+    draw(&mut cx);
+    let (start, before) = shell.read_with(&cx, |shell, _| {
         let list = shell.panes[0].as_ref().unwrap().list.borrow();
         (
             size_edge(shell),
@@ -238,7 +234,7 @@ fn fixlist_ey307_header_drag_writes_and_release_or_f4_leaves_no_stale_line(
         })
     };
     assert_eq!(
-        hot(cx),
+        hot(&mut cx),
         Some(Column::Size),
         "the zone lights under the pointer"
     );
@@ -247,8 +243,8 @@ fn fixlist_ey307_header_drag_writes_and_release_or_f4_leaves_no_stale_line(
     cx.simulate_mouse_move(finish, Some(MouseButton::Left), Modifiers::none());
     cx.simulate_mouse_up(finish, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    draw(cx);
-    let stored = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let stored = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -264,21 +260,21 @@ fn fixlist_ey307_header_drag_writes_and_release_or_f4_leaves_no_stale_line(
         "begin, move_to and end wrote the width"
     );
     assert_eq!(
-        hot(cx),
+        hot(&mut cx),
         Some(Column::Size),
         "the edge followed the pointer, so the still pointer keeps its zone lit"
     );
-    let edge = shell.read_with(cx, |shell, _| size_edge(shell));
+    let edge = shell.read_with(&cx, |shell, _| size_edge(shell));
     assert!(
         (edge.x - finish.x).abs() < px(1.),
         "the moved edge rests under the pointer"
     );
     assert!(
-        accent_line(cx, &shell),
+        accent_line(&mut cx, &shell),
         "the lit zone draws its accent line"
     );
     // A drag the rails clamp leaves the edge behind the pointer, so no zone stays lit at a release still over the header.
-    let header = shell.read_with(cx, |shell, _| {
+    let header = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -297,8 +293,8 @@ fn fixlist_ey307_header_drag_writes_and_release_or_f4_leaves_no_stale_line(
     cx.simulate_mouse_move(far, Some(MouseButton::Left), Modifiers::none());
     cx.simulate_mouse_up(far, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    draw(cx);
-    let clamped = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let clamped = shell.read_with(&cx, |shell, _| {
         let list = shell.panes[0].as_ref().unwrap().list.borrow();
         list.view.stored.get(Column::Size)
     });
@@ -307,41 +303,53 @@ fn fixlist_ey307_header_drag_writes_and_release_or_f4_leaves_no_stale_line(
         Some(crate::list::columns::MIN_WIDTH),
         "the rails clamped the width"
     );
-    assert_eq!(hot(cx), None, "a clamped edge is not under the pointer");
+    assert_eq!(
+        hot(&mut cx),
+        None,
+        "a clamped edge is not under the pointer"
+    );
     cx.simulate_mouse_move(edge, None, Modifiers::none());
     cx.run_until_parked();
-    let edge = shell.read_with(cx, |shell, _| size_edge(shell));
+    let edge = shell.read_with(&cx, |shell, _| size_edge(shell));
     cx.simulate_mouse_move(edge, None, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(hot(cx), Some(Column::Size));
+    assert_eq!(hot(&mut cx), Some(Column::Size));
     // A press that slides straight down into the rows moves no edge, and its release there lights no zone.
     let straight = edge + point(px(0.), px(3. * crate::list::pane::ROW_HEIGHT));
     cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(straight, Some(MouseButton::Left), Modifiers::none());
     cx.simulate_mouse_up(straight, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(hot(cx), None, "a release in the rows lights no zone");
+    assert_eq!(hot(&mut cx), None, "a release in the rows lights no zone");
     cx.simulate_mouse_move(edge, None, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(hot(cx), Some(Column::Size));
+    assert_eq!(hot(&mut cx), Some(Column::Size));
     // An edge that followed the pointer down into the rows is not under it, so a release there lights no zone.
     let below = edge + point(px(-20.), px(3. * crate::list::pane::ROW_HEIGHT));
     cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(below, Some(MouseButton::Left), Modifiers::none());
     cx.simulate_mouse_up(below, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(hot(cx), None, "a release off the header lights no zone");
-    let edge = shell.read_with(cx, |shell, _| size_edge(shell));
+    assert_eq!(
+        hot(&mut cx),
+        None,
+        "a release off the header lights no zone"
+    );
+    let edge = shell.read_with(&cx, |shell, _| size_edge(shell));
     cx.simulate_mouse_move(edge, None, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(hot(cx), Some(Column::Size));
-    draw(cx);
+    assert_eq!(hot(&mut cx), Some(Column::Size));
+    draw(&mut cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.fit_list_columns(window, cx)));
     cx.run_until_parked();
-    draw(cx);
-    assert_eq!(hot(cx), None, "F4 moved the edges, so no zone stays lit");
+    draw(&mut cx);
+    assert_eq!(
+        hot(&mut cx),
+        None,
+        "F4 moved the edges, so no zone stays lit"
+    );
     assert!(
-        !accent_line(cx, &shell),
+        !accent_line(&mut cx, &shell),
         "no accent line in the header after F4"
     );
 }

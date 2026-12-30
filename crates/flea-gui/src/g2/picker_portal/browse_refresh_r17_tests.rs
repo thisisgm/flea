@@ -43,7 +43,7 @@ fn switch_and_frame(
             act(picker, cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         drawn_frame(picker.read(cx), cx)
     })
 }
@@ -53,12 +53,12 @@ fn next_frame(f: &mut Fixture) -> Vec<(usize, bool)> {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         drawn_frame(picker.read(cx), cx)
     })
 }
 
-fn list_focus_500<'a>(cx: &'a mut TestAppContext) -> (Fixture<'a>, Vec<String>) {
+fn list_focus_500(cx: &mut TestAppContext) -> (Fixture, Vec<String>) {
     let names: Vec<_> = (0..1000).map(|i| format!("file-{i:03}.txt")).collect();
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();

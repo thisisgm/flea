@@ -22,7 +22,7 @@ fn heroes(cx: &mut TestAppContext, handle: Handle) -> (bool, bool) {
 }
 
 fn tick(cx: &mut TestAppContext) {
-    cx.executor().advance_clock(Duration::from_millis(10));
+    cx.advance_clock(Duration::from_millis(10));
     cx.run_until_parked();
 }
 
@@ -65,7 +65,7 @@ fn land(cx: &mut TestAppContext, handle: Handle, path: &str, first: &str) {
         }
     });
     frame(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(HOLD_MS));
+    cx.advance_clock(Duration::from_millis(HOLD_MS));
     cx.run_until_parked();
     frame(cx, handle);
 }
@@ -251,7 +251,7 @@ fn erasing_a_search_over_an_empty_folder_keeps_its_empty_hero(cx: &mut TestAppCo
             shell.receive(0, event, window, cx);
         }
     });
-    cx.executor().advance_clock(Duration::from_millis(HOLD_MS));
+    cx.advance_clock(Duration::from_millis(HOLD_MS));
     cx.run_until_parked();
     assert_eq!(
         heroes(cx, handle),
@@ -333,7 +333,7 @@ fn erasing_a_contents_search_restores_empty_hero_and_folder_rows(cx: &mut TestAp
                 );
             }
         });
-        cx.executor().advance_clock(Duration::from_millis(HOLD_MS));
+        cx.advance_clock(Duration::from_millis(HOLD_MS));
         cx.run_until_parked();
         assert_eq!(heroes(cx, handle), (false, expect_empty), "{folder} start");
         while read().is_some() {}

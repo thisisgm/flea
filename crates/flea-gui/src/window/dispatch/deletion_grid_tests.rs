@@ -40,7 +40,7 @@ fn deletion(
     pointer: bool,
     fresh: bool,
 ) {
-    let (shell, cx, mut lines) = ready_root(cx, "default");
+    let (shell, mut cx, mut lines) = ready_root(cx, "default");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             if fresh {
@@ -49,10 +49,10 @@ fn deletion(
             assert_eq!(shell.step(0, Step::Refresh(None), window, cx), Ok(true));
         })
     });
-    let (first, _) = pending(&shell, cx);
+    let (first, _) = pending(&shell, &mut cx);
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         images()[..first].to_vec(),
@@ -60,7 +60,7 @@ fn deletion(
         2,
     );
     if !fresh {
-        set_cursor(&shell, cx, TARGET);
+        set_cursor(&shell, &mut cx, TARGET);
     }
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -85,7 +85,7 @@ fn deletion(
             shell.set_view(View::Grid, window, cx)
         })
     });
-    windows(&shell, cx, &images());
+    windows(&shell, &mut cx, &images());
     if fresh {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
@@ -100,17 +100,17 @@ fn deletion(
                 shell.wheel(&event, window, cx);
             })
         });
-        windows(&shell, cx, &images());
+        windows(&shell, &mut cx, &images());
     }
     receive(
         &shell,
-        cx,
+        &mut cx,
         Backend::test_reply_line(r#"{"t":"fsinfo","path":"/files","class":""}"#),
     );
-    draw(cx);
-    cx.executor().advance_clock(SETTLE);
-    windows(&shell, cx, &images());
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    cx.advance_clock(SETTLE);
+    windows(&shell, &mut cx, &images());
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let policy = Policy::read(&shell.launch.settings.data);
         let files = host
@@ -124,7 +124,7 @@ fn deletion(
             "a visible image has a thumbnail request in flight"
         );
     });
-    let y = shell.read_with(cx, |shell, _| {
+    let y = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         host.grid
             .as_ref()
@@ -137,7 +137,7 @@ fn deletion(
             .y
     });
     if pointer || fresh {
-        let (at, cursor) = shell.read_with(cx, |shell, _| {
+        let (at, cursor) = shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let state = host.grid.as_ref().unwrap().state.borrow();
             let tile = state.drawn_row(TARGET).unwrap();
@@ -166,38 +166,38 @@ fn deletion(
     );
     receive(
         &shell,
-        cx,
+        &mut cx,
         Backend::test_reply_line(r#"{"t":"trashed","ok":1,"failed":0}"#),
     );
     if fresh {
         receive(
             &shell,
-            cx,
+            &mut cx,
             Event::Changed {
                 path: "/files".into(),
             },
         );
     }
     if thumbnail_first {
-        thumbnail(&shell, cx);
-        draw(cx);
+        thumbnail(&shell, &mut cx);
+        draw(&mut cx);
     }
     receive(
         &shell,
-        cx,
+        &mut cx,
         crate::backend::Event::Reply(Reply::Listed {
             path: "/files".into(),
             total: IMAGES - 1,
         }),
     );
-    cx.executor().advance_clock(Duration::from_millis(delay));
-    draw(cx);
+    cx.advance_clock(Duration::from_millis(delay));
+    draw(&mut cx);
     let mut rows = images();
     rows.remove(TARGET);
-    let (first, listing) = pending(&shell, cx);
+    let (first, listing) = pending(&shell, &mut cx);
     receive(
         &shell,
-        cx,
+        &mut cx,
         crate::backend::Event::Reply(Reply::Rows {
             start: 0,
             rows: rows[..first].to_vec(),
@@ -205,17 +205,17 @@ fn deletion(
         }),
     );
     if fresh && !thumbnail_first {
-        windows(&shell, cx, &rows);
-        cx.executor().advance_clock(SETTLE);
-        windows(&shell, cx, &rows);
+        windows(&shell, &mut cx, &rows);
+        cx.advance_clock(SETTLE);
+        windows(&shell, &mut cx, &rows);
     }
     if !thumbnail_first {
-        thumbnail(&shell, cx);
+        thumbnail(&shell, &mut cx);
     }
     for frame in 0..FRAMES {
-        cx.executor().advance_clock(FRAME);
+        cx.advance_clock(FRAME);
         if fresh
-            && shell.read_with(cx, |shell, _| {
+            && shell.read_with(&cx, |shell, _| {
                 shell.panes[0]
                     .as_ref()
                     .unwrap()
@@ -226,10 +226,10 @@ fn deletion(
                     .is_some_and(|pending| pending.total.is_none())
             })
         {
-            let (first, listing) = pending(&shell, cx);
+            let (first, listing) = pending(&shell, &mut cx);
             receive(
                 &shell,
-                cx,
+                &mut cx,
                 Event::Reply(Reply::Listed {
                     path: "/files".into(),
                     total: IMAGES - 1,
@@ -237,7 +237,7 @@ fn deletion(
             );
             receive(
                 &shell,
-                cx,
+                &mut cx,
                 Event::Reply(Reply::Rows {
                     start: 0,
                     rows: rows[..first].to_vec(),
@@ -245,8 +245,8 @@ fn deletion(
                 }),
             );
         }
-        windows(&shell, cx, &rows);
-        shell.read_with(cx, |shell, _| {
+        windows(&shell, &mut cx, &rows);
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.pane.cursor, TARGET, "frame {frame}, delay {delay}");
             assert_eq!(
@@ -272,11 +272,11 @@ fn deletion(
         });
     }
     if fresh {
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert!(shell.panes[0].as_ref().unwrap().nav.watch.rereads > 0);
         });
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]

@@ -344,8 +344,7 @@ fn event_driven_source_lists_gio_only_on_watch_wakes(cx: &mut TestAppContext) {
 
     // An armed watch spawns nothing at idle, minute after minute.
     for _ in 1..=3 {
-        cx.executor()
-            .advance_clock(Duration::from_millis(IDLE_WAIT_MS));
+        cx.advance_clock(Duration::from_millis(IDLE_WAIT_MS));
         cx.run_until_parked();
         assert_eq!((count("lsblk"), count("gio")), (1, 1));
     }
@@ -359,7 +358,7 @@ fn event_driven_source_lists_gio_only_on_watch_wakes(cx: &mut TestAppContext) {
     assert_eq!((count("lsblk"), count("gio")), (2, 2));
 
     let advance = |ms| {
-        cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.advance_clock(Duration::from_millis(ms));
         cx.run_until_parked();
     };
     advance(1);
@@ -384,8 +383,7 @@ fn event_driven_source_lists_gio_only_on_watch_wakes(cx: &mut TestAppContext) {
     // A closed watch channel restores both five-second fallback polls.
     drop(send);
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(DEV_POLL_MS));
+    cx.advance_clock(Duration::from_millis(DEV_POLL_MS));
     cx.run_until_parked();
     assert_eq!((count("lsblk"), count("gio")), (5, 5));
 }

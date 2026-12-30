@@ -363,7 +363,7 @@ fn uish_misc_convert_title_centre_reads_the_painted_title_inside_the_card(cx: &m
     convert(cx, handle);
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();

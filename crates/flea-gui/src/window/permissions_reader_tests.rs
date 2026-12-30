@@ -5,6 +5,7 @@ use flea::jsondoc::{parse, Json};
 use gpui::{TestAppContext, VisualTestContext, WindowHandle};
 
 fn state(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> Json {
+    cx.run_until_parked_with_frame();
     let reply = edit(cx, handle, |shell, window, cx| {
         let (answer, receive) = std::sync::mpsc::sync_channel(1);
         let request = flea::ipc::wire::Request::Call {
@@ -58,7 +59,7 @@ fn fxuish_def2_permissions_small_window_reveals_every_focused_control(cx: &mut T
     // The opening Apply focus, nine mode boxes, Octal and Cancel, then the wrap back to the first box.
     let focus_ring_and_wrap = 1 + 9 + 2 + 1;
     for _ in 0..focus_ring_and_wrap {
-        visual.run_until_parked();
+        visual.run_until_parked_with_frame();
         let card = visual.debug_bounds("op3-card").unwrap();
         assert!(
             card.top() >= gpui::px(0.) && card.bottom() <= gpui::px(400.),
@@ -158,7 +159,7 @@ fn uish_misc_permissions_reader_observes_painted_controls(cx: &mut TestAppContex
     for (width, height) in [(1100., 700.), (1400., 900.)] {
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
         visual.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
-        visual.run_until_parked();
+        visual.run_until_parked_with_frame();
         let frame = visual.debug_bounds("op3-card").unwrap();
         let painted: Vec<_> = [
             "op3-check-0",

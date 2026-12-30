@@ -127,7 +127,9 @@ fn a_dead_key_composes_nothing_until_the_search_is_open() {
     assert!(sheet
         .cx
         .cx
-        .test_window(handle)
+        .platform()
+        .window(handle)
+        .unwrap()
         .take_input_handler()
         .is_none());
     sheet.cx.simulate_keystrokes("ctrl-f");

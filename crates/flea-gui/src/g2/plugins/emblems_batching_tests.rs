@@ -241,8 +241,7 @@ fn constant_invalidations_do_not_starve_later_batches(cx: &mut TestAppContext) {
         ))
         .unwrap();
         answer_ok(&out, id, &reply_synced_all(&batch), cx);
-        cx.executor()
-            .advance_clock(host_sync::INVALIDATION_MIN_INTERVAL * 2);
+        cx.advance_clock(host_sync::INVALIDATION_MIN_INTERVAL * 2);
         cx.run_until_parked();
     }
     assert_eq!(seen.len(), 600, "every visible path gets a turn");

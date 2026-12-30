@@ -28,8 +28,7 @@ fn on_pane(
 
 fn past_the_hold(cx: &mut TestAppContext, window: WindowHandle<Root>) {
     const { assert!(PAST_THE_HOLD_MS > crate::pane::swap::HOLD_MS + crate::pane::swap::CAP_MS) };
-    cx.executor()
-        .advance_clock(Duration::from_millis(PAST_THE_HOLD_MS));
+    cx.advance_clock(Duration::from_millis(PAST_THE_HOLD_MS));
     cx.run_until_parked();
     draw(cx, window);
 }

@@ -240,7 +240,7 @@ fn hold_shared_stop(
     wait_for(cx, reader, AirDrop::on);
     pick(cx, reader, "off");
     until(cx, || root.join("machine/airdrop.stop").exists());
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     until(cx, || {
         root.join("radio-exiting").exists()
             && fs::read_to_string(root.join("machine/airdrop.state"))
@@ -264,7 +264,7 @@ fn plugin_settings_reader_waits_to_start_while_the_owner_stops(cx: &mut TestAppC
     assert_eq!(count(&log, "radio up"), 1);
     release_shared_stop(cx, &root, reader);
 
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     until(cx, || count(&log, "receive --json") == 2);
     assert_eq!(count(&log, "radio up"), 2);
     assert_eq!(count(&log, "receive stop "), 0);
@@ -363,7 +363,7 @@ fn plugin_settings_reader_discards_status_from_before_the_owner_restarts(cx: &mu
     assert!(page(cx, reader).receiving);
     assert_eq!(page(cx, reader).folder, folder);
     assert_folder_effect(cx, reader, folder);
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert!(page(cx, reader).receiving);
     assert_eq!(page(cx, reader).folder, folder);

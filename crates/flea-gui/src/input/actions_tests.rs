@@ -5,7 +5,7 @@ use std::{cell::Cell, rc::Rc};
 #[gpui::test]
 fn up_at_row_zero_without_a_frame_reveals_once_and_notifies_once(cx: &mut TestAppContext) {
     let (backend, requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         cx.on_release(move |_, _| drop(requests)).detach();
         shell_with(backend, cx)
     });
@@ -47,7 +47,7 @@ fn up_at_row_zero_without_a_frame_reveals_once_and_notifies_once(cx: &mut TestAp
 #[gpui::test]
 fn up_at_row_zero_with_a_live_frame_only_commits_when_it_reveals(cx: &mut TestAppContext) {
     let (backend, requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         cx.on_release(move |_, _| drop(requests)).detach();
         shell_with(backend, cx)
     });

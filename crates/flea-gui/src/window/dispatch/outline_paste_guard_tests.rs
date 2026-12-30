@@ -10,8 +10,8 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 // Whether the row menu greys Paste, Paste as and Rename, over a parent and an open folder of these permissions.
 fn greyed(cx: &mut TestAppContext, parent: bool, child: bool, scrolled: bool) -> [bool; 3] {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
     let (start, rows, total) = if scrolled {
         let rows = (300..620)
             .map(|n| RowFacts {
@@ -28,7 +28,7 @@ fn greyed(cx: &mut TestAppContext, parent: bool, child: bool, scrolled: bool) ->
         rows,
         listing: 3,
     };
-    relist(&shell, cx, ("/files", total), facts(child), rows);
+    relist(&shell, &mut cx, ("/files", total), facts(child), rows);
     let at = if scrolled { 310 } else { CHILD };
     let entries = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -42,7 +42,7 @@ fn greyed(cx: &mut TestAppContext, parent: bool, child: bool, scrolled: bool) ->
             listing_entries(&shell.menu.context)
         })
     });
-    stop(&shell, cx);
+    stop(&shell, &mut cx);
     ["paste", "pasteAs", "rename"].map(|action| {
         let entry = entries.iter().find(|entry| entry.action == action);
         entry.expect("the row menu has it").disabled
@@ -64,8 +64,8 @@ fn outline_paste_menu_asks_the_open_folder_and_never_guesses(cx: &mut TestAppCon
 
 #[gpui::test]
 fn outline_paste_into_a_folder_nothing_answered_for_refuses(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
     let answer = Reply::Rows {
         start: 0,
         rows: rows(),
@@ -73,20 +73,20 @@ fn outline_paste_into_a_folder_nothing_answered_for_refuses(cx: &mut TestAppCont
     };
     relist(
         &shell,
-        cx,
+        &mut cx,
         ("/files", rows().len()),
         FolderFacts::default(),
         answer,
     );
-    set_cursor(&shell, cx, CHILD);
-    refuses(&shell, cx, |cx| cx.simulate_keystrokes("ctrl-v"));
-    let writable = shell.read_with(cx, |shell, _| {
+    set_cursor(&shell, &mut cx, CHILD);
+    refuses(&shell, &mut cx, |cx| cx.simulate_keystrokes("ctrl-v"));
+    let writable = shell.read_with(&cx, |shell, _| {
         shell
             .listing_menu_context(0, &[CHILD], CHILD, false)
             .paste_writable
     });
     assert_eq!(writable, Some(false));
-    stop(&shell, cx);
+    stop(&shell, &mut cx);
 }
 
 // Asks for a fresh listing as F5 does, then answers it.
@@ -123,21 +123,21 @@ fn refuses(
 
 #[gpui::test]
 fn outline_paste_as_on_a_row_not_read_yet_never_opens_the_panes_menu(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 5000);
-    set_cursor(&shell, cx, 4000);
-    refuses(&shell, cx, |cx| {
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 5000);
+    set_cursor(&shell, &mut cx, 4000);
+    refuses(&shell, &mut cx, |cx| {
         press(cx, "default", "pasteAs", "text", "P")
     });
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
-    stop(&shell, cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn outline_paste_waits_for_a_cursor_still_settling(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_cursor(&shell, cx, CHILD);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_cursor(&shell, &mut cx, CHILD);
     let settle = |cx: &mut VisualTestContext, locate| {
         shell.update(cx, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
@@ -147,33 +147,33 @@ fn outline_paste_waits_for_a_cursor_still_settling(cx: &mut TestAppContext) {
             assert_eq!(host.row_targets_pending(), locate.is_some());
         })
     };
-    settle(cx, Some(9));
-    refuses(&shell, cx, |cx| {
+    settle(&mut cx, Some(9));
+    refuses(&shell, &mut cx, |cx| {
         press(cx, "default", "pasteAs", "text", "P")
     });
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
-    settle(cx, None);
-    press(cx, "default", "pasteAs", "text", "P");
-    let row = shell.read_with(cx, |shell, _| {
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
+    settle(&mut cx, None);
+    press(&mut cx, "default", "pasteAs", "text", "P");
+    let row = shell.read_with(&cx, |shell, _| {
         let capture = shell.menu.captured.as_ref().expect("the menu opened");
         (!capture.background).then_some(capture.cursor)
     });
     assert_eq!(row, Some(CHILD));
-    stop(&shell, cx);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn paste_as_on_an_unread_row_keeps_the_folder_menu_without_an_outline(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("a.txt", false)], 1);
-    copied(&shell, cx);
-    set_cursor(&shell, cx, 4000);
-    press(cx, "default", "pasteAs", "text", "P");
-    assert!(shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("a.txt", false)], 1);
+    copied(&shell, &mut cx);
+    set_cursor(&shell, &mut cx, 4000);
+    press(&mut cx, "default", "pasteAs", "text", "P");
+    assert!(shell.read_with(&cx, |shell, _| {
         let capture = shell.menu.captured.as_ref();
         capture.is_some_and(|capture| capture.background && capture.path == "/files")
     }));
-    stop(&shell, cx);
+    stop(&shell, &mut cx);
 }
 
 const FILES: &str = r#""clip":"copy","paths":["/other/a"]"#;
@@ -185,29 +185,29 @@ fn delayed(
     clip: &str,
     change: impl FnOnce(&Entity<Shell>, &mut VisualTestContext),
 ) -> (Vec<String>, bool) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
     let down = r#"{"t":"clip","op":"changed","error":"watch down"}"#;
-    reply(&shell, cx, down);
-    set_cursor(&shell, cx, CHILD);
+    reply(&shell, &mut cx, down);
+    set_cursor(&shell, &mut cx, CHILD);
     if clip == IMAGE {
-        png(cx)
+        png(&mut cx)
     } else {
-        offered(cx)
+        offered(&mut cx)
     }
     cx.simulate_keystrokes("ctrl-v");
     cx.run_until_parked();
     assert!(sent().iter().any(|line| line.contains("clipGet")));
-    change(&shell, cx);
+    change(&shell, &mut cx);
     sent();
     let got = format!(r#"{{"t":"clip","op":"get","ok":true,{clip},"token":"G"}}"#);
-    reply(&shell, cx, &got);
+    reply(&shell, &mut cx, &got);
     let lines = sent();
-    let changed = shell.read_with(cx, |shell, _| {
+    let changed = shell.read_with(&cx, |shell, _| {
         flea::ui_logic_file_clipboard::dest_changed(&shell.locale.catalog)
     });
-    let refused = status(&shell, cx) == changed;
-    stop(&shell, cx);
+    let refused = status(&shell, &mut cx) == changed;
+    stop(&shell, &mut cx);
     (lines, refused)
 }
 
@@ -275,8 +275,8 @@ pub(super) fn names_a(line: &str, command: &str) -> bool {
 #[gpui::test]
 fn outline_paste_carries_the_open_directory_past_the_collision_question(cx: &mut TestAppContext) {
     for (action, leaf, command) in [("paste", "", "transfer"), ("pasteAs", "pasteLink", "link")] {
-        let (shell, cx) = open(cx, "default");
-        outline(&shell, cx, 0);
+        let (shell, mut cx) = open(cx, "default");
+        outline(&shell, &mut cx, 0);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 shell.open_menu(0, Some(CHILD), (40., 40.), window, cx);
@@ -287,10 +287,10 @@ fn outline_paste_carries_the_open_directory_past_the_collision_question(cx: &mut
         cx.run_until_parked();
         assert_eq!(landed().as_deref(), Some("/files/A"));
         let none = r#"{"t":"collisions","id":1,"total":0,"names":[],"mergeable":false}"#;
-        reply(&shell, cx, none);
+        reply(&shell, &mut cx, none);
         let lines = sent();
         assert!(lines.iter().any(|line| names_a(line, command)), "{lines:?}");
-        stop(&shell, cx);
+        stop(&shell, &mut cx);
     }
     assert_eq!(
         menu_paste(cx, None, "paste", "").0.as_deref(),
@@ -299,9 +299,9 @@ fn outline_paste_carries_the_open_directory_past_the_collision_question(cx: &mut
 }
 
 // A pane whose outline shows A as writable with no device and inode, as a mount without them answers.
-pub(super) fn nameless(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
+pub(super) fn nameless(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
     let mut nameless = facts(true);
     nameless.open[0].identity = None;
     let answer = Reply::Rows {
@@ -309,8 +309,8 @@ pub(super) fn nameless(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTe
         rows: rows(),
         listing: 3,
     };
-    relist(&shell, cx, ("/files", rows().len()), nameless, answer);
-    set_cursor(&shell, cx, CHILD);
+    relist(&shell, &mut cx, ("/files", rows().len()), nameless, answer);
+    set_cursor(&shell, &mut cx, CHILD);
     (shell, cx)
 }
 
@@ -331,12 +331,12 @@ fn writes_nowhere(shell: &Entity<Shell>, cx: &mut VisualTestContext, what: &str)
 
 #[gpui::test]
 fn outline_paste_into_an_open_folder_with_no_identity_refuses_at_once(cx: &mut TestAppContext) {
-    let (shell, vcx) = nameless(cx);
+    let (shell, mut vcx) = nameless(cx);
     vcx.simulate_keystrokes("ctrl-v");
-    writes_nowhere(&shell, vcx, "the key");
+    writes_nowhere(&shell, &mut vcx, "the key");
     for leaf in ["", "pasteLink", "pasteAbsoluteLink", "pasteHardLink"] {
         let action = if leaf.is_empty() { "paste" } else { "pasteAs" };
-        let (shell, vcx) = nameless(cx);
+        let (shell, mut vcx) = nameless(cx);
         vcx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 shell.open_menu(0, Some(CHILD), (40., 40.), window, cx);
@@ -345,7 +345,7 @@ fn outline_paste_into_an_open_folder_with_no_identity_refuses_at_once(cx: &mut T
                 assert!(shell.clipboard_menu(&capture, action, leaf, &[], window, cx));
             })
         });
-        writes_nowhere(&shell, vcx, leaf);
+        writes_nowhere(&shell, &mut vcx, leaf);
     }
 }
 
@@ -354,9 +354,9 @@ fn outline_paste_into_an_open_folder_with_no_identity_refuses_after_the_read(
     cx: &mut TestAppContext,
 ) {
     for clip in [FILES, IMAGE] {
-        let (shell, cx) = nameless(cx);
+        let (shell, mut cx) = nameless(cx);
         let down = r#"{"t":"clip","op":"changed","error":"watch down"}"#;
-        reply(&shell, cx, down);
+        reply(&shell, &mut cx, down);
         cx.simulate_keystrokes("ctrl-v");
         cx.run_until_parked();
         let asked = sent();
@@ -365,7 +365,7 @@ fn outline_paste_into_an_open_folder_with_no_identity_refuses_after_the_read(
             "{clip}: {asked:?}"
         );
         let got = format!(r#"{{"t":"clip","op":"get","ok":true,{clip},"token":"G"}}"#);
-        reply(&shell, cx, &got);
-        writes_nowhere(&shell, cx, clip);
+        reply(&shell, &mut cx, &got);
+        writes_nowhere(&shell, &mut cx, clip);
     }
 }

@@ -4,23 +4,23 @@ use crate::{state::Shell, tabs::bar::Hit};
 use gpui::{Context, Entity, TestAppContext, VisualTestContext, Window};
 
 // `tabs` tabs on /files, the current one standing a filter on "a".
-fn filtered(cx: &mut TestAppContext, tabs: usize) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
+fn filtered(cx: &mut TestAppContext, tabs: usize) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("a.txt", false), row("b.txt", false)],
         1,
     );
-    act(&shell, cx, |shell, window, cx| {
+    act(&shell, &mut cx, |shell, window, cx| {
         for _ in 1..tabs {
             assert!(shell.tab_action("tabNew", window, cx));
         }
     });
     cx.simulate_keystrokes("/ a");
     let line = r#"{"t":"filtered","id":1,"query":"a","n":2,"rows":[0],"ms":0.01,"listing":1}"#;
-    act(&shell, cx, |shell, window, cx| {
+    act(&shell, &mut cx, |shell, window, cx| {
         shell.receive(
             0,
             crate::backend::Backend::test_reply_line(line),
@@ -28,8 +28,8 @@ fn filtered(cx: &mut TestAppContext, tabs: usize) -> (Entity<Shell>, &mut Visual
             cx,
         );
     });
-    assert_eq!(count(&shell, cx), tabs);
-    assert!(up(&shell, cx), "the fixture stands a filter");
+    assert_eq!(count(&shell, &mut cx), tabs);
+    assert!(up(&shell, &mut cx), "the fixture stands a filter");
     (shell, cx)
 }
 
@@ -54,45 +54,48 @@ fn count(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
 
 #[gpui::test]
 fn pb_tabs_new_tab_closes_the_standing_filter_even_in_the_same_folder(cx: &mut TestAppContext) {
-    let (shell, cx) = filtered(cx, 1);
-    act(&shell, cx, |shell, window, cx| {
+    let (shell, mut cx) = filtered(cx, 1);
+    act(&shell, &mut cx, |shell, window, cx| {
         shell.tab_tap_hit(Hit::New, false, window, cx)
     });
-    assert_eq!(count(&shell, cx), 2);
-    assert!(!up(&shell, cx), "an accepted new tab closes the filter");
+    assert_eq!(count(&shell, &mut cx), 2);
+    assert!(
+        !up(&shell, &mut cx),
+        "an accepted new tab closes the filter"
+    );
 }
 
 #[gpui::test]
 fn pb_tabs_refused_add_and_hidden_close_keep_the_filter(cx: &mut TestAppContext) {
-    let (shell, cx) = filtered(cx, crate::tabs::MAX);
-    act(&shell, cx, |shell, window, cx| {
+    let (shell, mut cx) = filtered(cx, crate::tabs::MAX);
+    act(&shell, &mut cx, |shell, window, cx| {
         shell.tab_tap_hit(Hit::New, false, window, cx)
     });
-    assert_eq!(count(&shell, cx), crate::tabs::MAX);
-    assert!(up(&shell, cx), "a refused tenth tab costs nothing");
-    act(&shell, cx, |shell, window, cx| {
+    assert_eq!(count(&shell, &mut cx), crate::tabs::MAX);
+    assert!(up(&shell, &mut cx), "a refused tenth tab costs nothing");
+    act(&shell, &mut cx, |shell, window, cx| {
         shell.tab_tap_hit(Hit::Tab(0), true, window, cx)
     });
-    assert_eq!(count(&shell, cx), crate::tabs::MAX - 1);
-    assert!(up(&shell, cx), "closing a hidden tab keeps the filter");
-    act(&shell, cx, |shell, window, cx| {
+    assert_eq!(count(&shell, &mut cx), crate::tabs::MAX - 1);
+    assert!(up(&shell, &mut cx), "closing a hidden tab keeps the filter");
+    act(&shell, &mut cx, |shell, window, cx| {
         shell.tab_tap_hit(Hit::Tab(0), false, window, cx)
     });
-    assert!(!up(&shell, cx), "switching tabs closes the filter");
+    assert!(!up(&shell, &mut cx), "switching tabs closes the filter");
 }
 
 #[gpui::test]
 fn pb_tabs_an_accepted_tab_change_closes_quick_look_from_any_source(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("a.txt", false)], 1);
-    act(&shell, cx, |shell, window, cx| {
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("a.txt", false)], 1);
+    act(&shell, &mut cx, |shell, window, cx| {
         assert!(shell.open_quick_look(0, window, cx));
         assert!(shell.quick_look_open(cx));
         // An IPC or pointer tab action reaches the model without the card's own key routing.
         assert!(shell.tab_action("tabNew", window, cx));
     });
-    assert_eq!(count(&shell, cx), 2);
-    assert!(!shell.read_with(cx, |shell, cx| shell.quick_look_open(cx)));
+    assert_eq!(count(&shell, &mut cx), 2);
+    assert!(!shell.read_with(&cx, |shell, cx| shell.quick_look_open(cx)));
 }
 
 #[gpui::test]
@@ -104,9 +107,9 @@ fn pb_tabs_an_accepted_tab_change_leaves_a_typed_search(cx: &mut TestAppContext)
         ("x", true, true),
         ("x", false, true),
     ] {
-        let (shell, cx) = open_root(cx, "default");
-        land(&shell, cx, "/files", vec![row("a.txt", false)], 1);
-        act(&shell, cx, |shell, window, cx| {
+        let (shell, mut cx) = open_root(cx, "default");
+        land(&shell, &mut cx, "/files", vec![row("a.txt", false)], 1);
+        act(&shell, &mut cx, |shell, window, cx| {
             assert!(shell.search_action("search", window, cx));
             if everywhere {
                 let session = &mut shell.panes[0].as_mut().unwrap().search.owner.session;
@@ -119,7 +122,7 @@ fn pb_tabs_an_accepted_tab_change_leaves_a_typed_search(cx: &mut TestAppContext)
             }
         });
         cx.simulate_keystrokes(keys);
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let owner = &host.search.owner;
             assert!(owner.active(), "{keys}: the fixture opens a search");
@@ -131,11 +134,11 @@ fn pb_tabs_an_accepted_tab_change_leaves_a_typed_search(cx: &mut TestAppContext)
             );
             assert!(!host.pane.state.search, "{keys}: no results landed");
         });
-        act(&shell, cx, |shell, window, cx| {
+        act(&shell, &mut cx, |shell, window, cx| {
             assert!(shell.tab_action("tabNew", window, cx))
         });
-        assert_eq!(count(&shell, cx), 2);
-        shell.read_with(cx, |shell, _| {
+        assert_eq!(count(&shell, &mut cx), 2);
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             // Search.leave keeps a live query's strip until the next listing lands; an erased one closes at once.
             let owner = &host.search.owner;

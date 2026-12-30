@@ -19,15 +19,15 @@ pub(super) type Lines = Box<dyn FnMut() -> Option<String>>;
 mod inactive;
 
 // The window under its root with the pane's backend replaced by one that records each request line.
-pub(super) fn opened(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Lines) {
+pub(super) fn opened(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Lines) {
     opened_at(cx, "/files")
 }
 
-pub(super) fn opened_at<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn opened_at(
+    cx: &mut TestAppContext,
     path: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext, Lines) {
-    let (shell, cx) = open_root_at(cx, path);
+) -> (Entity<Shell>, VisualTestContext, Lines) {
+    let (shell, mut cx) = open_root_at(cx, path);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     assert!(
@@ -35,7 +35,7 @@ pub(super) fn opened_at<'a>(
         "Quick Look frame fixture must be active before timed work"
     );
     let (backend, requests) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     (shell, cx, Box::new(requests))
@@ -102,11 +102,8 @@ pub(super) fn answer(shell: &Entity<Shell>, cx: &mut VisualTestContext, line: St
 
 pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
-    cx.update(|window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-    });
-    cx.run_until_parked();
+    cx.platform_window().force_frame();
+    cx.run_until_parked_with_frame();
 }
 
 pub(super) fn body(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Body> {
@@ -152,17 +149,17 @@ pub(super) fn press(cx: &mut VisualTestContext, keys: &str) {
 fn space_opens_quick_look_on_the_cursor_file_and_space_or_escape_closes_it(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, mut requests) = opened(cx);
-    land(&shell, cx, "/files", rows(), 1);
+    let (shell, mut cx, mut requests) = opened(cx);
+    land(&shell, &mut cx, "/files", rows(), 1);
     // PreviewKeys.open: Space on a folder is quiet.
-    press(cx, "space");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+    press(&mut cx, "space");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     assert!(sent(&mut requests, "code").is_empty());
-    set_cursor(&shell, cx, 1);
-    press(cx, "space");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
+    set_cursor(&shell, &mut cx, 1);
+    press(&mut cx, "space");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
     assert_eq!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "loading",
         "held back until the read lands"
     );
@@ -175,13 +172,13 @@ fn space_opens_quick_look_on_the_cursor_file_and_space_or_escape_closes_it(
     assert_eq!(asked[0].get("slot").and_then(Json::as_str), Some("look"));
     answer(
         &shell,
-        cx,
+        &mut cx,
         code_reply(token(&asked[0]), &["first line", "second line"], 2),
     );
-    assert_eq!(read(&shell, cx, "previewKind", &[]), "text");
-    assert_eq!(read(&shell, cx, "previewState", &[]), "ready");
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), "text");
+    assert_eq!(read(&shell, &mut cx, "previewState", &[]), "ready");
     // The card mounts the column's code view, unnumbered, so w wraps plain text too.
-    let shown = shell.read_with(cx, |shell, cx| {
+    let shown = shell.read_with(&cx, |shell, cx| {
         let host = shell.quick_look.as_ref()?;
         match &host.view.read(cx).subject()?.body {
             Body::Doc(doc) => match &doc.view {
@@ -205,38 +202,38 @@ fn space_opens_quick_look_on_the_cursor_file_and_space_or_escape_closes_it(
         cx.debug_bounds("pv1-card").is_some(),
         "the card draws over the window"
     );
-    assert_eq!(context(&shell, cx), Context::Preview);
+    assert_eq!(context(&shell, &mut cx), Context::Preview);
     // A second Space closes every kind, and the keyboard returns to the list.
-    press(cx, "space");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+    press(&mut cx, "space");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     assert!(
         cx.debug_bounds("pv1-card").is_none(),
         "a closed card mounts nothing"
     );
-    assert_eq!(context(&shell, cx), Context::Listing);
-    press(cx, "space");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
-    press(cx, "escape");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+    assert_eq!(context(&shell, &mut cx), Context::Listing);
+    press(&mut cx, "space");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
+    press(&mut cx, "escape");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     assert_eq!(
-        read(&shell, cx, "path", &[]),
+        read(&shell, &mut cx, "path", &[]),
         "/files",
         "Escape closed the card and left the folder alone"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn the_cursor_keys_move_under_the_card_and_it_follows_each_file(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    land(&shell, cx, "/files", rows(), 1);
-    set_cursor(&shell, cx, 1);
-    press(cx, "space");
+    let (shell, mut cx, mut requests) = opened(cx);
+    land(&shell, &mut cx, "/files", rows(), 1);
+    set_cursor(&shell, &mut cx, 1);
+    press(&mut cx, "space");
     let first = sent(&mut requests, "code");
-    answer(&shell, cx, code_reply(token(&first[0]), &["text"], 1));
-    press(cx, "down");
+    answer(&shell, &mut cx, code_reply(token(&first[0]), &["text"], 1));
+    press(&mut cx, "down");
     assert_eq!(
-        read(&shell, cx, "cursor", &[]),
+        read(&shell, &mut cx, "cursor", &[]),
         "2",
         "the cursor moved under the card"
     );
@@ -247,35 +244,36 @@ fn the_cursor_keys_move_under_the_card_and_it_follows_each_file(cx: &mut TestApp
         r#"{{"t":"meta","row":2,"w":800,"h":600,"orient":1,"ms":0,"rate":0,"entries":0,"unpacked":0,"afailed":false,"names":[],"lines":0,"partial":false,"lfailed":false,"frames":0,"photo":null,"target":"","targetdir":false,"raw":null,"owner":"gm","token":{}}}"#,
         token(&meta[0])
     );
-    answer(&shell, cx, reply);
-    assert_eq!(read(&shell, cx, "previewKind", &[]), "image");
-    assert!(matches!(body(&shell, cx), Some(Body::Image { w, h, .. }) if w == 800. && h == 600.));
+    answer(&shell, &mut cx, reply);
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), "image");
+    assert!(
+        matches!(body(&shell, &mut cx), Some(Body::Image { w, h, .. }) if w == 800. && h == 600.)
+    );
     // An isolated step to an unsupported row opens the calm card at once.
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(100));
-    press(cx, "down");
+    cx.advance_clock(std::time::Duration::from_millis(100));
+    press(&mut cx, "down");
     assert_eq!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "This file cannot be previewed."
     );
     // PreviewKeys.follow: a folder row leaves the card on the file it shows.
-    set_cursor(&shell, cx, 1);
-    press(cx, "up");
-    assert_eq!(read(&shell, cx, "cursor", &[]), "0");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
+    set_cursor(&shell, &mut cx, 1);
+    press(&mut cx, "up");
+    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "0");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
     assert_eq!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "This file cannot be previewed."
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn page_forward_on_a_file_and_space_with_two_selected_open_the_cursor_file(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, mut requests) = opened(cx);
-    land(&shell, cx, "/files", rows(), 1);
+    let (shell, mut cx, mut requests) = opened(cx);
+    land(&shell, &mut cx, "/files", rows(), 1);
     let forward: Vec<_> = keys::binding_rows("default", Frontend::Gui)
         .filter(|binding| binding.action == "pageForward")
         .map(keystroke)
@@ -290,27 +288,27 @@ fn page_forward_on_a_file_and_space_with_two_selected_open_the_cursor_file(
         .collect();
     assert!(!forward.is_empty(), "default binds pageForward");
     for event in forward {
-        set_cursor(&shell, cx, 3);
+        set_cursor(&shell, &mut cx, 3);
         cx.simulate_event(event.clone());
-        draw(cx);
+        draw(&mut cx);
         assert_eq!(
-            read(&shell, cx, "previewOpen", &[]),
+            read(&shell, &mut cx, "previewOpen", &[]),
             "true",
             "{event:?} on a file opens Quick Look"
         );
-        assert_eq!(read(&shell, cx, "path", &[]), "/files");
-        press(cx, "escape");
+        assert_eq!(read(&shell, &mut cx, "path", &[]), "/files");
+        press(&mut cx, "escape");
     }
     // Focus.js: Space opens the cursor file whatever else is selected.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         *host.selected = vec![1, 2];
         host.pane.cursor = 2;
     });
-    press(cx, "space");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
+    press(&mut cx, "space");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
     assert_eq!(
-        read(&shell, cx, "selectionCount", &[]),
+        read(&shell, &mut cx, "selectionCount", &[]),
         "2",
         "the selection stays"
     );
@@ -319,15 +317,15 @@ fn page_forward_on_a_file_and_space_with_two_selected_open_the_cursor_file(
         1,
         "the cursor file, a picture, is asked for"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn every_key_that_opens_quick_look_opens_it_in_every_view(cx: &mut TestAppContext) {
     use crate::window::startup::View;
     use gpui::{KeyDownEvent, Keystroke};
-    let (shell, cx, _requests) = opened(cx);
-    land(&shell, cx, "/files", rows(), 1);
+    let (shell, mut cx, _requests) = opened(cx);
+    land(&shell, &mut cx, "/files", rows(), 1);
     let key = |key: &str, text: &str, shift: bool| KeyDownEvent {
         keystroke: Keystroke {
             key: key.into(),
@@ -351,13 +349,13 @@ fn every_key_that_opens_quick_look_opens_it_in_every_view(cx: &mut TestAppContex
     );
     for view in [View::List, View::Columns, View::Grid, View::Dual] {
         cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(view, window, cx)));
-        draw(cx);
+        draw(&mut cx);
         // Dual lands once its second pane has a listing.
         if view == View::Dual {
-            super::test_shell::land_on(&shell, cx, 1, "/files", rows(), 4, 1);
+            super::test_shell::land_on(&shell, &mut cx, 1, "/files", rows(), 4, 1);
         }
         assert_eq!(
-            shell.read_with(cx, |shell, _| (shell.view, shell.focus_side)),
+            shell.read_with(&cx, |shell, _| (shell.view, shell.focus_side)),
             (view, 0),
             "the view landed"
         );
@@ -368,28 +366,28 @@ fn every_key_that_opens_quick_look_opens_it_in_every_view(cx: &mut TestAppContex
             vec![&space, &l, &right, &shift_l]
         };
         for event in opening {
-            set_cursor(&shell, cx, 1);
+            set_cursor(&shell, &mut cx, 1);
             cx.simulate_event(event.clone());
-            draw(cx);
+            draw(&mut cx);
             assert_eq!(
-                read(&shell, cx, "previewOpen", &[]),
+                read(&shell, &mut cx, "previewOpen", &[]),
                 "true",
                 "{view:?} {event:?} opens Quick Look"
             );
             assert_eq!(
-                read(&shell, cx, "cursor", &[]),
+                read(&shell, &mut cx, "cursor", &[]),
                 "1",
                 "{view:?} {event:?} keeps the cursor"
             );
-            press(cx, "escape");
+            press(&mut cx, "escape");
             assert_eq!(
-                read(&shell, cx, "previewOpen", &[]),
+                read(&shell, &mut cx, "previewOpen", &[]),
                 "false",
                 "{view:?} Escape closes it"
             );
         }
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[path = "motion_frames_tests.rs"]

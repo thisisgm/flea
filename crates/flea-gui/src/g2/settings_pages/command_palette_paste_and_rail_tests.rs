@@ -57,8 +57,8 @@ fn set_dir_writable(shell: &Entity<Shell>, writable: bool, cx: &mut VisualTestCo
 fn command_palette_paste_supports_image_clipboard_and_disables_unpasteable_states(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _) = shell_with_files(&["alpha.txt"], cx);
-    let (nothing, read_only) = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _) = shell_with_files(&["alpha.txt"], cx);
+    let (nothing, read_only) = shell.read_with(&cx, |shell, _| {
         (
             shell.locale.catalog.tr("paste.nothing"),
             shell.locale.catalog.tr("palette.reason.read_only"),
@@ -68,12 +68,12 @@ fn command_palette_paste_supports_image_clipboard_and_disables_unpasteable_state
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     assert_eq!(
-        palette_action_state(&shell, "paste", "paste", cx),
+        palette_action_state(&shell, "paste", "paste", &mut cx),
         (true, nothing.clone()),
         "empty clipboard disables Paste"
     );
     assert_eq!(
-        palette_action_state(&shell, "move here", "movePaste", cx),
+        palette_action_state(&shell, "move here", "movePaste", &mut cx),
         (true, nothing.clone()),
         "empty clipboard disables Move here"
     );
@@ -82,20 +82,20 @@ fn command_palette_paste_supports_image_clipboard_and_disables_unpasteable_state
     deliver_clip(
         &shell,
         r#"{"t":"clip","op":"changed","clip":"image","paths":[],"token":""}"#,
-        cx,
+        &mut cx,
     );
     assert_eq!(
-        palette_action_state(&shell, "paste", "paste", cx),
+        palette_action_state(&shell, "paste", "paste", &mut cx),
         (false, String::new()),
         "image on clipboard must enable Paste in Command Palette"
     );
     assert_eq!(
-        palette_action_state(&shell, "move here", "movePaste", cx),
+        palette_action_state(&shell, "move here", "movePaste", &mut cx),
         (false, String::new()),
         "image on clipboard must enable Move here in Command Palette"
     );
     assert_eq!(
-        palette_action_state(&shell, "paste as", "pasteAs", cx),
+        palette_action_state(&shell, "paste as", "pasteAs", &mut cx),
         (true, nothing.clone()),
         "image on clipboard keeps Paste As disabled"
     );
@@ -103,16 +103,16 @@ fn command_palette_paste_supports_image_clipboard_and_disables_unpasteable_state
     // In a read-only folder, an image clipboard cannot be written and reports read-only, not empty clipboard.
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    set_dir_writable(&shell, false, cx);
+    set_dir_writable(&shell, false, &mut cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     assert_eq!(
-        palette_action_state(&shell, "paste", "paste", cx),
+        palette_action_state(&shell, "paste", "paste", &mut cx),
         (true, read_only.clone()),
         "read-only folder disables image Paste with read-only reason"
     );
     assert_eq!(
-        palette_action_state(&shell, "move here", "movePaste", cx),
+        palette_action_state(&shell, "move here", "movePaste", &mut cx),
         (true, read_only),
         "read-only folder disables image Move here with read-only reason"
     );
@@ -120,16 +120,16 @@ fn command_palette_paste_supports_image_clipboard_and_disables_unpasteable_state
     // Clearing the clipboard in a writable folder disables Paste again with paste.nothing.
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    set_dir_writable(&shell, true, cx);
+    set_dir_writable(&shell, true, &mut cx);
     deliver_clip(
         &shell,
         r#"{"t":"clip","op":"changed","clip":"none","paths":[],"token":""}"#,
-        cx,
+        &mut cx,
     );
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     assert_eq!(
-        palette_action_state(&shell, "paste", "paste", cx),
+        palette_action_state(&shell, "paste", "paste", &mut cx),
         (true, nothing),
         "cleared clipboard disables Paste again"
     );
@@ -137,39 +137,39 @@ fn command_palette_paste_supports_image_clipboard_and_disables_unpasteable_state
 
 #[gpui::test]
 fn command_palette_paste_supports_text_path_even_in_read_only_folder(cx: &mut TestAppContext) {
-    let (shell, cx, _) = shell_with_files(&["alpha.txt"], cx);
-    let (nothing, read_only) = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _) = shell_with_files(&["alpha.txt"], cx);
+    let (nothing, read_only) = shell.read_with(&cx, |shell, _| {
         (
             shell.locale.catalog.tr("paste.nothing"),
             shell.locale.catalog.tr("palette.reason.read_only"),
         )
     });
-    set_dir_writable(&shell, false, cx);
+    set_dir_writable(&shell, false, &mut cx);
     deliver_clip(
         &shell,
         r#"{"t":"clip","op":"changed","clip":"text","paths":[],"token":""}"#,
-        cx,
+        &mut cx,
     );
 
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     assert_eq!(
-        palette_action_state(&shell, "paste", "paste", cx),
+        palette_action_state(&shell, "paste", "paste", &mut cx),
         (false, String::new()),
         "text path on clipboard must enable Paste even in a read-only folder"
     );
     assert_eq!(
-        palette_action_state(&shell, "paste as", "pasteAs", cx),
+        palette_action_state(&shell, "paste as", "pasteAs", &mut cx),
         (true, nothing.clone()),
         "text on clipboard keeps Paste As disabled"
     );
     assert_eq!(
-        palette_action_state(&shell, "move here", "movePaste", cx),
+        palette_action_state(&shell, "move here", "movePaste", &mut cx),
         (true, nothing),
         "text on clipboard keeps Move here disabled"
     );
     assert_eq!(
-        palette_action_state(&shell, "new file", "newFile", cx),
+        palette_action_state(&shell, "new file", "newFile", &mut cx),
         (true, read_only),
         "non-paste writes still follow listed folder writability"
     );
@@ -179,13 +179,13 @@ fn command_palette_paste_supports_text_path_even_in_read_only_folder(cx: &mut Te
 fn command_palette_paste_follows_writable_folder_opened_in_place_inside_read_only_parent(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _) = shell_with_files(&[], cx);
-    let read_only = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _) = shell_with_files(&[], cx);
+    let read_only = shell.read_with(&cx, |shell, _| {
         shell.locale.catalog.tr("palette.reason.read_only")
     });
 
     // Build an outline listing with folder A opened in place and cursor on its child A/child.txt.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.outline_used = true;
         host.pane.held = std::rc::Rc::new(crate::list::pane::Held {
@@ -226,32 +226,32 @@ fn command_palette_paste_follows_writable_folder_opened_in_place_inside_read_onl
             identity: Some((7, 1)),
         }];
     });
-    set_dir_writable(&shell, false, cx);
+    set_dir_writable(&shell, false, &mut cx);
     deliver_clip(
         &shell,
         r#"{"t":"clip","op":"changed","clip":"copy","paths":["/other/a.txt"],"token":"T1"}"#,
-        cx,
+        &mut cx,
     );
 
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     assert_eq!(
-        palette_action_state(&shell, "paste", "paste", cx),
+        palette_action_state(&shell, "paste", "paste", &mut cx),
         (false, String::new()),
         "writable folder opened in place must enable Paste even inside a read-only parent"
     );
     assert_eq!(
-        palette_action_state(&shell, "paste as", "pasteAs", cx),
+        palette_action_state(&shell, "paste as", "pasteAs", &mut cx),
         (false, String::new()),
         "writable folder opened in place must enable Paste As for copied files"
     );
     assert_eq!(
-        palette_action_state(&shell, "move here", "movePaste", cx),
+        palette_action_state(&shell, "move here", "movePaste", &mut cx),
         (false, String::new()),
         "writable folder opened in place must enable Move here"
     );
     assert_eq!(
-        palette_action_state(&shell, "rename", "rename", cx),
+        palette_action_state(&shell, "rename", "rename", &mut cx),
         (true, read_only.clone()),
         "parent-folder writes still follow the read-only listed parent"
     );
@@ -260,10 +260,10 @@ fn command_palette_paste_follows_writable_folder_opened_in_place_inside_read_onl
     deliver_clip(
         &shell,
         r#"{"t":"clip","op":"changed","clip":"image","paths":[],"token":""}"#,
-        cx,
+        &mut cx,
     );
     assert_eq!(
-        palette_action_state(&shell, "paste", "paste", cx),
+        palette_action_state(&shell, "paste", "paste", &mut cx),
         (false, String::new()),
         "image paste into writable opened-in-place folder stays enabled"
     );
@@ -271,24 +271,24 @@ fn command_palette_paste_follows_writable_folder_opened_in_place_inside_read_onl
     // Inverse: read-only folder opened in place inside a writable parent disables Paste.
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    set_dir_writable(&shell, true, cx);
-    shell.update(cx, |shell, _| {
+    set_dir_writable(&shell, true, &mut cx);
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().pane.open_folders[0].writable = false;
     });
     deliver_clip(
         &shell,
         r#"{"t":"clip","op":"changed","clip":"copy","paths":["/other/b.txt"],"token":"T2"}"#,
-        cx,
+        &mut cx,
     );
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     assert_eq!(
-        palette_action_state(&shell, "paste", "paste", cx),
+        palette_action_state(&shell, "paste", "paste", &mut cx),
         (true, read_only.clone()),
         "read-only opened-in-place folder disables Paste inside a writable parent"
     );
     assert_eq!(
-        palette_action_state(&shell, "rename", "rename", cx),
+        palette_action_state(&shell, "rename", "rename", &mut cx),
         (false, String::new()),
         "rename still follows the writable listed parent"
     );

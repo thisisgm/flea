@@ -4,7 +4,7 @@ use gpui::{px, size, TestAppContext};
 
 #[gpui::test]
 fn keymap_search_outline_yields_to_the_results_edge(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| {
+    let (view, mut cx) = cx.add_window_view(|_, cx| {
         let mut sheet = Sheet::new("default", english(), Sources::default());
         sheet.query_changed("view".into());
         SheetView::new(sheet, cx)
@@ -21,7 +21,7 @@ fn keymap_search_outline_yields_to_the_results_edge(cx: &mut TestAppContext) {
         }
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let ink = Ink::inherited(&window.text_style(), crate::palette::Theme::default());
             assert_eq!(view.read(cx).results_focus.is_focused(window), in_results);
             let quads = window.painted_quads();
@@ -52,7 +52,7 @@ fn keymap_search_outline_yields_to_the_results_edge(cx: &mut TestAppContext) {
         });
     }
     cx.deactivate_window();
-    let (scale, quads) = crate::presentation::frame_gate::capture(cx);
+    let (scale, quads) = crate::presentation::frame_gate::capture(&mut cx);
     cx.update(|window, cx| {
         let view = view.read(cx);
         let ink = Ink::inherited(&window.text_style(), Default::default());

@@ -5,7 +5,7 @@ use crate::{
     palette::Theme,
     window::glass::producers,
 };
-use gpui::{App, Hsla, Window};
+use gpui::{App, Context, Hsla, Window};
 
 impl Look {
     pub(super) fn on_ground(&self, window: &Window, cx: &App) -> Option<Self> {
@@ -41,10 +41,16 @@ impl SelectionPreview {
         raw: Theme,
         muted: Hsla,
         window: &Window,
-        cx: &mut App,
+        cx: &mut Context<Self>,
     ) {
         let theme = producers::document_theme(window, cx);
-        self.sync_font(theme, muted, window.scale_factor(), cx);
+        if self.sync_font(theme, muted, window.scale_factor(), cx) {
+            // Send new font requests through the pane observer after this draw.
+            let preview = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = preview.update(cx, |_, cx| cx.notify());
+            });
+        }
         let active = (theme != raw).then_some(theme);
         if std::mem::replace(&mut self.document_inks, active) == active {
             return;

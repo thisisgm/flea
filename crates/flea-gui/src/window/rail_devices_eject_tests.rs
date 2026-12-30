@@ -38,10 +38,10 @@ fn rail_devices_eject_keyboard_focus_marks_the_target_inside_the_cursor_row(
             "background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'\ndark_background='#150d0a'",
         ));
     });
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    let producer = producer(&shell, cx);
-    let index = producer.read_with(cx, |producer, _| {
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    let producer = producer(&shell, &mut cx);
+    let index = producer.read_with(&cx, |producer, _| {
         producer
             .laid
             .borrow()
@@ -52,10 +52,10 @@ fn rail_devices_eject_keyboard_focus_marks_the_target_inside_the_cursor_row(
             .index
     });
     cx.update(|window, _| window.activate_window());
-    shell.update(cx, |shell, cx| shell.rail_focus(true, cx));
-    producer.update(cx, |producer, cx| producer.set_cursor(index, cx));
-    frame(cx);
-    let lit = producer.read_with(cx, |producer, _| producer.model.borrow().lit);
+    shell.update(&mut cx, |shell, cx| shell.rail_focus(true, cx));
+    producer.update(&mut cx, |producer, cx| producer.set_cursor(index, cx));
+    frame(&mut cx);
+    let lit = producer.read_with(&cx, |producer, _| producer.model.borrow().lit);
 
     for (key, mark_focused) in [
         ("", false),
@@ -66,23 +66,23 @@ fn rail_devices_eject_keyboard_focus_marks_the_target_inside_the_cursor_row(
     ] {
         if !key.is_empty() {
             cx.simulate_keystrokes(key);
-            frame(cx);
+            frame(&mut cx);
         }
-        producer.read_with(cx, |producer, _| {
+        producer.read_with(&cx, |producer, _| {
             let model = producer.model.borrow();
             assert_eq!(model.mark_focused, mark_focused, "after {key:?}");
             assert_eq!(model.cursor, Some(index), "mark focus keeps the cursor row");
             assert_eq!(model.lit, lit, "mark focus keeps the current place");
             assert!(model.focused && !model.pointer_focus);
         });
-        let (grounds, palette) = row_grounds(&producer, index, cx);
+        let (grounds, palette) = row_grounds(&producer, index, &mut cx);
         assert_ne!(
             palette.accent, palette.foreground,
             "the fixture distinguishes cursor grounds"
         );
         let expected = palette.controls.fg.opacity(crate::controls::CURSOR);
         assert_eq!(grounds, [gpui::Background::from(expected)], "after {key:?}");
-        let hit = producer.read_with(cx, |producer, _| {
+        let hit = producer.read_with(&cx, |producer, _| {
             producer
                 .laid
                 .borrow()
@@ -113,17 +113,17 @@ fn rail_user_keys_yield_to_the_focused_eject_mark(cx: &mut TestAppContext) {
     use flea::keys::user::{parse, Verdict};
 
     cx.update(|cx| cx.set_global(crate::state::constructor_fixture::NoSettingsWorker));
-    let (shell, service, cx) = open(r#"{"places":{"rail":"shown"}}"#, cx);
-    ready(&service, cx);
-    let producer = producer(&shell, cx);
-    let index = producer.read_with(cx, |producer, _| {
+    let (shell, service, mut cx) = open(r#"{"places":{"rail":"shown"}}"#, cx);
+    ready(&service, &mut cx);
+    let producer = producer(&shell, &mut cx);
+    let index = producer.read_with(&cx, |producer, _| {
         producer
             .entries()
             .iter()
             .position(|row| row.label == "Archive" && row.releasable)
             .expect("the fixture has a releasable row")
     });
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         crate::window::user_keys::test_fixture::seed(shell, cx);
         shell.user_keys.facts.keys = parse("[[shift]]\nkey = \"Return\"\naction = \"sidebar\"\n");
         shell.user_keys_changed(window, cx);
@@ -133,42 +133,42 @@ fn rail_user_keys_yield_to_the_focused_eject_mark(cx: &mut TestAppContext) {
         );
         shell.rail_focus(true, cx);
     });
-    producer.update(cx, |producer, cx| producer.set_cursor(index, cx));
-    frame(cx);
+    producer.update(&mut cx, |producer, cx| producer.set_cursor(index, cx));
+    frame(&mut cx);
     let mode = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, cx| {
             shell.rail.as_ref().unwrap().host.read(cx).rail.mode()
         })
     };
-    assert_eq!(mode(cx), Mode::Docked);
+    assert_eq!(mode(&mut cx), Mode::Docked);
     cx.simulate_keystrokes("right");
-    frame(cx);
-    assert!(producer.read_with(cx, |p, _| p.model.borrow().mark_focused));
+    frame(&mut cx);
+    assert!(producer.read_with(&cx, |p, _| p.model.borrow().mark_focused));
 
     cx.simulate_keystrokes("shift-enter");
-    frame(cx);
+    frame(&mut cx);
     assert!(service.jobs.borrow().iter().any(|(argv, _, _)| {
         argv.iter()
             .map(String::as_str)
             .eq(["gio", "mount", "-e", "/media/archive"])
     }));
-    assert_eq!(mode(cx), Mode::Docked);
-    assert!(!producer.read_with(cx, |p, _| p.model.borrow().mark_focused));
+    assert_eq!(mode(&mut cx), Mode::Docked);
+    assert!(!producer.read_with(&cx, |p, _| p.model.borrow().mark_focused));
 
     let before = service.jobs.borrow().len();
     cx.simulate_keystrokes("shift-enter");
-    frame(cx);
-    assert_eq!(mode(cx), Mode::Hidden);
+    frame(&mut cx);
+    assert_eq!(mode(&mut cx), Mode::Hidden);
     assert_eq!(service.jobs.borrow().len(), before);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn rail_devices_releasable_rows_draw_the_eject_mark_in_the_square_slot(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    let producer = producer(&shell, cx);
-    let slots = producer.read_with(cx, |producer, _| {
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    let producer = producer(&shell, &mut cx);
+    let slots = producer.read_with(&cx, |producer, _| {
         producer
             .laid
             .borrow()
@@ -188,7 +188,7 @@ fn rail_devices_releasable_rows_draw_the_eject_mark_in_the_square_slot(cx: &mut 
         ],
         "a mounted removable volume and a mounted phone release; unmounted rows keep the square and the machine row has no slot"
     );
-    let (index, hit) = producer.read_with(cx, |producer, _| {
+    let (index, hit) = producer.read_with(&cx, |producer, _| {
         let laid = producer.laid.borrow();
         let row = laid.rows.iter().find(|row| row.label == "Archive").unwrap();
         (row.index, row.eject_hit().unwrap())
@@ -205,21 +205,21 @@ fn rail_devices_releasable_rows_draw_the_eject_mark_in_the_square_slot(cx: &mut 
         None,
         gpui::Modifiers::none(),
     );
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        producer.read_with(cx, |producer, _| producer.model.borrow().mark_hovered),
+        producer.read_with(&cx, |producer, _| producer.model.borrow().mark_hovered),
         Some(index),
         "the pointer on the mark lifts its ink to the foreground"
     );
-    let (grounds, _) = row_grounds(&producer, index, cx);
+    let (grounds, _) = row_grounds(&producer, index, &mut cx);
     assert_eq!(
         grounds,
         [],
         "unticked Highlight on hover: the row draws nothing while the mark lifts"
     );
     cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
-    frame(cx);
-    let (grounds, palette) = row_grounds(&producer, index, cx);
+    frame(&mut cx);
+    let (grounds, palette) = row_grounds(&producer, index, &mut cx);
     assert_eq!(
         grounds,
         [gpui::Background::from(
@@ -232,14 +232,14 @@ fn rail_devices_releasable_rows_draw_the_eject_mark_in_the_square_slot(cx: &mut 
         None,
         gpui::Modifiers::none(),
     );
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        producer.read_with(cx, |producer, _| producer.model.borrow().mark_hovered),
+        producer.read_with(&cx, |producer, _| producer.model.borrow().mark_hovered),
         None,
         "off the mark the ink returns to the muted frame"
     );
     assert_eq!(
-        row_grounds(&producer, index, cx).0,
+        row_grounds(&producer, index, &mut cx).0,
         grounds,
         "row hover stays unchanged off the mark"
     );

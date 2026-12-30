@@ -218,11 +218,11 @@ fn a_write_or_undo_in_one_dual_pane_ends_the_other_panes_rests(cx: &mut TestAppC
             rig.change();
             rig.land(1);
             rig.rests(label);
-            receive(&rig.shell, rig.cx, 1, event);
+            receive(&rig.shell, &mut rig.cx, 1, event);
             rig.cx.run_until_parked();
             assert_eq!(rig.asks(), 1, "{label}: wakes resting pane at once");
         } else {
-            receive(&rig.shell, rig.cx, 1, event);
+            receive(&rig.shell, &mut rig.cx, 1, event);
             rig.change();
             rig.land(1);
             rig.walks(label);

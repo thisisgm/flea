@@ -5,7 +5,7 @@ use super::previewtypes_tests::{
 use crate::{state::Shell, window::u07_tests::read};
 use gpui::{px, Entity, TestAppContext, VisualTestContext};
 
-fn manual(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+fn manual(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     open_with_preview(cx, "/files", Some(14.), "manual")
 }
 
@@ -39,7 +39,7 @@ fn assert_empty(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     );
     let (quads, scale, ink) = cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -63,19 +63,19 @@ fn assert_empty(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 fn manual_preview_walk_keeps_the_empty_frame_without_name_facts_or_transport(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = manual(cx);
+    let (shell, mut cx) = manual(cx);
     let rows = vec![
         file("photo.png", "image-png", "PNG image", 0o100644),
         file("notes.txt", "text-plain", "Plain text", 0o100644),
         file("clip.webm", "video-webm", "WebM video", 0o100644),
     ];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    let mut lines = local(&shell, cx, "/files");
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    let mut lines = local(&shell, &mut cx, "/files");
     for index in 0..3 {
-        assert_empty(&shell, cx);
+        assert_empty(&shell, &mut cx);
         if index < 2 {
             cx.simulate_keystrokes("down");
-            lines.extend(pump(cx));
+            lines.extend(pump(&mut cx));
         }
     }
     for command in ["meta", "code"] {
@@ -100,43 +100,43 @@ fn manual_preview_walk_keeps_the_empty_frame_without_name_facts_or_transport(
 fn manual_preview_load_restores_the_selected_file_and_next_move_returns_to_empty(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = manual(cx);
+    let (shell, mut cx) = manual(cx);
     let rows = vec![
         file("photo.png", "image-png", "PNG image", 0o100644),
         file("next.png", "image-png", "PNG image", 0o100644),
     ];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    local(&shell, cx, "/files");
-    assert_empty(&shell, cx);
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    local(&shell, &mut cx, "/files");
+    assert_empty(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-space");
-    let lines = pump(cx);
-    meta(&shell, cx, &lines, r#","w":800,"h":600"#);
-    thumbed(&shell, cx, &lines, 0, "");
-    pump(cx);
-    assert_eq!(read(&shell, cx, "columnManualHold", &[]), "false");
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "image");
-    assert!(read(&shell, cx, "previewFacts", &[]).starts_with("Kind=PNG image|"));
+    let lines = pump(&mut cx);
+    meta(&shell, &mut cx, &lines, r#","w":800,"h":600"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "columnManualHold", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "image");
+    assert!(read(&shell, &mut cx, "previewFacts", &[]).starts_with("Kind=PNG image|"));
     assert!(cx.debug_bounds("column-preview-name").is_some());
     assert!(cx.debug_bounds("column-preview-facts").is_some());
     assert!(cx.debug_bounds("column-preview-manual-empty").is_none());
     cx.simulate_keystrokes("down");
-    pump(cx);
-    assert_empty(&shell, cx);
+    pump(&mut cx);
+    assert_empty(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn automatic_preview_with_a_storage_policy_hold_keeps_the_listing_facts(cx: &mut TestAppContext) {
-    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let (shell, mut cx) = open_at(cx, "/files", Some(14.));
     let rows = vec![file("photo.png", "image-png", "PNG image", 0o100644)];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
     answer(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"fsinfo","path":"/files","fs":"nfs","dev":1,"total":100,"free":90,"class":"network"}"#,
     );
-    pump(cx);
-    assert_eq!(read(&shell, cx, "columnManualHold", &[]), "true");
-    assert!(read(&shell, cx, "previewFacts", &[]).starts_with("Kind=PNG image|"));
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "columnManualHold", &[]), "true");
+    assert!(read(&shell, &mut cx, "previewFacts", &[]).starts_with("Kind=PNG image|"));
     assert!(cx.debug_bounds("column-preview-name").is_some());
     assert!(cx.debug_bounds("column-preview-facts").is_some());
     assert!(cx.debug_bounds("column-preview-manual-empty").is_none());

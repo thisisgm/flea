@@ -65,10 +65,10 @@ fn activate_section0(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: 
 fn command_palette_populated_folder_exposes_non_menu_and_background_unbound_actions(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, mut sent) = shell_with_files(&["notes.txt", "other.txt"], cx);
+    let (shell, mut cx, mut sent) = shell_with_files(&["notes.txt", "other.txt"], cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    let rows = palette_rows(&shell, cx);
+    let rows = palette_rows(&shell, &mut cx);
 
     // Non-menu and background-only unbound commands must appear enabled in a populated folder.
     for required in [
@@ -156,18 +156,22 @@ fn command_palette_populated_folder_exposes_non_menu_and_background_unbound_acti
     // Execute clearSelection cleanly on a non-empty selection.
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.input_action("selectAll", window, cx);
     });
     assert_eq!(
-        shell.read_with(cx, |s, _| s.panes[0].as_ref().expect("pane").selected.len()),
+        shell.read_with(&cx, |s, _| s.panes[0]
+            .as_ref()
+            .expect("pane")
+            .selected
+            .len()),
         2
     );
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    activate_section0(&shell, cx, "clearSelection");
+    activate_section0(&shell, &mut cx, "clearSelection");
     assert!(
-        shell.read_with(cx, |s, _| s.panes[0]
+        shell.read_with(&cx, |s, _| s.panes[0]
             .as_ref()
             .expect("pane")
             .selected
@@ -179,7 +183,7 @@ fn command_palette_populated_folder_exposes_non_menu_and_background_unbound_acti
     let _ = sent();
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    activate_section0(&shell, cx, "sortSize");
+    activate_section0(&shell, &mut cx, "sortSize");
     let lines = sent();
     assert!(
         lines.iter().any(|l| l.contains(r#""by":"size""#)),
@@ -187,7 +191,7 @@ fn command_palette_populated_folder_exposes_non_menu_and_background_unbound_acti
     );
 
     // Execute openTrash (with OS monitor thread disabled for deterministic TestScheduler) and verify Trash opens.
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.mount_trash(window, cx);
         shell
             .trash
@@ -198,34 +202,34 @@ fn command_palette_populated_folder_exposes_non_menu_and_background_unbound_acti
     });
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    activate_section0(&shell, cx, "openTrash");
+    activate_section0(&shell, &mut cx, "openTrash");
     assert!(
-        shell.read_with(cx, |s, cx| s.trash_opened(cx)),
+        shell.read_with(&cx, |s, cx| s.trash_opened(cx)),
         "openTrash from palette must open Trash"
     );
 }
 
 #[gpui::test]
 fn command_palette_conditional_unbound_actions_follow_live_conditions(cx: &mut TestAppContext) {
-    let (shell, cx, _sent) = shell_with_files(&["notes.txt", "other.txt"], cx);
+    let (shell, mut cx, _sent) = shell_with_files(&["notes.txt", "other.txt"], cx);
 
     // 1. toggleFilterPin appears once a filter stands and toggles pin on Enter.
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert!(shell.filter_action("filter", window, cx));
     });
     cx.simulate_keystrokes("n o t e");
     cx.run_until_parked();
-    shell.update_in(cx, |shell, window, cx| shell.open_palette(window, cx));
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_palette(window, cx));
     cx.run_until_parked();
     assert!(
-        palette_rows(&shell, cx)
+        palette_rows(&shell, &mut cx)
             .iter()
             .any(|r| r.section == 0 && r.action == "toggleFilterPin" && !r.disabled),
         "toggleFilterPin must appear enabled while a filter stands"
     );
-    activate_section0(&shell, cx, "toggleFilterPin");
+    activate_section0(&shell, &mut cx, "toggleFilterPin");
     assert!(
-        shell.read_with(cx, |s, _| s.panes[0]
+        shell.read_with(&cx, |s, _| s.panes[0]
             .as_ref()
             .expect("pane")
             .filter
@@ -235,7 +239,7 @@ fn command_palette_conditional_unbound_actions_follow_live_conditions(cx: &mut T
     );
 
     // 2. extThumbs appears on network/phone/usb storage and toggles the storage thumbnail switch.
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         let path = shell.panes[0].as_ref().expect("pane").path.clone();
         shell.receive(
             0,
@@ -250,13 +254,13 @@ fn command_palette_conditional_unbound_actions_follow_live_conditions(cx: &mut T
     });
     cx.run_until_parked();
     assert!(
-        palette_rows(&shell, cx)
+        palette_rows(&shell, &mut cx)
             .iter()
             .any(|r| r.section == 0 && r.action == "extThumbs" && !r.disabled),
         "extThumbs must appear enabled on network storage in a populated folder"
     );
-    activate_section0(&shell, cx, "extThumbs");
-    let thumb_network = shell.read_with(cx, |s, _| {
+    activate_section0(&shell, &mut cx, "extThumbs");
+    let thumb_network = shell.read_with(&cx, |s, _| {
         s.launch
             .settings
             .data
@@ -271,7 +275,7 @@ fn command_palette_conditional_unbound_actions_follow_live_conditions(cx: &mut T
     );
 
     // 3. updateFlea appears enabled in a populated folder once an update is available.
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.set_update_status(UpdateStatus {
             state: UpdateState::Available,
             latest: "0.6.3".into(),
@@ -281,7 +285,7 @@ fn command_palette_conditional_unbound_actions_follow_live_conditions(cx: &mut T
     });
     cx.run_until_parked();
     assert!(
-        palette_rows(&shell, cx)
+        palette_rows(&shell, &mut cx)
             .iter()
             .any(|r| r.section == 0 && r.action == "updateFlea" && !r.disabled),
         "updateFlea must appear enabled in a populated folder when an update is available"
@@ -292,10 +296,10 @@ fn command_palette_conditional_unbound_actions_follow_live_conditions(cx: &mut T
 fn command_palette_empty_folder_keeps_single_sort_entries_without_duplicates(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _) = shell_with_files(&[], cx);
+    let (shell, mut cx, _) = shell_with_files(&[], cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    let rows = palette_rows(&shell, cx);
+    let rows = palette_rows(&shell, &mut cx);
 
     assert!(
         !rows.iter().any(|r| r.parent_action == "sort"),

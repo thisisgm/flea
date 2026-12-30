@@ -65,7 +65,7 @@ fn filled(quads: &[Quad], colour: Hsla) -> Vec<Bounds<ScaledPixels>> {
 
 pub(super) fn paint(cx: &mut VisualTestContext) -> Vec<Quad> {
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         window.painted_quads()
     })
 }
@@ -74,23 +74,23 @@ pub(super) fn paint(cx: &mut VisualTestContext) -> Vec<Quad> {
 pub(super) fn card(
     cx: &mut TestAppContext,
     focus: Option<Part>,
-) -> (Entity<UnlockView>, &mut VisualTestContext, Drawn) {
+) -> (Entity<UnlockView>, VisualTestContext, Drawn) {
     opened(cx, "x", focus)
 }
 
 /// An open card with `typed` in its field and an optional focused part.
-fn opened<'a>(
-    cx: &'a mut TestAppContext,
+fn opened(
+    cx: &mut TestAppContext,
     typed: &str,
     focus: Option<Part>,
-) -> (Entity<UnlockView>, &'a mut VisualTestContext, Drawn) {
+) -> (Entity<UnlockView>, VisualTestContext, Drawn) {
     let catalog = Arc::new(I18n::load(Paths {
         omarchy: PathBuf::from("/nonexistent/omarchy"),
         language_file: PathBuf::from("/nonexistent/language"),
         catalogs: Vec::new(),
     }));
     let runner: Rc<dyn Runner> = Rc::new(Idle);
-    let (view, cx) = cx.add_window_view(|_, cx| UnlockView::new(catalog, runner, cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| UnlockView::new(catalog, runner, cx));
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {
             v.open_for("/dev/sdb1", "sdb1", 0, "crypto_LUKS", window, cx);
@@ -134,32 +134,32 @@ fn button_bounds(
 
 #[gpui::test]
 fn pointer_washes_replace_the_resting_fill_and_release_outside(cx: &mut TestAppContext) {
-    let (view, cx, d) = card(cx, None);
-    paint(cx);
-    let (cancel, unlock) = button_bounds(&view, cx, d.scale);
+    let (view, mut cx, d) = card(cx, None);
+    paint(&mut cx);
+    let (cancel, unlock) = button_bounds(&view, &cx, d.scale);
     let [rest, hover, press, _] = d.ink.controls.secondary;
     for (bounds, [rest, hover, press]) in [
         (cancel, [rest, hover, press]),
         (unlock, d.ink.controls.primary_tint),
     ] {
-        assert!(quad_has_fill(&paint(cx), bounds, rest));
+        assert!(quad_has_fill(&paint(&mut cx), bounds, rest));
         cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
-        assert!(quad_has_fill(&paint(cx), bounds, hover));
+        assert!(quad_has_fill(&paint(&mut cx), bounds, hover));
         cx.simulate_mouse_down(
             d.at(bounds.center()),
             MouseButton::Left,
             Modifiers::default(),
         );
-        assert!(quad_has_fill(&paint(cx), bounds, press));
+        assert!(quad_has_fill(&paint(&mut cx), bounds, press));
         let outside = point(px(0.), px(0.));
         cx.simulate_mouse_move(outside, MouseButton::Left, Modifiers::default());
-        assert!(quad_has_fill(&paint(cx), bounds, rest));
+        assert!(quad_has_fill(&paint(&mut cx), bounds, rest));
         cx.simulate_mouse_move(
             d.at(bounds.center()),
             MouseButton::Left,
             Modifiers::default(),
         );
-        assert!(quad_has_fill(&paint(cx), bounds, press));
+        assert!(quad_has_fill(&paint(&mut cx), bounds, press));
         cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
     }
 }
@@ -167,11 +167,11 @@ fn pointer_washes_replace_the_resting_fill_and_release_outside(cx: &mut TestAppC
 #[gpui::test]
 fn focused_buttons_keep_their_focus_indicator_on_hover(cx: &mut TestAppContext) {
     for focus in [Part::Cancel, Part::Unlock] {
-        let (view, cx, d) = card(cx, Some(focus));
+        let (view, mut cx, d) = card(cx, Some(focus));
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
-        paint(cx);
-        let (cancel, unlock) = button_bounds(&view, cx, d.scale);
+        paint(&mut cx);
+        let (cancel, unlock) = button_bounds(&view, &cx, d.scale);
         let colors = d.ink.controls;
         let (bounds, fill) = if focus == Part::Cancel {
             (cancel, colors.secondary_focus[1])
@@ -179,7 +179,7 @@ fn focused_buttons_keep_their_focus_indicator_on_hover(cx: &mut TestAppContext) 
             (unlock, colors.primary[1])
         };
         cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
-        let quads = paint(cx);
+        let quads = paint(&mut cx);
         assert!(quad_has_fill(&quads, bounds, fill));
         let primary = focus == Part::Unlock;
         let paint = crate::controls::button_paint(
@@ -204,30 +204,25 @@ fn focused_buttons_keep_their_focus_indicator_on_hover(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn unavailable_unlock_keeps_its_neutral_fill_under_the_pointer(cx: &mut TestAppContext) {
-    let (view, cx, d) = opened(cx, "", None);
-    paint(cx);
-    let (_, bounds) = button_bounds(&view, cx, d.scale);
+    let (view, mut cx, d) = opened(cx, "", None);
+    paint(&mut cx);
+    let (_, bounds) = button_bounds(&view, &cx, d.scale);
     let ink = d.ink.controls.fg.opacity(0.04);
-    assert!(quad_has_fill(&paint(cx), bounds, ink));
+    assert!(quad_has_fill(&paint(&mut cx), bounds, ink));
     cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
     cx.simulate_mouse_down(
         d.at(bounds.center()),
         MouseButton::Left,
         Modifiers::default(),
     );
-    assert!(quad_has_fill(&paint(cx), bounds, ink));
+    assert!(quad_has_fill(&paint(&mut cx), bounds, ink));
 }
 
 /// An open card on a recording runner, with `typed` in its field.
-fn clickable<'a>(
-    cx: &'a mut TestAppContext,
+fn clickable(
+    cx: &mut TestAppContext,
     typed: &str,
-) -> (
-    Rc<Starts>,
-    Entity<UnlockView>,
-    &'a mut VisualTestContext,
-    Drawn,
-) {
+) -> (Rc<Starts>, Entity<UnlockView>, VisualTestContext, Drawn) {
     let catalog = Arc::new(I18n::load(Paths {
         omarchy: PathBuf::from("/nonexistent/omarchy"),
         language_file: PathBuf::from("/nonexistent/language"),
@@ -235,7 +230,7 @@ fn clickable<'a>(
     }));
     let starts = Rc::new(Starts::default());
     let runner: Rc<dyn Runner> = starts.clone();
-    let (view, cx) = cx.add_window_view(|_, cx| UnlockView::new(catalog, runner, cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| UnlockView::new(catalog, runner, cx));
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {
             v.open_for("/dev/sdb1", "sdb1", 0, "crypto_LUKS", window, cx);
@@ -258,9 +253,9 @@ fn clickable<'a>(
 
 #[gpui::test]
 fn a_click_on_unlock_starts_the_unlock_child(cx: &mut TestAppContext) {
-    let (starts, view, cx, d) = clickable(cx, "x");
-    paint(cx);
-    let (_, unlock) = button_bounds(&view, cx, d.scale);
+    let (starts, view, mut cx, d) = clickable(cx, "x");
+    paint(&mut cx);
+    let (_, unlock) = button_bounds(&view, &cx, d.scale);
     cx.simulate_click(d.at(unlock.center()), Modifiers::default());
     cx.run_until_parked();
     assert_eq!(
@@ -278,9 +273,9 @@ fn a_click_on_unlock_starts_the_unlock_child(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_click_on_cancel_closes_the_card(cx: &mut TestAppContext) {
-    let (_starts, view, cx, d) = clickable(cx, "x");
-    paint(cx);
-    let (cancel, _) = button_bounds(&view, cx, d.scale);
+    let (_starts, view, mut cx, d) = clickable(cx, "x");
+    paint(&mut cx);
+    let (cancel, _) = button_bounds(&view, &cx, d.scale);
     cx.simulate_click(d.at(cancel.center()), Modifiers::default());
     cx.run_until_parked();
     cx.update(|_, cx| assert!(!view.read(cx).host.opened(), "the click closes the card"));
@@ -288,9 +283,9 @@ fn a_click_on_cancel_closes_the_card(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_click_on_an_unavailable_unlock_starts_nothing_and_shows_no_refusal(cx: &mut TestAppContext) {
-    let (starts, view, cx, d) = clickable(cx, "");
-    paint(cx);
-    let (_, unlock) = button_bounds(&view, cx, d.scale);
+    let (starts, view, mut cx, d) = clickable(cx, "");
+    paint(&mut cx);
+    let (_, unlock) = button_bounds(&view, &cx, d.scale);
     cx.simulate_click(d.at(unlock.center()), Modifiers::default());
     cx.run_until_parked();
     assert!(
@@ -316,14 +311,14 @@ fn rejected_passphrase_tints_the_unlock_field(cx: &mut TestAppContext) {
     use super::{process::Outcome, unlock::Proc};
     use crate::compositor_surface_tests::assert_field_fill;
 
-    let (view, cx, drawn) = card(cx, Some(Part::Field));
+    let (view, mut cx, drawn) = card(cx, Some(Part::Field));
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     let colors = drawn.ink.controls;
     let selector = "unlock-password-field";
-    assert_field_fill(cx, selector, colors.field_focus);
+    assert_field_fill(&mut cx, selector, colors.field_focus);
 
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         let card = view.host.card.as_mut().expect("unlock card open");
         card.submit(0);
         card.exited(
@@ -340,14 +335,14 @@ fn rejected_passphrase_tints_the_unlock_field(cx: &mut TestAppContext) {
         cx.notify();
     });
     assert_ne!(colors.field_focus, colors.field_error_focus);
-    assert_field_fill(cx, selector, colors.field_error_focus);
+    assert_field_fill(&mut cx, selector, colors.field_error_focus);
 
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.host.card.as_mut().expect("unlock card open").focus = Some(Part::Cancel);
         cx.notify();
     });
     assert_ne!(colors.field, colors.field_error);
-    assert_field_fill(cx, selector, colors.field_error);
+    assert_field_fill(&mut cx, selector, colors.field_error);
 }
 
 #[path = "unlock_activation_tests.rs"]

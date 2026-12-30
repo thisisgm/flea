@@ -54,14 +54,11 @@ pub(super) fn close(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 }
 
 // /files, then /files/beta, so Back has a folder to return to.
-fn visited<'a>(
-    cx: &'a mut TestAppContext,
-    preset: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let (shell, cx) = open(cx, preset);
-    land(&shell, cx, "/files", home(), 1);
-    step(&shell, cx, Step::Open("/files/beta".into()));
-    land(&shell, cx, "/files/beta", vec![row("inner", true)], 2);
+fn visited(cx: &mut TestAppContext, preset: &str) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open(cx, preset);
+    land(&shell, &mut cx, "/files", home(), 1);
+    step(&shell, &mut cx, Step::Open("/files/beta".into()));
+    land(&shell, &mut cx, "/files/beta", vec![row("inner", true)], 2);
     (shell, cx)
 }
 
@@ -80,60 +77,60 @@ fn every_history_page_forward_and_rail_reload_binding_has_its_effect(cx: &mut Te
             "{preset} binds both"
         );
         for event in &back {
-            let (shell, cx) = visited(cx, preset);
-            hit(cx, event, "historyBack");
+            let (shell, mut cx) = visited(cx, preset);
+            hit(&mut cx, event, "historyBack");
             assert_eq!(
-                asked(&shell, cx),
+                asked(&shell, &mut cx),
                 "/files",
                 "{preset} {:?} goes back",
                 event.keystroke
             );
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
         for event in &forward {
-            let (shell, cx) = visited(cx, preset);
-            step(&shell, cx, Step::Back);
-            land(&shell, cx, "/files", home(), 3);
-            hit(cx, event, "historyForward");
+            let (shell, mut cx) = visited(cx, preset);
+            step(&shell, &mut cx, Step::Back);
+            land(&shell, &mut cx, "/files", home(), 3);
+            hit(&mut cx, event, "historyForward");
             assert_eq!(
-                asked(&shell, cx),
+                asked(&shell, &mut cx),
                 "/files/beta",
                 "{preset} {:?} goes forward",
                 event.keystroke
             );
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
         for event in &page {
-            let (shell, cx) = open(cx, preset);
-            land(&shell, cx, "/files", home(), 1);
-            super::test_shell::set_cursor(&shell, cx, 1);
-            hit(cx, event, "pageForward");
+            let (shell, mut cx) = open(cx, preset);
+            land(&shell, &mut cx, "/files", home(), 1);
+            super::test_shell::set_cursor(&shell, &mut cx, 1);
+            hit(&mut cx, event, "pageForward");
             assert_eq!(
-                asked(&shell, cx),
+                asked(&shell, &mut cx),
                 "/files/beta",
                 "{preset} {:?} opens the folder row",
                 event.keystroke
             );
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
         for event in &reload {
-            let (shell, cx) = open(cx, preset);
-            land(&shell, cx, "/files", home(), 1);
+            let (shell, mut cx) = open(cx, preset);
+            land(&shell, &mut cx, "/files", home(), 1);
             cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
             cx.simulate_keystrokes("tab");
             assert_eq!(
-                shell.read_with(cx, |shell, _| shell.keyboard.context),
+                shell.read_with(&cx, |shell, _| shell.keyboard.context),
                 Context::Rail
             );
-            let out = lists(&shell, cx);
-            hit(cx, event, "reload");
+            let out = lists(&shell, &mut cx);
+            hit(&mut cx, event, "reload");
             assert_eq!(
-                lists(&shell, cx),
+                lists(&shell, &mut cx),
                 out + 1,
                 "{preset} {:?} re-lists from the rail",
                 event.keystroke
             );
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
 }
@@ -156,13 +153,13 @@ fn centre(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, row: u
 
 #[gpui::test]
 fn a_double_click_in_the_unfocused_dual_pane_opens_that_panes_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Dual, window, cx)));
-    let right = asked_on(&shell, cx, 1);
+    let right = asked_on(&shell, &mut cx, 1);
     land_on(
         &shell,
-        cx,
+        &mut cx,
         1,
         &right,
         vec![row("gamma", true), row("delta", true)],
@@ -170,27 +167,31 @@ fn a_double_click_in_the_unfocused_dual_pane_opens_that_panes_row(cx: &mut TestA
         1,
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| (shell.view, shell.focus_side)),
+        shell.read_with(&cx, |shell, _| (shell.view, shell.focus_side)),
         (View::Dual, 0),
         "the left pane holds the focus before the click"
     );
-    let at = centre(&shell, cx, 1, 1);
-    press(cx, &at, 1);
-    press(cx, &at, 2);
-    assert_eq!(shell.read_with(cx, |shell, _| shell.focus_side), 1);
+    let at = centre(&shell, &mut cx, 1, 1);
+    press(&mut cx, &at, 1);
+    press(&mut cx, &at, 2);
+    assert_eq!(shell.read_with(&cx, |shell, _| shell.focus_side), 1);
     assert_eq!(
-        asked_on(&shell, cx, 1),
+        asked_on(&shell, &mut cx, 1),
         format!("{}/delta", right.trim_end_matches('/'))
     );
-    assert_eq!(asked(&shell, cx), "/files", "the left pane did not move");
-    close(&shell, cx);
+    assert_eq!(
+        asked(&shell, &mut cx),
+        "/files",
+        "the left pane did not move"
+    );
+    close(&shell, &mut cx);
 }
 
 // PR #302: Ctrl with = or 0 alone reaches the listing's text size, as the Ctrl+Shift chords still do.
 #[gpui::test]
 fn ctrl_equal_and_ctrl_zero_step_the_listing_text_size(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
     let stored = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             flea::ui_logic_settings_pages::textsize::parse(
@@ -203,7 +204,7 @@ fn ctrl_equal_and_ctrl_zero_step_the_listing_text_size(cx: &mut TestAppContext) 
         })
     };
     let follow = flea::ui_logic_settings_pages::textsize::Stored::Follow;
-    assert_eq!(stored(&shell, cx), follow);
+    assert_eq!(stored(&shell, &mut cx), follow);
     // A text size change re-reads the folder, and a busy pane swallows the next chord, so each re-read is answered.
     let mut listing = 1;
     let mut press = |cx: &mut VisualTestContext, chord: &str| {
@@ -213,18 +214,18 @@ fn ctrl_equal_and_ctrl_zero_step_the_listing_text_size(cx: &mut TestAppContext) 
         land(&shell, cx, "/files", home(), listing);
     };
     for chord in ["ctrl-=", "ctrl-shift-+"] {
-        press(cx, chord);
+        press(&mut cx, chord);
         assert_ne!(
-            stored(&shell, cx),
+            stored(&shell, &mut cx),
             follow,
             "{chord} overrides the text size"
         );
-        press(cx, "ctrl-0");
+        press(&mut cx, "ctrl-0");
         assert_eq!(
-            stored(&shell, cx),
+            stored(&shell, &mut cx),
             follow,
             "Ctrl+0 follows system again after {chord}"
         );
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

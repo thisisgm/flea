@@ -203,7 +203,7 @@ fn quick_look_volume_keys_hold_the_strip_until_focus_leaves(cx: &mut gpui::TestA
         }
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_secs(4));
+    cx.advance_clock(Duration::from_secs(4));
     cx.run_until_parked();
     look.update(cx, |look, cx| {
         assert!(look.strip_hide_task.is_none(), "the hide timer ran");
@@ -216,7 +216,7 @@ fn quick_look_volume_keys_hold_the_strip_until_focus_leaves(cx: &mut gpui::TestA
         assert_eq!(MediaSound::get(cx).stored, 50);
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_secs(4));
+    cx.advance_clock(Duration::from_secs(4));
     cx.run_until_parked();
     look.read_with(cx, |look, _| assert!(!look.strip_shown));
 }

@@ -26,7 +26,7 @@ fn source_window(shell: &mut crate::state::Shell) {
 fn u25_native_desktop_catcher_is_bottom_transparent_and_never_takes_keyboard(
     cx: &mut TestAppContext,
 ) {
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         let display = cx.displays().first().unwrap().id();
         let options = catcher::options(display);
@@ -51,7 +51,7 @@ fn u25_desktop_destination_requires_its_actual_window_and_captured_payload(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     let payload = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
@@ -102,7 +102,7 @@ fn u25_desktop_destination_requires_its_actual_window_and_captured_payload(
 #[gpui::test]
 fn u25_cancelled_drag_retires_the_desktop_destination_without_tearing_off(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
@@ -130,7 +130,7 @@ fn u25_cancelled_drag_retires_the_desktop_destination_without_tearing_off(cx: &m
 #[gpui::test]
 fn u25_a_catcher_drop_is_judged_against_the_source_window(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
@@ -171,7 +171,7 @@ fn u25_a_catcher_drop_is_judged_against_the_source_window(cx: &mut TestAppContex
 #[gpui::test]
 fn u25_an_unknown_source_rectangle_never_tears_off(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
@@ -191,7 +191,7 @@ fn u25_an_unknown_source_rectangle_never_tears_off(cx: &mut TestAppContext) {
 #[gpui::test]
 fn u25_a_lift_asks_the_compositor_for_its_own_window_once(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counter = asked.clone();
     let line = format!(
@@ -207,7 +207,7 @@ fn u25_a_lift_asks_the_compositor_for_its_own_window_once(cx: &mut TestAppContex
             key(shell, "t", window, cx);
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
             let now = shell.tab_now();
@@ -220,7 +220,7 @@ fn u25_a_lift_asks_the_compositor_for_its_own_window_once(cx: &mut TestAppContex
             );
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|_, cx| {
         let shell = shell.read(cx);
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -241,7 +241,7 @@ fn u25_a_lift_asks_the_compositor_for_its_own_window_once(cx: &mut TestAppContex
 fn u25_finished_and_cancelled_tab_drags_close_the_desktop_catchers(cx: &mut TestAppContext) {
     for cancelled in [false, true] {
         let (backend, _requests) = Backend::test_channel();
-        let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+        let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
         let now = cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 key(shell, "t", window, cx);
@@ -280,7 +280,7 @@ fn u25_finished_and_cancelled_tab_drags_close_the_desktop_catchers(cx: &mut Test
 #[gpui::test]
 fn u25_a_drag_that_ends_before_its_catcher_opens_leaves_no_catcher(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     let before = cx.update(|_, cx| cx.windows().len());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -307,7 +307,7 @@ fn u25_a_drag_that_ends_before_its_catcher_opens_leaves_no_catcher(cx: &mut Test
 #[gpui::test]
 fn fixreaders_tab_tearoff_state_counts_one_client_query_per_lift(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     let line = format!(
         r#"[{{"pid":{pid},"at":[10,20],"size":[900,500],"mapped":true,"hidden":false}}]"#,
         pid = std::process::id()
@@ -318,7 +318,7 @@ fn fixreaders_tab_tearoff_state_counts_one_client_query_per_lift(cx: &mut TestAp
             key(shell, "t", window, cx);
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let state = |shell: &gpui::Entity<crate::state::Shell>, cx: &mut gpui::VisualTestContext| {
         let (answer, receive) = std::sync::mpsc::sync_channel(1);
         cx.update(|window, cx| {
@@ -339,7 +339,7 @@ fn fixreaders_tab_tearoff_state_counts_one_client_query_per_lift(cx: &mut TestAp
         });
         flea::jsondoc::parse(receive.try_recv().unwrap().reply.stdout.trim()).unwrap()
     };
-    let before = state(&shell, cx);
+    let before = state(&shell, &mut cx);
     assert_eq!(before.get("lifts").and_then(|v| v.as_f64()), Some(0.));
     assert_eq!(
         before.get("namespace").and_then(|v| v.as_str()),
@@ -354,7 +354,7 @@ fn fixreaders_tab_tearoff_state_counts_one_client_query_per_lift(cx: &mut TestAp
         })
     });
     cx.run_until_parked();
-    let after = state(&shell, cx);
+    let after = state(&shell, &mut cx);
     assert_eq!(after.get("lifts").and_then(|v| v.as_f64()), Some(1.));
     assert_eq!(
         after.get("clientQueries").and_then(|v| v.as_f64()),

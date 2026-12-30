@@ -106,27 +106,27 @@ fn header_double_click_requires_a_visible_fitted_button(cx: &mut TestAppContext)
 
     for (mode, width, visible) in [("auto", 400., 0), ("never", 400., 0), ("auto", 440., 1)] {
         let display = format!(r#""windowControls":"{mode}","textSize":{{"mode":20}}"#);
-        let (shell, cx) = mounted(cx, &display, "list");
-        land(&shell, cx, "/files", Vec::new(), 1);
+        let (shell, mut cx) = mounted(cx, &display, "list");
+        land(&shell, &mut cx, "/files", Vec::new(), 1);
         cx.simulate_resize(size(px(width), px(720.)));
-        decorate(cx, CLIENT);
-        draw(cx);
-        assert_eq!(buttons(&shell, cx).len(), visible, "{mode} at {width}");
+        decorate(&mut cx, CLIENT);
+        draw(&mut cx);
+        assert_eq!(buttons(&shell, &mut cx).len(), visible, "{mode} at {width}");
         // At 440 px the Sidebar target starts at x=1. Its trailing gap is bare header.
         let at = point(px(if visible == 0 { 1. } else { 26. }), px(15.));
-        let slots = controls(&shell, cx);
+        let slots = controls(&shell, &mut cx);
         assert!(
             slots.iter().all(|(_, bounds)| !bounds.contains(&at)),
             "{mode} at {width}: {at:?} meets {slots:?}"
         );
         cx.simulate_mouse_move(at, None, Modifiers::default());
-        click(cx, at, 1);
-        click(cx, at, 2);
+        click(&mut cx, at, 1);
+        click(&mut cx, at, 2);
         let expected: Vec<_> = (visible > 0)
             .then_some("toggleMaximize")
             .into_iter()
             .collect();
-        assert_eq!(requested(cx), expected, "{mode} at {width}");
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        assert_eq!(requested(&mut cx), expected, "{mode} at {width}");
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }

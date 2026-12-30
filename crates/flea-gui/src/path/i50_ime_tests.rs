@@ -34,22 +34,22 @@ impl Render for Host {
     }
 }
 
-struct Bar<'a> {
+struct Bar {
     host: Entity<Host>,
     view: Entity<PathView>,
-    visual: &'a mut VisualTestContext,
+    visual: VisualTestContext,
     events: Rc<RefCell<Vec<Out>>>,
     _subscription: Subscription,
 }
 
-fn bar(cx: &mut TestAppContext, ranker: Box<dyn Ranker>) -> Bar<'_> {
-    let (host, visual) = cx.add_window_view(|_, cx| Host {
+fn bar(cx: &mut TestAppContext, ranker: Box<dyn Ranker>) -> Bar {
+    let (host, mut visual) = cx.add_window_view(|_, cx| Host {
         path: cx.new(|cx| PathView::new(Arc::new(crate::test_catalogs::english()), ranker, cx)),
         width: 280.,
         height: 26.,
     });
     visual.simulate_resize(size(px(700.), px(360.)));
-    let view = host.read_with(visual, |host, _| host.path.clone());
+    let view = host.read_with(&visual, |host, _| host.path.clone());
     let events = Rc::new(RefCell::new(Vec::new()));
     let log = events.clone();
     let subscription = visual.update(|_, cx| {
@@ -78,7 +78,7 @@ fn bar(cx: &mut TestAppContext, ranker: Box<dyn Ranker>) -> Bar<'_> {
     result
 }
 
-impl Bar<'_> {
+impl Bar {
     fn update<R>(
         &mut self,
         apply: impl FnOnce(&mut PathView, &mut Window, &mut Context<PathView>) -> R,
@@ -87,11 +87,11 @@ impl Bar<'_> {
         let result = self
             .visual
             .update(|window, cx| view.update(cx, |view, cx| apply(view, window, cx)));
-        self.visual.run_until_parked();
+        self.visual.run_until_parked_with_frame();
         result
     }
     fn read<R>(&mut self, apply: impl FnOnce(&PathView) -> R) -> R {
-        self.view.read_with(self.visual, |view, _| apply(view))
+        self.view.read_with(&self.visual, |view, _| apply(view))
     }
     fn jump_id(&self) -> u64 {
         self.events
@@ -167,12 +167,12 @@ fn i50_path_preedit_bounds(cx: &mut TestAppContext) {
         window.set_rem_size(px(20.));
         cx.notify();
     });
-    bar.host.update(bar.visual, |host, cx| {
+    bar.host.update(&mut bar.visual, |host, cx| {
         host.width = 190.;
         host.height = 36.;
         cx.notify();
     });
-    bar.visual.run_until_parked();
+    bar.visual.run_until_parked_with_frame();
     bar.update(|view, window, cx| {
         assert_eq!(
             view.line.borrow().run.as_ref().unwrap().line().font_size,
@@ -380,21 +380,5 @@ fn long_path_clips_at_a_shaped_edge_and_home_restores_the_origin(cx: &mut TestAp
     bar.read(|view| assert_eq!(view.line.borrow().scroll, px(0.)));
 }
 
-#[gpui::test]
-fn path_entry_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
-    let mut bar = bar(cx, Box::new(Unranked));
-    bar.visual.update(|_, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-            "/a\u{1}b\u{85}\nignored".into(),
-        ));
-    });
-    for (keys, want) in [
-        ("super-a shift-insert shift-insert", "/ab/ab"),
-        ("super-a super-c end super-v", "/ab/ab/ab/ab"),
-        ("super-a super-x", ""),
-        ("super-v", "/ab/ab/ab/ab"),
-    ] {
-        bar.visual.simulate_keystrokes(keys);
-        assert_eq!(bar.read(|view| view.entry.text.clone()), want);
-    }
-}
+#[path = "i50_ime_tests_clipboard.rs"]
+mod clipboard;

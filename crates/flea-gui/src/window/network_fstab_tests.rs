@@ -21,8 +21,8 @@ fn rows(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<rail::RailEntr
 #[gpui::test]
 fn an_idle_automount_row_opens_its_folder_and_offers_no_unmount(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, mut lines) = open(recorder.clone(), cx);
-    let sandbox = sandbox_bookmarks(&shell, cx);
+    let (shell, mut cx, mut lines) = open(recorder.clone(), cx);
+    let sandbox = sandbox_bookmarks(&shell, &mut cx);
     let (fstab, mounts) = (sandbox.join("fstab"), sandbox.join("mountinfo"));
     std::fs::write(&fstab, FSTAB).unwrap();
     std::fs::write(&mounts, IDLE).unwrap();
@@ -36,13 +36,13 @@ fn an_idle_automount_row_opens_its_folder_and_offers_no_unmount(cx: &mut TestApp
         frame(cx);
         rows(&shell, cx)
     };
-    let idle = rebuild(cx);
+    let idle = rebuild(&mut cx);
     assert_eq!(idle.len(), 1, "{idle:?}");
     assert_eq!((&*idle[0].label, idle[0].mounted), ("My NAS", Some(false)));
     assert!(!idle[0].releasable);
 
     let row = shell
-        .update(cx, |shell, _| shell.network_row(&idle[0]))
+        .update(&mut cx, |shell, _| shell.network_row(&idle[0]))
         .unwrap();
     let actions: Vec<_> = menus::rows(&row).iter().map(|e| e.action.clone()).collect();
     assert_eq!(actions, ["open"]);
@@ -54,7 +54,7 @@ fn an_idle_automount_row_opens_its_folder_and_offers_no_unmount(cx: &mut TestApp
             shell.network_activate(0, &idle[0], window, cx)
         })
     });
-    frame(cx);
+    frame(&mut cx);
     assert!(
         drain(&mut lines[0])
             .iter()
@@ -64,7 +64,7 @@ fn an_idle_automount_row_opens_its_folder_and_offers_no_unmount(cx: &mut TestApp
     assert!(recorder.mounts().is_empty(), "gio mounts nothing");
 
     std::fs::write(&mounts, format!("{IDLE}{SHARE}")).unwrap();
-    let live = rebuild(cx);
+    let live = rebuild(&mut cx);
     assert_eq!(live.len(), 1, "{live:?}");
     assert_eq!((&*live[0].label, live[0].mounted), ("My NAS", Some(true)));
 

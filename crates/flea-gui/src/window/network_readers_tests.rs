@@ -8,7 +8,7 @@ use flea::{
 };
 use gpui::{AnyView, Entity, TestAppContext, VisualTestContext};
 
-fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+fn open(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     cx.update(|cx| {
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner: crate::window::network::default_runner(),
@@ -17,7 +17,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         })
     });
     let (backend, receiver) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         window.focus(&shell.focus, cx);
         cx.on_release(move |_, _| drop(receiver)).detach();
@@ -36,14 +36,14 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         shell
     });
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     (shell, cx)
 }
 
 fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -136,46 +136,67 @@ fn box_of(x: f32, width: f32) -> String {
 
 #[gpui::test]
 fn network_entries_reports_the_drawn_network_rows(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    assert_eq!(ipc(&shell, "networkEntries", &[], cx).stdout.trim(), "");
-    publish(&shell, vec![share("Live", true), share("Saved", false)], cx);
+    let (shell, mut cx) = open(cx);
     assert_eq!(
-        ipc(&shell, "networkEntries", &[], cx).stdout.trim(),
+        ipc(&shell, "networkEntries", &[], &mut cx).stdout.trim(),
+        ""
+    );
+    publish(
+        &shell,
+        vec![share("Live", true), share("Saved", false)],
+        &mut cx,
+    );
+    assert_eq!(
+        ipc(&shell, "networkEntries", &[], &mut cx).stdout.trim(),
         "Live|network|share|true\nSaved|network|share|false"
     );
 }
 
 #[gpui::test]
 fn network_built_needs_a_listing_and_a_mountinfo_read(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    assert_eq!(ipc(&shell, "networkBuilt", &[], cx).stdout.trim(), "false");
-    publish(&shell, vec![share("Live", true)], cx);
+    let (shell, mut cx) = open(cx);
     assert_eq!(
-        ipc(&shell, "networkBuilt", &[], cx).stdout.trim(),
+        ipc(&shell, "networkBuilt", &[], &mut cx).stdout.trim(),
+        "false"
+    );
+    publish(&shell, vec![share("Live", true)], &mut cx);
+    assert_eq!(
+        ipc(&shell, "networkBuilt", &[], &mut cx).stdout.trim(),
         "false",
         "rows without an answered listing and mountinfo read are not built"
     );
     for (listed, mountinfo) in [(true, false), (false, true)] {
-        reads(&shell, listed, mountinfo, vec![share("Live", true)], cx);
+        reads(
+            &shell,
+            listed,
+            mountinfo,
+            vec![share("Live", true)],
+            &mut cx,
+        );
         assert_eq!(
-            ipc(&shell, "networkBuilt", &[], cx).stdout.trim(),
+            ipc(&shell, "networkBuilt", &[], &mut cx).stdout.trim(),
             "false",
             "listing {listed} and mountinfo {mountinfo} is not built"
         );
     }
-    answer(&shell, vec![share("Live", true)], cx);
-    assert_eq!(ipc(&shell, "networkBuilt", &[], cx).stdout.trim(), "true");
+    answer(&shell, vec![share("Live", true)], &mut cx);
+    assert_eq!(
+        ipc(&shell, "networkBuilt", &[], &mut cx).stdout.trim(),
+        "true"
+    );
 }
 
 #[gpui::test]
 fn network_mark_geometry_reports_the_ink_hit_target_and_dot(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
+    let (shell, mut cx) = open(cx);
     assert_eq!(
-        ipc(&shell, "networkMarkGeometry", &[], cx).stdout.trim(),
+        ipc(&shell, "networkMarkGeometry", &[], &mut cx)
+            .stdout
+            .trim(),
         ""
     );
-    publish(&shell, vec![share("Live", true)], cx);
-    let (add, dot) = shell.read_with(cx, |shell, cx| {
+    publish(&shell, vec![share("Live", true)], &mut cx);
+    let (add, dot) = shell.read_with(&cx, |shell, cx| {
         let producer = shell.rail.as_ref().unwrap().places.clone();
         producer.read_with(cx, |producer, _| {
             let laid = producer.laid.borrow();
@@ -205,7 +226,7 @@ fn network_mark_geometry_reports_the_ink_hit_target_and_dot(cx: &mut TestAppCont
         box_of(hit.0, hit.2),
         box_of(dot.x, dot.width)
     );
-    let geometry = ipc(&shell, "networkMarkGeometry", &[], cx).stdout;
+    let geometry = ipc(&shell, "networkMarkGeometry", &[], &mut cx).stdout;
     assert_eq!(geometry.trim(), expected);
     let mut parts = geometry.trim().split('|');
     let glyph: Vec<_> = parts.next().unwrap().split_whitespace().collect();
@@ -224,10 +245,13 @@ fn network_mark_geometry_reports_the_ink_hit_target_and_dot(cx: &mut TestAppCont
 
 #[gpui::test]
 fn network_mark_centre_is_the_hit_target_middle(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    assert_eq!(ipc(&shell, "networkMarkCentre", &[], cx).stdout.trim(), "");
-    publish(&shell, vec![share("Live", true)], cx);
-    let add = shell.read_with(cx, |shell, cx| {
+    let (shell, mut cx) = open(cx);
+    assert_eq!(
+        ipc(&shell, "networkMarkCentre", &[], &mut cx).stdout.trim(),
+        ""
+    );
+    publish(&shell, vec![share("Live", true)], &mut cx);
+    let add = shell.read_with(&cx, |shell, cx| {
         shell
             .rail
             .as_ref()
@@ -249,7 +273,7 @@ fn network_mark_centre_is_the_hit_target_middle(cx: &mut TestAppContext) {
         add.y + (add.height - side) / 2.,
     );
     assert_eq!(
-        ipc(&shell, "networkMarkCentre", &[], cx).stdout.trim(),
+        ipc(&shell, "networkMarkCentre", &[], &mut cx).stdout.trim(),
         format!("{} {}", round(x + side / 2.), round(y + side / 2.))
     );
 }

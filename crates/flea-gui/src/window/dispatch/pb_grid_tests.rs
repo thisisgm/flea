@@ -13,7 +13,7 @@ mod grid_release_tests;
 pub(super) fn switch(shell: &Entity<Shell>, cx: &mut VisualTestContext, view: View) {
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(view, window, cx)));
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(400));
+        cx.advance_clock(Duration::from_millis(400));
         draw(cx);
     }
 }
@@ -59,11 +59,11 @@ pub(super) fn tap(
 
 #[gpui::test]
 fn pb_grid_filter_marks_painted_caption_runs_and_clearing_removes_them(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = ready(cx, "default");
-    switch(&shell, cx, View::Grid);
+    let (shell, mut cx, _lines) = ready(cx, "default");
+    switch(&shell, &mut cx, View::Grid);
     cx.simulate_keystrokes("/");
     cx.simulate_input("a");
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let host = shell.panes[0].as_ref().unwrap();
         let id = host.filter.owner.asked().expect("typing requests a filter").id;
         let listing = host.pane.held.listing;
@@ -71,8 +71,8 @@ fn pb_grid_filter_marks_painted_caption_runs_and_clearing_removes_them(cx: &mut 
             r#"{{"t":"filtered","id":{id},"query":"a","n":3,"rows":[0,1],"ms":0.01,"listing":{listing}}}"#
         ), cx));
     });
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let state = shell.panes[0]
             .as_ref()
             .unwrap()
@@ -96,8 +96,8 @@ fn pb_grid_filter_marks_painted_caption_runs_and_clearing_removes_them(cx: &mut 
         );
     });
     cx.simulate_keystrokes("escape escape");
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let state = shell.panes[0]
             .as_ref()
             .unwrap()
@@ -108,5 +108,5 @@ fn pb_grid_filter_marks_painted_caption_runs_and_clearing_removes_them(cx: &mut 
             .borrow();
         assert!(state.drawn().iter().all(|tile| tile.washes.is_none()));
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

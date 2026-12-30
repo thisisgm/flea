@@ -34,10 +34,10 @@ fn i50_fit_settings_wrap_preserves_centered_controls(cx: &mut gpui::TestAppConte
     let mut width = BOARD_WIDTH + STEP;
     while width > NARROWEST {
         width -= STEP;
-        let (view, cx) =
+        let (view, mut cx) =
             cx.add_window_view(|_, cx| super::view::SettingsView::new(settings_in("de"), cx));
         cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(700.)));
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.panel.show_section("view");
             let row = view
                 .panel
@@ -49,8 +49,8 @@ fn i50_fit_settings_wrap_preserves_centered_controls(cx: &mut gpui::TestAppConte
             row.label = Text::data(LONG_TODAY);
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let (rows, heights, labels) = view.read_with(cx, |view, _| {
+        cx.update(|window, cx| window.draw(cx));
+        let (rows, heights, labels) = view.read_with(&cx, |view, _| {
             let catalog = &view.panel.catalog;
             (
                 view.panel.rows.clone(),
@@ -158,13 +158,13 @@ fn focused_columns_summary_keeps_whole_names_and_the_following_row(cx: &mut gpui
         "[File size File size]",
         "[Last modified Last modified]",
     ];
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         let view = SettingsView::new(panel("{}"), cx);
         window.focus(&view.focus, cx);
         view
     });
     cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(730.)));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         let row = view
             .panel
             .rows
@@ -175,7 +175,7 @@ fn focused_columns_summary_keeps_whole_names_and_the_following_row(cx: &mut gpui
         cx.notify();
     });
     cx.simulate_keystrokes("j j");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let summary = cx
         .debug_bounds("settings-summary")
         .expect("expanded column names");
@@ -192,5 +192,5 @@ fn focused_columns_summary_keeps_whole_names_and_the_following_row(cx: &mut gpui
         assert!(bounds.bottom() <= next.origin.y);
     });
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| assert_eq!(view.panel.section, "columns"));
+    view.read_with(&cx, |view, _| assert_eq!(view.panel.section, "columns"));
 }

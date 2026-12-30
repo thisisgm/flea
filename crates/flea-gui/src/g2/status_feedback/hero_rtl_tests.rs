@@ -31,7 +31,10 @@ fn mirrored_empty_caption_keeps_the_shaped_arabic_line_in_order(cx: &mut TestApp
     handle
         .update(cx, |hero, _, cx| hero.show(true, cx))
         .unwrap();
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     frame(cx, handle);
     let caption = handle
         .update(cx, |hero, _, _| hero.painted.get("caption").unwrap())
@@ -42,7 +45,7 @@ fn mirrored_empty_caption_keeps_the_shaped_arabic_line_in_order(cx: &mut TestApp
     cx.update_window(handle.into(), |_, window, cx| {
         PROBE_LEFT.set(true);
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         PROBE_LEFT.set(false);
         let scale = window.scale_factor();
         let left = f32::from(window.viewport_size().width - caption.bounds.right());

@@ -87,12 +87,12 @@ fn assert_tracked(
     PAINTED.with(|painted| *painted.borrow_mut() = Some(Vec::new()));
     INKED.with(|inked| *inked.borrow_mut() = Some(Vec::new()));
     handle.update(cx, |_, window, _| window.refresh()).unwrap();
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     cx.run_until_parked();
     handle
-        .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+        .update(cx, |_, window, cx| window.run_next_frame_callbacks(cx))
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let painted = PAINTED.with(|painted| painted.borrow_mut().take().unwrap());
     let inked = INKED.with(|inked| inked.borrow_mut().take().unwrap());
     assert_eq!(

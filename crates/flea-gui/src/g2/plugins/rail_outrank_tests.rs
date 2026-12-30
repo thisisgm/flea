@@ -72,96 +72,107 @@ fn mounted(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Effect {
 
 #[gpui::test]
 fn plugin_rail_late_mount_yields_to_recent_opened_from_the_root(cx: &mut TestAppContext) {
-    let (_fixture, shell, mounts, cx) = remote(cx);
-    step(&shell, Step::OpenPlace("/".into()), cx);
-    settle(&shell, "/", cx);
-    add_recent(&shell, cx);
-    press_key(&shell, ROW, "enter", cx);
-    click(&shell, RECENT, cx);
-    assert!(in_recent(&shell, cx), "the history arrived");
-    finish(&mounts, cx);
-    assert!(in_recent(&shell, cx), "Recent outranks the older mount");
-    assert_eq!(place(&shell, 0, cx), "/");
-    assert!(on_rail(&shell, cx), "the late mount takes no keyboard");
+    let (_fixture, shell, mounts, mut cx) = remote(cx);
+    step(&shell, Step::OpenPlace("/".into()), &mut cx);
+    settle(&shell, "/", &mut cx);
+    add_recent(&shell, &mut cx);
+    press_key(&shell, ROW, "enter", &mut cx);
+    click(&shell, RECENT, &mut cx);
+    assert!(in_recent(&shell, &mut cx), "the history arrived");
+    finish(&mounts, &mut cx);
+    assert!(
+        in_recent(&shell, &mut cx),
+        "Recent outranks the older mount"
+    );
+    assert_eq!(place(&shell, 0, &mut cx), "/");
+    assert!(on_rail(&shell, &mut cx), "the late mount takes no keyboard");
 }
 
 #[gpui::test]
 fn plugin_rail_mount_landing_before_the_history_yields_to_recent(cx: &mut TestAppContext) {
-    let (_fixture, shell, _mounts, cx) = remote(cx);
-    add_recent(&shell, cx);
-    press_key(&shell, ROW, "enter", cx);
-    let mounted = mounted(&shell, cx);
-    let position = centre(&shell, RECENT, cx);
+    let (_fixture, shell, _mounts, mut cx) = remote(cx);
+    add_recent(&shell, &mut cx);
+    press_key(&shell, ROW, "enter", &mut cx);
+    let mounted = mounted(&shell, &mut cx);
+    let position = centre(&shell, RECENT, &mut cx);
     cx.simulate_mouse_move(position, None, Modifiers::none());
     // Nothing below runs the executor until the frame, so the history read stays out.
     cx.update(|window, cx| click_now(position, window, cx));
     cx.update(|window, cx| shell.update(cx, |s, cx| s.network_service(&mounted, window, cx)));
-    assert!(!in_recent(&shell, cx), "the history is still out");
-    assert_eq!(place(&shell, 0, cx), "/files", "the mount opened nothing");
+    assert!(!in_recent(&shell, &mut cx), "the history is still out");
+    assert_eq!(
+        place(&shell, 0, &mut cx),
+        "/files",
+        "the mount opened nothing"
+    );
     cx.run_until_parked();
-    frame(cx);
-    assert!(in_recent(&shell, cx), "the history still opens");
-    assert!(on_rail(&shell, cx));
+    frame(&mut cx);
+    assert!(in_recent(&shell, &mut cx), "the history still opens");
+    assert!(on_rail(&shell, &mut cx));
 }
 
 #[gpui::test]
 fn plugin_rail_late_mount_takes_no_keyboard_after_a_click_on_the_open_recent(
     cx: &mut TestAppContext,
 ) {
-    let (_fixture, shell, mounts, cx) = remote(cx);
-    add_recent(&shell, cx);
-    click(&shell, RECENT, cx);
-    settle(&shell, "/", cx);
-    assert!(in_recent(&shell, cx));
-    add_recent(&shell, cx);
-    press_key(&shell, ROW, "enter", cx);
+    let (_fixture, shell, mounts, mut cx) = remote(cx);
+    add_recent(&shell, &mut cx);
+    click(&shell, RECENT, &mut cx);
+    settle(&shell, "/", &mut cx);
+    assert!(in_recent(&shell, &mut cx));
+    add_recent(&shell, &mut cx);
+    press_key(&shell, ROW, "enter", &mut cx);
     let claim = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |s, _| s.rail.as_ref().unwrap().focus_on_open)
     };
-    assert!(matches!(claim(cx), Some(OpenClaim::Network { .. })));
-    click(&shell, RECENT, cx);
-    assert_eq!(claim(cx), None, "the click ends the claim at once");
-    finish(&mounts, cx);
-    assert!(in_recent(&shell, cx));
-    assert!(on_rail(&shell, cx), "the click owns the keyboard");
+    assert!(matches!(claim(&mut cx), Some(OpenClaim::Network { .. })));
+    click(&shell, RECENT, &mut cx);
+    assert_eq!(claim(&mut cx), None, "the click ends the claim at once");
+    finish(&mounts, &mut cx);
+    assert!(in_recent(&shell, &mut cx));
+    assert!(on_rail(&shell, &mut cx), "the click owns the keyboard");
 }
 
 /// A watcher or a refresh reads the history again without the user choosing Recent.
 #[gpui::test]
 fn plugin_rail_late_mount_still_opens_after_the_history_is_read_again(cx: &mut TestAppContext) {
-    let (_fixture, shell, mounts, cx) = remote(cx);
-    add_recent(&shell, cx);
-    click(&shell, RECENT, cx);
-    settle(&shell, "/", cx);
-    press_key(&shell, ROW, "enter", cx);
-    step(&shell, Step::Reread, cx);
-    assert!(in_recent(&shell, cx));
-    finish(&mounts, cx);
-    assert_eq!(place(&shell, 0, cx), REMOTE);
-    assert!(!in_recent(&shell, cx));
+    let (_fixture, shell, mounts, mut cx) = remote(cx);
+    add_recent(&shell, &mut cx);
+    click(&shell, RECENT, &mut cx);
+    settle(&shell, "/", &mut cx);
+    press_key(&shell, ROW, "enter", &mut cx);
+    step(&shell, Step::Reread, &mut cx);
+    assert!(in_recent(&shell, &mut cx));
+    finish(&mounts, &mut cx);
+    assert_eq!(place(&shell, 0, &mut cx), REMOTE);
+    assert!(!in_recent(&shell, &mut cx));
 }
 
 #[gpui::test]
 fn plugin_rail_late_mount_leaves_an_open_search_alone(cx: &mut TestAppContext) {
     for query in ["", "a"] {
-        let (_fixture, shell, mounts, cx) = remote(cx);
-        settle(&shell, "/files", cx);
-        press_key(&shell, ROW, "enter", cx);
+        let (_fixture, shell, mounts, mut cx) = remote(cx);
+        settle(&shell, "/files", &mut cx);
+        press_key(&shell, ROW, "enter", &mut cx);
         cx.simulate_keystrokes("escape");
-        frame(cx);
+        frame(&mut cx);
         cx.simulate_keystrokes("f");
         cx.simulate_input(query);
-        frame(cx);
+        frame(&mut cx);
         let typing = |cx: &mut VisualTestContext| {
             shell.read_with(cx, |s, _| {
                 let owner = &s.panes[0].as_ref().unwrap().search.owner;
                 owner.typing().then(|| owner.session.query.clone())
             })
         };
-        assert_eq!(typing(cx).as_deref(), Some(query), "the strip is open");
-        finish(&mounts, cx);
-        assert_eq!(place(&shell, 0, cx), "/files", "query {query:?}");
-        assert_eq!(typing(cx).as_deref(), Some(query), "the strip stays open");
+        assert_eq!(typing(&mut cx).as_deref(), Some(query), "the strip is open");
+        finish(&mounts, &mut cx);
+        assert_eq!(place(&shell, 0, &mut cx), "/files", "query {query:?}");
+        assert_eq!(
+            typing(&mut cx).as_deref(),
+            Some(query),
+            "the strip stays open"
+        );
     }
 }
 
@@ -176,16 +187,16 @@ fn plugin_rail_focus_that_left_and_returned_in_one_frame_keeps_the_keyboard(
     ];
     for dual in [false, true] {
         for (leave, back) in walks {
-            let (_fixture, shell, mounts, cx) = remote(cx);
+            let (_fixture, shell, mounts, mut cx) = remote(cx);
             if dual {
                 let (right, _requests) = crate::backend::Backend::test_lines();
-                shell.update(cx, |s, cx| {
+                shell.update(&mut cx, |s, cx| {
                     s.panes[1] = shell_with(right, cx).panes[0].take();
                     s.view = View::Dual;
                 });
-                frame(cx);
+                frame(&mut cx);
             }
-            press_key(&shell, ROW, "enter", cx);
+            press_key(&shell, ROW, "enter", &mut cx);
             cx.update(|window, cx| {
                 shell.update(cx, |s, cx| {
                     for (action, held) in [(leave, false), (back, true)] {
@@ -195,10 +206,10 @@ fn plugin_rail_focus_that_left_and_returned_in_one_frame_keeps_the_keyboard(
                     }
                 })
             });
-            frame(cx);
-            finish(&mounts, cx);
-            assert_eq!(place(&shell, 0, cx), REMOTE, "the mount still opens");
-            assert!(on_rail(&shell, cx), "{leave} then {back}, dual={dual}");
+            frame(&mut cx);
+            finish(&mounts, &mut cx);
+            assert_eq!(place(&shell, 0, &mut cx), REMOTE, "the mount still opens");
+            assert!(on_rail(&shell, &mut cx), "{leave} then {back}, dual={dual}");
         }
     }
 }
@@ -208,35 +219,35 @@ fn plugin_rail_focus_that_left_and_returned_in_one_frame_keeps_the_keyboard(
 fn plugin_rail_enter_then_a_recent_click_before_the_draw_opens_only_recent(
     cx: &mut TestAppContext,
 ) {
-    let (_fixture, shell, mounts, cx) = remote(cx);
-    settle(&shell, "/files", cx);
-    add_recent(&shell, cx);
-    focus_row(&shell, ROW, cx);
-    let position = centre(&shell, RECENT, cx);
+    let (_fixture, shell, mounts, mut cx) = remote(cx);
+    settle(&shell, "/files", &mut cx);
+    add_recent(&shell, &mut cx);
+    focus_row(&shell, ROW, &mut cx);
+    let position = centre(&shell, RECENT, &mut cx);
     cx.simulate_mouse_move(position, None, Modifiers::none());
     cx.update(|window, cx| {
         window.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx);
         click_now(position, window, cx);
     });
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     assert!(!mounts.mounting(), "the older row asks for no mount");
-    assert!(in_recent(&shell, cx), "the later click stands");
-    assert!(on_rail(&shell, cx), "a click moves no keyboard");
+    assert!(in_recent(&shell, &mut cx), "the later click stands");
+    assert!(on_rail(&shell, &mut cx), "a click moves no keyboard");
 }
 
 /// The keyboard stays on the rail until the mount it asked for opens; the older history shows its list and moves nothing.
 #[gpui::test]
 fn plugin_rail_a_recent_click_then_enter_before_the_draw_opens_the_mount(cx: &mut TestAppContext) {
     for opens in [true, false] {
-        let (_fixture, shell, mounts, cx) = remote(cx);
+        let (_fixture, shell, mounts, mut cx) = remote(cx);
         cx.replace_root_view(|_, _| crate::window::root::Root {
             shell: shell.clone(),
         });
-        settle(&shell, "/files", cx);
-        add_recent(&shell, cx);
-        focus_row(&shell, ROW, cx);
-        let (position, row) = (centre(&shell, RECENT, cx), index(&shell, ROW, cx));
+        settle(&shell, "/files", &mut cx);
+        add_recent(&shell, &mut cx);
+        focus_row(&shell, ROW, &mut cx);
+        let (position, row) = (centre(&shell, RECENT, &mut cx), index(&shell, ROW, &mut cx));
         cx.simulate_mouse_move(position, None, Modifiers::none());
         cx.update(|window, cx| {
             click_now(position, window, cx);
@@ -248,26 +259,32 @@ fn plugin_rail_a_recent_click_then_enter_before_the_draw_opens_the_mount(cx: &mu
             });
         });
         cx.run_until_parked();
-        frame(cx);
+        frame(&mut cx);
         assert!(
-            in_recent(&shell, cx),
+            in_recent(&shell, &mut cx),
             "the history opens while the mount is out"
         );
-        assert!(on_rail(&shell, cx), "the older history moves no keyboard");
+        assert!(
+            on_rail(&shell, &mut cx),
+            "the older history moves no keyboard"
+        );
         if opens {
-            finish(&mounts, cx);
-            assert_eq!(place(&shell, 0, cx), REMOTE, "the later row stands");
-            assert!(!in_recent(&shell, cx));
-            assert!(!on_rail(&shell, cx), "Enter hands the keyboard to the list");
+            finish(&mounts, &mut cx);
+            assert_eq!(place(&shell, 0, &mut cx), REMOTE, "the later row stands");
+            assert!(!in_recent(&shell, &mut cx));
+            assert!(
+                !on_rail(&shell, &mut cx),
+                "Enter hands the keyboard to the list"
+            );
         } else {
-            mounts.exit("mount", 1, "", cx);
-            mounts.exit("info", 1, "", cx);
-            frame(cx);
+            mounts.exit("mount", 1, "", &mut cx);
+            mounts.exit("info", 1, "", &mut cx);
+            frame(&mut cx);
             // The failure offers its card, and leaving the card returns the keyboard to where the mount was asked.
             cx.simulate_keystrokes("escape");
-            frame(cx);
-            assert!(in_recent(&shell, cx), "a failed mount opens nothing");
-            assert!(on_rail(&shell, cx), "a failed mount moves no keyboard");
+            frame(&mut cx);
+            assert!(in_recent(&shell, &mut cx), "a failed mount opens nothing");
+            assert!(on_rail(&shell, &mut cx), "a failed mount moves no keyboard");
         }
     }
 }
@@ -278,11 +295,11 @@ fn plugin_rail_mount_landing_before_a_built_in_click_is_drawn_moves_no_keyboard(
     cx: &mut TestAppContext,
 ) {
     for events_out in [true, false] {
-        let (_fixture, shell, _mounts, cx) = remote(cx);
-        settle(&shell, "/files", cx);
-        add_built_in(&shell, cx);
-        press_key(&shell, ROW, "enter", cx);
-        let (mounted, window_shell) = (mounted(&shell, cx), shell.clone());
+        let (_fixture, shell, _mounts, mut cx) = remote(cx);
+        settle(&shell, "/files", &mut cx);
+        add_built_in(&shell, &mut cx);
+        press_key(&shell, ROW, "enter", &mut cx);
+        let (mounted, window_shell) = (mounted(&shell, &mut cx), shell.clone());
         let reply = move |window: &mut Window, cx: &mut App| {
             window_shell.update(cx, |s, cx| {
                 s.network_service(&mounted, window, cx);
@@ -291,7 +308,7 @@ fn plugin_rail_mount_landing_before_a_built_in_click_is_drawn_moves_no_keyboard(
                 assert!(rail, "the click owns the keyboard, events_out={events_out}");
             })
         };
-        let position = centre(&shell, "Built in", cx);
+        let position = centre(&shell, "Built in", &mut cx);
         cx.simulate_mouse_move(position, None, Modifiers::none());
         cx.update(|window, cx| {
             click_now(position, window, cx);
@@ -302,82 +319,11 @@ fn plugin_rail_mount_landing_before_a_built_in_click_is_drawn_moves_no_keyboard(
                 reply(window, cx);
             }
         });
-        frame(cx);
-        assert_eq!(place(&shell, 0, cx), PHOTOS, "the later click stands");
-        assert!(on_rail(&shell, cx), "events_out={events_out}");
+        frame(&mut cx);
+        assert_eq!(place(&shell, 0, &mut cx), PHOTOS, "the later click stands");
+        assert!(on_rail(&shell, &mut cx), "events_out={events_out}");
     }
 }
 
-/// Enter on the plugin row, then a click on the built-in one, both before a draw takes either from the queue.
-fn enter_then_click(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
-    focus_row(shell, ROW, cx);
-    let position = centre(shell, "Built in", cx);
-    cx.simulate_mouse_move(position, None, Modifiers::none());
-    cx.update(|window, cx| {
-        window.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx);
-        click_now(position, window, cx);
-    });
-    cx.run_until_parked();
-    frame(cx);
-}
-
-#[gpui::test]
-fn plugin_rail_enter_then_a_built_in_click_before_the_draw_opens_only_the_folder(
-    cx: &mut TestAppContext,
-) {
-    let (_fixture, shell, mounts, cx) = remote(cx);
-    settle(&shell, "/files", cx);
-    add_built_in(&shell, cx);
-    enter_then_click(&shell, cx);
-    if mounts.mounting() {
-        finish(&mounts, cx);
-    }
-    assert_eq!(place(&shell, 0, cx), PHOTOS, "the later click stands");
-    assert!(on_rail(&shell, cx), "a click moves no keyboard");
-    assert!(!mounts.mounting(), "the older row asks for no mount");
-}
-
-/// A click on the folder already shown sends the pane nowhere, so the older mount still opens, without the keyboard.
-#[gpui::test]
-fn plugin_rail_enter_then_a_click_on_the_open_folder_before_the_draw_still_mounts(
-    cx: &mut TestAppContext,
-) {
-    let (_fixture, shell, mounts, cx) = remote(cx);
-    step(&shell, Step::OpenPlace(PHOTOS.into()), cx);
-    settle(&shell, PHOTOS, cx);
-    add_built_in(&shell, cx);
-    enter_then_click(&shell, cx);
-    finish(&mounts, cx);
-    assert_eq!(place(&shell, 0, cx), REMOTE);
-    assert!(on_rail(&shell, cx), "the click owns the keyboard");
-}
-
-/// A newer folder in the other pane leaves this pane's older row alone.
-#[gpui::test]
-fn plugin_rail_a_folder_chosen_for_the_other_pane_before_the_draw_leaves_the_mount(
-    cx: &mut TestAppContext,
-) {
-    let (_fixture, shell, mounts, cx) = remote(cx);
-    settle(&shell, "/files", cx);
-    let (right, _requests) = crate::backend::Backend::test_lines();
-    shell.update(cx, |s, cx| {
-        s.panes[1] = shell_with(right, cx).panes[0].take();
-        s.view = View::Dual;
-    });
-    add_built_in(&shell, cx);
-    focus_row(&shell, ROW, cx);
-    let (row, folder) = (index(&shell, ROW, cx), index(&shell, "Built in", cx));
-    shell.update(cx, |s, cx| {
-        s.rail.as_ref().unwrap().places.update(cx, |places, cx| {
-            for (side, row) in [(0, row), (1, folder)] {
-                places.side = side;
-                places.activate(row, cx);
-            }
-        })
-    });
-    frame(cx);
-    assert_eq!(place(&shell, 1, cx), PHOTOS);
-    finish(&mounts, cx);
-    assert_eq!(place(&shell, 0, cx), REMOTE, "the mount still opens here");
-    assert_eq!(place(&shell, 1, cx), PHOTOS);
-}
+#[path = "rail_outrank_tests_enter_then_pointer.rs"]
+mod enter_then_pointer;

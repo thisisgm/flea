@@ -24,12 +24,12 @@ fn u32_a_slow_open_holds_then_keeps_its_drawn_loading_state_until_one_complete_s
             "the previous complete listing stays drawn"
         );
     });
-    cx.executor().advance_clock(Duration::from_millis(DUE - 1));
+    cx.advance_clock(Duration::from_millis(DUE - 1));
     cx.run_until_parked();
     shell(&mut cx, window, |shell, _, _| {
         assert!(shell.slots.covers[0].is_none())
     });
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     draw(&mut cx, window);
     shell(&mut cx, window, |shell, _, _| {
@@ -49,7 +49,7 @@ fn u32_a_slow_open_holds_then_keeps_its_drawn_loading_state_until_one_complete_s
         call(&mut cx, window, "trashRowCentre", &["0"]).is_empty(),
         "ready rows stay behind the minimum loading interval"
     );
-    cx.executor().advance_clock(Duration::from_millis(99));
+    cx.advance_clock(Duration::from_millis(99));
     cx.run_until_parked();
     shell(&mut cx, window, |shell, _, _| {
         assert_eq!(
@@ -57,7 +57,7 @@ fn u32_a_slow_open_holds_then_keeps_its_drawn_loading_state_until_one_complete_s
             Stage::Loading
         )
     });
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     draw(&mut cx, window);
     assert!(!call(&mut cx, window, "trashRowCentre", &["0"]).is_empty());
@@ -354,7 +354,7 @@ fn u32_an_idle_state_always_means_a_clickable_row() {
             .update(cx, |pane, _| pane.monitor_start = None);
         shell.trash_action("openTrash", window, cx);
     });
-    cx.executor().advance_clock(Duration::from_millis(DUE));
+    cx.advance_clock(Duration::from_millis(DUE));
     cx.run_until_parked();
     draw(&mut cx, window);
     answer(
@@ -377,7 +377,7 @@ fn u32_an_idle_state_always_means_a_clickable_row() {
         "a drawn loading state held for its minimum is busy"
     );
     assert!(call(&mut cx, window, "trashRowCentre", &["0"]).is_empty());
-    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.advance_clock(Duration::from_millis(100));
     cx.run_until_parked();
     draw(&mut cx, window);
     let idle = super::join_tests::state(&mut cx, window);

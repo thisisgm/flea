@@ -26,8 +26,8 @@ fn painted(shell: &Entity<Shell>, cx: &gpui::App) -> Vec<(String, f32, bool)> {
 #[gpui::test]
 fn network_draws_in_frame_one_and_gio_refines_it_without_moving_a_row(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    let sandbox = sandbox_bookmarks(&shell, cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    let sandbox = sandbox_bookmarks(&shell, &mut cx);
     let (marks, mounts) = (sandbox.join("bookmarks"), sandbox.join("mountinfo"));
     std::fs::write(&marks, MARKS).unwrap();
     std::fs::write(&mounts, MOUNTS).unwrap();
@@ -43,7 +43,7 @@ fn network_draws_in_frame_one_and_gio_refines_it_without_moving_a_row(cx: &mut T
             cx.notify();
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         shell.update(cx, |shell, _| {
             let network = shell.network().unwrap();
             assert!(!network.built, "gio has not answered");
@@ -69,7 +69,7 @@ fn network_draws_in_frame_one_and_gio_refines_it_without_moving_a_row(cx: &mut T
 
     recorder.answer(recorder.find("-li")[0], 0, GIO);
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     let refined = cx.update(|_, cx| painted(&shell, cx));
     assert_eq!(
         names(&refined),
@@ -91,7 +91,7 @@ fn network_draws_in_frame_one_and_gio_refines_it_without_moving_a_row(cx: &mut T
 #[gpui::test]
 fn a_seed_that_lands_after_gios_rebuild_changes_nothing(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     let (send, probe) = Probe::fixture();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -102,13 +102,13 @@ fn a_seed_that_lands_after_gios_rebuild_changes_nothing(cx: &mut TestAppContext)
     });
     recorder.answer(recorder.find("-li")[0], 0, "Mount(0): Box -> sftp://box/\n");
     cx.run_until_parked();
-    let sandbox = sandbox_bookmarks(&shell, cx);
+    let sandbox = sandbox_bookmarks(&shell, &mut cx);
     let marks = sandbox.join("bookmarks");
     std::fs::write(&marks, MARKS).unwrap();
-    let sources = shell.update(cx, |shell, _| shell.network().unwrap().sources.clone());
+    let sources = shell.update(&mut cx, |shell, _| shell.network().unwrap().sources.clone());
     let _ = send.try_send(Seed::read(&sources, &marks));
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     let rows = cx.update(|_, cx| painted(&shell, cx));
     assert_eq!(rows.len(), 1, "{rows:?}");
     let bad = sandbox.join("bad-bookmarks");

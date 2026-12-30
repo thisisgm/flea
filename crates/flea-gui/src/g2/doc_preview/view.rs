@@ -361,7 +361,13 @@ impl PdfView {
     }
 
     fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let delta = f64::from(crate::input::scroll::wheel_delta(&event.delta).y);
+        let delta = f64::from(
+            crate::input::scroll::wheel_delta(
+                &event.delta,
+                gpui::size(gpui::px(self.frame.0 as f32), gpui::px(self.frame.1 as f32)),
+            )
+            .y,
+        );
         if self.surface.continuous {
             let top = self.surface.view_top - delta;
             self.surface.scroll_to(top);

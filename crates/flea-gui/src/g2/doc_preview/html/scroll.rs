@@ -80,7 +80,10 @@ impl HtmlView {
     }
 
     pub(super) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let delta = crate::input::scroll::wheel_delta(&event.delta);
+        let delta = crate::input::scroll::wheel_delta(
+            &event.delta,
+            gpui::size(gpui::px(self.frame.0), gpui::px(self.frame.1)),
+        );
         self.pan_by(-f32::from(delta.x), cx);
         self.scroll_by(-f32::from(delta.y), cx);
     }

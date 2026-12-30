@@ -44,7 +44,7 @@ fn picture(look: &Entity<QuickLook>, cx: &mut VisualTestContext, w: u32, h: u32)
     });
     draw(cx);
     look.update(cx, |look, cx| {
-        let image = RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(w, h))]);
+        let image = crate::image_frame::still(image::RgbaImage::new(w, h));
         let profile = super::super::backdrop::analyze(&image);
         look.land_raster(Arc::new(image), profile, true, None, cx);
     });
@@ -54,7 +54,7 @@ fn picture(look: &Entity<QuickLook>, cx: &mut VisualTestContext, w: u32, h: u32)
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -84,22 +84,22 @@ fn separated(number: u32) -> String {
 #[gpui::test]
 fn round2_expanded_barless_info_eats_ground_clicks_with_chip_clearance(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_resize(size(px(1280.), px(800.)));
-    picture(&look, cx, 300, 660);
-    look.update(cx, |look, cx| look.set_expanded(true, cx));
-    picture(&look, cx, 300, 660);
-    toggle(&look, cx);
+    picture(&look, &mut cx, 300, 660);
+    look.update(&mut cx, |look, cx| look.set_expanded(true, cx));
+    picture(&look, &mut cx, 300, 660);
+    toggle(&look, &mut cx);
     let chip = cx.debug_bounds("pv1-close").expect("floating close chip");
     let info = cx
         .debug_bounds("pv1-info")
         .expect("info in the empty ground");
     cx.simulate_mouse_down(info.center(), MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(info.center(), MouseButton::Left, Modifiers::none());
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        look.read_with(cx, |look, _| look.is_open()),
+        look.read_with(&cx, |look, _| look.is_open()),
         "clicking the info panel closed Quick Look"
     );
     assert!(
@@ -111,7 +111,7 @@ fn round2_expanded_barless_info_eats_ground_clicks_with_chip_clearance(cx: &mut 
 
 fn round3_picture_layout(cx: &mut TestAppContext, image: (u32, u32), inside_at_default: bool) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_scale_factor_change(2.);
     let settings = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).expect("name bar");
@@ -123,12 +123,14 @@ fn round3_picture_layout(cx: &mut TestAppContext, image: (u32, u32), inside_at_d
         cx.update(|_, cx| {
             cx.set_global(crate::list::Typeface::omarchy_default().at_base(text));
         });
-        look.update(cx, |look, cx| look.apply_preview_settings(&settings, cx));
-        picture(&look, cx, image.0, image.1);
-        toggle(&look, cx);
+        look.update(&mut cx, |look, cx| {
+            look.apply_preview_settings(&settings, cx)
+        });
+        picture(&look, &mut cx, image.0, image.1);
+        toggle(&look, &mut cx);
         let card = cx.debug_bounds("pv1-card").expect("picture card");
         let info = cx.debug_bounds("pv1-info").expect("picture info");
-        let inset = look.read_with(cx, |look, _| look.scale.px(10.));
+        let inset = look.read_with(&cx, |look, _| look.scale.px(10.));
         let label = format!("{image:?} at {w}x{h} text {text}: {info:?}, {card:?}");
         if inside {
             assert!(info.bottom() < card.bottom(), "{label}");
@@ -145,7 +147,7 @@ fn round3_picture_layout(cx: &mut TestAppContext, image: (u32, u32), inside_at_d
                 "{label}"
             );
         }
-        toggle(&look, cx);
+        toggle(&look, &mut cx);
     }
     cx.update(|window, _| window.remove_window());
 }
@@ -178,7 +180,7 @@ fn round3_portrait_info_is_inset_or_centered_below(cx: &mut TestAppContext) {
 #[gpui::test]
 fn round4_info_keeps_barless_portrait_facts_readable(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_accessibility_activation();
     cx.simulate_scale_factor_change(2.);
@@ -187,15 +189,15 @@ fn round4_info_keeps_barless_portrait_facts_readable(cx: &mut TestAppContext) {
         cx.simulate_resize(size(px(w), px(h)));
         cx.update(|_, cx| cx.set_global(crate::list::Typeface::omarchy_default().at_base(text)));
         for (iw, ih) in [(100, 2000), (1080, 8000), (800, 3200), (1170, 2532)] {
-            picture(&look, cx, iw, ih);
+            picture(&look, &mut cx, iw, ih);
             let card = cx.debug_bounds("pv1-card").expect("picture card");
             let raster = cx.debug_bounds("pv1-picture").expect("picture raster");
             assert!(cx.debug_bounds("pv1-bar").is_none(), "default name bar");
             assert!(cx.debug_bounds("pv1-close").is_none(), "default expansion");
-            toggle(&look, cx);
+            toggle(&look, &mut cx);
             let info = cx.debug_bounds("pv1-info").expect("picture info");
             let (width, inset) =
-                look.read_with(cx, |look, _| (look.scale.px(280.), look.scale.px(10.)));
+                look.read_with(&cx, |look, _| (look.scale.px(280.), look.scale.px(10.)));
             let case = format!("{iw}x{ih} at {w}x{h} text {text}: {info:?}, {card:?}");
             if f32::from(info.size.width - width).abs() > 0.5 {
                 narrow.push(case.clone());
@@ -207,8 +209,8 @@ fn round4_info_keeps_barless_portrait_facts_readable(cx: &mut TestAppContext) {
             assert!(info.right() <= px(w) && info.bottom() <= px(h), "{case}");
             assert_eq!(cx.debug_bounds("pv1-card"), Some(card));
             assert_eq!(cx.debug_bounds("pv1-picture"), Some(raster));
-            check_picture_facts(cx, iw, ih);
-            toggle(&look, cx);
+            check_picture_facts(&mut cx, iw, ih);
+            toggle(&look, &mut cx);
         }
     }
     assert!(
@@ -236,7 +238,7 @@ fn round5_info_clears_paused_portrait_video_controls(cx: &mut TestAppContext) {
         cx.set_reduce_motion(true);
         MediaSound::install(50, None, cx);
     });
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_scale_factor_change(2.);
     cx.simulate_resize(size(px(560.), px(720.)));
@@ -265,7 +267,7 @@ fn round5_info_clears_paused_portrait_video_controls(cx: &mut TestAppContext) {
         })
     });
     let settings = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).expect("name bar");
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.apply_preview_settings(&settings, cx);
         look.open(
             Subject {
@@ -298,11 +300,11 @@ fn round5_info_clears_paused_portrait_video_controls(cx: &mut TestAppContext) {
         }));
         look.strip_shown = false;
     });
-    player.update(cx, |player, cx| {
+    player.update(&mut cx, |player, cx| {
         player.source_size = Some((1080, 1920));
         cx.notify();
     });
-    draw(cx);
+    draw(&mut cx);
     let card = cx.debug_bounds("pv1-card").expect("video card");
     assert!(
         card.size.width < px(400.),
@@ -310,7 +312,7 @@ fn round5_info_clears_paused_portrait_video_controls(cx: &mut TestAppContext) {
     );
     let media = cx.debug_bounds("pv1-media").expect("player surface");
     let bar = cx.debug_bounds("pv1-bar").expect("video name bar");
-    assert!(!look.read_with(cx, |look, _| look.expanded));
+    assert!(!look.read_with(&cx, |look, _| look.expanded));
     let strip = Bounds::new(
         point(media.left(), media.bottom() - px(STRIP)),
         size(media.size.width, px(STRIP)),
@@ -324,8 +326,8 @@ fn round5_info_clears_paused_portrait_video_controls(cx: &mut TestAppContext) {
             (subject.box_w, subject.box_h)
         })
     };
-    let decoder_size = decoder_box(cx);
-    toggle(&look, cx);
+    let decoder_size = decoder_box(&mut cx);
+    toggle(&look, &mut cx);
     let info = cx.debug_bounds("pv1-info").expect("video info");
     assert!(
         !info.intersects(&strip),
@@ -338,27 +340,27 @@ fn round5_info_clears_paused_portrait_video_controls(cx: &mut TestAppContext) {
     assert_eq!(cx.debug_bounds("pv1-media"), Some(media));
     assert_eq!(caches.strip.borrow().play, Some(play));
     assert_eq!(caches.view.borrow().video_bounds, Some(raster));
-    assert_eq!(decoder_box(cx), decoder_size);
+    assert_eq!(decoder_box(&mut cx), decoder_size);
     cx.update(|window, _| window.remove_window());
 }
 
 #[gpui::test]
 fn round5_info_clears_zoomed_portrait_caption(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_scale_factor_change(2.);
     cx.simulate_resize(size(px(1280.), px(800.)));
     cx.update(|_, cx| cx.set_global(crate::list::Typeface::omarchy_default().at_base(14)));
-    picture(&look, cx, 1080, 8000);
-    look.update(cx, |look, cx| look.action("zoomIn", cx));
-    draw(cx);
+    picture(&look, &mut cx, 1080, 8000);
+    look.update(&mut cx, |look, cx| look.action("zoomIn", cx));
+    draw(&mut cx);
     assert!(cx.debug_bounds("pv1-bar").is_none(), "default name bar");
     assert!(cx.debug_bounds("pv1-close").is_none(), "default expansion");
     let card = cx.debug_bounds("pv1-card").expect("zoomed card");
     let raster = cx.debug_bounds("pv1-picture").expect("zoomed raster");
     let caption = cx.debug_bounds("pv1-caption").expect("zoom caption");
-    toggle(&look, cx);
+    toggle(&look, &mut cx);
     let info = cx.debug_bounds("pv1-info").expect("picture info");
     assert!(
         !info.intersects(&caption),

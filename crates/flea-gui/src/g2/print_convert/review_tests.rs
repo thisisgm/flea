@@ -61,7 +61,7 @@ fn review_op4_partial_print_keeps_final_failure_visible() {
 
 #[gpui::test]
 fn review_op4_keyboard_format_choice_remains_in_scrolled_body(cx: &mut TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -71,7 +71,7 @@ fn review_op4_keyboard_format_choice_remains_in_scrolled_body(cx: &mut TestAppCo
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["a.png"]),
@@ -83,7 +83,7 @@ fn review_op4_keyboard_format_choice_remains_in_scrolled_body(cx: &mut TestAppCo
     vcx.simulate_keystrokes("down down down down down down down");
     vcx.run_until_parked();
     assert!(view.read_with(
-        vcx,
+        &vcx,
         |v, _| matches!(&v.model.card, Some(Card::Convert(c)) if c.format == "pdf")
     ));
     let body = vcx.debug_bounds("op4-body").unwrap();
@@ -93,13 +93,13 @@ fn review_op4_keyboard_format_choice_remains_in_scrolled_body(cx: &mut TestAppCo
         row.origin.y >= body.origin.y && row.bottom() <= body.bottom(),
         "keyboard-selected PDF is outside the visible scrolling body: row={row:?}; body={body:?}"
     );
-    view.update_in(vcx, |view, _, cx| {
+    view.update_in(&mut vcx, |view, _, cx| {
         view.body_scroll.handle.set_offset(Default::default());
         cx.notify();
     });
     vcx.run_until_parked();
     vcx.simulate_keystrokes("down");
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let row = vcx.debug_bounds("review-op4-format-7").unwrap();
     assert!(
         row.top() >= body.top() && row.bottom() <= body.bottom(),
@@ -109,7 +109,7 @@ fn review_op4_keyboard_format_choice_remains_in_scrolled_body(cx: &mut TestAppCo
 
 #[gpui::test]
 fn review_op4_failed_convert_reveals_its_format_row(cx: &mut TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -119,7 +119,7 @@ fn review_op4_failed_convert_reveals_its_format_row(cx: &mut TestAppContext) {
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["a.png"]),
@@ -136,11 +136,11 @@ fn review_op4_failed_convert_reveals_its_format_row(cx: &mut TestAppContext) {
     });
     vcx.run_until_parked();
     vcx.simulate_keystrokes("tab");
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let body = vcx.debug_bounds("op4-body").unwrap();
     let row = vcx.debug_bounds("review-op4-format-0").unwrap();
     let (focus, offset) =
-        view.read_with(vcx, |v, _| (v.model.focus, v.body_scroll.handle.offset()));
+        view.read_with(&vcx, |v, _| (v.model.focus, v.body_scroll.handle.offset()));
     eprintln!(
         "review fail probe: after Tab focus={focus:?} offset={offset:?} body={body:?} row0={row:?}"
     );
@@ -149,7 +149,7 @@ fn review_op4_failed_convert_reveals_its_format_row(cx: &mut TestAppContext) {
         row.bottom() <= body.top(),
         "row 0 is not scrolled out, the probe needs a smaller window"
     );
-    view.update_in(vcx, |view, _, cx| {
+    view.update_in(&mut vcx, |view, _, cx| {
         if !view.model.can_submit() {
             view.model.toggle_check(&view.catalog);
         }
@@ -160,9 +160,9 @@ fn review_op4_failed_convert_reveals_its_format_row(cx: &mut TestAppContext) {
         assert!(view.line(&format!(r#"{{"t":"convertstarted","requestId":{r},"id":8,"source":"/fixture/a.png"}}"#), cx));
         assert!(view.line(&format!(r#"{{"t":"convertdone","requestId":{r},"id":8,"source":"/fixture/a.png","ok":false,"paths":[],"path":"","err":"disk full"}}"#), cx));
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let row = vcx.debug_bounds("review-op4-format-0").unwrap();
-    let (focus, cursor, offset, error) = view.read_with(vcx, |v, _| {
+    let (focus, cursor, offset, error) = view.read_with(&vcx, |v, _| {
         let cursor = match &v.model.card {
             Some(Card::Convert(c)) => c.cursor,
             _ => usize::MAX,

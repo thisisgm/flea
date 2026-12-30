@@ -94,7 +94,7 @@ fn ey321_a_drag_resting_on_another_tab_selects_it_and_says_the_move() {
         lines.contains(&format!("Move 1 item to {dest} · ctrl copies, shift moves")),
         "{lines:?}"
     );
-    vcx.executor().advance_clock(Duration::from_millis(
+    vcx.advance_clock(Duration::from_millis(
         crate::tabs::bar::HOVER_SWITCH_MS + 50,
     ));
     vcx.run_until_parked();

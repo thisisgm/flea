@@ -59,17 +59,26 @@ fn unchanged_shell_updates_keep_the_base_for_a_combined_wait(cx: &mut TestAppCon
 fn presented_frame_alone_leaves_the_window_diff_empty(cx: &mut TestAppContext) {
     let harness = open_shell(cx);
     let window = harness.handle.into();
-    cx.enable_frame_feedback(window);
+    cx.platform()
+        .window(window)
+        .unwrap()
+        .enable_frame_feedback();
     let snapshot = call_agent(cx, &harness.send, 1, "agent.snapshot", None).unwrap();
     let base = revision(&snapshot);
     let frame = snapshot.get("presented_frame").and_then(parse_u64).unwrap();
 
-    cx.simulate_frame_request(window, request_presentation());
+    cx.platform()
+        .window(window)
+        .unwrap()
+        .simulate_frame_request(request_presentation());
     let terminal = harness
         .handle
         .update(cx, |_, window, _| presentation(window))
         .expect("read submitted frame");
-    cx.simulate_frame_terminal(window, terminal);
+    cx.platform()
+        .window(window)
+        .unwrap()
+        .simulate_frame_terminal(terminal);
     cx.run_until_parked();
 
     let delta = call_agent(
@@ -130,18 +139,18 @@ fn revision_wait_rechecks_at_50_ms_without_feedback_and_honors_deadline(cx: &mut
         .unwrap();
 
     cx.simulate_input(harness.handle.into(), "x");
-    cx.executor().advance_clock(Duration::from_millis(49));
+    cx.advance_clock(Duration::from_millis(49));
     cx.run_until_parked();
     assert!(matches!(pending.try_recv(), Err(TryRecvError::Empty)));
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     let reply = pending.try_recv().expect("50 ms recheck").unwrap();
     assert_eq!(revision(&reply), base + 1);
 
-    cx.executor().advance_clock(Duration::from_millis(74));
+    cx.advance_clock(Duration::from_millis(74));
     cx.run_until_parked();
     assert!(matches!(timeout.try_recv(), Err(TryRecvError::Empty)));
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     let error = timeout.try_recv().expect("125 ms deadline").unwrap_err();
     assert_eq!(error.code, rpc::TIMEOUT);

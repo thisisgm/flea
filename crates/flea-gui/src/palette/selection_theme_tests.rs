@@ -87,7 +87,7 @@ fn marked_icons_and_edges_read_on_every_stock_plate(cx: &mut gpui::TestAppContex
     ))
     .unwrap();
     let themes = stock.get("palettes").unwrap().as_object().unwrap();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let mut accented = 0;
         for (name, text) in themes {
@@ -197,7 +197,7 @@ fn picker_checked_box_reads_on_every_stock_marked_plate(cx: &mut gpui::TestAppCo
     ))
     .unwrap();
     let themes = stock.get("palettes").unwrap().as_object().unwrap();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let mut faded = 0;
         for (name, text) in themes {

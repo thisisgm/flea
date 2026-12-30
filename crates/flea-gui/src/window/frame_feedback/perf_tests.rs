@@ -5,7 +5,7 @@ use crate::{backend::Backend, state::tests::shell_with};
 use flea::protocol::{Reply, RowFacts};
 use gpui::{
     point, px, size, AppContext, Entity, FrameTerminal, PresentationTime, RequestFrameOptions,
-    ScrollDelta, ScrollEvent, TestAppContext, TestDispatcher, VisualTestContext,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
 };
 use std::{cell::Cell, time::Duration};
 
@@ -43,12 +43,12 @@ fn mount(
     total: usize,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<String> + use<>,
 ) {
     cx.update(crate::state::constructor_fixture::isolated_services);
     let (backend, requests) = Backend::test_lines();
-    let (root, cx) = cx.add_window_view(|window, cx| {
+    let (root, mut cx) = cx.add_window_view(|window, cx| {
         let shell = cx.new(|cx| shell_with(backend, cx));
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
@@ -66,18 +66,18 @@ fn mount(
     });
     // Synthetic frame cadence must not depend on wall-clock inactive throttling.
     cx.update(|window, _| window.activate_window());
-    cx.enable_frame_feedback();
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
-    edit(&shell, cx, |shell, window, cx| {
+    cx.platform_window().enable_frame_feedback();
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
+    edit(&shell, &mut cx, |shell, window, cx| {
         shell.follow_frame_feedback(window, cx)
     });
     cx.simulate_resize(size(px(1024.), px(899.)));
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    callback(cx, Duration::ZERO);
+    callback(&mut cx, Duration::ZERO);
     (shell, cx, requests)
 }
 
@@ -90,14 +90,15 @@ fn edit<R>(
 }
 
 fn callback(cx: &mut VisualTestContext, period: Duration) -> u64 {
-    cx.executor().advance_clock(period);
+    cx.advance_clock(period);
     cx.run_until_parked();
     let before = cx.update(|window, _| window.presented_frames().unwrap().committed);
-    cx.simulate_frame_request(RequestFrameOptions::default());
+    cx.platform_window()
+        .simulate_frame_request(RequestFrameOptions::default());
     cx.run_until_parked();
     let after = cx.update(|window, _| window.presented_frames().unwrap().committed);
     if after > before {
-        cx.simulate_frame_terminal(FrameTerminal {
+        cx.platform_window().simulate_frame_terminal(FrameTerminal {
             frame_id: after,
             outcome: FrameOutcome::Presented(PresentationTime {
                 timestamp: None,
@@ -240,7 +241,7 @@ fn scrolling(
     let mut samples = Vec::new();
     let mut submissions = 0;
     let mut stamps = Vec::new();
-    let origin = cx.background_executor.now();
+    let origin = cx.background_executor().now();
     let before = snapshot(shell, cx);
     for _ in 0..hz / 2 {
         let start = Instant::now();
@@ -252,7 +253,7 @@ fn scrolling(
         submissions += callback(cx, Duration::from_nanos(1_000_000_000 / hz));
         samples.push(start.elapsed().as_micros());
         stamps.push((
-            cx.background_executor
+            cx.background_executor()
                 .now()
                 .duration_since(origin)
                 .as_nanos(),
@@ -313,18 +314,17 @@ fn m9_perf_frames_baseline_batches() {
         for trial in 0..5 {
             for hz in [60, 120] {
                 for total in [2000, 100_000] {
-                    let mut context = TestAppContext::build_with_text_system(
-                        TestDispatcher::new(0),
-                        None,
-                        gpui_platform::current_platform(true).text_system(),
-                    );
-                    let (shell, cx, _requests) = mount(&mut context, total);
+                    let mut context = TestAppContext::builder()
+                        .with_seed(0)
+                        .with_text_system(gpui_platform::current_platform(true).text_system())
+                        .build();
+                    let (shell, mut cx, _requests) = mount(&mut context, total);
                     for action in ["key", "scroll", "grid", "columns", "list", "navigate"] {
-                        sample(&shell, cx, hz, total, action, batch, trial);
+                        sample(&shell, &mut cx, hz, total, action, batch, trial);
                     }
-                    scrolling(&shell, cx, hz, total, batch, trial);
-                    cached_frames(&shell, cx, hz, total, batch, trial);
-                    edit(&shell, cx, |shell, window, cx| shell.close(window, cx));
+                    scrolling(&shell, &mut cx, hz, total, batch, trial);
+                    cached_frames(&shell, &mut cx, hz, total, batch, trial);
+                    edit(&shell, &mut cx, |shell, window, cx| shell.close(window, cx));
                 }
             }
         }

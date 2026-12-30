@@ -19,7 +19,7 @@ fn vf_look_divider_resets_on_a_genuine_double_click(cx: &mut TestAppContext) {
     visual.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
     visual.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
     visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     handle
         .update(&mut visual, |shell, _, _| {
             assert!(shell.launch.settings.split > 0.6)
@@ -38,7 +38,7 @@ fn vf_look_divider_resets_on_a_genuine_double_click(cx: &mut TestAppContext) {
         );
     });
     visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     handle
         .update(&mut visual, |shell, _, _| {
             assert_eq!(shell.launch.settings.split, 0.5)

@@ -233,7 +233,7 @@ fn frame(cx: &mut TestAppContext, window: WindowHandle<View>, scroll_y: f32) {
         .expect("the contents window is open");
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .expect("the contents window is open");
 }

@@ -46,15 +46,11 @@ fn visual_geometry_plain_text_uses_its_inset_without_a_gutter() {
 
 #[test]
 fn code_rows_keep_the_board_pitch_and_fit_taller_glyphs() {
-    use gpui::{AppContext, HeadlessAppContext, TextRenderingMode};
-    use std::{borrow::Cow, sync::Arc};
+    use gpui::{AppContext, TextRenderingMode};
+    use std::borrow::Cow;
 
     for body in [14., 28.] {
-        let mut app = HeadlessAppContext::with_platform(
-            gpui_platform::current_platform(true).text_system(),
-            Arc::new(()),
-            gpui_platform::current_headless_renderer,
-        );
+        let mut app = crate::test_window::headless();
         app.update(|cx| {
             cx.set_reduce_motion(true);
             cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
@@ -64,8 +60,10 @@ fn code_rows_keep_the_board_pitch_and_fit_taller_glyphs() {
                 )])
                 .unwrap();
         });
-        let handle = app
-            .open_window(gpui::size(px(900.), px(600.)), |window, cx| {
+        let handle = crate::test_window::open_headless(
+            &app,
+            gpui::size(px(900.), px(600.)),
+            |window, cx| {
                 window.set_scale_factor(1.);
                 window.set_rem_size(px(14.));
                 cx.new(|cx| {
@@ -77,12 +75,13 @@ fn code_rows_keep_the_board_pitch_and_fit_taller_glyphs() {
                     code.set_active(true, cx);
                     code
                 })
-            })
-            .unwrap();
+            },
+        )
+        .unwrap();
         app.run_until_parked();
         app.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let (actual, measured) = handle
@@ -121,15 +120,11 @@ fn code_rows_keep_the_board_pitch_and_fit_taller_glyphs() {
 fn mount_columns_view(
     width: f32,
     height: f32,
-) -> (gpui::HeadlessAppContext, gpui::WindowHandle<CodeView>) {
-    use gpui::{size, AppContext, HeadlessAppContext};
-    use std::{borrow::Cow, sync::Arc};
+) -> (gpui::TestAppContext, gpui::WindowHandle<CodeView>) {
+    use gpui::{size, AppContext};
+    use std::borrow::Cow;
 
-    let mut app = HeadlessAppContext::with_platform(
-        gpui_platform::current_platform(true).text_system(),
-        Arc::new(()),
-        gpui_platform::current_headless_renderer,
-    );
+    let app = crate::test_window::headless();
     app.update(|cx| {
         cx.text_system()
             .add_fonts(vec![Cow::Borrowed(
@@ -137,16 +132,15 @@ fn mount_columns_view(
             )])
             .unwrap();
     });
-    let handle = app
-        .open_window(size(px(width), px(height)), |_, cx| {
-            cx.new(|_| {
-                let mut code = view(false);
-                code.slot = "column";
-                code.wrap = true;
-                code
-            })
+    let handle = crate::test_window::open_headless(&app, size(px(width), px(height)), |_, cx| {
+        cx.new(|_| {
+            let mut code = view(false);
+            code.slot = "column";
+            code.wrap = true;
+            code
         })
-        .unwrap();
+    })
+    .unwrap();
     (app, handle)
 }
 

@@ -31,18 +31,18 @@ enum Step {
     Wait(u64),
 }
 
-struct Run<'a> {
+struct Run {
     shell: Entity<Shell>,
-    cx: &'a mut VisualTestContext,
+    cx: VisualTestContext,
     read: Box<dyn FnMut() -> Option<String>>,
     listing: usize,
     sent: Vec<String>,
 }
 
-impl Run<'_> {
+impl Run {
     // One frame the way the window draws one: no forced refresh, so a cached shell nobody notified stays as it was.
     fn frame(&mut self) {
-        self.cx.update(|window, cx| window.draw(cx).clear(cx));
+        self.cx.update(|window, cx| window.draw(cx));
         self.cx.run_until_parked();
         while let Some(line) = (self.read)() {
             self.sent.push(line);
@@ -70,7 +70,7 @@ impl Run<'_> {
                 path: "/files".into(),
             }),
             Step::Land(restored) => {
-                let busy = self.shell.read_with(self.cx, |shell, _| {
+                let busy = self.shell.read_with(&self.cx, |shell, _| {
                     shell.panes[0].as_ref().unwrap().pane.busy()
                 });
                 if busy {
@@ -89,7 +89,7 @@ impl Run<'_> {
                 }
             }
             Step::Wait(ms) => {
-                self.cx.executor().advance_clock(Duration::from_millis(ms));
+                self.cx.advance_clock(Duration::from_millis(ms));
                 self.frame();
             }
         }
@@ -106,7 +106,7 @@ impl Run<'_> {
     }
 
     fn agree(&mut self, label: &str) {
-        let (held, drawn, total, drawn_total) = self.shell.read_with(self.cx, |shell, _| {
+        let (held, drawn, total, drawn_total) = self.shell.read_with(&self.cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let list = host.list.borrow();
             let names = |held: &crate::list::pane::Held| {
@@ -137,9 +137,9 @@ impl Run<'_> {
 }
 
 fn story(cx: &mut TestAppContext, label: &str, steps: &[Step]) {
-    let (shell, cx) = launched(cx, "list");
+    let (shell, mut cx) = launched(cx, "list");
     let (backend, read) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     let mut run = Run {
@@ -154,7 +154,7 @@ fn story(cx: &mut TestAppContext, label: &str, steps: &[Step]) {
     }
     run.quiesce();
     run.agree(label);
-    shell.update(run.cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut run.cx, |shell, _| shell.stop_for_app_quit());
 }
 
 use Step::*;

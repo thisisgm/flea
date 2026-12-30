@@ -20,7 +20,7 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
     .unwrap();
     let (mut stream, _) = listener.accept().unwrap();
     let (backend, _requests) = Backend::test_channel();
-    let (root, cx) = cx.add_window_view(|window, cx| {
+    let (root, mut cx) = cx.add_window_view(|window, cx| {
         let shell = cx.new(|cx| {
             let mut shell = crate::state::tests::shell_with(backend, cx);
             shell.launch.settings.data = flea::uischema::defaults();
@@ -36,7 +36,7 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
         Root { shell }
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     for (index, (answer, radius)) in [
         (r#"{"int":0}"#, 0.),
         (r#"{"int":8}"#, 8.),
@@ -59,7 +59,7 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
         });
         cx.run_until_parked();
         let (scale, quads, pill) = cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let theme = cx
                 .try_global::<crate::palette::Theme>()
                 .copied()
@@ -71,7 +71,7 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
                 ink.controls.segments.thumb,
             )
         });
-        shell.read_with(cx, |shell, cx| {
+        shell.read_with(&cx, |shell, cx| {
             assert_eq!(shell.corner, radius);
             assert_eq!(
                 shell
@@ -113,12 +113,12 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
             assert_eq!(shell.settings.sheet.as_ref().unwrap().read(cx).corner, 8.);
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let frame = cx
         .debug_bounds("sheet-card")
         .expect("sheet must draw its card");
     let (scale, quads) = cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.scale_factor(), window.painted_quads())
     });
     let own: Vec<_> = quads

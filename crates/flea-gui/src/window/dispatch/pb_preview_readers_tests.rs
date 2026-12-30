@@ -4,15 +4,15 @@ use crate::window::u07_tests::read;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 // The reader answers Target not found until the first listing settles, as v0.3.12 did, so each case lands one first.
-fn landed(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = super::previewtypes_tests::open(cx, "/files");
+fn landed(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = super::previewtypes_tests::open(cx, "/files");
     let rows = vec![super::previewtypes_tests::file(
         "a.bin",
         "application-octet-stream",
         "Data",
         0o100644,
     )];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
     (shell, cx)
 }
 
@@ -20,8 +20,8 @@ macro_rules! absent {
     ($test:ident, $name:literal, [$($arg:literal),*], $value:literal) => {
         #[gpui::test]
         fn $test(cx: &mut TestAppContext) {
-            let (shell, cx) = landed(cx);
-            assert_eq!(read(&shell, cx, $name, &[$($arg),*]), $value);
+            let (shell, mut cx) = landed(cx);
+            assert_eq!(read(&shell, &mut cx, $name, &[$($arg),*]), $value);
         }
     };
 }
@@ -43,8 +43,8 @@ absent!(
 
 #[gpui::test]
 fn pb_preview_pdf_state_overlay_absent(cx: &mut TestAppContext) {
-    let (shell, cx) = landed(cx);
-    assert_eq!(read(&shell, cx, "pdfState", &["true"]), "null");
+    let (shell, mut cx) = landed(cx);
+    assert_eq!(read(&shell, &mut cx, "pdfState", &["true"]), "null");
 }
 
 #[gpui::test]
@@ -52,7 +52,7 @@ fn pb_preview_markdown_readers_follow_the_mounted_document_and_view_key(cx: &mut
     use super::previewtypes_tests::{file, local, meta, open, pump};
     use crate::g2::quick_look_overlay::doc::View;
     use std::time::{Duration, Instant};
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = super::previewtypes_kinds_tests::Root::new("pb-readers");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(
@@ -60,10 +60,10 @@ fn pb_preview_markdown_readers_follow_the_mounted_document_and_view_key(cx: &mut
         "# Title\n\nA paragraph.\n\n```rust\nfn main() {}\n```\n",
     )
     .unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file(
             "notes.md",
@@ -73,11 +73,11 @@ fn pb_preview_markdown_readers_follow_the_mounted_document_and_view_key(cx: &mut
         )],
         1,
     );
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","lines":7"#);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","lines":7"#);
     cx.simulate_keystrokes("space");
-    pump(cx);
-    let markdown = shell.read_with(cx, |shell, cx| {
+    pump(&mut cx);
+    let markdown = shell.read_with(&cx, |shell, cx| {
         let look = shell.quick_look.as_ref().unwrap().view.read(cx);
         match &look.subject().unwrap().body.doc().unwrap().view {
             View::Markdown(markdown) => markdown.clone(),
@@ -87,19 +87,22 @@ fn pb_preview_markdown_readers_follow_the_mounted_document_and_view_key(cx: &mut
     let deadline = Instant::now() + Duration::from_secs(10);
     while !cx.read(|cx| markdown.read(cx).doc.content_ready()) {
         assert!(Instant::now() < deadline, "the document parsed");
-        pump(cx);
+        pump(&mut cx);
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(
-        read(&shell, cx, "previewBlockKinds", &["false"]),
+        read(&shell, &mut cx, "previewBlockKinds", &["false"]),
         r#"["heading","run","fence:rust"]"#
     );
-    assert_eq!(read(&shell, cx, "previewFigures", &[]), "");
-    assert_eq!(read(&shell, cx, "previewMarkdownView", &[]), "rendered");
+    assert_eq!(read(&shell, &mut cx, "previewFigures", &[]), "");
+    assert_eq!(
+        read(&shell, &mut cx, "previewMarkdownView", &[]),
+        "rendered"
+    );
     cx.simulate_keystrokes("r");
-    pump(cx);
-    assert_eq!(read(&shell, cx, "previewMarkdownView", &[]), "source");
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewMarkdownView", &[]), "source");
     cx.simulate_keystrokes("escape");
-    pump(cx);
-    assert_eq!(read(&shell, cx, "previewMarkdownView", &[]), "");
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewMarkdownView", &[]), "");
 }

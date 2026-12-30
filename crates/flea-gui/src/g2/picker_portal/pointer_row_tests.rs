@@ -187,7 +187,7 @@ fn vf6_picker_filtered_click_uses_the_painted_listing_index(cx: &mut TestAppCont
             cx.notify();
         })
     });
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let bounds = f.cx.debug_bounds("pk2-listing").unwrap();
     f.cx.simulate_click(bounds.origin + point(px(80.), px(46.5)), Modifiers::none());
     f.cx.run_until_parked();

@@ -193,154 +193,157 @@ fn serve_behind_mark(
 }
 
 /// A opened at "/" and settled, then the setting off.
-fn settled_then_off(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Served) {
-    let (shell, cx) = open_root_with(cx, SETTLED, None);
-    land(&shell, cx, "/files", opened(), 1);
+fn settled_then_off(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Served) {
+    let (shell, mut cx) = open_root_with(cx, SETTLED, None);
+    land(&shell, &mut cx, "/files", opened(), 1);
     sent();
     let mut served = Served {
         listing: 1,
         ..Served::default()
     };
-    served.visit(&shell, cx, "/");
-    click_mark(&shell, cx, 0);
+    served.visit(&shell, &mut cx, "/");
+    click_mark(&shell, &mut cx, 0);
     let lines = sent();
-    let later = served.serve(&shell, cx, &lines);
+    let later = served.serve(&shell, &mut cx, &lines);
     assert_eq!(outlines(&later), [r#"{"c":"outline","settle":[1]}"#]);
-    stands(&shell, cx, &["A", "A/inside.txt"], &["A"]);
-    set_in_place(&shell, cx, false);
+    stands(&shell, &mut cx, &["A", "A/inside.txt"], &["A"]);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "A settled: {lines:?}");
     (shell, cx, served)
 }
 
 /// The same, then Grid, then "/" asked for again from /files and still out.
-fn root_out_in_grid(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Served) {
-    let (shell, cx, mut served) = settled_then_off(cx);
-    served.press(&shell, cx, "ctrl-3");
-    assert_eq!(view(&shell, cx), View::Grid);
-    stands(&shell, cx, &["A"], &[]);
-    served.visit(&shell, cx, "/files");
-    go(&shell, cx, "/");
+fn root_out_in_grid(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Served) {
+    let (shell, mut cx, mut served) = settled_then_off(cx);
+    served.press(&shell, &mut cx, "ctrl-3");
+    assert_eq!(view(&shell, &mut cx), View::Grid);
+    stands(&shell, &mut cx, &["A"], &[]);
+    served.visit(&shell, &mut cx, "/files");
+    go(&shell, &mut cx, "/");
     (shell, cx, served)
 }
 
 #[gpui::test]
 fn outline_list_chosen_while_the_root_is_out_lands_the_newest_listing(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = root_out_in_grid(cx);
-    key(cx, "ctrl-1");
-    assert_eq!(view(&shell, cx), View::List);
+    let (shell, mut cx, mut served) = root_out_in_grid(cx);
+    key(&mut cx, "ctrl-1");
+    assert_eq!(view(&shell, &mut cx), View::List);
     let lines = sent();
-    serve_behind_mark(&mut served, &shell, cx, &lines);
-    assert_eq!(at(&shell, cx), ("/".into(), served.listing, false));
-    stands(&shell, cx, &["A", "A/inside.txt"], &["A"]);
+    serve_behind_mark(&mut served, &shell, &mut cx, &lines);
+    assert_eq!(at(&shell, &mut cx), ("/".into(), served.listing, false));
+    stands(&shell, &mut cx, &["A", "A/inside.txt"], &["A"]);
 
-    click_mark(&shell, cx, 0);
+    click_mark(&shell, &mut cx, 0);
     let lines = sent();
     let (line, _) = asked_once(&lines, "outline");
     let listing = format!(r#""listing":{}"#, served.listing);
     assert!(line.contains(r#""rows":[0],"open":false"#), "{line}");
     assert!(line.contains(&listing), "{line}");
-    served.serve(&shell, cx, &lines);
-    stands(&shell, cx, &["A"], &[]);
+    served.serve(&shell, &mut cx, &lines);
+    stands(&shell, &mut cx, &["A"], &[]);
 }
 
 #[gpui::test]
 fn outline_grid_chosen_while_the_root_is_out_ends_flat(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = settled_then_off(cx);
-    served.visit(&shell, cx, "/files");
-    go(&shell, cx, "/");
-    key(cx, "ctrl-3");
-    assert_eq!(view(&shell, cx), View::Grid);
+    let (shell, mut cx, mut served) = settled_then_off(cx);
+    served.visit(&shell, &mut cx, "/files");
+    go(&shell, &mut cx, "/");
+    key(&mut cx, "ctrl-3");
+    assert_eq!(view(&shell, &mut cx), View::Grid);
     let lines = sent();
-    let later = serve_behind_mark(&mut served, &shell, cx, &lines);
-    assert_eq!(at(&shell, cx), ("/".into(), served.listing, false));
-    stands(&shell, cx, &["A"], &[]);
+    let later = serve_behind_mark(&mut served, &shell, &mut cx, &lines);
+    assert_eq!(at(&shell, &mut cx), ("/".into(), served.listing, false));
+    stands(&shell, &mut cx, &["A"], &[]);
     assert!(asked_once(&later, "outline").0.starts_with(GRID));
 }
 
 #[gpui::test]
 fn outline_a_view_chosen_and_left_before_the_landing_asks_for_nothing(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = root_out_in_grid(cx);
-    key(cx, "ctrl-1");
-    key(cx, "ctrl-3");
-    assert_eq!(view(&shell, cx), View::Grid);
+    let (shell, mut cx, mut served) = root_out_in_grid(cx);
+    key(&mut cx, "ctrl-1");
+    key(&mut cx, "ctrl-3");
+    assert_eq!(view(&shell, &mut cx), View::Grid);
     let lines = sent();
     asked_once(&lines, "list");
-    let later = serve_behind_mark(&mut served, &shell, cx, &lines);
+    let later = serve_behind_mark(&mut served, &shell, &mut cx, &lines);
     assert!(undo_then_list(&later).is_empty(), "{later:?}");
-    assert_eq!(at(&shell, cx), ("/".into(), served.listing, false));
-    stands(&shell, cx, &["A"], &[]);
+    assert_eq!(at(&shell, &mut cx), ("/".into(), served.listing, false));
+    stands(&shell, &mut cx, &["A"], &[]);
 }
 
 #[gpui::test]
 fn outline_a_view_chosen_before_another_folder_follows_that_folder(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = root_out_in_grid(cx);
-    key(cx, "ctrl-1");
-    go(&shell, cx, "/other");
+    let (shell, mut cx, mut served) = root_out_in_grid(cx);
+    key(&mut cx, "ctrl-1");
+    go(&shell, &mut cx, "/other");
     let lines = sent();
     assert!(outlines(&lines).is_empty(), "{lines:?}");
-    let later = serve_behind_mark(&mut served, &shell, cx, &lines);
+    let later = serve_behind_mark(&mut served, &shell, &mut cx, &lines);
     let asked = undo_then_list(&later);
     assert_eq!(asked.len(), 1, "{later:?}");
     assert!(asked[0].starts_with(LIST), "{later:?}");
-    assert_eq!(at(&shell, cx), ("/other".into(), served.listing, false));
+    assert_eq!(
+        at(&shell, &mut cx),
+        ("/other".into(), served.listing, false)
+    );
 
-    go(&shell, cx, "/");
+    go(&shell, &mut cx, "/");
     let lines = sent();
     asked_once(&lines, "list");
-    let later = served.serve(&shell, cx, &lines);
+    let later = served.serve(&shell, &mut cx, &lines);
     assert!(undo_then_list(&later).is_empty(), "{later:?}");
-    stands(&shell, cx, &["A", "A/inside.txt"], &["A"]);
+    stands(&shell, &mut cx, &["A", "A/inside.txt"], &["A"]);
 }
 
 #[gpui::test]
 fn outline_a_view_chosen_before_a_failed_listing_follows_the_next_one(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = root_out_in_grid(cx);
-    key(cx, "ctrl-1");
+    let (shell, mut cx, mut served) = root_out_in_grid(cx);
+    key(&mut cx, "ctrl-1");
     let (_, request) = asked_once(&sent(), "list");
     let error = r#"{"t":"error","where":"scan","path":"/","msg":"Permission denied"}"#;
-    wire(&shell, cx, &[numbered(error, request)]);
-    shell.read_with(cx, |shell, _| {
+    wire(&shell, &mut cx, &[numbered(error, request)]);
+    shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         assert!(!pane.busy() && pane.state.kind == crate::pane::Kind::Locked);
     });
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "{lines:?}");
 
-    go(&shell, cx, "/");
+    go(&shell, &mut cx, "/");
     let lines = sent();
     asked_once(&lines, "list");
-    let later = served.serve(&shell, cx, &lines);
+    let later = served.serve(&shell, &mut cx, &lines);
     assert!(asked_once(&later, "outline").0.starts_with(LIST));
-    assert_eq!(at(&shell, cx), ("/".into(), served.listing, false));
-    stands(&shell, cx, &["A", "A/inside.txt"], &["A"]);
+    assert_eq!(at(&shell, &mut cx), ("/".into(), served.listing, false));
+    stands(&shell, &mut cx, &["A", "A/inside.txt"], &["A"]);
 }
 
 // Recent is no folder: the backend keeps the mode and answers nothing, so nothing may wait for it.
 #[gpui::test]
 fn outline_a_view_chosen_in_recent_lists_nothing(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = root_out_in_grid(cx);
+    let (shell, mut cx, mut served) = root_out_in_grid(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.recent_open(0, Vec::new(), window, cx))
     });
     let lines = sent();
-    served.serve(&shell, cx, &lines);
-    let landed = at(&shell, cx);
+    served.serve(&shell, &mut cx, &lines);
+    let landed = at(&shell, &mut cx);
     assert_eq!(landed, ("/".into(), served.listing, false));
-    key(cx, "ctrl-1");
+    key(&mut cx, "ctrl-1");
     let lines = sent();
     let asked = undo_then_list(&lines);
     assert_eq!(asked.len(), 1, "{lines:?}");
     assert!(asked[0].starts_with(LIST), "{lines:?}");
-    assert!(served.serve(&shell, cx, &lines).is_empty());
-    assert_eq!(at(&shell, cx), landed);
+    assert!(served.serve(&shell, &mut cx, &lines).is_empty());
+    assert_eq!(at(&shell, &mut cx), landed);
 
-    go(&shell, cx, "/");
+    go(&shell, &mut cx, "/");
     let lines = sent();
     asked_once(&lines, "list");
-    let later = served.serve(&shell, cx, &lines);
+    let later = served.serve(&shell, &mut cx, &lines);
     assert!(undo_then_list(&later).is_empty(), "{later:?}");
-    stands(&shell, cx, &["A", "A/inside.txt"], &["A"]);
+    stands(&shell, &mut cx, &["A", "A/inside.txt"], &["A"]);
 }
 
 #[path = "outline_view_real_tests.rs"]

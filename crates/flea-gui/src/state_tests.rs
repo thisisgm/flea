@@ -20,7 +20,7 @@ pub(crate) use fixture::{shell_with, without_custom_actions};
 fn adv_e_r1_dead_backend_prints_once_across_many_renders(cx: &mut TestAppContext) {
     let (backend, receiver) = Backend::test_channel();
     drop(receiver);
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     for wanted in 2..66 {
         cx.simulate_resize(size(px(640.), px((wanted + 1) as f32 * ROW_HEIGHT)));
@@ -42,7 +42,7 @@ fn adv_e_r1_dead_backend_prints_once_across_many_renders(cx: &mut TestAppContext
 #[gpui::test]
 fn adv_e_r2_unrelated_replies_keep_the_window_request_in_flight(cx: &mut TestAppContext) {
     let (backend, mut requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -84,7 +84,7 @@ fn adv_e_r2_unrelated_replies_keep_the_window_request_in_flight(cx: &mut TestApp
 #[gpui::test]
 fn ipc_executor_reads_the_current_model_without_starting_io(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -191,7 +191,7 @@ fn dual_is_constructed_on_first_demand_and_retained_without_hidden_rendering(
             monitor: None,
         })
     });
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -230,7 +230,7 @@ fn ipc_executor_is_cold_until_first_answer_and_then_serves_the_committed_pane(
         answer,
     })
     .unwrap();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let entity = window.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     window.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -323,7 +323,7 @@ fn a_pane_host_holds_catalog_words_from_construction_and_each_language_change() 
 fn every_flea_quit_entry_waits_for_the_window_barrier(cx: &mut TestAppContext) {
     for entry in ["close", "ipc", "key"] {
         let (backend, _) = Backend::test_channel();
-        let window = cx.add_empty_window();
+        let mut window = cx.add_empty_window();
         window.update(|window, cx| {
             let entity = cx.new(|cx| shell_with(backend, cx));
             entity.update(cx, |shell, cx| {

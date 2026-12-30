@@ -16,7 +16,7 @@ fn named(shell: &Entity<Shell>, cx: &mut gpui::VisualTestContext) {
         });
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 fn on_name(shell: &Entity<Shell>, cx: &mut gpui::VisualTestContext) -> gpui::Point<gpui::Pixels> {
@@ -42,12 +42,12 @@ fn tap(cx: &mut gpui::VisualTestContext, at: gpui::Point<gpui::Pixels>) {
 
 #[gpui::test]
 fn g1_05_a_slow_second_tap_on_the_sole_marked_name_arms_the_rename(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    named(&shell, cx);
-    let at = on_name(&shell, cx);
+    let (shell, mut cx) = mounted(cx);
+    named(&shell, &mut cx);
+    let at = on_name(&shell, &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    tap(cx, at);
-    shell.read_with(cx, |shell, _| {
+    tap(&mut cx, at);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.selected, [2]);
         assert!(
@@ -59,9 +59,9 @@ fn g1_05_a_slow_second_tap_on_the_sole_marked_name_arms_the_rename(cx: &mut Test
             "the first tap only selects"
         );
     });
-    cx.executor().advance_clock(Duration::from_millis(500));
-    tap(cx, at);
-    shell.read_with(cx, |shell, _| {
+    cx.advance_clock(Duration::from_millis(500));
+    tap(&mut cx, at);
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell
                 .rename
@@ -75,10 +75,9 @@ fn g1_05_a_slow_second_tap_on_the_sole_marked_name_arms_the_rename(cx: &mut Test
             Some(2)
         );
     });
-    cx.executor()
-        .advance_clock(Duration::from_millis(slow::DOUBLE_CLICK_MS + 10));
+    cx.advance_clock(Duration::from_millis(slow::DOUBLE_CLICK_MS + 10));
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell
             .rename
             .slow
@@ -102,14 +101,14 @@ fn g1_05_a_slow_second_tap_on_the_sole_marked_name_arms_the_rename(cx: &mut Test
 
 #[gpui::test]
 fn g1_05_a_quick_second_tap_or_a_tap_off_the_name_never_arms(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    named(&shell, cx);
-    let at = on_name(&shell, cx);
+    let (shell, mut cx) = mounted(cx);
+    named(&shell, &mut cx);
+    let at = on_name(&shell, &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    tap(cx, at);
-    cx.executor().advance_clock(Duration::from_millis(200));
-    tap(cx, at);
-    shell.read_with(cx, |shell, _| {
+    tap(&mut cx, at);
+    cx.advance_clock(Duration::from_millis(200));
+    tap(&mut cx, at);
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell
                 .rename
@@ -119,7 +118,7 @@ fn g1_05_a_quick_second_tap_or_a_tap_off_the_name_never_arms(cx: &mut TestAppCon
             "inside the interval is the double click"
         );
     });
-    let off = shell.read_with(cx, |shell, _| {
+    let off = shell.read_with(&cx, |shell, _| {
         let list = shell.panes[0].as_ref().unwrap().list.borrow();
         point(
             list.drawn.bounds.origin.x
@@ -127,11 +126,11 @@ fn g1_05_a_quick_second_tap_or_a_tap_off_the_name_never_arms(cx: &mut TestAppCon
             at.y,
         )
     });
-    cx.executor().advance_clock(Duration::from_millis(500));
-    tap(cx, off);
-    cx.executor().advance_clock(Duration::from_millis(500));
-    tap(cx, off);
-    shell.read_with(cx, |shell, _| {
+    cx.advance_clock(Duration::from_millis(500));
+    tap(&mut cx, off);
+    cx.advance_clock(Duration::from_millis(500));
+    tap(&mut cx, off);
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell
                 .rename

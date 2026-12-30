@@ -38,7 +38,7 @@ fn grounds(cx: &mut TestAppContext, tracks: Vec<TrackView>) -> (Vec<(f32, f32)>,
     let background = crate::palette::Theme::default().background;
     let handle = cx.add_window(|_, _| Probe { tracks, background });
     cx.update_window(handle.into(), |_, window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let scale = window.scale_factor();
         let quads = window
             .painted_quads()

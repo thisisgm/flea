@@ -32,20 +32,17 @@ fn message(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 }
 
 // /files, then /files/alpha in a second tab, which is current.
-fn two_tabs<'a>(
-    cx: &'a mut TestAppContext,
-    preset: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let (shell, cx) = open(cx, preset);
-    land(&shell, cx, "/files", home(), 1);
+fn two_tabs(cx: &mut TestAppContext, preset: &str) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open(cx, preset);
+    land(&shell, &mut cx, "/files", home(), 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_tab(0, "/files/alpha".into(), window, cx)
         })
     });
-    land(&shell, cx, "/files/alpha", vec![row("inner", true)], 2);
+    land(&shell, &mut cx, "/files/alpha", vec![row("inner", true)], 2);
     assert_eq!(
-        strip(&shell, cx),
+        strip(&shell, &mut cx),
         ("2".into(), "1".into(), "files|alpha".into())
     );
     (shell, cx)
@@ -134,9 +131,9 @@ fn every_strip_binding_runs_the_tab_model_on_the_production_shell(cx: &mut TestA
                 );
                 let cycle = matches!(action, "tabNext" | "tabPrevious");
                 for event in events {
-                    let (shell, cx) = two_tabs(cx, preset);
+                    let (shell, mut cx) = two_tabs(cx, preset);
                     if cycle {
-                        middle_of_three(&shell, cx);
+                        middle_of_three(&shell, &mut cx);
                     }
                     // Tabs.js moveCurrent clamps at the end, so a right move starts one place in.
                     if action == "tabMoveRight" {
@@ -152,24 +149,24 @@ fn every_strip_binding_runs_the_tab_model_on_the_production_shell(cx: &mut TestA
                         });
                         cx.simulate_keystrokes("tab");
                         assert_eq!(
-                            shell.read_with(cx, |shell, _| shell.keyboard.context),
+                            shell.read_with(&cx, |shell, _| shell.keyboard.context),
                             Context::Rail
                         );
                     }
-                    hit(cx, &event, action);
+                    hit(&mut cx, &event, action);
                     let (count, index, labels, path) = expected(action);
                     let at = format!("{preset} {context:?} {:?} {action}", event.keystroke);
-                    assert_eq!(asked(&shell, cx), path, "{at}");
+                    assert_eq!(asked(&shell, &mut cx), path, "{at}");
                     // The current tab draws its landed folder, so a folder asked for lands first.
                     if path != "/files/alpha" {
-                        land(&shell, cx, path, home(), if cycle { 5 } else { 3 });
+                        land(&shell, &mut cx, path, home(), if cycle { 5 } else { 3 });
                     }
                     assert_eq!(
-                        strip(&shell, cx),
+                        strip(&shell, &mut cx),
                         (count.into(), index.into(), labels.into()),
                         "{at}"
                     );
-                    close(&shell, cx);
+                    close(&shell, &mut cx);
                 }
             }
         }
@@ -200,32 +197,32 @@ fn key_at(cx: &mut VisualTestContext, text: &str, us: Option<&str>) {
 fn a_digit_selects_its_tab_and_a_missing_tab_is_named_until_the_count_changes(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = two_tabs(cx, "default");
-    digit(cx, "1");
-    assert_eq!(strip(&shell, cx).1, "0");
+    let (shell, mut cx) = two_tabs(cx, "default");
+    digit(&mut cx, "1");
+    assert_eq!(strip(&shell, &mut cx).1, "0");
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/files",
         "1 shows the first tab's folder"
     );
-    land(&shell, cx, "/files", home(), 3);
-    digit(cx, "2");
-    assert_eq!(strip(&shell, cx).1, "1");
-    assert_eq!(asked(&shell, cx), "/files/alpha");
-    land(&shell, cx, "/files/alpha", vec![row("inner", true)], 4);
+    land(&shell, &mut cx, "/files", home(), 3);
+    digit(&mut cx, "2");
+    assert_eq!(strip(&shell, &mut cx).1, "1");
+    assert_eq!(asked(&shell, &mut cx), "/files/alpha");
+    land(&shell, &mut cx, "/files/alpha", vec![row("inner", true)], 4);
     for number in 3..=9 {
-        digit(cx, &number.to_string());
-        assert_eq!(message(&shell, cx), format!("No tab {number}"));
-        assert_eq!(strip(&shell, cx).1, "1", "a missing tab moves nothing");
+        digit(&mut cx, &number.to_string());
+        assert_eq!(message(&shell, &mut cx), format!("No tab {number}"));
+        assert_eq!(strip(&shell, &mut cx).1, "1", "a missing tab moves nothing");
     }
     // Tabs.js dropCount: the count verdict goes when the count changes.
     cx.simulate_keystrokes("t");
-    assert_eq!(strip(&shell, cx).0, "3");
-    assert_eq!(message(&shell, cx), "");
+    assert_eq!(strip(&shell, &mut cx).0, "3");
+    assert_eq!(message(&shell, &mut cx), "");
     // AZERTY types & at the US 1 key, and the window's dispatch still selects the first tab.
-    key_at(cx, "&", Some("1"));
-    assert_eq!(strip(&shell, cx).1, "0");
-    close(&shell, cx);
+    key_at(&mut cx, "&", Some("1"));
+    assert_eq!(strip(&shell, &mut cx).1, "0");
+    close(&shell, &mut cx);
 }
 
 // The native sweep's grid rows: Ctrl+Return and Ctrl+KP_Enter on a file, w and Ctrl+W on the last tab.
@@ -245,16 +242,16 @@ fn ctrl_return_on_a_file_and_closing_the_last_tab_say_why_in_list_and_grid(
             (&close_tab, "tabClose", "The last tab cannot be closed"),
         ] {
             for event in events {
-                let (shell, cx) = open_in(cx, "default", view);
-                land(&shell, cx, "/files", home(), 1);
-                set_cursor(&shell, cx, 2);
-                assert_eq!(read(&shell, cx, "tabCount", &[]), "1");
-                hit(cx, event, action);
+                let (shell, mut cx) = open_in(cx, "default", view);
+                land(&shell, &mut cx, "/files", home(), 1);
+                set_cursor(&shell, &mut cx, 2);
+                assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "1");
+                hit(&mut cx, event, action);
                 let at = format!("{view} {:?}", event.keystroke);
-                assert_eq!(message(&shell, cx), said, "{at}");
-                assert_eq!(read(&shell, cx, "tabCount", &[]), "1", "{at}");
-                assert_eq!(asked(&shell, cx), "/files", "{at}");
-                close(&shell, cx);
+                assert_eq!(message(&shell, &mut cx), said, "{at}");
+                assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "1", "{at}");
+                assert_eq!(asked(&shell, &mut cx), "/files", "{at}");
+                close(&shell, &mut cx);
             }
         }
     }
@@ -264,25 +261,25 @@ fn ctrl_return_on_a_file_and_closing_the_last_tab_say_why_in_list_and_grid(
 fn a_middle_click_opens_a_folder_row_in_a_new_tab_and_a_file_row_does_nothing(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
-    let file = read(&shell, cx, "rowCentre", &["2"]);
-    middle(cx, &file);
-    assert_eq!(read(&shell, cx, "tabCount", &[]), "1");
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
+    let file = read(&shell, &mut cx, "rowCentre", &["2"]);
+    middle(&mut cx, &file);
+    assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "1");
     assert_eq!(
-        message(&shell, cx),
+        message(&shell, &mut cx),
         "",
         "Tap.js: a file has no folder to open"
     );
-    let folder = read(&shell, cx, "rowCentre", &["1"]);
-    middle(cx, &folder);
-    assert_eq!(asked(&shell, cx), "/files/beta");
-    land(&shell, cx, "/files/beta", Vec::new(), 2);
+    let folder = read(&shell, &mut cx, "rowCentre", &["1"]);
+    middle(&mut cx, &folder);
+    assert_eq!(asked(&shell, &mut cx), "/files/beta");
+    land(&shell, &mut cx, "/files/beta", Vec::new(), 2);
     assert_eq!(
-        strip(&shell, cx),
+        strip(&shell, &mut cx),
         ("2".into(), "1".into(), "files|beta".into())
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // The drawn centre of the rail row with this label.
@@ -298,25 +295,25 @@ fn rail_centre(shell: &Entity<Shell>, cx: &mut VisualTestContext, name: &str) ->
 
 #[gpui::test]
 fn a_middle_click_on_home_opens_a_tab_and_on_trash_does_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
-    let trash = rail_centre(&shell, cx, "Trash");
-    middle(cx, &trash);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
+    let trash = rail_centre(&shell, &mut cx, "Trash");
+    middle(&mut cx, &trash);
     assert_eq!(
-        read(&shell, cx, "tabCount", &[]),
+        read(&shell, &mut cx, "tabCount", &[]),
         "1",
         "PlaceMenu.js: Trash is not a tab"
     );
-    assert_eq!(asked(&shell, cx), "/files");
-    let centre = rail_centre(&shell, cx, "Home");
-    middle(cx, &centre);
-    assert_eq!(read(&shell, cx, "tabCount", &[]), "2");
-    assert_eq!(read(&shell, cx, "tabIndex", &[]), "1");
+    assert_eq!(asked(&shell, &mut cx), "/files");
+    let centre = rail_centre(&shell, &mut cx, "Home");
+    middle(&mut cx, &centre);
+    assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "2");
+    assert_eq!(read(&shell, &mut cx, "tabIndex", &[]), "1");
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         std::env::var("HOME").unwrap_or_else(|_| "/".into())
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // Places.js openEntry: a bad record says why as an error, a remote place opens only here, a file URL opens decoded.
@@ -333,42 +330,42 @@ fn a_middle_click_on_a_favourite_refuses_a_bad_or_remote_record_and_decodes_a_fi
         ),
         ("Share", "Share opens in this tab only", "false"),
     ] {
-        let (shell, cx) = open_places(cx, "default", "list", places);
-        land(&shell, cx, "/files", home(), 1);
-        let centre = rail_centre(&shell, cx, name);
-        middle(cx, &centre);
-        assert_eq!(message(&shell, cx), said, "{name}");
-        assert_eq!(read(&shell, cx, "statusError", &[]), error, "{name}");
-        assert_eq!(read(&shell, cx, "tabCount", &[]), "1", "{name}");
-        assert_eq!(asked(&shell, cx), "/files", "{name}");
-        close(&shell, cx);
+        let (shell, mut cx) = open_places(cx, "default", "list", places);
+        land(&shell, &mut cx, "/files", home(), 1);
+        let centre = rail_centre(&shell, &mut cx, name);
+        middle(&mut cx, &centre);
+        assert_eq!(message(&shell, &mut cx), said, "{name}");
+        assert_eq!(read(&shell, &mut cx, "statusError", &[]), error, "{name}");
+        assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "1", "{name}");
+        assert_eq!(asked(&shell, &mut cx), "/files", "{name}");
+        close(&shell, &mut cx);
     }
-    let (shell, cx) = open_places(cx, "default", "list", places);
-    land(&shell, cx, "/files", home(), 1);
-    let centre = rail_centre(&shell, cx, "Space");
-    middle(cx, &centre);
-    assert_eq!(read(&shell, cx, "tabCount", &[]), "2");
-    assert_eq!(asked(&shell, cx), "/tmp/a b");
-    close(&shell, cx);
+    let (shell, mut cx) = open_places(cx, "default", "list", places);
+    land(&shell, &mut cx, "/files", home(), 1);
+    let centre = rail_centre(&shell, &mut cx, "Space");
+    middle(&mut cx, &centre);
+    assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "2");
+    assert_eq!(asked(&shell, &mut cx), "/tmp/a b");
+    close(&shell, &mut cx);
 }
 
 // TabBar.qml open is tabCount > 1 in every view, so Dual draws the focused pane's strip and names every tab.
 #[gpui::test]
 fn the_dual_view_draws_and_names_every_tab(cx: &mut TestAppContext) {
-    let (shell, cx) = open_in(cx, "default", "dual");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open_in(cx, "default", "dual");
+    land(&shell, &mut cx, "/files", home(), 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_tab(0, "/files/alpha".into(), window, cx)
         })
     });
-    land(&shell, cx, "/files/alpha", vec![row("inner", true)], 2);
-    assert_eq!(read(&shell, cx, "tabBarVisible", &[]), "true");
+    land(&shell, &mut cx, "/files/alpha", vec![row("inner", true)], 2);
+    assert_eq!(read(&shell, &mut cx, "tabBarVisible", &[]), "true");
     assert_eq!(
-        strip(&shell, cx),
+        strip(&shell, &mut cx),
         ("2".into(), "1".into(), "files|alpha".into())
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[path = "tab_view_tests.rs"]

@@ -126,6 +126,15 @@ impl Menu {
             ScrollDelta::Lines(lines) => {
                 self.wheel(x, y, (lines.y * 120. / PLATFORM_SCROLL_GAIN).round() as i32)
             }
+            ScrollDelta::Pages(pages) => {
+                let Some((in_flyout, card)) = self.card_under(x, y) else {
+                    return Outcome::Nothing;
+                };
+                let page = (card.view_h / card.built.metrics.row.max(1)).max(1) as f32;
+                let steps = (-pages.y * page).round() as i32;
+                let limit = i32::try_from(card.entries.len()).unwrap_or(i32::MAX);
+                self.walk(in_flyout, steps.clamp(-limit, limit))
+            }
             ScrollDelta::Pixels(pixels) => self.touchpad(
                 x,
                 y,

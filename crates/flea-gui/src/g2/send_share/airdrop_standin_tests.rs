@@ -58,11 +58,11 @@ fn settle(cx: &mut VisualTestContext, for_ms: u64) {
 
 #[gpui::test]
 fn a_browse_that_exits_at_once_does_not_respawn_in_a_tight_loop(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, log) = stand_in("browse");
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let air = &mut shell.menu.providers.airdrop;
         air.facts(&cli);
         air.adapter = ready();
@@ -70,8 +70,8 @@ fn a_browse_that_exits_at_once_does_not_respawn_in_a_tight_loop(cx: &mut TestApp
         let acts = air.menu_opened(super::join::now_ms(), &Seen::default());
         shell.airdrop_acts(0, acts, window, cx);
     });
-    settle(cx, 2_000);
-    shell.update(cx, |shell, _| {
+    settle(&mut cx, 2_000);
+    shell.update(&mut cx, |shell, _| {
         shell.menu.providers.airdrop.menu_closed();
         shell.menu.providers.airdrop_pids.stop(Proc::Browse);
     });
@@ -87,7 +87,7 @@ fn a_browse_that_exits_at_once_does_not_respawn_in_a_tight_loop(cx: &mut TestApp
 
 #[gpui::test]
 fn two_windows_never_run_two_radios_and_the_second_reads_the_first(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, windows) = two_on_one_radio(cx, "two");
     let log = root.join("argv.log");
     let receiving: Vec<_> = windows
@@ -118,11 +118,11 @@ fn two_windows_never_run_two_radios_and_the_second_reads_the_first(cx: &mut Test
 
 #[gpui::test]
 fn what_the_receiver_saved_and_what_failed_after_accept_reach_the_footer(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, _log) = stand_in("receive");
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let air = &mut shell.menu.providers.airdrop;
         air.facts(&cli);
         air.adapter = ready();
@@ -141,12 +141,12 @@ fn what_the_receiver_saved_and_what_failed_after_accept_reach_the_footer(cx: &mu
     let started = Instant::now();
     let (mut saw_saved, mut errors) = (false, Vec::new());
     while started.elapsed() < Duration::from_secs(5) && !(saw_saved && !errors.is_empty()) {
-        settle(cx, 20);
-        let (notice, now) = said(cx);
+        settle(&mut cx, 20);
+        let (notice, now) = said(&mut cx);
         saw_saved |= notice == SAVED;
         errors = now;
     }
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         let acts = shell.menu.providers.airdrop.turn_off();
         shell.airdrop_acts(0, acts, window, cx);
     });
@@ -162,11 +162,11 @@ fn what_the_receiver_saved_and_what_failed_after_accept_reach_the_footer(cx: &mu
 
 #[gpui::test]
 fn receiving_off_while_the_look_runs_starts_no_radio(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, log) = stand_in("offwins");
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let air = &mut shell.menu.providers.airdrop;
         air.shared = Shared::queued(root.join("machine"));
         air.facts(&cli);
@@ -174,9 +174,9 @@ fn receiving_off_while_the_look_runs_starts_no_radio(cx: &mut TestAppContext) {
         shell.airdrop_receiving("everyone", &root.to_string_lossy(), window, cx);
         shell.airdrop_receiving("off", &root.to_string_lossy(), window, cx);
     });
-    settle(cx, 300);
+    settle(&mut cx, 300);
     // A radio started and stopped at once may never log, so its run count says whether one started.
-    let (radio, receiving, runs) = shell.update(cx, |shell, _| {
+    let (radio, receiving, runs) = shell.update(&mut cx, |shell, _| {
         let air = &shell.menu.providers.airdrop;
         let page = air.page("/tmp", "host");
         (air.radio, page.receiving, air.runs(Proc::Radio))
@@ -237,7 +237,7 @@ fn radio_of(cx: &mut TestAppContext, window: &gpui::WindowHandle<Shell>) -> (Rad
 
 #[gpui::test]
 fn off_on_off_in_a_reader_still_stops_the_owners_radio(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, windows) = two_on_one_radio(cx, "offonoff");
     assert_eq!(
         (
@@ -256,7 +256,7 @@ fn off_on_off_in_a_reader_still_stops_the_owners_radio(cx: &mut TestAppContext) 
     });
     cx.run_until_parked();
     // The owner looks once a second, on the test executor's clock.
-    cx.executor().advance_clock(Duration::from_millis(1_100));
+    cx.advance_clock(Duration::from_millis(1_100));
     cx.run_until_parked();
     let owner = radio_of(cx, &windows[0].0).0;
     for (window, _) in &windows {
@@ -272,7 +272,7 @@ fn off_on_off_in_a_reader_still_stops_the_owners_radio(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn a_stop_asked_as_the_reader_closes_still_reaches_the_owner(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, windows) = two_on_one_radio(cx, "offclose");
     let folder = root.to_string_lossy().into_owned();
     // The count a quit waits on, held from the Off until its stop is written.

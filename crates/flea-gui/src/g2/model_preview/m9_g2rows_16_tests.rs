@@ -248,7 +248,7 @@ fn m9_g2rows_16_hidden_column_and_quicklook_motion_rules(cx: &mut TestAppContext
         &reply("column", token, "ready", "3mf", "/c/authored.png"),
         cx
     )));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     for _ in 0..10 {
         assert_eq!(frame(cx, column), 0);
     }

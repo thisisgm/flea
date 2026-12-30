@@ -181,7 +181,7 @@ fn sidebar_toggle_keeps_the_address_reserve_in_a_narrow_toolbar() {
 fn painted(
     cx: &mut TestAppContext,
     view: View,
-) -> (gpui::Entity<ChromeView>, &mut gpui::VisualTestContext) {
+) -> (gpui::Entity<ChromeView>, gpui::VisualTestContext) {
     let catalog = Arc::new(crate::test_catalogs::english());
     let path = cx.new(|cx| PathView::new(catalog, Box::new(Unranked), cx));
     let inputs = super::super::Inputs {
@@ -208,7 +208,7 @@ fn plates(
 ) -> Vec<(usize, gpui::Hsla)> {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let ring = Sizes::at(&crate::list::Typeface::for_window(window, cx)).ring;
         let scale = window.scale_factor();
         let frame = chrome.read(cx).frame.clone();
@@ -262,34 +262,46 @@ fn view_buttons_only_draw_borderless_interaction_plates(cx: &mut TestAppContext)
     let modifiers = gpui::Modifiers::none();
     let outside = gpui::point(px(600.), px(80.));
     for (index, view) in MODES {
-        let (chrome, cx) = painted(cx, view);
+        let (chrome, mut cx) = painted(cx, view);
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
         cx.simulate_resize(gpui::size(px(1200.), px(40.)));
-        assert_eq!(plates(&chrome, cx), [], "{view:?} at rest");
+        assert_eq!(plates(&chrome, &mut cx), [], "{view:?} at rest");
         let inactive = MODES.iter().find(|(_, mode)| *mode != view).unwrap().0;
         for target in [index, inactive] {
-            let centre = chrome.read_with(cx, |chrome, _| {
+            let centre = chrome.read_with(&cx, |chrome, _| {
                 chrome.frame.borrow().controls[target]
                     .bounds
                     .unwrap()
                     .center()
             });
             cx.simulate_mouse_move(centre, None, modifiers);
-            assert_eq!(plates(&chrome, cx), [(target, hover)], "{view:?} hovered");
+            assert_eq!(
+                plates(&chrome, &mut cx),
+                [(target, hover)],
+                "{view:?} hovered"
+            );
             cx.simulate_mouse_down(centre, MouseButton::Left, modifiers);
-            assert_eq!(plates(&chrome, cx), [(target, press)], "{view:?} pressed");
+            assert_eq!(
+                plates(&chrome, &mut cx),
+                [(target, press)],
+                "{view:?} pressed"
+            );
             cx.simulate_mouse_move(outside, MouseButton::Left, modifiers);
             cx.simulate_mouse_up(outside, MouseButton::Left, modifiers);
-            assert_eq!(plates(&chrome, cx), [], "{view:?} after pointer exit");
+            assert_eq!(plates(&chrome, &mut cx), [], "{view:?} after pointer exit");
 
             cx.update(|window, cx| {
                 let handle = chrome.read(cx).focus[target].clone();
                 window.focus(&handle, cx);
             });
-            assert_eq!(plates(&chrome, cx), [(target, focus)], "{view:?} focused");
+            assert_eq!(
+                plates(&chrome, &mut cx),
+                [(target, focus)],
+                "{view:?} focused"
+            );
             cx.update(|window, cx| window.blur(cx));
-            assert_eq!(plates(&chrome, cx), [], "{view:?} after blur");
+            assert_eq!(plates(&chrome, &mut cx), [], "{view:?} after blur");
         }
         cx.update(|window, _| window.remove_window());
     }
@@ -301,7 +313,7 @@ mod view_ink_tests;
 #[gpui::test]
 fn search_stays_in_the_toolbar_of_every_view(cx: &mut TestAppContext) {
     for (_, view) in MODES {
-        let (chrome, cx) = painted(cx, view);
+        let (chrome, mut cx) = painted(cx, view);
         cx.simulate_resize(gpui::size(px(1200.), px(40.)));
         let events = Rc::new(RefCell::new(Vec::new()));
         let seen = events.clone();
@@ -310,8 +322,8 @@ fn search_stays_in_the_toolbar_of_every_view(cx: &mut TestAppContext) {
                 seen.borrow_mut().push(*action)
             })
         });
-        plates(&chrome, cx);
-        let (search, filter) = chrome.read_with(cx, |chrome, _| {
+        plates(&chrome, &mut cx);
+        let (search, filter) = chrome.read_with(&cx, |chrome, _| {
             let frame = chrome.frame.borrow();
             let search = frame.controls[2];
             assert!(search.visible && search.enabled, "{view:?}");
@@ -329,11 +341,11 @@ fn search_stays_in_the_toolbar_of_every_view(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_narrow_grid_toolbar_gives_search_up_before_the_path(cx: &mut TestAppContext) {
-    let (chrome, cx) = painted(cx, View::Grid);
+    let (chrome, mut cx) = painted(cx, View::Grid);
     let mut shown = Vec::new();
     for width in (350..=900).step_by(10) {
         cx.simulate_resize(gpui::size(px(width as f32), px(40.)));
-        plates(&chrome, cx);
+        plates(&chrome, &mut cx);
         let (search, path, caption) = cx.update(|window, cx| {
             let caption = f32::from(crate::list::Typeface::for_window(window, cx).caption);
             let controls = chrome.read(cx).frame.borrow().controls;
@@ -353,11 +365,11 @@ fn a_narrow_grid_toolbar_gives_search_up_before_the_path(cx: &mut TestAppContext
     assert!(shown.is_sorted(), "Search appears once as the window grows");
     // Without the Preview toggle, Search fits at narrower widths while keeping the same path reserve.
     let first_with_preview = shown.iter().position(|&v| v).unwrap();
-    chrome.update(cx, |chrome, _| chrome.inputs.preview = None);
+    chrome.update(&mut cx, |chrome, _| chrome.inputs.preview = None);
     let mut without_preview = Vec::new();
     for width in (350..=900).step_by(10) {
         cx.simulate_resize(gpui::size(px(width as f32), px(40.)));
-        plates(&chrome, cx);
+        plates(&chrome, &mut cx);
         let (search, path, caption) = cx.update(|window, cx| {
             let caption = f32::from(crate::list::Typeface::for_window(window, cx).caption);
             let controls = chrome.read(cx).frame.borrow().controls;

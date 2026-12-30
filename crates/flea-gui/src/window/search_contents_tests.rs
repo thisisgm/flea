@@ -248,8 +248,7 @@ fn m9_g2rows_12_match_blocks_publish_as_one_generation(cx: &mut TestAppContext) 
             "lines alone never present"
         );
     });
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(10));
+    cx.advance_clock(std::time::Duration::from_millis(10));
     snapshot(cx, handle, 6, 16, "src/main.rs", true);
     edit(cx, handle, |shell, _, _| {
         let stamps = shell.panes[0].as_ref().unwrap().search.owner.session.stamps;

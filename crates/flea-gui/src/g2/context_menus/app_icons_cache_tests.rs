@@ -2,9 +2,7 @@ use super::*;
 use gpui::AppContext;
 
 fn icon() -> Arc<RenderImage> {
-    Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(1, 1),
-    )]))
+    Arc::new(crate::image_frame::still(image::RgbaImage::new(1, 1)))
 }
 
 #[test]
@@ -45,8 +43,8 @@ fn atomicity_icon_completions_share_a_window_frame(cx: &mut gpui::TestAppContext
         }
     });
     cx.update_window(window.into(), |_, window, cx| {
-        assert_eq!(window.simulate_next_frame(cx), 1);
-        assert_eq!(window.simulate_next_frame(cx), 0);
+        assert_eq!(window.run_next_frame_callbacks(cx), 1);
+        assert_eq!(window.run_next_frame_callbacks(cx), 0);
     })
     .unwrap();
     assert_eq!(notifications.get(), 1);
@@ -154,8 +152,8 @@ fn app_icons_share_pending_rasters_and_notify_live_watchers(cx: &mut gpui::TestA
     for (window, (_, notifications, _subscription)) in live.into_iter().zip(observers) {
         assert_eq!(notifications.get(), 0);
         cx.update_window(window.into(), |_, window, cx| {
-            assert_eq!(window.simulate_next_frame(cx), 1);
-            assert_eq!(window.simulate_next_frame(cx), 0);
+            assert_eq!(window.run_next_frame_callbacks(cx), 1);
+            assert_eq!(window.run_next_frame_callbacks(cx), 0);
         })
         .unwrap();
         assert_eq!(notifications.get(), 1);
@@ -204,7 +202,7 @@ fn atomicity_icon_eviction_releases_the_active_window_atlas(cx: &mut gpui::TestA
     let path = fixture_icon_path();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let evicted = handle
@@ -234,7 +232,7 @@ fn atomicity_icon_eviction_releases_the_active_window_atlas(cx: &mut gpui::TestA
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let new_icon = held_at(&path, 16., window, cx).unwrap();
         assert!(window.has_image_atlas_entry(&new_icon));
         assert!(!window.has_image_atlas_entry(&evicted));

@@ -22,7 +22,7 @@ fn name(cx: &mut TestAppContext, folder: bool) {
     f.listing
         .say(Line::Reply(r#"{"t":"listed","n":1,"path":"/d"}"#.into()));
     f.listing.say(Line::Reply(r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"sub","d":true,"s":0,"m":0,"p":16877,"i":"folder"}]}"#.into()));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     if folder {
         let at = f.cx.debug_bounds("picker-new-folder").unwrap().center();
         f.cx.simulate_click(at, Modifiers::none());

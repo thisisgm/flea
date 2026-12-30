@@ -62,31 +62,31 @@ fn wait_for_raster(shell: &gpui::Entity<crate::state::Shell>, cx: &mut gpui::Vis
 #[gpui::test]
 fn plain_picture_draws_bar_and_fits_below_it_when_name_bar_enabled(cx: &mut TestAppContext) {
     let root = picture_dir("plain", false);
-    let (shell, cx, mut requests) = opened_at(cx, &root);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, mut requests) = opened_at(cx, &root);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.to_string_lossy(),
         vec![file("shot.png", "image-x-generic")],
         1,
     );
-    set_cursor(&shell, cx, 0);
-    press(cx, "space");
+    set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
     let asks = sent(&mut requests, "meta");
     assert_eq!(asks.len(), 1);
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"meta","row":0,"token":{},"w":1600,"h":1200,"orient":1,"target":""}}"#,
             token(&asks[0])
         ),
     );
-    wait_for_raster(&shell, cx);
-    assert!(matches!(body(&shell, cx), Some(Body::Image { .. })));
+    wait_for_raster(&shell, &mut cx);
+    assert!(matches!(body(&shell, &mut cx), Some(Body::Image { .. })));
     let card = cx.debug_bounds("pv1-card").expect("image card draws");
     let bar = cx.debug_bounds("pv1-bar").expect("name bar draws");
     let picture = cx.debug_bounds("pv1-picture").expect("picture draws");
@@ -104,44 +104,46 @@ fn plain_picture_draws_bar_and_fits_below_it_when_name_bar_enabled(cx: &mut Test
     assert_eq!(picture.size.width, px(723.));
     // Tab focuses Close and Enter closes Quick Look.
     cx.simulate_keystrokes("tab");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, cx| {
+        shell.read_with(&cx, |shell, cx| {
             shell.quick_look.as_ref().unwrap().view.read(cx).focused()
         }),
         Some(Hit::Close)
     );
     cx.simulate_keystrokes("enter");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
-    close(&shell, cx);
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn symlinked_picture_keeps_its_single_link_bar_when_name_bar_enabled(cx: &mut TestAppContext) {
     let root = picture_dir("link", true);
-    let (shell, cx, mut requests) = opened_at(cx, &root);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, mut requests) = opened_at(cx, &root);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
     });
     let mut row = file("shot.png", "image-x-generic");
     row.mode = 0o120777;
     row.link = Some("photo.png".into());
-    land(&shell, cx, &root.to_string_lossy(), vec![row], 1);
-    set_cursor(&shell, cx, 0);
-    press(cx, "space");
+    land(&shell, &mut cx, &root.to_string_lossy(), vec![row], 1);
+    set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
     let asks = sent(&mut requests, "meta");
     assert_eq!(asks.len(), 1);
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"meta","row":0,"token":{},"w":1600,"h":1200,"orient":1,"target":"photo.png"}}"#,
             token(&asks[0])
         ),
     );
-    wait_for_raster(&shell, cx);
-    assert!(matches!(body(&shell, cx), Some(Body::Link { target, .. }) if target == "→ photo.png"));
+    wait_for_raster(&shell, &mut cx);
+    assert!(
+        matches!(body(&shell, &mut cx), Some(Body::Link { target, .. }) if target == "→ photo.png")
+    );
     let card = cx.debug_bounds("pv1-card").expect("image card draws");
     let bar = cx.debug_bounds("pv1-bar").expect("link bar draws");
     let picture = cx.debug_bounds("pv1-picture").expect("picture draws");
@@ -157,39 +159,39 @@ fn symlinked_picture_keeps_its_single_link_bar_when_name_bar_enabled(cx: &mut Te
         picture.size.height + bar.size.height
     );
     assert_eq!(picture.size.width, px(723.));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn toggling_name_bar_live_updates_picture_and_clears_close_focus(cx: &mut TestAppContext) {
     let root = picture_dir("live", false);
-    let (shell, cx, mut requests) = opened_at(cx, &root);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, mut requests) = opened_at(cx, &root);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.to_string_lossy(),
         vec![file("shot.png", "image-x-generic")],
         1,
     );
-    set_cursor(&shell, cx, 0);
-    press(cx, "space");
+    set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
     let asks = sent(&mut requests, "meta");
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"meta","row":0,"token":{},"w":1600,"h":1200,"orient":1,"target":""}}"#,
             token(&asks[0])
         ),
     );
-    wait_for_raster(&shell, cx);
+    wait_for_raster(&shell, &mut cx);
     cx.simulate_keystrokes("tab");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, cx| {
+        shell.read_with(&cx, |shell, cx| {
             shell.quick_look.as_ref().unwrap().view.read(cx).focused()
         }),
         Some(Hit::Close)
@@ -200,37 +202,37 @@ fn toggling_name_bar_live_updates_picture_and_clears_close_focus(cx: &mut TestAp
             shell.apply_settings(off.clone(), window, cx)
         });
     });
-    wait_for_raster(&shell, cx);
+    wait_for_raster(&shell, &mut cx);
     assert!(cx.debug_bounds("pv1-bar").is_none(), "bar leaves live");
     let card = cx.debug_bounds("pv1-card").expect("image card draws");
     let picture = cx.debug_bounds("pv1-picture").expect("picture draws");
     assert_eq!(picture.origin.y, card.origin.y);
     assert_eq!(picture.size.height, card.size.height);
     assert_eq!(
-        shell.read_with(cx, |shell, cx| {
+        shell.read_with(&cx, |shell, cx| {
             shell.quick_look.as_ref().unwrap().view.read(cx).focused()
         }),
         None
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 fn check_media(cx: &mut TestAppContext, name: &str, kind: &str, enabled: bool) -> (f32, u32, f32) {
-    let (shell, cx, _requests, script) = mounted(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _requests, script) = mounted(cx);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data =
             jsondoc::parse(&format!(r#"{{"preview":{{"nameBar":{enabled}}}}}"#)).unwrap();
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file(name, &format!("{kind}-generic"))],
         2,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     assert!(script.feeds.borrow()[0].event(Event::Loaded {
         video: kind == "video",
         duration_ms: 20_000,
@@ -238,7 +240,7 @@ fn check_media(cx: &mut TestAppContext, name: &str, kind: &str, enabled: bool) -
     if kind == "video" {
         script.frame();
     }
-    draw(cx);
+    draw(&mut cx);
     let card = cx.debug_bounds("pv1-card").expect("media card draws");
     let media = cx.debug_bounds("pv1-media").expect("media surface draws");
     let resized_h = script
@@ -268,30 +270,30 @@ fn check_media(cx: &mut TestAppContext, name: &str, kind: &str, enabled: bool) -
             })
         };
         cx.simulate_keystrokes("tab");
-        draw(cx);
-        assert_eq!(focus(cx), Some(Hit::Close));
+        draw(&mut cx);
+        assert_eq!(focus(&mut cx), Some(Hit::Close));
         cx.simulate_keystrokes("tab");
-        draw(cx);
-        assert_eq!(focus(cx), Some(Hit::Volume));
+        draw(&mut cx);
+        assert_eq!(focus(&mut cx), Some(Hit::Volume));
         cx.simulate_keystrokes("tab");
-        draw(cx);
-        assert_eq!(focus(cx), None);
+        draw(&mut cx);
+        assert_eq!(focus(&mut cx), None);
         cx.simulate_keystrokes("shift-tab");
-        draw(cx);
-        assert_eq!(focus(cx), Some(Hit::Volume));
+        draw(&mut cx);
+        assert_eq!(focus(&mut cx), Some(Hit::Volume));
         cx.simulate_keystrokes("shift-tab");
-        draw(cx);
-        assert_eq!(focus(cx), Some(Hit::Close));
+        draw(&mut cx);
+        assert_eq!(focus(&mut cx), Some(Hit::Close));
         cx.simulate_keystrokes("enter");
-        draw(cx);
-        assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
+        draw(&mut cx);
+        assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
     } else {
         assert!(cx.debug_bounds("pv1-bar").is_none());
         assert_eq!(media.origin.y, card.origin.y + px(1.));
         assert_eq!(media.size.height, card.size.height - px(2.));
     }
     let scale = cx.update(|window, _| window.scale_factor());
-    close(&shell, cx);
+    close(&shell, &mut cx);
     (f32::from(media.size.height), resized_h, scale)
 }
 
@@ -311,12 +313,12 @@ fn video_and_audio_size_cleanly_below_name_bar_when_enabled(cx: &mut TestAppCont
 
 #[gpui::test]
 fn archive_keeps_its_own_heading_with_no_bar_when_name_bar_enabled(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _script) = mounted(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _requests, _script) = mounted(cx);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
     });
-    open_kind(&shell, cx, "pack.zip");
-    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+    open_kind(&shell, &mut cx, "pack.zip");
+    let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
         panic!("archive mounted")
     };
     let View::Archive(view) = doc.view else {
@@ -333,32 +335,32 @@ fn archive_keeps_its_own_heading_with_no_bar_when_name_bar_enabled(cx: &mut Test
             assert!(view.answered("/files/pack.zip", meta.clone(), cx))
         })
     });
-    draw(cx);
+    draw(&mut cx);
     assert!(
         cx.debug_bounds("pv1-bar").is_none(),
         "archives keep their own name heading even with preview.nameBar on"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn floating_video_with_known_source_tightens_card_around_video_under_name_bar(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _requests, script) = mounted(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _requests, script) = mounted(cx);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("clip.mp4", "video-generic")],
         2,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     assert!(script.feeds.borrow()[0].event(Event::Loaded {
         video: true,
         duration_ms: 20_000,
@@ -368,7 +370,7 @@ fn floating_video_with_known_source_tightens_card_around_video_under_name_bar(
         height: 900,
     }));
     script.frame();
-    draw(cx);
+    draw(&mut cx);
     let card = cx.debug_bounds("pv1-card").expect("video card draws");
     let bar = cx.debug_bounds("pv1-bar").expect("video name bar draws");
     let media = cx.debug_bounds("pv1-media").expect("video surface draws");
@@ -382,5 +384,5 @@ fn floating_video_with_known_source_tightens_card_around_video_under_name_bar(
         (video_h * 1200. / 900.).round(),
         "4:3 video card narrows to fitted video width with zero pillarbox strips"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

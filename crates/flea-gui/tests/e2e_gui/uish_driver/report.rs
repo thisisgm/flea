@@ -62,15 +62,20 @@ impl Host {
         let file = self.capture_file(identity);
         let mut visual = VisualTestContext::from_window(window.into(), &self.cx);
         let raster = visual.update(|window, _| match window.render_to_image() {
-            Ok(image) => match fs::write(&file, image.as_raw()) {
-                Ok(()) => object([
-                    ("status", text("available")),
-                    ("path", text(file.display())),
-                    ("width", number(image.width())),
-                    ("height", number(image.height())),
-                ]),
-                Err(error) => object([("status", text("unsupported")), ("reason", text(error))]),
-            },
+            Ok(image) => {
+                let image = image.into_rgba();
+                match fs::write(&file, image.as_raw()) {
+                    Ok(()) => object([
+                        ("status", text("available")),
+                        ("path", text(file.display())),
+                        ("width", number(image.width())),
+                        ("height", number(image.height())),
+                    ]),
+                    Err(error) => {
+                        object([("status", text("unsupported")), ("reason", text(error))])
+                    }
+                }
+            }
             Err(error) => object([("status", text("unsupported")), ("reason", text(error))]),
         });
         capabilities(raster)

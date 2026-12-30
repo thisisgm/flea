@@ -23,35 +23,35 @@ pub(super) fn check_superseded(cx: &mut TestAppContext, original: Original) {
             (Step::Reload, Step::Retry),
             (Step::Reload, Step::Back),
         ] {
-            let (shell, cx, _) = open_deep(cx, view, 217.);
+            let (shell, mut cx, _) = open_deep(cx, view, 217.);
             if matches!(first_step, Step::Up) {
-                step(&shell, cx, 0, Step::OpenCursor);
-                serve(&shell, cx, 0, &target, &child());
+                step(&shell, &mut cx, 0, Step::OpenCursor);
+                serve(&shell, &mut cx, 0, &target, &child());
             }
 
             let (backend, mut wire) = Backend::test_window_lines();
-            shell.update(cx, |shell, _| {
+            shell.update(&mut cx, |shell, _| {
                 shell.panes[0].as_mut().unwrap().backend = Some(backend);
             });
             let scenario = format!("{view} {first_step:?} -> {replacement:?} {original:?}");
             let reload_retry = matches!((&first_step, &replacement), (Step::Reload, Step::Retry));
-            step(&shell, cx, 0, first_step);
+            step(&shell, &mut cx, 0, first_step);
             let first = take_list(&mut wire);
             assert_eq!(
                 field_str(&first, "select").as_deref(),
                 Some(target.as_str()),
                 "{scenario}"
             );
-            wait_out(&shell, cx, "/files");
+            wait_out(&shell, &mut cx, "/files");
 
             if matches!(replacement, Step::Back) {
-                step(&shell, cx, 0, Step::Open("/other".into()));
+                step(&shell, &mut cx, 0, Step::Open("/other".into()));
                 assert_eq!(
                     field_str(&take_list(&mut wire), "path").as_deref(),
                     Some("/other")
                 );
             }
-            step(&shell, cx, 0, replacement);
+            step(&shell, &mut cx, 0, replacement);
             let current = take_list(&mut wire);
             assert_eq!(field_str(&current, "path").as_deref(), Some("/files"));
             let current_select = field_str(&current, "select");
@@ -67,7 +67,7 @@ pub(super) fn check_superseded(cx: &mut TestAppContext, original: Original) {
                 })
             });
             std::iter::from_fn(&mut wire).for_each(drop);
-            let stale = shell.read_with(cx, |shell, _| {
+            let stale = shell.read_with(&cx, |shell, _| {
                 shell.panes[0].as_ref().unwrap().pane.greatest_listing + 1
             });
             let listing = stale + 1;
@@ -76,13 +76,15 @@ pub(super) fn check_superseded(cx: &mut TestAppContext, original: Original) {
                     // The selected row was missing from the first scan.
                     let mut missing = all.clone();
                     missing.remove(DEEP);
-                    answer_list(&shell, cx, &first, &missing, 0, stale);
-                    cx.executor().advance_clock(Duration::from_millis(400));
+                    answer_list(&shell, &mut cx, &first, &missing, 0, stale);
+                    cx.advance_clock(Duration::from_millis(400));
                     cx.run_until_parked();
                 }
-                Original::Deep => answer_list(&shell, cx, &first, &all, deep_start(&first), stale),
+                Original::Deep => {
+                    answer_list(&shell, &mut cx, &first, &all, deep_start(&first), stale)
+                }
             }
-            let accepted_original = shell.read_with(cx, |shell, _| {
+            let accepted_original = shell.read_with(&cx, |shell, _| {
                 let pane = &shell.panes[0].as_ref().unwrap().pane;
                 pane.greatest_listing == stale
                     || pane
@@ -91,7 +93,7 @@ pub(super) fn check_superseded(cx: &mut TestAppContext, original: Original) {
                         .as_ref()
                         .is_some_and(|pending| pending.ready.is_some())
             });
-            answer_list(&shell, cx, &current, &all, current_start, listing);
+            answer_list(&shell, &mut cx, &current, &all, current_start, listing);
             // The backend answers every top-window request from its latest scan.
             let top_count = std::iter::from_fn(&mut wire)
                 .find(|line| {
@@ -102,7 +104,7 @@ pub(super) fn check_superseded(cx: &mut TestAppContext, original: Original) {
             if let Some(count) = top_count {
                 receive(
                     &shell,
-                    cx,
+                    &mut cx,
                     0,
                     BackendEvent::Reply(Reply::Rows {
                         start: 0,
@@ -111,13 +113,13 @@ pub(super) fn check_superseded(cx: &mut TestAppContext, original: Original) {
                     }),
                 );
             }
-            cx.executor().advance_clock(Duration::from_millis(400));
+            cx.advance_clock(Duration::from_millis(400));
             cx.run_until_parked();
             // A helper that infers a window's generation from the pane would rescue a stuck swap.
-            if !shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()) {
-                serve(&shell, cx, 0, "/files", &all);
+            if !shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()) {
+                serve(&shell, &mut cx, 0, "/files", &all);
             }
-            let actual = shell.read_with(cx, |shell, _| {
+            let actual = shell.read_with(&cx, |shell, _| {
                 let host = shell.panes[0].as_ref().unwrap();
                 let pane = &host.pane;
                 let scroll = host
@@ -138,7 +140,7 @@ pub(super) fn check_superseded(cx: &mut TestAppContext, original: Original) {
             if actual != expected {
                 failures.push(format!("{scenario}: {actual:?}, expected {expected:?}"));
             }
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
     assert!(

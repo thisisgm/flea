@@ -27,21 +27,21 @@ fn image(cx: &mut TestAppContext, linked: bool) {
     if linked {
         std::os::unix::fs::symlink("photo.png", root.join("link.png")).unwrap();
     }
-    let (shell, cx, mut requests) = opened_at(cx, &root);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root);
     let mut row = file("link.png", "image-x-generic");
     if linked {
         row.mode = 0o120777;
         row.link = Some("photo.png".into());
     }
-    land(&shell, cx, &root.to_string_lossy(), vec![row], 1);
-    set_cursor(&shell, cx, 0);
-    press(cx, "space");
+    land(&shell, &mut cx, &root.to_string_lossy(), vec![row], 1);
+    set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
     let asks = sent(&mut requests, "meta");
     assert_eq!(asks.len(), 1);
     let target = if linked { "photo.png" } else { "" };
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"meta","row":0,"token":{},"w":1600,"h":1200,"orient":1,"target":"{target}"}}"#,
             token(&asks[0])
@@ -49,8 +49,8 @@ fn image(cx: &mut TestAppContext, linked: bool) {
     );
     let start = std::time::Instant::now();
     loop {
-        draw(cx);
-        if shell.read_with(cx, |shell, cx| {
+        draw(&mut cx);
+        if shell.read_with(&cx, |shell, cx| {
             shell
                 .quick_look
                 .as_ref()
@@ -74,7 +74,7 @@ fn image(cx: &mut TestAppContext, linked: bool) {
         .expect("the target image draws");
     if linked {
         assert!(
-            matches!(body(&shell, cx), Some(Body::Link { target, .. }) if target == "→ photo.png")
+            matches!(body(&shell, &mut cx), Some(Body::Link { target, .. }) if target == "→ photo.png")
         );
         let bar = cx.debug_bounds("pv1-bar").expect("the link bar draws");
         assert!(cx.debug_bounds("pv1-bar-mark:flea-mark:symlink").is_some());
@@ -83,7 +83,7 @@ fn image(cx: &mut TestAppContext, linked: bool) {
         assert_eq!(picture.origin.y, bar.origin.y + bar.size.height);
         assert_eq!(picture.size.height, card.size.height - bar.size.height);
         assert_eq!(picture.size.width, px(725.));
-        assert!(shell.read_with(cx, |shell, cx| {
+        assert!(shell.read_with(&cx, |shell, cx| {
             shell
                 .quick_look
                 .as_ref()
@@ -96,13 +96,13 @@ fn image(cx: &mut TestAppContext, linked: bool) {
                 == "link.png"
         }));
     } else {
-        assert!(matches!(body(&shell, cx), Some(Body::Image { .. })));
+        assert!(matches!(body(&shell, &mut cx), Some(Body::Image { .. })));
         assert!(cx.debug_bounds("pv1-bar").is_none());
         assert_eq!(picture.origin.y, card.origin.y);
         assert_eq!(picture.size.height, card.size.height);
         assert_eq!(picture.size.width, px(765.));
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]

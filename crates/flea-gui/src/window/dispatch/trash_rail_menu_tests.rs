@@ -12,12 +12,12 @@ mod count;
 #[gpui::test]
 fn a_stationary_right_click_paints_the_trash_sidebar_menu(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (shell, cx) = open(cx, true);
-    let (_, at) = row(&shell, cx, Kind::Trash);
+    let (shell, mut cx) = open(cx, true);
+    let (_, at) = row(&shell, &mut cx, Kind::Trash);
     let handle = cx.update(|window, _| window.window_handle());
-    let native = cx.cx.test_window(handle);
+    let native = cx.cx.platform().window(handle).unwrap();
     // The click and its first draw share one update, so only frames the platform was asked for follow.
-    let mut seen = cx.update(|window, cx| {
+    cx.update(|window, cx| {
         window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
                 position: at,
@@ -37,22 +37,17 @@ fn a_stationary_right_click_paints_the_trash_sidebar_menu(cx: &mut TestAppContex
             }),
             cx,
         );
-        let seen = native.frame_wake_count();
-        window.draw(cx).clear(cx);
-        seen
+        window.draw(cx);
     });
     cx.run_until_parked();
     // Deliver subsequent frames only if the platform was asked to draw them.
     for _ in 0..4 {
-        let wakes = native.frame_wake_count();
-        if wakes == seen {
+        if !native.simulate_scheduled_frame() {
             break;
         }
-        seen = wakes;
-        cx.simulate_frame_request(gpui::RequestFrameOptions::default());
         cx.run_until_parked();
     }
-    let frame = shell.read_with(cx, |shell, _| {
+    let frame = shell.read_with(&cx, |shell, _| {
         shell
             .menu
             .menu
@@ -76,12 +71,12 @@ fn a_stationary_right_click_paints_the_trash_sidebar_menu(cx: &mut TestAppContex
         painted,
         "the first click must schedule a frame that paints the menu"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
-fn opened_menu(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open(cx, true);
-    shell.update_in(cx, |shell, window, cx| {
+fn opened_menu(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open(cx, true);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.mount_trash(window, cx);
         shell
             .trash
@@ -91,9 +86,9 @@ fn opened_menu(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContex
             .update(cx, |pane, _| pane.monitor_start = None);
         shell.rail_trash_count(1, cx);
     });
-    settle(cx);
-    let (_, at) = row(&shell, cx, Kind::Trash);
-    click(cx, at, MouseButton::Right);
+    settle(&mut cx);
+    let (_, at) = row(&shell, &mut cx, Kind::Trash);
+    click(&mut cx, at, MouseButton::Right);
     (shell, cx)
 }
 
@@ -133,11 +128,11 @@ fn reply(shell: &Entity<Shell>, cx: &mut VisualTestContext, op: &str, fields: &s
 
 #[gpui::test]
 fn emptying_trash_from_the_sidebar_keeps_the_folder_visible(cx: &mut TestAppContext) {
-    let (shell, cx) = opened_menu(cx);
+    let (shell, mut cx) = opened_menu(cx);
     super::super::test_shell::sent();
-    click_empty(&shell, cx);
-    assert!(!shell.read_with(cx, |shell, cx| shell.trash_opened(cx)));
-    unchanged(&shell, cx);
+    click_empty(&shell, &mut cx);
+    assert!(!shell.read_with(&cx, |shell, cx| shell.trash_opened(cx)));
+    unchanged(&shell, &mut cx);
     let lines = super::super::test_shell::sent();
     assert!(lines
         .iter()
@@ -145,19 +140,19 @@ fn emptying_trash_from_the_sidebar_keeps_the_folder_visible(cx: &mut TestAppCont
     assert!(!lines.iter().any(|line| line.contains(r#""op":"delete""#)));
     reply(
         &shell,
-        cx,
+        &mut cx,
         "prepare",
         r#""all":true,"token":5,"count":1,"bytes":13"#,
     );
-    assert!(!shell.read_with(cx, |shell, cx| shell.trash_opened(cx)));
-    click_card(&shell, cx, "danger");
+    assert!(!shell.read_with(&cx, |shell, cx| shell.trash_opened(cx)));
+    click_card(&shell, &mut cx, "danger");
     assert!(super::super::test_shell::sent()
         .iter()
         .any(|line| line.contains(r#""op":"delete""#) && line.contains(r#""token":5"#)));
-    reply(&shell, cx, "delete", r#""done":1,"failed":0"#);
-    assert!(!shell.read_with(cx, |shell, cx| shell.trash_opened(cx)));
-    unchanged(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    reply(&shell, &mut cx, "delete", r#""done":1,"failed":0"#);
+    assert!(!shell.read_with(&cx, |shell, cx| shell.trash_opened(cx)));
+    unchanged(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn click_card(shell: &Entity<Shell>, cx: &mut VisualTestContext, button: &str) {
@@ -174,41 +169,41 @@ fn click_card(shell: &Entity<Shell>, cx: &mut VisualTestContext, button: &str) {
 
 #[gpui::test]
 fn cancelling_sidebar_empty_trash_releases_the_review_without_deleting(cx: &mut TestAppContext) {
-    let (shell, cx) = opened_menu(cx);
-    click_empty(&shell, cx);
+    let (shell, mut cx) = opened_menu(cx);
+    click_empty(&shell, &mut cx);
     reply(
         &shell,
-        cx,
+        &mut cx,
         "prepare",
         r#""all":true,"token":5,"count":1,"bytes":13"#,
     );
     super::super::test_shell::sent();
-    click_card(&shell, cx, "cancel");
+    click_card(&shell, &mut cx, "cancel");
     let lines = super::super::test_shell::sent();
     assert!(lines.iter().any(|line| line.contains(r#""op":"cancel""#)));
     assert!(!lines.iter().any(|line| line.contains(r#""op":"delete""#)));
-    reply(&shell, cx, "cancel", r#""cancelled":true"#);
-    assert!(!shell.read_with(cx, |shell, cx| shell.trash_opened(cx)));
-    unchanged(&shell, cx);
-    let (_, at) = row(&shell, cx, Kind::Trash);
-    click(cx, at, MouseButton::Right);
-    click_empty(&shell, cx);
+    reply(&shell, &mut cx, "cancel", r#""cancelled":true"#);
+    assert!(!shell.read_with(&cx, |shell, cx| shell.trash_opened(cx)));
+    unchanged(&shell, &mut cx);
+    let (_, at) = row(&shell, &mut cx, Kind::Trash);
+    click(&mut cx, at, MouseButton::Right);
+    click_empty(&shell, &mut cx);
     reply(
         &shell,
-        cx,
+        &mut cx,
         "prepare",
         r#""all":true,"token":6,"count":1,"bytes":13"#,
     );
-    assert!(!read(&shell, cx, "trashControlCentre", &["danger"]).is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert!(!read(&shell, &mut cx, "trashControlCentre", &["danger"]).is_empty());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn keyboard_empty_trash_from_the_sidebar_escapes_then_deletes_in_place(cx: &mut TestAppContext) {
-    let (shell, cx) = opened_menu(cx);
+    let (shell, mut cx) = opened_menu(cx);
     cx.simulate_keystrokes("escape");
-    settle(cx);
-    let (index, _) = row(&shell, cx, Kind::Trash);
+    settle(&mut cx);
+    let (index, _) = row(&shell, &mut cx, Kind::Trash);
     let menu = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
@@ -227,61 +222,61 @@ fn keyboard_empty_trash_from_the_sidebar_escapes_then_deletes_in_place(cx: &mut 
         settle(cx);
         choose(shell, cx, "emptyTrash");
     };
-    menu(&shell, cx);
+    menu(&shell, &mut cx);
     let (first, second) = (
         r#""all":true,"token":5,"count":1,"bytes":13"#,
         r#""all":true,"token":6,"count":1,"bytes":13"#,
     );
-    reply(&shell, cx, "prepare", first);
-    assert!(!read(&shell, cx, "trashControlCentre", &["danger"]).is_empty());
+    reply(&shell, &mut cx, "prepare", first);
+    assert!(!read(&shell, &mut cx, "trashControlCentre", &["danger"]).is_empty());
     super::super::test_shell::sent();
     cx.simulate_keystrokes("escape");
-    settle(cx);
+    settle(&mut cx);
     let lines = super::super::test_shell::sent();
     assert!(lines.iter().any(|line| line.contains(r#""op":"cancel""#)));
     assert!(!lines.iter().any(|line| line.contains(r#""op":"delete""#)));
-    reply(&shell, cx, "cancel", r#""cancelled":true"#);
-    assert!(!shell.read_with(cx, |shell, cx| shell.trash_opened(cx)));
-    let pane = shell.read_with(cx, |shell, _| shell.trash.as_ref().unwrap().pane.clone());
-    assert!(!pane.read_with(cx, |pane, _| pane.view().busy()));
-    unchanged(&shell, cx);
-    menu(&shell, cx);
-    reply(&shell, cx, "prepare", second);
+    reply(&shell, &mut cx, "cancel", r#""cancelled":true"#);
+    assert!(!shell.read_with(&cx, |shell, cx| shell.trash_opened(cx)));
+    let pane = shell.read_with(&cx, |shell, _| shell.trash.as_ref().unwrap().pane.clone());
+    assert!(!pane.read_with(&cx, |pane, _| pane.view().busy()));
+    unchanged(&shell, &mut cx);
+    menu(&shell, &mut cx);
+    reply(&shell, &mut cx, "prepare", second);
     cx.simulate_keystrokes("tab enter");
-    settle(cx);
+    settle(&mut cx);
     assert!(super::super::test_shell::sent()
         .iter()
         .any(|line| line.contains(r#""op":"delete""#) && line.contains(r#""token":6"#)));
-    reply(&shell, cx, "delete", r#""done":1,"failed":0"#);
-    assert!(!shell.read_with(cx, |shell, cx| shell.trash_opened(cx)));
-    unchanged(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    reply(&shell, &mut cx, "delete", r#""done":1,"failed":0"#);
+    assert!(!shell.read_with(&cx, |shell, cx| shell.trash_opened(cx)));
+    unchanged(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn opening_trash_under_a_sidebar_review_keeps_the_card_over_the_folder(cx: &mut TestAppContext) {
-    let (shell, cx) = opened_menu(cx);
-    click_empty(&shell, cx);
+    let (shell, mut cx) = opened_menu(cx);
+    click_empty(&shell, &mut cx);
     reply(
         &shell,
-        cx,
+        &mut cx,
         "prepare",
         r#""all":true,"token":5,"count":1,"bytes":13"#,
     );
-    let pane = shell.read_with(cx, |shell, _| shell.trash.as_ref().unwrap().pane.clone());
+    let pane = shell.read_with(&cx, |shell, _| shell.trash.as_ref().unwrap().pane.clone());
     // The next draw hands focus back, so focus is read in the same update and again after it.
-    let (taken, stolen) = shell.update_in(cx, |shell, window, cx| {
+    let (taken, stolen) = shell.update_in(&mut cx, |shell, window, cx| {
         let taken = shell.trash_action("openTrash", window, cx);
         (taken, pane.read(cx).focus.is_focused(window))
     });
-    settle(cx);
+    settle(&mut cx);
     let stolen_later = cx.update(|window, cx| pane.read(cx).focus.is_focused(window));
     assert!(
         taken && !stolen && !stolen_later,
         "the hidden Trash pane must not take the keyboard"
     );
-    assert!(!shell.read_with(cx, |shell, cx| shell.trash_opened(cx)));
-    assert!(!read(&shell, cx, "trashControlCentre", &["danger"]).is_empty());
-    unchanged(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert!(!shell.read_with(&cx, |shell, cx| shell.trash_opened(cx)));
+    assert!(!read(&shell, &mut cx, "trashControlCentre", &["danger"]).is_empty());
+    unchanged(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

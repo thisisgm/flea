@@ -22,8 +22,7 @@ fn line(cx: &mut TestAppContext, handle: WindowHandle<Root>, text: &str) {
 
 fn settle(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     draw(cx, handle);
 }
@@ -140,7 +139,7 @@ fn ey477_held_completion_refuses_cancel_and_undo_tracks_the_journal(cx: &mut Tes
         .as_str()
         .unwrap()
         .contains("z undoes"));
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         flea::ui_logic_status_feedback::messages::MESSAGE_MS + crate::pane::swap::HOLD_MS,
     ));
     cx.run_until_parked();

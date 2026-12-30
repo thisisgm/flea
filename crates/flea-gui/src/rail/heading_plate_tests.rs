@@ -74,12 +74,12 @@ fn plate(header: &LaidHeader, cx: &mut VisualTestContext) -> ([f32; 4], gpui::Hs
 
 #[gpui::test]
 fn a_focused_heading_is_readable_on_its_plate_in_every_theme(cx: &mut TestAppContext) {
-    let (producer, cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
+    let (producer, mut cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
     cx.update(|window, _| window.activate_window());
     let mut faint = Vec::new();
     for (name, theme) in ink_tests::mount_themes() {
         cx.update(|_, cx| cx.set_global(theme));
-        focus(&producer, NETWORK, cx);
+        focus(&producer, NETWORK, &mut cx);
         let inks = INKS.take();
         // The harness may draw more than once: four marks and four titles each time.
         assert!(!inks.is_empty() && inks.len().is_multiple_of(8), "{name}");
@@ -87,13 +87,15 @@ fn a_focused_heading_is_readable_on_its_plate_in_every_theme(cx: &mut TestAppCon
         for quiet in [0, 1, 3] {
             assert_eq!(inks[2 * quiet..][..2], [theme.muted; 2], "{name}: at rest");
         }
-        let network = header(&producer, NETWORK, cx);
-        let (_, wash) = plate(&network, cx);
+        let network = header(&producer, NETWORK, &mut cx);
+        let (_, wash) = plate(&network, &mut cx);
         let ground = color(wash).over(color(theme.surface)).quantized();
         let add = network.add.unwrap();
-        let plus = quads(cx).into_iter().find(|([left, top, right, _], _)| {
-            right - left > 4. && *left >= add.x && *top >= add.y && *right <= add.x + add.width
-        });
+        let plus = quads(&mut cx)
+            .into_iter()
+            .find(|([left, top, right, _], _)| {
+                right - left > 4. && *left >= add.x && *top >= add.y && *right <= add.x + add.width
+            });
         let [mark, title] = [inks[2 * NETWORK], inks[2 * NETWORK + 1]];
         let (_, plus) = plus.expect("the plus is painted");
         assert_eq!((mark, plus), (title, title), "{name}: one ink");
@@ -118,7 +120,7 @@ fn plates(
     (mirrored, hovered): (bool, bool),
     cx: &mut TestAppContext,
 ) -> Vec<(LaidHeader, [f32; 4], [f32; 4])> {
-    let (producer, cx) = open(four([3, 2, 1, 2]), height, base, cx);
+    let (producer, mut cx) = open(four([3, 2, 1, 2]), height, base, cx);
     cx.update(|window, cx| {
         window.activate_window();
         window.set_layout_mirrored(mirrored);
@@ -126,22 +128,22 @@ fn plates(
     });
     let mut measured = Vec::new();
     for at in 0..4 {
-        focus(&producer, at, cx);
-        let header = header(&producer, at, cx);
+        focus(&producer, at, &mut cx);
+        let header = header(&producer, at, &mut cx);
         if hovered {
-            producer.update(cx, |p, _| p.model.borrow_mut().focused = false);
+            producer.update(&mut cx, |p, _| p.model.borrow_mut().focused = false);
             let across = cx.update(|window, _| window.viewport_size().width);
             let left = px(header.rect.x + 2.);
             let x = if mirrored { across - left } else { left };
             cx.simulate_mouse_move(point(x, px(middle(&header))), None, Modifiers::none());
-            draw(cx, 0);
+            draw(&mut cx, 0);
         }
-        let mut tall = quads(cx);
+        let mut tall = quads(&mut cx);
         tall.retain(|([left, top, right, bottom], _)| {
             bottom - top >= height - 1. && right - left < 2.
         });
         assert_eq!(tall.len(), 1, "one divider: {tall:?}");
-        let (plate, _) = plate(&header, cx);
+        let (plate, _) = plate(&header, &mut cx);
         measured.push((header, plate, tall[0].0));
     }
     measured
@@ -218,20 +220,20 @@ fn the_network_plate_is_as_wide_as_the_others(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_plus_keeps_its_own_press_box_on_the_network_plate(cx: &mut TestAppContext) {
-    let (producer, cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
+    let (producer, mut cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
     cx.update(|window, _| window.activate_window());
-    focus(&producer, NETWORK, cx);
-    let network = header(&producer, NETWORK, cx);
+    focus(&producer, NETWORK, &mut cx);
+    let network = header(&producer, NETWORK, &mut cx);
     let press = add_hit(network.add.unwrap());
-    let ([left, top, right, bottom], _) = plate(&network, cx);
+    let ([left, top, right, bottom], _) = plate(&network, &mut cx);
     assert!(left <= press.x && press.x + press.width <= right);
     assert!(top <= press.y && press.y + press.height <= bottom);
     assert!(network.hit.x + network.hit.width <= press.x, "two targets");
-    let count = producer.read_with(cx, |p, _| p.count());
+    let count = producer.read_with(&cx, |p, _| p.count());
     let at = box_of(press).center();
     cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::none());
-    producer.read_with(cx, |p, _| {
+    producer.read_with(&cx, |p, _| {
         assert_eq!((p.model.borrow().add_presses, p.count()), (1, count));
     });
     cx.simulate_mouse_down(
@@ -239,7 +241,7 @@ fn the_plus_keeps_its_own_press_box_on_the_network_plate(cx: &mut TestAppContext
         gpui::MouseButton::Left,
         Modifiers::none(),
     );
-    producer.read_with(cx, |p, _| {
+    producer.read_with(&cx, |p, _| {
         assert_eq!((p.model.borrow().add_presses, p.count()), (1, count - 1));
     });
 }

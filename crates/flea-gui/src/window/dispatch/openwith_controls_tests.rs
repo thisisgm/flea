@@ -12,30 +12,30 @@ mod gap64;
 
 type Recorder = Box<dyn FnMut() -> Vec<String>>;
 
-pub(super) fn prepared<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn prepared(
+    cx: &mut TestAppContext,
     apps: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext, Recorder) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    let mut sent = wire(&shell, cx);
-    shell.update(cx, |shell, cx| {
+) -> (Entity<Shell>, VisualTestContext, Recorder) {
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    let mut sent = wire(&shell, &mut cx);
+    shell.update(&mut cx, |shell, cx| {
         shell.open_open_with(0, "/files/notes.txt".into(), cx)
     });
-    let id = shell.read_with(cx, |shell, _| shell.open_with.as_ref().unwrap().id);
+    let id = shell.read_with(&cx, |shell, _| shell.open_with.as_ref().unwrap().id);
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{REG}]}}"#),
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"path":"/files/notes.txt","kind":"Plain text document","mime":"text/plain","applications":[{apps}],"installed":[]}}"#
         ),
     );
-    settle(cx);
+    settle(&mut cx);
     sent();
     (shell, cx, Box::new(sent))
 }
@@ -49,8 +49,8 @@ pub(super) fn click(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
 
 #[gpui::test]
 fn openwith_pointer_row_launches_that_application_once(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = prepared(cx, APPS);
-    let at = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, mut sent) = prepared(cx, APPS);
+    let at = shell.read_with(&cx, |shell, _| {
         shell
             .open_with
             .as_ref()
@@ -61,8 +61,8 @@ fn openwith_pointer_row_launches_that_application_once(cx: &mut TestAppContext) 
             .bounds
             .center()
     });
-    click(cx, at);
-    click(cx, at);
+    click(&mut cx, at);
+    click(&mut cx, at);
     let requests = sent();
     assert_eq!(
         requests.len(),
@@ -75,21 +75,21 @@ fn openwith_pointer_row_launches_that_application_once(cx: &mut TestAppContext) 
         request.get("application").and_then(|v| v.as_str()),
         Some("b.desktop")
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn openwith_pointer_filtered_row_uses_the_filtered_seat(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = prepared(cx, APPS);
+    let (shell, mut cx, mut sent) = prepared(cx, APPS);
     cx.simulate_keystrokes("b");
-    settle(cx);
-    let at = shell.read_with(cx, |shell, _| {
+    settle(&mut cx);
+    let at = shell.read_with(&cx, |shell, _| {
         let open = shell.open_with.as_ref().unwrap();
         assert_eq!(open.card.query, "b");
         assert!(open.frame.part("row1").is_none());
         open.frame.part("row0").unwrap().bounds.center()
     });
-    click(cx, at);
+    click(&mut cx, at);
     let requests = sent();
     assert_eq!(requests.len(), 1, "the filtered application launches");
     let request = flea::jsondoc::parse(&requests[0]).unwrap();
@@ -98,13 +98,13 @@ fn openwith_pointer_filtered_row_uses_the_filtered_seat(cx: &mut TestAppContext)
         request.get("application").and_then(|v| v.as_str()),
         Some("b.desktop")
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn openwith_pointer_always_is_used_by_the_launch(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = prepared(cx, APPS);
-    let at = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, mut sent) = prepared(cx, APPS);
+    let at = shell.read_with(&cx, |shell, _| {
         let rule = shell
             .open_with
             .as_ref()
@@ -115,12 +115,17 @@ fn openwith_pointer_always_is_used_by_the_launch(cx: &mut TestAppContext) {
             .bounds;
         rule.origin + gpui::point(gpui::px(25.), gpui::px(18.))
     });
-    click(cx, at);
+    click(&mut cx, at);
     assert!(
-        shell.read_with(cx, |shell, _| shell.open_with.as_ref().unwrap().card.always),
+        shell.read_with(&cx, |shell, _| shell
+            .open_with
+            .as_ref()
+            .unwrap()
+            .card
+            .always),
         "a real press toggles Always"
     );
-    let at = shell.read_with(cx, |shell, _| {
+    let at = shell.read_with(&cx, |shell, _| {
         shell
             .open_with
             .as_ref()
@@ -131,19 +136,19 @@ fn openwith_pointer_always_is_used_by_the_launch(cx: &mut TestAppContext) {
             .bounds
             .center()
     });
-    click(cx, at);
+    click(&mut cx, at);
     let requests = sent();
     assert_eq!(requests.len(), 1);
     let request = flea::jsondoc::parse(&requests[0]).unwrap();
     assert_eq!(request.get("always").and_then(|v| v.as_bool()), Some(true));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn openwith_fidelity_waiting_row_stays_grey_while_the_footer_holds_focus(cx: &mut TestAppContext) {
     use crate::g2::open_with_properties::shell::{AppRow, Block, Cursor};
-    let (shell, cx, _sent) = prepared(cx, APPS);
-    let at = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _sent) = prepared(cx, APPS);
+    let at = shell.read_with(&cx, |shell, _| {
         let rule = shell
             .open_with
             .as_ref()
@@ -154,9 +159,9 @@ fn openwith_fidelity_waiting_row_stays_grey_while_the_footer_holds_focus(cx: &mu
             .bounds;
         rule.origin + gpui::point(gpui::px(25.), gpui::px(18.))
     });
-    click(cx, at);
+    click(&mut cx, at);
     for focus in [Stop::Always, Stop::Cancel, Stop::Open] {
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let open = &shell.open_with.as_ref().unwrap().card;
             assert_eq!(open.focus, focus);
             let card = open.card(&shell.locale.catalog);
@@ -181,22 +186,22 @@ fn openwith_fidelity_waiting_row_stays_grey_while_the_footer_holds_focus(cx: &mu
             );
         });
         cx.simulate_keystrokes("tab");
-        settle(cx);
+        settle(&mut cx);
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn openwith_pointer_clear_restores_rows_and_search_focus(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = prepared(cx, APPS);
+    let (shell, mut cx, mut sent) = prepared(cx, APPS);
     cx.simulate_keystrokes("z z z");
-    settle(cx);
+    settle(&mut cx);
     let clear = cx
         .debug_bounds("op3-clear")
         .expect("populated search has a live clear control");
-    click(cx, clear.center());
+    click(&mut cx, clear.center());
     assert!(
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let open = &shell.open_with.as_ref().unwrap().card;
             open.query.is_empty() && open.focus == Stop::Search && open.can_open()
         }),
@@ -205,7 +210,7 @@ fn openwith_pointer_clear_restores_rows_and_search_focus(cx: &mut TestAppContext
     assert!(cx.debug_bounds("op3-clear").is_none());
     assert!(sent().is_empty());
     cx.simulate_keystrokes("escape");
-    assert!(shell.read_with(cx, |shell, _| shell.open_with.is_none()));
+    assert!(shell.read_with(&cx, |shell, _| shell.open_with.is_none()));
     assert_eq!(sent().len(), 1, "Escape still expires the snapshot");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

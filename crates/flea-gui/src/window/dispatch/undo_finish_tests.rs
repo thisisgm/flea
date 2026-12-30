@@ -1,10 +1,10 @@
 //! An undo receipt must refresh even when the filesystem sends no watch notice.
 use super::*;
 
-fn ready(cx: &mut TestAppContext) -> Run<'_> {
-    let (shell, cx) = launched(cx, "list");
+fn ready(cx: &mut TestAppContext) -> Run {
+    let (shell, mut cx) = launched(cx, "list");
     let (backend, read) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     Run {
@@ -16,7 +16,7 @@ fn ready(cx: &mut TestAppContext) -> Run<'_> {
     }
 }
 
-fn lists(run: &Run<'_>) -> usize {
+fn lists(run: &Run) -> usize {
     run.sent
         .iter()
         .filter(|line| flea::json::field_str(line, "c").as_deref() == Some("list"))
@@ -70,7 +70,7 @@ fn redone_trash_removes_the_row_without_a_watch_notice(cx: &mut TestAppContext) 
     run.step(Step::Land(false));
     run.quiesce();
     assert_eq!(lists(&run), 1, "redo owes one listing with no watch notice");
-    run.shell.read_with(run.cx, |shell, _| {
+    run.shell.read_with(&run.cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.held.total, 3);
         assert_eq!(host.list.borrow().drawn_rows.total, 3);
@@ -82,11 +82,11 @@ fn redone_trash_removes_the_row_without_a_watch_notice(cx: &mut TestAppContext) 
             .all(|row| row.name != "notes.txt"));
     });
     run.shell
-        .update(run.cx, |shell, _| shell.stop_for_app_quit());
+        .update(&mut run.cx, |shell, _| shell.stop_for_app_quit());
 }
 
-fn position(run: &Run<'_>) -> (usize, Vec<usize>, f32, Vec<String>) {
-    run.shell.read_with(run.cx, |shell, _| {
+fn position(run: &Run) -> (usize, Vec<usize>, f32, Vec<String>) {
+    run.shell.read_with(&run.cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (
             host.pane.cursor,
@@ -142,7 +142,7 @@ fn a_watched_undo_keeps_its_rows_cursor_and_scroll_during_the_following_reread(
     assert_eq!(lists(&run), 3, "no repeating watch or polling");
     run.agree("watched undo settled");
     run.shell
-        .update(run.cx, |shell, _| shell.stop_for_app_quit());
+        .update(&mut run.cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -166,10 +166,10 @@ fn an_undo_refresh_covers_the_watch_notice_that_preceded_its_request(cx: &mut Te
     assert_eq!(position(&run), restored);
     run.agree("the earlier undo notice is covered");
     run.shell
-        .update(run.cx, |shell, _| shell.stop_for_app_quit());
+        .update(&mut run.cx, |shell, _| shell.stop_for_app_quit());
 }
 
-fn land_rows(run: &mut Run<'_>, rows: Vec<RowFacts>) {
+fn land_rows(run: &mut Run, rows: Vec<RowFacts>) {
     run.listing += 1;
     run.receive(BackendEvent::Reply(Reply::Listed {
         path: "/files".into(),
@@ -224,7 +224,7 @@ fn undo_and_the_watch_swap_keep_a_scrolled_viewport(cx: &mut TestAppContext) {
         "the watch landing keeps the frame"
     );
     run.shell
-        .update(run.cx, |shell, _| shell.stop_for_app_quit());
+        .update(&mut run.cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -240,7 +240,7 @@ fn an_unsuccessful_undo_or_redo_does_not_list(cx: &mut TestAppContext) {
     assert_eq!(lists(&run), 0);
     run.agree("unsuccessful receipts leave the listing alone");
     run.shell
-        .update(run.cx, |shell, _| shell.stop_for_app_quit());
+        .update(&mut run.cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // The redo landed, so it is said as one, and what it left behind is an error line that keeps the whole path.
@@ -251,7 +251,7 @@ fn a_redo_that_left_something_behind_says_it_whole(cx: &mut TestAppContext) {
         let line = format!(r#"{{"t":"redone","op":"link","ok":true{note}}}"#);
         run.receive(Backend::test_reply_line(&line));
         run.quiesce();
-        let said = run.shell.update(run.cx, |shell, cx| {
+        let said = run.shell.update(&mut run.cx, |shell, cx| {
             shell.status_messages(cx, |messages, _| {
                 let texts = messages.errors().iter().map(|error| error.text.clone());
                 texts.collect::<Vec<_>>()
@@ -263,5 +263,5 @@ fn a_redo_that_left_something_behind_says_it_whole(cx: &mut TestAppContext) {
     }
     assert!(lists(&run) > 0, "the landed redo refreshes the listing");
     run.shell
-        .update(run.cx, |shell, _| shell.stop_for_app_quit());
+        .update(&mut run.cx, |shell, _| shell.stop_for_app_quit());
 }

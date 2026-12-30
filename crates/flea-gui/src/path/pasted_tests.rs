@@ -222,7 +222,7 @@ fn files(paths: &[&str]) -> ClipboardEntry {
 #[test]
 fn an_offer_reads_files_then_an_image_then_text() {
     let text = || ClipboardEntry::from("/srv/a.txt".to_owned());
-    let image = || ClipboardEntry::Image(Image::from_bytes(ImageFormat::Jpeg, vec![1]));
+    let image = || ClipboardEntry::Image(Image::from_bytes(ImageFormat::JPEG, vec![1]));
     let named = || Offer::Text("/srv/a.txt".into());
     let file = || Offer::File("/srv/a.txt".into());
     for (entries, read) in [

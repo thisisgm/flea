@@ -34,15 +34,15 @@ fn wording_identity_refusal_uses_the_existing_chinese_sentence(cx: &mut TestAppC
         language_file: locale.join("language"),
         catalogs: vec![locale.join("catalogs")],
     }));
-    let (shell, cx, mut lines) = ready(cx, "default");
-    shell.update(cx, |shell, _| shell.locale.catalog = catalog);
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    shell.update(&mut cx, |shell, _| shell.locale.catalog = catalog);
     cx.simulate_keystrokes("f2");
     cx.simulate_input("draft");
     cx.simulate_keystrokes("enter");
     assert_eq!(sent(&mut lines).len(), 1);
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Refused {
             operation: "rename".into(),
             path: "/files/notes.txt".into(),
@@ -50,12 +50,12 @@ fn wording_identity_refusal_uses_the_existing_chinese_sentence(cx: &mut TestAppC
             mode: 0,
         },
     );
-    let error = shell.read_with(cx, |shell, _| {
+    let error = shell.read_with(&cx, |shell, _| {
         shell.rename.edit.as_ref().unwrap().error.clone()
     });
     assert_eq!(error, "项目已改变；请重新打开“重命名”。");
-    assert_eq!(editing(&shell, cx).unwrap().1, "draft.txt");
-    close(&shell, cx);
+    assert_eq!(editing(&shell, &mut cx).unwrap().1, "draft.txt");
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -66,9 +66,9 @@ fn wording_keyboard_and_menu_rename_refusals_name_rename(cx: &mut TestAppContext
             "Selected item moved or disappeared; reopen the menu.",
             "Selected items changed; reopen the menu.",
         ] {
-            let (shell, cx, mut lines) = ready(cx, "default");
+            let (shell, mut cx, mut lines) = ready(cx, "default");
             if entry == "menu" {
-                shell.update_in(cx, |shell, window, cx| {
+                shell.update_in(&mut cx, |shell, window, cx| {
                     assert!(shell.rename_open(0, 17, window, cx));
                 });
             } else {
@@ -79,7 +79,7 @@ fn wording_keyboard_and_menu_rename_refusals_name_rename(cx: &mut TestAppContext
             assert_eq!(sent(&mut lines).len(), 1);
             receive(
                 &shell,
-                cx,
+                &mut cx,
                 Event::Refused {
                     operation: "rename".into(),
                     path: "/files/notes.txt".into(),
@@ -87,16 +87,16 @@ fn wording_keyboard_and_menu_rename_refusals_name_rename(cx: &mut TestAppContext
                     mode: 0,
                 },
             );
-            let expected = shell.read_with(cx, |shell, _| {
+            let expected = shell.read_with(&cx, |shell, _| {
                 shell.locale.catalog.tr("jobs.rename.changed")
             });
-            let actual = shell.read_with(cx, |shell, _| {
+            let actual = shell.read_with(&cx, |shell, _| {
                 shell.rename.edit.as_ref().unwrap().error.clone()
             });
             assert_eq!(actual, expected, "entry {entry}, refusal {message}");
             assert_eq!(actual, "Item changed; reopen Rename.");
-            assert_eq!(editing(&shell, cx).unwrap().1, "draft.txt");
-            close(&shell, cx);
+            assert_eq!(editing(&shell, &mut cx).unwrap().1, "draft.txt");
+            close(&shell, &mut cx);
         }
     }
 }

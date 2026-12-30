@@ -101,7 +101,7 @@ fn rev_u06_r3_real_font_wrapped_geometry_matrix() {
                 }).unwrap();
                 cx.update_window(handle.into(), |_, window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 })
                 .unwrap();
             }
@@ -200,7 +200,7 @@ fn rev_u06_r4_default_wrapped_refusal_is_not_reported_as_elided() {
         .unwrap();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let held = menu.borrow();

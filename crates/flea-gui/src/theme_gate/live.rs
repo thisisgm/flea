@@ -36,7 +36,7 @@ fn edit<R>(
 fn draw(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     edit(cx, handle, |shell, window, cx| {
@@ -47,7 +47,7 @@ fn draw(cx: &mut TestAppContext, handle: Handle) {
 fn wait(cx: &mut TestAppContext, handle: Handle, ready: impl Fn(&mut TestAppContext) -> bool) {
     let until = Instant::now() + Duration::from_secs(8);
     loop {
-        cx.executor().advance_clock(Duration::from_millis(20));
+        cx.advance_clock(Duration::from_millis(20));
         cx.run_until_parked();
         draw(cx, handle);
         if ready(cx) {

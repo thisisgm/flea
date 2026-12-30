@@ -45,17 +45,17 @@ enum Write {
 
 // The write's own re-read, with the folder's change notice before its request or after it.
 fn reads_for(cx: &mut TestAppContext, write: Write, gone: usize, notice_first: bool) -> usize {
-    let (shell, cx) = open_in(cx, "default", "list");
-    serve(&shell, cx, 0, "/files", &entries(None));
-    let before = lists(&shell, cx, 0);
+    let (shell, mut cx) = open_in(cx, "default", "list");
+    serve(&shell, &mut cx, 0, "/files", &entries(None));
+    let before = lists(&shell, &mut cx, 0);
     let changed = || BackendEvent::Changed {
         path: "/files".into(),
     };
     if notice_first {
-        receive(&shell, cx, 0, changed());
+        receive(&shell, &mut cx, 0, changed());
     }
     match write {
-        Write::Transfer => receive(&shell, cx, 0, BackendEvent::Operations(DONE.into())),
+        Write::Transfer => receive(&shell, &mut cx, 0, BackendEvent::Operations(DONE.into())),
         Write::Refresh => {
             cx.update(|window, cx| {
                 shell.update(cx, |shell, cx| {
@@ -66,14 +66,14 @@ fn reads_for(cx: &mut TestAppContext, write: Write, gone: usize, notice_first: b
         }
     }
     if !notice_first {
-        receive(&shell, cx, 0, changed());
+        receive(&shell, &mut cx, 0, changed());
     }
-    serve(&shell, cx, 0, "/files", &entries(Some(gone)));
-    cx.executor().advance_clock(WATCH * 3);
+    serve(&shell, &mut cx, 0, "/files", &entries(Some(gone)));
+    cx.advance_clock(WATCH * 3);
     cx.run_until_parked();
-    serve(&shell, cx, 0, "/files", &entries(Some(gone)));
-    let reads = lists(&shell, cx, 0) - before;
-    shell.read_with(cx, |shell, _| {
+    serve(&shell, &mut cx, 0, "/files", &entries(Some(gone)));
+    let reads = lists(&shell, &mut cx, 0) - before;
+    shell.read_with(&cx, |shell, _| {
         let nav = &shell.panes[0].as_ref().unwrap().nav;
         eprintln!(
             "FX-SIZEBLINK reader write={write:?} moved={} notice_first={notice_first}: listRequests={reads} watchNotices={} stale={} due={:?}",
@@ -83,7 +83,7 @@ fn reads_for(cx: &mut TestAppContext, write: Write, gone: usize, notice_first: b
             nav.watch.due
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     reads
 }
 
@@ -133,20 +133,20 @@ fn shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<(String, Opti
 fn fxsizeblink_a_deep_list_keeps_its_folder_sizes_through_the_transfer_reread(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_in(cx, "default", "list");
-    serve(&shell, cx, 0, "/files", &entries(None));
+    let (shell, mut cx) = open_in(cx, "default", "list");
+    serve(&shell, &mut cx, 0, "/files", &entries(None));
     cx.simulate_keystrokes("end");
-    serve(&shell, cx, 0, "/files", &entries(None));
+    serve(&shell, &mut cx, 0, "/files", &entries(None));
     cx.simulate_keystrokes("pageup pageup pageup pageup");
-    serve(&shell, cx, 0, "/files", &entries(None));
+    serve(&shell, &mut cx, 0, "/files", &entries(None));
     // The filesystem class is what lets the pane walk its folders at all.
     let local = SizeReply::Filesystem {
         path: "/files".into(),
         class: "local".into(),
     };
-    receive(&shell, cx, 0, BackendEvent::ListDetails(local));
-    serve(&shell, cx, 0, "/files", &entries(None));
-    let answers = shell.read_with(cx, |shell, _| {
+    receive(&shell, &mut cx, 0, BackendEvent::ListDetails(local));
+    serve(&shell, &mut cx, 0, "/files", &entries(None));
+    let answers = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.pane.scroll_y > 1000., "the list is scrolled deep");
         let listing = host.pane.held.listing;
@@ -168,9 +168,9 @@ fn fxsizeblink_a_deep_list_keeps_its_folder_sizes_through_the_transfer_reread(
         "the drawn folders asked for their sizes"
     );
     for answer in answers {
-        receive(&shell, cx, 0, BackendEvent::ListDetails(answer));
+        receive(&shell, &mut cx, 0, BackendEvent::ListDetails(answer));
     }
-    let before = shown(&shell, cx);
+    let before = shown(&shell, &mut cx);
     assert!(
         before
             .iter()
@@ -178,9 +178,9 @@ fn fxsizeblink_a_deep_list_keeps_its_folder_sizes_through_the_transfer_reread(
         "{before:?}"
     );
     // A folder far above the view moves away: every drawn row's number changes by one.
-    receive(&shell, cx, 0, BackendEvent::Operations(DONE.into()));
-    serve(&shell, cx, 0, "/files", &entries(Some(10)));
-    let after = shown(&shell, cx);
+    receive(&shell, &mut cx, 0, BackendEvent::Operations(DONE.into()));
+    serve(&shell, &mut cx, 0, "/files", &entries(Some(10)));
+    let after = shown(&shell, &mut cx);
     assert_eq!(
         after.iter().map(|(name, ..)| name).collect::<Vec<_>>(),
         before.iter().map(|(name, ..)| name).collect::<Vec<_>>(),
@@ -203,15 +203,15 @@ fn fxsizeblink_a_deep_list_keeps_its_folder_sizes_through_the_transfer_reread(
         });
     });
     assert_eq!(
-        shown(&shell, cx),
+        shown(&shell, &mut cx),
         after,
         "the deep busy read keeps every painted size"
     );
-    serve(&shell, cx, 0, "/files", &entries(Some(10)));
+    serve(&shell, &mut cx, 0, "/files", &entries(Some(10)));
     assert_eq!(
-        shown(&shell, cx),
+        shown(&shell, &mut cx),
         after,
         "the next deep landing keeps every painted size"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

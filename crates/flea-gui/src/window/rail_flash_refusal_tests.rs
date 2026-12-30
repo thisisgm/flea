@@ -67,10 +67,10 @@ fn right_click_stick(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<S
 fn refused(view: View, writer: usize, running: bool, cx: &mut TestAppContext) {
     let at = format!("{view:?}, written on side {writer}, running {running}");
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (shell, _service, cx) = root_at(cx);
-    writing(&shell, writer, running, cx);
+    let (shell, _service, mut cx) = root_at(cx);
+    writing(&shell, writer, running, &mut cx);
     let side = 1 - writer;
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         if view != View::Dual {
             shell.view = view;
         }
@@ -80,11 +80,11 @@ fn refused(view: View, writer: usize, running: bool, cx: &mut TestAppContext) {
         shell.keyboard.context = flea::keys::Context::Listing;
         cx.notify();
     });
-    frame(cx);
-    let rows = right_click_stick(&shell, cx);
+    frame(&mut cx);
+    let rows = right_click_stick(&shell, &mut cx);
     let row = rows.iter().position(|id| id == "flashImage").unwrap();
     sent();
-    choose(&shell, &format!("{}enter", "down ".repeat(row)), cx);
+    choose(&shell, &format!("{}enter", "down ".repeat(row)), &mut cx);
     let asked = |cx: &mut VisualTestContext, when: &str| {
         shell.read_with(cx, |shell, cx| {
             assert_eq!(shell.focus_side, side, "{at}: focus stays {when}");
@@ -100,13 +100,13 @@ fn refused(view: View, writer: usize, running: bool, cx: &mut TestAppContext) {
         let writes = lines.iter().filter(|line| line.contains(r#""c":"flash"#));
         assert_eq!(writes.count(), 0, "{at}: {when} sent {lines:?}");
     };
-    asked(cx, "after the refusal");
+    asked(&mut cx, "after the refusal");
     for key in ["enter", "space"] {
         cx.simulate_keystrokes(key);
-        frame(cx);
-        asked(cx, key);
+        frame(&mut cx);
+        asked(&mut cx, key);
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -130,8 +130,8 @@ fn a_refused_flash_never_focuses_a_hidden_pane(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_open_menu_takes_the_keys_from_the_flash_beside_it(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (shell, _service, cx) = root_at(cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, _service, mut cx) = root_at(cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let _ = shell.show_flash(0, window, cx, |flash| {
             flash.open_with_image("/files/disk.img")
         });
@@ -141,23 +141,29 @@ fn an_open_menu_takes_the_keys_from_the_flash_beside_it(cx: &mut TestAppContext)
         let _ = shell.operations.archive.flash.choose_drive(0);
         shell.flash_take_keys(window, cx);
     });
-    frame(cx);
+    frame(&mut cx);
     let park = |cx: &VisualTestContext| {
         shell.read_with(cx, |shell, _| shell.operations.archive.flash.park())
     };
-    let seat = park(cx);
-    assert!(!right_click_stick(&shell, cx).is_empty(), "the menu opens");
+    let seat = park(&cx);
+    assert!(
+        !right_click_stick(&shell, &mut cx).is_empty(),
+        "the menu opens"
+    );
     sent();
     for key in ["down", "up", "escape"] {
         cx.simulate_keystrokes(key);
-        frame(cx);
-        assert_eq!(park(cx), seat, "{key} stays in the menu");
+        frame(&mut cx);
+        assert_eq!(park(&cx), seat, "{key} stays in the menu");
     }
-    assert!(menu_rows(&shell, cx).is_empty(), "Escape closed the menu");
-    shell.read_with(cx, |shell, _| {
+    assert!(
+        menu_rows(&shell, &mut cx).is_empty(),
+        "Escape closed the menu"
+    );
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.operations.archive.flash.shown(), "and not the flash");
     });
     let lines = sent();
     assert!(!lines.iter().any(|line| line.contains(r#""c":"flash"#)));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

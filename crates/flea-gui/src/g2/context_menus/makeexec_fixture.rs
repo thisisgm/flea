@@ -8,6 +8,7 @@ use flea::{
     jsondoc::{self, Json},
     protocol::{Reply, RowFacts},
 };
+use gpui::Platform as _;
 use gpui::{AppContext, Context, TestAppContext, Window, WindowHandle};
 use std::{
     os::unix::fs::PermissionsExt,
@@ -181,7 +182,10 @@ impl Fixture {
     pub fn copied(&self, cx: &mut TestAppContext, path: &Path) {
         let files = gpui::ExternalPaths([path.to_path_buf()].into_iter().collect());
         let entries = vec![gpui::ClipboardEntry::ExternalPaths(files)];
-        cx.write_to_clipboard(gpui::ClipboardItem { entries });
+        cx.platform().write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem { entries },
+        );
         let path = flea::json::escape(path.to_str().expect("a UTF-8 fixture path"));
         self.receive(cx, &format!(r#"{{"t":"clip","op":"changed","clip":"copy","paths":["{path}"],"token":"copied","skipped":0}}"#));
     }

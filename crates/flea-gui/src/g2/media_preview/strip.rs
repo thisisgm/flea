@@ -14,6 +14,11 @@ use gpui::{
 use std::{cell::RefCell, rc::Rc};
 
 mod pointer;
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static LISTENER_PAINT: std::cell::Cell<(usize, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
 mod volume;
 pub use volume::StripLabels;
 pub(crate) use volume::{VolumeControl, VOLUME_STEP};
@@ -195,7 +200,7 @@ impl Element for StripElement {
             );
             // The boards set the clock in tabular figures, so its width holds while it counts.
             let font = Font {
-                features: FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])),
+                features: FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)]),
                 ..self.typeface.font.clone()
             };
             let run = TextRun {

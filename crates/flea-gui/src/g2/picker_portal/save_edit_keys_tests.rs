@@ -4,17 +4,13 @@ use super::process::Line;
 use super::tests::fixture::{fixture, Fixture};
 use gpui::{Entity, EntityInputHandler, Modifiers, TestAppContext};
 
-fn open<'a>(
-    cx: &'a mut TestAppContext,
-    name: &str,
-    folder: bool,
-) -> (Fixture<'a>, Entity<Filename>) {
+fn open(cx: &mut TestAppContext, name: &str, folder: bool) -> (Fixture, Entity<Filename>) {
     let request = format!(r#"{{"mode":"save","folder":"/d","name":"{name}"}}"#);
     let mut f = fixture(cx, &request, None);
     f.listing
         .say(Line::Reply(r#"{"t":"listed","n":1,"path":"/d"}"#.into()));
     f.listing.say(Line::Reply(r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"sub","d":true,"s":0,"m":0,"p":16877,"i":"folder"}]}"#.into()));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     if folder {
         let at = f.cx.debug_bounds("picker-new-folder").unwrap().center();
         f.cx.simulate_click(at, Modifiers::none());
@@ -33,6 +29,7 @@ fn open<'a>(
         let focus = field.read(cx).focus.clone();
         window.focus(&focus, cx);
     });
+    f.cx.run_until_parked_with_frame();
     (f, field)
 }
 
@@ -231,6 +228,7 @@ fn batch(f: &mut Fixture, field: &Entity<Filename>, commit: &str, preedit: &str)
 fn wayland_composition(cx: &mut TestAppContext, folder: bool) {
     let (mut f, field) = open(cx, "a.txt", folder);
     begin(&mut f, &field, "draft.txt");
+    f.cx.run_until_parked_with_frame();
     let updates = ["n", "\u{306b}", "\u{306b}h", "\u{306b}\u{307b}"];
     for preedit in updates {
         batch(&mut f, &field, "", preedit);

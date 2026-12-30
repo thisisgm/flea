@@ -198,7 +198,7 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
     use gpui::{px, size, AppContext};
     use std::sync::Arc;
 
-    let (view, cx) = cx.add_window_view(|_, cx| {
+    let (view, mut cx) = cx.add_window_view(|_, cx| {
         let catalog = Arc::new(crate::test_catalogs::english());
         let path = cx.new(|cx| PathView::new(catalog, Box::new(Unranked), cx));
         ChromeView::new(
@@ -221,11 +221,11 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
         )
     });
     cx.simulate_resize(size(px(1200.), px(30.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let sep = cx
         .debug_bounds("chrome-preview-divider")
         .expect("preview separator drawn in List");
-    let (dual, preview) = view.read_with(cx, |chrome, _| {
+    let (dual, preview) = view.read_with(&cx, |chrome, _| {
         let frame = chrome.frame.borrow();
         (
             frame.controls[8].bounds.expect("dual button bounds"),
@@ -237,12 +237,12 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
         "separator {sep:?} must sit between dual {dual:?} and preview {preview:?}"
     );
 
-    view.update(cx, |chrome, cx| {
+    view.update(&mut cx, |chrome, cx| {
         chrome.inputs.view = View::Dual;
         chrome.inputs.preview = None;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     assert!(
         cx.debug_bounds("chrome-preview-divider").is_none(),
         "no double separator when preview toggle is absent"

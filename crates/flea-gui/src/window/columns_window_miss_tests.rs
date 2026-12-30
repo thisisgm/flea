@@ -253,6 +253,7 @@ fn a_missing_cursor_window_ignores_held_child_folder_clicks_in_both_open_modes()
             shell.launch.settings.data =
                 flea::jsondoc::parse(&format!(r#"{{"openMode":"{mode}"}}"#)).unwrap();
         });
+        child_frame(&mut cx, handle);
         let before = list_requests(&mut cx, handle);
         miss(&mut cx, handle);
         let at = child_frame(&mut cx, handle).row;

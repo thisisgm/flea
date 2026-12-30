@@ -54,7 +54,7 @@ fn land(cx: &mut TestAppContext, handle: WindowHandle<Root>, rows: Vec<RowFacts>
         }
     });
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(400));
+        cx.advance_clock(Duration::from_millis(400));
         frame(cx, handle);
         cx.run_until_parked();
     }

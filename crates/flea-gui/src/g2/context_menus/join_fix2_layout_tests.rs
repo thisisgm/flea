@@ -111,7 +111,7 @@ fn fix2_wrapped_caption_is_fitted_then_painted_without_rebuild_or_allocation(
     for _ in 0..2 {
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
     }
@@ -130,7 +130,7 @@ fn fix2_wrapped_caption_is_fitted_then_painted_without_rebuild_or_allocation(
     let before = allocations();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let spent = allocations() - before;

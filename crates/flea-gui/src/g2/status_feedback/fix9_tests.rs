@@ -21,7 +21,10 @@ fn fix9_hero_caption_follows_text_size_and_the_mark_stays_66(cx: &mut TestAppCon
         hero.show(false, cx);
         hero
     });
-    cx.simulate_window_resize(view.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(view.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     for (base, mark, line) in [
         (12_f32, 66., 10_f32 * 4. / 3.),
         (14., 66., 16.),
@@ -49,7 +52,10 @@ fn fix9_locked_list_and_grid_follow_body_small_body_and_caption(cx: &mut TestApp
         window.set_rem_size(px(14.));
         StateMessage::new()
     });
-    cx.simulate_window_resize(view.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(view.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     for metrics in [LIST, GRID] {
         for (base, mark, caption) in [(12_f32, 34., 10.), (14., 40., 12.), (16., 47., 13.)] {
             view.update(cx, |view, window, cx| {

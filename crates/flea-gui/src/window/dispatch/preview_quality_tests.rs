@@ -39,11 +39,11 @@ impl Drop for Root {
     }
 }
 fn draw(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.advance_clock(Duration::from_millis(100));
     cx.update(|window, cx| {
-        window.simulate_next_frame(cx);
+        window.run_next_frame_callbacks(cx);
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -75,26 +75,26 @@ fn preview_quality_column_replaces_upscaled_thumbnail_at_each_output_scale(
 ) {
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file("photo.png", "image-x-generic", "PNG image", 0o100644)],
         1,
     );
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","w":1200,"h":800"#);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","w":1200,"h":800"#);
     thumbed(
         &shell,
-        cx,
+        &mut cx,
         &lines,
         0,
         &root.0.join("thumb.png").display().to_string(),
     );
     for scale in [1., 1.25, 1.5, 2.] {
         cx.simulate_scale_factor_change(scale);
-        wait(cx, |cx| {
+        wait(&mut cx, |cx| {
             let Some(size) = column(&shell, cx) else {
                 return false;
             };
@@ -105,9 +105,9 @@ fn preview_quality_column_replaces_upscaled_thumbnail_at_each_output_scale(
                 && size.1 as f32 >= f32::from(rect.size.height) * scale
         });
     }
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "image");
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "image");
     // The native gates read decode sizes through the registered IPC function, not the adapter alone.
-    let quality = read(&shell, cx, "previewQuality", &[]);
+    let quality = read(&shell, &mut cx, "previewQuality", &[]);
     assert!(
         quality.starts_with(r#"{"surface":"column","kind":"image""#)
             && quality.contains(r#""refined":true"#)
@@ -120,19 +120,19 @@ fn preview_quality_column_replaces_upscaled_thumbnail_at_each_output_scale(
 fn preview_quality_column_request_settles_after_its_refinement(cx: &mut TestAppContext) {
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file("photo.png", "image-x-generic", "PNG image", 0o100644)],
         1,
     );
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","w":1200,"h":800"#);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","w":1200,"h":800"#);
     thumbed(
         &shell,
-        cx,
+        &mut cx,
         &lines,
         0,
         &root.0.join("thumb.png").display().to_string(),
@@ -143,18 +143,18 @@ fn preview_quality_column_request_settles_after_its_refinement(cx: &mut TestAppC
             cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
             cx.simulate_scale_factor_change(scale);
             for _ in 0..3 {
-                draw(cx);
+                draw(&mut cx);
             }
             let mut settled = String::new();
-            wait(cx, |cx| {
+            wait(&mut cx, |cx| {
                 settled = read(&shell, cx, "previewQuality", &[]);
                 settled.contains(r#""refined":true"#)
             });
             for _ in 0..6 {
-                draw(cx);
+                draw(&mut cx);
             }
             assert_eq!(
-                read(&shell, cx, "previewQuality", &[]),
+                read(&shell, &mut cx, "previewQuality", &[]),
                 settled,
                 "a refined column never asks again at {width}x{height} and scale {scale}"
             );
@@ -166,15 +166,15 @@ fn preview_quality_column_request_settles_after_its_refinement(cx: &mut TestAppC
 fn preview_quality_grid_largest_replaces_the_cached_thumbnail(cx: &mut TestAppContext) {
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file("photo.png", "image-x-generic", "PNG image", 0o100644)],
         1,
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data =
             flea::jsondoc::parse(r#"{"preview":{"thumbnails":"media","thumbSize":"largest"}}"#)
                 .unwrap();
@@ -182,15 +182,15 @@ fn preview_quality_grid_largest_replaces_the_cached_thumbnail(cx: &mut TestAppCo
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Grid, window, cx)));
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"fsinfo","path":"{dir}","class":""}}"#),
     );
     for _ in 0..3 {
-        draw(cx);
+        draw(&mut cx);
     }
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"thumbed","row":0,"file":"{}"}}"#,
             root.0.join("thumb.png").display()
@@ -198,7 +198,7 @@ fn preview_quality_grid_largest_replaces_the_cached_thumbnail(cx: &mut TestAppCo
     );
     for scale in [1., 1.25, 1.5, 2.] {
         cx.simulate_scale_factor_change(scale);
-        wait(cx, |cx| {
+        wait(&mut cx, |cx| {
             shell.read_with(cx, |shell, _| {
                 let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
                 let state = grid.state.borrow();
@@ -215,16 +215,16 @@ fn preview_quality_grid_largest_replaces_the_cached_thumbnail(cx: &mut TestAppCo
 fn preview_quality_cache_only_never_reads_or_enlarges_the_original(cx: &mut TestAppContext) {
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     cx.simulate_scale_factor_change(2.);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file("photo.png", "image-x-generic", "PNG image", 0o100644)],
         1,
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data = flea::jsondoc::parse(
             r#"{"preview":{"thumbnails":"media","thumbSize":"largest","thumbNetwork":false}}"#,
         )
@@ -233,21 +233,21 @@ fn preview_quality_cache_only_never_reads_or_enlarges_the_original(cx: &mut Test
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Grid, window, cx)));
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"fsinfo","path":"{dir}","class":"network"}}"#),
     );
     for _ in 0..3 {
-        draw(cx);
+        draw(&mut cx);
     }
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"thumbed","row":0,"file":"{}"}}"#,
             root.0.join("thumb.png").display()
         ),
     );
-    wait(cx, |cx| {
+    wait(&mut cx, |cx| {
         shell.read_with(cx, |shell, _| {
             shell.panes[0]
                 .as_ref()
@@ -262,9 +262,9 @@ fn preview_quality_cache_only_never_reads_or_enlarges_the_original(cx: &mut Test
         })
     });
     for _ in 0..10 {
-        draw(cx);
+        draw(&mut cx);
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
         let state = grid.state.borrow();
         let row = state.drawn_row(0).unwrap();

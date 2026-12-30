@@ -19,14 +19,14 @@ mod contracts;
 fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
 
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         frame(cx);
     }
 }
@@ -99,21 +99,21 @@ fn wheel(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
 
 #[gpui::test]
 fn pc2_reader_html_quick_look_frame_and_lane_follow_mounted_input(cx: &mut TestAppContext) {
-    let (shell, cx) = test_shell::open_root(cx, "default");
+    let (shell, mut cx) = test_shell::open_root(cx, "default");
     test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("page.html", "text-html", "HTML", 0o100644)],
         1,
     );
-    assert_eq!(state(&shell, cx, false), Json::Obj(vec![]));
+    assert_eq!(state(&shell, &mut cx, false), Json::Obj(vec![]));
     cx.simulate_keystrokes("space");
-    settle(cx);
-    let view = look_html(&shell, cx);
-    assert_eq!(state(&shell, cx, false).get("lane"), Some(&Json::Null));
-    picture(&view, cx, 2000);
-    let observed = state(&shell, cx, false);
+    settle(&mut cx);
+    let view = look_html(&shell, &mut cx);
+    assert_eq!(state(&shell, &mut cx, false).get("lane"), Some(&Json::Null));
+    picture(&view, &mut cx, 2000);
+    let observed = state(&shell, &mut cx, false);
     assert_eq!(observed.get("hairline").and_then(Json::as_f64), Some(1.));
     let (ring, canvas, canvas_ink) = cx.update(|window, cx| {
         let look = shell.read(cx).quick_look.as_ref().unwrap().view.read(cx);
@@ -169,25 +169,25 @@ fn pc2_reader_html_quick_look_frame_and_lane_follow_mounted_input(cx: &mut TestA
             look.set_look(style, cx);
         });
     });
-    frame(cx);
-    let restyled = state(&shell, cx, false);
+    frame(&mut cx);
+    let restyled = state(&shell, &mut cx, false);
     assert_ne!(restyled.get("ringColor"), observed.get("ringColor"));
     assert_ne!(restyled.get("canvasColor"), observed.get("canvasColor"));
     lane(&observed, false, true);
     let bounds = cx.read(|cx| view.read(cx).bounds.unwrap());
-    wheel(cx, bounds.center());
-    let moved = state(&shell, cx, false);
+    wheel(&mut cx, bounds.center());
+    let moved = state(&shell, &mut cx, false);
     lane(&moved, true, true);
     assert!(cx.read(|cx| view.read(cx).scroll_y) > 0.);
-    settle(cx);
-    let idle = state(&shell, cx, false);
+    settle(&mut cx);
+    let idle = state(&shell, &mut cx, false);
     cx.simulate_mouse_move(
         point(bounds.right() - px(2.), bounds.bottom() - px(2.)),
         None,
         Default::default(),
     );
-    frame(cx);
-    lane(&state(&shell, cx, false), false, true);
+    frame(&mut cx);
+    lane(&state(&shell, &mut cx, false), false, true);
     let rect: Vec<f32> = lane(&idle, false, true)
         .get("rect")
         .unwrap()
@@ -198,60 +198,60 @@ fn pc2_reader_html_quick_look_frame_and_lane_follow_mounted_input(cx: &mut TestA
         .collect();
     let centre = point(px(rect[0] + rect[2] / 2.), px(rect[1] + rect[3] / 2.));
     cx.simulate_mouse_move(centre, None, Default::default());
-    frame(cx);
-    lane(&state(&shell, cx, false), true, true);
+    frame(&mut cx);
+    lane(&state(&shell, &mut cx, false), true, true);
     cx.simulate_mouse_down(centre, gpui::MouseButton::Left, Default::default());
-    frame(cx);
-    lane(&state(&shell, cx, false), true, true);
+    frame(&mut cx);
+    lane(&state(&shell, &mut cx, false), true, true);
     let outside_lane = point(bounds.center().x, centre.y);
     cx.simulate_mouse_move(
         outside_lane,
         Some(gpui::MouseButton::Left),
         Default::default(),
     );
-    settle(cx);
-    lane(&state(&shell, cx, false), true, true);
+    settle(&mut cx);
+    lane(&state(&shell, &mut cx, false), true, true);
     cx.simulate_mouse_up(outside_lane, gpui::MouseButton::Left, Default::default());
     cx.simulate_mouse_move(point(px(1.), px(1.)), None, Default::default());
-    settle(cx);
-    lane(&state(&shell, cx, false), false, true);
-    picture(&view, cx, 1);
-    lane(&state(&shell, cx, false), false, false);
+    settle(&mut cx);
+    lane(&state(&shell, &mut cx, false), false, true);
+    picture(&view, &mut cx, 1);
+    lane(&state(&shell, &mut cx, false), false, false);
     cx.simulate_keystrokes("escape");
-    frame(cx);
-    assert_eq!(state(&shell, cx, false), Json::Obj(vec![]));
+    frame(&mut cx);
+    assert_eq!(state(&shell, &mut cx, false), Json::Obj(vec![]));
 }
 
 #[gpui::test]
 fn pc2_reader_html_column_source_and_quick_look_choice(cx: &mut TestAppContext) {
-    let (shell, cx) = test_shell::open_root_with(
+    let (shell, mut cx) = test_shell::open_root_with(
         cx,
         r#""keys":"default","view":"columns","preview":{"column":true}"#,
         None,
     );
     test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("page.html", "text-html", "HTML", 0o100644)],
         1,
     );
     super::previewtypes_tests::answer(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"fsinfo","path":"/files","fs":"tmpfs","dev":1,"total":100,"free":90,"class":"local"}"#,
     );
-    settle(cx);
+    settle(&mut cx);
     let lines = test_shell::sent();
     let meta = super::previewtypes_tests::ask(&lines, "meta");
     let token = super::previewtypes_tests::field(meta, "token");
     super::previewtypes_tests::answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"meta","token":{token},"path":"/files/page.html","lines":300}}"#),
     );
-    settle(cx);
-    let view = shell.read_with(cx, |shell, cx| {
+    settle(&mut cx);
+    let view = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).unwrap().read(cx);
         let mounted = &preview
             .pending
@@ -264,8 +264,8 @@ fn pc2_reader_html_column_source_and_quick_look_choice(cx: &mut TestAppContext) 
         };
         view.clone()
     });
-    picture(&view, cx, 2000);
-    let column = state(&shell, cx, true);
+    picture(&view, &mut cx, 2000);
+    let column = state(&shell, &mut cx, true);
     assert_eq!(column.get("column").and_then(Json::as_bool), Some(true));
     assert_eq!(column.get("hairline").and_then(Json::as_f64), Some(1.));
     assert_eq!(
@@ -274,7 +274,7 @@ fn pc2_reader_html_column_source_and_quick_look_choice(cx: &mut TestAppContext) 
     );
     assert_eq!(column.get("close"), Some(&Json::Null));
     lane(&column, false, true);
-    assert_eq!(state(&shell, cx, false), Json::Obj(vec![]));
+    assert_eq!(state(&shell, &mut cx, false), Json::Obj(vec![]));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             let generation = view.set_path("/files/page.html", 600, true, cx);
@@ -282,7 +282,7 @@ fn pc2_reader_html_column_source_and_quick_look_choice(cx: &mut TestAppContext) 
             view.set_view(flea::ui_logic_doc_preview::html::View::Source, cx);
         })
     });
-    settle(cx);
+    settle(&mut cx);
     let lines = test_shell::sent();
     let asked = super::previewtypes_tests::ask(&lines, "code");
     let body = (0..300)
@@ -291,42 +291,42 @@ fn pc2_reader_html_column_source_and_quick_look_choice(cx: &mut TestAppContext) 
         .join(",");
     super::previewtypes_tests::answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"plain","first":{},"total":300,"lines":[{body}]}}"#,
             super::previewtypes_tests::field(asked, "token"),
             super::previewtypes_tests::field(asked, "first")
         ),
     );
-    settle(cx);
-    let source = state(&shell, cx, true);
+    settle(&mut cx);
+    let source = state(&shell, &mut cx, true);
     assert_eq!(source.get("view").and_then(Json::as_str), Some("source"));
     lane(&source, false, true);
     let bounds = cx.read(|cx| view.read(cx).bounds.unwrap());
-    wheel(cx, bounds.center());
-    lane(&state(&shell, cx, true), true, true);
+    wheel(&mut cx, bounds.center());
+    lane(&state(&shell, &mut cx, true), true, true);
     cx.simulate_keystrokes("space");
-    settle(cx);
-    let look_view = look_html(&shell, cx);
-    picture(&look_view, cx, 2000);
-    let look = state(&shell, cx, false);
+    settle(&mut cx);
+    let look_view = look_html(&shell, &mut cx);
+    picture(&look_view, &mut cx, 2000);
+    let look = state(&shell, &mut cx, false);
     assert_eq!(look.get("column").and_then(Json::as_bool), Some(false));
     assert_eq!(look.get("hairline").and_then(Json::as_f64), Some(1.));
     assert_ne!(look.get("canvasColor"), column.get("canvasColor"));
     assert_eq!(
-        state(&shell, cx, true)
+        state(&shell, &mut cx, true)
             .get("column")
             .and_then(Json::as_bool),
         Some(true)
     );
     cx.simulate_keystrokes("escape");
-    settle(cx);
-    assert_eq!(state(&shell, cx, false), Json::Obj(vec![]));
+    settle(&mut cx);
+    assert_eq!(state(&shell, &mut cx, false), Json::Obj(vec![]));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::List, window, cx)
         })
     });
-    settle(cx);
-    assert_eq!(state(&shell, cx, true), Json::Obj(vec![]));
+    settle(&mut cx);
+    assert_eq!(state(&shell, &mut cx, true), Json::Obj(vec![]));
 }

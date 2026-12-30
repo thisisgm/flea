@@ -22,66 +22,69 @@ fn read(shell: &Entity<Shell>, cx: &mut VisualTestContext, name: &str) -> String
 
 #[gpui::test]
 fn uish_misc_bridge_starting_line_gives_way_to_its_timeout(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
     cx.replace_root_view(|_, _| crate::window::root::Root {
         shell: shell.clone(),
     });
-    frame(cx);
+    frame(&mut cx);
     let origin = cx.update(|_, cx| shell.update(cx, |shell, _| shell.network_origin(0)));
     let starting = Note::new("network.bridge_starting", &["Bridge fail"]);
     effect(
         &shell,
-        cx,
+        &mut cx,
         Effect::Starting {
             note: starting,
             origin,
         },
     );
-    assert_eq!(read(&shell, cx, "stickyMessage"), "Opening Bridge fail");
-    assert_eq!(read(&shell, cx, "statusBusy"), "true");
-    assert_eq!(read(&shell, cx, "statusError"), "false");
-    effect(&shell, cx, Effect::Settled { origin });
-    assert_eq!(read(&shell, cx, "stickyMessage"), "");
-    assert_eq!(read(&shell, cx, "statusBusy"), "false");
+    assert_eq!(
+        read(&shell, &mut cx, "stickyMessage"),
+        "Opening Bridge fail"
+    );
+    assert_eq!(read(&shell, &mut cx, "statusBusy"), "true");
+    assert_eq!(read(&shell, &mut cx, "statusError"), "false");
+    effect(&shell, &mut cx, Effect::Settled { origin });
+    assert_eq!(read(&shell, &mut cx, "stickyMessage"), "");
+    assert_eq!(read(&shell, &mut cx, "statusBusy"), "false");
     let failed = Note::new("network.bridge_failed_timeout", &["Bridge fail"]);
     effect(
         &shell,
-        cx,
+        &mut cx,
         Effect::Say {
             note: failed,
             origin,
         },
     );
     assert_eq!(
-        read(&shell, cx, "lastMessage"),
+        read(&shell, &mut cx, "lastMessage"),
         "Bridge fail could not be opened because a system service did not start · waiting for the folder timed out"
     );
-    assert_eq!(read(&shell, cx, "statusError"), "true");
-    assert_eq!(read(&shell, cx, "statusBusy"), "false");
-    assert_eq!(read(&shell, cx, "stickyMessage"), "");
+    assert_eq!(read(&shell, &mut cx, "statusError"), "true");
+    assert_eq!(read(&shell, &mut cx, "statusBusy"), "false");
+    assert_eq!(read(&shell, &mut cx, "stickyMessage"), "");
 }
 
 #[gpui::test]
 fn uish_misc_bridge_starting_line_follows_its_origin(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
     cx.replace_root_view(|_, _| crate::window::root::Root {
         shell: shell.clone(),
     });
-    frame(cx);
+    frame(&mut cx);
     let stale = u64::MAX;
     let starting = Note::new("network.bridge_starting", &["Bridge fail"]);
     effect(
         &shell,
-        cx,
+        &mut cx,
         Effect::Starting {
             note: starting,
             origin: stale,
         },
     );
     assert_eq!(
-        read(&shell, cx, "stickyMessage"),
+        read(&shell, &mut cx, "stickyMessage"),
         "",
         "a stale origin draws no line"
     );
-    assert_eq!(read(&shell, cx, "statusBusy"), "false");
+    assert_eq!(read(&shell, &mut cx, "statusBusy"), "false");
 }

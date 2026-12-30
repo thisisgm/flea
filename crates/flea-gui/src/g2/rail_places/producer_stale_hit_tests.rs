@@ -8,7 +8,7 @@ fn gcomp36_removed_settings_row_rejects_right_and_middle_from_retained_paint(
     for button in [MouseButton::Right, MouseButton::Middle] {
         let state =
             flea::jsondoc::parse(r#"{"places":{"showHome":true,"showTrash":true}}"#).unwrap();
-        let (parent, view) = cx.add_window_view(|_, cx| SizedProducer {
+        let (parent, mut view) = cx.add_window_view(|_, cx| SizedProducer {
             producer: cx.new(|cx| {
                 let mut producer = Producer::new(
                     Arc::new(crate::test_catalogs::english()),
@@ -21,9 +21,9 @@ fn gcomp36_removed_settings_row_rejects_right_and_middle_from_retained_paint(
                 producer
             }),
         });
-        let producer = parent.read_with(view, |parent, _| parent.producer.clone());
+        let producer = parent.read_with(&view, |parent, _| parent.producer.clone());
         view.run_until_parked();
-        producer.read_with(view, |producer, _| {
+        producer.read_with(&view, |producer, _| {
             assert!(
                 producer.loaded,
                 "the real background source load must finish before paint"
@@ -32,10 +32,10 @@ fn gcomp36_removed_settings_row_rejects_right_and_middle_from_retained_paint(
         });
         view.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         view.run_until_parked();
-        producer.update(view, |producer, cx| {
+        producer.update(&mut view, |producer, cx| {
             let prior = producer.laid.borrow().clone();
             let row = prior.rows.last().expect("a real saved place was painted");
             let position = gpui::point(gpui::px(row.rect.x + 2.), gpui::px(row.rect.y + 2.));

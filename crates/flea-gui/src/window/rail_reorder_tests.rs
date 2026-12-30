@@ -43,9 +43,9 @@ impl Drop for Recorder {
     }
 }
 
-fn favourites(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Recorder) {
-    let (shell, cx) = open(false, cx);
-    shell.update(cx, |shell, cx| {
+fn favourites(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Recorder) {
+    let (shell, mut cx) = open(false, cx);
+    shell.update(&mut cx, |shell, cx| {
         shell.rail_state(
             &jsondoc::parse(
                 r#"{"places":{"favourites":[{"label":"Docs","path":"/w/Docs"},{"label":"A","path":"/w/A"}]}}"#,
@@ -54,10 +54,10 @@ fn favourites(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
             cx,
         )
     });
-    frame(cx);
+    frame(&mut cx);
     let recorder = Recorder::new();
     let script = recorder.0.join("flea");
-    producer(&shell, cx).update(cx, |producer, cx| {
+    producer(&shell, &mut cx).update(&mut cx, |producer, cx| {
         producer
             .places
             .update(cx, |places, _| places.exe = script.clone())
@@ -95,17 +95,17 @@ fn place(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 
 #[gpui::test]
 fn ey311_dragging_a_favourite_above_another_moves_it_and_opens_nothing(cx: &mut TestAppContext) {
-    let (shell, cx, recorder) = favourites(cx);
-    let (docs, _, _) = centre(&shell, "Docs", cx);
-    let (_, at, row) = centre(&shell, "A", cx);
+    let (shell, mut cx, recorder) = favourites(cx);
+    let (docs, _, _) = centre(&shell, "Docs", &mut cx);
+    let (_, at, row) = centre(&shell, "A", &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     let lifted = at - point(px(0.), px(12.));
     let over = lifted - point(px(0.), px(row));
     cx.simulate_mouse_move(lifted, Some(MouseButton::Left), Modifiers::none());
     cx.simulate_mouse_move(over, Some(MouseButton::Left), Modifiers::none());
-    frame(cx);
-    let boundary = producer(&shell, cx).read_with(cx, |producer, _| {
+    frame(&mut cx);
+    let boundary = producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         producer
             .model
             .borrow()
@@ -119,31 +119,37 @@ fn ey311_dragging_a_favourite_above_another_moves_it_and_opens_nothing(cx: &mut 
     );
     cx.simulate_mouse_up(over, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     let wire = recorder.wire();
     assert!(
         wire.contains(r#""op":"move""#)
             && wire.contains(r#""index":1"#)
             && wire.contains(r#""to":0"#),
         "the release moves favourite 1 to 0 through the store: {wire:?} said {:?}",
-        producer(&shell, cx).read_with(cx, |producer, cx| producer.places.read(cx).said.clone())
+        producer(&shell, &mut cx).read_with(&cx, |producer, cx| producer
+            .places
+            .read(cx)
+            .said
+            .clone())
     );
     assert_ne!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/w/A",
         "a reorder drag never opens its row"
     );
-    assert!(producer(&shell, cx).read_with(cx, |producer, _| producer
-        .model
-        .borrow()
-        .reorder
-        .is_none()));
+    assert!(
+        producer(&shell, &mut cx).read_with(&cx, |producer, _| producer
+            .model
+            .borrow()
+            .reorder
+            .is_none())
+    );
 }
 
 #[gpui::test]
 fn ey311_a_still_press_on_a_favourite_opens_it_on_release(cx: &mut TestAppContext) {
-    let (shell, cx, recorder) = favourites(cx);
-    let (_, at, _) = centre(&shell, "A", cx);
+    let (shell, mut cx, recorder) = favourites(cx);
+    let (_, at, _) = centre(&shell, "A", &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(
@@ -156,9 +162,9 @@ fn ey311_a_still_press_on_a_favourite_opens_it_on_release(cx: &mut TestAppContex
         MouseButton::Left,
         Modifiers::none(),
     );
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/w/A",
         "a press under the drag distance is a click"
     );
@@ -172,8 +178,8 @@ fn past_the_rail(at: gpui::Point<gpui::Pixels>) -> gpui::Point<gpui::Pixels> {
 
 #[gpui::test]
 fn ey311_a_drag_released_past_the_rail_still_moves_the_favourite(cx: &mut TestAppContext) {
-    let (shell, cx, recorder) = favourites(cx);
-    let (_, at, row) = centre(&shell, "A", cx);
+    let (shell, mut cx, recorder) = favourites(cx);
+    let (_, at, row) = centre(&shell, "A", &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     let lifted = at - point(px(0.), px(12.));
@@ -187,7 +193,7 @@ fn ey311_a_drag_released_past_the_rail_still_moves_the_favourite(cx: &mut TestAp
     );
     cx.simulate_mouse_up(past_the_rail(over), MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     let wire = recorder.wire();
     assert!(
         wire.contains(r#""op":"move""#)
@@ -196,22 +202,24 @@ fn ey311_a_drag_released_past_the_rail_still_moves_the_favourite(cx: &mut TestAp
         "a drag released past the rail lands where the bar was: {wire:?}"
     );
     assert_ne!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/w/A",
         "a reorder drag never opens its row"
     );
-    assert!(producer(&shell, cx).read_with(cx, |producer, _| producer
-        .model
-        .borrow()
-        .reorder
-        .is_none()));
+    assert!(
+        producer(&shell, &mut cx).read_with(&cx, |producer, _| producer
+            .model
+            .borrow()
+            .reorder
+            .is_none())
+    );
 }
 
 #[gpui::test]
 fn ey311_a_still_press_released_past_the_rail_opens_nothing(cx: &mut TestAppContext) {
-    let (shell, cx, recorder) = favourites(cx);
-    let (_, at, _) = centre(&shell, "A", cx);
-    let before = place(&shell, cx);
+    let (shell, mut cx, recorder) = favourites(cx);
+    let (_, at, _) = centre(&shell, "A", &mut cx);
+    let before = place(&shell, &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(
@@ -221,9 +229,9 @@ fn ey311_a_still_press_released_past_the_rail_opens_nothing(cx: &mut TestAppCont
     );
     cx.simulate_mouse_up(past_the_rail(at), MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         before,
         "a press released off its row is no click"
     );
@@ -233,7 +241,11 @@ fn ey311_a_still_press_released_past_the_rail_opens_nothing(cx: &mut TestAppCont
         "a press that never dragged writes nothing"
     );
     assert!(
-        producer(&shell, cx).read_with(cx, |producer, _| producer.model.borrow().reorder.is_none()),
+        producer(&shell, &mut cx).read_with(&cx, |producer, _| producer
+            .model
+            .borrow()
+            .reorder
+            .is_none()),
         "the held favourite is let go"
     );
 }
@@ -241,9 +253,9 @@ fn ey311_a_still_press_released_past_the_rail_opens_nothing(cx: &mut TestAppCont
 // EY-364: the drag counts from the press, as DragHandler's translation does, so a short drag down onto the lower half of the next row moves it.
 #[gpui::test]
 fn ey364_dragging_a_favourite_down_onto_the_next_row_moves_it_below(cx: &mut TestAppContext) {
-    let (shell, cx, recorder) = favourites(cx);
-    let (_, at, row) = centre(&shell, "Docs", cx);
-    let (a, _, _) = centre(&shell, "A", cx);
+    let (shell, mut cx, recorder) = favourites(cx);
+    let (_, at, row) = centre(&shell, "Docs", &mut cx);
+    let (a, _, _) = centre(&shell, "A", &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     // A step under the drag distance, then the step that starts the drag, then the lower half of A.
@@ -254,8 +266,8 @@ fn ey364_dragging_a_favourite_down_onto_the_next_row_moves_it_below(cx: &mut Tes
             Modifiers::none(),
         );
     }
-    frame(cx);
-    let boundary = producer(&shell, cx).read_with(cx, |producer, _| {
+    frame(&mut cx);
+    let boundary = producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         producer
             .model
             .borrow()
@@ -270,7 +282,7 @@ fn ey364_dragging_a_favourite_down_onto_the_next_row_moves_it_below(cx: &mut Tes
     let over = at + point(px(0.), px(row * 1.1));
     cx.simulate_mouse_up(over, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     let wire = recorder.wire();
     assert!(
         wire.contains(r#""op":"move""#)
@@ -279,7 +291,7 @@ fn ey364_dragging_a_favourite_down_onto_the_next_row_moves_it_below(cx: &mut Tes
         "the release moves favourite 0 to 1 through the store: {wire:?}"
     );
     assert_ne!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/w/Docs",
         "a reorder drag never opens its row"
     );
@@ -290,9 +302,9 @@ fn ey364_dragging_a_favourite_down_onto_the_next_row_moves_it_below(cx: &mut Tes
 fn ey364_the_lower_half_decision_does_not_depend_on_which_motion_events_arrived(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, recorder) = favourites(cx);
-    let (_, at, _) = centre(&shell, "Docs", cx);
-    let (a, a_centre, a_height) = centre(&shell, "A", cx);
+    let (shell, mut cx, recorder) = favourites(cx);
+    let (_, at, _) = centre(&shell, "Docs", &mut cx);
+    let (a, a_centre, a_height) = centre(&shell, "A", &mut cx);
     // The lower half of A as A is drawn now, a quarter row under its centre.
     let target = a_centre.y + px(a_height / 4.);
     let gap = f32::from(target - at.y);
@@ -308,8 +320,8 @@ fn ey364_the_lower_half_decision_does_not_depend_on_which_motion_events_arrived(
                 Modifiers::none(),
             );
         }
-        frame(cx);
-        let boundary = producer(&shell, cx).read_with(cx, |producer, _| {
+        frame(&mut cx);
+        let boundary = producer(&shell, &mut cx).read_with(&cx, |producer, _| {
             producer
                 .model
                 .borrow()
@@ -325,7 +337,7 @@ fn ey364_the_lower_half_decision_does_not_depend_on_which_motion_events_arrived(
         cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
-        frame(cx);
+        frame(&mut cx);
     }
     assert_eq!(recorder.wire(), "", "no sequence wrote a move");
 }

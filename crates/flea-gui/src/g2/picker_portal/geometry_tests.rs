@@ -5,7 +5,7 @@ use flea::ipc::wire::{Reply, Request};
 
 fn endpoint(f: &mut Fixture, function: &str, arguments: &[&str]) -> Reply {
     let (send, receive) = async_channel::unbounded();
-    f.picker.update_in(f.cx, |picker, window, cx| {
+    f.picker.update_in(&mut f.cx, |picker, window, cx| {
         let task = launch::serve_ipc(receive, picker, window, cx);
         picker.keep(task);
     });
@@ -19,7 +19,7 @@ fn endpoint(f: &mut Fixture, function: &str, arguments: &[&str]) -> Reply {
         answer,
     })
     .unwrap();
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     answered.try_recv().expect("the endpoint answered").reply
 }
 
@@ -66,7 +66,7 @@ fn followup_picker_row_centre_reads_drawn_rows_only(cx: &mut TestAppContext) {
         r#"{{"t":"rows","start":0,"listing":1,"rows":[{}]}}"#,
         rows.join(",")
     )));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let reply = endpoint(&mut f, "rowCentre", &["0"]);
     assert_eq!(reply.code, 0, "{reply:?}");
     assert_eq!(reply.stdout.split_whitespace().count(), 2);
@@ -126,9 +126,9 @@ fn followup_picker_snapshot_matches_the_same_live_frame(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn followup_picker_queued_geometry_calls_all_answer_after_resize(cx: &mut TestAppContext) {
-    let f = fixture(cx, "{}", None);
+    let mut f = fixture(cx, "{}", None);
     let (send, receive) = async_channel::unbounded();
-    f.picker.update_in(f.cx, |picker, window, cx| {
+    f.picker.update_in(&mut f.cx, |picker, window, cx| {
         let task = launch::serve_ipc(receive, picker, window, cx);
         picker.keep(task);
     });
@@ -147,7 +147,7 @@ fn followup_picker_queued_geometry_calls_all_answer_after_resize(cx: &mut TestAp
         .unwrap();
         answers.push(reply);
     }
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     for answer in answers {
         let reply = answer
             .try_recv()
@@ -159,7 +159,7 @@ fn followup_picker_queued_geometry_calls_all_answer_after_resize(cx: &mut TestAp
 
 #[gpui::test]
 fn trash_font_picker_listing_follows_the_live_family(cx: &mut TestAppContext) {
-    let f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     for family in ["DejaVu Sans Mono", "DejaVu Sans"] {
         f.cx.update(|window, cx| {
             let fonts = crate::presentation::Fonts::from_sources("", "", family.into());
@@ -168,7 +168,7 @@ fn trash_font_picker_listing_follows_the_live_family(cx: &mut TestAppContext) {
             window.refresh();
         });
         f.cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         f.cx.update(|_, cx| {
             let picker = f.picker.read(cx);

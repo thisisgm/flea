@@ -61,7 +61,7 @@ impl Render for Controls {
 fn fix10_shared_buttons_align_localized_ascenders_and_descenders() {
     let mut app = real_app();
     init(&mut app);
-    let (view, cx) = app.add_window_view(|window, _| {
+    let (view, mut cx) = app.add_window_view(|window, _| {
         window.set_rem_size(px(14.));
         Controls {
             labels: ["Cancel", "Copy"],
@@ -86,7 +86,7 @@ fn fix10_shared_buttons_align_localized_ascenders_and_descenders() {
                     });
                 });
                 cx.run_until_parked();
-                let samples = redraw(cx);
+                let samples = redraw(&mut cx);
                 let left = samples.iter().find(|s| s.text == labels[0]).unwrap();
                 let right = samples.iter().find(|s| s.text == labels[1]).unwrap();
                 assert_eq!(
@@ -120,7 +120,7 @@ fn fix10_shared_buttons_align_localized_ascenders_and_descenders() {
 fn fix10_card_title_still_ellipsizes() {
     let mut app = real_app();
     init(&mut app);
-    let (_, cx) = app.add_window_view(|window, _| {
+    let (_, mut cx) = app.add_window_view(|window, _| {
         window.set_rem_size(px(14.));
         Controls {
             labels: ["Cancel", "Copy"],
@@ -128,7 +128,7 @@ fn fix10_card_title_still_ellipsizes() {
         }
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    let samples = redraw(cx);
+    let samples = redraw(&mut cx);
     let title = samples
         .iter()
         .find(|s| s.text.starts_with("Ordner"))
@@ -147,7 +147,7 @@ fn fix11_long_title_ellipsizes_at_each_theme_stop() {
     for base in [12., 14., 16.] {
         let mut app = real_app();
         init(&mut app);
-        let (_, cx) = app.add_window_view(|window, _| {
+        let (_, mut cx) = app.add_window_view(|window, _| {
             window.set_rem_size(px(base));
             Controls {
                 labels: ["Cancel", "Copy"],
@@ -155,7 +155,7 @@ fn fix11_long_title_ellipsizes_at_each_theme_stop() {
             }
         });
         cx.simulate_resize(size(px(1100.), px(700.)));
-        let samples = redraw(cx);
+        let samples = redraw(&mut cx);
         let title = samples
             .iter()
             .find(|s| s.text.starts_with("Ordner"))

@@ -161,6 +161,7 @@ fn rename_bottom_each_neighbour_refusal() {
                 shell.rename_abandon(cx);
             });
             host::frame(&mut cx, window);
+            cx.run_until_parked_with_frame();
             host::change(&mut cx, window, |shell, _, _| {
                 let area = &shell.panes[0]
                     .as_ref()

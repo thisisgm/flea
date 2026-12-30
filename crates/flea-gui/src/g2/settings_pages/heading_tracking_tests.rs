@@ -69,9 +69,9 @@ impl Render for Heading {
 #[gpui::test]
 fn s10v2_a_spaced_heading_keeps_the_fonts_own_pitch(cx: &mut TestAppContext) {
     let seen = Rc::new(Seen::default());
-    let (_, cx) = cx.add_window_view(|_, _| Heading(Rc::clone(&seen)));
+    let (_, mut cx) = cx.add_window_view(|_, _| Heading(Rc::clone(&seen)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let drawn = f32::from(
         seen.drawn
             .get()

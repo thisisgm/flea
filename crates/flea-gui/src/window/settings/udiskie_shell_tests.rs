@@ -32,15 +32,15 @@ fn claimed() -> bool {
     flea::udiskierule::inspect().config == flea::udiskierule::Config::Flea
 }
 
-fn about(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    cx.executor().allow_parking();
+fn about(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    cx.scheduler().allow_parking();
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.open_settings(window, cx);
         shell
     });
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         let panel = shell.settings.panel.clone().unwrap();
         panel.update(cx, |view, _| view.panel.show_section("about"));
         shell.settings.about_open = false;
@@ -80,15 +80,15 @@ fn isolated_about_and_press(cx: &mut TestAppContext) {
         return;
     };
     write_rule(&root);
-    let (shell, cx) = about(cx);
-    let read = drive(&shell, cx);
+    let (shell, mut cx) = about(cx);
+    let read = drive(&shell, &mut cx);
     assert!(read.on(), "opening About reads the config");
-    press(&shell, cx);
+    press(&shell, &mut cx);
     assert!(!claimed(), "the press released the rule");
-    assert!(!drive(&shell, cx).on());
-    press(&shell, cx);
+    assert!(!drive(&shell, &mut cx).on());
+    press(&shell, &mut cx);
     assert!(claimed(), "the next press claimed it again");
-    let read = drive(&shell, cx);
+    let read = drive(&shell, &mut cx);
     assert!(read.on() && !read.running);
     assert_eq!(read.revision, 4, "each run starts and lands");
 }
@@ -98,9 +98,9 @@ fn isolated_overlap(cx: &mut TestAppContext) {
     if sandbox("shell-overlap").is_none() {
         return;
     }
-    let (shell, cx) = about(cx);
+    let (shell, mut cx) = about(cx);
     for want in [true, false] {
-        shell.update_in(cx, |shell, window, cx| {
+        shell.update_in(&mut cx, |shell, window, cx| {
             shell.settings.claim.packaged = true;
             shell.toggle_settings_claim(window, cx);
             shell.toggle_settings_udiskie(window, cx);
@@ -108,14 +108,14 @@ fn isolated_overlap(cx: &mut TestAppContext) {
         });
         cx.run_until_parked();
         assert_eq!(claimed(), want);
-        let read = drive(&shell, cx);
+        let read = drive(&shell, &mut cx);
         assert_eq!((read.on(), read.running), (want, false));
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert!(!shell.settings.claim.running);
             assert_eq!(shell.settings.claim.handler, DESKTOP);
         });
     }
-    assert_eq!(drive(&shell, cx).revision, 4);
+    assert_eq!(drive(&shell, &mut cx).revision, 4);
 }
 
 #[gpui::test]
@@ -124,15 +124,15 @@ fn isolated_probe_during_a_default_run(cx: &mut TestAppContext) {
         return;
     };
     write_rule(&root);
-    let (shell, cx) = about(cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = about(cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.settings.claim.packaged = true;
         shell.settings.claim.udiskie = Udiskie::default();
         shell.toggle_settings_claim(window, cx);
         shell.settings.claim.udiskie.facts = Some(flea::udiskierule::inspect());
     });
     cx.run_until_parked();
-    let read = drive(&shell, cx);
+    let read = drive(&shell, &mut cx);
     assert!(read.on(), "the facts read meanwhile survive the run");
 }
 
@@ -146,8 +146,8 @@ fn isolated_custom_config_and_reopen(cx: &mut TestAppContext) {
         .stdin(Stdio::piped())
         .spawn()
         .unwrap();
-    let (shell, cx) = about(cx);
-    let read = drive(&shell, cx);
+    let (shell, mut cx) = about(cx);
+    let read = drive(&shell, &mut cx);
     running.kill().unwrap();
     running.wait().unwrap();
     assert!(read.facts.unwrap().custom_config && read.inert());
@@ -157,13 +157,13 @@ fn isolated_custom_config_and_reopen(cx: &mut TestAppContext) {
     );
     // A second About drops an old failure and keeps a restart that is still owed.
     for (role, kept) in [(Role::Error, false), (Role::Foreground, true)] {
-        shell.update_in(cx, |shell, window, cx| {
+        shell.update_in(&mut cx, |shell, window, cx| {
             shell.settings.claim.udiskie.note = Some((Text::data("earlier"), role));
             shell.settings.about_open = false;
             shell.ensure_settings_claim(window, cx);
         });
         cx.run_until_parked();
-        let read = drive(&shell, cx);
+        let read = drive(&shell, &mut cx);
         assert_eq!(read.note.is_some(), kept);
         assert!(!read.facts.unwrap().custom_config && !read.inert());
     }
@@ -192,14 +192,14 @@ fn isolated_late_probe(cx: &mut TestAppContext) {
     if sandbox("shell-late").is_none() {
         return;
     }
-    let (shell, cx) = about(cx);
+    let (shell, mut cx) = about(cx);
     // Nothing spawned runs before the park, so this read always finishes after the run landed.
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         reopen(shell, window, cx);
         shell.settings.claim.udiskie.land(landed());
     });
     cx.run_until_parked();
-    let read = drive(&shell, cx);
+    let read = drive(&shell, &mut cx);
     assert_eq!((read.facts, read.note), (landed().facts, landed().note));
 }
 
@@ -208,17 +208,17 @@ fn isolated_reopen_while_running(cx: &mut TestAppContext) {
     if sandbox("shell-running").is_none() {
         return;
     }
-    let (shell, cx) = about(cx);
+    let (shell, mut cx) = about(cx);
     let running = Udiskie {
         running: true,
         ..landed()
     };
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.settings.claim.udiskie = running.clone();
         reopen(shell, window, cx);
     });
     cx.run_until_parked();
-    assert_eq!(drive(&shell, cx), running, "no read landed on the run");
+    assert_eq!(drive(&shell, &mut cx), running, "no read landed on the run");
 }
 
 #[gpui::test]
@@ -226,15 +226,15 @@ fn isolated_failed_run_between_reopens(cx: &mut TestAppContext) {
     if sandbox("shell-unreturned").is_none() {
         return;
     }
-    let (shell, cx) = about(cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = about(cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         reopen(shell, window, cx);
         shell.toggle_settings_udiskie(window, cx);
         assert!(shell.settings.claim.udiskie.running);
         reopen(shell, window, cx);
     });
     cx.run_until_parked();
-    let read = drive(&shell, cx);
+    let read = drive(&shell, &mut cx);
     assert!(claimed() && read.on() && !read.running);
     assert_eq!(read.note, landed().note);
     assert_eq!(read.revision, 2, "the run landed through land");

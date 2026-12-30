@@ -10,7 +10,7 @@ fn press_trigger(f: &mut Fixture) {
     f.cx.simulate_click(trigger, Modifiers::none());
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 

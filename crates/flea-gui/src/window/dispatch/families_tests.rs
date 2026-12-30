@@ -10,9 +10,9 @@ use std::{cell::RefCell, rc::Rc};
 
 #[gpui::test]
 fn slash_add_network_and_an_unclaimed_network_key_take_their_families(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     let rows = vec![row("alpha", true), row("notes.txt", false)];
-    land(&shell, cx, "/files", rows, 1);
+    land(&shell, &mut cx, "/files", rows, 1);
     let emitted = Rc::new(RefCell::new(Vec::new()));
     let sink = emitted.clone();
     let _subscription = cx.update(|_, cx| {
@@ -32,7 +32,7 @@ fn slash_add_network_and_an_unclaimed_network_key_take_their_families(cx: &mut T
         prefer_character_input: false,
     });
     cx.run_until_parked();
-    let up = shell.read_with(cx, |shell, _| {
+    let up = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().filter.owner.up()
     });
     assert!(up, "/ opens the pane's filter through the listing family");
@@ -44,7 +44,7 @@ fn slash_add_network_and_an_unclaimed_network_key_take_their_families(cx: &mut T
     });
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |shell, cx| shell.card_holds_keyboard(cx)),
+        shell.read_with(&cx, |shell, cx| shell.card_holds_keyboard(cx)),
         "addNetwork opens Add a Network Share through the window family"
     );
     assert_eq!(*emitted.borrow(), Vec::<&str>::new(), "both orders ran");
@@ -59,7 +59,7 @@ fn slash_add_network_and_an_unclaimed_network_key_take_their_families(cx: &mut T
         ["open"],
         "a network key with no menu or browser open runs nowhere and is emitted"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     cx.update(|window, _| window.remove_window());
     cx.run_until_parked();
 }

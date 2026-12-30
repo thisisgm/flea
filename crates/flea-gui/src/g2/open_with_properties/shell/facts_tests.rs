@@ -32,10 +32,13 @@ fn ey348_a_long_path_wraps_inside_the_card(cx: &mut TestAppContext) {
     card.buttons.clear();
     let face = Typeface::omarchy_default();
     let handle = cx.add_window(|_, _| Probe(card, face));
-    cx.simulate_window_resize(handle.into(), size(px(650.), px(320.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(650.), px(320.)));
     cx.run_until_parked();
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let frame = visual.debug_bounds("op3-card").expect("the card is drawn");
     let path = visual
         .debug_bounds("op3-fact-0")
@@ -95,10 +98,13 @@ fn ey348_wrapped_facts_keep_the_whole_card_inside_a_short_window(cx: &mut TestAp
         ..Typeface::omarchy_default()
     };
     let handle = cx.add_window(|_, _| Probe(card, face));
-    cx.simulate_window_resize(handle.into(), size(px(650.), px(320.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(650.), px(320.)));
     cx.run_until_parked();
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let frame = visual
         .debug_bounds("op3-card")
         .expect("Properties is drawn");
@@ -124,7 +130,7 @@ fn ey348_wrapped_facts_keep_the_whole_card_inside_a_short_window(cx: &mut TestAp
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-500.))),
         ..Default::default()
     });
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let group = visual
         .debug_bounds("op3-fact-7")
         .expect("the last fact can be reached");

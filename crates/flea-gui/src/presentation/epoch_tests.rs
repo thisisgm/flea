@@ -3,7 +3,7 @@ use super::{
     fixture::Fixture,
 };
 use flea::i18n::{I18n, Paths};
-use gpui::{px, TestAppContext, TestDispatcher, TextRun};
+use gpui::{px, TestAppContext, TextRun};
 use std::{borrow::Cow, time::Duration};
 
 const FAMILY: &str = "JetBrains Mono";
@@ -51,13 +51,12 @@ fn session_lc_messages_controls_the_text_epoch_with_lc_time_c() {
 }
 
 fn context() -> TestAppContext {
-    let cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     // The fork prepares on its own thread, so the launch wait parks this one.
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     cx.update(|cx| {
         cx.text_system()
             .add_fonts(vec![Cow::Borrowed(
@@ -70,7 +69,7 @@ fn context() -> TestAppContext {
 
 // Every run a window shapes now carries the epoch the application installed.
 fn shaped_in_window_is_current(cx: &mut TestAppContext) -> bool {
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let text = "日本語 Flea";
         let run = TextRun {

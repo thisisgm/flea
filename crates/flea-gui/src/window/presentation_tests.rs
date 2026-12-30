@@ -26,7 +26,7 @@ fn u01_presentation_text_stops_reach_painted_rows_and_bounded_requests(cx: &mut 
             }),
         });
         cx.update_window(handle.into(), |_, window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         handle
@@ -60,7 +60,7 @@ fn u01_presentation_cursor_paints_the_loaded_accent(cx: &mut TestAppContext) {
     let handle = cx.add_window(|_, cx| super::root::Root {
         shell: cx.new(|cx| shell_with(backend, cx)),
     });
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     handle
         .update(cx, |root, _, cx| {
@@ -86,7 +86,7 @@ fn u01_presentation_root_gives_unstyled_children_the_live_face_and_ink(cx: &mut 
             shell
         }),
     });
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     let style = style.borrow().clone().expect("the child rendered");
     handle
@@ -139,7 +139,7 @@ fn u01_presentation_live_snapshot_changes_face_ink_and_scroll_in_one_draw(cx: &m
                 });
             })
             .unwrap();
-        cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+        cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
             .unwrap();
         handle
             .update(cx, |root, window, cx| {

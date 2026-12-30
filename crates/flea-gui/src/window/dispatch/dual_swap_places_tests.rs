@@ -39,77 +39,85 @@ fn a_real_recent_swaps_and_goes_back_to_the_folder_it_opened_over(cx: &mut TestA
     for (side, other) in [(0, "/other"), (1, "/other"), (0, "/"), (1, "/")] {
         let mut from = [other; 2];
         from[side] = "/own";
-        let (shell, cx) = dual(cx, "default", from, side);
-        recent(&shell, cx, side);
-        lands(&shell, cx, side, "/");
-        assert_eq!(asked_on(&shell, cx, side), "/", "the history lists over /");
+        let (shell, mut cx) = dual(cx, "default", from, side);
+        recent(&shell, &mut cx, side);
+        lands(&shell, &mut cx, side, "/");
+        assert_eq!(
+            asked_on(&shell, &mut cx, side),
+            "/",
+            "the history lists over /"
+        );
         cx.simulate_keystrokes(KEY);
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[side].as_ref().unwrap();
             assert_eq!(host.recent.on, side == 1, "it leaves with its own turn");
         });
-        swaps(&shell, cx, from);
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        swaps(&shell, &mut cx, from);
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn a_recent_still_on_its_way_asks_for_the_root_it_swaps_to(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/own", "/"], 0);
-    recent(&shell, cx, 0);
+    let (shell, mut cx) = dual(cx, "default", ["/own", "/"], 0);
+    recent(&shell, &mut cx, 0);
     sent();
     cx.simulate_keystrokes(KEY);
     assert_eq!(listed(), ["/"], "the history's own request is no folder");
-    assert_eq!(asked_on(&shell, cx, 1), "/", "the right pane waits");
-    swaps(&shell, cx, ["/own", "/"]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(asked_on(&shell, &mut cx, 1), "/", "the right pane waits");
+    swaps(&shell, &mut cx, ["/own", "/"]);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_recent_that_cannot_open_the_root_keeps_the_right_pane_there(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/own", "/"], 0);
-    recent(&shell, cx, 0);
-    lands(&shell, cx, 0, "/");
-    let history = back(&shell, cx, 0);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = dual(cx, "default", ["/own", "/"], 0);
+    recent(&shell, &mut cx, 0);
+    lands(&shell, &mut cx, 0, "/");
+    let history = back(&shell, &mut cx, 0);
+    shell.update(&mut cx, |shell, _| {
         let (backend, _) = Backend::test_channel();
         shell.panes[0].as_mut().unwrap().backend = Some(backend);
     });
     cx.simulate_keystrokes(KEY);
-    assert_eq!(asked(&shell, cx), ["/own", "/"], "no folder is in both");
-    assert!(!swapping(&shell, cx));
-    assert_eq!(back(&shell, cx, 0), history);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(
+        asked(&shell, &mut cx),
+        ["/own", "/"],
+        "no folder is in both"
+    );
+    assert!(!swapping(&shell, &mut cx));
+    assert_eq!(back(&shell, &mut cx, 0), history);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // Recent opened on the side still out is newer than the swap, so no late answer closes it.
 #[gpui::test]
 fn a_recent_opened_on_the_side_still_out_stays_open(cx: &mut TestAppContext) {
     for side in [0, 1] {
-        let (shell, cx) = dual(cx, "default", ["/left", "/right"], side);
-        let before = back(&shell, cx, 0);
+        let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], side);
+        let before = back(&shell, &mut cx, 0);
         cx.simulate_keystrokes(KEY);
         if side == 1 {
-            lands(&shell, cx, 0, "/right");
+            lands(&shell, &mut cx, 0, "/right");
         }
-        recent(&shell, cx, side);
+        recent(&shell, &mut cx, side);
         sent();
-        lands(&shell, cx, side, "/");
+        lands(&shell, &mut cx, side, "/");
         assert_eq!(listed(), Vec::<String>::new(), "side {side}: no restore");
-        assert!(!swapping(&shell, cx));
-        shell.read_with(cx, |shell, _| {
+        assert!(!swapping(&shell, &mut cx));
+        shell.read_with(&cx, |shell, _| {
             assert!(shell.panes[side].as_ref().unwrap().recent.on);
         });
         // Closed, it gives back the folder that side stood on or had been given.
-        step(&shell, cx, side, Step::Back);
-        lands(&shell, cx, side, "/left");
+        step(&shell, &mut cx, side, Step::Back);
+        lands(&shell, &mut cx, side, "/left");
         if side == 0 {
-            assert_eq!(asked(&shell, cx), ["/left", "/right"]);
-            assert_eq!(back(&shell, cx, 0), before);
+            assert_eq!(asked(&shell, &mut cx), ["/left", "/right"]);
+            assert_eq!(back(&shell, &mut cx, 0), before);
         } else {
-            assert_eq!(asked(&shell, cx), ["/right", "/left"]);
+            assert_eq!(asked(&shell, &mut cx), ["/right", "/left"]);
         }
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -117,42 +125,42 @@ fn a_recent_opened_on_the_side_still_out_stays_open(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_recent_closed_before_its_first_answer_ends_the_swap(cx: &mut TestAppContext) {
     for waited in [false, true] {
-        let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
+        let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], 0);
         let size = Order {
             key: "size",
             desc: true,
         };
         let order = |shell: &Shell| shell.panes[0].as_ref().unwrap().nav.order;
-        let own = shell.read_with(cx, |shell, _| {
+        let own = shell.read_with(&cx, |shell, _| {
             let folders = &shell.panes[0].as_ref().unwrap().nav.folders;
             assert!(folders.borrow_mut().remember("/right", size).is_some());
             order(shell)
         });
-        let (before, session) = (stacks(&shell, cx), saved(&shell, cx));
+        let (before, session) = (stacks(&shell, &mut cx), saved(&shell, &mut cx));
         cx.simulate_keystrokes(KEY);
-        assert_eq!(shell.read_with(cx, |shell, _| order(shell)), size);
+        assert_eq!(shell.read_with(&cx, |shell, _| order(shell)), size);
         if waited {
-            shell.update(cx, |shell, cx| shell.show_waiting_place(0, cx));
+            shell.update(&mut cx, |shell, cx| shell.show_waiting_place(0, cx));
         }
-        recent(&shell, cx, 0);
-        assert!(!swapping(&shell, cx), "the press ends it, not a reply");
-        assert_eq!(stacks(&shell, cx), before);
-        step(&shell, cx, 0, Step::Back);
-        assert_eq!(asked(&shell, cx), ["/left", "/right"]);
-        assert_eq!(shell.read_with(cx, |shell, _| order(shell)), own);
+        recent(&shell, &mut cx, 0);
+        assert!(!swapping(&shell, &mut cx), "the press ends it, not a reply");
+        assert_eq!(stacks(&shell, &mut cx), before);
+        step(&shell, &mut cx, 0, Step::Back);
+        assert_eq!(asked(&shell, &mut cx), ["/left", "/right"]);
+        assert_eq!(shell.read_with(&cx, |shell, _| order(shell)), own);
         sent();
         for path in ["/right", "/"] {
-            late(&shell, cx, 0, path);
-            assert_eq!(asked(&shell, cx), ["/left", "/right"], "after {path}");
+            late(&shell, &mut cx, 0, path);
+            assert_eq!(asked(&shell, &mut cx), ["/left", "/right"], "after {path}");
         }
-        lands(&shell, cx, 0, "/left");
+        lands(&shell, &mut cx, 0, "/left");
         assert_eq!(listed(), Vec::<String>::new(), "the right pane never moves");
-        assert_eq!(stacks(&shell, cx), before);
-        assert_eq!(saved(&shell, cx), session);
-        shell.read_with(cx, |shell, _| {
+        assert_eq!(stacks(&shell, &mut cx), before);
+        assert_eq!(saved(&shell, &mut cx), session);
+        shell.read_with(&cx, |shell, _| {
             assert_eq!(shell.panes[0].as_ref().unwrap().path, "/left");
         });
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -173,32 +181,35 @@ fn answers(shell: &Entity<Shell>, cx: &mut VisualTestContext, line: &str, listin
 // Recent lists over "/" as well, so its late rows and the root's own answer name one path.
 #[gpui::test]
 fn a_recent_closed_over_the_root_before_its_answer_lists_the_root(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/", "/right"], 0);
+    let (shell, mut cx) = dual(cx, "default", ["/", "/right"], 0);
     let shown = |shell: &Shell| {
         let host = shell.panes[0].as_ref().unwrap();
         let name = host.pane.held.row(0).map(|row| row.name.clone());
         (name, host.pane.busy(), host.nav.order)
     };
-    let own = shell.read_with(cx, |shell, _| shown(shell).2);
-    let (before, session) = (stacks(&shell, cx), saved(&shell, cx));
+    let own = shell.read_with(&cx, |shell, _| shown(shell).2);
+    let (before, session) = (stacks(&shell, &mut cx), saved(&shell, &mut cx));
     cx.simulate_keystrokes(KEY);
     sent();
-    recent(&shell, cx, 0);
+    recent(&shell, &mut cx, 0);
     let history = sent().into_iter().find(|line| line.contains("listpaths"));
-    step(&shell, cx, 0, Step::Back);
+    step(&shell, &mut cx, 0, Step::Back);
     let root = sent().into_iter().find(|line| line.contains("wantChanged"));
     let root = root.expect("Back lists the root at once");
     assert_eq!(flea::json::field_str(&root, "path").as_deref(), Some("/"));
-    answers(&shell, cx, &history.unwrap(), 10);
-    let (name, busy, _) = shell.read_with(cx, |shell, _| shown(shell));
+    answers(&shell, &mut cx, &history.unwrap(), 10);
+    let (name, busy, _) = shell.read_with(&cx, |shell, _| shown(shell));
     assert!(busy && name.as_deref() != Some("listpaths"), "{name:?}");
-    answers(&shell, cx, &root, 11);
+    answers(&shell, &mut cx, &root, 11);
     let root = (Some("list".into()), false, own);
-    assert_eq!(shell.read_with(cx, |shell, _| shown(shell)), root);
-    assert_eq!(asked(&shell, cx), ["/", "/right"]);
+    assert_eq!(shell.read_with(&cx, |shell, _| shown(shell)), root);
+    assert_eq!(asked(&shell, &mut cx), ["/", "/right"]);
     assert_eq!(listed(), Vec::<String>::new(), "the right pane never moves");
-    assert_eq!((stacks(&shell, cx), saved(&shell, cx)), (before, session));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(
+        (stacks(&shell, &mut cx), saved(&shell, &mut cx)),
+        (before, session)
+    );
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // The newest query's rows land over `root`, the scope's own folder.
@@ -235,7 +246,7 @@ fn a_rescoped_search_and_a_tag_place_swap_the_folder_they_opened_over(cx: &mut T
         for other in ["/other", root.as_str()] {
             let mut from = [other; 2];
             from[side] = "/own";
-            let (shell, cx) = dual(cx, "default", from, side);
+            let (shell, mut cx) = dual(cx, "default", from, side);
             if tag {
                 cx.update(|window, cx| {
                     shell.update(cx, |shell, cx| shell.search_tag(side, "work", window, cx))
@@ -243,10 +254,10 @@ fn a_rescoped_search_and_a_tag_place_swap_the_folder_they_opened_over(cx: &mut T
             } else {
                 cx.simulate_keystrokes("f tab n");
             }
-            found(&shell, cx, side, &root);
+            found(&shell, &mut cx, side, &root);
             cx.update(|window, cx| shell.update(cx, |shell, cx| shell.swap_panes(window, cx)));
-            swaps(&shell, cx, from);
-            shell.update(cx, |shell, _| shell.stop_for_app_quit());
+            swaps(&shell, &mut cx, from);
+            shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
         }
     }
 }
@@ -255,30 +266,30 @@ fn a_rescoped_search_and_a_tag_place_swap_the_folder_they_opened_over(cx: &mut T
 fn a_tag_place_opened_on_the_side_still_out_stays_open(cx: &mut TestAppContext) {
     let root = std::env::var("HOME").expect("HOME");
     for (side, to) in [(0, "/right"), (1, "/left")] {
-        let (shell, cx) = dual(cx, "default", ["/left", "/right"], side);
-        let session = saved(&shell, cx);
+        let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], side);
+        let session = saved(&shell, &mut cx);
         cx.simulate_keystrokes(KEY);
         if side == 1 {
-            lands(&shell, cx, 0, "/right");
+            lands(&shell, &mut cx, 0, "/right");
         }
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.search_tag(side, "work", window, cx))
         });
         sent();
         // The folder asked for before the tag still answers first, and is no longer waited for.
-        late(&shell, cx, side, to);
-        assert!(!swapping(&shell, cx));
+        late(&shell, &mut cx, side, to);
+        assert!(!swapping(&shell, &mut cx));
         if side == 0 {
-            assert_eq!(saved(&shell, cx), session, "both panes draw /right");
+            assert_eq!(saved(&shell, &mut cx), session, "both panes draw /right");
         }
-        found(&shell, cx, side, &root);
+        found(&shell, &mut cx, side, &root);
         assert_eq!(listed(), Vec::<String>::new(), "side {side}: no restore");
-        assert_eq!(asked_on(&shell, cx, 1 - side), "/right");
-        shell.read_with(cx, |shell, _| {
+        assert_eq!(asked_on(&shell, &mut cx, 1 - side), "/right");
+        shell.read_with(&cx, |shell, _| {
             let search = &shell.panes[side].as_ref().unwrap().search.owner;
             assert!(search.active() && !search.session.leaving);
         });
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -311,90 +322,42 @@ fn searches(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) -> b
 fn a_swap_folder_refused_under_a_newer_tag_place_never_closes_it(cx: &mut TestAppContext) {
     let root = std::env::var("HOME").expect("HOME");
     for (side, waited) in [(0, false), (1, false), (0, true), (1, true)] {
-        let (shell, cx) = dual(cx, "default", ["/left", "/right"], side);
-        let before = stacks(&shell, cx);
+        let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], side);
+        let before = stacks(&shell, &mut cx);
         cx.simulate_keystrokes(KEY);
         if side == 1 {
-            lands(&shell, cx, 0, "/right");
+            lands(&shell, &mut cx, 0, "/right");
         }
-        let to = asked_on(&shell, cx, side);
+        let to = asked_on(&shell, &mut cx, side);
         if waited {
-            shell.update(cx, |shell, cx| shell.show_waiting_place(side, cx));
+            shell.update(&mut cx, |shell, cx| shell.show_waiting_place(side, cx));
         }
-        tag(&shell, cx, side);
-        refused(&shell, cx, side, &to);
-        assert!(searches(&shell, cx, side), "side {side}: it stays open");
-        assert!(!swapping(&shell, cx));
-        found(&shell, cx, side, &root);
-        assert!(searches(&shell, cx, side));
+        tag(&shell, &mut cx, side);
+        refused(&shell, &mut cx, side, &to);
+        assert!(
+            searches(&shell, &mut cx, side),
+            "side {side}: it stays open"
+        );
+        assert!(!swapping(&shell, &mut cx));
+        found(&shell, &mut cx, side, &root);
+        assert!(searches(&shell, &mut cx, side));
         assert_eq!(listed(), Vec::<String>::new(), "side {side}: no restore");
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let pane = &shell.panes[side].as_ref().unwrap().pane;
             assert_eq!(pane.held.row(0).unwrap().name, "found");
         });
         // Closed, it gives back the folder that side stood on or had been given, as Recent does.
-        step(&shell, cx, side, Step::Back);
-        lands(&shell, cx, side, "/left");
+        step(&shell, &mut cx, side, Step::Back);
+        lands(&shell, &mut cx, side, "/left");
         if side == 0 {
-            assert_eq!(asked(&shell, cx), ["/left", "/right"]);
-            assert_eq!(stacks(&shell, cx), before);
+            assert_eq!(asked(&shell, &mut cx), ["/left", "/right"]);
+            assert_eq!(stacks(&shell, &mut cx), before);
         } else {
-            assert_eq!(asked(&shell, cx), ["/right", "/left"]);
+            assert_eq!(asked(&shell, &mut cx), ["/right", "/left"]);
         }
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
-#[gpui::test]
-fn a_folder_refused_on_its_way_back_never_closes_a_newer_tag_place(cx: &mut TestAppContext) {
-    let root = std::env::var("HOME").expect("HOME");
-    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
-    let before = stacks(&shell, cx);
-    cx.simulate_keystrokes(KEY);
-    refuses(&shell, cx, 0);
-    assert_eq!(asked(&shell, cx), ["/left", "/right"], "it goes back");
-    tag(&shell, cx, 0);
-    refused(&shell, cx, 0, "/left");
-    assert!(searches(&shell, cx, 0));
-    found(&shell, cx, 0, &root);
-    assert!(searches(&shell, cx, 0));
-    step(&shell, cx, 0, Step::Back);
-    assert_eq!(asked(&shell, cx), ["/left", "/right"]);
-    assert_eq!(stacks(&shell, cx), before);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
-}
-
-// A dying backend closes its pane's search, which is no choice of the user's either.
-#[gpui::test]
-fn a_right_backend_that_dies_under_a_tag_place_gives_the_left_folder_back(cx: &mut TestAppContext) {
-    let root = std::env::var("HOME").expect("HOME");
-    for newer in [false, true] {
-        let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
-        let before = stacks(&shell, cx);
-        if newer {
-            cx.simulate_keystrokes(KEY);
-        }
-        tag(&shell, cx, 1);
-        found(&shell, cx, 1, &root);
-        if !newer {
-            cx.simulate_keystrokes(KEY);
-        }
-        assert_eq!(asked_on(&shell, cx, 0), "/right");
-        let failure = Failure {
-            key: "window.backend_reader",
-            detail: "fixture EOF".into(),
-        };
-        says(&shell, cx, 1, Event::Failed(failure));
-        assert_eq!(asked_on(&shell, cx, 0), "/left");
-        says(&shell, cx, 1, Event::Drained);
-        late(&shell, cx, 0, "/right");
-        lands(&shell, cx, 0, "/left");
-        assert!(!swapping(&shell, cx));
-        assert_eq!(stacks(&shell, cx), before);
-        shell.update(cx, |shell, _| {
-            let right = shell.panes[1].as_ref().unwrap();
-            assert!(right.stopped && right.restarts.is_empty());
-            shell.stop_for_app_quit()
-        });
-    }
-}
+#[path = "dual_swap_places_tests_tag_place_recovery.rs"]
+mod tag_place_recovery;

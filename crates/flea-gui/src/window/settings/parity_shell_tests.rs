@@ -31,7 +31,7 @@ fn recent_is_never_pinned_to_favourites(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
     let (writes, queued) = std::sync::mpsc::channel();
     let (_updates, updates) = async_channel::unbounded();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = flea::uischema::defaults();
         shell.settings.worker = Some(Worker { writes, updates });
@@ -53,21 +53,21 @@ fn recent_is_never_pinned_to_favourites(cx: &mut TestAppContext) {
             assert!(queued.try_recv().is_ok(), "a folder queues its write");
         });
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn settings_search_mounts_the_plugins_pane_and_surfaces_its_rows(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = flea::uischema::defaults();
         shell
     });
-    shell.update_in(cx, |shell, window, cx| shell.open_settings(window, cx));
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_settings(window, cx));
     cx.simulate_keystrokes("/ g r e e t i n g");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert_eq!(view.panel.query.as_deref(), Some("greeting"));
         assert!(!shell.settings.plugins.shown, "Plugins was never shown");
@@ -91,9 +91,9 @@ fn settings_search_mounts_the_plugins_pane_and_surfaces_its_rows(cx: &mut TestAp
             shell.settings_plugins_reply(&plugin_listing(), cx)
         });
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         let panel = &view.panel;
         let rows = &panel.facts.plugin_rows;
@@ -116,5 +116,5 @@ fn settings_search_mounts_the_plugins_pane_and_surfaces_its_rows(cx: &mut TestAp
             "the plugin setting is a search hit: {labels:?}"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

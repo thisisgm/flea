@@ -135,7 +135,7 @@ fn assert_split_read_revalidated(
         air.queries.reading && air.queries.configured_dir().is_none()
     });
     assert_page_and_chooser(cx, reader, true, folder);
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert_page_and_chooser(cx, reader, true, folder);
 
@@ -234,7 +234,7 @@ fn plugin_settings_reader_refreshes_a_folder_change_between_ticks(cx: &mut TestA
     confirm_folder(cx, owner, &new);
     until(cx, || count(&log, "receive --json") == 2);
     assert_page_and_chooser(cx, reader, true, old.to_str().unwrap());
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert_page_and_chooser(cx, reader, true, new.to_str().unwrap());
     assert_reconciled(cx, reader, new.to_str().unwrap(), true);
@@ -247,7 +247,7 @@ fn plugin_settings_reader_refreshes_a_folder_change_between_ticks(cx: &mut TestA
 }
 
 fn tick_watch(cx: &mut TestAppContext) {
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
 }
 

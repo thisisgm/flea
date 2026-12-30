@@ -6,7 +6,7 @@ use gpui::{point, px, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
 
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..3 {
-        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.advance_clock(Duration::from_millis(200));
         frame(cx);
     }
 }
@@ -46,13 +46,13 @@ fn pick(shell: &Entity<Shell>, row: &str, cx: &mut VisualTestContext) {
     settle(cx);
 }
 
-fn saved_favourite<'a>(
+fn saved_favourite(
     label: &str,
     path: &str,
     recorder: Rc<Recorder>,
-    cx: &'a mut TestAppContext,
-) -> (Entity<Shell>, &'a mut VisualTestContext, String) {
-    let (shell, cx, _lines) = open(recorder, cx);
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, VisualTestContext, String) {
+    let (shell, mut cx, _lines) = open(recorder, cx);
     let settings = format!(
         r#"{{"menu":{{"hidden":[]}},"places":{{"rail":"shown","favourites":[{{"label":"{label}","path":"{path}"}}]}}}}"#
     );
@@ -66,8 +66,8 @@ fn saved_favourite<'a>(
             shell.apply_settings(state, window, cx);
         })
     });
-    settle(cx);
-    let index = shell.read_with(cx, |shell, cx| {
+    settle(&mut cx);
+    let index = shell.read_with(&cx, |shell, cx| {
         let places = shell.rail.as_ref().unwrap().places.read(cx);
         places
             .entries()
@@ -75,35 +75,39 @@ fn saved_favourite<'a>(
             .position(|entry| matches!(entry.kind, Kind::Favourite | Kind::Favorite))
             .expect("the saved Favorite's row")
     });
-    let centre = read(&shell, cx, "railRowCentre", &[&index.to_string()]);
+    let centre = read(&shell, &mut cx, "railRowCentre", &[&index.to_string()]);
     (shell, cx, centre)
 }
 
 /// The mount commands one way of opening the saved Favorite starts.
 fn asked(uri: &str, menu: bool, cx: &mut TestAppContext) -> Vec<Vec<String>> {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, centre) = saved_favourite("Media", uri, recorder.clone(), cx);
+    let (shell, mut cx, centre) = saved_favourite("Media", uri, recorder.clone(), cx);
     assert!(recorder.mounts().is_empty());
     if menu {
-        right_click(&centre, cx);
-        let rows = read(&shell, cx, "contextMenuEntries", &[]);
+        right_click(&centre, &mut cx);
+        let rows = read(&shell, &mut cx, "contextMenuEntries", &[]);
         assert_eq!(
             rows, "Open|-|Copy Path|Rename|Remove from Favorites",
             "only the rows that need a local folder are left out"
         );
-        pick(&shell, "2", cx);
+        pick(&shell, "2", &mut cx);
         assert_eq!(
-            cx.update(|_, cx| cx.read_from_clipboard().unwrap().text().unwrap()),
+            cx.update(|_, cx| cx
+                .read_clipboard(gpui::ClipboardKind::Standard)
+                .unwrap()
+                .text()
+                .unwrap()),
             uri,
             "Copy Path copies the saved address"
         );
         assert!(recorder.mounts().is_empty());
-        right_click(&centre, cx);
-        pick(&shell, "0", cx);
+        right_click(&centre, &mut cx);
+        pick(&shell, "0", &mut cx);
     } else {
-        press(cx, &centre, 1);
+        press(&mut cx, &centre, 1);
     }
-    settle(cx);
+    settle(&mut cx);
     let jobs = recorder.jobs.borrow();
     let asked = recorder
         .mounts()
@@ -111,7 +115,7 @@ fn asked(uri: &str, menu: bool, cx: &mut TestAppContext) -> Vec<Vec<String>> {
         .map(|at| jobs[at].argv.clone())
         .collect();
     drop(jobs);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     asked
 }
 
@@ -130,15 +134,15 @@ fn saved_share_menu_open_starts_the_mount_of_a_plain_click(cx: &mut TestAppConte
 #[gpui::test]
 fn jobs_r5_invalid_favourite_offers_remove_without_open_or_mount(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, centre) = saved_favourite("", "smb://nas.test/media", recorder.clone(), cx);
-    press(cx, &centre, 1);
-    settle(cx);
+    let (shell, mut cx, centre) = saved_favourite("", "smb://nas.test/media", recorder.clone(), cx);
+    press(&mut cx, &centre, 1);
+    settle(&mut cx);
     assert!(
         recorder.mounts().is_empty(),
         "plain click refused the record"
     );
-    right_click(&centre, cx);
-    let rows = read(&shell, cx, "contextMenuEntries", &[]);
+    right_click(&centre, &mut cx);
+    let rows = read(&shell, &mut cx, "contextMenuEntries", &[]);
     assert!(!rows.split('|').any(|row| row == "Open"), "{rows}");
     assert!(rows.contains("Remove from Favorites"), "{rows}");
     cx.update(|window, cx| {
@@ -147,12 +151,12 @@ fn jobs_r5_invalid_favourite_offers_remove_without_open_or_mount(cx: &mut TestAp
             assert!(shell.activate_place_menu(window, cx));
         });
     });
-    settle(cx);
+    settle(&mut cx);
     assert!(
         recorder.mounts().is_empty(),
         "menu dispatch refused the record"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -168,8 +172,8 @@ fn jobs_r5_local_favourite_with_scheme_punctuation_keeps_local_actions(cx: &mut 
     for path in ["/tmp/flea-favorite/media://photos", "~/media://photos"] {
         for action in ["Open", "Open in New Tab", "Open in Terminal"] {
             let recorder = Rc::new(Recorder::default());
-            let (shell, cx, centre) = saved_favourite("Media", path, recorder.clone(), cx);
-            shell.update(cx, |shell, _| {
+            let (shell, mut cx, centre) = saved_favourite("Media", path, recorder.clone(), cx);
+            shell.update(&mut cx, |shell, _| {
                 shell.opener[0].launch = |argv| {
                     assert_eq!(argv[1], "--terminal");
                     assert!(argv[2].starts_with('/') && argv[2].ends_with("media://photos"));
@@ -177,15 +181,15 @@ fn jobs_r5_local_favourite_with_scheme_punctuation_keeps_local_actions(cx: &mut 
                 };
             });
             assert!(recorder.mounts().is_empty());
-            right_click(&centre, cx);
-            let rows = read(&shell, cx, "contextMenuEntries", &[]);
+            right_click(&centre, &mut cx);
+            let rows = read(&shell, &mut cx, "contextMenuEntries", &[]);
             for expected in ["Open", "Open in New Tab", "Open in Terminal"] {
                 assert!(rows.split('|').any(|row| row == expected), "{path}: {rows}");
             }
             let index = rows.split('|').position(|row| row == action).unwrap();
-            pick(&shell, &index.to_string(), cx);
+            pick(&shell, &index.to_string(), &mut cx);
             assert!(recorder.mounts().is_empty(), "{path}: {action}");
-            shell.update(cx, |shell, _| shell.stop_for_app_quit());
+            shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
         }
     }
 }

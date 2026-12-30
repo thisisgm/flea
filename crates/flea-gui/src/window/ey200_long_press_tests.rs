@@ -8,7 +8,7 @@ const LONG_PRESS: Duration = Duration::from_millis(800);
 
 #[gpui::test]
 fn ey200_up_held_past_the_long_press_interval_does_not_navigate(cx: &mut TestAppContext) {
-    let (chrome, cx) = open(cx);
+    let (chrome, mut cx) = open(cx);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let _events = cx.update(|_, cx| {
         let seen = seen.clone();
@@ -17,14 +17,14 @@ fn ey200_up_held_past_the_long_press_interval_does_not_navigate(cx: &mut TestApp
         })
     });
     let at = chrome
-        .read_with(cx, |view, _| view.frame.borrow().controls[1].bounds)
+        .read_with(&cx, |view, _| view.frame.borrow().controls[1].bounds)
         .unwrap()
         .center();
     for (held, taps) in [(LONG_PRESS - Duration::from_millis(1), 1), (LONG_PRESS, 0)] {
         let before = seen.borrow().len();
         cx.simulate_mouse_move(at, None, Modifiers::none());
-        down(cx, at);
-        cx.executor().advance_clock(held);
+        down(&mut cx, at);
+        cx.advance_clock(held);
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(seen.borrow().len() - before, taps, "held {held:?}");

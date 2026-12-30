@@ -39,7 +39,7 @@ pub(super) fn r23_frame(f: &mut Fixture) -> Vec<usize> {
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         r23_drawn(picker.read(cx), cx)
     })
 }

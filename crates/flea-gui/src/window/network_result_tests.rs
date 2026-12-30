@@ -27,18 +27,18 @@ fn result(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Reply {
 #[gpui::test]
 fn followup_network_result_tracks_idle_mount_resolve_and_success(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _) = open(recorder.clone(), cx);
-    assert_eq!(result(&shell, cx), Reply::value("idle"));
-    press_share(&shell, 0, cx);
-    assert_eq!(result(&shell, cx), Reply::value("mounting"));
+    let (shell, mut cx, _) = open(recorder.clone(), cx);
+    assert_eq!(result(&shell, &mut cx), Reply::value("idle"));
+    press_share(&shell, 0, &mut cx);
+    assert_eq!(result(&shell, &mut cx), Reply::value("mounting"));
     let mount = recorder.mounts()[0];
     recorder.answer(mount, 0, "");
     cx.run_until_parked();
-    assert_eq!(result(&shell, cx), Reply::value("resolving"));
+    assert_eq!(result(&shell, &mut cx), Reply::value("resolving"));
     let info = *recorder.find("info").last().unwrap();
     recorder.answer(info, 0, "local path: /fixture/mnt\n");
     cx.run_until_parked();
-    assert_eq!(result(&shell, cx), Reply::value("mounted"));
+    assert_eq!(result(&shell, &mut cx), Reply::value("mounted"));
 }
 
 #[gpui::test]
@@ -46,7 +46,7 @@ fn uish_misc_bare_server_result_finishes_when_share_listing_arrives(cx: &mut Tes
     // A guest listing nothing is an invitation to sign in (#343), so it settles as a missing credential, not a failure.
     for (names, expected) in [("old-share\n", "mounted"), ("", "missing-credential")] {
         let recorder = Rc::new(Recorder::default());
-        let (shell, cx, _) = open(recorder.clone(), cx);
+        let (shell, mut cx, _) = open(recorder.clone(), cx);
         let producer = cx.update(|_, cx| shell.read(cx).rail.as_ref().unwrap().places.clone());
         cx.update(|_, cx| {
             shell.update(cx, |shell, cx| {
@@ -64,7 +64,7 @@ fn uish_misc_bare_server_result_finishes_when_share_listing_arrives(cx: &mut Tes
                 producer.activate(index, cx);
             });
         });
-        frame(cx);
+        frame(&mut cx);
         let mount = recorder.mounts()[0];
         recorder.answer(mount, 0, "");
         cx.run_until_parked();
@@ -76,10 +76,10 @@ fn uish_misc_bare_server_result_finishes_when_share_listing_arrives(cx: &mut Tes
             recorder.jobs.borrow()[listing].argv,
             ["gio", "list", "--", "smb://shares-one.test/"]
         );
-        assert_eq!(result(&shell, cx), Reply::value("resolving"));
+        assert_eq!(result(&shell, &mut cx), Reply::value("resolving"));
         recorder.answer(listing, 0, names);
         cx.run_until_parked();
-        assert_eq!(result(&shell, cx), Reply::value(expected));
+        assert_eq!(result(&shell, &mut cx), Reply::value(expected));
         cx.update(|_, cx| {
             let browser = &shell
                 .read(cx)
@@ -104,7 +104,7 @@ fn uish_misc_bare_server_result_finishes_when_share_listing_arrives(cx: &mut Tes
 #[gpui::test]
 fn followup_network_result_keeps_cancelled_and_missing_credential(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _) = open(recorder, cx);
+    let (shell, mut cx, _) = open(recorder, cx);
     let service = cx.update(|_, cx| {
         shell
             .read(cx)
@@ -135,7 +135,7 @@ fn followup_network_result_keeps_cancelled_and_missing_credential(cx: &mut TestA
             );
         })
     });
-    assert_eq!(result(&shell, cx), Reply::value("missing-credential"));
+    assert_eq!(result(&shell, &mut cx), Reply::value("missing-credential"));
     cx.update(|_, cx| {
         service.update(cx, |service, cx| {
             service.open_share(
@@ -156,18 +156,18 @@ fn followup_network_result_keeps_cancelled_and_missing_credential(cx: &mut TestA
         })
     });
     assert_eq!(
-        result(&shell, cx),
+        result(&shell, &mut cx),
         Reply::value("mounting"),
         "a stale cancel changes no state"
     );
     cx.update(|_, cx| service.update(cx, |service, cx| service.cancel(8, 0, cx)));
-    assert_eq!(result(&shell, cx), Reply::value("cancelled"));
+    assert_eq!(result(&shell, &mut cx), Reply::value("cancelled"));
 }
 
 #[gpui::test]
 fn followup_network_result_direct_open_preserves_the_last_mount_result(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, mut lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, mut lines) = open(recorder.clone(), cx);
     let mut entry = share();
     entry.path = "/fixture/already-mounted".into();
     entry.mounted = true;
@@ -199,9 +199,9 @@ fn followup_network_result_direct_open_preserves_the_last_mount_result(cx: &mut 
             producer.activate(index, cx);
         });
     });
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        result(&shell, cx),
+        result(&shell, &mut cx),
         Reply::value("failed"),
         "opening an existing path does not invent a mount result"
     );

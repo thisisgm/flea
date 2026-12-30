@@ -148,14 +148,14 @@ fn pb_scroll_columns_each_touchpad_lift_coasts() {
         let at = bounds(&mut cx, handle, slot).center();
         wheel(&cx, handle, at, TouchPhase::Started, 0.);
         for _ in 0..6 {
-            cx.executor().advance_clock(Duration::from_millis(8));
+            cx.advance_clock(Duration::from_millis(8));
             wheel(&cx, handle, at, TouchPhase::Moved, -24.);
             host::frame(&mut cx, handle);
         }
         let lifted = scroll(&mut cx, handle, slot);
         wheel(&cx, handle, at, TouchPhase::Ended, 0.);
         for _ in 0..3 {
-            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.advance_clock(Duration::from_millis(16));
             host::frame(&mut cx, handle);
         }
         assert!(

@@ -11,7 +11,7 @@ use flea::ui_logic_doc_preview::csv_feed::{self, Face, Feed, Geometry};
 use gpui::{
     App, Bounds, Context, Font, FontFeatures, GlyphRun, Hsla, Pixels, ScrollEvent, Task, Window,
 };
-use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
+use std::{cell::Cell, ops::Range, rc::Rc};
 
 /// The host's code engine: it picks the request's token, sends the line `line(token)` writes, and answers the token.
 pub trait CodeHost {
@@ -43,7 +43,7 @@ impl TableFace {
         match face {
             Face::Head => self.font.clone().bold(),
             Face::Figure => Font {
-                features: FontFeatures(Arc::new(vec![("tnum".into(), 1)])),
+                features: FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)]),
                 ..self.font.clone()
             },
             Face::Body => self.font.clone(),
@@ -233,7 +233,10 @@ impl CsvView {
     }
 
     fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let delta = crate::input::scroll::wheel_delta(&event.delta);
+        let delta = crate::input::scroll::wheel_delta(
+            &event.delta,
+            gpui::size(gpui::px(self.frame.0 as f32), gpui::px(self.frame.1 as f32)),
+        );
         self.scroll.1 -= f64::from(delta.y);
         if self.feed.geometry.look {
             self.scroll.0 -= f64::from(delta.x);

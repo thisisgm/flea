@@ -49,7 +49,7 @@ fn assert_display(
 #[gpui::test]
 fn ey162_display_ruler_keys_report_the_effective_override(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = flea::uischema::defaults();
         shell.open_settings(window, cx);
@@ -65,7 +65,7 @@ fn ey162_display_ruler_keys_report_the_effective_override(cx: &mut TestAppContex
         shell
     });
     cx.simulate_keystrokes("right down right");
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(
             pages::at(
                 &shell.launch.settings.data,
@@ -77,11 +77,11 @@ fn ey162_display_ruler_keys_report_the_effective_override(cx: &mut TestAppContex
         assert_display(shell, window, cx, 16);
     });
     cx.simulate_keystrokes("left left");
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         assert_display(shell, window, cx, 12)
     });
     cx.simulate_keystrokes("up right");
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(
             pages::at(
                 &shell.launch.settings.data,
@@ -96,7 +96,7 @@ fn ey162_display_ruler_keys_report_the_effective_override(cx: &mut TestAppContex
         (false, "display.animations"),
         (true, "display.hyprlandIcons"),
     ] {
-        entity.update_in(cx, |shell, _, cx| {
+        entity.update_in(&mut cx, |shell, _, cx| {
             shell
                 .settings
                 .panel
@@ -117,7 +117,7 @@ fn ey162_display_ruler_keys_report_the_effective_override(cx: &mut TestAppContex
                 });
         });
         cx.simulate_keystrokes("down right");
-        entity.update_in(cx, |shell, window, cx| {
+        entity.update_in(&mut cx, |shell, window, cx| {
             let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
             assert_eq!(panel.rows[panel.cursor].id, expected);
             assert_display(shell, window, cx, 14);

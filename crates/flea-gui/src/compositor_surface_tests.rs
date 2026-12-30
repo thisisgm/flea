@@ -23,7 +23,7 @@ fn painted(cx: &mut VisualTestContext) -> (f32, Vec<Quad>) {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.scale_factor(), window.painted_quads())
     })
 }
@@ -250,7 +250,7 @@ fn mounted<V: Render>(
     cx: &mut TestAppContext,
     corner: f32,
     build: impl FnOnce(&mut Shell, &mut Window, &mut Context<Shell>) -> Entity<V>,
-) -> (Entity<Shell>, Entity<V>, &mut VisualTestContext) {
+) -> (Entity<Shell>, Entity<V>, VisualTestContext) {
     let (backend, _requests) = crate::backend::Backend::test_channel();
     let (root, cx) = cx.add_window_view(|window, cx| {
         // Frame roles must be distinct, which the default theme's are not.
@@ -276,7 +276,7 @@ fn mounted<V: Render>(
             _watch: watch,
         }
     });
-    let (shell, view) = root.read_with(cx, |root, _| (root.shell.clone(), root.view.clone()));
+    let (shell, view) = root.read_with(&cx, |root, _| (root.shell.clone(), root.view.clone()));
     (shell, view, cx)
 }
 
@@ -333,6 +333,6 @@ impl Render for ClearBorderOverFill {
 #[gpui::test]
 #[should_panic(expected = "every visible card and control frame must follow the compositor")]
 fn vf_frames_clear_border_over_a_fill_is_still_checked(cx: &mut TestAppContext) {
-    let (_, _, cx) = mounted(cx, 8., |_, _, cx| cx.new(|_| ClearBorderOverFill));
-    assert_frames("clear-border-over-fill", cx, 8., &[]);
+    let (_, _, mut cx) = mounted(cx, 8., |_, _, cx| cx.new(|_| ClearBorderOverFill));
+    assert_frames("clear-border-over-fill", &mut cx, 8., &[]);
 }

@@ -15,15 +15,15 @@ use std::{cell::Cell, rc::Rc};
 
 #[gpui::test]
 fn quick_look_font_samples_follow_the_live_oem_base_and_pinned_text_size(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("Inter.ttf", "font-x-generic")],
         1,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     for (base, pinned, logical) in [
         (12, None, [19, 13, 10]),
         (14, None, [22, 15, 12]),
@@ -52,7 +52,7 @@ fn quick_look_font_samples_follow_the_live_oem_base_and_pinned_text_size(cx: &mu
                 assert!(shell.open_quick_look(0, window, cx));
             });
         });
-        draw(cx);
+        draw(&mut cx);
         let asks = sent(&mut requests, "fontlook");
         assert_eq!(asks.len(), 1);
         let scale = cx.update(|window, _| f64::from(window.scale_factor()));
@@ -65,14 +65,14 @@ fn quick_look_font_samples_follow_the_live_oem_base_and_pinned_text_size(cx: &mu
             "base {base}, pinned {pinned:?}: sample sizes round before device scaling"
         );
         cx.simulate_keystrokes("escape");
-        draw(cx);
+        draw(&mut cx);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn quick_look_font_resizes_and_resets_without_remounting(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     let set_text_size = |cx: &mut VisualTestContext, size| {
         let patch = jsondoc::parse(&format!(
             r#"{{"display":{{"textSize":{{"mode":{size}}}}}}}"#
@@ -95,19 +95,19 @@ fn quick_look_font_resizes_and_resets_without_remounting(cx: &mut TestAppContext
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("Inter.ttf", "font-x-generic")],
         1,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.update(|window, cx| {
         shell.update(
             cx,
             |shell, cx| assert!(shell.open_quick_look(0, window, cx)),
         );
     });
-    draw(cx);
+    draw(&mut cx);
     let initial_asks = sent(&mut requests, "fontlook");
     assert_eq!(initial_asks.len(), 1);
     let mounted = |cx: &mut _| match body(&shell, cx) {
@@ -117,7 +117,7 @@ fn quick_look_font_resizes_and_resets_without_remounting(cx: &mut TestAppContext
         },
         _ => panic!("font document mounted"),
     };
-    let font = mounted(cx);
+    let font = mounted(&mut cx);
     let (original_caption, muted) = cx.read(|cx| {
         let font = font.read(cx);
         (font.metrics.caption, font.theme.muted)
@@ -135,9 +135,9 @@ fn quick_look_font_resizes_and_resets_without_remounting(cx: &mut TestAppContext
         (12, Some([19, 13, 10])),
     ] {
         let before = notifications.get();
-        set_text_size(cx, size);
-        draw(cx);
-        assert_eq!(mounted(cx).entity_id(), font.entity_id());
+        set_text_size(&mut cx, size);
+        draw(&mut cx);
+        assert_eq!(mounted(&mut cx).entity_id(), font.entity_id());
         cx.read(|cx| {
             let font = font.read(cx);
             assert_eq!(font.theme.size_ratio, f64::from(size) / 14.);
@@ -165,12 +165,12 @@ fn quick_look_font_resizes_and_resets_without_remounting(cx: &mut TestAppContext
             assert_eq!(notifications.get(), before);
         }
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn quick_look_font_samples_have_no_background_plate_on_the_card(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     let theme = Theme::default();
     assert_ne!(
         theme.surface, theme.background,
@@ -179,7 +179,7 @@ fn quick_look_font_samples_have_no_background_plate_on_the_card(cx: &mut TestApp
     cx.update(|_, cx| cx.set_global(theme));
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             file("Inter.ttf", "font-x-generic"),
@@ -188,9 +188,9 @@ fn quick_look_font_samples_have_no_background_plate_on_the_card(cx: &mut TestApp
         1,
     );
     for index in 0..2 {
-        set_cursor(&shell, cx, index);
+        set_cursor(&shell, &mut cx, index);
         cx.simulate_keystrokes("space");
-        draw(cx);
+        draw(&mut cx);
         let asks = sent(&mut requests, "fontlook");
         assert_eq!(asks.len(), 1);
         let ground = cx.update(|window, _| Look::of_text(&window.text_style(), theme).surface);
@@ -200,7 +200,7 @@ fn quick_look_font_samples_have_no_background_plate_on_the_card(cx: &mut TestApp
             Some(ground.as_str()),
             "rasterized samples must carry the same ground as their card"
         );
-        let Some(Body::Doc(doc)) = body(&shell, cx) else {
+        let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
             panic!("font document mounted")
         };
         let View::Font(font) = doc.view else {
@@ -208,7 +208,7 @@ fn quick_look_font_samples_have_no_background_plate_on_the_card(cx: &mut TestApp
         };
         assert_eq!(cx.read(|cx| font.read(cx).theme.surface.clone()), ground);
         cx.simulate_keystrokes("escape");
-        draw(cx);
+        draw(&mut cx);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

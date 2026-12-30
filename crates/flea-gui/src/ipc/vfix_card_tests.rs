@@ -1,7 +1,7 @@
 //! Reader regressions cover settled card state as well as the initial mounted surface.
 use super::readers3_tests::{json, open, read, update};
 use flea::jsondoc::{self, Json};
-use gpui::{AppContext, TestAppContext, VisualTestContext};
+use gpui::{AppContext, TestAppContext};
 
 #[gpui::test]
 fn vf_readers_compress_reports_matched_fields_without_their_contents(cx: &mut TestAppContext) {
@@ -30,7 +30,7 @@ fn vf_readers_compress_reports_matched_fields_without_their_contents(cx: &mut Te
         shell.operations.archive.compress = Some(card);
         cx.notify();
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.run_until_parked_with_frame();
     let state = json(cx, handle, "archiveCardsState");
     assert_eq!(
         state.get("compressOpened").and_then(Json::as_bool),
@@ -148,7 +148,7 @@ fn vf_readers_permissions_reports_the_painted_checkbox_focus(cx: &mut TestAppCon
         shell.permissions.view = Some(view);
         cx.notify();
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.run_until_parked_with_frame();
     let state = json(cx, handle, "permissionsState");
     let controls = state.get("controls").and_then(Json::as_array).unwrap();
     let checkbox = controls
@@ -196,7 +196,7 @@ fn vf_readers_permissions_reports_the_painted_mixed_selection(cx: &mut TestAppCo
         shell.permissions.view = Some(view);
         cx.notify();
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.run_until_parked_with_frame();
     let state = json(cx, handle, "permissionsState");
     assert_eq!(
         state.get("paths").and_then(Json::as_array).unwrap().len(),

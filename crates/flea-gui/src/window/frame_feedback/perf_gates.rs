@@ -3,36 +3,34 @@ use super::*;
 
 #[test]
 fn m9_perf_cached_frames_reuse_painted_snapshots() {
-    let mut context = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
-    let (shell, cx, _requests) = mount(&mut context, 2000);
+    let mut context = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
+    let (shell, mut cx, _requests) = mount(&mut context, 2000);
     for action in ["key", "scroll", "grid", "columns", "list", "navigate"] {
-        sample(&shell, cx, 120, 2000, action, 0, 0);
+        sample(&shell, &mut cx, 120, 2000, action, 0, 0);
     }
-    scrolling(&shell, cx, 120, 2000, 0, 0);
-    loading(&shell, cx);
-    assert_cached_frames(&shell, cx);
-    edit(&shell, cx, |shell, window, cx| shell.close(window, cx));
+    scrolling(&shell, &mut cx, 120, 2000, 0, 0);
+    loading(&shell, &mut cx);
+    assert_cached_frames(&shell, &mut cx);
+    edit(&shell, &mut cx, |shell, window, cx| shell.close(window, cx));
 }
 
 #[test]
 fn m9_perf_cached_frames_start_without_input() {
-    let mut context = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
-    let (shell, cx, _requests) = mount(&mut context, 2000);
+    let mut context = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
+    let (shell, mut cx, _requests) = mount(&mut context, 2000);
     assert!(
         cx.update(|window, _| window.is_window_active()),
         "frame fixture must be active without input"
     );
-    loading(&shell, cx);
-    assert_cached_frames(&shell, cx);
-    edit(&shell, cx, |shell, window, cx| shell.close(window, cx));
+    loading(&shell, &mut cx);
+    assert_cached_frames(&shell, &mut cx);
+    edit(&shell, &mut cx, |shell, window, cx| shell.close(window, cx));
 }
 
 fn assert_cached_frames(shell: &Entity<Shell>, cx: &mut VisualTestContext) {

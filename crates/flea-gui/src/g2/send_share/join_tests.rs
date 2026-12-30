@@ -140,18 +140,18 @@ fn peer_names(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) ->
 fn a_waiting_localsend_discovery_retries_only_while_the_menu_is_open(cx: &mut TestAppContext) {
     for close in [false, true] {
         let (left, mut lines) = Backend::test_lines();
-        let (shell, cx) = cx.add_window_view(|_, cx| shell_with(left, cx));
-        open(&shell, cx, 0, &mut lines);
+        let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(left, cx));
+        open(&shell, &mut cx, 0, &mut lines);
         assert_eq!(with(&drain(&mut lines), r#""op":"peers""#).len(), 1);
-        open(&shell, cx, 0, &mut lines);
+        open(&shell, &mut cx, 0, &mut lines);
         assert!(with(&drain(&mut lines), r#""op":"peers""#).is_empty());
         if close {
-            shell.update_in(cx, |shell, window, cx| shell.retire_menu(window, cx));
+            shell.update_in(&mut cx, |shell, window, cx| shell.retire_menu(window, cx));
         }
 
         feed(
             &shell,
-            cx,
+            &mut cx,
             0,
             r#"{"t":"localsendpeers","id":1,"peers":[],"code":"appOpen","reason":"unavailable"}"#,
         );
@@ -165,7 +165,7 @@ fn a_waiting_localsend_discovery_retries_only_while_the_menu_is_open(cx: &mut Te
             );
         }
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.menu.providers.sides[0]
+            shell.read_with(&cx, |shell, _| shell.menu.providers.sides[0]
                 .localsend_checking()),
             !close
         );
@@ -176,18 +176,18 @@ fn a_waiting_localsend_discovery_retries_only_while_the_menu_is_open(cx: &mut Te
 fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut TestAppContext) {
     let (left, mut left_lines) = Backend::test_lines();
     let (other, mut right_lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(left, cx);
         shell.panes[1] = Some(right(&shell, other));
         shell
     });
-    let first = open(&shell, cx, 0, &mut left_lines);
+    let first = open(&shell, &mut cx, 0, &mut left_lines);
     let asked = with(&drain(&mut left_lines), "\"op\":\"peers\"");
     assert_eq!(
         asked,
         vec![r#"{"c":"localsend","op":"peers","peer":"","paths":[],"id":1}"#.to_string()]
     );
-    open(&shell, cx, 1, &mut right_lines);
+    open(&shell, &mut cx, 1, &mut right_lines);
     let asked = with(&drain(&mut right_lines), "\"op\":\"peers\"");
     // Each backend numbers its own requests, so both discovery asks carry id 1.
     assert_eq!(
@@ -201,20 +201,22 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
         "side 1's ask reached side 0"
     );
 
-    feed(&shell, cx, 1, &peers(1, "Phone B"));
-    assert_eq!(peer_names(&shell, cx, 1), vec!["Phone B".to_string()]);
+    feed(&shell, &mut cx, 1, &peers(1, "Phone B"));
+    assert_eq!(peer_names(&shell, &mut cx, 1), vec!["Phone B".to_string()]);
     assert!(
-        peer_names(&shell, cx, 0).is_empty(),
+        peer_names(&shell, &mut cx, 0).is_empty(),
         "side 1's reply landed in side 0's sender"
     );
-    assert!(shell.read_with(cx, |shell, _| shell.menu.providers.sides[0]
-        .localsend_checking()));
-    feed(&shell, cx, 0, &peers(1, "Phone A"));
-    assert_eq!(peer_names(&shell, cx, 0), vec!["Phone A".to_string()]);
-    assert_eq!(peer_names(&shell, cx, 1), vec!["Phone B".to_string()]);
+    assert!(
+        shell.read_with(&cx, |shell, _| shell.menu.providers.sides[0]
+            .localsend_checking())
+    );
+    feed(&shell, &mut cx, 0, &peers(1, "Phone A"));
+    assert_eq!(peer_names(&shell, &mut cx, 0), vec!["Phone A".to_string()]);
+    assert_eq!(peer_names(&shell, &mut cx, 1), vec!["Phone B".to_string()]);
     // A replayed answer after the ask closed changes nothing.
-    feed(&shell, cx, 0, &peers(1, "Ghost"));
-    assert_eq!(peer_names(&shell, cx, 0), vec!["Phone A".to_string()]);
+    feed(&shell, &mut cx, 0, &peers(1, "Ghost"));
+    assert_eq!(peer_names(&shell, &mut cx, 0), vec!["Phone A".to_string()]);
 
     // The checked LocalSend row on side 0 writes its send on side 0's pipe only.
     let claimed = Rc::new(Cell::new(false));
@@ -229,7 +231,7 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
         rule_hidden: false,
         claimed: Rc::clone(&claimed),
     };
-    shell.update_in(cx, |_, _, cx| cx.emit(chosen));
+    shell.update_in(&mut cx, |_, _, cx| cx.emit(chosen));
     cx.run_until_parked();
     assert!(claimed.get(), "the provider join claims its row");
     let sent = with(&drain(&mut left_lines), "\"op\":\"send\"");
@@ -244,38 +246,42 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
     let live = |shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize| {
         shell.read_with(cx, |shell, _| shell.menu.providers.sides[side].live_sends())
     };
-    assert_eq!(live(&shell, cx, 0), 1);
+    assert_eq!(live(&shell, &mut cx, 0), 1);
     // Side 1's verdict for the same id never ends side 0's send.
     feed(
         &shell,
-        cx,
+        &mut cx,
         1,
         r#"{"t":"localsendsent","id":2,"ok":true,"reason":""}"#,
     );
     assert_eq!(
-        live(&shell, cx, 0),
+        live(&shell, &mut cx, 0),
         1,
         "side 1's verdict ended side 0's send"
     );
     // Side 1's backend dying loses nothing on side 0.
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.receive(1, BackendEvent::Drained, window, cx)
     });
-    assert_eq!(live(&shell, cx, 0), 1);
+    assert_eq!(live(&shell, &mut cx, 0), 1);
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         r#"{"t":"localsendsent","id":2,"ok":true,"reason":""}"#,
     );
-    assert_eq!(live(&shell, cx, 0), 0, "the matching verdict ends the send");
+    assert_eq!(
+        live(&shell, &mut cx, 0),
+        0,
+        "the matching verdict ends the send"
+    );
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         r#"{"t":"localsendsent","id":2,"ok":false,"reason":"late"}"#,
     );
-    assert_eq!(live(&shell, cx, 0), 0);
+    assert_eq!(live(&shell, &mut cx, 0), 0);
 }
 
 #[gpui::test]
@@ -283,9 +289,9 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
     cx: &mut TestAppContext,
 ) {
     let (left, mut lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(left, cx));
-    open(&shell, cx, 0, &mut lines);
-    feed(&shell, cx, 0, &peers(1, "Phone A"));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(left, cx));
+    open(&shell, &mut cx, 0, &mut lines);
+    feed(&shell, &mut cx, 0, &peers(1, "Phone A"));
     let context = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             let mut context = flea::ui_logic_context_menus::build::Context::default();
@@ -293,7 +299,7 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
             context
         })
     };
-    let shown = context(&shell, cx);
+    let shown = context(&shell, &mut cx);
     assert!(shown.localsend_installed);
     assert_eq!(shown.localsend_peers.len(), 1);
     assert!(
@@ -301,13 +307,13 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
         "uninstalled providers draw no row"
     );
     // The st2 switch off in ui.json hides the row at the next open, with no discovery ask.
-    shell.update_in(cx, |shell, _, _| {
+    shell.update_in(&mut cx, |shell, _, _| {
         shell.launch.settings.data =
             flea::jsondoc::parse(r#"{"plugins":{"flea.localsend":{"enabled":false}}}"#).unwrap();
     });
-    open(&shell, cx, 0, &mut lines);
+    open(&shell, &mut cx, 0, &mut lines);
     assert!(with(&drain(&mut lines), "\"op\":\"peers\"").is_empty());
-    let hidden = context(&shell, cx);
+    let hidden = context(&shell, &mut cx);
     assert!(!hidden.localsend_installed && hidden.localsend_peers.is_empty());
 }
 
@@ -315,8 +321,8 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
 #[gpui::test]
 fn taildrop_backend_verdicts_report_receipt_error_and_cancel(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let pipe = super::join::Pipe(shell.panes[0].as_ref().and_then(|h| h.backend.as_ref()));
         let cat = shell.locale.catalog.clone();
         let a1 = shell.menu.providers.sides[0].send_taildrop_direct(
@@ -343,19 +349,19 @@ fn taildrop_backend_verdicts_report_receipt_error_and_cancel(cx: &mut TestAppCon
     assert!(sent[0].contains(r#""paths":["/files/a.txt","/files/b.txt"]"#));
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         r#"{"t":"taildropsent","id":1,"ok":true,"cancelled":false,"reason":""}"#,
     );
-    let status = shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().status.to_string());
+    let status = shell.read_with(&cx, |s, _| s.panes[0].as_ref().unwrap().status.to_string());
     assert_eq!(status, "Sent 2 items to nas.");
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         r#"{"t":"taildropsent","id":2,"ok":false,"cancelled":false,"reason":"peer offline"}"#,
     );
-    let errors: Vec<String> = shell.update(cx, |s, cx| {
+    let errors: Vec<String> = shell.update(&mut cx, |s, cx| {
         s.status_messages(cx, |m, _| {
             m.errors().iter().map(|e| e.text.clone()).collect()
         })

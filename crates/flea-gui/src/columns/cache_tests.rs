@@ -7,7 +7,7 @@ const LATE: &str = "a-long-file-name-with-early-words-and-late-punctuation-[nati
 
 #[gpui::test]
 fn ey437_columns_draws_a_late_filter_run_whole_inside_the_name(cx: &mut TestAppContext) {
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, _| {
         let shaping = Shaping {
             font: font("JetBrains Mono"),
@@ -70,7 +70,7 @@ fn ey437_columns_draws_a_late_filter_run_whole_inside_the_name(cx: &mut TestAppC
 
 #[gpui::test]
 fn i50_fit_columns_glyphs_stay_inside_the_column(cx: &mut TestAppContext) {
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, _| {
         let font = font("JetBrains Mono");
         let advance = f32::from(super::prepare::shape("0", &font, px(14.), window).line().width);
@@ -134,7 +134,7 @@ fn i50_fit_columns_glyphs_stay_inside_the_column(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn track_width_reuses_fitting_names_and_evicts_in_use_order(cx: &mut TestAppContext) {
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, _| {
         let mut shaping = Shaping {
             font: font("JetBrains Mono"),
@@ -200,7 +200,7 @@ fn track_width_reuses_fitting_names_and_evicts_in_use_order(cx: &mut TestAppCont
 fn issue_719_columns_shape_the_suffix_after_elision(cx: &mut TestAppContext) {
     use crate::row::filename::{extension, tests::*};
 
-    let handle = cx.add_empty_window();
+    let mut handle = cx.add_empty_window();
     handle.update(|window, _| {
         let shaping = Shaping {
             font: font("DejaVu Sans"),
@@ -241,7 +241,7 @@ fn issue_719_columns_rtl_washes_and_bold_mark_the_same_glyphs() {
     use crate::row::filename::tests::*;
 
     let mut cx = crate::list::bench::real_cx();
-    let handle = cx.add_empty_window();
+    let mut handle = cx.add_empty_window();
     handle.update(|window, _| {
         let shaping = Shaping {
             font: font("DejaVu Sans"),
@@ -281,7 +281,7 @@ fn issue_719_columns_rtl_washes_and_bold_mark_the_same_glyphs() {
 #[test]
 fn issue_719_columns_keep_the_whole_rtl_match_at_ten_cells() {
     let mut cx = crate::list::bench::real_cx();
-    let handle = cx.add_empty_window();
+    let mut handle = cx.add_empty_window();
     handle.update(|window, _| {
         let shaping = Shaping {
             font: font("DejaVu Sans"),

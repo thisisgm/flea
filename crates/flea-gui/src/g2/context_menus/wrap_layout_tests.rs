@@ -82,7 +82,7 @@ fn refusal(chevron: bool) -> Entry {
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<Host>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

@@ -41,7 +41,7 @@ fn f11_the_card_is_760_and_narrows_to_630_at_a_646_window() {
 #[gpui::test]
 fn f11_chrome_and_rail_marks_under_the_card_are_not_drawn(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = configured(backend, cx);
         shell.mount_rail(cx);
         window.focus(&shell.focus, cx);
@@ -64,21 +64,21 @@ fn f11_chrome_and_rail_marks_under_the_card_are_not_drawn(cx: &mut TestAppContex
         })
     };
     cx.simulate_resize(size(px(900.), px(700.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     assert!(
-        marks(cx).iter().all(|(_, _, mark)| mark.is_some()),
+        marks(&mut cx).iter().all(|(_, _, mark)| mark.is_some()),
         "every mark is drawn before Settings opens"
     );
     cx.simulate_keystrokes(",");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let card = shell.update_in(cx, |shell, window, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    let card = shell.update_in(&mut cx, |shell, window, cx| {
         card(read(shell, "settingsCardRect", window, cx).stdout)
     });
     assert_eq!(
         card,
         Bounds::new(point(px(70.), px(8.)), size(px(760.), px(684.)))
     );
-    let shown = marks(cx);
+    let shown = marks(&mut cx);
     for (glyph, slot, mark) in &shown {
         match mark {
             Some(mark) => assert!(
@@ -104,11 +104,11 @@ fn f11_chrome_and_rail_marks_under_the_card_are_not_drawn(cx: &mut TestAppContex
         .iter()
         .any(|(glyph, _, mark)| *glyph == "sliders" && mark.is_some()));
     // A shell update can reuse the Settings view, so its cover must survive an unrelated render.
-    shell.update(cx, |_, cx| cx.notify());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    assert_eq!(marks(cx), shown);
+    shell.update(&mut cx, |_, cx| cx.notify());
+    cx.update(|window, cx| window.draw(cx));
+    assert_eq!(marks(&mut cx), shown);
     // The rail reads the same card, so its marks under it go too.
-    shell.update_in(cx, |shell, _, cx| {
+    shell.update_in(&mut cx, |shell, _, cx| {
         let rail = shell
             .rail
             .as_ref()
@@ -125,12 +125,12 @@ fn f11_chrome_and_rail_marks_under_the_card_are_not_drawn(cx: &mut TestAppContex
             .hides(Bounds::new(point(px(0.), px(0.)), size(px(8.), px(8.)))));
     });
     cx.simulate_keystrokes("escape");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     assert!(
-        marks(cx).iter().all(|(_, _, mark)| mark.is_some()),
+        marks(&mut cx).iter().all(|(_, _, mark)| mark.is_some()),
         "every mark is drawn again once Settings closes"
     );
-    shell.update_in(cx, |shell, _, cx| {
+    shell.update_in(&mut cx, |shell, _, cx| {
         let rail = shell
             .rail
             .as_ref()
@@ -154,7 +154,7 @@ fn painted(
         rail_places::rows::{DOT, TAG},
         settings_pages::geometry::CLAMP,
     };
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     shell.update_in(cx, |shell, window, cx| {
         let places = shell.rail.as_ref().expect("the rail").places.read(cx);
         let laid = places.laid.borrow();
@@ -204,7 +204,7 @@ fn f11_rail_squares_and_chrome_dividers_under_the_card_are_not_painted(cx: &mut 
         rail::{Group, Kind, RailEntry},
     };
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = configured(backend, cx);
         shell.mount_rail(cx);
         window.focus(&shell.focus, cx);
@@ -228,7 +228,7 @@ fn f11_rail_squares_and_chrome_dividers_under_the_card_are_not_painted(cx: &mut 
             ..RailEntry::default()
         },
     ];
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let places = shell.rail.as_ref().expect("the rail").places.clone();
         places.update(cx, |producer, cx| {
             let heading = Heading::Key("places.heading.places");
@@ -236,14 +236,14 @@ fn f11_rail_squares_and_chrome_dividers_under_the_card_are_not_painted(cx: &mut 
         });
     });
     cx.simulate_resize(size(px(900.), px(700.)));
-    let closed = painted(&shell, cx);
+    let closed = painted(&shell, &mut cx);
     cx.simulate_keystrokes(",");
-    let at_900 = painted(&shell, cx);
+    let at_900 = painted(&shell, &mut cx);
     cx.simulate_resize(size(px(700.), px(700.)));
-    let at_700 = painted(&shell, cx);
+    let at_700 = painted(&shell, &mut cx);
     cx.simulate_resize(size(px(900.), px(700.)));
     cx.simulate_keystrokes("escape");
-    let closed_again = painted(&shell, cx);
+    let closed_again = painted(&shell, &mut cx);
     assert_eq!(
         [closed, at_900, at_700, closed_again],
         [

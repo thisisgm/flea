@@ -81,7 +81,7 @@ fn u13_live_collision_reader_reports_the_drawn_card(cx: &mut TestAppContext) {
             overlay.line(r#"{"t":"collisions","id":1,"total":1,"names":[{"n":"notes.txt","d":false,"i":""}],"mergeable":false}"#, cx);
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     let reply = call(cx, handle, "collideState");
     assert_eq!(
@@ -132,7 +132,7 @@ fn u13_collision_measurements_detect_real_clipping(cx: &mut TestAppContext) {
     });
     let visual = gpui::VisualTestContext::from_window(handle.into(), cx);
     visual.simulate_resize(gpui::size(gpui::px(280.), gpui::px(400.)));
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     let reply = call(cx, handle, "collideState");
     let state = flea::jsondoc::parse(reply.stdout.trim()).unwrap();
@@ -201,7 +201,7 @@ for line in sys.stdin:
     shell(cx, handle, |shell, window, cx| {
         shell.receive(0, next(&events), window, cx)
     });
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     let mut visual = gpui::VisualTestContext::from_window(handle.into(), cx);
     visual.simulate_keystrokes("ctrl-enter");

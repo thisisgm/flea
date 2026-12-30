@@ -34,7 +34,7 @@ fn ey288_a_row_lift_resting_in_the_bottom_band_scrolls_about_a_row_each_100ms() 
     // The edge step is paced by presented frames, so the test presents one every 16 ms of clock.
     let present = |vcx: &mut VisualTestContext, millis: u64| {
         for _ in 0..millis / 16 {
-            vcx.executor().advance_clock(Duration::from_millis(16));
+            vcx.advance_clock(Duration::from_millis(16));
             frame(vcx, handle);
         }
         vcx.run_until_parked();

@@ -24,7 +24,7 @@ pub(super) fn animation(
         return rewind_for_picture(input);
     };
     let file = input.try_clone().ok()?;
-    let (frames, decoded) = mpsc::sync_channel::<image::Frame>(AHEAD);
+    let (frames, decoded) = mpsc::sync_channel::<gpui::ImageFrame>(AHEAD);
     let (animated, sent) = std::thread::scope(|scope| {
         let writer = std::thread::Builder::new()
             .stack_size(WRITER_STACK)
@@ -49,8 +49,8 @@ fn rewind_for_picture(input: &mut File) -> Option<i32> {
 }
 
 // Sends the lead when asked, each chunk once it holds CHUNK_BYTES, then the rest and END; the count of frames, or None when a send failed.
-fn write(decoded: mpsc::Receiver<image::Frame>, lead: bool, output: c_int) -> Option<usize> {
-    let mut chunk: Vec<image::Frame> = Vec::new();
+fn write(decoded: mpsc::Receiver<gpui::ImageFrame>, lead: bool, output: c_int) -> Option<usize> {
+    let mut chunk: Vec<gpui::ImageFrame> = Vec::new();
     let (mut bytes, mut count) = (0, 0);
     for frame in decoded {
         if lead && count == 0 {
@@ -60,7 +60,7 @@ fn write(decoded: mpsc::Receiver<image::Frame>, lead: bool, output: c_int) -> Op
                 wire::LEAD,
             )?;
         }
-        bytes += frame.buffer().as_raw().len();
+        bytes += frame.as_bytes().len();
         count += 1;
         chunk.push(frame);
         if bytes >= wire::CHUNK_BYTES {

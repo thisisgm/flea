@@ -11,7 +11,7 @@ fn pb_scroll_preview_reader_reads_rendered_and_source_positions(cx: &mut TestApp
     };
     use std::sync::Arc;
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
             let pane = &mut shell.panes[0].as_mut().unwrap().pane;
@@ -31,7 +31,7 @@ fn pb_scroll_preview_reader_reads_rendered_and_source_positions(cx: &mut TestApp
         });
         Root { shell: entity }
     });
-    let shell = shell.read_with(cx, |root, _| root.shell.clone());
+    let shell = shell.read_with(&cx, |root, _| root.shell.clone());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let look = shell.quick_look.as_ref().unwrap().view.clone();
@@ -97,7 +97,7 @@ fn pb_scroll_preview_reader_reads_rendered_and_source_positions(cx: &mut TestApp
 fn pb_scroll_preview_reader_is_mounted_and_closed_returns_minus_one(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
     let mut shell = None;
-    let (_, cx) = cx.add_window_view(|_, cx| {
+    let (_, mut cx) = cx.add_window_view(|_, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         shell = Some(entity.clone());
         Root { shell: entity }
@@ -130,7 +130,7 @@ fn ey260_preview_table_answers_an_object_from_quick_look_never_the_column_facts(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
             let pane = &mut shell.panes[0].as_mut().unwrap().pane;
@@ -149,7 +149,7 @@ fn ey260_preview_table_answers_an_object_from_quick_look_never_the_column_facts(
         });
         Root { shell: entity }
     });
-    let shell = shell.read_with(cx, |root, _| root.shell.clone());
+    let shell = shell.read_with(&cx, |root, _| root.shell.clone());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let read = |shell: &mut crate::state::Shell,

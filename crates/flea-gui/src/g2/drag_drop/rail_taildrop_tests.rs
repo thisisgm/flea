@@ -88,7 +88,7 @@ fn release(name: &str, row: usize, machine: usize, verdict: Option<(&str, bool)>
     hold(&mut vcx, from, to, Modifiers::default());
     let (target, said) = cue(&mut vcx, handle);
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
-    vcx.executor().allow_parking();
+    vcx.scheduler().allow_parking();
     let mut sent = Vec::new();
     for _ in 0..200 {
         vcx.run_until_parked();

@@ -86,10 +86,10 @@ pub(crate) mod tests {
 
     #[gpui::test]
     fn inactive_properties_hides_focus_and_restores_close(cx: &mut TestAppContext) {
-        let (shell, cx) = open_root(cx, "default");
+        let (shell, mut cx) = open_root(cx, "default");
         land(
             &shell,
-            cx,
+            &mut cx,
             "/files",
             vec![RowFacts {
                 name: "notes.txt".into(),
@@ -99,7 +99,7 @@ pub(crate) mod tests {
             }],
             1,
         );
-        shell.update_in(cx, |shell, window, cx| {
+        shell.update_in(&mut cx, |shell, window, cx| {
             window.activate_window();
             assert!(shell.properties_listing(window, cx));
             let reply = jsondoc::parse(&format!(
@@ -109,7 +109,7 @@ pub(crate) mod tests {
             .unwrap();
             shell.properties_reply(0, &reply, window, cx);
         });
-        assert_focus_restored(&shell, cx, "op3-button-0", |cx| {
+        assert_focus_restored(&shell, &mut cx, "op3-button-0", |cx| {
             shell.read_with(cx, |shell, _| {
                 let open = shell.properties.as_ref().unwrap();
                 assert!(open.ready());
@@ -127,8 +127,8 @@ pub(crate) mod tests {
 
     #[gpui::test]
     fn inactive_open_with_hides_focus_and_restores_open(cx: &mut TestAppContext) {
-        let (shell, cx) = open_root(cx, "default");
-        shell.update_in(cx, |shell, window, cx| {
+        let (shell, mut cx) = open_root(cx, "default");
+        shell.update_in(&mut cx, |shell, window, cx| {
             window.activate_window();
             let mut card = open_with();
             card.focus = Stop::Open;
@@ -143,7 +143,7 @@ pub(crate) mod tests {
             });
             cx.notify();
         });
-        assert_focus_restored(&shell, cx, "op3-button-1", |cx| {
+        assert_focus_restored(&shell, &mut cx, "op3-button-1", |cx| {
             assert_eq!(
                 shell.read_with(cx, |shell, _| shell.open_with.as_ref().unwrap().card.focus),
                 Stop::Open

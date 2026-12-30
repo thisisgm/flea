@@ -56,7 +56,7 @@ impl Render for Split {
 fn draw(visual: &mut VisualTestContext) {
     visual.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 

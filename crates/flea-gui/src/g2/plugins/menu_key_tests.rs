@@ -5,7 +5,7 @@ fn requests(fixture: &mut Fixture, cx: &mut TestAppContext, op: &str) -> Json {
     let mut found = None;
     // The seam polls its readiness on executor timers, which a test clock moves only when told.
     wait(cx, |cx| {
-        cx.executor().advance_clock(Duration::from_millis(25));
+        cx.advance_clock(Duration::from_millis(25));
         found = found.take().or_else(|| {
             fixture
                 .drain()
@@ -21,7 +21,7 @@ fn requests(fixture: &mut Fixture, cx: &mut TestAppContext, op: &str) -> Json {
 fn plugin_key_binding_runs_the_menu_action_with_its_validation_and_input_card(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, runtime) = plugin("checksums", &root);
     runtime.shutdown();
@@ -35,11 +35,11 @@ fn plugin_key_binding_runs_the_menu_action_with_its_validation_and_input_card(
         "[[ctrlshift]]\nkey = \"K\"\naction = \"example.checksums:sha256\"\n",
     )
     .unwrap();
+    cx.scheduler().allow_parking();
     update(cx, fixture.handle, |shell, window, cx| {
         *shell.panes[0].as_mut().unwrap().selected = vec![0];
         shell.user_keys.path = Some(file.clone());
         crate::window::user_keys::test_fixture::seed(shell, cx);
-        cx.background_executor().allow_parking();
         shell.follow_user_keys(window, cx);
         shell
             .plugins
@@ -62,6 +62,7 @@ fn plugin_key_binding_runs_the_menu_action_with_its_validation_and_input_card(
         })
     });
     fixture.drain();
+    cx.scheduler().allow_parking();
     update(cx, fixture.handle, |shell, window, cx| {
         let event = gpui::KeyDownEvent {
             keystroke: gpui::Keystroke::parse("ctrl-shift-k").unwrap(),
@@ -78,6 +79,7 @@ fn plugin_key_binding_runs_the_menu_action_with_its_validation_and_input_card(
             .all(|r| r.get("op").and_then(Json::as_str) != Some("snapshot")),
         "autorepeat must not start an action"
     );
+    cx.scheduler().allow_parking();
     update(cx, fixture.handle, |shell, window, cx| {
         let event = gpui::KeyDownEvent {
             keystroke: gpui::Keystroke::parse("ctrl-shift-k").unwrap(),
@@ -121,6 +123,7 @@ fn plugin_key_binding_runs_the_menu_action_with_its_validation_and_input_card(
             root.join("notes.txt").to_string_lossy().into()
         )]))
     );
+    cx.scheduler().allow_parking();
     update(cx, fixture.handle, |shell, window, cx| {
         assert!(!shell.user_keys.facts.plugins.is_empty());
         let off =

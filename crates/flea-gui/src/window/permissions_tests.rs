@@ -95,7 +95,7 @@ fn m9_permissions_octal_validation_and_backend_refusal_stay_visible_until_retry(
         handle,
         r#"{"t":"permissions","id":1,"op":"apply","ok":false,"error":"Selected item changed; reopen Permissions."}"#,
     );
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(VisualTestContext::from_window(handle.into(), cx)
         .debug_bounds("op3-note:Selected item changed; reopen Permissions.")
         .is_some());
@@ -158,7 +158,7 @@ fn m9_permissions_inspect_refusal_and_backend_death_keep_cancel_live(cx: &mut Te
     edit(cx, handle, |shell, window, cx| {
         shell.receive(0, crate::backend::Event::Drained, window, cx)
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(VisualTestContext::from_window(handle.into(), cx).debug_bounds("op3-note:Permissions is unavailable because Flea stopped responding. Restart Flea and reopen Permissions.").is_some());
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("escape");
     assert!(!edit(cx, handle, |shell, _, cx| shell.card_holds_keyboard(cx)));
@@ -175,10 +175,8 @@ fn m9_permissions_slow_inspect_holds_loading_then_swaps_the_complete_card(cx: &m
         visual.debug_bounds("op3-card").is_none(),
         "reading waits for the shared 150 ms hold"
     );
-    visual
-        .executor()
-        .advance_clock(std::time::Duration::from_millis(150));
-    visual.run_until_parked();
+    visual.advance_clock(std::time::Duration::from_millis(150));
+    visual.run_until_parked_with_frame();
     assert!(visual.debug_bounds("op3-card").is_some());
     inspect(cx, handle, 1, "notes.txt", "0644", "");
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
@@ -186,10 +184,8 @@ fn m9_permissions_slow_inspect_holds_loading_then_swaps_the_complete_card(cx: &m
         visual.debug_bounds("op3-field").is_none(),
         "a drawn reading card stands for 100 ms"
     );
-    visual
-        .executor()
-        .advance_clock(std::time::Duration::from_millis(100));
-    visual.run_until_parked();
+    visual.advance_clock(std::time::Duration::from_millis(100));
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op3-field").is_some(),
         "the complete grid and field arrive together"
@@ -300,7 +296,10 @@ fn m9_permissions_button_space_and_octal_editing_supports_selection_navigation_a
         .simulate_keystrokes("home right delete 7 end shift-left 5");
     assert_eq!(model(cx, handle).text, "0745");
     edit(cx, handle, |_, _, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string("0750".into()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_string("0750".into()),
+        );
     });
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("ctrl-a ctrl-v");
     click(cx, handle, "op3-button-1");

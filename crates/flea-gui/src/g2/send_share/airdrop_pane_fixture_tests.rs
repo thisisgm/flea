@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn fixture(cx: &mut TestAppContext, tag: &str) -> (PathBuf, Windows) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, windows) = two_windows(cx, tag);
     let script = format!(
         r#"#!/bin/sh

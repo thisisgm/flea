@@ -97,7 +97,7 @@ fn bfx_net_bare_server_list_has_a_wall_deadline_and_reaps_the_child(cx: &mut gpu
     let service = cx.new(|_| Service::new(runner.clone(), String::new(), String::new()));
     let completions = Rc::new(RefCell::new(Vec::new()));
     let seen = completions.clone();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         cx.subscribe(&service, move |_, event: &ServiceEvent, _| {
             if let Effect::Completed { id, error, .. } = &event.0 {
@@ -118,7 +118,7 @@ fn bfx_net_bare_server_list_has_a_wall_deadline_and_reaps_the_child(cx: &mut gpu
         }
         std::thread::sleep(Duration::from_millis(5));
         let now = start.elapsed();
-        cx.executor().advance_clock(now - elapsed);
+        cx.advance_clock(now - elapsed);
         elapsed = now;
     }
     let took = start.elapsed();

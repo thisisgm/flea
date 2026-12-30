@@ -96,27 +96,27 @@ fn plugin_rail_queued_open_yields_to_a_newer_back_or_forward(cx: &mut TestAppCon
         for drawn in [false, true] {
             for (way, to, go) in ways {
                 let case = format!("remote_row={remote_row} drawn={drawn} {way}");
-                let (_fixture, shell, mounts, cx) = focused(remote_row, cx);
-                settled(way.ends_with("forward"), &shell, cx);
+                let (_fixture, shell, mounts, mut cx) = focused(remote_row, cx);
+                settled(way.ends_with("forward"), &shell, &mut cx);
                 if way == "history back" {
-                    step(&shell, Step::OpenPlace("/files/beta".into()), cx);
-                    settle(&shell, "/files/beta", cx);
-                    step(&shell, Step::OpenPlace("/files".into()), cx);
-                    settle(&shell, "/files", cx);
-                    focus_row(&shell, ROW, cx);
+                    step(&shell, Step::OpenPlace("/files/beta".into()), &mut cx);
+                    settle(&shell, "/files/beta", &mut cx);
+                    step(&shell, Step::OpenPlace("/files".into()), &mut cx);
+                    settle(&shell, "/files", &mut cx);
+                    focus_row(&shell, ROW, &mut cx);
                 }
-                enter_then_at(drawn, to, &shell, cx, |shell, window, cx| {
+                enter_then_at(drawn, to, &shell, &mut cx, |shell, window, cx| {
                     go(shell, window, cx);
                     let rail = &shell.read(cx).dual_focus.rail;
                     assert!(rail.contains_focused(window, cx), "{case}");
                 });
                 assert!(!mounts.mounting(), "{case} starts no mount");
-                assert_eq!(place(&shell, 0, cx), to, "{case}");
-                assert!(on_rail(&shell, cx), "{case}");
+                assert_eq!(place(&shell, 0, &mut cx), to, "{case}");
+                assert!(on_rail(&shell, &mut cx), "{case}");
                 // The row still works from the folder shown now.
-                press_key(&shell, ROW, "enter", cx);
-                assert!(opened(remote_row, &shell, &mounts, cx), "{case}");
-                assert!(!on_rail(&shell, cx), "{case}");
+                press_key(&shell, ROW, "enter", &mut cx);
+                assert!(opened(remote_row, &shell, &mounts, &mut cx), "{case}");
+                assert!(!on_rail(&shell, &mut cx), "{case}");
             }
         }
     }
@@ -125,30 +125,34 @@ fn plugin_rail_queued_open_yields_to_a_newer_back_or_forward(cx: &mut TestAppCon
 #[gpui::test]
 fn plugin_rail_queued_open_yields_to_the_chrome_back(cx: &mut TestAppContext) {
     for remote_row in [false, true] {
-        let (_fixture, shell, mounts, cx) = focused(remote_row, cx);
-        settled(false, &shell, cx);
-        enter_then_at(true, "/", &shell, cx, |shell, window, cx| {
+        let (_fixture, shell, mounts, mut cx) = focused(remote_row, cx);
+        settled(false, &shell, &mut cx);
+        enter_then_at(true, "/", &shell, &mut cx, |shell, window, cx| {
             shell.update(cx, |s, cx| s.chrome_action("up", window, cx));
         });
         assert!(!mounts.mounting(), "remote_row={remote_row}");
-        assert_eq!(place(&shell, 0, cx), "/", "remote_row={remote_row}");
+        assert_eq!(place(&shell, 0, &mut cx), "/", "remote_row={remote_row}");
     }
 }
 
 #[gpui::test]
 fn plugin_rail_queued_open_yields_to_a_back_that_closes_the_trash(cx: &mut TestAppContext) {
     for remote_row in [false, true] {
-        let (_fixture, shell, mounts, cx) = focused(remote_row, cx);
-        settled(false, &shell, cx);
-        trash(true, &shell, cx);
-        focus_row(&shell, ROW, cx);
-        enter_then_at(true, "/files", &shell, cx, |shell, window, cx| {
+        let (_fixture, shell, mounts, mut cx) = focused(remote_row, cx);
+        settled(false, &shell, &mut cx);
+        trash(true, &shell, &mut cx);
+        focus_row(&shell, ROW, &mut cx);
+        enter_then_at(true, "/files", &shell, &mut cx, |shell, window, cx| {
             assert!(shell.read(cx).trash_opened(cx));
             side_button(NavigationDirection::Back, window, cx);
             assert!(!shell.read(cx).trash_opened(cx));
         });
         assert!(!mounts.mounting(), "remote_row={remote_row}");
-        assert_eq!(place(&shell, 0, cx), "/files", "remote_row={remote_row}");
+        assert_eq!(
+            place(&shell, 0, &mut cx),
+            "/files",
+            "remote_row={remote_row}"
+        );
     }
 }
 
@@ -158,27 +162,33 @@ fn plugin_rail_queued_open_outlasts_what_is_no_newer_navigation(cx: &mut TestApp
     for remote_row in [false, true] {
         for drawn in [false, true] {
             let case = format!("remote_row={remote_row} drawn={drawn}");
-            let (_fixture, shell, mounts, cx) = focused(remote_row, cx);
-            settled(false, &shell, cx);
-            enter_then_at(drawn, "/files", &shell, cx, |shell, window, cx| {
+            let (_fixture, shell, mounts, mut cx) = focused(remote_row, cx);
+            settled(false, &shell, &mut cx);
+            enter_then_at(drawn, "/files", &shell, &mut cx, |shell, window, cx| {
                 side_button(NavigationDirection::Forward, window, cx);
                 let asked = |cx: &App| shell.read(cx).panes[0].as_ref().unwrap().pane.list_requests;
                 let before = asked(cx);
                 action("reload", shell, window, cx);
                 assert_eq!(asked(cx), before + 1, "{case} lists the folder again");
             });
-            assert!(opened(remote_row, &shell, &mounts, cx), "{case} re-read");
-            assert!(!on_rail(&shell, cx), "{case} re-read");
+            assert!(
+                opened(remote_row, &shell, &mounts, &mut cx),
+                "{case} re-read"
+            );
+            assert!(!on_rail(&shell, &mut cx), "{case} re-read");
 
-            let (_fixture, shell, mounts, cx) = focused(remote_row, cx);
-            settled(false, &shell, cx);
-            enter_then_at(drawn, "/older", &shell, cx, |shell, window, cx| {
+            let (_fixture, shell, mounts, mut cx) = focused(remote_row, &mut cx);
+            settled(false, &shell, &mut cx);
+            enter_then_at(drawn, "/older", &shell, &mut cx, |shell, window, cx| {
                 shell.update(cx, |s, cx| {
                     s.network_landing(0, |s| s.open_rail_place(0, "/older", window, cx))
                 });
             });
-            assert!(opened(remote_row, &shell, &mounts, cx), "{case} landing");
-            assert!(!on_rail(&shell, cx), "{case} landing");
+            assert!(
+                opened(remote_row, &shell, &mounts, &mut cx),
+                "{case} landing"
+            );
+            assert!(!on_rail(&shell, &mut cx), "{case} landing");
         }
     }
 }
@@ -188,20 +198,20 @@ fn plugin_rail_queued_open_ignores_a_back_in_the_other_pane(cx: &mut TestAppCont
     for remote_row in [false, true] {
         for drawn in [false, true] {
             let case = format!("remote_row={remote_row} drawn={drawn}");
-            let (_fixture, shell, mounts, cx) = focused(remote_row, cx);
-            settled(false, &shell, cx);
+            let (_fixture, shell, mounts, mut cx) = focused(remote_row, cx);
+            settled(false, &shell, &mut cx);
             let (right, _requests) = crate::backend::Backend::test_lines();
-            shell.update(cx, |s, cx| {
+            shell.update(&mut cx, |s, cx| {
                 s.panes[1] = shell_with(right, cx).panes[0].take();
                 s.view = View::Dual;
             });
-            focus_row(&shell, ROW, cx);
-            enter_then_at(drawn, "/files", &shell, cx, |shell, window, cx| {
+            focus_row(&shell, ROW, &mut cx);
+            enter_then_at(drawn, "/files", &shell, &mut cx, |shell, window, cx| {
                 shell.update(cx, |s, _| s.focus_side = 1);
                 side_button(NavigationDirection::Back, window, cx);
             });
-            assert_eq!(place(&shell, 1, cx), "/", "{case}");
-            assert!(opened(remote_row, &shell, &mounts, cx), "{case}");
+            assert_eq!(place(&shell, 1, &mut cx), "/", "{case}");
+            assert!(opened(remote_row, &shell, &mounts, &mut cx), "{case}");
         }
     }
 }

@@ -146,7 +146,11 @@ fn every_painted_quad_matches_upstream_at_all_scales_sizes_modes_and_themes(
                             samples_and_paints: (1, 1),
                         }
                     });
-                    cx.simulate_window_scale_factor_change(handle.into(), scale);
+                    cx.platform()
+                        .window(handle.into())
+                        .unwrap()
+                        .simulate_scale_factor_change(scale);
+                    cx.run_until_parked_with_frame();
                     handle
                         .update(cx, |_, window, _| {
                             let mut expected = omi::Player::with_options(

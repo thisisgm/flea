@@ -3,7 +3,7 @@ use super::*;
 use gpui::{Entity, Modifiers, MouseButton, ScrollDelta, ScrollEvent};
 use std::time::Duration;
 
-fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestContext) {
+fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, gpui::VisualTestContext) {
     let (backend, _) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
@@ -11,15 +11,15 @@ fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestCont
         shell
     });
     cx.simulate_resize(size(px(900.), px(600.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     (shell, cx)
 }
 
 // List.qml:213-231 clamps the cursor on every contentY change outside a band, so a track press pulls it into the view.
 #[gpui::test]
 fn review_track_press_pulls_the_cursor_into_the_view(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let lane = point(
@@ -29,8 +29,8 @@ fn review_track_press_pulls_the_cursor_into_the_view(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(lane, None, Modifiers::none());
     cx.simulate_mouse_down(lane, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(lane, MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
-    let (scroll, cursor) = shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    let (scroll, cursor) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (host.pane.scroll_y, host.pane.cursor)
     });
@@ -39,7 +39,7 @@ fn review_track_press_pulls_the_cursor_into_the_view(cx: &mut TestAppContext) {
     assert!(scroll > frame.viewport(), "the track press scrolled");
     cx.update(|window, cx| shell.update(cx, |shell, cx| super::key(shell, "down", window, cx)));
     cx.run_until_parked();
-    let (after, moved) = shell.read_with(cx, |shell, _| {
+    let (after, moved) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (host.pane.scroll_y, host.pane.cursor)
     });
@@ -58,8 +58,8 @@ fn review_track_press_pulls_the_cursor_into_the_view(cx: &mut TestAppContext) {
 // S2-5 (FX-KEYS) replaced List.qml's floor(contentY / row): a cut top row passes the cursor to the first whole row.
 #[gpui::test]
 fn review_wheel_clamp_moves_the_cursor_below_the_cut_top_row(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let at = point(
@@ -73,7 +73,7 @@ fn review_wheel_clamp_moves_the_cursor_below_the_cut_top_row(cx: &mut TestAppCon
         ..Default::default()
     });
     cx.run_until_parked();
-    let (scroll, cursor) = shell.read_with(cx, |shell, _| {
+    let (scroll, cursor) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (host.pane.scroll_y, host.pane.cursor)
     });
@@ -93,12 +93,12 @@ fn review_wheel_clamp_moves_the_cursor_below_the_cut_top_row(cx: &mut TestAppCon
 // Focus.js:168 pages floor(visibleRows / 2), and Pane.qml:281 has visibleRows = ceil(list.height / row).
 #[gpui::test]
 fn review_page_down_steps_half_of_the_ceiled_visible_rows(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
+    let (shell, mut cx) = mounted(cx);
     let mut checked = None;
     for height in 560..660 {
         cx.simulate_resize(size(px(900.), px(height as f32)));
-        cx.run_until_parked();
-        let frame = shell.read_with(cx, |shell, _| {
+        cx.run_until_parked_with_frame();
+        let frame = shell.read_with(&cx, |shell, _| {
             shell.panes[0].as_ref().unwrap().input.frame.unwrap()
         });
         let rows = frame.viewport() / frame.row;
@@ -111,7 +111,7 @@ fn review_page_down_steps_half_of_the_ceiled_visible_rows(cx: &mut TestAppContex
     let (height, viewport, qml) = checked.expect("a height where the two rules differ");
     cx.update(|window, cx| shell.update(cx, |shell, cx| super::key(shell, "ctrl-d", window, cx)));
     cx.run_until_parked();
-    let cursor = shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor);
+    let cursor = shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor);
     eprintln!("REVIEW page height={height} viewport={viewport} cursor={cursor} qml={qml}");
     assert_eq!(cursor, qml, "Ctrl+D pages floor(ceil(viewport / row) / 2)");
 }
@@ -119,11 +119,11 @@ fn review_page_down_steps_half_of_the_ceiled_visible_rows(cx: &mut TestAppContex
 // Filter.js:254-258: the pull anchors a Shift range only while no move, mark or new listing came since.
 #[gpui::test]
 fn review_wheel_pull_does_not_anchor_a_range_in_the_next_listing(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
+    let (shell, mut cx) = mounted(cx);
     for _ in 0..5 {
         cx.update(|window, cx| shell.update(cx, |shell, cx| super::key(shell, "down", window, cx)));
     }
-    let frame = shell.read_with(cx, |shell, _| {
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let at = point(
@@ -137,7 +137,7 @@ fn review_wheel_pull_does_not_anchor_a_range_in_the_next_listing(cx: &mut TestAp
         ..Default::default()
     });
     cx.run_until_parked();
-    let pulled = shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor);
+    let pulled = shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor);
     assert!(pulled > 5, "the wheel pulled the cursor off row 5");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -168,14 +168,14 @@ fn review_wheel_pull_does_not_anchor_a_range_in_the_next_listing(cx: &mut TestAp
         })
     });
     cx.run_until_parked();
-    let (listing, cursor) = shell.read_with(cx, |shell, _| {
+    let (listing, cursor) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (host.pane.held.listing, host.pane.cursor)
     });
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| super::key(shell, "shift-down", window, cx))
     });
-    let selected = shell.read_with(cx, |shell, _| {
+    let selected = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().selected.clone()
     });
     eprintln!(
@@ -191,8 +191,8 @@ fn review_wheel_pull_does_not_anchor_a_range_in_the_next_listing(cx: &mut TestAp
 // r1-1: a held knob drag pulls the cursor into the view like every other non-band scroll.
 #[gpui::test]
 fn fix1_knob_drag_pulls_the_cursor_into_the_view(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let grab = point(frame.bounds.right() - px(3.), frame.bounds.top() + px(10.));
@@ -200,8 +200,8 @@ fn fix1_knob_drag_pulls_the_cursor_into_the_view(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(grab, None, Modifiers::none());
     cx.simulate_mouse_down(grab, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(drag, Some(MouseButton::Left), Modifiers::none());
-    cx.run_until_parked();
-    let (scroll, cursor) = shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    let (scroll, cursor) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (host.pane.scroll_y, host.pane.cursor)
     });
@@ -215,7 +215,7 @@ fn fix1_knob_drag_pulls_the_cursor_into_the_view(cx: &mut TestAppContext) {
 // r1-6, EY-417: Row.qml:127 greys marks only in the pane that is not current, so a blurred window keeps the plate.
 #[gpui::test]
 fn fix1_a_blurred_window_keeps_the_marked_plate_under_a_marked_row(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
+    let (shell, mut cx) = mounted(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             super::key(shell, "v", window, cx);
@@ -225,10 +225,10 @@ fn fix1_a_blurred_window_keeps_the_marked_plate_under_a_marked_row(cx: &mut Test
     });
     let (quads, scale) = cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.painted_quads(), window.scale_factor())
     });
-    let (fill, frame, selected, cursor) = shell.read_with(cx, |shell, _| {
+    let (fill, frame, selected, cursor) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let drawn = host.input.drawn.unwrap();
         (
@@ -258,7 +258,7 @@ fn fix1_a_blurred_window_keeps_the_marked_plate_under_a_marked_row(cx: &mut Test
 #[gpui::test]
 fn ey210_selected_fill_names_the_grey_token_in_each_focus_state(cx: &mut TestAppContext) {
     use crate::ipc::Adapter;
-    let (shell, cx) = mounted(cx);
+    let (shell, mut cx) = mounted(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             super::key(shell, "v", window, cx);
@@ -271,10 +271,10 @@ fn ey210_selected_fill_names_the_grey_token_in_each_focus_state(cx: &mut TestApp
                 window.blur(cx);
             }
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let (quads, scale) = cx.update(|window, _| (window.painted_quads(), window.scale_factor()));
-        let (fill, palette, top) = shell.read_with(cx, |shell, _| {
+        let (fill, palette, top) = shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let palette = host.list.borrow().drawn.palette.unwrap();
             let reply = crate::ipc::focus::FocusAdapter {

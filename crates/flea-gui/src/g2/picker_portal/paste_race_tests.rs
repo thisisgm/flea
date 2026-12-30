@@ -4,6 +4,7 @@ use super::{
     tests::fixture::Fixture,
     Picker,
 };
+use gpui::Platform as _;
 use gpui::{
     ClipboardEntry, ClipboardItem, Context, ExternalPaths, KeyDownEvent, Keystroke, MimePayload,
     MimeRepresentation, Modifiers, MouseButton, SelectionIntent, TestAppContext, Window,
@@ -29,7 +30,10 @@ fn paste_then(
     act: impl FnOnce(&mut Picker, &mut Window, &mut Context<Picker>),
 ) -> Vec<String> {
     let before = f.listing.sent().len();
-    f.cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
+    f.cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        ClipboardItem::new_string(text.into()),
+    );
     let event = KeyDownEvent {
         keystroke: Keystroke::parse("ctrl-v").unwrap(),
         is_held: false,
@@ -243,10 +247,11 @@ fn recent_takes_absolute_paths_only(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn one_copied_file_pastes_as_its_exact_path(cx: &mut TestAppContext) {
-    let f = opened(cx, OPEN);
+    let mut f = opened(cx, OPEN);
     let mut offer = |entries| {
         let before = f.listing.sent().len();
-        f.cx.write_to_clipboard(ClipboardItem { entries });
+        f.cx.platform()
+            .write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem { entries });
         f.cx.simulate_keystrokes("ctrl-v");
         f.cx.run_until_parked();
         f.listing.sent().split_off(before)

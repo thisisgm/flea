@@ -137,7 +137,10 @@ pub(super) fn selection(shift: isize) {
     let cursor = 435;
     let offscreen = 900;
     let (handle, start, count, mut read) = scrolled_at(&mut cx, cursor);
-    cx.simulate_window_resize(handle.into(), size(px(1280.), px(800.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(1280.), px(800.)));
     edit(&mut cx, handle, |shell, _, _| {
         shell.view = crate::window::startup::View::List
     });

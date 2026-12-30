@@ -127,13 +127,13 @@ struct Watch {
 impl Watch {
     // One native frame: the platform's request runs next-frame callbacks, then draws only if dirty.
     fn frame(&mut self, cx: &mut TestAppContext, handle: Handle, label: &str) {
-        cx.simulate_frame_request(
-            handle.into(),
-            gpui::RequestFrameOptions {
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_frame_request(gpui::RequestFrameOptions {
                 require_presentation: true,
                 ..Default::default()
-            },
-        );
+            });
         handle
             .update(cx, |root, window, cx| self.check(root, label, window, cx))
             .unwrap();
@@ -143,7 +143,7 @@ impl Watch {
     fn frames(&mut self, cx: &mut TestAppContext, handle: Handle, label: &str, count: usize) {
         self.frame(cx, handle, label);
         for step in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.advance_clock(Duration::from_millis(16));
             cx.run_until_parked();
             self.frame(cx, handle, &format!("{label}+{step}"));
         }
@@ -374,7 +374,7 @@ fn an_overlay_rail_stays_over_the_loading_mark_of_the_pane_under_it(cx: &mut Tes
                     "{sweep}: the left pane never drew its loading mark"
                 );
                 waited += 1;
-                cx.executor().advance_clock(Duration::from_millis(16));
+                cx.advance_clock(Duration::from_millis(16));
                 cx.run_until_parked();
                 watch.frame(cx, handle, "loading");
             }

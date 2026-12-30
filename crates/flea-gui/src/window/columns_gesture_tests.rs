@@ -107,7 +107,7 @@ fn ey146_columns_second_slow_name_click_opens_stem_rename() {
     let name = at(&mut cx, handle, Slot::Active, 0, 50.);
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     click(&mut vcx, name);
-    vcx.executor().advance_clock(Duration::from_secs(1));
+    vcx.advance_clock(Duration::from_secs(1));
     host::change(&mut vcx, handle, |shell, window, cx| {
         assert_eq!(
             host::call(shell, "renameEditorLive", &[], window, cx)
@@ -118,7 +118,7 @@ fn ey146_columns_second_slow_name_click_opens_stem_rename() {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, [0]);
     });
     click(&mut vcx, name);
-    vcx.executor().advance_clock(Duration::from_millis(401));
+    vcx.advance_clock(Duration::from_millis(401));
     vcx.run_until_parked();
     host::frame(&mut vcx, handle);
     host::change(&mut vcx, handle, |shell, window, cx| {
@@ -222,11 +222,11 @@ fn ey146_columns_click_past_name_disarms_slow_rename() {
     let past = at(&mut cx, handle, Slot::Active, 0, 250.);
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     click(&mut vcx, name);
-    vcx.executor().advance_clock(Duration::from_secs(1));
+    vcx.advance_clock(Duration::from_secs(1));
     click(&mut vcx, past);
-    vcx.executor().advance_clock(Duration::from_secs(1));
+    vcx.advance_clock(Duration::from_secs(1));
     click(&mut vcx, name);
-    vcx.executor().advance_clock(Duration::from_secs(1));
+    vcx.advance_clock(Duration::from_secs(1));
     vcx.run_until_parked();
     host::change(&mut vcx, handle, |shell, window, cx| {
         assert_eq!(
@@ -258,7 +258,7 @@ fn ey147_columns_escape_cancels_drag_without_transfer_or_rename() {
     vcx.simulate_keystrokes("escape");
     assert!(!vcx.update(|_, cx| cx.has_active_drag()));
     vcx.simulate_mouse_up(folder, MouseButton::Left, Modifiers::default());
-    vcx.executor().advance_clock(Duration::from_secs(1));
+    vcx.advance_clock(Duration::from_secs(1));
     vcx.run_until_parked();
     let sent: Vec<_> = std::iter::from_fn(&mut lines).collect();
     assert!(

@@ -114,8 +114,7 @@ fn wheel_to_bottom(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
             shell.pointer_wheel(0, &event, window, cx);
         });
     });
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(500));
+    cx.advance_clock(std::time::Duration::from_millis(500));
     draw(cx);
 }
 
@@ -153,18 +152,18 @@ fn kept_cursor_preview_rename_and_menu_keys_work_after_the_first_row_is_evicted(
     cx: &mut TestAppContext,
 ) {
     for key in ["space", "f2", "m", "c"] {
-        let (shell, visual, _, _keep) = shell(cx);
-        let _read = keep(&shell, visual);
-        reload_folder(&shell, visual, TOTAL);
-        wheel_to_bottom(&shell, visual);
-        answer_window(&shell, visual, None, TOTAL);
-        assert_evicted(&shell, visual);
+        let (shell, mut visual, _, _keep) = shell(cx);
+        let _read = keep(&shell, &mut visual);
+        reload_folder(&shell, &mut visual, TOTAL);
+        wheel_to_bottom(&shell, &mut visual);
+        answer_window(&shell, &mut visual, None, TOTAL);
+        assert_evicted(&shell, &mut visual);
 
         visual.simulate_keystrokes(key);
-        assert_eq!(request(&shell, visual).start, 0, "{key}");
-        answer_window(&shell, visual, None, TOTAL);
-        draw(visual);
-        shell.read_with(visual, |shell, cx| {
+        assert_eq!(request(&shell, &mut visual).start, 0, "{key}");
+        answer_window(&shell, &mut visual, None, TOTAL);
+        draw(&mut visual);
+        shell.read_with(&visual, |shell, cx| {
             assert!(!shell.open_selection_parked(0));
             match key {
                 "space" => assert!(shell.quick_look_open(cx)),
@@ -186,36 +185,36 @@ fn kept_cursor_preview_rename_and_menu_keys_work_after_the_first_row_is_evicted(
             }
         });
         assert!(launched().is_empty());
-        quit(&shell, visual);
+        quit(&shell, &mut visual);
     }
 }
 
 #[gpui::test]
 fn kept_cursor_enter_is_retired_when_settings_takes_input(cx: &mut TestAppContext) {
     for by_key in [false, true] {
-        let (shell, visual, _, _keep) = shell(cx);
-        let _read = keep(&shell, visual);
-        reload_folder(&shell, visual, TOTAL);
-        scroll(&shell, visual, f32::MAX);
-        answer_window(&shell, visual, None, TOTAL);
-        assert_evicted(&shell, visual);
+        let (shell, mut visual, _, _keep) = shell(cx);
+        let _read = keep(&shell, &mut visual);
+        reload_folder(&shell, &mut visual, TOTAL);
+        scroll(&shell, &mut visual, f32::MAX);
+        answer_window(&shell, &mut visual, None, TOTAL);
+        assert_evicted(&shell, &mut visual);
 
         visual.simulate_keystrokes("enter");
-        assert!(shell.read_with(visual, |shell, _| shell.open_selection_parked(0)));
+        assert!(shell.read_with(&visual, |shell, _| shell.open_selection_parked(0)));
         if by_key {
             visual.simulate_keystrokes("ctrl-,");
         } else {
             visual
                 .update(|window, cx| shell.update(cx, |shell, cx| shell.open_settings(window, cx)));
         }
-        shell.read_with(visual, |shell, _| {
+        shell.read_with(&visual, |shell, _| {
             assert!(shell.settings.opened);
             assert_eq!(shell.open_selection_parked(0), !by_key);
         });
-        answer_window(&shell, visual, None, TOTAL);
+        answer_window(&shell, &mut visual, None, TOTAL);
         assert!(launched().is_empty());
-        assert!(!shell.read_with(visual, |shell, _| shell.open_selection_parked(0)));
-        quit(&shell, visual);
+        assert!(!shell.read_with(&visual, |shell, _| shell.open_selection_parked(0)));
+        quit(&shell, &mut visual);
     }
 }
 
@@ -225,16 +224,16 @@ fn kept_cursor_page_forward_shares_large_marks_and_fetches_by_indexed_match_posi
 ) {
     use std::rc::Rc;
     for (ranked, marks) in [(false, 1), (false, 100_000), (true, 1), (true, 100_000)] {
-        let (shell, visual, _, _keep) = shell(cx);
-        let _read = keep(&shell, visual);
+        let (shell, mut visual, _, _keep) = shell(cx);
+        let _read = keep(&shell, &mut visual);
         let total = 200_000;
-        reload_folder(&shell, visual, total);
+        reload_folder(&shell, &mut visual, total);
         let mut matches: Vec<_> = (0..total).step_by(2).collect();
         if ranked {
             matches.rotate_left(31_000);
         }
         let cursor = matches[matches.len() - 2];
-        let (selection, owners) = shell.update(visual, |shell, _| {
+        let (selection, owners) = shell.update(&mut visual, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
             host.filter.shown = Some(matches.into());
             host.input.set_shown(host.filter.shown.clone());
@@ -264,12 +263,12 @@ fn kept_cursor_page_forward_shares_large_marks_and_fetches_by_indexed_match_posi
                 );
             });
         });
-        let WindowRequest { start, count, .. } = request(&shell, visual);
+        let WindowRequest { start, count, .. } = request(&shell, &mut visual);
         assert!((start..start + count).contains(&cursor));
         assert!(count <= 350, "the request is bounded by the viewport");
-        assert_eq!(asked(&shell, visual), "/files");
+        assert_eq!(asked(&shell, &mut visual), "/files");
         assert!(launched().is_empty());
-        quit(&shell, visual);
+        quit(&shell, &mut visual);
     }
 }
 

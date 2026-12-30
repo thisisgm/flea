@@ -8,17 +8,21 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 mod swap;
 
 // The sweep's key.dual rows: a Dual launch selecting notes.txt, both panes listed.
-fn dual(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_with(
+fn dual(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_with(
         cx,
         r#""keys":"default","view":"dual""#,
         Some("/files/notes.txt"),
     );
-    land(&shell, cx, "/files", home(), 1);
-    let right = asked_on(&shell, cx, 1);
-    land_on(&shell, cx, 1, &right, home(), 4, 1);
-    settle(cx);
-    assert_eq!(marks(&shell, cx), (0, vec![2]), "the asked row is selected");
+    land(&shell, &mut cx, "/files", home(), 1);
+    let right = asked_on(&shell, &mut cx, 1);
+    land_on(&shell, &mut cx, 1, &right, home(), 4, 1);
+    settle(&mut cx);
+    assert_eq!(
+        marks(&shell, &mut cx),
+        (0, vec![2]),
+        "the asked row is selected"
+    );
     (shell, cx)
 }
 
@@ -32,33 +36,41 @@ fn marks(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (usize, Vec<usize
 // Selection.js promote: v on the landed lone row keeps it, so v j v marks two rows.
 #[gpui::test]
 fn v_keeps_the_landed_row_in_dual(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx);
+    let (shell, mut cx) = dual(cx);
     cx.simulate_keystrokes("v");
-    assert_eq!(marks(&shell, cx), (0, vec![2]), "v keeps the landed row");
+    assert_eq!(
+        marks(&shell, &mut cx),
+        (0, vec![2]),
+        "v keeps the landed row"
+    );
     cx.simulate_keystrokes("j v");
-    assert_eq!(marks(&shell, cx), (0, vec![2, 3]), "v j v keeps two marks");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(
+        marks(&shell, &mut cx),
+        (0, vec![2, 3]),
+        "v j v keeps two marks"
+    );
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // TabBar.qml open is tabCount > 1 in every view, Dual included.
 #[gpui::test]
 fn t_opens_and_draws_a_tab_in_dual(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx);
-    assert_eq!(read(&shell, cx, "tabCount", &[]), "1");
-    assert_eq!(read(&shell, cx, "tabBarVisible", &[]), "false");
+    let (shell, mut cx) = dual(cx);
+    assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "1");
+    assert_eq!(read(&shell, &mut cx, "tabBarVisible", &[]), "false");
     cx.simulate_keystrokes("t");
-    settle(cx);
+    settle(&mut cx);
     assert_eq!(
-        read(&shell, cx, "tabCount", &[]),
+        read(&shell, &mut cx, "tabCount", &[]),
         "2",
         "t opens a second tab"
     );
     assert_eq!(
-        read(&shell, cx, "tabBarVisible", &[]),
+        read(&shell, &mut cx, "tabBarVisible", &[]),
         "true",
         "the strip draws over both panes"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // The strip belongs to the focused pane, so a click on a tab drawn over the other pane selects it.
@@ -68,10 +80,10 @@ fn a_click_on_a_tab_over_the_unfocused_pane_selects_it(cx: &mut TestAppContext) 
     use gpui::{point, px, Modifiers, MouseButton};
     // Clear of the divider, so the press lands on the right pane's half.
     let past_divider = 10.;
-    let (shell, cx) = dual(cx);
+    let (shell, mut cx) = dual(cx);
     cx.simulate_keystrokes("t t t t t t t t");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "tabCount", &[]), "9");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "9");
     let (start, index) = cx.update(|window, cx| {
         let shell = shell.read(cx);
         let right = shell.geometry(window).panes[1].x;
@@ -89,8 +101,8 @@ fn a_click_on_a_tab_over_the_unfocused_pane_selects_it(cx: &mut TestAppContext) 
     });
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(start, MouseButton::Left, Modifiers::default());
-    settle(cx);
-    assert_eq!(marks(&shell, cx).0, 0, "the left pane keeps the focus");
-    assert_eq!(read(&shell, cx, "tabIndex", &[]), index.to_string());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    settle(&mut cx);
+    assert_eq!(marks(&shell, &mut cx).0, 0, "the left pane keeps the focus");
+    assert_eq!(read(&shell, &mut cx, "tabIndex", &[]), index.to_string());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

@@ -24,7 +24,7 @@ fn waiting_window(cx: &mut gpui::TestAppContext) -> gpui::WindowHandle<Shell> {
         catalog: Arc::new(crate::test_catalogs::english()),
     };
     let (_ipc_tx, ipc_rx) = async_channel::bounded(1);
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     Backend::test_scope(cx);
     cx.update(crate::state::constructor_fixture::isolated_services);
     cx.add_window(|window, cx| {
@@ -67,10 +67,9 @@ fn a_window_that_never_presents_starts_its_services_from_the_fallback(
         .unwrap();
     let first_frame =
         |cx: &mut gpui::TestAppContext| window.update(cx, |shell, _, _| shell.first_frame).unwrap();
-    cx.executor()
-        .advance_clock(SERVICES_FALLBACK - Duration::from_millis(1));
+    cx.advance_clock(SERVICES_FALLBACK - Duration::from_millis(1));
     assert_eq!(first_frame(cx), FirstFrame::Waiting);
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     assert_eq!(first_frame(cx), FirstFrame::Presented);
 }

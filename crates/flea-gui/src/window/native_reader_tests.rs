@@ -30,7 +30,7 @@ fn u01_file_row_height_reads_the_last_painted_frame(cx: &mut TestAppContext) {
             .unwrap();
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         handle
@@ -59,7 +59,7 @@ fn ey451_file_row_height_follows_a_density_change_the_list_has_not_painted(
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     handle
@@ -105,7 +105,7 @@ fn call(
 #[gpui::test]
 fn u01_native_readers_follow_live_font_theme_and_window(cx: &mut TestAppContext) {
     let (backend, mut requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let (theme, parsed) = Theme::from_text_observed("foreground='#123456'");
         cx.set_global(theme);
@@ -165,7 +165,7 @@ fn u01_native_readers_refuse_unavailable_producers_and_report_parse_failure(
     cx: &mut TestAppContext,
 ) {
     let (backend, _) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let (theme, parsed) = Theme::from_text_observed("foreground='invalid'");
         cx.set_global(theme);
@@ -235,7 +235,7 @@ fn uish_04_mounted_palette_follows_runtime_theme_without_producer_work(cx: &mut 
             .unwrap();
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         handle
@@ -305,14 +305,14 @@ fn uish_04_mounted_palette_follows_runtime_theme_without_producer_work(cx: &mut 
 #[gpui::test]
 fn uish_04_wheel_readback_matches_applied_listing_scroll(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(600.)));
     cx.run_until_parked();
-    let frame = shell.read_with(cx, |shell, _| {
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     assert!(frame.max_scroll() > 480.);
@@ -321,7 +321,7 @@ fn uish_04_wheel_readback_matches_applied_listing_scroll(cx: &mut TestAppContext
         frame.bounds.top() + gpui::px(frame.row * 2.5),
     );
     cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
-    let before = shell.read_with(cx, |shell, _| {
+    let before = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.scroll_y
     });
     // One physical notch arrives as the platform's three normalized lines in both policy controls.

@@ -96,14 +96,24 @@ fn copied(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 fn offered(cx: &mut VisualTestContext) {
     let files = gpui::ExternalPaths([std::path::PathBuf::from("/other/a")].into_iter().collect());
     let entries = vec![gpui::ClipboardEntry::ExternalPaths(files)];
-    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem { entries }));
+    cx.update(|_, cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem { entries },
+        )
+    });
 }
 
 const PNG: &[u8] = b"\x89PNG A";
 
 fn png(cx: &mut VisualTestContext) {
-    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, PNG.to_vec());
-    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image)));
+    let image = gpui::Image::from_bytes(gpui::ImageFormat::PNG, PNG.to_vec());
+    cx.update(|_, cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_image(&image),
+        )
+    });
 }
 
 fn paste(cx: &mut VisualTestContext) -> Option<String> {
@@ -131,14 +141,18 @@ fn stop(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[track_caller]
 fn lands(cx: &mut TestAppContext, cursor: usize, marked: &[usize], folder: &str) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_cursor(&shell, cx, cursor);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_cursor(&shell, &mut cx, cursor);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = marked.to_vec()
     });
-    assert_eq!(paste(cx).as_deref(), Some(folder), "the cursor on {cursor}");
-    stop(&shell, cx);
+    assert_eq!(
+        paste(&mut cx).as_deref(),
+        Some(folder),
+        "the cursor on {cursor}"
+    );
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -170,83 +184,83 @@ fn outline_paste_follows_the_cursor_and_not_the_marks(cx: &mut TestAppContext) {
 #[gpui::test]
 fn outline_paste_never_reaches_another_view(cx: &mut TestAppContext) {
     for view in ["grid", "columns", "dual"] {
-        let (shell, cx) = open_in(cx, "default", view);
-        land(&shell, cx, "/files", rows(), 1);
-        copied(&shell, cx);
-        set_cursor(&shell, cx, CHILD);
+        let (shell, mut cx) = open_in(cx, "default", view);
+        land(&shell, &mut cx, "/files", rows(), 1);
+        copied(&shell, &mut cx);
+        set_cursor(&shell, &mut cx, CHILD);
         // Even a pane whose List once held an outline keeps its own folder here.
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.panes[0].as_mut().unwrap().outline_used = true
         });
-        assert_eq!(paste(cx).as_deref(), Some("/files"), "{view}");
-        stop(&shell, cx);
+        assert_eq!(paste(&mut cx).as_deref(), Some("/files"), "{view}");
+        stop(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn outline_paste_ignores_recent_search_and_a_filtered_cursor(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
     let folder = |cx: &mut VisualTestContext, change: fn(&mut PaneHost)| {
         shell.update(cx, |shell, _| {
             change(shell.panes[0].as_mut().unwrap());
             shell.paste_folder(0, Some(CHILD)).unwrap().path
         })
     };
-    assert_eq!(folder(cx, |_| {}), "/files/A");
-    assert_eq!(folder(cx, |host| host.recent.on = true), "/files");
+    assert_eq!(folder(&mut cx, |_| {}), "/files/A");
+    assert_eq!(folder(&mut cx, |host| host.recent.on = true), "/files");
     assert_eq!(
-        folder(cx, |host| {
+        folder(&mut cx, |host| {
             host.recent.on = false;
             host.pane.state.search = true;
         }),
         "/files"
     );
     assert_eq!(
-        folder(cx, |host| {
+        folder(&mut cx, |host| {
             host.pane.state.search = false;
             host.filter.shown = Some(std::rc::Rc::from([FILE]));
         }),
         "/files",
         "the filter hides the cursor row"
     );
-    stop(&shell, cx);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn outline_paste_on_a_row_not_read_yet_says_so_and_sends_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 5000);
-    set_cursor(&shell, cx, 4000);
-    assert_eq!(paste(cx), None);
-    let busy = shell.read_with(cx, |shell, _| shell.locale.catalog.tr("pane.busy"));
-    assert_eq!(status(&shell, cx), busy);
-    stop(&shell, cx);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 5000);
+    set_cursor(&shell, &mut cx, 4000);
+    assert_eq!(paste(&mut cx), None);
+    let busy = shell.read_with(&cx, |shell, _| shell.locale.catalog.tr("pane.busy"));
+    assert_eq!(status(&shell, &mut cx), busy);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn outline_paste_keeps_its_folder_while_the_clipboard_is_read(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"clip","op":"changed","error":"watch down"}"#,
     );
-    set_cursor(&shell, cx, CHILD);
-    offered(cx);
+    set_cursor(&shell, &mut cx, CHILD);
+    offered(&mut cx);
     sent();
     cx.simulate_keystrokes("ctrl-v");
     cx.run_until_parked();
     assert!(sent().iter().any(|line| line.contains("clipGet")));
-    set_cursor(&shell, cx, FILE);
+    set_cursor(&shell, &mut cx, FILE);
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"clip","op":"get","ok":true,"clip":"copy","paths":["/other/a"],"token":"G"}"#,
     );
     assert_eq!(landed().as_deref(), Some("/files/A"));
-    stop(&shell, cx);
+    stop(&shell, &mut cx);
 }
 
 // The menu over a row, or over empty space, picks through the same rule as the key.
@@ -256,8 +270,8 @@ fn menu_paste(
     action: &str,
     leaf: &str,
 ) -> (Option<String>, Option<bool>) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
     let writable = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_menu(0, at, (40., 40.), window, cx);
@@ -273,7 +287,7 @@ fn menu_paste(
         .iter()
         .filter(|line| field_str(line, "c").as_deref() != Some("menuaction"))
         .find_map(|line| field_str(line, "dest"));
-    stop(&shell, cx);
+    stop(&shell, &mut cx);
     (dest, writable)
 }
 
@@ -313,29 +327,29 @@ fn plain(shell: &Entity<Shell>, cx: &mut VisualTestContext, cursor: usize) {
 
 #[gpui::test]
 fn outline_off_paste_on_a_folder_lands_in_the_listed_one(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, OFF, None);
+    let (shell, mut cx) = open_root_with(cx, OFF, None);
     let closed = vec![row("A", true), row("top.txt", false)];
-    land(&shell, cx, "/files", closed, 1);
-    copied(&shell, cx);
-    set_cursor(&shell, cx, 0);
+    land(&shell, &mut cx, "/files", closed, 1);
+    copied(&shell, &mut cx);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("ctrl-right");
     cx.run_until_parked();
     let lines = sent();
     assert!(lines.is_empty(), "the folder stays closed: {lines:?}");
-    plain(&shell, cx, 0);
-    stop(&shell, cx);
+    plain(&shell, &mut cx, 0);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn outline_off_paste_follows_a_folder_only_while_it_is_drawn_open(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_in_place(&shell, cx, false);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_in_place(&shell, &mut cx, false);
     sent();
-    set_cursor(&shell, cx, CHILD);
-    let folder = shell.read_with(cx, |shell, _| shell.cursor_paste_folder(0).unwrap().path);
+    set_cursor(&shell, &mut cx, CHILD);
+    let folder = shell.read_with(&cx, |shell, _| shell.cursor_paste_folder(0).unwrap().path);
     assert_eq!(folder, "/files/A", "A is still drawn open");
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("ctrl-left");
     cx.run_until_parked();
     let closed = Reply::Rows {
@@ -343,8 +357,15 @@ fn outline_off_paste_follows_a_folder_only_while_it_is_drawn_open(cx: &mut TestA
         rows: vec![row("A", true), row("top.txt", false)],
         listing: 3,
     };
-    land_window(&shell, cx, 0, ("/files", 2), FolderFacts::default(), closed);
+    land_window(
+        &shell,
+        &mut cx,
+        0,
+        ("/files", 2),
+        FolderFacts::default(),
+        closed,
+    );
     sent();
-    plain(&shell, cx, 0);
-    stop(&shell, cx);
+    plain(&shell, &mut cx, 0);
+    stop(&shell, &mut cx);
 }

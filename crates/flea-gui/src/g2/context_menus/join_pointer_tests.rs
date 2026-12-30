@@ -6,7 +6,7 @@ use gpui::{point, px, AppContext, MouseButton, TestAppContext, VisualTestContext
 fn frame(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> Vec<gpui::Quad> {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         window.painted_quads()
     })
     .unwrap()

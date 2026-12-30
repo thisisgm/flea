@@ -47,23 +47,23 @@ fn setup_tags(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
 fn f2_renames_sidebar_tag_and_clearing_restores_default_keeping_xattr_key_immutable(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(false, cx);
-    let red_idx = setup_tags(&shell, cx);
-    let prod = producer(&shell, cx);
+    let (shell, mut cx) = open(false, cx);
+    let red_idx = setup_tags(&shell, &mut cx);
+    let prod = producer(&shell, &mut cx);
 
-    shell.update(cx, |shell, cx| shell.rail_focus(true, cx));
-    prod.update(cx, |prod, cx| prod.set_cursor(red_idx, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_focus(true, cx));
+    prod.update(&mut cx, |prod, cx| prod.set_cursor(red_idx, cx));
+    frame(&mut cx);
 
     // Rename Red -> Urgent via F2
     cx.simulate_keystrokes("f2");
-    frame(cx);
-    assert_eq!(prod.read_with(cx, |p, _| p.rename_index()), Some(red_idx));
+    frame(&mut cx);
+    assert_eq!(prod.read_with(&cx, |p, _| p.rename_index()), Some(red_idx));
     cx.simulate_input("Urgent");
     cx.simulate_keystrokes("enter");
-    frame(cx);
+    frame(&mut cx);
 
-    prod.read_with(cx, |p, _| {
+    prod.read_with(&cx, |p, _| {
         let entry = p.entry(red_idx).expect("Red tag row remains");
         assert_eq!(
             entry.tag,
@@ -73,7 +73,7 @@ fn f2_renames_sidebar_tag_and_clearing_restores_default_keeping_xattr_key_immuta
         assert_eq!(entry.label, "Urgent");
         assert_eq!(entry.label_key, "");
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell
                 .launch
@@ -87,20 +87,20 @@ fn f2_renames_sidebar_tag_and_clearing_restores_default_keeping_xattr_key_immuta
     });
 
     // Clear to empty via F2 + Backspace + Enter -> restores default localized colour name
-    prod.update(cx, |prod, cx| prod.set_cursor(red_idx, cx));
+    prod.update(&mut cx, |prod, cx| prod.set_cursor(red_idx, cx));
     cx.simulate_keystrokes("f2");
-    frame(cx);
+    frame(&mut cx);
     cx.simulate_keystrokes("backspace");
     cx.simulate_keystrokes("enter");
-    frame(cx);
+    frame(&mut cx);
 
-    prod.read_with(cx, |p, _| {
+    prod.read_with(&cx, |p, _| {
         let entry = p.entry(red_idx).expect("Red tag row remains");
         assert_eq!(entry.tag, Some("Red"));
         assert_eq!(entry.label, "");
         assert_eq!(entry.label_key, "places.tag.red");
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell
                 .launch
@@ -117,13 +117,13 @@ fn f2_renames_sidebar_tag_and_clearing_restores_default_keeping_xattr_key_immuta
 fn sidebar_tag_context_menu_renames_and_resets_and_propagates_to_menus_properties_and_search(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(false, cx);
-    let red_idx = setup_tags(&shell, cx);
-    let prod = producer(&shell, cx);
-    let red_entry = prod.read_with(cx, |p, _| p.entry(red_idx).unwrap());
+    let (shell, mut cx) = open(false, cx);
+    let red_idx = setup_tags(&shell, &mut cx);
+    let prod = producer(&shell, &mut cx);
+    let red_entry = prod.read_with(&cx, |p, _| p.entry(red_idx).unwrap());
 
     // Default tag menu has Rename only
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let (key, rows) = shell.tag_place_menu(&red_entry).expect("tag menu");
         assert_eq!(key, "tag:Red");
         let ids: Vec<&str> = rows.iter().map(|r| r.id.as_ref()).collect();
@@ -136,11 +136,11 @@ fn sidebar_tag_context_menu_renames_and_resets_and_propagates_to_menus_propertie
             shell.rename_tag(0, "Red", "Priority", window, cx);
         });
     });
-    frame(cx);
+    frame(&mut cx);
 
     // Customized tag menu has Rename + Reset Name
-    let updated_entry = prod.read_with(cx, |p, _| p.entry(red_idx).unwrap());
-    shell.read_with(cx, |shell, _| {
+    let updated_entry = prod.read_with(&cx, |p, _| p.entry(red_idx).unwrap());
+    shell.read_with(&cx, |shell, _| {
         let (_, rows) = shell.tag_place_menu(&updated_entry).expect("tag menu");
         let ids: Vec<&str> = rows.iter().map(|r| r.id.as_ref()).collect();
         assert_eq!(ids, ["renameTag", "resetTag"]);
@@ -203,8 +203,8 @@ fn sidebar_tag_context_menu_renames_and_resets_and_propagates_to_menus_propertie
             shell.rename_tag(0, "Red", "", window, cx);
         });
     });
-    frame(cx);
-    prod.read_with(cx, |p, _| {
+    frame(&mut cx);
+    prod.read_with(&cx, |p, _| {
         assert_eq!(p.entry(red_idx).unwrap().label, "");
     });
 }

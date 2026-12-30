@@ -5,23 +5,23 @@ fn watched_refresh_waits_for_cursor_keys_and_a_wheel_at_the_boundary(cx: &mut Te
     use gpui::{point, ScrollDelta, ScrollEvent, TouchPhase};
     use std::time::Duration;
 
-    let (shell, cx, _lines, _) = hundred_k(cx);
-    draw(cx);
-    let before = lists(&shell, cx);
+    let (shell, mut cx, _lines, _) = hundred_k(cx);
+    draw(&mut cx);
+    let before = lists(&shell, &mut cx);
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Changed {
             path: "/files".into(),
         },
     );
-    cx.executor().advance_clock(Duration::from_millis(350));
-    key(cx, "up");
-    cx.executor().advance_clock(Duration::from_millis(50));
-    draw(cx);
-    assert_eq!(lists(&shell, cx), before);
+    cx.advance_clock(Duration::from_millis(350));
+    key(&mut cx, "up");
+    cx.advance_clock(Duration::from_millis(50));
+    draw(&mut cx);
+    assert_eq!(lists(&shell, &mut cx), before);
 
-    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.advance_clock(Duration::from_millis(500));
     cx.update(|window, app| {
         shell.update(app, |shell, cx| {
             let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
@@ -40,13 +40,13 @@ fn watched_refresh_waits_for_cursor_keys_and_a_wheel_at_the_boundary(cx: &mut Te
             );
         });
     });
-    cx.executor().advance_clock(Duration::from_millis(599));
-    draw(cx);
-    assert_eq!(lists(&shell, cx), before);
-    cx.executor().advance_clock(Duration::from_millis(1));
-    draw(cx);
-    assert_eq!(lists(&shell, cx), before + 1);
-    close(&shell, cx);
+    cx.advance_clock(Duration::from_millis(599));
+    draw(&mut cx);
+    assert_eq!(lists(&shell, &mut cx), before);
+    cx.advance_clock(Duration::from_millis(1));
+    draw(&mut cx);
+    assert_eq!(lists(&shell, &mut cx), before + 1);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -54,8 +54,8 @@ fn boundary_wheels_with_the_same_hover_emit_no_more_shell_notifications(cx: &mut
     use gpui::{point, ScrollDelta, ScrollEvent};
     use std::{cell::Cell, rc::Rc};
 
-    let (shell, cx, _lines, _) = hundred_k(cx);
-    draw(cx);
+    let (shell, mut cx, _lines, _) = hundred_k(cx);
+    draw(&mut cx);
     let changes = Rc::new(Cell::new(0));
     let heard = Rc::clone(&changes);
     let _watch = cx.update(|_, app| app.observe(&shell, move |_, _| heard.set(heard.get() + 1)));
@@ -79,46 +79,46 @@ fn boundary_wheels_with_the_same_hover_emit_no_more_shell_notifications(cx: &mut
     };
 
     for y in [3., -3.] {
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.panes[0]
                 .as_mut()
                 .unwrap()
                 .pane
                 .scroll_to(if y > 0. { 0. } else { f32::MAX });
         });
-        draw(cx);
-        spin(cx, y);
+        draw(&mut cx);
+        spin(&mut cx, y);
         changes.set(0);
         for _ in 0..8 {
-            spin(cx, y);
+            spin(&mut cx, y);
         }
         assert_eq!(changes.get(), 0);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn an_explicit_reload_starts_during_the_cursor_watch_lease(cx: &mut TestAppContext) {
-    let (shell, cx, _lines, _) = hundred_k(cx);
-    draw(cx);
-    let before = lists(&shell, cx);
+    let (shell, mut cx, _lines, _) = hundred_k(cx);
+    draw(&mut cx);
+    let before = lists(&shell, &mut cx);
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Changed {
             path: "/files".into(),
         },
     );
-    key(cx, "down");
-    assert_eq!(lists(&shell, cx), before);
-    key(cx, "f5");
-    assert_eq!(lists(&shell, cx), before + 1);
-    close(&shell, cx);
+    key(&mut cx, "down");
+    assert_eq!(lists(&shell, &mut cx), before);
+    key(&mut cx, "f5");
+    assert_eq!(lists(&shell, &mut cx), before + 1);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn open_after_a_queued_cursor_move_uses_the_new_listing(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines, _all) = hundred_k(cx);
+    let (shell, mut cx, mut lines, _all) = hundred_k(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell
@@ -131,15 +131,15 @@ fn open_after_a_queued_cursor_move_uses_the_new_listing(cx: &mut TestAppContext)
         .filter_map(|line| flea::json::field_str(line, "c"))
         .collect();
     assert!(commands.windows(2).any(|pair| pair == ["list", "fsinfo"]));
-    key(cx, "down");
-    key(cx, "enter");
+    key(&mut cx, "down");
+    key(&mut cx, "enter");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.pane(0).unwrap().place().to_owned()),
+        shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().place().to_owned()),
         "/other"
     );
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/other",
         vec![row("first", true), row("second", true)],
@@ -147,17 +147,17 @@ fn open_after_a_queued_cursor_move_uses_the_new_listing(cx: &mut TestAppContext)
         2,
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.pane(0).unwrap().place().to_owned()),
+        shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().place().to_owned()),
         "/other/second"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn transient_owners_cancel_a_queued_open_before_listing_lands(cx: &mut TestAppContext) {
     use crate::tabs::state::{pack, Tab};
     for replacement in ["escape", "blur", "pane", "settings", "tab"] {
-        let (shell, cx, mut lines, _all) = hundred_k(cx);
+        let (shell, mut cx, mut lines, _all) = hundred_k(cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 let path = if replacement == "tab" {
@@ -177,15 +177,15 @@ fn transient_owners_cancel_a_queued_open_before_listing_lands(cx: &mut TestAppCo
                 shell.step(0, Step::Open(path.into()), window, cx).unwrap();
             });
         });
-        key(cx, "enter");
-        shell.read_with(cx, |shell, _| {
+        key(&mut cx, "enter");
+        shell.read_with(&cx, |shell, _| {
             assert!(
                 shell.panes[0].as_ref().unwrap().input.has_queued(),
                 "{replacement}"
             );
         });
         match replacement {
-            "escape" => key(cx, "escape"),
+            "escape" => key(&mut cx, "escape"),
             "blur" => {
                 cx.deactivate_window();
                 cx.run_until_parked();
@@ -195,8 +195,8 @@ fn transient_owners_cancel_a_queued_open_before_listing_lands(cx: &mut TestAppCo
                 cx.update(|window, cx| {
                     shell.update(cx, |shell, cx| shell.open_settings(window, cx))
                 });
-                key(cx, "escape");
-                assert!(!shell.read_with(cx, |shell, _| shell.settings.opened));
+                key(&mut cx, "escape");
+                assert!(!shell.read_with(&cx, |shell, _| shell.settings.opened));
             }
             _ => cx.update(|window, cx| {
                 shell.update(cx, |shell, cx| match replacement {
@@ -209,7 +209,7 @@ fn transient_owners_cancel_a_queued_open_before_listing_lands(cx: &mut TestAppCo
                 })
             }),
         }
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert!(
                 !shell.panes[0].as_ref().unwrap().input.has_queued(),
                 "{replacement}"
@@ -223,7 +223,7 @@ fn transient_owners_cancel_a_queued_open_before_listing_lands(cx: &mut TestAppCo
         };
         land_on(
             &shell,
-            cx,
+            &mut cx,
             0,
             path,
             vec![row("first", true), row("second", true)],
@@ -239,6 +239,6 @@ fn transient_owners_cancel_a_queued_open_before_listing_lands(cx: &mut TestAppCo
             }),
             "{replacement}"
         );
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }

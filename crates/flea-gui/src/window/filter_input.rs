@@ -84,7 +84,7 @@ impl Shell {
     }
 
     pub(crate) fn clipboard_text(&self, cx: &Context<Self>) -> String {
-        cx.read_from_clipboard()
+        cx.read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|item| item.text())
             .unwrap_or_default()
     }

@@ -228,7 +228,10 @@ impl NetworkView {
             self.sync_password_state();
             self.changed(cx);
         } else if let Some(text) = self.input.copyable().filter(|_| !password) {
-            cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(text.to_owned()),
+            );
             if key == "x" {
                 self.input.replace(None, "");
                 self.edited(cx);

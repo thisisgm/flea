@@ -1,14 +1,14 @@
 use super::*;
-use gpui::{
-    font, point, px, FontRun, FontWeight, RenderGlyphParams, TestAppContext, TestDispatcher,
-};
+use gpui::{font, point, px, FontRun, FontWeight, RenderGlyphParams, TestAppContext};
 use std::collections::HashSet;
 
 #[test]
 fn bundled_faces_shape_and_rasterize_distinct_weights_without_ligatures() {
     let platform = gpui_platform::current_platform(true).text_system();
-    let app =
-        TestAppContext::build_with_text_system(TestDispatcher::new(0), None, platform.clone());
+    let app = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform.clone())
+        .build();
     app.update(|cx| {
         let text = cx.text_system();
         if text
@@ -104,7 +104,10 @@ fn a_partial_system_family_keeps_its_faces_and_takes_the_missing_weights() {
     let (light, bold) = (system_face(FACES[1], 300), system_face(FACES[2], 700));
     if std::env::var_os(CHILD).is_some() {
         let platform = gpui_platform::current_platform(true).text_system();
-        let app = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, platform);
+        let app = TestAppContext::builder()
+            .with_seed(0)
+            .with_text_system(platform)
+            .build();
         app.update(|cx| {
             let text = cx.text_system().clone();
             let bytes = |weight| {

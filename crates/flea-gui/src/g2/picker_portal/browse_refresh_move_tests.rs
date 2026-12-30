@@ -54,7 +54,7 @@ fn list_with_first_row(f: &mut Fixture, names: &[String], stamp: usize) {
     reply_rows(f, 0, &names[..1], stamp);
 }
 
-fn first_row_held<'a>(cx: &'a mut TestAppContext, names: &[String]) -> Fixture<'a> {
+fn first_row_held(cx: &mut TestAppContext, names: &[String]) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
     list_with_first_row(&mut f, names, 1);
@@ -120,7 +120,7 @@ fn r4_refresh_position_beyond_the_new_total_does_not_open_the_fallback(cx: &mut 
     assert!(!f.read(Picker::can_accept));
 }
 
-fn deleted_click_target(cx: &mut TestAppContext) -> Fixture<'_> {
+fn deleted_click_target(cx: &mut TestAppContext) -> Fixture {
     let mut names = files();
     let mut f = ready(cx, &names);
     let bounds = f.cx.debug_bounds("pk2-listing").unwrap();

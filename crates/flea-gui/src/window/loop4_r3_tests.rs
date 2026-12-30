@@ -7,16 +7,14 @@ use crate::{
         startup::View,
     },
 };
+use gpui::Platform as _;
 use gpui::{Entity, KeyDownEvent, Keystroke, Modifiers, TestAppContext, VisualTestContext};
 
-fn ready<'a>(
-    cx: &'a mut TestAppContext,
-    preset: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, preset);
+fn ready(cx: &mut TestAppContext, preset: &str) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, preset);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             row("alpha", true),
@@ -25,7 +23,7 @@ fn ready<'a>(
         ],
         1,
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().pane.cursor = 2;
     });
     let _ = sent();
@@ -54,8 +52,8 @@ fn press(
 
 #[gpui::test]
 fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx, "default");
-    shell.update_in(cx, |s, window, cx| {
+    let (shell, mut cx) = ready(cx, "default");
+    shell.update_in(&mut cx, |s, window, cx| {
         s.key(
             &press("/", Some("/"), Some("/"), Modifiers::none(), false),
             window,
@@ -69,7 +67,7 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
     let _ = sent();
 
     // First Ctrl+X cuts selected filter text.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         s.key(
             &press("x", None, Some("x"), Modifiers::control(), false),
             window,
@@ -78,11 +76,14 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
     });
     cx.run_until_parked();
     assert_eq!(
-        cx.read_from_clipboard().and_then(|i| i.text()).as_deref(),
+        cx.platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|i| i.text())
+            .as_deref(),
         Some("beta")
     );
     assert_eq!(
-        shell.read_with(cx, |s, _| s.panes[0]
+        shell.read_with(&cx, |s, _| s.panes[0]
             .as_ref()
             .unwrap()
             .filter
@@ -95,7 +96,7 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
     );
 
     // Held Ctrl+X repeat must stay inside the filter editor and must not cut files.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         s.key(
             &press("x", None, Some("x"), Modifiers::control(), true),
             window,
@@ -104,7 +105,7 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
     });
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |s, _| s.panes[0]
+        shell.read_with(&cx, |s, _| s.panes[0]
             .as_ref()
             .unwrap()
             .filter
@@ -113,7 +114,7 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
         "held Ctrl+X repeat must keep filter editor active"
     );
     assert_eq!(
-        shell.read_with(cx, |s, _| s.panes[0]
+        shell.read_with(&cx, |s, _| s.panes[0]
             .as_ref()
             .unwrap()
             .filter
@@ -134,8 +135,8 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
 
 #[gpui::test]
 fn sidebar_focused_held_tab_close_does_not_repeat(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx, "default");
-    shell.update_in(cx, |s, window, cx| {
+    let (shell, mut cx) = ready(cx, "default");
+    shell.update_in(&mut cx, |s, window, cx| {
         s.key(
             &press("t", Some("t"), Some("t"), Modifiers::none(), false),
             window,
@@ -144,10 +145,10 @@ fn sidebar_focused_held_tab_close_does_not_repeat(cx: &mut TestAppContext) {
         s.keyboard.context = flea::keys::Context::Rail;
     });
     cx.run_until_parked();
-    assert_eq!(shell.read_with(cx, |s, _| s.strip.tabs[0].count()), 2);
+    assert_eq!(shell.read_with(&cx, |s, _| s.strip.tabs[0].count()), 2);
 
     // Held Ctrl+W while sidebar has focus must not close tabs.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         s.key(
             &press("w", None, Some("w"), Modifiers::control(), true),
             window,
@@ -156,13 +157,13 @@ fn sidebar_focused_held_tab_close_does_not_repeat(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(
-        shell.read_with(cx, |s, _| s.strip.tabs[0].count()),
+        shell.read_with(&cx, |s, _| s.strip.tabs[0].count()),
         2,
         "held Ctrl+W in sidebar must not close tabs"
     );
 
     // Fresh Ctrl+W still closes the active tab.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         s.key(
             &press("w", None, Some("w"), Modifiers::control(), false),
             window,
@@ -170,17 +171,17 @@ fn sidebar_focused_held_tab_close_does_not_repeat(cx: &mut TestAppContext) {
         );
     });
     cx.run_until_parked();
-    assert_eq!(shell.read_with(cx, |s, _| s.strip.tabs[0].count()), 1);
+    assert_eq!(shell.read_with(&cx, |s, _| s.strip.tabs[0].count()), 1);
 }
 
 #[gpui::test]
 fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx, "default");
+    let (shell, mut cx) = ready(cx, "default");
 
     // Shared-key listing actions (selectAll) and listing-only actions (redo) from
     // Command Palette while sidebar is focused must run cleanly and keep rail context
     // only while GPUI focus stays on the rail.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         let rail = s.dual_focus.rail.clone();
         window.focus(&rail, cx);
         s.keyboard.context = flea::keys::Context::Rail;
@@ -188,32 +189,32 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(
-        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().selected.len()),
+        shell.read_with(&cx, |s, _| s.panes[0].as_ref().unwrap().selected.len()),
         3,
         "Command Palette selectAll from sidebar must select all listing rows"
     );
     assert_eq!(
-        shell.read_with(cx, |s, _| s.keyboard.context),
+        shell.read_with(&cx, |s, _| s.keyboard.context),
         flea::keys::Context::Rail
     );
 
-    let unavailable = shell.read_with(cx, |s, _| {
+    let unavailable = shell.read_with(&cx, |s, _| {
         s.locale.catalog.tr("feedback.action.unavailable")
     });
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         s.panes[0].as_mut().unwrap().status = "".into();
         s.keyboard.context = flea::keys::Context::Rail;
         s.settings_host_action("redo", window, cx);
     });
     cx.run_until_parked();
     assert_ne!(
-        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().status.to_string()),
+        shell.read_with(&cx, |s, _| s.panes[0].as_ref().unwrap().status.to_string()),
         unavailable,
         "Command Palette redo from sidebar must not fail with unavailable"
     );
 
     // Rail-scoped palette actions (eject, addNetwork) must keep Rail context.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         let rail = s.dual_focus.rail.clone();
         window.focus(&rail, cx);
         s.keyboard.context = flea::keys::Context::Rail;
@@ -221,13 +222,13 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(
-        shell.read_with(cx, |s, _| s.keyboard.context),
+        shell.read_with(&cx, |s, _| s.keyboard.context),
         flea::keys::Context::Rail,
         "eject from sidebar palette must keep Rail context"
     );
 
     // Actions that move GPUI focus off the rail (filter) must leave context as Listing.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         let rail = s.dual_focus.rail.clone();
         window.focus(&rail, cx);
         s.keyboard.context = flea::keys::Context::Rail;
@@ -235,7 +236,7 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |s, _| s.panes[0]
+        shell.read_with(&cx, |s, _| s.panes[0]
             .as_ref()
             .unwrap()
             .filter
@@ -244,7 +245,7 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
         "Command Palette filter from sidebar must open filter editor"
     );
     assert_eq!(
-        shell.read_with(cx, |s, _| s.keyboard.context),
+        shell.read_with(&cx, |s, _| s.keyboard.context),
         flea::keys::Context::Listing,
         "filter moving focus off rail must not restore Rail context"
     );
@@ -254,19 +255,19 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
         ("viewColumns", View::Columns),
         ("viewList", View::List),
     ] {
-        shell.update_in(cx, |s, window, cx| {
+        shell.update_in(&mut cx, |s, window, cx| {
             s.keyboard.context = flea::keys::Context::Rail;
             s.settings_host_action(action, window, cx);
         });
         cx.run_until_parked();
-        assert_eq!(shell.read_with(cx, |s, _| s.view), expected, "{action}");
+        assert_eq!(shell.read_with(&cx, |s, _| s.view), expected, "{action}");
     }
 }
 
 #[gpui::test]
 fn trash_view_honors_user_override_replacement_and_removal(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx, "default");
-    shell.update_in(cx, |s, window, cx| {
+    let (shell, mut cx) = ready(cx, "default");
+    shell.update_in(&mut cx, |s, window, cx| {
         s.mount_trash(window, cx);
         s.trash
             .as_ref()
@@ -305,7 +306,7 @@ fn trash_view_honors_user_override_replacement_and_removal(cx: &mut TestAppConte
     let _ = sent();
 
     // Replaced j runs selectAll instead of moving cursor down.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         assert!(s.trash_key(
             &press("j", Some("j"), Some("j"), Modifiers::none(), false),
             window,
@@ -313,7 +314,7 @@ fn trash_view_honors_user_override_replacement_and_removal(cx: &mut TestAppConte
         ));
     });
     cx.run_until_parked();
-    shell.read_with(cx, |s, cx| {
+    shell.read_with(&cx, |s, cx| {
         let view = s.trash.as_ref().unwrap().pane.read(cx).view();
         assert_eq!(view.cursor, 0, "replaced j must not run cursorDown");
     });
@@ -324,7 +325,7 @@ fn trash_view_honors_user_override_replacement_and_removal(cx: &mut TestAppConte
 
     // Removed d must not arm or delete Trash items even on double press.
     for _ in 0..2 {
-        shell.update_in(cx, |s, window, cx| {
+        shell.update_in(&mut cx, |s, window, cx| {
             assert!(s.trash_key(
                 &press("d", Some("d"), Some("d"), Modifiers::none(), false),
                 window,
@@ -333,7 +334,7 @@ fn trash_view_honors_user_override_replacement_and_removal(cx: &mut TestAppConte
         });
         cx.run_until_parked();
     }
-    shell.read_with(cx, |s, cx| {
+    shell.read_with(&cx, |s, cx| {
         let view = s.trash.as_ref().unwrap().pane.read(cx).view();
         assert!(!view.arm.armed(), "removed d must not arm trash delete");
     });

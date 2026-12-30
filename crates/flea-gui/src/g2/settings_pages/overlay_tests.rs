@@ -92,28 +92,28 @@ fn press(cx: &mut VisualTestContext, key: &str) {
 fn focused(cx: &mut VisualTestContext, focus: FocusHandle) {
     cx.update(|window, cx| {
         window.focus(&focus, cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
 
-type Hosted<'a, V> = (
+type Hosted<V> = (
     gpui::Entity<V>,
     Log,
     Rc<RefCell<Vec<Request>>>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
 );
 
 fn hosted<V: Render + gpui::EventEmitter<Request>>(
     cx: &mut TestAppContext,
     build: impl FnOnce(&mut Context<V>) -> V,
-) -> Hosted<'_, V> {
+) -> Hosted<V> {
     let log: Log = Rc::default();
     let requests: Rc<RefCell<Vec<Request>>> = Rc::default();
     let (seen, sink) = (Rc::clone(&log), Rc::clone(&requests));
     let built: Rc<RefCell<Option<gpui::Entity<V>>>> = Rc::default();
     let keep = Rc::clone(&built);
-    let (_, cx) = cx.add_window_view(move |_, cx| {
+    let (_, mut cx) = cx.add_window_view(move |_, cx| {
         let overlay = cx.new(build);
         cx.subscribe(&overlay, move |_, _, request: &Request, _| {
             sink.borrow_mut().push(request.clone())
@@ -125,7 +125,7 @@ fn hosted<V: Render + gpui::EventEmitter<Request>>(
             overlay: overlay.into(),
         }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let overlay = built.borrow_mut().take().expect("overlay built");
     (overlay, log, requests, cx)
 }
@@ -139,16 +139,16 @@ fn centre(cx: &mut VisualTestContext) -> Point<Pixels> {
 
 #[gpui::test]
 fn the_settings_ground_sinks_everything_and_closes_on_either_release(cx: &mut TestAppContext) {
-    let (_, log, requests, cx) = hosted(cx, |cx| SettingsView::new(panel("{}"), cx));
+    let (_, log, requests, mut cx) = hosted(cx, |cx| SettingsView::new(panel("{}"), cx));
     assert_eq!(
-        probe(cx, point(px(3.), px(3.)), &requests),
+        probe(&mut cx, point(px(3.), px(3.)), &requests),
         [0, 1, 1, 2],
         "each button closes on its release, never on its press"
     );
     assert_eq!(*requests.borrow(), [Request::Close, Request::Close]);
     requests.borrow_mut().clear();
-    let at = centre(cx);
-    probe(cx, at, &requests);
+    let at = centre(&mut cx);
+    probe(&mut cx, at, &requests);
     assert!(
         !requests.borrow().contains(&Request::Close),
         "a press inside the card never closes"
@@ -162,17 +162,17 @@ fn the_settings_ground_sinks_everything_and_closes_on_either_release(cx: &mut Te
 
 #[gpui::test]
 fn the_sheet_ground_sinks_everything_and_closes_on_either_release(cx: &mut TestAppContext) {
-    let (_, log, requests, cx) = hosted(cx, |cx| {
+    let (_, log, requests, mut cx) = hosted(cx, |cx| {
         SheetView::new(Sheet::new("default", english(), Sources::default()), cx)
     });
     assert_eq!(
-        probe(cx, point(px(3.), px(3.)), &requests),
+        probe(&mut cx, point(px(3.), px(3.)), &requests),
         [0, 1, 1, 2],
         "each button closes on its release, never on its press"
     );
     requests.borrow_mut().clear();
-    let at = centre(cx);
-    probe(cx, at, &requests);
+    let at = centre(&mut cx);
+    probe(&mut cx, at, &requests);
     assert_eq!(
         *requests.borrow(),
         Vec::<Request>::new(),
@@ -188,18 +188,18 @@ fn the_sheet_ground_sinks_everything_and_closes_on_either_release(cx: &mut TestA
 // The focused ground turns an Enter or Space release into a click; v0.3.12 closes on a pointer click only.
 #[gpui::test]
 fn space_and_enter_on_a_settings_row_act_and_keep_the_panel_open(cx: &mut TestAppContext) {
-    let (view, _, requests, cx) = hosted(cx, |cx| SettingsView::new(panel("{}"), cx));
-    let focus = view.read_with(cx, |view, _| view.focus.clone());
-    focused(cx, focus);
-    press(cx, "enter");
-    let on = view.read_with(cx, |view, _| {
+    let (view, _, requests, mut cx) = hosted(cx, |cx| SettingsView::new(panel("{}"), cx));
+    let focus = view.read_with(&cx, |view, _| view.focus.clone());
+    focused(&mut cx, focus);
+    press(&mut cx, "enter");
+    let on = view.read_with(&cx, |view, _| {
         view.panel
             .document()
             .get("rememberViewPerFolder")
             .and_then(flea::jsondoc::Json::as_bool)
     });
     assert_eq!(on, Some(true), "Enter advances the focused choice");
-    press(cx, "enter");
+    press(&mut cx, "enter");
     assert_eq!(
         *requests.borrow(),
         Vec::<Request>::new(),
@@ -209,16 +209,16 @@ fn space_and_enter_on_a_settings_row_act_and_keep_the_panel_open(cx: &mut TestAp
 
 #[gpui::test]
 fn a_space_typed_into_the_sheet_query_keeps_the_sheet_open(cx: &mut TestAppContext) {
-    let (view, _, requests, cx) = hosted(cx, |cx| {
+    let (view, _, requests, mut cx) = hosted(cx, |cx| {
         SheetView::new(Sheet::new("default", english(), Sources::default()), cx)
     });
-    let focus = view.read_with(cx, |view, _| view.focus.clone());
-    focused(cx, focus);
+    let focus = view.read_with(&cx, |view, _| view.focus.clone());
+    focused(&mut cx, focus);
     for key in ["m", "space", "o"] {
-        press(cx, key);
+        press(&mut cx, key);
     }
     assert_eq!(
-        view.read_with(cx, |view, _| view.sheet.query.clone()),
+        view.read_with(&cx, |view, _| view.sheet.query.clone()),
         "m o",
         "the space reaches the query"
     );

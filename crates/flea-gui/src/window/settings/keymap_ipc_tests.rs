@@ -33,21 +33,21 @@ fn ipc_value(
 #[gpui::test]
 fn keymap_query_and_card_rect_read_the_open_sheet(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let shell = shell(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(ipc_value(shell, "keymapQuery", window, cx), "");
         assert_eq!(ipc_value(shell, "keymapCardRect", window, cx), "");
         shell.open_sheet(window, cx);
     });
     cx.run_until_parked();
     cx.simulate_keystrokes("c o p y");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let card = cx.debug_bounds("sheet-card").expect("the sheet card drew");
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(ipc_value(shell, "keymapQuery", window, cx), "copy");
         let expected = crate::ipc::rows::rect_of(
             card.origin.x.into(),

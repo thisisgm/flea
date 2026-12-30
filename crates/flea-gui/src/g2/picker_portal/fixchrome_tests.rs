@@ -26,7 +26,7 @@ fn fixchrome_ey402_chooser_view_marks_follow_the_current_view(cx: &mut TestAppCo
             f.cx.update(|window, cx| {
                 cx.set_global(theme);
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
             f.cx.run_until_parked();
             let frame = DRAWN.take().expect("the chooser chrome drew");

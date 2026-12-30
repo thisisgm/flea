@@ -114,11 +114,11 @@ fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::Te
             (true, changed)
         });
     });
-    assert!(shell.read_with(cx, |shell, _| shell.user_keys.stamp == Some(Stamp::Retry)));
-    cx.executor().advance_clock(FALLBACK_POLL);
+    assert!(shell.read_with(&cx, |shell, _| shell.user_keys.stamp == Some(Stamp::Retry)));
+    cx.advance_clock(FALLBACK_POLL);
     await_keys(|| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             shell.user_keys.facts.keys.bindings == user::parse(FIRST).bindings
         })
     });
@@ -141,7 +141,7 @@ fn mounted_keys_on_a_blind_watch_poll_for_unreported_changes(cx: &mut gpui::Test
     let (shell, cx) = mount_with(cx, path.clone(), |shell, window, cx| {
         shell.follow_user_keys_with(window, cx, watch, |path, last| (false, read(path, last)));
     });
-    assert!(shell.read_with(cx, |shell, _| has_keys(shell, FIRST)));
+    assert!(shell.read_with(&cx, |shell, _| has_keys(shell, FIRST)));
     assert_eq!(signal(&events, QUIET), None);
 
     let _edit = silent_edit(&path, SECOND);
@@ -151,11 +151,11 @@ fn mounted_keys_on_a_blind_watch_poll_for_unreported_changes(cx: &mut gpui::Test
         "the edit delivered no inotify event"
     );
     cx.run_until_parked();
-    assert!(shell.read_with(cx, |shell, _| has_keys(shell, FIRST)));
-    cx.executor().advance_clock(FALLBACK_POLL);
+    assert!(shell.read_with(&cx, |shell, _| has_keys(shell, FIRST)));
+    cx.advance_clock(FALLBACK_POLL);
     await_keys(|| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| has_keys(shell, SECOND))
+        shell.read_with(&cx, |shell, _| has_keys(shell, SECOND))
     });
 }
 
@@ -188,8 +188,8 @@ fn mount_changes_switch_key_following_between_events_and_polling(cx: &mut gpui::
             },
         );
     });
-    assert!(shell.read_with(cx, |shell, _| has_keys(shell, FIRST)));
-    cx.executor().advance_clock(2 * FALLBACK_POLL);
+    assert!(shell.read_with(&cx, |shell, _| has_keys(shell, FIRST)));
+    cx.advance_clock(2 * FALLBACK_POLL);
     cx.run_until_parked();
     assert_eq!(
         reads.load(Ordering::Relaxed),
@@ -206,11 +206,11 @@ fn mount_changes_switch_key_following_between_events_and_polling(cx: &mut gpui::
 
     let _edit = silent_edit(&path, SECOND);
     cx.run_until_parked();
-    assert!(shell.read_with(cx, |shell, _| has_keys(shell, FIRST)));
-    cx.executor().advance_clock(FALLBACK_POLL);
+    assert!(shell.read_with(&cx, |shell, _| has_keys(shell, FIRST)));
+    cx.advance_clock(FALLBACK_POLL);
     await_keys(|| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| has_keys(shell, SECOND))
+        shell.read_with(&cx, |shell, _| has_keys(shell, SECOND))
     });
     let before = reads.load(Ordering::Relaxed);
     local.store(true, Ordering::Relaxed);
@@ -220,7 +220,7 @@ fn mount_changes_switch_key_following_between_events_and_polling(cx: &mut gpui::
         reads.load(Ordering::Relaxed) > before
     });
     let parked = reads.load(Ordering::Relaxed);
-    cx.executor().advance_clock(2 * FALLBACK_POLL);
+    cx.advance_clock(2 * FALLBACK_POLL);
     cx.run_until_parked();
     assert_eq!(
         reads.load(Ordering::Relaxed),
@@ -230,7 +230,7 @@ fn mount_changes_switch_key_following_between_events_and_polling(cx: &mut gpui::
     fs::write(&path, FIRST).unwrap();
     await_keys(|| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| has_keys(shell, FIRST))
+        shell.read_with(&cx, |shell, _| has_keys(shell, FIRST))
     });
 }
 
@@ -256,7 +256,7 @@ fn blocked_config_reports_the_settings_problem_without_polling(cx: &mut gpui::Te
             },
         );
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.user_keys.stamp == Some(Stamp::Blocked));
         let rows = user_key_rows(&shell.user_keys.facts, "default");
         let [_, problem] = &rows[..] else {
@@ -266,7 +266,7 @@ fn blocked_config_reports_the_settings_problem_without_polling(cx: &mut gpui::Te
         assert_eq!(problem.label, Text::Key("settings.hint.key_file"));
     });
     std::thread::sleep(QUIET);
-    cx.executor().advance_clock(2 * FALLBACK_POLL);
+    cx.advance_clock(2 * FALLBACK_POLL);
     cx.run_until_parked();
     assert_eq!(
         reads.load(Ordering::Relaxed),
@@ -279,7 +279,7 @@ fn blocked_config_reports_the_settings_problem_without_polling(cx: &mut gpui::Te
     fs::write(&path, FIRST).unwrap();
     await_keys(|| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             has_keys(shell, FIRST) && shell.user_keys.facts.keys.problems.is_empty()
         })
     });
@@ -301,19 +301,19 @@ fn user_keys_existing_idle_host_bootstraps_after_file_load(cx: &mut gpui::TestAp
     use flea::ui_logic_settings_pages::pages::user_key_rows;
     let host = cx.update(crate::g2::plugins::service);
     host.update(cx, |host, _| host.plugins = vec![checksums()]);
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     // Hold the first Shell frame while the real read and deferred attachment run.
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let (backend, _requests) = Backend::test_channel();
-    let shell = gpui::AppContext::new(cx, |cx| crate::state::tests::shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let shell = gpui::AppContext::new(&mut cx, |cx| crate::state::tests::shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.launch.settings.data = flea::uistate::from_file("{}");
         shell.user_keys.path = Some(file);
         test_fixture::seed(shell, cx);
         shell.follow_user_keys(window, cx);
     });
     cx.run_until_parked();
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert!(
             shell.plugins.host.is_none(),
             "key file loads before attachment"
@@ -327,7 +327,7 @@ fn user_keys_existing_idle_host_bootstraps_after_file_load(cx: &mut gpui::TestAp
         );
     });
     cx.run_until_parked();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         assert!(
             shell.user_keys.facts.declares("example.checksums:sha256"),
             "attaching an idle existing host must initialize the key facts"

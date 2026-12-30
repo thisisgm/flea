@@ -69,7 +69,7 @@ fn vf3_drag_dwell_opens_at_300ms_and_preserves_the_lift() {
     );
     cx.simulate_mouse_move(folder, Some(MouseButton::Left), Modifiers::default());
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(299));
+    cx.advance_clock(Duration::from_millis(299));
     cx.run_until_parked();
     handle
         .read_with(&cx, |shell, _| {
@@ -81,7 +81,7 @@ fn vf3_drag_dwell_opens_at_300ms_and_preserves_the_lift() {
             );
         })
         .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     handle
         .read_with(&cx, |shell, _| {
@@ -121,7 +121,7 @@ fn vf3_drag_dwell_opens_at_300ms_and_preserves_the_lift() {
             );
         })
         .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     handle
         .read_with(&cx, |shell, _| {
@@ -196,7 +196,7 @@ fn vf3_held_listing_folder_paints_caption_and_clears_it_on_leave() {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     handle
         .update(&mut cx, |shell, window, cx| {

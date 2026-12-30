@@ -92,7 +92,7 @@ fn a_stationary_trash_pointer_follows_setting_changes_on_the_next_frame() {
         cx.update_window(handle.into(), |_, window, cx| {
             cx.set_global(HoverWash(on));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         handle

@@ -5,16 +5,16 @@ use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TestAppContext};
 
 #[gpui::test]
 fn vf5_grid_zoom_steps_bounds_pixels_and_disabled_setting(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, mut cx, _requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("notes.txt", "text-plain")],
         1,
     );
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Grid, window, cx)));
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let bounds = shell.panes[0]
@@ -94,5 +94,5 @@ fn vf5_grid_zoom_steps_bounds_pixels_and_disabled_setting(cx: &mut TestAppContex
             );
         })
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

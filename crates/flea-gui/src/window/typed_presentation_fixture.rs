@@ -37,15 +37,15 @@ pub(super) fn mount(
     moving: bool,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<(usize, usize)> + use<>,
 ) {
     let (backend, requests) = Backend::test_channel();
-    let (root, cx) = cx.add_window_view(|_, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
-    cx.enable_frame_feedback();
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
+    cx.platform_window().enable_frame_feedback();
     cx.update(|window, cx| {
         cx.set_reduce_motion(!moving);
         shell.update(cx, |shell, cx| {
@@ -84,7 +84,7 @@ pub(super) fn navigate(
 }
 
 pub(super) fn step(cx: &mut VisualTestContext, duration: Duration) {
-    cx.executor().advance_clock(duration);
+    cx.advance_clock(duration);
     cx.run_until_parked();
 }
 
@@ -96,10 +96,11 @@ pub(super) fn until(cx: &mut VisualTestContext, at: Instant) {
 
 pub(super) fn submit(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Receipt {
     let before = cx.update(|window, _| window.presented_frames().unwrap().committed);
-    cx.simulate_frame_request(RequestFrameOptions {
-        require_presentation: true,
-        ..Default::default()
-    });
+    cx.platform_window()
+        .simulate_frame_request(RequestFrameOptions {
+            require_presentation: true,
+            ..Default::default()
+        });
     cx.run_until_parked();
     let id = cx.update(|window, _| {
         assert_eq!(window.current_draw_id(), None);
@@ -131,7 +132,7 @@ pub(super) fn submit(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Recei
 }
 
 pub(super) fn terminal(cx: &mut VisualTestContext, receipt: &Receipt, outcome: FrameOutcome) {
-    cx.simulate_frame_terminal(FrameTerminal {
+    cx.platform_window().simulate_frame_terminal(FrameTerminal {
         frame_id: receipt.id,
         outcome,
     });

@@ -46,17 +46,17 @@ fn the_keyboard_toggles_open_expanded_and_keeps_other_preview_settings() {
 fn a_click_and_search_find_and_toggle_open_expanded() {
     let mut app = bench::real_cx();
     app.update(|cx| cx.set_global(Theme::default()));
-    let (view, cx) = app.add_window_view(|window, cx| {
+    let (view, mut cx) = app.add_window_view(|window, cx| {
         window.activate_window();
         let view = SettingsView::new(preview_panel("{}"), cx);
         window.focus(&view.focus, cx);
         view
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
-    let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.draw(cx).clear(cx));
+    let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.draw(cx));
     cx.simulate_keystrokes("/ q u i c k space l o o k");
-    draw(cx);
-    let target = view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    let target = view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("quick look"));
         view.probe
             .bounds(&format!("row:{ROW}"))
@@ -64,11 +64,11 @@ fn a_click_and_search_find_and_toggle_open_expanded() {
             .center()
     });
     cx.simulate_click(target, Modifiers::none());
-    draw(cx);
-    view.read_with(cx, |view, _| assert!(stored(&view.panel)));
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| assert!(stored(&view.panel)));
     cx.simulate_click(target, Modifiers::none());
-    draw(cx);
-    view.read_with(cx, |view, _| assert!(!stored(&view.panel)));
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| assert!(!stored(&view.panel)));
 }
 
 #[test]
@@ -85,9 +85,9 @@ fn every_catalog_draws_the_quick_look_row_whole_at_text_12_and_14() {
         let store = Box::new(MemoryStore::new(Json::Null));
         let mut panel = Panel::new(store, Facts::default(), catalog);
         panel.show_section("preview");
-        let (view, cx) = app.add_window_view(|_, cx| SettingsView::new(panel, cx));
+        let (view, mut cx) = app.add_window_view(|_, cx| SettingsView::new(panel, cx));
         for body in [12, 14] {
-            view.update(cx, |view, _| {
+            view.update(&mut cx, |view, _| {
                 view.typeface = view.typeface.clone().at_base(body)
             });
             cx.simulate_resize(size(px(1100.), px(700.)));

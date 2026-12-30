@@ -6,7 +6,7 @@ use crate::{
 use flea::ui_logic_doc_preview::markdown::{
     self as md, markdown_figure::Theme as FigureTheme, FigureKind,
 };
-use gpui::{RenderImage, TestAppContext, WindowBackgroundAppearance as Appearance};
+use gpui::{TestAppContext, WindowBackgroundAppearance as Appearance};
 use std::time::Duration;
 use worker::Reply;
 
@@ -104,12 +104,10 @@ fn theme() -> Theme {
 #[gpui::test]
 fn glass_restyles_markdown_links_and_reasks_formulas_without_scrolling(cx: &mut TestAppContext) {
     let theme = theme();
-    let (view, cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
+    let (view, mut cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
     let mounted = PreviewDoc::Markdown(view.clone());
     let art = Art::Formula(0);
-    let image = Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(1, 1),
-    )]));
+    let image = Arc::new(crate::image_frame::still(image::RgbaImage::new(1, 1)));
     let (old_seq, old_ticket, old_geometry, old_height) = cx.update(|window, cx| {
         cx.set_global(theme);
         glass::mount(window, Appearance::Opaque, cx);
@@ -222,9 +220,7 @@ fn glass_restyles_markdown_links_and_reasks_formulas_without_scrolling(cx: &mut 
                 cx,
             );
             assert!(!view.doc.formula_boxes.contains_key(&1));
-            let late = Arc::new(RenderImage::new(vec![image::Frame::new(
-                image::RgbaImage::new(1, 1),
-            )]));
+            let late = Arc::new(crate::image_frame::still(image::RgbaImage::new(1, 1)));
             view.decoded(
                 Decoded::Svg {
                     seq: old_seq,
@@ -248,7 +244,7 @@ fn glass_restyles_markdown_links_and_reasks_formulas_without_scrolling(cx: &mut 
         });
     });
     cx.run_until_parked();
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         // Only the expected new theme was cached, so any other ask returns a failed figure.
         assert_eq!(view.doc.formula_boxes.get(&0), Some(&(10., 8., 2.)));
         assert_eq!(view.doc.formula_boxes.get(&1), None);
@@ -286,7 +282,7 @@ fn glass_restarts_markdown_load_and_discards_old_replies(cx: &mut TestAppContext
     let path = scratch.path().join("link.md");
     std::fs::write(&path, "[A link](https://example.com)\n").expect("write Markdown fixture");
     let theme = theme();
-    let (view, cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
+    let (view, mut cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
     let mounted = PreviewDoc::Markdown(view.clone());
 
     cx.update(|window, cx| {
@@ -332,12 +328,10 @@ fn glass_restyles_markdown_rendered_content_while_showing_source(cx: &mut TestAp
     std::fs::write(&path, "[A link](https://example.com) $x$\n\nMore source\n")
         .expect("write Markdown fixture");
     let theme = theme();
-    let (view, cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
+    let (view, mut cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
     let mounted = PreviewDoc::Markdown(view.clone());
     let art = Art::Formula(0);
-    let image = Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(1, 1),
-    )]));
+    let image = Arc::new(crate::image_frame::still(image::RgbaImage::new(1, 1)));
     cx.update(|window, cx| {
         cx.set_global(theme);
         glass::mount(window, Appearance::Opaque, cx);

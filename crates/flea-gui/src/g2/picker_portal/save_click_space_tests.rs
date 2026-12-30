@@ -19,7 +19,7 @@ fn picker_gm_save_click_then_space_names_the_file(cx: &mut TestAppContext) {
     f.cx.run_until_parked();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let centre = f.cx.update(|_, cx| {
         let picker = f.picker.read(cx);

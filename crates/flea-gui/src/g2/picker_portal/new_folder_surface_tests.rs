@@ -53,7 +53,7 @@ fn picker_new_folder_activation_keeps_draft_and_masks_visible_focus(cx: &mut Tes
             });
             assert!(retained, "{stop}");
             assert_eq!(card_field(&mut f).unwrap().0, "Invoices");
-            let (scale, quads) = frame_gate::capture(f.cx);
+            let (scale, quads) = frame_gate::capture(&mut f.cx);
             let field = f.cx.debug_bounds("pk1-folder-name").unwrap().scale(scale);
             let editing = stop == "field" && active;
             assert!(frame_gate::button_borders(field, &quads, scale).any(|q| q
@@ -121,11 +121,11 @@ fn compact_save_picker_accepts_both_edge_rows(cx: &mut TestAppContext) {
                     });
                     f.listing
                         .say(Line::Reply(r#"{"t":"listed","n":0,"path":"/d"}"#.into()));
-                    f.cx.run_until_parked();
+                    f.cx.run_until_parked_with_frame();
                     f.checks.say(Line::Reply(
                         r#"{"t":"picker","id":1,"op":"save","ok":true,"review":1,"path":"/d/a.txt","collision":false}"#.into(),
                     ));
-                    f.cx.run_until_parked();
+                    f.cx.run_until_parked_with_frame();
                     if id == "pk1-filename" {
                         let picker = f.picker.clone();
                         f.cx.update(|window, cx| {

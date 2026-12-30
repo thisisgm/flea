@@ -5,11 +5,11 @@ use gpui::{point, px, Entity, Modifiers, Pixels, Point, TestAppContext, VisualTe
 
 #[gpui::test]
 fn pb_ipc_share_browser_cursor_follows_the_live_browser(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
+    let (shell, mut cx) = open(cx);
     // EY-242: v0.3.12 answered -1 until its ShareBrowser Loader first loaded, and shareBrowserState agrees.
-    assert_eq!(read(&shell, cx, "shareBrowserCursor", &[]), "-1");
-    assert!(read(&shell, cx, "shareBrowserState", &[]).contains("\"cursor\":-1,"));
-    shell.update_in(cx, |shell, window, cx| {
+    assert_eq!(read(&shell, &mut cx, "shareBrowserCursor", &[]), "-1");
+    assert!(read(&shell, &mut cx, "shareBrowserState", &[]).contains("\"cursor\":-1,"));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let origin = shell.network_origin(0);
         let shares = shell
             .rail
@@ -32,21 +32,21 @@ fn pb_ipc_share_browser_cursor_follows_the_live_browser(cx: &mut TestAppContext)
         });
         cx.notify();
     });
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("down");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "shareBrowserCursor", &[]), "1");
-    assert!(read(&shell, cx, "shareBrowserState", &[]).contains("\"cursor\":1,"));
-    assert_eq!(read(&shell, cx, "shareBrowserOpen", &[]), "true");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "shareBrowserCursor", &[]), "1");
+    assert!(read(&shell, &mut cx, "shareBrowserState", &[]).contains("\"cursor\":1,"));
+    assert_eq!(read(&shell, &mut cx, "shareBrowserOpen", &[]), "true");
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "shareBrowserOpen", &[]),
+        read(&shell, &mut cx, "shareBrowserOpen", &[]),
         "false",
         "escape closes the browser"
     );
     assert_eq!(
-        read(&shell, cx, "shareBrowserCursor", &[]),
+        read(&shell, &mut cx, "shareBrowserCursor", &[]),
         "1",
         "a mounted closed browser retains its cursor"
     );
@@ -93,28 +93,28 @@ fn publish_docs_mark(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Poin
 
 #[gpui::test]
 fn pb_ipc_eject_hover_reads_the_pointer_on_the_actual_mark(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    assert_eq!(read(&shell, cx, "railMarkHovered", &["-1"]), "false");
-    assert_eq!(read(&shell, cx, "railMarkHovered", &["9999"]), "false");
-    let (centre, index) = publish_docs_mark(&shell, cx);
-    assert_eq!(read(&shell, cx, "railMarkHovered", &[&index]), "false");
+    let (shell, mut cx) = open(cx);
+    assert_eq!(read(&shell, &mut cx, "railMarkHovered", &["-1"]), "false");
+    assert_eq!(read(&shell, &mut cx, "railMarkHovered", &["9999"]), "false");
+    let (centre, index) = publish_docs_mark(&shell, &mut cx);
+    assert_eq!(read(&shell, &mut cx, "railMarkHovered", &[&index]), "false");
     cx.simulate_mouse_move(centre, None, Modifiers::none());
-    draw(cx);
-    assert_eq!(read(&shell, cx, "railMarkHovered", &[&index]), "true");
-    assert_eq!(read(&shell, cx, "railMarkHovered", &["-1"]), "false");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "railMarkHovered", &[&index]), "true");
+    assert_eq!(read(&shell, &mut cx, "railMarkHovered", &["-1"]), "false");
 }
 
 #[gpui::test]
 fn pb_ipc_eject_hover_clears_when_the_pointer_leaves_the_rail(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    let (centre, index) = publish_docs_mark(&shell, cx);
+    let (shell, mut cx) = open(cx);
+    let (centre, index) = publish_docs_mark(&shell, &mut cx);
     cx.simulate_mouse_move(centre, None, Modifiers::none());
-    draw(cx);
-    assert_eq!(read(&shell, cx, "railMarkHovered", &[&index]), "true");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "railMarkHovered", &[&index]), "true");
     cx.simulate_keystrokes("down");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "railMarkHovered", &[&index]), "true");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "railMarkHovered", &[&index]), "true");
     cx.simulate_mouse_move(point(px(700.), px(400.)), None, Modifiers::none());
-    draw(cx);
-    assert_eq!(read(&shell, cx, "railMarkHovered", &[&index]), "false");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "railMarkHovered", &[&index]), "false");
 }

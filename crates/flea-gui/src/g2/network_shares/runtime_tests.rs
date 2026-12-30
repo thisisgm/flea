@@ -50,7 +50,7 @@ fn pl2_service_cancellation_late_reply_timer_and_shutdown(cx: &mut gpui::TestApp
     });
     let opened = Rc::new(RefCell::new(Vec::new()));
     let seen = opened.clone();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         cx.subscribe(&service, move |_, event: &ServiceEvent, _| {
             if let Effect::Open { path, origin, .. } = &event.0 {
@@ -102,7 +102,7 @@ fn pl2_service_cancellation_late_reply_timer_and_shutdown(cx: &mut gpui::TestApp
         })
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(15_001));
+    cx.advance_clock(Duration::from_millis(15_001));
     cx.run_until_parked();
     assert!(
         recorder.probes.borrow()[3].killed(),
@@ -134,7 +134,7 @@ fn pl2_retiring_an_older_bridge_cannot_kill_another_panes_current_mount(
     });
     let opened = Rc::new(RefCell::new(Vec::new()));
     let seen = opened.clone();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         cx.subscribe(&service, move |_, event: &ServiceEvent, _| {
             if let Effect::Open { origin, .. } = &event.0 {

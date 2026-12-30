@@ -7,35 +7,35 @@ use flea::ui_logic_doc_preview::markdown::{
 
 const COLORS: &str = "background='#111c18'\ndark_background='#0c1512'\nforeground='#c1c497'\nbright_foreground='#f7e8b2'\nmuted='#5f6f66'\naccent='#58a080'";
 
-fn markdown<'a>(
-    cx: &'a mut TestAppContext,
+fn markdown(
+    cx: &mut TestAppContext,
     root: &Path,
     source: &str,
 ) -> (
     Entity<Shell>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     Entity<MarkdownView>,
 ) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     std::fs::write(root.join("look.md"), source).unwrap();
-    let (shell, cx, _) = opened_at(cx, root);
+    let (shell, mut cx, _) = opened_at(cx, root);
     cx.update(|_, cx| cx.set_global(crate::palette::Theme::from_text(COLORS)));
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.to_string_lossy(),
         vec![file("look.md", "text-markdown")],
         1,
     );
     cx.simulate_keystrokes("space");
-    draw(cx);
-    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+    draw(&mut cx);
+    let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
         panic!("Markdown card mounted")
     };
     let View::Markdown(view) = doc.view else {
         panic!("Markdown view mounted")
     };
-    wait(cx, "the mounted document is laid and shown", |cx| {
+    wait(&mut cx, "the mounted document is laid and shown", |cx| {
         view.read_with(cx, |view, _| {
             (view.doc.shown && view.doc.complete && view.doc.laid.iter().all(Option::is_some))
                 .then_some(())
@@ -108,12 +108,12 @@ fn chip_padding(view: &Entity<MarkdownView>, cx: &mut VisualTestContext, expecte
 #[gpui::test]
 fn mdlook_ey155_headings_use_the_bright_theme_ink(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, view) = markdown(
+    let (shell, mut cx, view) = markdown(
         cx,
         &root.0,
         "# Heading\n\n**Body**\n\n| Header |\n|---|\n| Cell |\n",
     );
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(
             crate::g2::doc_preview::markdown::style::hex(view.palette.ink(&Ink::Bright)),
             "#f7e8b2"
@@ -123,19 +123,19 @@ fn mdlook_ey155_headings_use_the_bright_theme_ink(cx: &mut TestAppContext) {
             "#c1c497"
         );
     });
-    assert!(laid(&view, cx).iter().any(|(_, _, laid)| laid.lines.iter().any(|line| line.atoms.iter().any(
+    assert!(laid(&view, &cx).iter().any(|(_, _, laid)| laid.lines.iter().any(|line| line.atoms.iter().any(
         |atom| matches!(atom, Atom::Text { text, look, .. } if text == "Heading" && look.ink == Ink::Bright)))));
-    assert!(laid(&view, cx).iter().any(|(_, _, laid)| laid.lines.iter().any(|line| line.atoms.iter().any(
+    assert!(laid(&view, &cx).iter().any(|(_, _, laid)| laid.lines.iter().any(|line| line.atoms.iter().any(
         |atom| matches!(atom, Atom::Text { text, look, .. } if text == "Body" && look.ink == Ink::Foreground)))));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn mdlook_ey156_keycaps_leave_the_plus_between_two_padded_caps(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, view) = markdown(cx, &root.0, "Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to copy.\n");
-    chip_padding(&view, cx, 2);
-    let lines = laid(&view, cx);
+    let (shell, mut cx, view) = markdown(cx, &root.0, "Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to copy.\n");
+    chip_padding(&view, &mut cx, 2);
+    let lines = laid(&view, &cx);
     let atoms = &lines[0].2.lines[0].atoms;
     let plus = atoms
         .iter()
@@ -148,26 +148,26 @@ fn mdlook_ey156_keycaps_leave_the_plus_between_two_padded_caps(cx: &mut TestAppC
         Atom::Ground { x, width, .. } => plus < *x || plus >= x + width,
         _ => true,
     }));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn mdlook_ey157_inline_code_has_even_padding_in_prose_and_table_cells(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, view) = markdown(
+    let (shell, mut cx, view) = markdown(
         cx,
         &root.0,
         "Some `inline code` and text.\n\n| Code |\n|---|\n| `a \\| b` |\n",
     );
-    chip_padding(&view, cx, 2);
-    close(&shell, cx);
+    chip_padding(&view, &mut cx, 2);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn mdlook_ey158_figures_use_the_muted_ink_and_unfilled_ground(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, view) = markdown(cx, &root.0, "Figures\n");
-    let (theme, ground, accent) = view.update(cx, |view, _| {
+    let (shell, mut cx, view) = markdown(cx, &root.0, "Figures\n");
+    let (theme, ground, accent) = view.update(&mut cx, |view, _| {
         (
             view.figure_theme(FigureKind::Mermaid),
             crate::g2::doc_preview::markdown::style::hex(view.palette.background),
@@ -188,7 +188,7 @@ fn mdlook_ey158_figures_use_the_muted_ink_and_unfilled_ground(cx: &mut TestAppCo
         theme.accent, accent,
         "arrowheads retain the HIG contrast floor"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -196,12 +196,12 @@ fn mdlook_ey160_small_images_keep_their_own_pixels_and_large_fit_is_preserved(
     cx: &mut TestAppContext,
 ) {
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     png(&root.0.join("logo.png"), 96, 48);
     png(&root.0.join("large.png"), 4000, 3000);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         vec![
             file("logo.png", "image-png"),
@@ -210,13 +210,13 @@ fn mdlook_ey160_small_images_keep_their_own_pixels_and_large_fit_is_preserved(
         1,
     );
     for (index, sw, sh) in [(0, 96, 48), (1, 4000, 3000)] {
-        set_cursor(&shell, cx, index);
+        set_cursor(&shell, &mut cx, index);
         cx.simulate_keystrokes("space");
-        draw(cx);
+        draw(&mut cx);
         let meta = sent(&mut requests, "meta");
         assert_eq!(meta.len(), 1);
-        answer(&shell, cx, meta_reply(index, sw, sh, token(&meta[0])));
-        wait(cx, "the image picture", |cx| cx.debug_bounds("pv1-picture"));
+        answer(&shell, &mut cx, meta_reply(index, sw, sh, token(&meta[0])));
+        wait(&mut cx, "the image picture", |cx| cx.debug_bounds("pv1-picture"));
         let card = cx.debug_bounds("pv1-card").unwrap();
         let picture = cx.debug_bounds("pv1-picture").unwrap();
         let (w, h) = (f32::from(card.size.width), f32::from(card.size.height));
@@ -226,9 +226,9 @@ fn mdlook_ey160_small_images_keep_their_own_pixels_and_large_fit_is_preserved(
         assert!((f32::from(picture.size.width) - sw as f32 * factor).abs() < 1.);
         assert!((f32::from(picture.size.height) - sh as f32 * factor).abs() < 1.);
         cx.simulate_keystrokes("escape");
-        draw(cx);
+        draw(&mut cx);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -239,8 +239,8 @@ fn mdlook_ey163_wide_table_scrolls_with_whole_headers(cx: &mut TestAppContext) {
         .collect::<Vec<_>>()
         .join(" | ");
     let source = format!("| {header} |\n|---|---|---|---|\n| value_0_0_long_cell | value_0_1_long_cell | value_0_2_long_cell | value_0_3_long_cell |\n");
-    let (shell, cx, view) = markdown(cx, &root.0, &source);
-    let texts = laid(&view, cx);
+    let (shell, mut cx, view) = markdown(cx, &root.0, &source);
+    let texts = laid(&view, &cx);
     let heads: Vec<_> = texts
         .iter()
         .filter(|(_, _, laid)| {
@@ -271,7 +271,7 @@ fn mdlook_ey163_wide_table_scrolls_with_whole_headers(cx: &mut TestAppContext) {
             .collect();
         assert_eq!(shown, format!("Column{index}_with_a_long_header"));
     }
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         let overflowing = view
             .doc
             .laid
@@ -285,7 +285,7 @@ fn mdlook_ey163_wide_table_scrolls_with_whole_headers(cx: &mut TestAppContext) {
             "a table wider than the card scrolls sideways instead of splitting its tokens"
         );
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -293,10 +293,10 @@ fn mdlook_ey163_table_headers_wrap_at_words_before_splitting_tokens(cx: &mut Tes
     let root = root();
     let header = "alpha beta gamma delta epsilon zeta";
     let source = format!("| {header} | {header} | {header} | {header} |\n|---|---|---|---|\n| one | two | three | four |\n");
-    let (shell, cx, view) = markdown(cx, &root.0, &source);
+    let (shell, mut cx, view) = markdown(cx, &root.0, &source);
     let words: Vec<_> = header.split_whitespace().collect();
     let mut wrapped = 0;
-    for (_, _, laid) in laid(&view, cx) {
+    for (_, _, laid) in laid(&view, &cx) {
         if laid.lines.len() < 2 {
             continue;
         }
@@ -313,23 +313,23 @@ fn mdlook_ey163_table_headers_wrap_at_words_before_splitting_tokens(cx: &mut Tes
         }
     }
     assert_eq!(wrapped, 4);
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn mdlook_ey332_source_sets_lines_on_the_code_views_row(cx: &mut TestAppContext) {
     let root = root();
-    let (shell, cx, view) = markdown(cx, &root.0, "# Release notes\n\nA line.\n");
+    let (shell, mut cx, view) = markdown(cx, &root.0, "# Release notes\n\nA line.\n");
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.set_view(crate::g2::doc_preview::markdown::View::Source, cx)
         })
     });
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        view.read_with(cx, |view, _| view.source.frame.line),
+        view.read_with(&cx, |view, _| view.source.frame.line),
         crate::g2::quick_look_overlay::look::TEXT_LINE,
         "ql-markdown-source and ql-code both set lines 20 apart"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

@@ -52,8 +52,14 @@ pub(super) fn open(cx: &mut TestAppContext, dual: bool) -> WindowHandle<Root> {
         shell.update(cx, |shell, cx| shell.follow_frame_feedback(window, cx));
         Root { shell }
     });
-    cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_scale_factor_change(1.);
     focus(cx, handle);
     frame(cx, handle);
     handle
@@ -164,7 +170,10 @@ fn empty_omi_paints_upstream_thinking_rest_at_device_scales_and_theme_accents(
         });
         let handle = open(cx, false);
         for (scale, side) in [(1., 66.), (1.25, 66.), (1.5, 88.), (2., 132.)] {
-            cx.simulate_window_scale_factor_change(handle.into(), scale);
+            cx.platform()
+                .window(handle.into())
+                .unwrap()
+                .simulate_scale_factor_change(scale);
             frame(cx, handle);
             let (slot, quads, actual_scale) = mark_quads(cx, handle);
             assert_eq!(actual_scale, scale);
@@ -291,10 +300,16 @@ pub(super) fn dual_scenes(
 fn empty_omi_hide_and_hidden_window_stop_paint_and_frame_requests(cx: &mut TestAppContext) {
     let handle = open(cx, false);
     run(cx, handle, 11000);
-    cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Hidden);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_visibility_change(gpui::WindowVisibility::Hidden);
     frame(cx, handle);
     assert_eq!(run(cx, handle, 1024), 0);
-    cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Visible);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_visibility_change(gpui::WindowVisibility::Visible);
     frame(cx, handle);
     assert!(run(cx, handle, 64) > 0, "visible empty Omi resumes");
     let (slot, _, scale) = mark_quads(cx, handle);

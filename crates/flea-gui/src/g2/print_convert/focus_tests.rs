@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 #[gpui::test]
 fn combine_reorders_painted_filename_fallback_and_keeps_identity(cx: &mut TestAppContext) {
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let theme = crate::palette::Theme::default();
         let p = crate::list::Palette::inherited(&window.text_style(), theme);
@@ -20,7 +20,7 @@ fn combine_reorders_painted_filename_fallback_and_keeps_identity(cx: &mut TestAp
         )
     });
     visual.simulate_resize(gpui::size(gpui::px(1000.), gpui::px(800.)));
-    view.update_in(visual, |view, window, cx| {
+    view.update_in(&mut visual, |view, window, cx| {
         assert!(view.open(
             Action::Combine,
             selected(Kind::Image, &["a.png", "b.png", "c.png"]),
@@ -32,8 +32,8 @@ fn combine_reorders_painted_filename_fallback_and_keeps_identity(cx: &mut TestAp
         assert_eq!(view.model.focus, Some(Focus::Preview));
         cx.notify();
     });
-    visual.run_until_parked();
-    view.read_with(visual, |view, _| {
+    visual.run_until_parked_with_frame();
+    view.read_with(&visual, |view, _| {
         assert!(view.thumbnails.is_empty());
         let preview = view.preview.borrow();
         assert_eq!(preview.marked, Some(0));
@@ -55,28 +55,41 @@ fn combine_reorders_painted_filename_fallback_and_keeps_identity(cx: &mut TestAp
         })
     };
     visual.simulate_keystrokes("]");
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert_eq!(
-        order(visual),
+        order(&mut visual),
         ["/fixture/b.png", "/fixture/a.png", "/fixture/c.png"]
     );
     visual.simulate_keystrokes("[");
     visual.run_until_parked();
     assert_eq!(
-        order(visual),
+        order(&mut visual),
         ["/fixture/a.png", "/fixture/b.png", "/fixture/c.png"]
     );
-    view.update_in(visual, |view, _, _| view.preview.borrow_mut().marked = None);
-    visual.simulate_keystrokes("]");
+    // Deliver the key before a new paint can restore the missing mark.
+    visual.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.preview.borrow_mut().marked = None;
+            view.key(
+                &gpui::KeyDownEvent {
+                    keystroke: gpui::Keystroke::parse("]").unwrap(),
+                    is_held: false,
+                    prefer_character_input: false,
+                },
+                window,
+                cx,
+            );
+        });
+    });
     assert_eq!(
-        order(visual),
+        order(&mut visual),
         ["/fixture/a.png", "/fixture/b.png", "/fixture/c.png"]
     );
 }
 
 #[gpui::test]
 fn convert_space_and_arrows_stay_on_the_active_control(cx: &mut TestAppContext) {
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -86,7 +99,7 @@ fn convert_space_and_arrows_stay_on_the_active_control(cx: &mut TestAppContext) 
             cx,
         )
     });
-    view.update_in(visual, |view, window, cx| {
+    view.update_in(&mut visual, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["a.png"]),
@@ -103,21 +116,23 @@ fn convert_space_and_arrows_stay_on_the_active_control(cx: &mut TestAppContext) 
             (c.cursor, c.strip)
         })
     };
-    let initial = read(visual);
+    let initial = read(&mut visual);
     visual.simulate_keystrokes("space");
-    assert_eq!(read(visual), initial);
+    assert_eq!(read(&mut visual), initial);
     visual.simulate_keystrokes("down");
-    let selected = read(visual);
+    let selected = read(&mut visual);
     assert_ne!(selected.0, initial.0);
     assert_eq!(selected.1, initial.1);
     for stop in [Focus::Check, Focus::Cancel, Focus::Submit] {
-        view.update_in(visual, |view, _, _| view.model.focus = Some(stop));
+        view.update_in(&mut visual, |view, _, _| view.model.focus = Some(stop));
         visual.simulate_keystrokes("up down");
-        assert_eq!(read(visual), selected, "{stop:?}");
+        assert_eq!(read(&mut visual), selected, "{stop:?}");
     }
-    view.update_in(visual, |view, _, _| view.model.focus = Some(Focus::Check));
+    view.update_in(&mut visual, |view, _, _| {
+        view.model.focus = Some(Focus::Check)
+    });
     visual.simulate_keystrokes("space");
-    assert_eq!(read(visual), (selected.0, !selected.1));
+    assert_eq!(read(&mut visual), (selected.0, !selected.1));
 }
 
 #[test]
@@ -196,7 +211,7 @@ fn verify_enter(
         model.effects.clear();
         model
     };
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -207,7 +222,7 @@ fn verify_enter(
         )
     });
     for stop in draft().focus_order() {
-        view.update_in(visual, |view, window, cx| {
+        view.update_in(&mut visual, |view, window, cx| {
             view.printer_menu.close();
             view.editor.close();
             view.model = draft();
@@ -217,7 +232,7 @@ fn verify_enter(
         });
         visual.run_until_parked();
         visual.simulate_keystrokes("enter");
-        view.read_with(visual, |view, _| {
+        view.read_with(&visual, |view, _| {
             assert_eq!(
                 view.model.busy,
                 submits.contains(&stop),
@@ -290,7 +305,7 @@ fn print_opens_on_submit_when_ready_and_enter_toggles_the_checks(cx: &mut TestAp
 #[gpui::test]
 fn busy_cancel_uses_one_request_for_escape_enter_and_space(cx: &mut TestAppContext) {
     use super::{host::OutputEvent, seam::Effect};
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -312,7 +327,7 @@ fn busy_cancel_uses_one_request_for_escape_enter_and_space(cx: &mut TestAppConte
     for action in [Action::Combine, Action::Convert] {
         for key in ["escape", "enter", "space"] {
             for operation in [None, Some(73)] {
-                view.update_in(visual, |view, window, cx| {
+                view.update_in(&mut visual, |view, window, cx| {
                     view.model = super::tests::draft(action, Kind::Image, &["a.png", "b.png"]);
                     super::tests::checked(&mut view.model);
                     view.model.submit(&view.catalog);
@@ -324,7 +339,7 @@ fn busy_cancel_uses_one_request_for_escape_enter_and_space(cx: &mut TestAppConte
                 });
                 sends.borrow_mut().clear();
                 visual.simulate_keystrokes(&format!("{key} {key}"));
-                view.read_with(visual, |view, _| {
+                view.read_with(&visual, |view, _| {
                     assert!(view.model.run.as_ref().unwrap().cancel_requested)
                 });
                 let expected: Vec<_> = operation.into_iter().map(super::wire::cancel).collect();
@@ -336,7 +351,7 @@ fn busy_cancel_uses_one_request_for_escape_enter_and_space(cx: &mut TestAppConte
 
 #[gpui::test]
 fn dense_combine_uses_numbered_filenames_and_requires_a_visible_neighbor(cx: &mut TestAppContext) {
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -349,11 +364,11 @@ fn dense_combine_uses_numbered_filenames_and_requires_a_visible_neighbor(cx: &mu
     visual.simulate_resize(gpui::size(gpui::px(1000.), gpui::px(800.)));
     let names: Vec<_> = (0..32).map(|at| format!("image-{at:02}.png")).collect();
     let refs: Vec<_> = names.iter().map(String::as_str).collect();
-    view.update_in(visual, |view, window, cx| {
+    view.update_in(&mut visual, |view, window, cx| {
         assert!(view.open(Action::Combine, selected(Kind::Image, &refs), window, cx));
-        let image = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
+        let image = Arc::new(crate::image_frame::still(
             image::RgbaImage::from_raw(1, 1, vec![255; 4]).unwrap(),
-        )]));
+        ));
         view.set_thumbnails(
             11,
             names
@@ -371,13 +386,13 @@ fn dense_combine_uses_numbered_filenames_and_requires_a_visible_neighbor(cx: &mu
         view.model.focus = Some(Focus::Preview);
         view.flush(cx);
     });
-    visual.run_until_parked();
-    view.read_with(visual, |view, _| {
+    visual.run_until_parked_with_frame();
+    view.read_with(&visual, |view, _| {
         let geometry = view.preview.borrow();
         assert!(!geometry.thumbnails);
         assert!(geometry.can_reorder(0, 1));
     });
-    view.update_in(visual, |view, _, _| {
+    view.update_in(&mut visual, |view, _, _| {
         let mut geometry = view.preview.borrow_mut();
         geometry.items.retain(|(index, _)| *index != 1);
         assert!(!geometry.can_reorder(0, 1));

@@ -4,10 +4,10 @@ use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext}
 
 #[gpui::test]
 fn a_double_click_in_the_settings_query_selects_one_word(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
+    let (view, mut cx) = settings(cx);
     cx.simulate_keystrokes("a l p h a space b e t a");
-    draw(cx);
-    let (text, at) = view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    let (text, at) = view.read_with(&cx, |view, _| {
         let drawn = view.editor.drawn.borrow();
         let field = drawn.bounds.expect("the query field drew");
         let at = gpui::point(field.left() + gpui::px(8.), field.center().y);
@@ -34,8 +34,8 @@ fn a_double_click_in_the_settings_query_selects_one_word(cx: &mut TestAppContext
             modifiers: Modifiers::none(),
             click_count: clicks,
         });
-        draw(cx);
+        draw(&mut cx);
         let expected = ["", "alpha", "alpha beta"][clicks - 1];
-        assert_eq!(selected(cx), expected, "after {clicks} clicks");
+        assert_eq!(selected(&mut cx), expected, "after {clicks} clicks");
     }
 }

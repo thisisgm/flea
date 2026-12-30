@@ -285,7 +285,7 @@ pub(crate) fn defer_move(host: &mut PaneHost, action: &str, to: usize) -> bool {
 #[gpui::test]
 fn queue_caps_alternating_keys_and_expires_the_whole_run(cx: &mut gpui::TestAppContext) {
     let (backend, _lines) = crate::backend::Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
     cx.update(|window, cx| {
         window.activate_window();
         shell.update(cx, |shell, _| {
@@ -299,8 +299,7 @@ fn queue_caps_alternating_keys_and_expires_the_whole_run(cx: &mut gpui::TestAppC
             assert_eq!(queued.count, MAX_KEYS);
         });
     });
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(MAX_AGE_MS));
+    cx.advance_clock(std::time::Duration::from_millis(MAX_AGE_MS));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.panes[0].as_mut().unwrap().queue_input("open");

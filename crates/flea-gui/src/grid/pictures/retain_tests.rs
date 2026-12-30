@@ -24,9 +24,7 @@ fn identity(row: usize) -> Identity {
 }
 
 fn image(side: u32) -> Arc<RenderImage> {
-    Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(side, side),
-    )]))
+    Arc::new(crate::image_frame::still(image::RgbaImage::new(side, side)))
 }
 
 fn ready(row: usize, side: u32) -> Slot {
@@ -289,27 +287,27 @@ fn a_batch_of_evictions_gives_the_heap_back_once_and_then_idles(cx: &mut TestApp
     };
     let before = calls();
     flush(cx);
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert_eq!(calls(), before, "nothing left, so nothing is given back");
 
     for rows in [30, 20, 10] {
         evict(&mut pictures.map.borrow_mut(), &[], rows * 64);
         flush(cx);
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
     }
     assert_eq!(calls(), before, "a moving Grid never trims mid-scroll");
-    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.advance_clock(Duration::from_millis(300));
     cx.run_until_parked();
     assert_eq!(calls(), before + 1);
 
     let _ = pictures.map.borrow_mut().release();
     flush(cx);
-    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.advance_clock(Duration::from_millis(300));
     cx.run_until_parked();
     assert_eq!(calls(), before + 2, "leaving the Grid gives its tiles back");
-    cx.executor().advance_clock(Duration::from_secs(60));
+    cx.advance_clock(Duration::from_secs(60));
     cx.run_until_parked();
     assert_eq!(calls(), before + 2, "a resting Grid never wakes again");
 }

@@ -73,7 +73,7 @@ fn fix1_keyboard_tabs_reveal_metadata_and_pages_with_pinned_chrome(cx: &mut Test
         (Kind::Image, "a.png", 6, "op4-control-Check(Check)"),
         (Kind::Pdf, "report.pdf", 3, "op4-control-Field(Pages)"),
     ] {
-        let (view, vcx) = cx.add_window_view(|window, cx| {
+        let (view, mut vcx) = cx.add_window_view(|window, cx| {
             let p = crate::list::Palette::inherited(
                 &window.text_style(),
                 crate::palette::Theme::default(),
@@ -85,7 +85,7 @@ fn fix1_keyboard_tabs_reveal_metadata_and_pages_with_pinned_chrome(cx: &mut Test
             )
         });
         vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
-        view.update_in(vcx, |view, window, cx| {
+        view.update_in(&mut vcx, |view, window, cx| {
             assert!(view.open(Action::Convert, selected(kind, &[name]), window, cx));
             if kind == Kind::Pdf {
                 let Some(Card::Convert(c)) = &view.model.card else {
@@ -96,15 +96,17 @@ fn fix1_keyboard_tabs_reveal_metadata_and_pages_with_pinned_chrome(cx: &mut Test
                 view.flush(cx);
             }
         });
-        vcx.run_until_parked();
-        view.read_with(vcx, |view, _| view.body_scroll.painted.borrow_mut().clear());
+        vcx.run_until_parked_with_frame();
+        view.read_with(&vcx, |view, _| {
+            view.body_scroll.painted.borrow_mut().clear()
+        });
         let title = vcx.debug_bounds("op4-title").unwrap();
         let buttons = vcx.debug_bounds("op4-buttons").unwrap();
         for _ in 0..downs {
             vcx.simulate_keystrokes("down");
         }
         vcx.simulate_keystrokes("tab");
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
         let body = vcx.debug_bounds("op4-body").unwrap();
         let control = vcx.debug_bounds(target).unwrap();
         eprintln!("{kind:?} Tab target={control:?}; body={body:?}");
@@ -122,20 +124,20 @@ fn fix1_keyboard_tabs_reveal_metadata_and_pages_with_pinned_chrome(cx: &mut Test
         assert_eq!(vcx.debug_bounds("op4-title").unwrap(), title);
         assert_eq!(vcx.debug_bounds("op4-buttons").unwrap(), buttons);
         vcx.simulate_keystrokes("tab");
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
         assert_eq!(vcx.debug_bounds("op4-title").unwrap(), title);
         assert_eq!(vcx.debug_bounds("op4-buttons").unwrap(), buttons);
         vcx.simulate_keystrokes("shift-tab shift-tab");
         for _ in 0..downs {
             vcx.simulate_keystrokes("up");
         }
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
         let first = vcx.debug_bounds("review-op4-format-0").unwrap();
         assert!(
             first.top() >= body.top() && first.bottom() <= body.bottom(),
             "first format did not reveal on return"
         );
-        let frames = view.read_with(vcx, |view, _| view.body_scroll.painted.borrow().clone());
+        let frames = view.read_with(&vcx, |view, _| view.body_scroll.painted.borrow().clone());
         assert!(!frames.is_empty(), "no control paints were observed");
         assert!(
             frames

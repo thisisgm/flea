@@ -39,7 +39,7 @@ fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Vec<Str
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();

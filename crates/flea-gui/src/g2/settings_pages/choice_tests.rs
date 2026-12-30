@@ -96,7 +96,7 @@ fn density_selection_survives_focus_and_follows_the_value_in_both_directions() {
     ] {
         let mut app = bench::real_cx();
         app.update(|cx| cx.set_global(Theme::from_text(colors)));
-        let (view, cx) = app.add_window_view(|window, cx| {
+        let (view, mut cx) = app.add_window_view(|window, cx| {
             window.activate_window();
             window.set_scale_factor(scale);
             window.set_layout_mirrored(language == "ar");
@@ -105,17 +105,17 @@ fn density_selection_survives_focus_and_follows_the_value_in_both_directions() {
             view
         });
         cx.simulate_resize(size(px(900.), px(730.)));
-        check_choice(&view, cx, "rememberPerFolder", 1, true);
-        let compact = check_choice(&view, cx, "density", 1, false);
+        check_choice(&view, &mut cx, "rememberPerFolder", 1, true);
+        let compact = check_choice(&view, &mut cx, "density", 1, false);
         cx.simulate_keystrokes("j");
-        assert_eq!(check_choice(&view, cx, "density", 1, true), compact);
+        assert_eq!(check_choice(&view, &mut cx, "density", 1, true), compact);
         cx.simulate_keystrokes("enter j");
-        check_choice(&view, cx, "density", 2, false);
-        view.update(cx, |view, cx| {
+        check_choice(&view, &mut cx, "density", 2, false);
+        view.update(&mut cx, |view, cx| {
             view.typeface = Typeface::omarchy_default().at_base(9);
             cx.notify();
         });
-        check_choice(&view, cx, "columnsLimit", 1, false);
+        check_choice(&view, &mut cx, "columnsLimit", 1, false);
     }
 }
 
@@ -123,7 +123,7 @@ fn density_selection_survives_focus_and_follows_the_value_in_both_directions() {
 fn six_size_choices_open_a_checked_menu_and_only_write_on_pick() {
     let mut app = bench::real_cx();
     app.update(|cx| cx.set_global(Theme::default()));
-    let (view, cx) = app.add_window_view(|window, cx| {
+    let (view, mut cx) = app.add_window_view(|window, cx| {
         window.activate_window();
         window.set_scale_factor(1.);
         let mut panel = settings_in("en");
@@ -131,15 +131,16 @@ fn six_size_choices_open_a_checked_menu_and_only_write_on_pick() {
         SettingsView::new(panel, cx)
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
+    cx.run_until_parked_with_frame();
     let target = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
             view.probe.bounds("step:preview.thumbSize").unwrap()
         })
     };
-    let before = target(cx);
+    let before = target(&mut cx);
     cx.simulate_click(before.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    view.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    view.read_with(&cx, |view, _| {
         let menu = view.choice_menu.menu.borrow();
         let card = menu.card.as_ref().expect("thumbnail size menu");
         assert_eq!(card.entries.len(), 6);
@@ -147,7 +148,7 @@ fn six_size_choices_open_a_checked_menu_and_only_write_on_pick() {
         assert_eq!(card.entries[1].check, Some(true));
     });
     cx.simulate_keystrokes("down escape");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert!(!view.choice_menu.opened());
         assert_eq!(
             view.panel
@@ -162,8 +163,8 @@ fn six_size_choices_open_a_checked_menu_and_only_write_on_pick() {
     for expected in ["large", "xlarge"] {
         cx.simulate_click(before.center(), Modifiers::none());
         cx.simulate_keystrokes("down enter");
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        view.read_with(cx, |view, _| {
+        cx.update(|window, cx| window.draw(cx));
+        view.read_with(&cx, |view, _| {
             let row = view
                 .panel
                 .rows
@@ -173,14 +174,14 @@ fn six_size_choices_open_a_checked_menu_and_only_write_on_pick() {
             assert_eq!(row.selected, expected);
             assert!(view.probe.bounds("choice:preview.thumbSize:0").is_none());
         });
-        assert_eq!(target(cx), before);
+        assert_eq!(target(&mut cx), before);
     }
     cx.simulate_click(before.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    assert!(view.read_with(cx, |view, _| view.choice_menu.opened()));
+    cx.update(|window, cx| window.draw(cx));
+    assert!(view.read_with(&cx, |view, _| view.choice_menu.opened()));
     cx.simulate_resize(size(px(640.), px(480.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    assert!(!view.read_with(cx, |view, _| view.choice_menu.opened()));
+    cx.update(|window, cx| window.draw(cx));
+    assert!(!view.read_with(&cx, |view, _| view.choice_menu.opened()));
     assert!(cx.debug_bounds("settings-choice-menu").is_none());
 }
 
@@ -214,7 +215,7 @@ fn inactive_choices_stay_legible_on_the_keyboard_row() {
 #[gpui::test]
 fn compact_hit_floor_settings_choices_and_display_ruler(app: &mut gpui::TestAppContext) {
     app.update(|cx| cx.set_global(Theme::default()));
-    let (view, cx) = app.add_window_view(|window, cx| {
+    let (view, mut cx) = app.add_window_view(|window, cx| {
         window.activate_window();
         window.set_scale_factor(1.);
         SettingsView::new(
@@ -229,13 +230,13 @@ fn compact_hit_floor_settings_choices_and_display_ruler(app: &mut gpui::TestAppC
             ("view", "columnsLimit"),
             ("display", "textStop"),
         ] {
-            view.update(cx, |view, cx| {
+            view.update(&mut cx, |view, cx| {
                 view.typeface = Typeface::omarchy_default().at_base(body);
                 view.panel.show_section(section);
                 cx.notify();
             });
-            draw(cx);
-            let (point, expected) = view.read_with(cx, |view, _| {
+            draw(&mut cx);
+            let (point, expected) = view.read_with(&cx, |view, _| {
                 let row = view.panel.rows.iter().find(|row| row.id == id).unwrap();
                 let ruler = section == "display";
                 let count = if ruler {
@@ -267,7 +268,7 @@ fn compact_hit_floor_settings_choices_and_display_ruler(app: &mut gpui::TestAppC
                 (points[pick], pick)
             });
             cx.simulate_click(point, Modifiers::none());
-            view.read_with(cx, |view, _| {
+            view.read_with(&cx, |view, _| {
                 let ruler = section == "display";
                 let row = view.panel.rows.iter().find(|row| row.id == id).unwrap();
                 if ruler {

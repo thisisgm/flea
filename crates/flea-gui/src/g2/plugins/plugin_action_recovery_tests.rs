@@ -4,7 +4,7 @@ use gpui::VisualTestContext;
 fn draw(fixture: &Fixture, cx: &mut TestAppContext) {
     cx.update_window(fixture.handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();

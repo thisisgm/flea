@@ -10,7 +10,7 @@ use gpui::{AppContext, TestAppContext};
 fn u25_sorted_transfer_uses_source_snapshot_in_receivers_first_list(cx: &mut TestAppContext) {
     let (source_backend, _source_requests) = Backend::test_channel();
     let (backend, mut requests) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let source = cx.new(|cx| shell_with(source_backend, cx));
         let payload = source.update(cx, |shell, _| {
@@ -68,7 +68,7 @@ fn u25_middle_click_uses_the_actual_grid_and_columns_paint(cx: &mut TestAppConte
     use gpui::{point, px, Modifiers, MouseButton};
     for view in [View::Grid, View::Columns] {
         let (backend, _requests) = Backend::test_channel();
-        let (shell, cx) = cx.add_window_view(|window, cx| {
+        let (shell, mut cx) = cx.add_window_view(|window, cx| {
             let mut shell = shell_with(backend, cx);
             let host = shell.panes[0].as_mut().unwrap();
             std::rc::Rc::get_mut(&mut host.pane.held).unwrap().rows[0] = flea::protocol::RowFacts {
@@ -82,7 +82,7 @@ fn u25_middle_click_uses_the_actual_grid_and_columns_paint(cx: &mut TestAppConte
         cx.run_until_parked();
         if view == View::Columns {
             cx.update(|window, cx| shell.update(cx, |shell, cx| settle_columns(shell, window, cx)));
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let at = cx.update(|_, cx| {
             let shell = shell.read(cx);
@@ -161,7 +161,7 @@ fn settle_columns(
 #[gpui::test]
 fn u25_closing_the_window_cleans_the_source_and_catcher(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.follow_tab_drags(window, cx);
@@ -240,7 +240,7 @@ fn u25_tear_off_carries_the_same_sort_snapshot_and_fresh_launch_retires_it() {
 #[gpui::test]
 fn u25_a_live_search_tears_off_its_resting_folder_with_its_order(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         let shell = cx.new(|cx| shell_with(backend, cx));
         shell.update(cx, |shell, _| {
@@ -297,7 +297,7 @@ fn u25_tear_off_hand_off_selects_only_on_the_launch_pane_once() {
 #[gpui::test]
 fn u25_a_tab_switch_in_its_own_order_keeps_the_switch_options(cx: &mut TestAppContext) {
     use super::state::Open;
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         for clear_at_once in [true, false] {
             let (backend, _requests) = Backend::test_channel();

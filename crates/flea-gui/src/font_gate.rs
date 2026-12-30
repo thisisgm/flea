@@ -10,7 +10,7 @@ mod surfaces;
 mod test_font;
 
 use crate::{state::Shell, window::root::Root};
-use gpui::{AppContext, Context, TestAppContext, TestDispatcher, Window, WindowHandle};
+use gpui::{AppContext, Context, TestAppContext, Window, WindowHandle};
 use std::sync::Arc;
 
 const FAMILY: &str = "Font Gate Mono";
@@ -20,7 +20,10 @@ type Handle = WindowHandle<Root>;
 
 fn context() -> (TestAppContext, Arc<receipt::Recorder>) {
     let recorder = receipt::Recorder::new();
-    let cx = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, recorder.clone());
+    let cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(recorder.clone())
+        .build();
     let (_service, snapshot) = crate::presentation::Service::start();
     assert_eq!(
         snapshot.fonts.family, FAMILY,
@@ -157,7 +160,7 @@ fn draw(cx: &mut TestAppContext, handle: Handle) {
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

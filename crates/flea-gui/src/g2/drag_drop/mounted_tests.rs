@@ -4,8 +4,8 @@ use crate::{
 };
 use flea::protocol::RowFacts;
 use gpui::{
-    point, px, size, AppContext, Modifiers, MouseButton, Pixels, Point, TestAppContext,
-    VisualTestContext, WindowHandle,
+    point, px, size, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext,
+    WindowHandle,
 };
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -98,11 +98,9 @@ pub(super) fn open_with(
 }
 
 pub(super) fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-    })
-    .unwrap();
+    cx.run_until_parked();
+    cx.platform().window(handle.into()).unwrap().force_frame();
+    cx.run_until_parked();
 }
 
 // The centre of a painted row, found through the pane's own hit test.

@@ -113,6 +113,7 @@ fn ipc_readers3_run_card_reports_its_geometry(cx: &mut TestAppContext) {
         assert!(shell.run_card.is_some(), "the run card opens");
     });
     // RunCard.qml's runCardState: the ask, its buttons, the default and the painted boxes.
+    cx.run_until_parked_with_frame();
     let state = json(cx, handle, "runCardState");
     let text = |key: &str| state.get(key).and_then(Json::as_str).map(str::to_owned);
     assert_eq!(text("kind").as_deref(), Some("script"));

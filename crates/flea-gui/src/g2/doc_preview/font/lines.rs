@@ -2,7 +2,7 @@
 //! the sheet's remaining pixel budget before allocating a frame.
 use super::{Decoded, FontView};
 use flea::ui_logic_doc_preview::font::{MAX_BATCH_PIXELS, MAX_PNG_BYTES as MAX_BYTES};
-use gpui::{Context, RenderImage, Task};
+use gpui::{Context, Task};
 use image::{DynamicImage, ImageBuffer};
 use std::{
     io::{Cursor, Read},
@@ -81,9 +81,8 @@ fn read_line(file: impl Read, left: &mut u64) -> Option<Decoded> {
     for pixel in bgra.pixels_mut() {
         pixel.0.swap(0, 2);
     }
-    let frame = image::Frame::new(bgra);
     *left = remaining;
-    Some((Arc::new(RenderImage::new(vec![frame])), (width, height)))
+    Some((Arc::new(crate::image_frame::still(bgra)), (width, height)))
 }
 
 fn bgr_bytes(color: &str) -> [u8; 3] {
@@ -130,10 +129,7 @@ pub(super) fn retint(
                 pixel[..3].copy_from_slice(&tint);
             }
             let bgra = ImageBuffer::from_raw(*width, *height, bytes).expect("decoded frame size");
-            (
-                Arc::new(RenderImage::new(vec![image::Frame::new(bgra)])),
-                (*width, *height),
-            )
+            (Arc::new(crate::image_frame::still(bgra)), (*width, *height))
         })
         .collect()
 }

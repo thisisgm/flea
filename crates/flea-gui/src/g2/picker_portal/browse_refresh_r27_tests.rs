@@ -64,7 +64,7 @@ pub(super) fn r27_resized(
                 // The first frame is read as it is drawn, before any answer to it runs.
                 window.defer(cx, move |window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                     *seen.borrow_mut() = Some(r24_seen(picker.read(cx), cx));
                 });
             })

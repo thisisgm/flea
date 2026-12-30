@@ -31,11 +31,11 @@ impl Render for Menu {
 // A menu opens on Reveal.qml's fade from clear (EY-555), so its frames are judged once the fade rests.
 fn settle_open_fade(vcx: &mut VisualTestContext) {
     painted(vcx);
-    vcx.executor().advance_clock(Duration::from_millis(180));
+    vcx.advance_clock(Duration::from_millis(180));
 }
 
 pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
-    let (shell, view, vcx) = mounted(cx, corner, |shell, window, cx| {
+    let (shell, view, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         // The shell fixture and boards use text size 14, so its standalone toolbar must use the same rem.
         window.set_rem_size(px(14.));
         let path = cx.new(|cx| {
@@ -78,7 +78,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     // The tonal plate follows the text size and shared control corner.
     let ring =
         vcx.update(|window, cx| path::chrome::Sizes::at(&Typeface::for_window(window, cx)).ring);
-    frames("chrome-focus-ring", &shell, vcx, corner, &[ring]);
+    frames("chrome-focus-ring", &shell, &mut vcx, corner, &[ring]);
     vcx.update(|window, cx| {
         let path = view.read(cx).path.clone();
         path.update(cx, |view, cx| {
@@ -91,7 +91,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             cx.notify();
         });
     });
-    frames("path-entry-and-jump-popup", &shell, vcx, corner, &[]);
+    frames("path-entry-and-jump-popup", &shell, &mut vcx, corner, &[]);
     let sections = vec![RailSection {
         heading: Heading::None,
         rows: vec![RailEntry {
@@ -103,7 +103,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             ..Default::default()
         }],
     }];
-    let (shell, view, vcx) = mounted(cx, corner, |shell, window, cx| {
+    let (shell, view, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         shell.mount_rail(cx);
         let view = cx.new(|cx| {
             rail_places::producer::Producer::from_sections(
@@ -118,11 +118,11 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         shell.sync_rail(window, cx);
         view
     });
-    view.update(vcx, |view, cx| {
+    view.update(&mut vcx, |view, cx| {
         assert!(view.start_rename(0, cx));
     });
-    frames("rail-rename-field", &shell, vcx, corner, &[]);
-    let (shell, _, vcx) = mounted(cx, corner, |shell, window, cx| {
+    frames("rail-rename-field", &shell, &mut vcx, corner, &[]);
+    let (shell, _, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         let menu = shell.menu.menu.clone();
         let catalog = crate::test_catalogs::english();
         let typeface = Typeface::omarchy_default();
@@ -156,9 +156,9 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         let shell = cx.entity();
         cx.new(|_| Menu(shell, false))
     });
-    settle_open_fade(vcx);
-    frames("context-menu-and-flyout", &shell, vcx, corner, &[]);
-    let (shell, _, vcx) = mounted(cx, corner, |shell, window, cx| {
+    settle_open_fade(&mut vcx);
+    frames("context-menu-and-flyout", &shell, &mut vcx, corner, &[]);
+    let (shell, _, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         window.set_rem_size(px(14.));
         shell.mount_trash(window, cx);
         let view = shell.trash.as_ref().unwrap().pane.clone();
@@ -168,8 +168,8 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         });
         view
     });
-    frames("trash-strip-button", &shell, vcx, corner, &[]);
-    let (shell, _, vcx) = mounted(cx, corner, |shell, window, cx| {
+    frames("trash-strip-button", &shell, &mut vcx, corner, &[]);
+    let (shell, _, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         shell.mount_trash(window, cx);
         shell.trash.as_ref().unwrap().pane.update(cx, |pane, cx| {
             pane.monitor_start = None;
@@ -192,8 +192,8 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         let shell = cx.entity();
         cx.new(|_| Menu(shell, true))
     });
-    settle_open_fade(vcx);
-    frames("trash-context-menu", &shell, vcx, corner, &[]);
+    settle_open_fade(&mut vcx);
+    frames("trash-context-menu", &shell, &mut vcx, corner, &[]);
     scrollbar(cx, corner);
 }
 
@@ -228,7 +228,7 @@ impl Render for Scroller {
 }
 
 fn scrollbar(cx: &mut TestAppContext, corner: f32) {
-    let (shell, view, vcx) = mounted(cx, corner, |shell, _, cx| {
+    let (shell, view, mut vcx) = mounted(cx, corner, |shell, _, cx| {
         shell.panes[0]
             .as_mut()
             .unwrap()
@@ -242,16 +242,16 @@ fn scrollbar(cx: &mut TestAppContext, corner: f32) {
     });
     let mut mount = true;
     for height in [600., 4.] {
-        view.update(vcx, |view, cx| {
+        view.update(&mut vcx, |view, cx| {
             view.height = height;
             cx.notify();
         });
         for radius in [corner, 8. - corner, corner] {
             // The first paint uses the corner the thumb took at mount.
             if !std::mem::take(&mut mount) {
-                update(&shell, vcx, radius);
+                update(&shell, &mut vcx, radius);
             }
-            let (scale, quads) = painted(vcx);
+            let (scale, quads) = painted(&mut vcx);
             let thumbs: Vec<_> = quads
                 .iter()
                 .filter(|quad| {

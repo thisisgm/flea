@@ -64,6 +64,19 @@ impl Shell {
     /// Escape: the draft goes and the row shows its name again.
     pub(crate) fn rename_abandon(&mut self, cx: &mut Context<Self>) {
         self.rename_capture_cancel(cx);
+        let neighbour = self.rename.edit.as_ref().and_then(|edit| {
+            self.rename_neighbour_row(edit.side)
+                .map(|(slot, _, _)| (edit.side, slot))
+        });
+        if let Some((side, slot)) = neighbour
+            && self.grows[side].band > 0.
+            && let Some(columns) = self.panes[side]
+                .as_mut()
+                .and_then(|host| host.columns.as_mut())
+        {
+            columns.area.scroll_by(slot, 0.);
+            columns.scroll[slot.index()].input.halt();
+        }
         self.rename.neighbour = None;
         if let Some(edit) = self.rename.edit.take() {
             if edit.menu != 0 {
@@ -223,9 +236,10 @@ impl Shell {
             }
             "a" if command && !held.alt => entry.select_all(),
             "c" | "x" if command && !held.alt && !entry.selected.is_empty() => {
-                cx.write_to_clipboard(ClipboardItem::new_string(
-                    entry.text[entry.selected.clone()].to_owned(),
-                ));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(entry.text[entry.selected.clone()].to_owned()),
+                );
                 if stroke.key == "x" {
                     entry.replace(None, "");
                 }

@@ -17,11 +17,11 @@ const BARE: &[(&str, &str)] = &[
 fn check(cx: &mut TestAppContext, name: &str, body: Body, state: State) {
     let theme = frame_gate::theme();
     cx.update(|cx| cx.set_global(theme));
-    let (shell, view, cx) = mounted(cx, 8., |_, _, cx| {
+    let (shell, view, mut cx) = mounted(cx, 8., |_, _, cx| {
         cx.new(|_| QuickLook::new(Default::default()))
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open(
             Subject {
                 hidden: false,
@@ -42,19 +42,18 @@ fn check(cx: &mut TestAppContext, name: &str, body: Body, state: State) {
             cx,
         )
     });
-    painted(cx);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(200));
+    painted(&mut cx);
+    cx.advance_clock(std::time::Duration::from_millis(200));
     for radius in [8., 0., 13.] {
-        update(&shell, cx, radius);
-        painted(cx);
+        update(&shell, &mut cx, radius);
+        painted(&mut cx);
         let bounds = cx
             .debug_bounds("pv1-card")
             .expect("real picture/refusal card mounted");
         if let Some((_, board)) = BARE.iter().find(|(surface, _)| *surface == name) {
-            frame_gate::assert_unframed(name, cx, bounds, board);
+            frame_gate::assert_unframed(name, &mut cx, bounds, board);
         } else {
-            frame_gate::assert_frame(name, cx, bounds, radius, theme);
+            frame_gate::assert_frame(name, &mut cx, bounds, radius, theme);
         }
     }
 }

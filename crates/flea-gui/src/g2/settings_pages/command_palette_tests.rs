@@ -14,12 +14,12 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 const REGULAR: u32 = 0o100644;
 
-pub(super) fn shell_with_files<'a>(
+pub(super) fn shell_with_files(
     names: &[&str],
-    cx: &'a mut TestAppContext,
+    cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Vec<String> + use<>,
 ) {
     let (backend, mut read) = Backend::test_lines();
@@ -148,22 +148,22 @@ fn command_palette_binds_ctrl_shift_p_without_breaking_print_or_colon_in_any_pre
 fn command_palette_opens_with_ctrl_shift_p_indexes_unbound_menus_and_keeps_question_mark_shortcuts(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _) = shell_with_files(&["notes.txt", "archive.tar.gz"], cx);
+    let (shell, mut cx, _) = shell_with_files(&["notes.txt", "archive.tar.gz"], cx);
     // ? still opens Keyboard Shortcuts mode.
-    shell.update_in(cx, |shell, window, cx| shell.open_sheet(window, cx));
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_sheet(window, cx));
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().expect("sheet open");
         assert_eq!(view.read(cx).sheet.mode, SheetMode::Shortcuts);
     });
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert!(shell.read_with(cx, |s, _| s.settings.sheet.is_none()));
+    assert!(shell.read_with(&cx, |s, _| s.settings.sheet.is_none()));
 
     // Ctrl+Shift+P opens Command Palette mode directly with grouped commands.
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().expect("palette open");
         let sheet = &view.read(cx).sheet;
         assert_eq!(sheet.mode, SheetMode::Palette);
@@ -209,29 +209,29 @@ fn command_palette_opens_with_ctrl_shift_p_indexes_unbound_menus_and_keeps_quest
 fn command_palette_fuzzy_search_keyboard_navigation_and_escape_focus_restore(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _) = shell_with_files(&["notes.txt"], cx);
+    let (shell, mut cx, _) = shell_with_files(&["notes.txt"], cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
 
     // Backspace on empty query keeps palette open.
     cx.simulate_keystrokes("backspace");
     cx.run_until_parked();
-    assert!(shell.read_with(cx, |s, _| s.settings.sheet.is_some()));
+    assert!(shell.read_with(&cx, |s, _| s.settings.sheet.is_some()));
 
     // Down / Ctrl+N / Up / Ctrl+P navigate rows without triggering Print.
-    let initial = shell.read_with(cx, |s, cx| {
+    let initial = shell.read_with(&cx, |s, cx| {
         s.settings.sheet.as_ref().unwrap().read(cx).sheet.cursor
     });
     cx.simulate_keystrokes("down ctrl-n");
     cx.run_until_parked();
-    let after_down = shell.read_with(cx, |s, cx| {
+    let after_down = shell.read_with(&cx, |s, cx| {
         s.settings.sheet.as_ref().unwrap().read(cx).sheet.cursor
     });
     assert_eq!(after_down, initial + 2);
 
     cx.simulate_keystrokes("ctrl-p up");
     cx.run_until_parked();
-    let after_up = shell.read_with(cx, |s, cx| {
+    let after_up = shell.read_with(&cx, |s, cx| {
         s.settings.sheet.as_ref().unwrap().read(cx).sheet.cursor
     });
     assert_eq!(after_up, initial);
@@ -239,7 +239,7 @@ fn command_palette_fuzzy_search_keyboard_navigation_and_escape_focus_restore(
     // Fuzzy subsequence search finds unbound context-menu actions.
     cx.simulate_keystrokes("p r m s");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         assert_eq!(sheet.query, "prms");
         assert!(
@@ -259,7 +259,7 @@ fn command_palette_fuzzy_search_keyboard_navigation_and_escape_focus_restore(
     // Escape closes the palette and restores focus cleanly to the listing shell.
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.sheet.is_none());
     });
     cx.update(|window, cx| {
@@ -275,12 +275,12 @@ fn command_palette_executes_bound_and_unbound_actions_and_blocks_ineligible_rows
     cx: &mut TestAppContext,
 ) {
     // 1. Empty folder: row-dependent actions are dimmed and Enter does NOT execute or close.
-    let (empty_shell, cx, _) = shell_with_files(&[], cx);
+    let (empty_shell, mut cx, _) = shell_with_files(&[], cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     cx.simulate_keystrokes("r e n a m e");
     cx.run_until_parked();
-    empty_shell.read_with(cx, |shell, cx| {
+    empty_shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         let rename = sheet
             .ranked
@@ -291,7 +291,7 @@ fn command_palette_executes_bound_and_unbound_actions_and_blocks_ineligible_rows
         assert!(!rename.reason.is_empty(), "disabled row carries reason");
     });
     // Select disabled rename row and press Enter: palette stays open safely.
-    empty_shell.update(cx, |shell, cx| {
+    empty_shell.update(&mut cx, |shell, cx| {
         shell
             .settings
             .sheet
@@ -309,19 +309,19 @@ fn command_palette_executes_bound_and_unbound_actions_and_blocks_ineligible_rows
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(
-        empty_shell.read_with(cx, |s, _| s.settings.sheet.is_some()),
+        empty_shell.read_with(&cx, |s, _| s.settings.sheet.is_some()),
         "Enter on disabled row does not close or run"
     );
 
     // 2. Non-empty folder: execute a bound action (viewGrid) via Enter.
-    let (shell, cx, mut sent) = shell_with_files(&["notes.txt"], cx);
+    let (shell, mut cx, mut sent) = shell_with_files(&["notes.txt"], &mut cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     cx.simulate_keystrokes("g r i d");
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.sheet.is_none(), "Enter closes palette");
         assert_eq!(shell.view, crate::window::startup::View::Grid);
     });
@@ -333,7 +333,7 @@ fn command_palette_executes_bound_and_unbound_actions_and_blocks_ineligible_rows
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.sheet.is_none(), "Enter closes palette");
         assert!(
             shell.menu.captured.is_some(),
@@ -352,8 +352,8 @@ fn command_palette_executes_bound_and_unbound_actions_and_blocks_ineligible_rows
 
 #[gpui::test]
 fn command_palette_from_rail_restores_rail_focus_on_escape(cx: &mut TestAppContext) {
-    let (shell, cx, _) = shell_with_files(&["notes.txt"], cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx, _) = shell_with_files(&["notes.txt"], cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let rail = shell.dual_focus.rail.clone();
         shell.focus_rail(true, cx);
         shell.keyboard.context = KeyContext::Rail;
@@ -362,7 +362,7 @@ fn command_palette_from_rail_restores_rail_focus_on_escape(cx: &mut TestAppConte
     cx.run_until_parked();
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let view = shell
             .settings
             .sheet
@@ -372,7 +372,7 @@ fn command_palette_from_rail_restores_rail_focus_on_escape(cx: &mut TestAppConte
     });
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.sheet.is_none());
         assert_eq!(shell.keyboard.context, KeyContext::Rail);
     });

@@ -148,7 +148,10 @@ fn r2_formatted_select_all_restarts_before_delayed_drag_reply() {
             let (old, first) = requests()[0];
             assert_eq!(first, 4);
             cx.update(|_, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string("pending".into()))
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    gpui::ClipboardItem::new_string("pending".into()),
+                )
             });
             cx.simulate_keystrokes("ctrl-a ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some("pending"));
@@ -320,7 +323,7 @@ fn formatted_copy_rejects_changed_total_and_overlap_with_owned_notice(
     use crate::window::dispatch::test_shell::open_root;
     const MESSAGE: &str = "File changed on disk; copy was not made.";
 
-    let (shell, cx) = open_root(app, "omarchy");
+    let (shell, mut cx) = open_root(app, "omarchy");
     let host = Host::default();
     let view = cx.update(|window, cx| {
         cx.new(|cx| {
@@ -335,7 +338,7 @@ fn formatted_copy_rejects_changed_total_and_overlap_with_owned_notice(
             view.update(cx, |view, cx| view.select_all_text(window, cx));
         });
         cx.simulate_keystrokes("ctrl-c");
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             let token = view
                 .selection_source
                 .fetch
@@ -358,15 +361,15 @@ fn formatted_copy_rejects_changed_total_and_overlap_with_owned_notice(
                     .to_string()
             })
         };
-        assert_eq!(clipboard(cx), None);
-        assert_eq!(footer(cx), MESSAGE);
-        shell.update(cx, |shell, cx| shell.status_note("New notice", cx));
+        assert_eq!(clipboard(&mut cx), None);
+        assert_eq!(footer(&mut cx), MESSAGE);
+        shell.update(&mut cx, |shell, cx| shell.status_note("New notice", cx));
         cx.simulate_keystrokes("ctrl-c");
         cx.run_until_parked();
-        assert_eq!(footer(cx), MESSAGE);
+        assert_eq!(footer(&mut cx), MESSAGE);
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
-        assert!(footer(cx).is_empty());
+        assert!(footer(&mut cx).is_empty());
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

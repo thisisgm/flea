@@ -32,9 +32,9 @@ fn place(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 }
 
 fn click_mark(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
-    let hit = row(shell, "128GB", cx).eject_hit().unwrap();
-    cx.simulate_mouse_down(centre(hit), MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(centre(hit), MouseButton::Left, Modifiers::none());
+    let hit = centre(row(shell, "128GB", cx).eject_hit().unwrap());
+    cx.simulate_mouse_move(hit, None, Modifiers::none());
+    cx.simulate_click(hit, Modifiers::none());
     frame(cx);
 }
 
@@ -85,23 +85,23 @@ fn send_transfer(shell: &Entity<Shell>, line: &str, cx: &mut VisualTestContext) 
 
 #[gpui::test]
 fn fx_eject_s2_9_a_retry_after_a_busy_refusal_says_safe_to_unplug(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/fixture/work", cx);
-    click_mark(&shell, cx);
-    refuse_busy(&service, cx);
+    let (shell, service, mut cx) = shell_at("/fixture/work", cx);
+    click_mark(&shell, &mut cx);
+    refuse_busy(&service, &mut cx);
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "128GB is still mounted; close what is using it."
     );
-    click_mark(&shell, cx);
+    click_mark(&shell, &mut cx);
     assert_eq!(
         ejects(&service),
         2,
         "the mark ejects again: {:?}",
         jobs(&service)
     );
-    eject_safely(&service, cx);
+    eject_safely(&service, &mut cx);
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "Ejected 128GB. It is safe to unplug.",
         "the new verdict withdraws the refusal it replaces"
     );
@@ -109,35 +109,38 @@ fn fx_eject_s2_9_a_retry_after_a_busy_refusal_says_safe_to_unplug(cx: &mut TestA
 
 #[gpui::test]
 fn fx_eject_s8_9_a_busy_refusal_keeps_the_folder_and_ctrl_e_retries(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/media/128GB/photos", cx);
-    listing_focus(&shell, cx);
+    let (shell, service, mut cx) = shell_at("/media/128GB/photos", cx);
+    listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-e");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(ejects(&service), 1, "{:?}", jobs(&service));
     assert_ne!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/media/128GB/photos",
         "the pane lets go of the stick while it ejects"
     );
-    refuse_busy(&service, cx);
+    refuse_busy(&service, &mut cx);
     assert_eq!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/media/128GB/photos",
         "a refused eject returns the pane to the folder it left"
     );
-    listing_focus(&shell, cx);
+    listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-e");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
         ejects(&service),
         2,
         "the second Ctrl+E retries the stick: {:?}",
         jobs(&service)
     );
-    eject_safely(&service, cx);
-    assert_eq!(status(&shell, cx), "Ejected 128GB. It is safe to unplug.");
+    eject_safely(&service, &mut cx);
+    assert_eq!(
+        status(&shell, &mut cx),
+        "Ejected 128GB. It is safe to unplug."
+    );
     assert_ne!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/media/128GB/photos",
         "an eject that took never returns the pane"
     );
@@ -145,17 +148,17 @@ fn fx_eject_s8_9_a_busy_refusal_keeps_the_folder_and_ctrl_e_retries(cx: &mut Tes
 
 #[gpui::test]
 fn fx_eject_s8_9_a_pane_moved_on_during_the_eject_stays_where_it_went(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/media/128GB/photos", cx);
-    listing_focus(&shell, cx);
+    let (shell, service, mut cx) = shell_at("/media/128GB/photos", cx);
+    listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-e");
-    frame(cx);
-    shell.update_in(cx, |shell, window, cx| {
+    frame(&mut cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let step = crate::window::navigate::Step::OpenPlace("/fixture/elsewhere".into());
         let _ = shell.step(0, step, window, cx);
     });
-    refuse_busy(&service, cx);
+    refuse_busy(&service, &mut cx);
     assert_eq!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/fixture/elsewhere",
         "the user's own navigation wins over the return"
     );
@@ -163,35 +166,38 @@ fn fx_eject_s8_9_a_pane_moved_on_during_the_eject_stays_where_it_went(cx: &mut T
 
 #[gpui::test]
 fn fx_eject_s1a_4_ctrl_e_on_a_place_names_the_row(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/fixture/work", cx);
-    let home = row(&shell, "Home", cx);
-    shell.update(cx, |shell, cx| shell.rail_focus(true, cx));
-    frame(cx);
-    let producer = producer(&shell, cx);
+    let (shell, service, mut cx) = shell_at("/fixture/work", cx);
+    let home = row(&shell, "Home", &mut cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_focus(true, cx));
+    frame(&mut cx);
+    let producer = producer(&shell, &mut cx);
     for _ in 0..16 {
-        if producer.read_with(cx, |p, _| p.cursor()) == Some(home.index) {
+        if producer.read_with(&cx, |p, _| p.cursor()) == Some(home.index) {
             break;
         }
         cx.simulate_keystrokes("up");
-        frame(cx);
+        frame(&mut cx);
     }
-    assert_eq!(producer.read_with(cx, |p, _| p.cursor()), Some(home.index));
+    assert_eq!(producer.read_with(&cx, |p, _| p.cursor()), Some(home.index));
     cx.simulate_keystrokes("ctrl-e");
-    assert_eq!(status(&shell, cx), "Home has nothing to eject or unmount");
+    assert_eq!(
+        status(&shell, &mut cx),
+        "Home has nothing to eject or unmount"
+    );
     assert_eq!(ejects(&service), 0);
 }
 
 #[gpui::test]
 fn fx_eject_s8_16_a_running_copy_onto_the_stick_refuses_before_leaving(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/media/128GB/photos", cx);
+    let (shell, service, mut cx) = shell_at("/media/128GB/photos", cx);
     send_transfer(
         &shell,
         r#"{"c":"transfer","op":"copy","paths":["/fixture/home/big"],"dest":"/media/128GB/photos"}"#,
-        cx,
+        &mut cx,
     );
-    listing_focus(&shell, cx);
+    listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-e");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
         ejects(&service),
         0,
@@ -199,11 +205,11 @@ fn fx_eject_s8_16_a_running_copy_onto_the_stick_refuses_before_leaving(cx: &mut 
         jobs(&service)
     );
     assert_eq!(
-        place(&shell, cx),
+        place(&shell, &mut cx),
         "/media/128GB/photos",
         "the pane and its copy card stay"
     );
-    let releasing = shell.read_with(cx, |shell, cx| {
+    let releasing = shell.read_with(&cx, |shell, cx| {
         shell
             .rail
             .as_ref()
@@ -215,22 +221,22 @@ fn fx_eject_s8_16_a_running_copy_onto_the_stick_refuses_before_leaving(cx: &mut 
     });
     assert!(!releasing, "the refused release holds nothing");
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A copy on 128GB is still running. Try again when it finishes."
     );
     reply(
         &shell,
         r#"{"t":"transferdone","id":12,"ok":1,"failed":0,"cancelled":false}"#,
-        cx,
+        &mut cx,
     );
     reply(
         &shell,
         r#"{"t":"job","job":{"id":12,"kind":"copy","state":"done","head":""},"unfinished":0}"#,
-        cx,
+        &mut cx,
     );
-    listing_focus(&shell, cx);
+    listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-e");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
         ejects(&service),
         1,
@@ -241,31 +247,31 @@ fn fx_eject_s8_16_a_running_copy_onto_the_stick_refuses_before_leaving(cx: &mut 
 
 #[gpui::test]
 fn fx_eject_s8_16_a_copy_off_the_stick_refuses_from_the_mark(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/fixture/work", cx);
+    let (shell, service, mut cx) = shell_at("/fixture/work", cx);
     send_transfer(
         &shell,
         r#"{"c":"transfer","op":"move","paths":["/media/128GB/photos/a.jpg"],"dest":"/fixture/work"}"#,
-        cx,
+        &mut cx,
     );
-    click_mark(&shell, cx);
+    click_mark(&shell, &mut cx);
     assert_eq!(ejects(&service), 0, "{:?}", jobs(&service));
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A copy on 128GB is still running. Try again when it finishes."
     );
 }
 
 #[gpui::test]
 fn fx_eject_s8_16_an_unrelated_copy_never_holds_the_eject(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/media/128GB/photos", cx);
+    let (shell, service, mut cx) = shell_at("/media/128GB/photos", cx);
     send_transfer(
         &shell,
         r#"{"c":"transfer","op":"copy","paths":["/fixture/home/a"],"dest":"/fixture/home/b"}"#,
-        cx,
+        &mut cx,
     );
-    listing_focus(&shell, cx);
+    listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-e");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
         ejects(&service),
         1,
@@ -276,19 +282,19 @@ fn fx_eject_s8_16_an_unrelated_copy_never_holds_the_eject(cx: &mut TestAppContex
 
 #[gpui::test]
 fn fx_eject_s8_16_a_copy_the_backend_has_not_started_still_refuses(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/media/128GB/photos", cx);
-    shell.read_with(cx, |shell, _| {
+    let (shell, service, mut cx) = shell_at("/media/128GB/photos", cx);
+    shell.read_with(&cx, |shell, _| {
         let backend = shell.panes[0].as_ref().unwrap().backend.as_ref().unwrap();
         let line =
             r#"{"c":"transfer","op":"copy","paths":["/fixture/home/big"],"dest":"/media/128GB"}"#;
         backend.line(line.into()).unwrap();
     });
-    listing_focus(&shell, cx);
+    listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-e");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(ejects(&service), 0, "{:?}", jobs(&service));
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A copy on 128GB is still running. Try again when it finishes."
     );
 }
@@ -302,25 +308,25 @@ const USB_DRIVE: &str = r#"{"blockdevices":[
 fn fx_eject_s8_16_a_copy_onto_another_partition_of_the_drive_refuses_its_power_off(
     cx: &mut TestAppContext,
 ) {
-    let (shell, service, cx) = shell_with_listing("/media/one/photos", USB_DRIVE, cx);
+    let (shell, service, mut cx) = shell_with_listing("/media/one/photos", USB_DRIVE, cx);
     send_transfer(
         &shell,
         r#"{"c":"transfer","op":"copy","paths":["/fixture/home/big"],"dest":"/media/two"}"#,
-        cx,
+        &mut cx,
     );
-    listing_focus(&shell, cx);
+    listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-e");
-    frame(cx);
+    frame(&mut cx);
     let unmounts = jobs(&service)
         .iter()
         .filter(|job| job.starts_with("gio mount -u") || job.starts_with("gio mount -t"))
         .count();
     assert_eq!(unmounts, 0, "{:?}", jobs(&service));
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A copy on Two is still running. Try again when it finishes."
     );
-    assert_eq!(place(&shell, cx), "/media/one/photos");
+    assert_eq!(place(&shell, &mut cx), "/media/one/photos");
 }
 
 #[path = "rail_devices_eject_roots_tests.rs"]

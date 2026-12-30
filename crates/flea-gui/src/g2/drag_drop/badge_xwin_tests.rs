@@ -41,7 +41,9 @@ impl XwinRig {
         let (b_folder, b_file) = (centre(&mut cx, b, 0), centre(&mut cx, b, 1));
         let edge = point(px(1095.), file.y + px(200.));
         let paths = ExternalPaths(vec![format!("{}/b.txt", root.src()).into()].into());
-        cx.test_window(a.into())
+        cx.platform()
+            .window(a.into())
+            .unwrap()
             .set_start_external_drag_result(true);
         let mut avcx = VisualTestContext::from_window(a.into(), &cx);
         let bvcx = VisualTestContext::from_window(b.into(), &cx);
@@ -99,7 +101,12 @@ impl XwinRig {
     }
 
     fn cross_a_to(&mut self, dest: WindowHandle<Shell>, pos: Point<Pixels>, mouse_exit: bool) {
-        let payloads = self.cx.test_window(self.a.into()).external_drag_payloads();
+        let payloads = self
+            .cx
+            .platform()
+            .window(self.a.into())
+            .unwrap()
+            .external_drag_payloads();
         let ExternalDragPayload::Mime(payload) = &payloads[0] else {
             panic!("expected native drag payload");
         };
@@ -138,7 +145,15 @@ impl XwinRig {
                     false,
                     false,
                 )));
-                enter_drop(w, pos, &paths, cx);
+                enter_drop(
+                    w,
+                    pos,
+                    FileDropEvent::Entered {
+                        position: pos,
+                        paths,
+                    },
+                    cx,
+                );
             })
             .unwrap();
         });
@@ -147,19 +162,23 @@ impl XwinRig {
 
     fn return_b_to_a(&mut self, a_pos: Point<Pixels>, batched: bool) {
         let (a, b, paths) = (self.a, self.b, self.paths.clone());
+        let enter = FileDropEvent::OwnDragEntered {
+            position: a_pos,
+            paths,
+        };
         if batched {
             self.cx.update(|cx| {
                 cx.update_window(b.into(), |_, w, cx| {
                     w.dispatch_event(FileDropEvent::Exited.to_platform_input(), cx);
                 })
                 .unwrap();
-                cx.update_window(a.into(), |_, w, cx| enter_drop(w, a_pos, &paths, cx))
+                cx.update_window(a.into(), |_, w, cx| enter_drop(w, a_pos, enter, cx))
                     .unwrap();
             });
         } else {
             self.bvcx
                 .update(|w, cx| w.dispatch_event(FileDropEvent::Exited.to_platform_input(), cx));
-            self.avcx.update(|w, cx| enter_drop(w, a_pos, &paths, cx));
+            self.avcx.update(|w, cx| enter_drop(w, a_pos, enter, cx));
         }
         self.cx.run_until_parked();
     }
@@ -171,6 +190,7 @@ fn assert_win(
     verb: Option<Verb>,
     quads: usize,
 ) {
+    vcx.run_until_parked_with_frame();
     assert_eq!(
         handle
             .update(vcx, |s, w, cx| s.file_drag_verb(w, cx))
@@ -186,14 +206,8 @@ fn pending(vcx: &mut VisualTestContext, position: Point<Pixels>) {
     });
 }
 
-fn enter_drop(window: &mut Window, position: Point<Pixels>, paths: &ExternalPaths, cx: &mut App) {
-    for ev in [
-        FileDropEvent::Entered {
-            position,
-            paths: paths.clone(),
-        },
-        FileDropEvent::Pending { position },
-    ] {
+fn enter_drop(window: &mut Window, position: Point<Pixels>, enter: FileDropEvent, cx: &mut App) {
+    for ev in [enter, FileDropEvent::Pending { position }] {
         window.dispatch_event(ev.to_platform_input(), cx);
     }
 }
@@ -303,6 +317,7 @@ fn second_leave_from_folder_cue_to_blank_ground_paints_no_stray_badge() {
 
     // Return to A onto a folder row so A holds a live folder cue with loaded facts.
     rig.return_b_to_a(rig.a_folder, false);
+    rig.avcx.run_until_parked_with_frame();
     assert!(
         rig.a
             .update(&mut rig.avcx, |s, w, cx| s.file_cue(w, cx).is_some())

@@ -3,9 +3,9 @@ use super::*;
 
 #[gpui::test]
 fn fixcards_ey519_escape_after_tab_closes_the_flash_card(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, "list", cx);
+    let (shell, mut cx) = open(false, "list", cx);
     for _ in 0..3 {
-        frame(cx);
+        frame(&mut cx);
     }
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -19,10 +19,10 @@ fn fixcards_ey519_escape_after_tab_closes_the_flash_card(cx: &mut TestAppContext
             shell.keyboard.context = flea::keys::Context::Listing;
         })
     });
-    frame(cx);
-    assert!(shell.read_with(cx, |shell, _| shell.operations.archive.flash.shown()));
+    frame(&mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.operations.archive.flash.shown()));
     cx.simulate_keystrokes("tab");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         shell.read_with(cx, |shell, cx| {
             assert!(
@@ -32,22 +32,22 @@ fn fixcards_ey519_escape_after_tab_closes_the_flash_card(cx: &mut TestAppContext
         })
     });
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert!(
-        !shell.read_with(cx, |shell, _| shell.operations.archive.flash.shown()),
+        !shell.read_with(&cx, |shell, _| shell.operations.archive.flash.shown()),
         "Escape from the rail closes the flash card covering its pane"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // The rail's Escape hands the keys to the focused pane, so a flash covering the other dual pane stays open.
 #[gpui::test]
 fn fixcards_ey519_escape_from_the_rail_leaves_the_other_panes_flash_open(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, "dual", cx);
+    let (shell, mut cx) = open(false, "dual", cx);
     for _ in 0..3 {
-        frame(cx);
+        frame(&mut cx);
     }
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         let effects = shell
             .operations
             .archive
@@ -59,9 +59,9 @@ fn fixcards_ey519_escape_from_the_rail_leaves_the_other_panes_flash_open(cx: &mu
         window.focus(&shell.dual_focus.rail, cx);
         shell.keyboard.context = flea::keys::Context::Rail;
     });
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.operations.archive.flash_side),
+        shell.read_with(&cx, |shell, _| shell.operations.archive.flash_side),
         0,
         "the flash covers the left pane"
     );
@@ -76,15 +76,15 @@ fn fixcards_ey519_escape_from_the_rail_leaves_the_other_panes_flash_open(cx: &mu
         })
     });
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.keyboard.context),
+        shell.read_with(&cx, |shell, _| shell.keyboard.context),
         flea::keys::Context::Listing,
         "the rail's Escape ran and handed the keys back to the pane"
     );
     assert!(
-        shell.read_with(cx, |shell, _| shell.operations.archive.flash.shown()),
+        shell.read_with(&cx, |shell, _| shell.operations.archive.flash.shown()),
         "Escape returns the keys to the right pane and leaves the left pane's flash open"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

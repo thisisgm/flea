@@ -13,7 +13,7 @@ fn back(f: &mut Fixture, method: &str) {
             let focus = f.read(|p| p.focus.clone());
             f.cx.update(|w, cx| w.focus(&focus, cx));
             f.cx.simulate_keystrokes("shift-h->H");
-            f.cx.run_until_parked();
+            f.cx.run_until_parked_with_frame();
         }
         "button" => {
             let at = f.cx.debug_bounds("picker-back").unwrap().center();

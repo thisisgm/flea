@@ -312,9 +312,12 @@ impl Render for TrashPane {
                     );
                 }),
             )
-            .on_scroll(cx.listener(|pane, event: &ScrollEvent, _, cx| {
+            .on_scroll(cx.listener(|pane, event: &ScrollEvent, window, cx| {
                 let row = px(pane.board().row_h);
-                pane.wheel(-f32::from(event.delta.pixel_delta(row).y), cx);
+                pane.wheel(
+                    -f32::from(event.delta.pixel_delta(row, window.viewport_size()).y),
+                    cx,
+                );
                 cx.stop_propagation();
             }))
             .when(!self.presentation_loading, |list| {

@@ -6,7 +6,7 @@ fn uish_misc_network_save_refuses_while_a_favourites_write_is_busy(cx: &mut Test
     let (backend, _) = Backend::test_lines();
     let (writes, queue) = std::sync::mpsc::channel();
     let (_send, updates) = async_channel::unbounded();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.rail = Some(crate::window::rail::mount(
             shell.locale.catalog.clone(),
@@ -57,5 +57,5 @@ fn uish_misc_network_save_refuses_while_a_favourites_write_is_busy(cx: &mut Test
     });
     let queued: Vec<_> = queue.try_iter().collect();
     assert_eq!(queued.len(), 1, "the refused save queues no second write");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

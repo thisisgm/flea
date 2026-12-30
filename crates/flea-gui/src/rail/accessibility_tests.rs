@@ -53,7 +53,7 @@ fn rail_accessibility_exposes_visible_places_and_refuses_stale_or_invalid_target
             },
         ],
     }];
-    let (rail, cx) = cx.add_window_view(|_, cx| {
+    let (rail, mut cx) = cx.add_window_view(|_, cx| {
         Rail(cx.new(|cx| {
             Producer::from_sections(
                 Arc::new(crate::test_catalogs::english()),
@@ -63,12 +63,12 @@ fn rail_accessibility_exposes_visible_places_and_refuses_stale_or_invalid_target
             )
         }))
     });
-    let producer = rail.read_with(cx, |rail, _| rail.0.clone());
+    let producer = rail.read_with(&cx, |rail, _| rail.0.clone());
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    let (target, invalid) = producer.read_with(cx, |view, _| {
+    let (target, invalid) = producer.read_with(&cx, |view, _| {
         let element = RailElement::new(
             view.model.clone(),
             view.laid.clone(),
@@ -112,7 +112,7 @@ fn rail_accessibility_exposes_visible_places_and_refuses_stale_or_invalid_target
         assert!(!invalid.node.supports_action(Action::Click));
         (current.target.clone(), invalid.target.clone())
     });
-    producer.update(cx, |view, cx| {
+    producer.update(&mut cx, |view, cx| {
         let path = view.entry_at(target.row_index()).unwrap().path.clone();
         target.press(view, cx);
         let requests = view.drain_events();
@@ -171,7 +171,7 @@ mod shell;
 
 #[gpui::test]
 fn network_heading_exposes_one_add_share_action_even_without_rows(cx: &mut TestAppContext) {
-    let (rail, cx) = cx.add_window_view(|_, cx| {
+    let (rail, mut cx) = cx.add_window_view(|_, cx| {
         Rail(cx.new(|cx| {
             Producer::from_sections(
                 Arc::new(crate::test_catalogs::english()),
@@ -184,9 +184,9 @@ fn network_heading_exposes_one_add_share_action_even_without_rows(cx: &mut TestA
             )
         }))
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let producer = rail.read_with(cx, |rail, _| rail.0.clone());
-    producer.update(cx, |view, cx| {
+    cx.update(|window, cx| window.draw(cx));
+    let producer = rail.read_with(&cx, |rail, _| rail.0.clone());
+    producer.update(&mut cx, |view, cx| {
         let slot = view.laid.borrow().headers[0].add.unwrap();
         let mut buttons = controls(&view.laid.borrow(), &view.model.borrow(), view);
         assert_eq!(buttons.len(), 1);

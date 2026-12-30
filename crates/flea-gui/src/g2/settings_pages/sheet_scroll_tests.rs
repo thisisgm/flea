@@ -241,7 +241,8 @@ const CLIPS: [&str; 2] = ["sheet-clip-0", "sheet-clip-1"];
 fn each_resting_column_fades_at_its_own_foot_until_the_wheel_reaches_the_end() {
     let mut open = opened();
     let frame = |open: &mut Open| {
-        open.cx.update(|window, cx| window.simulate_next_frame(cx));
+        open.cx
+            .update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(&mut open.cx);
     };
     frame(&mut open);
@@ -308,7 +309,8 @@ fn a_translucent_ground_never_shows_the_rows_under_a_column_cut() {
             ..theme
         });
     });
-    open.cx.update(|window, cx| window.simulate_next_frame(cx));
+    open.cx
+        .update(|window, cx| window.run_next_frame_callbacks(cx));
     draw(&mut open.cx);
     let surface = open.view.read_with(&open.cx, |_, cx| {
         cx.global::<crate::palette::Theme>().background.a

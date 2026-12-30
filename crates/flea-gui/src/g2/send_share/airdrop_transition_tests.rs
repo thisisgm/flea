@@ -18,7 +18,7 @@ fn until(cx: &mut TestAppContext, mut condition: impl FnMut() -> bool) {
 
 #[gpui::test]
 fn a_window_that_opened_settings_while_off_replaces_the_live_owner(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, windows) = two_windows(cx, "audience");
     let log = root.join("argv.log");
     let active = root.join("active");
@@ -51,7 +51,7 @@ fn a_window_that_opened_settings_while_off_replaces_the_live_owner(cx: &mut Test
 
 #[gpui::test]
 fn a_folder_edit_keeps_the_new_live_audience_between_reader_ticks(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, windows) = two_windows(cx, "folder-race");
     let log = root.join("argv.log");
     let folder = root.to_str().unwrap();
@@ -101,7 +101,7 @@ fn assert_takeover(
     until(cx, || root.join("machine/airdrop.stop").is_file());
     assert_eq!(count(&log, "radio up"), runs - 1);
     for _ in 0..12 {
-        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(100));
         if count(&log, "receive ") == runs {
@@ -137,7 +137,7 @@ fn assert_takeover(
 
 #[gpui::test]
 fn enabling_in_open_plugins_probes_once_after_host_confirmation(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, log) = stand_in("enable");
     let script = format!(
         r#"#!/bin/sh
@@ -200,7 +200,7 @@ esac
 
 #[gpui::test]
 fn stop_bypasses_held_status_and_discards_repeated_menu_reads(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, log) = stand_in("status");
     let script = format!(
         r#"#!/bin/sh
@@ -254,7 +254,7 @@ esac
 
 #[gpui::test]
 fn changing_the_active_folder_restarts_receive_with_the_new_destination(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, log) = stand_in("folder");
     let old = root.join("old");
     let new = root.join("new");
@@ -311,7 +311,7 @@ esac
 
 #[gpui::test]
 fn replacing_a_standalone_receiver_waits_for_stop_confirmation(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, log) = stand_in("standalone");
     let script = format!(
         r#"#!/bin/sh

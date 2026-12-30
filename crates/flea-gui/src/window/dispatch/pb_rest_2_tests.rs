@@ -35,9 +35,9 @@ fn start(
     cx: &mut TestAppContext,
     directory: bool,
     image: bool,
-) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
-    let first = shell.read_with(cx, |shell, _| {
+) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
+    let first = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -57,8 +57,8 @@ fn start(
         rows[0].icon = "image-x-generic".into();
         rows[1].icon = "image-x-generic".into();
     }
-    land_on(&shell, cx, 0, "/files", rows, 1000, 1);
-    shell.update(cx, |shell, _| shell.opener[0].launch = record);
+    land_on(&shell, &mut cx, 0, "/files", rows, 1000, 1);
+    shell.update(&mut cx, |shell, _| shell.opener[0].launch = record);
     launches();
     sent();
     (shell, cx)
@@ -66,9 +66,9 @@ fn start(
 
 #[gpui::test]
 fn pb_rest_2_enter_resolves_selected_rows_outside_the_viewport(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, false, false);
+    let (shell, mut cx) = start(cx, false, false);
     cx.simulate_keystrokes("v down v");
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().selected.push(900)
     });
     cx.simulate_keystrokes("enter");
@@ -86,7 +86,7 @@ fn pb_rest_2_enter_resolves_selected_rows_outside_the_viewport(cx: &mut TestAppC
     let id = flea::json::field_usize(&line, "id").unwrap();
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"count":3,"kinds":[33188,33188,33188]}}"#
         ),
@@ -96,7 +96,7 @@ fn pb_rest_2_enter_resolves_selected_rows_outside_the_viewport(cx: &mut TestAppC
         .any(|line| line.contains("\"op\":\"validate\"")));
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"validate","action":"open","id":{id},"ok":true,"paths":["/files/a.txt","/files/b.txt","/files/far.txt"]}}"#
         ),
@@ -112,50 +112,50 @@ fn pb_rest_2_enter_resolves_selected_rows_outside_the_viewport(cx: &mut TestAppC
             "/files/far.txt"
         ]
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn s1_pb_rest_2_escape_clears_a_standing_filter_before_the_marks(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, false, false);
+    let (shell, mut cx) = start(cx, false, false);
     cx.simulate_keystrokes("/ a");
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"filtered","id":1,"query":"a","n":1000,"rows":[0,1],"ms":0.01,"listing":1}"#,
     );
     // A cursor key hands the keyboard to the list, whose Ctrl+A marks the matches (EY-115: the typed line keeps it).
     cx.simulate_keystrokes("home ctrl-a escape");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.selected, vec![0, 1], "Focus.js:187 keeps the marks");
         assert!(!host.filter.owner.up(), "Escape closes the standing filter");
         assert!(host.filter.shown.is_none(), "every row is back");
     });
     cx.simulate_keystrokes("escape");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.selected.is_empty(), "the next Escape clears the marks");
         assert!(!host.filter.owner.up());
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_2_enter_refuses_a_folder_in_the_selection_before_launch(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, true, false);
+    let (shell, mut cx) = start(cx, true, false);
     cx.simulate_keystrokes("v down v enter");
     assert!(launches().is_empty());
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A folder can’t be opened together with files."
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_2_image_open_launches_only_the_cursor_file(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, false, true);
+    let (shell, mut cx) = start(cx, false, true);
     cx.simulate_keystrokes("down");
     for keys in ["enter", "v enter"] {
         cx.simulate_keystrokes(keys);
@@ -168,19 +168,19 @@ fn pb_rest_2_image_open_launches_only_the_cursor_file(cx: &mut TestAppContext) {
             !requests.iter().any(|line| line.contains(r#""images":"#)),
             "{requests:?}"
         );
-        assert!(!shell.read_with(cx, |shell, _| shell.panes[0]
+        assert!(!shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .nav
             .gate
             .paths_pending));
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_2_image_selection_opens_every_marked_image(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, false, true);
+    let (shell, mut cx) = start(cx, false, true);
     cx.simulate_keystrokes("v down v enter");
     assert!(launches().is_empty());
     let line = sent()
@@ -191,7 +191,7 @@ fn pb_rest_2_image_selection_opens_every_marked_image(cx: &mut TestAppContext) {
     let id = flea::json::field_usize(&line, "id").unwrap();
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"kinds":[33188,33188]}}"#
         ),
@@ -203,19 +203,19 @@ fn pb_rest_2_image_selection_opens_every_marked_image(cx: &mut TestAppContext) {
     let line = format!(
         r#"{{"t":"menuaction","op":"validate","action":"open","id":{id},"ok":true,"paths":{list}}}"#
     );
-    reply(&shell, cx, &line);
+    reply(&shell, &mut cx, &line);
     let calls = launches();
     assert_eq!(calls.len(), 1);
     assert_eq!(
         &calls[0][1..],
         ["--open-selection", "/files/z.png", "/files/a.png"]
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_2_stale_selection_reply_never_opens_a_departed_folder(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, false, false);
+    let (shell, mut cx) = start(cx, false, false);
     cx.simulate_keystrokes("v down v enter");
     let line = sent()
         .into_iter()
@@ -225,7 +225,7 @@ fn pb_rest_2_stale_selection_reply_never_opens_a_departed_folder(cx: &mut TestAp
     cx.simulate_keystrokes("backspace");
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"count":2,"kinds":[33188,33188]}}"#
         ),
@@ -234,12 +234,12 @@ fn pb_rest_2_stale_selection_reply_never_opens_a_departed_folder(cx: &mut TestAp
     assert!(!sent()
         .iter()
         .any(|line| line.contains("\"op\":\"validate\"")));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_2_standing_filter_ctrl_d_and_ctrl_u_move_half_a_page(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, false, false);
+    let (shell, mut cx) = start(cx, false, false);
     cx.simulate_keystrokes("/ a");
     let rows = (0..40)
         .map(|index| index.to_string())
@@ -247,35 +247,35 @@ fn pb_rest_2_standing_filter_ctrl_d_and_ctrl_u_move_half_a_page(cx: &mut TestApp
         .join(",");
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"filtered","id":1,"query":"a","n":1000,"rows":[{rows}],"ms":0.01,"listing":1}}"#
         ),
     );
     cx.simulate_keystrokes("home");
     let page = shell
-        .read_with(cx, |shell, _| {
+        .read_with(&cx, |shell, _| {
             shell.panes[0].as_ref().unwrap().pane.visible_rows() / 2
         })
         .max(1);
     cx.simulate_keystrokes("ctrl-d");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+        shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
         page
     );
     cx.simulate_keystrokes("ctrl-u");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+        shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
         0
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_2_empty_listed_path_keeps_the_requested_directory(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, true, false);
+    let (shell, mut cx) = start(cx, true, false);
     cx.simulate_keystrokes("enter");
-    let requested = shell.read_with(cx, |shell, _| {
+    let requested = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.place().to_owned()
     });
     assert_eq!(requested, "/files/a.txt");
@@ -297,32 +297,31 @@ fn pb_rest_2_empty_listed_path_keeps_the_requested_directory(cx: &mut TestAppCon
         })
     });
     for _ in 0..4 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+        cx.advance_clock(std::time::Duration::from_millis(400));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.pane.busy());
         assert_eq!(host.pane.path(), requested);
         assert_eq!(host.pane.held.row(0).unwrap().name, "child.txt");
         assert_eq!(shell.path_labels[0].as_ref(), requested);
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rest_2_enter_opens_reverse_order_marks(cx: &mut TestAppContext) {
-    let (shell, cx) = start(cx, false, false);
+    let (shell, mut cx) = start(cx, false, false);
     cx.simulate_keystrokes("down v up v");
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![1, 0]
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, vec![1, 0]);
     });
     cx.simulate_keystrokes("enter");
@@ -337,7 +336,7 @@ fn pb_rest_2_enter_opens_reverse_order_marks(cx: &mut TestAppContext) {
     let id = flea::json::field_usize(&line, "id").unwrap();
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"count":2,"kinds":[33188,33188]}}"#
         ),
@@ -350,7 +349,7 @@ fn pb_rest_2_enter_opens_reverse_order_marks(cx: &mut TestAppContext) {
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"validate","action":"open","id":{id},"ok":true,"paths":["/files/a.txt","/files/b.txt"]}}"#
         ),
@@ -361,5 +360,5 @@ fn pb_rest_2_enter_opens_reverse_order_marks(cx: &mut TestAppContext) {
         &calls[0][1..],
         ["--open-selection", "/files/a.txt", "/files/b.txt"]
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

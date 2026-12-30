@@ -148,10 +148,10 @@ fn browser_open(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
 fn server_browser_sidebar_navigation_shows_every_places_listing(cx: &mut TestAppContext) {
     for reopen in [false, true] {
         let recorder = Rc::new(Recorder::default());
-        let (shell, cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
-        land(&shell, cx, HOME, vec![row("home.txt", false)], 1);
+        let (shell, mut cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
+        land(&shell, &mut cx, HOME, vec![row("home.txt", false)], 1);
         if !reopen {
-            show_server(&shell, &recorder, cx);
+            show_server(&shell, &recorder, &mut cx);
         }
         for (index, folder) in [
             "Pictures",
@@ -166,54 +166,54 @@ fn server_browser_sidebar_navigation_shows_every_places_listing(cx: &mut TestApp
         .enumerate()
         {
             if reopen {
-                show_server(&shell, &recorder, cx);
+                show_server(&shell, &recorder, &mut cx);
             }
             let path = if folder.is_empty() {
                 HOME.into()
             } else {
                 format!("{HOME}/{folder}")
             };
-            click(&shell, cx, &path);
+            click(&shell, &mut cx, &path);
             assert!(
-                !browser_open(&shell, cx),
+                !browser_open(&shell, &mut cx),
                 "the server's rows must not cover {path}"
             );
             let name = format!("local-{index}.txt");
-            land(&shell, cx, &path, vec![row(&name, false)], index + 2);
-            shell.read_with(cx, |shell, _| {
+            land(&shell, &mut cx, &path, vec![row(&name, false)], index + 2);
+            shell.read_with(&cx, |shell, _| {
                 let host = shell.panes[0].as_ref().unwrap();
                 assert_eq!(host.pane.held.rows[0].name, name);
                 assert_eq!(host.list.borrow().drawn_rows.rows[0].name, name);
             });
             assert!(cx.debug_bounds("share-motion").is_none());
         }
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn server_browser_same_folder_navigation_dismisses_the_cover(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
-    land(&shell, cx, HOME, vec![row("home.txt", false)], 1);
-    show_server(&shell, &recorder, cx);
-    click(&shell, cx, HOME);
-    assert!(!browser_open(&shell, cx));
-    shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
+    land(&shell, &mut cx, HOME, vec![row("home.txt", false)], 1);
+    show_server(&shell, &recorder, &mut cx);
+    click(&shell, &mut cx, HOME);
+    assert!(!browser_open(&shell, &mut cx));
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().pane.held.rows[0].name,
             "home.txt"
         )
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn server_browser_navigation_only_dismisses_its_own_panes_cover(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
-    land(&shell, cx, HOME, vec![row("home.txt", false)], 1);
-    show_server(&shell, &recorder, cx);
+    let (shell, mut cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
+    land(&shell, &mut cx, HOME, vec![row("home.txt", false)], 1);
+    show_server(&shell, &recorder, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell
@@ -222,7 +222,7 @@ fn server_browser_navigation_only_dismisses_its_own_panes_cover(cx: &mut TestApp
         })
     });
     assert!(
-        browser_open(&shell, cx),
+        browser_open(&shell, &mut cx),
         "navigation in the other pane preserves this browser"
     );
     cx.update(|window, cx| {
@@ -233,18 +233,18 @@ fn server_browser_navigation_only_dismisses_its_own_panes_cover(cx: &mut TestApp
         })
     });
     assert!(
-        !browser_open(&shell, cx),
+        !browser_open(&shell, &mut cx),
         "typed-path navigation in the owning pane closes its browser"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn server_browser_back_and_up_reveal_the_folder_underneath(cx: &mut TestAppContext) {
     for step in [Step::Back, Step::MouseBack, Step::Up] {
         let recorder = Rc::new(Recorder::default());
-        let (shell, cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
-        land(&shell, cx, HOME, vec![row("home.txt", false)], 1);
+        let (shell, mut cx, _lines) = super::open_focus_tests::root(recorder.clone(), cx);
+        land(&shell, &mut cx, HOME, vec![row("home.txt", false)], 1);
         let pictures = format!("{HOME}/Pictures");
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
@@ -253,19 +253,19 @@ fn server_browser_back_and_up_reveal_the_folder_underneath(cx: &mut TestAppConte
                     .unwrap();
             })
         });
-        land(&shell, cx, &pictures, vec![row("photo.png", false)], 2);
-        show_server(&shell, &recorder, cx);
+        land(&shell, &mut cx, &pictures, vec![row("photo.png", false)], 2);
+        show_server(&shell, &recorder, &mut cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 assert!(shell.step(0, step.clone(), window, cx).unwrap());
             })
         });
         assert!(
-            !browser_open(&shell, cx),
+            !browser_open(&shell, &mut cx),
             "{step:?} closes the server browser"
         );
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.panes[0]
+            shell.read_with(&cx, |shell, _| shell.panes[0]
                 .as_ref()
                 .unwrap()
                 .pane
@@ -274,6 +274,6 @@ fn server_browser_back_and_up_reveal_the_folder_underneath(cx: &mut TestAppConte
             pictures,
             "{step:?} reveals the current folder"
         );
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }

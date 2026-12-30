@@ -234,7 +234,7 @@ fn disabling_plugin_icons_clears_window_eviction_protection(cx: &mut TestAppCont
     cx.update(|cx| sync_map(Arc::default(), cx));
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -331,10 +331,10 @@ fn concurrent_windows_share_pending_wakeups_and_protect_visible_sets(cx: &mut Te
     );
     app_icons::PAINTED.with(|p| *p.borrow_mut() = Some(Vec::new()));
     let ran = window_b
-        .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+        .update(cx, |_, window, cx| window.run_next_frame_callbacks(cx))
         .unwrap();
     assert_eq!(ran, 1, "Window B must run its on_next_frame icon wakeup");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         !cx.read(|cx| app_icons::has_pending_wakeup(window_b.into(), cx)),
         "Window B's on_next_frame wakeup must drain pending notification"

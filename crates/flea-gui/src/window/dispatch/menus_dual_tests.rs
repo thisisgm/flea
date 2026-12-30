@@ -39,69 +39,69 @@ fn state(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (usize, Vec<usize
 fn a_right_click_in_the_unfocused_pane_keeps_the_focus_and_its_menu_acts_on_that_pane(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Dual, window, cx)));
-    let right = asked_on(&shell, cx, 1);
-    land_on(&shell, cx, 1, &right, home(), 4, 1);
-    shell.update(cx, |shell, _| {
+    let right = asked_on(&shell, &mut cx, 1);
+    land_on(&shell, &mut cx, 1, &right, home(), 4, 1);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
-    settle(cx);
+    settle(&mut cx);
     assert_eq!(
-        state(&shell, cx),
+        state(&shell, &mut cx),
         (0, vec![1], vec![]),
         "the left pane holds the focus and one mark"
     );
-    let (x, y) = spot(&shell, cx, 1, Some(2));
-    right_click(cx, x, y);
-    let side = shell.read_with(cx, |shell, _| shell.menu.captured.as_ref().map(|c| c.side));
+    let (x, y) = spot(&shell, &mut cx, 1, Some(2));
+    right_click(&mut cx, x, y);
+    let side = shell.read_with(&cx, |shell, _| shell.menu.captured.as_ref().map(|c| c.side));
     assert_eq!(
         side,
         Some(1),
         "the menu opens on the pane under the pointer"
     );
     assert_eq!(
-        state(&shell, cx),
+        state(&shell, &mut cx),
         (0, vec![1], vec![]),
         "a right click moves neither the focus nor a mark"
     );
     cx.simulate_keystrokes("escape");
-    settle(cx);
+    settle(&mut cx);
     assert!(
-        shell.read_with(cx, |shell, _| shell.menu.captured.is_none()),
+        shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()),
         "Escape closes the menu"
     );
     assert_eq!(
-        state(&shell, cx),
+        state(&shell, &mut cx),
         (0, vec![1], vec![]),
         "Escape leaves the focus where it was"
     );
-    let (x, y) = spot(&shell, cx, 1, None);
-    right_click(cx, x, y);
+    let (x, y) = spot(&shell, &mut cx, 1, None);
+    right_click(&mut cx, x, y);
     assert!(
-        actions(&shell, cx).contains(&"selectAll".to_owned()),
+        actions(&shell, &mut cx).contains(&"selectAll".to_owned()),
         "{:?}",
-        actions(&shell, cx)
+        actions(&shell, &mut cx)
     );
-    choose(&shell, cx, "selectAll");
+    choose(&shell, &mut cx, "selectAll");
     assert_eq!(
-        state(&shell, cx),
+        state(&shell, &mut cx),
         (0, vec![1], vec![0, 1, 2, 3]),
         "Select All marks the captured pane only"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn an_unread_favourite_in_the_unfocused_pane_says_so_in_that_pane(cx: &mut gpui::TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Dual, window, cx)));
-    let right = asked_on(&shell, cx, 1);
-    land_on(&shell, cx, 1, &right, home(), 4, 1);
-    settle(cx);
-    let (x, y) = spot(&shell, cx, 1, Some(0));
+    let right = asked_on(&shell, &mut cx, 1);
+    land_on(&shell, &mut cx, 1, &right, home(), 4, 1);
+    settle(&mut cx);
+    let (x, y) = spot(&shell, &mut cx, 1, Some(0));
     // The snapshot answers before the loading mark is due, so the menu draws at once.
     let position = gpui::point(px(x), px(y));
     let modifiers = gpui::Modifiers::none();
@@ -119,10 +119,10 @@ fn an_unread_favourite_in_the_unfocused_pane_says_so_in_that_pane(cx: &mut gpui:
         modifiers,
         click_count: 1,
     });
-    answer(&shell, cx, &[0o040755]);
-    choose(&shell, cx, "addFavourite");
-    validated(&shell, cx, "addFavourite", &[]);
-    let said = shell.read_with(cx, |shell, _| {
+    answer(&shell, &mut cx, &[0o040755]);
+    choose(&shell, &mut cx, "addFavourite");
+    validated(&shell, &mut cx, "addFavourite", &[]);
+    let said = shell.read_with(&cx, |shell, _| {
         let status = |side: usize| shell.panes[side].as_ref().unwrap().status.to_string();
         let unread = shell.locale.catalog.tr("menu.refusal.favourite_unread");
         (shell.focus_side, status(0) == unread, status(1) == unread)
@@ -132,5 +132,5 @@ fn an_unread_favourite_in_the_unfocused_pane_says_so_in_that_pane(cx: &mut gpui:
         (0, false, true),
         "the refusal lands in the clicked pane and the focus stays"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

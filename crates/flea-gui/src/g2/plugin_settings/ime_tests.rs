@@ -12,12 +12,12 @@ use gpui::{
 use std::rc::Rc;
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn input<R>(cx: &mut VisualTestContext, f: impl FnOnce(&mut PlatformInputHandler) -> R) -> R {
     let handle = cx.update(|window, _| window.window_handle());
-    let mut window = cx.cx.test_window(handle);
+    let mut window = cx.cx.platform().window(handle).unwrap();
     let mut input = window
         .take_input_handler()
         .expect("Add Plugin registers its actual source field");
@@ -29,10 +29,10 @@ fn input<R>(cx: &mut VisualTestContext, f: impl FnOnce(&mut PlatformInputHandler
 
 pub(super) fn mounted(
     cx: &mut TestAppContext,
-) -> (Entity<PluginsPane>, Rc<Recorder>, &mut VisualTestContext) {
+) -> (Entity<PluginsPane>, Rc<Recorder>, VisualTestContext) {
     let wire = Rc::new(Recorder::default());
     let sent = wire.clone();
-    let (view, cx) = cx.add_window_view(move |window, cx| {
+    let (view, mut cx) = cx.add_window_view(move |window, cx| {
         let tokens = Tokens::interim(&crate::list::Palette::inherited(
             &window.text_style(),
             crate::palette::Theme::default(),
@@ -53,33 +53,33 @@ pub(super) fn mounted(
         window.focus(&view.focus, cx);
         view
     });
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("enter");
-    draw(cx);
-    let plugin = view.read_with(cx, |view, _| view.plugins.clone().unwrap());
+    draw(&mut cx);
+    let plugin = view.read_with(&cx, |view, _| view.plugins.clone().unwrap());
     (plugin, wire, cx)
 }
 
 #[gpui::test]
 fn i50_settings_plugin_owns_mounted_focus(cx: &mut TestAppContext) {
-    let (plugin, wire, cx) = mounted(cx);
-    plugin.update_in(cx, |plugin, window, cx| {
+    let (plugin, wire, mut cx) = mounted(cx);
+    plugin.update_in(&mut cx, |plugin, window, cx| {
         window.focus(plugin.focus_handle(), cx);
     });
-    draw(cx);
-    input(cx, |input| {
+    draw(&mut cx);
+    input(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "語", None)
     });
     cx.simulate_keystrokes("enter tab down");
-    plugin.read_with(cx, |plugin, _| {
+    plugin.read_with(&cx, |plugin, _| {
         assert!(
             matches!(plugin.page.card(), Card::Add(card) if card.text.is_empty() && !card.busy)
         );
         assert_eq!(plugin.editor.entry.text, "語");
     });
-    input(cx, |input| input.replace_text_in_range(None, "abc"));
+    input(&mut cx, |input| input.replace_text_in_range(None, "abc"));
     cx.simulate_keystrokes("enter");
-    plugin.read_with(cx, |plugin, _| {
+    plugin.read_with(&cx, |plugin, _| {
         assert!(matches!(plugin.page.card(), Card::Add(card) if card.text == "abc" && card.busy));
     });
     let request = flea::jsondoc::parse(&wire.last()).unwrap();
@@ -91,12 +91,12 @@ fn i50_settings_plugin_owns_mounted_focus(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_settings_plugin_source_mounted(cx: &mut TestAppContext) {
-    let (plugin, wire, cx) = mounted(cx);
-    input(cx, |input| {
+    let (plugin, wire, mut cx) = mounted(cx);
+    input(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "https://example.test/語", None)
     });
-    draw(cx);
-    plugin.read_with(cx, |plugin, _| {
+    draw(&mut cx);
+    plugin.read_with(&cx, |plugin, _| {
         let Card::Add(card) = plugin.page.card() else {
             panic!("Add card stays open")
         };
@@ -111,11 +111,17 @@ fn i50_settings_plugin_source_mounted(cx: &mut TestAppContext) {
         before,
         "candidate keys cannot install a preedit"
     );
-    input(cx, |input| {
+    input(&mut cx, |input| {
         input.replace_text_in_range(None, "https://example.test/語")
     });
     let handle = cx.update(|window, _| window.window_handle());
-    let mut retained = cx.cx.test_window(handle).take_input_handler().unwrap();
+    let mut retained = cx
+        .cx
+        .platform()
+        .window(handle)
+        .unwrap()
+        .take_input_handler()
+        .unwrap();
     cx.simulate_keystrokes("enter");
     let request = flea::jsondoc::parse(&wire.last()).unwrap();
     assert_eq!(
@@ -128,7 +134,7 @@ fn i50_settings_plugin_source_mounted(cx: &mut TestAppContext) {
     );
     retained.replace_text_in_range(None, "late");
     assert!(retained.selected_text_range(false).is_none());
-    plugin.read_with(cx, |plugin, _| {
+    plugin.read_with(&cx, |plugin, _| {
         let Card::Add(card) = plugin.page.card() else {
             panic!("busy Add card remains")
         };
@@ -138,16 +144,16 @@ fn i50_settings_plugin_source_mounted(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_settings_plugin_escape_precedes_close(cx: &mut TestAppContext) {
-    let (plugin, wire, cx) = mounted(cx);
-    input(cx, |input| {
+    let (plugin, wire, mut cx) = mounted(cx);
+    input(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "語", None)
     });
     cx.simulate_keystrokes("escape");
-    plugin.read_with(cx, |plugin, _| {
+    plugin.read_with(&cx, |plugin, _| {
         assert!(matches!(plugin.page.card(), Card::Add(_)))
     });
     cx.simulate_keystrokes("escape");
-    plugin.read_with(cx, |plugin, _| assert_eq!(*plugin.page.card(), Card::None));
+    plugin.read_with(&cx, |plugin, _| assert_eq!(*plugin.page.card(), Card::None));
     assert_eq!(
         wire.lines.borrow().len(),
         1,
@@ -157,12 +163,18 @@ fn i50_settings_plugin_escape_precedes_close(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_settings_plugin_retained_handler_cannot_write_reopened_source(cx: &mut TestAppContext) {
-    let (plugin, wire, cx) = mounted(cx);
+    let (plugin, wire, mut cx) = mounted(cx);
     let handle = cx.update(|window, _| window.window_handle());
-    let mut retained = cx.cx.test_window(handle).take_input_handler().unwrap();
+    let mut retained = cx
+        .cx
+        .platform()
+        .window(handle)
+        .unwrap()
+        .take_input_handler()
+        .unwrap();
     cx.simulate_keystrokes("escape enter");
-    draw(cx);
-    input(cx, |input| {
+    draw(&mut cx);
+    input(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "語", None)
     });
     retained.replace_text_in_range(None, "stale");
@@ -170,7 +182,7 @@ fn i50_settings_plugin_retained_handler_cannot_write_reopened_source(cx: &mut Te
     retained.unmark_text();
     retained.paste(gpui::ClipboardItem::new_string("stale".into()));
     assert!(retained.selected_text_range(false).is_none());
-    plugin.read_with(cx, |plugin, _| {
+    plugin.read_with(&cx, |plugin, _| {
         let Card::Add(card) = plugin.page.card() else {
             panic!("Add card reopened")
         };
@@ -178,7 +190,7 @@ fn i50_settings_plugin_retained_handler_cannot_write_reopened_source(cx: &mut Te
         assert_eq!(plugin.editor.entry.text, "語");
         assert!(plugin.editor.entry.marked.is_some());
     });
-    input(cx, |input| {
+    input(&mut cx, |input| {
         input.replace_text_in_range(None, "https://example.test/current")
     });
     cx.simulate_keystrokes("enter");
@@ -192,8 +204,8 @@ fn i50_settings_plugin_retained_handler_cannot_write_reopened_source(cx: &mut Te
 #[gpui::test]
 fn shell_leaves_composing_keys_to_plugin_add_and_edit_cards(cx: &mut TestAppContext) {
     let (backend, _requests) = crate::backend::Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let tokens = Tokens::interim(&crate::list::Palette::inherited(
             &window.text_style(),
             crate::palette::Theme::default(),

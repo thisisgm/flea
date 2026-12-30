@@ -46,20 +46,20 @@ fn refuses(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) {
 }
 
 // Each side's folder was left once from the same row on another line, and is stood in again on its own line.
-fn twice_visited(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_in(cx, "default", "dual");
-    serve(&shell, cx, 0, OWN[0], &folders(TOTAL));
-    let start = asked_on(&shell, cx, 1);
-    serve(&shell, cx, 1, &start, &folders(TOTAL));
-    step(&shell, cx, 1, Step::Open(OWN[1].into()));
-    serve(&shell, cx, 1, OWN[1], &folders(TOTAL));
+fn twice_visited(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_in(cx, "default", "dual");
+    serve(&shell, &mut cx, 0, OWN[0], &folders(TOTAL));
+    let start = asked_on(&shell, &mut cx, 1);
+    serve(&shell, &mut cx, 1, &start, &folders(TOTAL));
+    step(&shell, &mut cx, 1, Step::Open(OWN[1].into()));
+    serve(&shell, &mut cx, 1, OWN[1], &folders(TOTAL));
     for side in [0, 1] {
-        stand(&shell, cx, side, DEEP, 45.);
-        step(&shell, cx, side, Step::OpenCursor);
-        serve(&shell, cx, side, &inside(OWN[side]), &child());
-        step(&shell, cx, side, Step::Open(OWN[side].into()));
-        serve(&shell, cx, side, OWN[side], &folders(TOTAL));
-        stand(&shell, cx, side, DEEP, LINES[side]);
+        stand(&shell, &mut cx, side, DEEP, 45.);
+        step(&shell, &mut cx, side, Step::OpenCursor);
+        serve(&shell, &mut cx, side, &inside(OWN[side]), &child());
+        step(&shell, &mut cx, side, Step::Open(OWN[side].into()));
+        serve(&shell, &mut cx, side, OWN[side], &folders(TOTAL));
+        stand(&shell, &mut cx, side, DEEP, LINES[side]);
     }
     (shell, cx)
 }
@@ -72,48 +72,52 @@ fn lands(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn back_and_up_after_a_swap_return_to_the_line_the_swap_left(cx: &mut TestAppContext) {
     for up in [false, true] {
-        let (shell, cx) = twice_visited(cx);
-        swap(&shell, cx);
-        lands(&shell, cx);
+        let (shell, mut cx) = twice_visited(cx);
+        swap(&shell, &mut cx);
+        lands(&shell, &mut cx);
         for side in [0, 1] {
             let own = OWN[side];
             if up {
-                step(&shell, cx, side, Step::Open(inside(own)));
-                serve(&shell, cx, side, &inside(own), &child());
-                step(&shell, cx, side, Step::Up);
+                step(&shell, &mut cx, side, Step::Open(inside(own)));
+                serve(&shell, &mut cx, side, &inside(own), &child());
+                step(&shell, &mut cx, side, Step::Up);
             } else {
-                step(&shell, cx, side, Step::Back);
+                step(&shell, &mut cx, side, Step::Back);
             }
-            serve(&shell, cx, side, own, &folders(TOTAL));
+            serve(&shell, &mut cx, side, own, &folders(TOTAL));
             let line = (name(DEEP), LINES[side]);
-            assert_eq!(stood(&shell, cx, side), line, "side {side}, up {up}");
+            assert_eq!(stood(&shell, &mut cx, side), line, "side {side}, up {up}");
         }
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn an_undone_swap_marks_no_visit_and_returns_to_the_line(cx: &mut TestAppContext) {
     for refused in [0, 1] {
-        let (shell, cx) = twice_visited(cx);
-        let before = histories(&shell, cx);
-        let shown = [0, 1].map(|side| place(&shell, cx, side));
+        let (shell, mut cx) = twice_visited(cx);
+        let before = histories(&shell, &mut cx);
+        let shown = [0, 1].map(|side| place(&shell, &mut cx, side));
         for history in &before {
             assert!(history.back.iter().all(|entry| !entry.stale));
         }
-        swap(&shell, cx);
-        assert_eq!(histories(&shell, cx)[1], before[1], "the right one waits");
+        swap(&shell, &mut cx);
+        assert_eq!(
+            histories(&shell, &mut cx)[1],
+            before[1],
+            "the right one waits"
+        );
         if refused == 1 {
-            serve(&shell, cx, 0, OWN[1], &folders(TOTAL));
+            serve(&shell, &mut cx, 0, OWN[1], &folders(TOTAL));
         }
-        refuses(&shell, cx, refused);
+        refuses(&shell, &mut cx, refused);
         for (side, own) in OWN.into_iter().enumerate().take(refused + 1) {
-            assert_eq!(asked_on(&shell, cx, side), own);
-            serve(&shell, cx, side, own, &folders(TOTAL));
+            assert_eq!(asked_on(&shell, &mut cx, side), own);
+            serve(&shell, &mut cx, side, own, &folders(TOTAL));
         }
-        assert_eq!(histories(&shell, cx), before, "side {refused} refused");
-        assert_eq!([0, 1].map(|side| place(&shell, cx, side)), shown);
-        close(&shell, cx);
+        assert_eq!(histories(&shell, &mut cx), before, "side {refused} refused");
+        assert_eq!([0, 1].map(|side| place(&shell, &mut cx, side)), shown);
+        close(&shell, &mut cx);
     }
 }
 
@@ -121,28 +125,36 @@ fn an_undone_swap_marks_no_visit_and_returns_to_the_line(cx: &mut TestAppContext
 #[gpui::test]
 fn the_right_pane_returns_to_the_line_it_held_at_its_turn(cx: &mut TestAppContext) {
     for out in [false, true] {
-        let (shell, cx) = twice_visited(cx);
+        let (shell, mut cx) = twice_visited(cx);
         if out {
-            step(&shell, cx, 1, Step::Open(inside(OWN[1])));
-            serve(&shell, cx, 1, &inside(OWN[1]), &child());
-            step(&shell, cx, 1, Step::Open(OWN[1].into()));
+            step(&shell, &mut cx, 1, Step::Open(inside(OWN[1])));
+            serve(&shell, &mut cx, 1, &inside(OWN[1]), &child());
+            step(&shell, &mut cx, 1, Step::Open(OWN[1].into()));
         }
-        swap(&shell, cx);
-        serve(&shell, cx, 1, OWN[1], &folders(TOTAL));
-        stand(&shell, cx, 1, DEEP, 90.);
-        lands(&shell, cx);
-        step(&shell, cx, 1, Step::Open(inside(OWN[1])));
-        serve(&shell, cx, 1, &inside(OWN[1]), &child());
-        step(&shell, cx, 1, Step::Up);
-        serve(&shell, cx, 1, OWN[1], &folders(TOTAL));
-        assert_eq!(stood(&shell, cx, 1), (name(DEEP), 90.), "Up, out {out}");
+        swap(&shell, &mut cx);
+        serve(&shell, &mut cx, 1, OWN[1], &folders(TOTAL));
+        stand(&shell, &mut cx, 1, DEEP, 90.);
+        lands(&shell, &mut cx);
+        step(&shell, &mut cx, 1, Step::Open(inside(OWN[1])));
+        serve(&shell, &mut cx, 1, &inside(OWN[1]), &child());
+        step(&shell, &mut cx, 1, Step::Up);
+        serve(&shell, &mut cx, 1, OWN[1], &folders(TOTAL));
+        assert_eq!(
+            stood(&shell, &mut cx, 1),
+            (name(DEEP), 90.),
+            "Up, out {out}"
+        );
         for path in [inside(OWN[1]), OWN[0].into(), OWN[1].into()] {
-            step(&shell, cx, 1, Step::Back);
-            assert_eq!(asked_on(&shell, cx, 1), path);
-            serve(&shell, cx, 1, &path, &folders(TOTAL));
+            step(&shell, &mut cx, 1, Step::Back);
+            assert_eq!(asked_on(&shell, &mut cx, 1), path);
+            serve(&shell, &mut cx, 1, &path, &folders(TOTAL));
         }
-        assert_eq!(stood(&shell, cx, 1), (name(DEEP), 90.), "Back, out {out}");
-        close(&shell, cx);
+        assert_eq!(
+            stood(&shell, &mut cx, 1),
+            (name(DEEP), 90.),
+            "Back, out {out}"
+        );
+        close(&shell, &mut cx);
     }
 }
 
@@ -150,23 +162,23 @@ fn the_right_pane_returns_to_the_line_it_held_at_its_turn(cx: &mut TestAppContex
 #[gpui::test]
 fn a_return_still_out_keeps_its_line_through_a_swap(cx: &mut TestAppContext) {
     for refused in [false, true] {
-        let (shell, cx) = twice_visited(cx);
-        step(&shell, cx, 0, Step::OpenCursor);
-        serve(&shell, cx, 0, &inside(OWN[0]), &child());
-        step(&shell, cx, 0, Step::Back);
-        let before = histories(&shell, cx);
-        swap(&shell, cx);
+        let (shell, mut cx) = twice_visited(cx);
+        step(&shell, &mut cx, 0, Step::OpenCursor);
+        serve(&shell, &mut cx, 0, &inside(OWN[0]), &child());
+        step(&shell, &mut cx, 0, Step::Back);
+        let before = histories(&shell, &mut cx);
+        swap(&shell, &mut cx);
         if refused {
-            refuses(&shell, cx, 0);
-            assert_eq!(histories(&shell, cx), before);
+            refuses(&shell, &mut cx, 0);
+            assert_eq!(histories(&shell, &mut cx), before);
         } else {
-            lands(&shell, cx);
-            step(&shell, cx, 0, Step::Back);
+            lands(&shell, &mut cx);
+            step(&shell, &mut cx, 0, Step::Back);
         }
-        serve(&shell, cx, 0, OWN[0], &folders(TOTAL));
+        serve(&shell, &mut cx, 0, OWN[0], &folders(TOTAL));
         let line = (name(DEEP), LINES[0]);
-        assert_eq!(stood(&shell, cx, 0), line, "refused {refused}");
-        close(&shell, cx);
+        assert_eq!(stood(&shell, &mut cx, 0), line, "refused {refused}");
+        close(&shell, &mut cx);
     }
 }
 
@@ -218,33 +230,32 @@ fn answers_the_request(
 #[gpui::test]
 fn an_undone_swap_asks_for_the_row_an_up_still_out_owed(cx: &mut TestAppContext) {
     for (side, refused) in [(0, 0), (0, 1), (1, 1)] {
-        let (shell, cx) = twice_visited(cx);
+        let (shell, mut cx) = twice_visited(cx);
         let own = OWN[side];
-        step(&shell, cx, side, Step::OpenCursor);
-        serve(&shell, cx, side, &inside(own), &child());
-        step(&shell, cx, side, Step::Up);
-        let before = histories(&shell, cx);
-        swap(&shell, cx);
+        step(&shell, &mut cx, side, Step::OpenCursor);
+        serve(&shell, &mut cx, side, &inside(own), &child());
+        step(&shell, &mut cx, side, Step::Up);
+        let before = histories(&shell, &mut cx);
+        swap(&shell, &mut cx);
         if refused == 1 {
-            serve(&shell, cx, 0, OWN[1], &folders(TOTAL));
+            serve(&shell, &mut cx, 0, OWN[1], &folders(TOTAL));
         }
         sent();
-        refuses(&shell, cx, refused);
-        assert_eq!(asked_on(&shell, cx, side), own);
-        let select = answers_the_request(&shell, cx, side, own);
+        refuses(&shell, &mut cx, refused);
+        assert_eq!(asked_on(&shell, &mut cx, side), own);
+        let select = answers_the_request(&shell, &mut cx, side, own);
         assert_eq!(select, Some(inside(own)), "side {side}, {refused} refused");
-        serve(&shell, cx, side, own, &folders(TOTAL));
+        serve(&shell, &mut cx, side, own, &folders(TOTAL));
         let line = (name(DEEP), LINES[side]);
-        assert_eq!(stood(&shell, cx, side), line, "{refused} refused");
-        assert_eq!(histories(&shell, cx), before);
-        close(&shell, cx);
+        assert_eq!(stood(&shell, &mut cx, side), line, "{refused} refused");
+        assert_eq!(histories(&shell, &mut cx), before);
+        close(&shell, &mut cx);
     }
 }
 
 // The listing the right pane is out for never answers, so its Waiting screen publishes the folder asked for.
 fn waits(shell: &Entity<Shell>, cx: &mut VisualTestContext, folder: &str) {
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(LISTING_WAIT_MS + 1));
+    cx.advance_clock(std::time::Duration::from_millis(LISTING_WAIT_MS + 1));
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         let pane = &shell.panes[1].as_ref().unwrap().pane;
@@ -298,93 +309,45 @@ fn an_undrawn_right_pane_leaves_its_last_visit_usable(cx: &mut TestAppContext) {
         RefusedThenWaited,
     ] {
         let case = format!("{how:?}");
-        let (shell, cx) = twice_visited(cx);
+        let (shell, mut cx) = twice_visited(cx);
         let refused = matches!(how, Refused | Reopened | RefusedThenWaited);
         if refused {
-            step(&shell, cx, 1, Step::Open("/broken".into()));
-            refuses(&shell, cx, 1);
-            shell.read_with(cx, |shell, _| {
+            step(&shell, &mut cx, 1, Step::Open("/broken".into()));
+            refuses(&shell, &mut cx, 1);
+            shell.read_with(&cx, |shell, _| {
                 let pane = &shell.panes[1].as_ref().unwrap().pane;
                 assert!(!pane.busy());
                 assert_eq!((pane.state.kind, pane.path()), (Kind::Error, OWN[1]));
             });
         } else {
-            step(&shell, cx, 1, Step::Open(inside(OWN[1])));
+            step(&shell, &mut cx, 1, Step::Open(inside(OWN[1])));
             if how == Answered {
-                serve(&shell, cx, 1, &inside(OWN[1]), &child());
+                serve(&shell, &mut cx, 1, &inside(OWN[1]), &child());
             } else {
-                waits(&shell, cx, &inside(OWN[1]));
+                waits(&shell, &mut cx, &inside(OWN[1]));
             }
         }
         if how != Refused {
-            step(&shell, cx, 1, Step::Open(OWN[1].into()));
+            step(&shell, &mut cx, 1, Step::Open(OWN[1].into()));
         }
         if !matches!(how, Refused | Reopened) {
-            waits(&shell, cx, OWN[1]);
+            waits(&shell, &mut cx, OWN[1]);
         }
         if how == Retried {
-            step(&shell, cx, 1, Step::Retry);
-            waits(&shell, cx, OWN[1]);
+            step(&shell, &mut cx, 1, Step::Retry);
+            waits(&shell, &mut cx, OWN[1]);
         }
-        swap(&shell, cx);
-        let (left, visits) = left_right(&shell, cx);
+        swap(&shell, &mut cx);
+        let (left, visits) = left_right(&shell, &mut cx);
         assert_eq!(left, Entry::new(OWN[1], "", 0), "{case}");
         let last = visits.last().unwrap();
         assert_eq!((last.line, last.stale), (Some(LINES[1]), false), "{case}");
-        up_returns_to_its_line(&shell, cx, &case);
-        close(&shell, cx);
+        up_returns_to_its_line(&shell, &mut cx, &case);
+        close(&shell, &mut cx);
     }
 }
 
 // The right pane's Waiting screen can also come up between the press and its turn.
-#[gpui::test]
-fn a_right_pane_that_starts_waiting_before_its_turn_leaves_its_last_visit(cx: &mut TestAppContext) {
-    let (shell, cx) = twice_visited(cx);
-    step(&shell, cx, 1, Step::Open(inside(OWN[1])));
-    serve(&shell, cx, 1, &inside(OWN[1]), &child());
-    step(&shell, cx, 1, Step::Open(OWN[1].into()));
-    swap(&shell, cx);
-    waits(&shell, cx, OWN[1]);
-    let (left, visits) = left_right(&shell, cx);
-    assert_eq!(left, Entry::new(OWN[1], "", 0));
-    let last = visits.last().unwrap();
-    assert_eq!((last.line, last.stale), (Some(LINES[1]), false));
-    up_returns_to_its_line(&shell, cx, "before its turn");
-    close(&shell, cx);
-}
 
-// A reload never leaves the folder, so once its wait clears the rows the visit it began from is still the one left.
-#[gpui::test]
-fn a_slow_reload_leaves_the_visit_it_began_from(cx: &mut TestAppContext) {
-    for (pressed_first, retried) in [(false, false), (false, true), (true, false)] {
-        let case = format!("pressed first {pressed_first}, retried {retried}");
-        let (shell, cx) = twice_visited(cx);
-        step(&shell, cx, 1, Step::Reload);
-        if pressed_first {
-            swap(&shell, cx);
-        }
-        waits(&shell, cx, OWN[1]);
-        if retried {
-            step(&shell, cx, 1, Step::Retry);
-            waits(&shell, cx, OWN[1]);
-        }
-        if !pressed_first {
-            swap(&shell, cx);
-        }
-        let (left, visits) = left_right(&shell, cx);
-        let reloaded = Entry {
-            line: Some(LINES[1]),
-            ..Entry::new(OWN[1], name(DEEP), DEEP)
-        };
-        assert_eq!(left, reloaded, "{case}");
-        assert!(visits.iter().all(|entry| entry.stale), "{case}: {visits:?}");
-        up_returns_to_its_line(&shell, cx, &case);
-        for path in [inside(OWN[1]), OWN[0].into(), OWN[1].into()] {
-            step(&shell, cx, 1, Step::Back);
-            assert_eq!(asked_on(&shell, cx, 1), path);
-            serve(&shell, cx, 1, &path, &folders(TOTAL));
-        }
-        assert_eq!(stood(&shell, cx, 1), (name(DEEP), LINES[1]), "Back, {case}");
-        close(&shell, cx);
-    }
-}
+#[path = "return_swap_tests_unpresented_visits.rs"]
+mod unpresented_visits;

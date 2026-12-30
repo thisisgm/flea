@@ -19,7 +19,7 @@ fn press(cx: &mut TestAppContext, handle: WindowHandle<Shell>, name: &str) {
             );
         })
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 #[gpui::test]

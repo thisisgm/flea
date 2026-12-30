@@ -111,13 +111,14 @@ fn backdrop_fallback_ignores_noise_and_preserves_faint_watermarks() {
 
 #[test]
 fn backdrop_animation_looks_past_an_empty_lead_frame() {
-    let blank = image::Frame::new(image::RgbaImage::new(12, 12));
+    let blank = crate::image_frame::timed(image::RgbaImage::new(12, 12), std::time::Duration::ZERO)
+        .unwrap();
     let mut pixels = image::RgbaImage::new(12, 12);
     for i in 0..12 {
         pixels.put_pixel(i, i, image::Rgba([0, 0, 0, 255]));
     }
-    let ink = image::Frame::new(pixels);
-    let image = RenderImage::new(vec![blank.clone(), blank.clone(), blank, ink]);
+    let ink = crate::image_frame::timed(pixels, std::time::Duration::ZERO).unwrap();
+    let image = RenderImage::from_frames([blank.clone(), blank.clone(), blank, ink]);
     assert_eq!(resolve(&analyze(&image), 0), Light);
 }
 

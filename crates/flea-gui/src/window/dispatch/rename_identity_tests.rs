@@ -21,10 +21,10 @@ fn row_identity(shell: &mut crate::state::Shell, source: Option<&str>) {
 
 #[gpui::test]
 fn inline_rename_keeps_the_identity_of_the_row_that_opened_the_editor(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
-    shell.update(cx, |shell, _| row_identity(shell, Some("7:77:32768")));
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    shell.update(&mut cx, |shell, _| row_identity(shell, Some("7:77:32768")));
     cx.simulate_keystrokes("r");
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         row_identity(shell, Some("9:99:32768"));
     });
     cx.simulate_input("draft");
@@ -35,15 +35,15 @@ fn inline_rename_keeps_the_identity_of_the_row_that_opened_the_editor(cx: &mut T
         flea::json::field_str(&requests[0], "source").as_deref(),
         Some("7:77:32768")
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_row_without_identity_waits_for_the_snapshot_before_its_editor_opens(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
-    shell.update(cx, |shell, _| row_identity(shell, None));
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    shell.update(&mut cx, |shell, _| row_identity(shell, None));
     cx.simulate_keystrokes("f2");
-    assert!(editing(&shell, cx).is_none());
+    assert!(editing(&shell, &mut cx).is_none());
     cx.simulate_keystrokes("enter");
     let requests = sent(&mut lines);
     assert_eq!(requests.len(), 1);
@@ -54,19 +54,19 @@ fn a_row_without_identity_waits_for_the_snapshot_before_its_editor_opens(cx: &mu
     let id = flea::json::field_usize(&requests[0], "id").unwrap();
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Operations(format!(
             r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
         )),
     );
-    assert!(editing(&shell, cx).is_some());
+    assert!(editing(&shell, &mut cx).is_some());
     cx.simulate_input("draft");
     cx.simulate_keystrokes("enter");
     let requests = sent(&mut lines);
     assert_eq!(flea::json::field_usize(&requests[0], "menuId"), Some(id));
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Refused {
             operation: "rename".into(),
             path: "/files/notes.txt".into(),
@@ -74,7 +74,7 @@ fn a_row_without_identity_waits_for_the_snapshot_before_its_editor_opens(cx: &mu
             mode: 0,
         },
     );
-    let error = shell.read_with(cx, |shell, _| {
+    let error = shell.read_with(&cx, |shell, _| {
         shell.rename.edit.as_ref().unwrap().error.clone()
     });
     assert_eq!(error, "Item changed; reopen Rename.");
@@ -82,13 +82,13 @@ fn a_row_without_identity_waits_for_the_snapshot_before_its_editor_opens(cx: &mu
     assert!(sent(&mut lines)
         .iter()
         .any(|line| flea::json::field_str(line, "op").as_deref() == Some("close")));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_cancelled_identity_snapshot_cannot_open_a_late_editor(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = super::ready_root(cx, "default");
-    shell.update(cx, |shell, _| row_identity(shell, None));
+    let (shell, mut cx, mut lines) = super::ready_root(cx, "default");
+    shell.update(&mut cx, |shell, _| row_identity(shell, None));
     cx.simulate_keystrokes("f2");
     let requests = sent(&mut lines);
     let id = flea::json::field_usize(&requests[0], "id").unwrap();
@@ -96,16 +96,16 @@ fn a_cancelled_identity_snapshot_cannot_open_a_late_editor(cx: &mut TestAppConte
     cx.simulate_keystrokes("escape");
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Operations(format!(
             r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
         )),
     );
-    assert!(editing(&shell, cx).is_none());
+    assert!(editing(&shell, &mut cx).is_none());
     assert!(sent(&mut lines)
         .iter()
         .any(|line| flea::json::field_str(line, "op").as_deref() == Some("close")));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // Opens F2 on the identity-less cursor row and returns the snapshot id it asked for.
@@ -133,50 +133,50 @@ fn closed(lines: &mut super::Lines, id: usize) -> bool {
 
 #[gpui::test]
 fn a_refused_identity_snapshot_says_why_and_opens_no_editor(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = super::ready_root(cx, "default");
-    let id = snapshot_pending(&shell, cx, &mut lines);
+    let (shell, mut cx, mut lines) = super::ready_root(cx, "default");
+    let id = snapshot_pending(&shell, &mut cx, &mut lines);
     cx.simulate_keystrokes("d r");
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Operations(format!(
             r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":false,"error":"Selected items changed; reopen the menu."}}"#
         )),
     );
-    assert!(editing(&shell, cx).is_none());
+    assert!(editing(&shell, &mut cx).is_none());
     assert_eq!(
-        read(&shell, cx, "lastMessage", &[]),
+        read(&shell, &mut cx, "lastMessage", &[]),
         "Item changed; reopen Rename."
     );
     assert!(closed(&mut lines, id));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_snapshot_answered_after_the_cursor_moved_opens_no_editor(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = super::ready_root(cx, "default");
-    let id = snapshot_pending(&shell, cx, &mut lines);
+    let (shell, mut cx, mut lines) = super::ready_root(cx, "default");
+    let id = snapshot_pending(&shell, &mut cx, &mut lines);
     cx.simulate_keystrokes("d r");
-    set_cursor(&shell, cx, 1);
+    set_cursor(&shell, &mut cx, 1);
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Operations(format!(
             r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
         )),
     );
-    assert!(editing(&shell, cx).is_none());
-    assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
+    assert!(editing(&shell, &mut cx).is_none());
+    assert_eq!(read(&shell, &mut cx, "lastMessage", &[]), "");
     assert!(closed(&mut lines, id));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_drained_backend_cancels_the_identity_snapshot(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
-    let id = snapshot_pending(&shell, cx, &mut lines);
-    receive(&shell, cx, Event::Drained);
-    assert!(shell.read_with(cx, |shell, _| !shell.panes[0]
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    let id = snapshot_pending(&shell, &mut cx, &mut lines);
+    receive(&shell, &mut cx, Event::Drained);
+    assert!(shell.read_with(&cx, |shell, _| !shell.panes[0]
         .as_ref()
         .unwrap()
         .nav
@@ -184,38 +184,38 @@ fn a_drained_backend_cancels_the_identity_snapshot(cx: &mut TestAppContext) {
         .rename_pending));
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Operations(format!(
             r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
         )),
     );
-    assert!(editing(&shell, cx).is_none());
-    close(&shell, cx);
+    assert!(editing(&shell, &mut cx).is_none());
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn typing_while_identity_is_pending_replaces_the_stem(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = super::ready_root(cx, "default");
-    let id = snapshot_pending(&shell, cx, &mut lines);
+    let (shell, mut cx, mut lines) = super::ready_root(cx, "default");
+    let id = snapshot_pending(&shell, &mut cx, &mut lines);
     cx.simulate_keystrokes("d r enter");
-    assert!(editing(&shell, cx).is_none());
+    assert!(editing(&shell, &mut cx).is_none());
     assert!(sent(&mut lines).is_empty(), "waiting Enter never submits");
 
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Operations(format!(
             r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
         )),
     );
-    super::draw(cx);
-    assert_eq!(editing(&shell, cx).unwrap().1, "dr.txt");
+    super::draw(&mut cx);
+    assert_eq!(editing(&shell, &mut cx).unwrap().1, "dr.txt");
     assert!(sent(&mut lines).is_empty(), "waiting Enter is not replayed");
     cx.simulate_keystrokes("a f t enter");
-    assert_eq!(editing(&shell, cx).unwrap().1, "draft.txt");
+    assert_eq!(editing(&shell, &mut cx).unwrap().1, "draft.txt");
     let requests = sent(&mut lines);
     assert_eq!(flea::json::field_usize(&requests[0], "menuId"), Some(id));
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // The snapshot answers while an input method composes after "d"; `end` finishes that composition, before or after a frame.
@@ -228,8 +228,8 @@ fn composed_across_the_snapshot(
         &mut gpui::Context<crate::state::Shell>,
     ),
 ) -> String {
-    let (shell, cx, mut lines) = super::ready_root(cx, "default");
-    let id = snapshot_pending(&shell, cx, &mut lines);
+    let (shell, mut cx, mut lines) = super::ready_root(cx, "default");
+    let id = snapshot_pending(&shell, &mut cx, &mut lines);
     cx.simulate_keystrokes("d");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -238,15 +238,15 @@ fn composed_across_the_snapshot(
     });
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Operations(format!(
             r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
         )),
     );
     if drawn {
-        super::draw(cx);
+        super::draw(&mut cx);
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let entry = &shell.rename.edit.as_ref().unwrap().entry;
         assert_eq!(entry.text, "dにほ.txt");
         assert_eq!(
@@ -255,13 +255,13 @@ fn composed_across_the_snapshot(
         );
     });
     cx.update(|window, cx| shell.update(cx, |shell, cx| end(shell, window, cx)));
-    super::draw(cx);
-    let text = shell.read_with(cx, |shell, _| {
+    super::draw(&mut cx);
+    let text = shell.read_with(&cx, |shell, _| {
         let entry = &shell.rename.edit.as_ref().unwrap().entry;
         assert_eq!(entry.marked, None);
         entry.text.clone()
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
     text
 }
 

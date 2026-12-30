@@ -229,7 +229,10 @@ impl Filename {
             }
             "c" | "x" if command => {
                 if let Some(text) = self.entry.copyable() {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        gpui::ClipboardItem::new_string(text.to_owned()),
+                    );
                     if key == "x" {
                         self.entry.replace(None, "");
                         self.changed(cx);

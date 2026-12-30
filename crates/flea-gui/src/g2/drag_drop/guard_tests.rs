@@ -336,15 +336,16 @@ fn another_apps_files_still_enter_in_every_mode() {
 fn a_tab_still_drags_in_every_mode(cx: &mut TestAppContext) {
     for mode in GUARDED {
         let (backend, _requests) = crate::backend::Backend::test_channel();
-        let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+        let (shell, mut cx) =
+            cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 shell.launch.settings.data = flea::jsondoc::parse(&stored(mode)).unwrap();
                 shell.tab_action("tabNew", window, cx);
             })
         });
-        cx.run_until_parked();
-        let tab = shell.read_with(cx, |shell, _| {
+        cx.run_until_parked_with_frame();
+        let tab = shell.read_with(&cx, |shell, _| {
             assert_eq!(shell.strip.tabs[0].count(), 2);
             shell.strip.bounds.get().unwrap().origin
                 + point(
@@ -352,12 +353,12 @@ fn a_tab_still_drags_in_every_mode(cx: &mut TestAppContext) {
                     px(13.),
                 )
         });
-        press(cx, tab, PLAIN);
-        travel(cx, tab + point(px(6.), px(0.)), PLAIN);
-        shell.read_with(cx, |shell, cx| {
+        press(&mut cx, tab, PLAIN);
+        travel(&mut cx, tab + point(px(6.), px(0.)), PLAIN);
+        shell.read_with(&cx, |shell, cx| {
             assert!(cx.has_active_drag(), "{mode}: the tab is held");
             assert!(shell.strip.bar.drag_from.is_some(), "{mode}");
         });
-        release(cx, tab, PLAIN);
+        release(&mut cx, tab, PLAIN);
     }
 }

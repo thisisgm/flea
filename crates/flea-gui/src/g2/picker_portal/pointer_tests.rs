@@ -11,11 +11,12 @@ pub(super) fn seed(f: &mut Fixture) {
         r#"{"t":"listed","n":1000,"path":"/d/sub"}"#.into(),
     ));
     f.listing.say(Line::Reply(r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"a.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-x-generic"}]}"#.into()));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
 }
 
 pub(super) fn path_click(f: &mut Fixture, padding: bool) {
     let path = f.update(|picker, cx| picker.browse.path_view(cx));
+    f.cx.run_until_parked_with_frame();
     let bounds =
         f.cx.update(|_, cx| path.read(cx).paint.borrow().strips[0].unwrap());
     // The leaf crumb and the padding after it are inert; a parent crumb navigates instead (issue 354).
@@ -28,8 +29,10 @@ pub(super) fn path_click(f: &mut Fixture, padding: bool) {
         });
         bounds.left() + px(left + width / 2.)
     };
-    f.cx.simulate_click(point(x, bounds.center().y), Modifiers::none());
-    f.cx.run_until_parked();
+    let at = point(x, bounds.center().y);
+    f.cx.simulate_mouse_move(at, None, Modifiers::none());
+    f.cx.simulate_click(at, Modifiers::none());
+    f.cx.run_until_parked_with_frame();
     f.cx.update(|window, cx| {
         let path = path.read(cx);
         assert!(
@@ -269,7 +272,7 @@ fn bfx_picker_grid_zoom_respects_preference_and_surface(cx: &mut TestAppContext)
     );
     let on = flea::jsondoc::parse(r#"{"preview":{"ctrlZoom":true}}"#).unwrap();
     f.update(|picker, cx| picker.apply_settings(&on, cx));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let at = f.cx.debug_bounds("picker-grid-view").unwrap().center();
     let modifiers = Modifiers {
         control: true,

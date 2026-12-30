@@ -80,8 +80,12 @@ fn copy_address_never_copies_the_folder_under_a_page(cx: &mut TestAppContext) {
     for place in COVERS {
         rig.enter(place, 0);
         for way in ["pointer", "keyboard", "button"] {
-            rig.cx
-                .update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(kept.into())));
+            rig.cx.update(|_, cx| {
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(kept.into()),
+                )
+            });
             match way {
                 "pointer" => {
                     rig.cx
@@ -93,7 +97,9 @@ fn copy_address_never_copies_the_folder_under_a_page(cx: &mut TestAppContext) {
                 _ => press(&mut rig, "copyAddress"),
             }
             rig.draw();
-            let held = rig.cx.update(|_, cx| cx.read_from_clipboard());
+            let held = rig
+                .cx
+                .update(|_, cx| cx.read_clipboard(gpui::ClipboardKind::Standard));
             assert_eq!(
                 held.and_then(|item| item.text()).as_deref(),
                 Some(kept),
@@ -105,7 +111,9 @@ fn copy_address_never_copies_the_folder_under_a_page(cx: &mut TestAppContext) {
         }
     }
     press(&mut rig, "copyAddress");
-    let held = rig.cx.update(|_, cx| cx.read_from_clipboard());
+    let held = rig
+        .cx
+        .update(|_, cx| cx.read_clipboard(gpui::ClipboardKind::Standard));
     assert_eq!(
         held.and_then(|item| item.text()).as_deref(),
         Some("/files"),
@@ -125,7 +133,7 @@ fn the_first_back_reveals_the_folder_under_every_page(cx: &mut TestAppContext) {
                     let step = crate::window::navigate::Step::Open("/files/next".into());
                     shell.user_step(0, step, window, cx).unwrap();
                 });
-                let (shell, cx) = (rig.shell.clone(), &mut *rig.cx);
+                let (shell, cx) = (rig.shell.clone(), &mut rig.cx);
                 land(&shell, cx, "/files/next", vec![row("inside", false)], 3);
             }
             let under = if history { "/files/next" } else { "/files" };
@@ -177,7 +185,7 @@ fn the_share_browsers_header_is_passive(cx: &mut TestAppContext) {
             }
         }
         let shell = rig.shell.clone();
-        let menu = crate::window::u07_tests::read(&shell, rig.cx, "contextMenuVisible", &[]);
+        let menu = crate::window::u07_tests::read(&shell, &mut rig.cx, "contextMenuVisible", &[]);
         let asks = sent()
             .into_iter()
             .filter(|line| !line.contains(r#""c":"fsinfo""#))
@@ -218,7 +226,7 @@ fn a_slow_trash_keeps_its_header_where_the_rows_land(cx: &mut TestAppContext) {
         };
         rig.draw();
         let wait = std::time::Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS);
-        rig.cx.executor().advance_clock(wait);
+        rig.cx.advance_clock(wait);
         rig.cx.run_until_parked();
         rig.draw();
         let reading = rig.edit(|shell, _, cx| {
@@ -229,9 +237,7 @@ fn a_slow_trash_keeps_its_header_where_the_rows_land(cx: &mut TestAppContext) {
         let slow = name(&mut rig).expect("the header stands while Trash reads");
         rig.trash_answer("list", r#", "total":1,"start":0,"present":["trash:///a"],"rows":[{"uri":"trash:///a","original":"/files/a.txt","identity":"a","size":6}]"#);
         rig.trash_answer("summary", r#", "bytes":6,"partial":false"#);
-        rig.cx
-            .executor()
-            .advance_clock(std::time::Duration::from_secs(1));
+        rig.cx.advance_clock(std::time::Duration::from_secs(1));
         rig.cx.run_until_parked();
         rig.draw();
         assert_eq!(Some(slow), name(&mut rig), "{view:?} side {side}");

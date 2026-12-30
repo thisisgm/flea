@@ -1,13 +1,12 @@
 use crate::{backend::Event, state::Shell};
 use flea::{jsondoc::Json, protocol::RowFacts};
-use gpui::{AppContext, Context, TestAppContext, TestDispatcher, Window, WindowHandle};
+use gpui::{AppContext, Context, TestAppContext, Window, WindowHandle};
 
 pub(super) fn context() -> TestAppContext {
-    TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    )
+    TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build()
 }
 
 pub(super) fn row(name: &str, dir: bool) -> RowFacts {
@@ -30,7 +29,7 @@ pub(super) fn change(
 pub(super) fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

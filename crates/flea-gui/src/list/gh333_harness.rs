@@ -87,7 +87,7 @@ pub(super) fn open(
     cx: &mut gpui::TestAppContext,
     data: Json,
     width: f32,
-) -> (Entity<Shell>, &mut VisualTestContext, Arc<AtomicUsize>) {
+) -> (Entity<Shell>, VisualTestContext, Arc<AtomicUsize>) {
     let launch = Launch::resolve(
         Settings::from_json(data),
         Arguments {
@@ -116,10 +116,10 @@ pub(super) fn open(
             monitor: None,
         })
     });
-    let (shell, vcx) =
+    let (shell, mut vcx) =
         cx.add_window_view(|window, cx| Shell::new(launch, locale, events, window, cx));
     let done = Arc::new(AtomicUsize::new(0));
-    shell.update(vcx, |shell, _| {
+    shell.update(&mut vcx, |shell, _| {
         let writer = &shell.panes[0].as_ref().unwrap().nav.writer;
         assert_eq!(writer.borrow().sent, 0, "the launch wrote preferences");
         // Live but never run, so a remembered edge stays readable as its patch and nothing leaves the root.
@@ -147,8 +147,8 @@ pub(super) fn open(
         })
     });
     for _ in 0..4 {
-        vcx.executor().advance_clock(Duration::from_millis(400));
-        draw(vcx);
+        vcx.advance_clock(Duration::from_millis(400));
+        draw(&mut vcx);
     }
     (shell, vcx, done)
 }
@@ -156,7 +156,7 @@ pub(super) fn open(
 pub(super) fn draw(vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     vcx.run_until_parked();
 }

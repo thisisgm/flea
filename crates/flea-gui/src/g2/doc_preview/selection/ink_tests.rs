@@ -213,7 +213,7 @@ fn draw_span_paints_selected_ink(cx: &mut gpui::TestAppContext) {
     let painted = cx
         .update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            painted_inks(|| window.draw(cx).clear(cx))
+            painted_inks(|| window.draw(cx))
         })
         .unwrap();
     let selected = selected_ink(theme.muted, &theme);

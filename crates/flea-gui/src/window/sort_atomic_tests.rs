@@ -16,7 +16,7 @@ fn frame(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     });
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
@@ -98,25 +98,25 @@ fn sort0400_own_settings_echo_never_blanks_or_relists_before_or_after_sorted_row
     cx: &mut TestAppContext,
 ) {
     let (backend, mut requests) = Backend::test_lines();
-    let (shell, cx) = mount(backend, cx, true);
+    let (shell, mut cx) = mount(backend, cx, true);
     commands(&mut requests);
-    let before = frame(&shell, cx);
+    let before = frame(&shell, &mut cx);
     cx.simulate_keystrokes("s");
     let mut sent = commands(&mut requests);
-    let document = saved_sort(&shell, cx);
-    loaded(&shell, cx, document.clone());
+    let document = saved_sort(&shell, &cx);
+    loaded(&shell, &mut cx, document.clone());
     for _ in 0..14 {
-        cx.executor().advance_clock(Duration::from_millis(10));
+        cx.advance_clock(Duration::from_millis(10));
         cx.run_until_parked();
         assert_eq!(
-            frame(&shell, cx),
+            frame(&shell, &mut cx),
             before,
             "old rows must stay through a sort longer than the listing hold cap"
         );
     }
-    land(&shell, cx, "/work", 4, &["Empty", "A"]);
-    assert_eq!(frame(&shell, cx), ["Empty", "A"]);
-    loaded(&shell, cx, document);
+    land(&shell, &mut cx, "/work", 4, &["Empty", "A"]);
+    assert_eq!(frame(&shell, &mut cx), ["Empty", "A"]);
+    loaded(&shell, &mut cx, document);
     sent.extend(commands(&mut requests));
     assert_eq!(count(&sent, "sort"), 1);
     assert_eq!(
@@ -129,7 +129,7 @@ fn sort0400_own_settings_echo_never_blanks_or_relists_before_or_after_sorted_row
         0,
         "our saved folder sort must not trigger a second listing"
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!((host.pane.cursor, host.pane.scroll_y), (0, 0.));
         assert!(host.selected.is_empty());
@@ -142,7 +142,7 @@ fn sort0400_scrolled_sort_keeps_complete_old_frames_until_atomic_top_replacement
     cx: &mut TestAppContext,
 ) {
     let (backend, mut requests) = Backend::test_lines();
-    let (shell, cx) = mount(backend, cx, true);
+    let (shell, mut cx) = mount(backend, cx, true);
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
@@ -157,11 +157,11 @@ fn sort0400_scrolled_sort_keeps_complete_old_frames_until_atomic_top_replacement
             });
         })
     });
-    frame(&shell, cx);
+    frame(&shell, &mut cx);
     cx.simulate_keystrokes("shift-g");
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -189,16 +189,16 @@ fn sort0400_scrolled_sort_keeps_complete_old_frames_until_atomic_top_replacement
             );
         })
     });
-    let before = frame(&shell, cx);
+    let before = frame(&shell, &mut cx);
     commands(&mut requests);
-    let windows = shell.read_with(cx, |shell, _| {
+    let windows = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.requests.sent
     });
     cx.simulate_keystrokes("s");
     for _ in 0..14 {
-        cx.executor().advance_clock(Duration::from_millis(10));
+        cx.advance_clock(Duration::from_millis(10));
         cx.run_until_parked();
-        assert_eq!(frame(&shell, cx), before);
+        assert_eq!(frame(&shell, &mut cx), before);
     }
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -214,7 +214,7 @@ fn sort0400_scrolled_sort_keeps_complete_old_frames_until_atomic_top_replacement
         })
     });
     assert_eq!(
-        frame(&shell, cx),
+        frame(&shell, &mut cx),
         before,
         "the listed half must not move the viewport"
     );
@@ -237,7 +237,7 @@ fn sort0400_scrolled_sort_keeps_complete_old_frames_until_atomic_top_replacement
             );
         })
     });
-    let after = frame(&shell, cx);
+    let after = frame(&shell, &mut cx);
     assert_ne!(before, after);
     assert_eq!(after[0], "file-001999.txt");
     let sent = commands(&mut requests);
@@ -249,7 +249,7 @@ fn sort0400_scrolled_sort_keeps_complete_old_frames_until_atomic_top_replacement
         ),
         (1, 1, 0)
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.pane.requests.sent, windows,
@@ -263,12 +263,12 @@ fn sort0400_scrolled_sort_keeps_complete_old_frames_until_atomic_top_replacement
 #[gpui::test]
 fn sort0400_external_settings_relists_without_replacing_explicit_sort(cx: &mut TestAppContext) {
     let (backend, mut requests) = Backend::test_lines();
-    let (shell, cx) = mount(backend, cx, true);
+    let (shell, mut cx) = mount(backend, cx, true);
     commands(&mut requests);
     cx.simulate_keystrokes("s");
-    let document = saved_sort(&shell, cx);
-    land(&shell, cx, "/work", 4, &["Empty", "A"]);
-    loaded(&shell, cx, document.clone());
+    let document = saved_sort(&shell, &cx);
+    land(&shell, &mut cx, "/work", 4, &["Empty", "A"]);
+    loaded(&shell, &mut cx, document.clone());
     commands(&mut requests);
     let document = flea::uistate::patched(
         &document,
@@ -278,7 +278,7 @@ fn sort0400_external_settings_relists_without_replacing_explicit_sort(cx: &mut T
         .unwrap(),
     )
     .unwrap();
-    loaded(&shell, cx, document);
+    loaded(&shell, &mut cx, document);
     let sent = commands(&mut requests);
     assert_eq!(
         count(&sent, "list"),
@@ -291,9 +291,9 @@ fn sort0400_external_settings_relists_without_replacing_explicit_sort(cx: &mut T
         .unwrap();
     assert_eq!(list.get("by").and_then(Json::as_str), Some("size"));
     assert_eq!(list.get("hidden").and_then(Json::as_bool), Some(true));
-    land(&shell, cx, "/work", 5, &["A", "Empty"]);
-    assert_eq!(frame(&shell, cx), ["A", "Empty"]);
-    shell.read_with(cx, |shell, _| {
+    land(&shell, &mut cx, "/work", 5, &["A", "Empty"]);
+    assert_eq!(frame(&shell, &mut cx), ["A", "Empty"]);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.nav.drawn_order(),
@@ -320,7 +320,7 @@ fn sort0400_failed_folder_save_keeps_retry_and_other_window_choices(cx: &mut Tes
         Arc,
     };
     let (backend, mut requests) = Backend::test_lines();
-    let (shell, cx) = mount(backend, cx, true);
+    let (shell, mut cx) = mount(backend, cx, true);
     let done = Arc::new(AtomicUsize::new(0));
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
@@ -329,21 +329,21 @@ fn sort0400_failed_folder_save_keeps_retry_and_other_window_choices(cx: &mut Tes
     });
     commands(&mut requests);
     cx.simulate_keystrokes("s");
-    let saved = saved_sort(&shell, cx);
-    land(&shell, cx, "/work", 4, &["Empty", "A"]);
+    let saved = saved_sort(&shell, &cx);
+    land(&shell, &mut cx, "/work", 4, &["Empty", "A"]);
     commands(&mut requests);
     // The folder worker has not acknowledged its failed write. A stale disk read keeps its retry.
-    loaded(&shell, cx, flea::uistate::from_file("{}"));
+    loaded(&shell, &mut cx, flea::uistate::from_file("{}"));
     assert_eq!(count(&commands(&mut requests), "list"), 0);
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.nav.writer.borrow_mut().owed().len(), 1);
         assert_eq!(host.nav.drawn_order().key, "size");
     });
-    assert_eq!(frame(&shell, cx), ["Empty", "A"]);
+    assert_eq!(frame(&shell, &mut cx), ["Empty", "A"]);
     // A successful retry retires only our patch, then another window's folder change still arrives.
     done.store(1, Ordering::Release);
-    loaded(&shell, cx, saved.clone());
+    loaded(&shell, &mut cx, saved.clone());
     assert_eq!(count(&commands(&mut requests), "list"), 0);
     let external = flea::uistate::patched(
         &saved,
@@ -351,10 +351,10 @@ fn sort0400_failed_folder_save_keeps_retry_and_other_window_choices(cx: &mut Tes
             .unwrap(),
     )
     .unwrap();
-    loaded(&shell, cx, external);
+    loaded(&shell, &mut cx, external);
     let sent = commands(&mut requests);
     assert_eq!(count(&sent, "list"), 1);
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.nav.writer.borrow_mut().owed().is_empty());
         assert_eq!(
@@ -362,6 +362,6 @@ fn sort0400_failed_folder_save_keeps_retry_and_other_window_choices(cx: &mut Tes
             "mtime"
         );
     });
-    land(&shell, cx, "/work", 5, &["Empty", "A"]);
-    assert_eq!(frame(&shell, cx), ["Empty", "A"]);
+    land(&shell, &mut cx, "/work", 5, &["Empty", "A"]);
+    assert_eq!(frame(&shell, &mut cx), ["Empty", "A"]);
 }

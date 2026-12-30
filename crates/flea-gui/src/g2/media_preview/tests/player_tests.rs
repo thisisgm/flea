@@ -278,7 +278,7 @@ fn pv3_strip_input_seeks_on_release_and_keeps_the_level_once(cx: &mut TestAppCon
     );
     send(cx, &script, Event::Playing);
     script.take_commands();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let input = |inputs: &[StripInput], window: &mut gpui::VisualTestContext| {
         for input in inputs {
             window.update(|window, cx| {
@@ -292,30 +292,30 @@ fn pv3_strip_input_seeks_on_release_and_keeps_the_level_once(cx: &mut TestAppCon
             StripInput::ScrubMove(0.4),
             StripInput::ScrubMove(0.5),
         ],
-        window,
+        &mut window,
     );
-    let view = player.read_with(window, |player, cx| player.strip_view(false, cx));
+    let view = player.read_with(&window, |player, cx| player.strip_view(false, cx));
     assert_eq!(
         view.scrub,
         Some(0.5),
         "the track draws from the pointer while dragging"
     );
     assert!(script.take_commands().is_empty(), "no seek while dragging");
-    input(&[StripInput::ScrubRelease], window);
+    input(&[StripInput::ScrubRelease], &mut window);
     assert_eq!(script.take_commands(), [Command::Seek(5_000)]);
-    input(&[StripInput::Wheel { up: true }], window);
+    input(&[StripInput::Wheel { up: true }], &mut window);
     assert_eq!(script.take_commands(), [Command::Seek(6_000)]);
     input(
         &[StripInput::LevelPress(30), StripInput::LevelMove(40)],
-        window,
+        &mut window,
     );
     window.run_until_parked();
     assert!(kept.borrow().is_empty(), "a press writes nothing");
     assert_eq!(
-        player.read_with(window, |player, cx| player.strip_view(false, cx).level),
+        player.read_with(&window, |player, cx| player.strip_view(false, cx).level),
         40
     );
-    input(&[StripInput::LevelRelease], window);
+    input(&[StripInput::LevelRelease], &mut window);
     window.run_until_parked();
     assert_eq!(*kept.borrow(), [40]);
     let commands = script.take_commands();
@@ -323,15 +323,17 @@ fn pv3_strip_input_seeks_on_release_and_keeps_the_level_once(cx: &mut TestAppCon
         commands.contains(&Command::Gain(flea::ui_logic_media_preview::gain(40))),
         "{commands:?}"
     );
-    input(&[StripInput::Toggle], window);
+    input(&[StripInput::Toggle], &mut window);
     assert_eq!(script.take_commands(), [Command::Pause]);
-    player.update(window, |player, cx| player.key(MediaKey::Seek(-9_000), cx));
+    player.update(&mut window, |player, cx| {
+        player.key(MediaKey::Seek(-9_000), cx)
+    });
     assert_eq!(
         script.take_commands(),
         [Command::Seek(0)],
         "a seek clamps to the clip"
     );
-    player.update(window, |player, cx| player.key(MediaKey::Mute, cx));
+    player.update(&mut window, |player, cx| player.key(MediaKey::Mute, cx));
     window.run_until_parked();
     assert!(window.update(|_, cx| MediaSound::get(cx).muted));
     assert!(script.take_commands().contains(&Command::Mute(true)));

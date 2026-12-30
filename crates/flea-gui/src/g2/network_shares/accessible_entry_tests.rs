@@ -11,7 +11,7 @@ use std::ops::Range;
 
 fn settle(visual: &mut VisualTestContext) {
     for _ in 0..2 {
-        visual.update(|window, cx| window.draw(cx).clear(cx));
+        visual.update(|window, cx| window.draw(cx));
     }
 }
 
@@ -37,20 +37,20 @@ fn painted(
 
 /// Each assistive selection must draw exactly as the same keyboard selection does.
 fn check(cx: &mut TestAppContext, value: &str, cases: &[(usize, usize, &str)]) {
-    let (card, _, visual) = open(cx);
+    let (card, _, mut visual) = open(cx);
     visual.simulate_accessibility_activation();
-    focus(visual, &card, Focus::Host);
+    focus(&mut visual, &card, Focus::Host);
     visual.simulate_input(value);
-    let mut before = painted(visual, &card);
+    let mut before = painted(&mut visual, &card);
     for &(anchor, target, keys) in cases {
-        select(visual, anchor, target);
-        let assistive = painted(visual, &card);
+        select(&mut visual, anchor, target);
+        let assistive = painted(&mut visual, &card);
         assert_ne!(assistive.1, before.1, "{keys}: the old drawing stayed");
         assert_eq!(assistive.1.len(), 1, "one caret or selection");
         assert_eq!(assistive.1[0].w > 1., anchor != target, "{keys}");
         visual.simulate_keystrokes("end");
         visual.simulate_keystrokes(keys);
-        assert_eq!(assistive, painted(visual, &card), "{keys}");
+        assert_eq!(assistive, painted(&mut visual, &card), "{keys}");
         before = assistive;
     }
 }
@@ -88,28 +88,28 @@ fn an_assistive_selection_scrolls_a_long_host(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_queued_edit_never_reaches_a_later_network_field(cx: &mut TestAppContext) {
-    let (card, _, visual) = open(cx);
+    let (card, _, mut visual) = open(cx);
     visual.simulate_accessibility_activation();
-    focus(visual, &card, Focus::Host);
+    focus(&mut visual, &card, Focus::Host);
     visual.simulate_input("server");
-    let stale = editor_id(visual);
-    focus(visual, &card, Focus::Path);
+    let stale = editor_id(&mut visual);
+    focus(&mut visual, &card, Focus::Path);
     visual.simulate_input("share");
-    assert_replaced(visual, stale, "share");
+    assert_replaced(&mut visual, stale, "share");
     // Back on the first field, whose earlier session has ended.
-    focus(visual, &card, Focus::Host);
-    assert_replaced(visual, stale, "server");
+    focus(&mut visual, &card, Focus::Host);
+    assert_replaced(&mut visual, stale, "server");
 }
 
 #[gpui::test]
 fn the_host_binds_only_for_an_assistive_client(cx: &mut TestAppContext) {
     let before = bound();
-    let (card, _, visual) = open(cx);
-    focus(visual, &card, Focus::Host);
+    let (card, _, mut visual) = open(cx);
+    focus(&mut visual, &card, Focus::Host);
     visual.simulate_input("server");
-    settle(visual);
+    settle(&mut visual);
     assert_eq!(bound(), before, "nobody is reading the tree");
     visual.simulate_accessibility_activation();
-    focus(visual, &card, Focus::Host);
+    focus(&mut visual, &card, Focus::Host);
     assert!(bound() > before);
 }

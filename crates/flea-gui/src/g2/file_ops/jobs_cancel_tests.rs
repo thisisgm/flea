@@ -9,6 +9,7 @@ pub(super) fn key(cx: &mut TestAppContext, handle: WindowHandle<Root>, name: &st
 
 pub(super) fn cancel(cx: &mut TestAppContext, handle: WindowHandle<Root>, selector: &'static str) {
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.run_until_parked_with_frame();
     let block = visual.debug_bounds(selector).expect("job block is painted");
     let at = gpui::point(block.right() - gpui::px(5.), block.bottom() - gpui::px(10.));
     let mods = gpui::Modifiers::default();
@@ -19,9 +20,9 @@ pub(super) fn cancel(cx: &mut TestAppContext, handle: WindowHandle<Root>, select
 }
 
 pub(super) fn confirm_open(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> bool {
-    VisualTestContext::from_window(handle.into(), cx)
-        .debug_bounds("op1-scrim")
-        .is_some()
+    let mut window = VisualTestContext::from_window(handle.into(), cx);
+    window.run_until_parked_with_frame();
+    window.debug_bounds("op1-scrim").is_some()
 }
 
 #[gpui::test]
@@ -136,7 +137,7 @@ fn completed_target_closes_its_confirmation_while_the_next_job_runs(cx: &mut Tes
         handle,
         r#"{"t":"job","job":{"id":13,"kind":"copy","head":"Copied a.bin","state":"done"}}"#,
     );
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         !confirm_open(cx, handle),
         "a terminal row closes its confirmation"

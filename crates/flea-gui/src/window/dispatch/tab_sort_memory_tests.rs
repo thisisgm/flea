@@ -44,32 +44,32 @@ fn b16_a_tab_switch_keeps_the_last_explicit_sort_and_its_direction(cx: &mut Test
         let settings = format!(
             r#""keys":"default","view":"list","newTab":"current","rememberSort":{remember},"sort":{{"key":"name","reverse":false}}"#
         );
-        let (shell, cx) = open_root_with(cx, &settings, None);
-        pair(&shell, cx);
+        let (shell, mut cx) = open_root_with(cx, &settings, None);
+        pair(&shell, &mut cx);
         cx.simulate_keystrokes("t");
-        frame(cx);
-        if read(&shell, cx, "listInFlight") == "true" {
-            pair(&shell, cx);
+        frame(&mut cx);
+        if read(&shell, &mut cx, "listInFlight") == "true" {
+            pair(&shell, &mut cx);
         }
-        assert_eq!(read(&shell, cx, "tabCount"), "2");
-        assert_eq!(read(&shell, cx, "tabIndex"), "1");
+        assert_eq!(read(&shell, &mut cx, "tabCount"), "2");
+        assert_eq!(read(&shell, &mut cx, "tabIndex"), "1");
         cx.simulate_keystrokes("shift-s");
-        assert_eq!(read(&shell, cx, "sortMark"), "name:desc");
-        pair(&shell, cx);
-        let chosen = sort_writes(&shell, cx);
+        assert_eq!(read(&shell, &mut cx, "sortMark"), "name:desc");
+        pair(&shell, &mut cx);
+        let chosen = sort_writes(&shell, &mut cx);
         assert_eq!(chosen.len(), 1, "remember={remember}: {chosen:?}");
         // Back on the first tab, which still shows the folder ascending as it left it.
         cx.simulate_keystrokes("1");
-        frame(cx);
-        assert_eq!(read(&shell, cx, "tabIndex"), "0");
-        assert_eq!(read(&shell, cx, "sortMark"), "name:asc");
-        pair(&shell, cx);
+        frame(&mut cx);
+        assert_eq!(read(&shell, &mut cx, "tabIndex"), "0");
+        assert_eq!(read(&shell, &mut cx, "sortMark"), "name:asc");
+        pair(&shell, &mut cx);
         assert_eq!(
-            sort_writes(&shell, cx),
+            sort_writes(&shell, &mut cx),
             chosen,
             "remember={remember}: a tab switch wrote a sort"
         );
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let folders = host.nav.folders.borrow();
             assert_eq!(folders.order_for("/files"), desc, "remember={remember}");
@@ -80,7 +80,7 @@ fn b16_a_tab_switch_keeps_the_last_explicit_sort_and_its_direction(cx: &mut Test
                 "remember={remember}"
             );
         });
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 

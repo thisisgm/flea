@@ -7,18 +7,18 @@ use super::view::SettingsView;
 
 #[gpui::test]
 fn fxuish_def2_settings_sections_keep_the_same_title_origin(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
     let mut first = None;
     for section in [
         "view", "display", "preview", "places", "menus", "keys", "about",
     ] {
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.panel.show_section(section);
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         cx.run_until_parked();
-        let origin = view.read_with(cx, |view, _| view.probe.bounds("title").unwrap().origin);
+        let origin = view.read_with(&cx, |view, _| view.probe.bounds("title").unwrap().origin);
         assert_eq!(*first.get_or_insert(origin), origin, "section {section}");
     }
 }
@@ -42,7 +42,7 @@ impl Focusable for SettingsView {
 
 #[gpui::test]
 fn keystrokes_reach_the_panel_and_requests_reach_the_host(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
     let seen = Rc::new(RefCell::new(Vec::new()));
     let sink = Rc::clone(&seen);
     cx.update(|window, cx| {
@@ -55,7 +55,7 @@ fn keystrokes_reach_the_panel_and_requests_reach_the_host(cx: &mut TestAppContex
     });
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
-    view.update(cx, |view, _| {
+    view.update(&mut cx, |view, _| {
         assert_eq!(
             view.panel
                 .document()
@@ -65,32 +65,34 @@ fn keystrokes_reach_the_panel_and_requests_reach_the_host(cx: &mut TestAppContex
         );
     });
     cx.simulate_keystrokes("/ t h u m b");
-    view.update(cx, |view, _| assert_eq!(view.panel.title(), "Settings"));
+    view.update(&mut cx, |view, _| {
+        assert_eq!(view.panel.title(), "Settings")
+    });
     cx.simulate_keystrokes("escape escape");
     assert_eq!(*seen.borrow(), [Request::Close]);
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 #[gpui::test]
 fn every_section_draws_in_a_frame(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
     for section in flea::ui_logic_settings_pages::pages::SECTIONS
         .iter()
         .map(|section| section.id)
         .chain(["columns"])
     {
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.panel.show_section(section);
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
 }
 
 #[gpui::test]
 fn settings_display_hint_wraps_before_the_chord_not_inside_it(cx: &mut TestAppContext) {
     use gpui::{px, SharedString, TextRun};
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
     let raw = "Ctrl+Shift++ and Ctrl+Shift+- step through them; Ctrl+Shift+0 follows system again.";
     // The last chord's byte range in the raw text, the one the Display hint wraps on.
     let chord = (
@@ -207,15 +209,15 @@ fn settings_display_hint_wraps_before_the_chord_not_inside_it(cx: &mut TestAppCo
 #[gpui::test]
 fn the_drawn_display_hint_places_its_chord_whole_on_one_line(cx: &mut TestAppContext) {
     use gpui::{px, size};
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
-    view.update(cx, |view, cx| {
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
+    view.update(&mut cx, |view, cx| {
         view.panel.show_section("display");
         cx.notify();
     });
     let mut wrapped_before = false;
     for width in (520..=900).step_by(20) {
         cx.simulate_resize(size(px(width as f32), px(760.)));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let chord = cx
             .debug_bounds("st1-hint-unit-Ctrl+Shift+0")
             .expect("the renderer places the chord as its own unit");
@@ -240,17 +242,17 @@ fn the_drawn_display_hint_places_its_chord_whole_on_one_line(cx: &mut TestAppCon
 
 #[gpui::test]
 fn the_sheet_draws_its_groups_and_its_query(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| {
+    let (view, mut cx) = cx.add_window_view(|_, cx| {
         SheetView::new(Sheet::new("default", english(), Sources::default()), cx)
     });
     cx.update(|window, cx| {
         let focus = view.read(cx).focus.clone();
         window.focus(&focus, cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.simulate_keystrokes("m u t e");
-    view.update(cx, |view, _| assert_eq!(view.sheet.ranked.len(), 1));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    view.update(&mut cx, |view, _| assert_eq!(view.sheet.ranked.len(), 1));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 // EY-422: at text size 16 the card grows with the text as v0.3.12's does, so the Scale hint keeps one line.
@@ -259,14 +261,14 @@ fn ey422_the_card_grows_with_the_text_size_and_the_scale_hint_keeps_one_line(
     cx: &mut TestAppContext,
 ) {
     use gpui::{px, size};
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
-    view.update(cx, |view, cx| {
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
+    view.update(&mut cx, |view, cx| {
         view.typeface = crate::list::Typeface::omarchy_default().at_base(16);
         view.panel.show_section("display");
         cx.notify();
     });
     cx.simulate_resize(size(px(1100.), px(900.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let first = cx
         .debug_bounds("st1-hint-unit-Flea")
         .expect("the Scale hint's first word is drawn");
@@ -278,7 +280,7 @@ fn ey422_the_card_grows_with_the_text_size_and_the_scale_hint_keeps_one_line(
         "the hint wraps it. onto a second line"
     );
     // 760 and 168 at 14 grow to 869 and 192 at 16: the pane is the card less its frame and the rail.
-    view.update(cx, |view, _| {
+    view.update(&mut cx, |view, _| {
         assert_eq!(view.panel.pane.0, 869. - 2. - 192.)
     });
 }
@@ -286,12 +288,12 @@ fn ey422_the_card_grows_with_the_text_size_and_the_scale_hint_keeps_one_line(
 /// KeymapSheet.qml elides a description to its half of the card; one too long for it ends inside its column, never at the edge.
 #[gpui::test]
 fn a_description_wider_than_its_column_ends_inside_it(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| {
+    let (view, mut cx) = cx.add_window_view(|_, cx| {
         SheetView::new(Sheet::new("default", english(), Sources::default()), cx)
     });
     cx.simulate_resize(gpui::size(gpui::px(420.), gpui::px(700.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let (text, face) = view.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    let (text, face) = view.read_with(&cx, |view, _| {
         (
             view.sheet.groups()[0].2[0].label.clone(),
             view.typeface.clone(),

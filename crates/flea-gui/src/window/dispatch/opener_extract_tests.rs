@@ -76,17 +76,21 @@ fn finish(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext, err: 
 fn default_on_enter_and_double_click_extract_and_block_double_press_before_extractstarted(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _, _keep) = shell(cx);
+    let (shell, mut cx, _, _keep) = shell(cx);
     // Do NOT set extractOnOpen explicitly: verify default is ON.
-    report_formats(&shell, cx, true);
-    set_cursor(&shell, cx, 2);
+    report_formats(&shell, &mut cx, true);
+    set_cursor(&shell, &mut cx, 2);
     cx.simulate_keystrokes("enter");
     assert_eq!(
         extracts(),
         [EXTRACT],
         "Enter extracts beside the archive by default"
     );
-    assert_eq!(looking(&shell, cx), "false", "no preview opens over it");
+    assert_eq!(
+        looking(&shell, &mut cx),
+        "false",
+        "no preview opens over it"
+    );
     // Second Enter BEFORE any archivestarted/extractstarted reply arrives is blocked by synchronous registration.
     cx.simulate_keystrokes("enter");
     assert_eq!(
@@ -94,37 +98,37 @@ fn default_on_enter_and_double_click_extract_and_block_double_press_before_extra
         Vec::<String>::new(),
         "a rapid second Enter starts no duplicate extract"
     );
-    assert_eq!(status(&shell, cx), ALREADY_EXTRACTING);
+    assert_eq!(status(&shell, &mut cx), ALREADY_EXTRACTING);
     // A cancelled/failed extract releases the guard so a retry extracts cleanly.
-    finish(&shell, cx, "cancelled");
-    let centre = read(&shell, cx, "rowCentre", &["2"]);
-    press(cx, &centre, 1);
+    finish(&shell, &mut cx, "cancelled");
+    let centre = read(&shell, &mut cx, "rowCentre", &["2"]);
+    press(&mut cx, &centre, 1);
     assert_eq!(extracts(), Vec::<String>::new(), "one click only selects");
-    press(cx, &centre, 2);
+    press(&mut cx, &centre, 2);
     assert_eq!(extracts(), [EXTRACT], "a double click extracts");
     assert!(
         launched().is_empty(),
         "an archive never reaches flea --open"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn menu_open_marked_row_and_neighbour_column_extract_by_default(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    report_formats(&shell, cx, true);
-    set_cursor(&shell, cx, 1);
-    assert!(menu_open(&shell, cx, 2, &["/files/backup.tar.zst"]));
+    let (shell, mut cx, _, _keep) = shell(cx);
+    report_formats(&shell, &mut cx, true);
+    set_cursor(&shell, &mut cx, 1);
+    assert!(menu_open(&shell, &mut cx, 2, &["/files/backup.tar.zst"]));
     assert_eq!(extracts(), [EXTRACT], "context menu Open");
-    finish(&shell, cx, "cancelled");
-    set_cursor(&shell, cx, 1);
-    shell.update(cx, |shell, _| {
+    finish(&shell, &mut cx, "cancelled");
+    set_cursor(&shell, &mut cx, 1);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![2]
     });
     cx.simulate_keystrokes("enter");
-    resolve_archive(&shell, cx);
+    resolve_archive(&shell, &mut cx);
     assert_eq!(extracts(), [EXTRACT], "Enter on one marked archive");
-    finish(&shell, cx, "cancelled");
+    finish(&shell, &mut cx, "cancelled");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_file(0, "/files/backup.tar.zst".into(), window, cx)
@@ -132,28 +136,28 @@ fn menu_open_marked_row_and_neighbour_column_extract_by_default(cx: &mut TestApp
     });
     assert_eq!(extracts(), [EXTRACT], "neighbour column open_file");
     assert!(launched().is_empty(), "{:?}", launched());
-    assert_eq!(looking(&shell, cx), "false");
-    quit(&shell, cx);
+    assert_eq!(looking(&shell, &mut cx), "false");
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn space_and_l_still_open_quick_look_without_extracting(cx: &mut TestAppContext) {
     for key in ["space", "l"] {
-        let (shell, cx, _, _keep) = shell(cx);
-        report_formats(&shell, cx, true);
-        set_cursor(&shell, cx, 2);
+        let (shell, mut cx, _, _keep) = shell(cx);
+        report_formats(&shell, &mut cx, true);
+        set_cursor(&shell, &mut cx, 2);
         cx.simulate_keystrokes(key);
         assert_eq!(extracts(), Vec::<String>::new(), "{key} must not extract");
-        assert_eq!(looking(&shell, cx), "true", "{key} opens Quick Look");
+        assert_eq!(looking(&shell, &mut cx), "true", "{key} opens Quick Look");
         assert!(launched().is_empty());
-        quit(&shell, cx);
+        quit(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn packages_disk_images_and_appimages_do_not_auto_extract_on_open(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    report_formats(&shell, cx, true);
+    let (shell, mut cx, _, _keep) = shell(cx);
+    report_formats(&shell, &mut cx, true);
     let archive_row = |name: &str| {
         let mut r = row(name, false);
         r.icon = "package-x-generic".into();
@@ -161,7 +165,7 @@ fn packages_disk_images_and_appimages_do_not_auto_extract_on_open(cx: &mut TestA
     };
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             archive_row("app.deb"),
@@ -174,13 +178,13 @@ fn packages_disk_images_and_appimages_do_not_auto_extract_on_open(cx: &mut TestA
         2,
     );
     for (idx, label) in [(0, ".deb"), (1, ".jar"), (2, ".iso")] {
-        set_cursor(&shell, cx, idx);
+        set_cursor(&shell, &mut cx, idx);
         cx.simulate_keystrokes("enter");
         assert_eq!(extracts(), Vec::<String>::new(), "{label} must not extract");
-        assert_eq!(looking(&shell, cx), "true", "{label} keeps Quick Look");
+        assert_eq!(looking(&shell, &mut cx), "true", "{label} keeps Quick Look");
         cx.simulate_keystrokes("escape");
     }
-    set_cursor(&shell, cx, 3);
+    set_cursor(&shell, &mut cx, 3);
     cx.simulate_keystrokes("enter");
     assert_eq!(
         extracts(),
@@ -192,79 +196,79 @@ fn packages_disk_images_and_appimages_do_not_auto_extract_on_open(cx: &mut TestA
         ["/files/tool.AppImage"],
         ".AppImage launches as program"
     );
-    set_cursor(&shell, cx, 4);
+    set_cursor(&shell, &mut cx, 4);
     cx.simulate_keystrokes("enter");
     assert_eq!(
         launched(),
         ["/files/notes.txt"],
         "plain file opens normally"
     );
-    set_cursor(&shell, cx, 5);
+    set_cursor(&shell, &mut cx, 5);
     cx.simulate_keystrokes("enter");
     assert_eq!(
         extracts(),
         Vec::<String>::new(),
         "folder navigates normally"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn toggling_extract_on_open_off_or_missing_tools_restores_quick_look(cx: &mut TestAppContext) {
     for (on, tools) in [(false, true), (true, false)] {
-        let (shell, cx, _, _keep) = shell(cx);
-        switch(&shell, cx, on, tools);
-        set_cursor(&shell, cx, 2);
+        let (shell, mut cx, _, _keep) = shell(cx);
+        switch(&shell, &mut cx, on, tools);
+        set_cursor(&shell, &mut cx, 2);
         cx.simulate_keystrokes("enter");
         assert_eq!(extracts(), Vec::<String>::new(), "on={on} tools={tools}");
         assert_eq!(
-            looking(&shell, cx),
+            looking(&shell, &mut cx),
             "true",
             "Enter Quick Looks when on={on} tools={tools}"
         );
         cx.simulate_keystrokes("escape");
-        let centre = read(&shell, cx, "rowCentre", &["2"]);
-        press(cx, &centre, 2);
+        let centre = read(&shell, &mut cx, "rowCentre", &["2"]);
+        press(&mut cx, &centre, 2);
         assert_eq!(
             extracts(),
             Vec::<String>::new(),
             "double-click on={on} tools={tools}"
         );
         assert_eq!(
-            looking(&shell, cx),
+            looking(&shell, &mut cx),
             "true",
             "double-click Quick Looks when on={on} tools={tools}"
         );
-        quit(&shell, cx);
+        quit(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn cancelling_password_card_releases_extract_guard_for_retry(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    report_formats(&shell, cx, true);
-    set_cursor(&shell, cx, 2);
+    let (shell, mut cx, _, _keep) = shell(cx);
+    report_formats(&shell, &mut cx, true);
+    set_cursor(&shell, &mut cx, 2);
     cx.simulate_keystrokes("enter");
     assert_eq!(extracts(), [EXTRACT]);
     receive(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"archivedone","id":7,"ok":false,"verified":true,"err":"encrypted","path":"/files/backup.tar.zst","dest":"/files/backup"}"#,
     );
-    assert!(shell.read_with(cx, |s, _| s.operations.archive.extract.opened()));
+    assert!(shell.read_with(&cx, |s, _| s.operations.archive.extract.opened()));
     cx.simulate_keystrokes("escape");
-    assert!(shell.read_with(cx, |s, _| !s.operations.archive.extract.opened()));
+    assert!(shell.read_with(&cx, |s, _| !s.operations.archive.extract.opened()));
     // Guard must be cleared so pressing Enter again starts a fresh extract.
     cx.simulate_keystrokes("enter");
     assert_eq!(extracts(), [EXTRACT]);
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    report_formats(&shell, cx, true);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _, _keep) = shell(cx);
+    report_formats(&shell, &mut cx, true);
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let now = host.pane.now();
         assert!(host
@@ -273,9 +277,9 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
     });
     let mut zip = row("bundle.zip", false);
     zip.icon = "package-x-generic".into();
-    land(&shell, cx, "plugin://demo/files", vec![zip], 2);
+    land(&shell, &mut cx, "plugin://demo/files", vec![zip], 2);
     sent();
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("enter");
     assert_eq!(
         extracts(),
@@ -283,22 +287,22 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
         "plugin:// archive must not auto-extract"
     );
     assert_eq!(
-        looking(&shell, cx),
+        looking(&shell, &mut cx),
         "true",
         "plugin:// archive falls back to Quick Look"
     );
     cx.simulate_keystrokes("escape");
-    let centre = read(&shell, cx, "rowCentre", &["0"]);
-    press(cx, &centre, 2);
+    let centre = read(&shell, &mut cx, "rowCentre", &["0"]);
+    press(&mut cx, &centre, 2);
     assert_eq!(
         extracts(),
         Vec::<String>::new(),
         "double-click on plugin:// archive must not auto-extract"
     );
     assert_eq!(
-        looking(&shell, cx),
+        looking(&shell, &mut cx),
         "true",
         "double-click on plugin:// archive falls back to Quick Look"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }

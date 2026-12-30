@@ -279,7 +279,10 @@ impl Selection {
         if state.copy_requested && state.copy_state == CopyState::Idle && !state.dragging {
             state.copy_requested = false;
             if let Some(text) = &state.copied {
-                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(text.clone()),
+                );
             }
         }
     }

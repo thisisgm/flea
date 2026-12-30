@@ -165,7 +165,7 @@ fn plugin_settings_off_stops_an_owner_missing_from_the_cached_page(cx: &mut Test
     assert!(!page(cx, reader).receiving);
     pick(cx, reader, "off");
     until(cx, || root.join("machine/airdrop.stop").exists());
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert_eq!(radio_of(cx, &owner), (Radio::Off, false));
     assert_eq!(count(&log, "radio up"), 1);
@@ -193,7 +193,7 @@ fn plugin_settings_reader_follows_an_audience_change_between_ticks(cx: &mut Test
     pick(cx, owner, "everyone");
     until(cx, || count(&log, "receive --json") == 2);
     assert_eq!(page(cx, reader).audience, "contacts");
-    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert_eq!(page(cx, reader).audience, "everyone");
     pick(cx, owner, "off");

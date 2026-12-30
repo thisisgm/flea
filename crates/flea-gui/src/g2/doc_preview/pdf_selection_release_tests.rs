@@ -198,7 +198,12 @@ fn r8_pdf_release_notifies_and_repaints_final_caret() {
 fn r7_pdf_copy_requested_after_release_waits_for_final_point() {
     run_release(|view, points, cx| {
         const SENTINEL: &str = "clipboard before PDF Copy";
-        cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(SENTINEL.into())));
+        cx.update(|_, cx| {
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(SENTINEL.into()),
+            )
+        });
         start_drag(&view, &points, points.left_of_b, cx);
         cx.simulate_mouse_up(points.right_of_b, MouseButton::Left, Modifiers::none());
         cx.simulate_keystrokes("ctrl-c");
@@ -217,7 +222,7 @@ fn assert_painted_highlight_end(
     cx: &mut VisualTestContext,
 ) {
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let (_, rect) = view.read(cx).displayed_text_page(at).expect("second page");
         let accent = cx
             .try_global::<crate::palette::Theme>()
@@ -279,7 +284,12 @@ fn r8_pdf_gap_preserves_parked_drag_point() {
 const SENTINEL: &str = "clipboard before PDF Copy";
 
 fn seed_clipboard(cx: &mut VisualTestContext) {
-    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(SENTINEL.into())));
+    cx.update(|_, cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(SENTINEL.into()),
+        )
+    });
 }
 
 #[test]

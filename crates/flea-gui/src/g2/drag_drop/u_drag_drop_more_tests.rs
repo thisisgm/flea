@@ -16,7 +16,7 @@ fn ey376_the_drag_image_draws_the_lift() {
     super::rail_drop_tests::hold(&mut vcx, file, folder, Modifiers::default());
     vcx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     // Board carry.html's front plate: a glyph square 19 px right and 27 px below the pointer.
     let (quads, scale, at) = vcx.update(|window, _| {

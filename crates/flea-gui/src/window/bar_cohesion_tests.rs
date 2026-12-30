@@ -107,11 +107,11 @@ fn bar_cohesion_path_controls_field_and_popup_anchor_to_30px_bar() {
 
 #[gpui::test]
 fn bar_cohesion_mounted_shell_paints_all_30px_bands_and_aligned_rail(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     cx.simulate_resize(size(px(1100.), px(700.)));
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![RowFacts {
             name: "alpha.txt".into(),
@@ -121,11 +121,11 @@ fn bar_cohesion_mounted_shell_paints_all_30px_bands_and_aligned_rail(cx: &mut Te
     );
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 
-    assert_eq!(read(&shell, cx, "chromeHeight", &[]), "30");
+    assert_eq!(read(&shell, &mut cx, "chromeHeight", &[]), "30");
     cx.update(|window, cx| {
         let shell = shell.read(cx);
         let geometry = shell.geometry(window);

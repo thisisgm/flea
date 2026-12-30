@@ -194,7 +194,15 @@ impl CodeView {
     }
 
     pub(super) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let delta = f32::from(event.delta.pixel_delta(px(self.metrics.row)).y);
+        let delta = f32::from(
+            event
+                .delta
+                .pixel_delta(
+                    px(self.metrics.row),
+                    gpui::size(px(self.frame.0), px(self.frame.1)),
+                )
+                .y,
+        );
         self.scroll_by(-delta, cx);
     }
 }

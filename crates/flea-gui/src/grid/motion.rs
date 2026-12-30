@@ -97,11 +97,11 @@ impl GridHost {
         {
             self.motion.halt();
         }
-        let Some(wheel) = ungained(event, in_stroke) else {
+        let mut axis = self.axis(shown);
+        let Some(wheel) = ungained(event, in_stroke, axis.size) else {
             self.motion.halt();
             return false;
         };
-        let mut axis = self.axis(shown);
         let at = self.motion.clock.ms(now, stamp);
         self.motion.kinetic.wheel(&mut axis, wheel, at, true);
         let moved = self.write(shown, focus, axis);

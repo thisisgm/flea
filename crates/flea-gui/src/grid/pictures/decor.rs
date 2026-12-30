@@ -66,7 +66,7 @@ fn fade(image: &RenderImage, level: f32) -> Option<Arc<RenderImage>> {
     let mut bytes = image.as_bytes(0)?.to_vec();
     flea::pixel_simd::fade_alpha_in_place(&mut bytes, level);
     let buffer = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+    Some(Arc::new(crate::image_frame::still(buffer)))
 }
 
 // The GPU samples a texture linearly with no mipmaps, so a picture several times its slot steps; a Catmull-Rom reduction draws it smooth, as v0.3.12 does.
@@ -75,7 +75,7 @@ fn reduce(image: &RenderImage, width: u32, height: u32) -> Option<Arc<RenderImag
     let source = (size.width.0 as u32, size.height.0 as u32);
     let bytes = flea::preview_resize::reduce_exact(image.as_bytes(0)?, source, (width, height));
     let reduced = image::RgbaImage::from_raw(width, height, bytes)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(reduced)])))
+    Some(Arc::new(crate::image_frame::still(reduced)))
 }
 
 fn needs_mark(picture: &Thumbnail, side: u32, level: f32) -> bool {
@@ -351,7 +351,7 @@ mod tests {
             pixel.0[3] = (f32::from(pixel.0[3]) * level).round() as u8;
         }
 
-        let frame = RenderImage::new(vec![image::Frame::new(source)]);
+        let frame = crate::image_frame::still(source);
         let resized = reduce(&frame, 31, 7).unwrap();
         let mark = fade(&resized, level).unwrap();
         assert_eq!(mark.as_bytes(0).unwrap(), expected.as_raw());

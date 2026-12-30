@@ -7,7 +7,7 @@ use flea::ui_logic_send_share::providers::Facts;
 // The menu's look lands before the status does, as a cold `flea-airdrop status` makes it.
 #[gpui::test]
 fn a_menu_opened_on_an_active_radio_lists_devices_once_the_status_answers(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     for (radio, browses) in [("on", 1), ("off", 0)] {
         let (root, cli, log) = stand_in(&format!("menu-radio-{radio}"));
         let script = format!(
@@ -22,8 +22,8 @@ esac
         );
         std::fs::write(&cli, script).unwrap();
         let (backend, _lines) = Backend::test_lines();
-        let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-        shell.update_in(cx, |shell, window, cx| {
+        let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+        shell.update_in(&mut cx, |shell, window, cx| {
             shell.settings.plugins.airdrop_enabled = true;
             let air = &mut shell.menu.providers.airdrop;
             air.facts(&cli);
@@ -40,18 +40,18 @@ esac
                 air.status.is_some() && !air.queries.reading
             })
         };
-        while !(answered(cx) && count(&log, "browse") == browses) {
+        while !(answered(&mut cx) && count(&log, "browse") == browses) {
             assert!(started.elapsed() < Duration::from_secs(5), "{radio}");
-            settle(cx, 20);
+            settle(&mut cx, 20);
         }
-        settle(cx, 200);
-        let (menu_on, receiving) = shell.update(cx, |shell, _| {
+        settle(&mut cx, 200);
+        let (menu_on, receiving) = shell.update(&mut cx, |shell, _| {
             let mut context = MenuContext::default();
             shell.airdrop_context(0, &mut context);
             let page = shell.menu.providers.airdrop.page("/tmp", "host");
             (context.airdrop_on, page.receiving)
         });
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.menu.providers.airdrop.menu_closed();
             shell.menu.providers.airdrop_pids.stop(Proc::Browse);
         });
@@ -100,12 +100,9 @@ fn until(cx: &mut VisualTestContext, what: &str, done: impl Fn(&mut VisualTestCo
     }
 }
 
-fn shell_for<'a>(
-    cli: &str,
-    cx: &'a mut TestAppContext,
-) -> (gpui::Entity<Shell>, &'a mut VisualTestContext) {
+fn shell_for(cli: &str, cx: &mut TestAppContext) -> (gpui::Entity<Shell>, VisualTestContext) {
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     let facts = Facts {
         airdrop_command: cli.into(),
         ..Default::default()
@@ -115,7 +112,7 @@ fn shell_for<'a>(
         enabled: true,
         failed: false,
     }];
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.settings.plugins.airdrop_enabled = true;
         shell.menu.providers.airdrop.facts(cli);
         shell.menu.providers.airdrop.adapter = ready();
@@ -134,64 +131,71 @@ impl Wire for NoWire {
 // The radio went down behind a shut menu, and the look for its owner answers before the status does.
 #[gpui::test]
 fn a_menu_opened_again_browses_only_on_a_status_of_its_own(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, log) = gated("menu-radio-again");
-    let (shell, cx) = shell_for(&cli, cx);
+    let (shell, mut cx) = shell_for(&cli, cx);
     let devices = |cx: &mut VisualTestContext| {
         shell.update(cx, |shell, _| {
             let air = &shell.menu.providers.airdrop;
             (air.sendable(), air.devices().len())
         })
     };
-    open_menu(&shell, cx, 1, &cli);
-    until(cx, "the first menu lists the Mac", |cx| {
+    open_menu(&shell, &mut cx, 1, &cli);
+    until(&mut cx, "the first menu lists the Mac", |cx| {
         devices(cx) == (true, 1)
     });
-    shell.update(cx, |shell, _| shell.providers_menu_closed());
+    shell.update(&mut cx, |shell, _| shell.providers_menu_closed());
 
     std::fs::write(root.join("radio"), "off").unwrap();
     std::fs::remove_file(root.join("gate")).unwrap();
-    open_menu(&shell, cx, 2, &cli);
-    until(cx, "the second status is asked", |_| {
+    open_menu(&shell, &mut cx, 2, &cli);
+    until(&mut cx, "the second status is asked", |_| {
         count(&log, "status") == 2
     });
-    settle(cx, 300);
+    settle(&mut cx, 300);
     assert_eq!(count(&log, "browse"), 1, "before the status answers");
-    assert!(!devices(cx).0, "the Mac listed before cannot be chosen");
+    assert!(
+        !devices(&mut cx).0,
+        "the Mac listed before cannot be chosen"
+    );
     std::fs::write(root.join("gate"), "").unwrap();
-    until(cx, "the radio reads off", |cx| devices(cx) == (false, 0));
-    settle(cx, 200);
+    until(&mut cx, "the radio reads off", |cx| {
+        devices(cx) == (false, 0)
+    });
+    settle(&mut cx, 200);
     assert_eq!(count(&log, "browse"), 1, "after it");
-    shell.update(cx, |shell, _| shell.providers_menu_closed());
+    shell.update(&mut cx, |shell, _| shell.providers_menu_closed());
 
     std::fs::write(root.join("radio"), "on").unwrap();
-    open_menu(&shell, cx, 3, &cli);
-    until(cx, "a radio back up is browsed", |_| {
+    open_menu(&shell, &mut cx, 3, &cli);
+    until(&mut cx, "a radio back up is browsed", |_| {
         count(&log, "browse") == 2
     });
-    shell.update(cx, |shell, _| shell.providers_menu_closed());
-    settle(cx, 50);
+    shell.update(&mut cx, |shell, _| shell.providers_menu_closed());
+    settle(&mut cx, 50);
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[gpui::test]
 fn a_status_asked_before_the_menu_opened_says_nothing_of_its_radio(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (root, cli, log) = gated("menu-radio-late");
     std::fs::remove_file(root.join("gate")).unwrap();
-    let (shell, cx) = shell_for(&cli, cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = shell_for(&cli, cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.airdrop_status(false, window, cx);
     });
-    until(cx, "the status is asked", |_| count(&log, "status") == 1);
-    shell.update_in(cx, |shell, window, cx| {
+    until(&mut cx, "the status is asked", |_| {
+        count(&log, "status") == 1
+    });
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.providers_menu_opened(0, 1, window, cx);
     });
     std::fs::write(root.join("gate"), "").unwrap();
-    until(cx, "the status answers", |cx| {
+    until(&mut cx, "the status answers", |cx| {
         shell.update(cx, |shell, _| !shell.menu.providers.airdrop.queries.reading)
     });
-    let sendable = shell.update(cx, |shell, _| shell.menu.providers.airdrop.sendable());
+    let sendable = shell.update(&mut cx, |shell, _| shell.menu.providers.airdrop.sendable());
     let _ = std::fs::remove_dir_all(&root);
     assert!(!sendable);
 }

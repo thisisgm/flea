@@ -24,6 +24,7 @@ fn scaled(zoom: f64, scale: &mut f64, delta: f64) -> f64 {
 pub(super) fn wheel_factor(delta: ScrollDelta) -> f64 {
     let travel = match delta {
         ScrollDelta::Lines(lines) => f64::from(lines.y) / 3.,
+        ScrollDelta::Pages(pages) => f64::from(pages.y),
         ScrollDelta::Pixels(pixels) => f(pixels.y) / 48.,
     };
     (1. + ZOOM_STEP).powf(travel)

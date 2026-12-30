@@ -57,7 +57,7 @@ fn press(cx: &mut TestAppContext, handle: Handle, key: &str, text: Option<&str>)
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -153,10 +153,9 @@ fn mount(cx: &mut TestAppContext, view: View) -> (Handle, impl FnMut() -> Option
         }),
     });
     frame(cx, handle);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(
-            crate::pane::swap::CAP_MS + 1,
-        ));
+    cx.advance_clock(std::time::Duration::from_millis(
+        crate::pane::swap::CAP_MS + 1,
+    ));
     frame(cx, handle);
     assert_eq!(drawn(cx, handle, view).first().map(|row| row.1), Some(0));
     while read().is_some() {}

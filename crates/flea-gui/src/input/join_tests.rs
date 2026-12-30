@@ -50,7 +50,7 @@ fn key(shell: &mut Shell, name: &str, window: &mut gpui::Window, cx: &mut Contex
 #[gpui::test]
 fn u03_readers_observe_live_focus_and_refuse_undrawn_geometry(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let shell = window.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     window.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -72,7 +72,7 @@ fn u03_readers_observe_live_focus_and_refuse_undrawn_geometry(cx: &mut TestAppCo
 #[gpui::test]
 fn u03_selection_keys_extend_shrink_and_listing_gate(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let shell = window.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     window.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -100,14 +100,14 @@ fn u03_selection_keys_extend_shrink_and_listing_gate(cx: &mut TestAppContext) {
 #[gpui::test]
 fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
     cx.simulate_resize(size(px(900.), px(600.)));
-    cx.run_until_parked();
-    let frame = shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -123,7 +123,7 @@ fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestApp
     };
     cx.simulate_mouse_move(row(2.), None, Modifiers::none());
     cx.simulate_mouse_down(row(2.), MouseButton::Left, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().selected,
             [2],
@@ -132,7 +132,7 @@ fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestApp
     });
     cx.simulate_mouse_up(row(2.), MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, [2])
     });
     cx.simulate_mouse_down(
@@ -152,18 +152,18 @@ fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestApp
         },
     );
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, [2, 4])
     });
     cx.simulate_mouse_down(row(4.), MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(row(4.), MouseButton::Right, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, [2, 4])
     });
     cx.simulate_mouse_move(row(6.), None, Modifiers::none());
     cx.simulate_mouse_down(row(6.), MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(row(6.), MouseButton::Right, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.selected.is_empty());
         assert_eq!(host.pane.cursor, 6);
@@ -174,10 +174,10 @@ fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestApp
     );
     cx.simulate_mouse_move(lane, None, Modifiers::none());
     cx.simulate_mouse_down(lane, MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
-    crate::input::jump::tests::answer_window(&shell, cx);
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    crate::input::jump::tests::answer_window(&shell, &mut cx);
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(
             host.pane.scroll_y > frame.viewport() * 2.,
@@ -200,11 +200,11 @@ fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestApp
             shell.input.blocked = true;
         })
     });
-    let before = shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor);
+    let before = shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor);
     cx.simulate_mouse_down(row(1.), MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(row(1.), MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().pane.cursor, before)
     });
 }
@@ -212,7 +212,7 @@ fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestApp
 #[gpui::test]
 fn u03_upward_band_restores_marks_on_cancel_and_keeps_scroll_on_release(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.held = Rc::new(crate::list::pane::Held {
@@ -225,8 +225,8 @@ fn u03_upward_band_restores_marks_on_cancel_and_keeps_scroll_on_release(cx: &mut
         shell
     });
     cx.simulate_resize(size(px(900.5), px(600.)));
-    cx.run_until_parked();
-    let frame = shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let start = point(
@@ -240,14 +240,14 @@ fn u03_upward_band_restores_marks_on_cancel_and_keeps_scroll_on_release(cx: &mut
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.selected, [0, 1, 2, 3]);
         assert!(host.input.band.as_ref().unwrap().active);
     });
     cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 0);
         assert_eq!(host.pane.scroll_y, 0.);
@@ -256,19 +256,19 @@ fn u03_upward_band_restores_marks_on_cancel_and_keeps_scroll_on_release(cx: &mut
     let shrink = point(end.x, frame.bounds.top() + px(frame.row * 2.5));
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(shrink, Some(MouseButton::Left), Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, [2, 3])
     });
     cx.update(|window, cx| shell.update(cx, |shell, cx| key(shell, "escape", window, cx)));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, [0, 1, 2, 3])
     });
     cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(shrink, Some(MouseButton::Left), Modifiers::none());
     cx.simulate_resize(size(px(850.), px(600.)));
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.band.is_none());
         assert_eq!(host.selected, [0, 1, 2, 3]);
@@ -284,7 +284,7 @@ fn u03_upward_band_restores_marks_on_cancel_and_keeps_scroll_on_release(cx: &mut
 #[gpui::test]
 fn u03_real_card_captures_keys_and_navigation_marks_reach_the_painter(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
         window.focus(&shell.focus, cx);
         shell
@@ -303,8 +303,8 @@ fn u03_real_card_captures_keys_and_navigation_marks_reach_the_painter(cx: &mut T
             shell.close_overlay(window, cx);
         })
     });
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let list = host.list.borrow();
         assert!(

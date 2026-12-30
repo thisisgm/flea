@@ -10,7 +10,10 @@ fn fix9_composed_copy_to_keeps_live_geometry_and_focus(cx: &mut TestAppContext) 
         let shell = cx.new(|cx| shell_with(backend, cx));
         Root { shell }
     });
-    cx.simulate_window_resize(view.into(), size(px(1100.), px(700.)));
+    cx.platform()
+        .window(view.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(700.)));
     view.update(cx, |root, window, cx| {
         root.shell.update(cx, |shell, cx| {
             shell.open_overlay_copy_to(false, "/fx/v/work", window, cx)
@@ -48,7 +51,7 @@ fn fix9_composed_copy_to_keeps_live_geometry_and_focus(cx: &mut TestAppContext) 
             window.refresh();
         })
         .unwrap();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let mut visual = VisualTestContext::from_window(view.into(), cx);
         assert_eq!(
             visual.debug_bounds("op1-card").unwrap().size.width,
@@ -83,7 +86,7 @@ fn fix9_composed_copy_to_keeps_live_geometry_and_focus(cx: &mut TestAppContext) 
         window.refresh();
     })
     .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     view.update(cx, |root, _, cx| {
         let shell = root.shell.read(cx);
         let palette = shell.overlay.as_ref().unwrap().read(cx).palette;

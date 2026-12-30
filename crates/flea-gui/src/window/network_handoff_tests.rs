@@ -15,8 +15,8 @@ pub(super) fn focus_rail(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn uish_misc_card_close_preserves_browser_focus_and_return_origin(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
-    focus_rail(&shell, cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    focus_rail(&shell, &mut cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.network_add(0, window, cx)));
     let card = cx.update(|_, cx| {
         shell
@@ -45,7 +45,7 @@ fn uish_misc_card_close_preserves_browser_focus_and_return_origin(cx: &mut TestA
             );
         });
     });
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         let browser = &shell
             .read(cx)
@@ -62,7 +62,7 @@ fn uish_misc_card_close_preserves_browser_focus_and_return_origin(cx: &mut TestA
         );
     });
     cx.update(|_, cx| card.update(cx, |card, cx| card.close(cx)));
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         let browser = &shell
             .read(cx)
@@ -80,7 +80,7 @@ fn uish_misc_card_close_preserves_browser_focus_and_return_origin(cx: &mut TestA
         );
     });
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         let shell = shell.read(cx);
         assert_eq!(shell.keyboard.context, flea::keys::Context::Rail);
@@ -94,11 +94,11 @@ fn uish_misc_card_close_preserves_browser_focus_and_return_origin(cx: &mut TestA
 #[gpui::test]
 fn uish_misc_corrected_saved_location_retry_hands_focus_to_opened_list(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     cx.replace_root_view(|_, _| crate::window::root::Root {
         shell: shell.clone(),
     });
-    focus_rail(&shell, cx);
+    focus_rail(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let origin = shell.network_origin(0);
@@ -117,18 +117,18 @@ fn uish_misc_corrected_saved_location_retry_hands_focus_to_opened_list(cx: &mut 
             );
         });
     });
-    frame(cx);
+    frame(&mut cx);
     cx.simulate_keystrokes("enter");
-    frame(cx);
+    frame(&mut cx);
     assert!(
         recorder.find("35").is_empty(),
         "empty Retry starts no helper"
     );
     cx.simulate_keystrokes("tab tab tab tab tab");
-    frame(cx);
+    frame(&mut cx);
     cx.simulate_input("synthetic");
     cx.simulate_keystrokes("enter");
-    frame(cx);
+    frame(&mut cx);
     let auth = *recorder
         .find("35")
         .last()
@@ -137,7 +137,7 @@ fn uish_misc_corrected_saved_location_retry_hands_focus_to_opened_list(cx: &mut 
     cx.run_until_parked();
     let info = *recorder.find("info").last().unwrap();
     recorder.answer(info, 0, "local path: /fixture/mounted\n");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         let shell = shell.read(cx);
         assert!(
@@ -176,11 +176,11 @@ fn uish_misc_corrected_saved_location_retry_hands_focus_to_opened_list(cx: &mut 
 #[gpui::test]
 fn uish_misc_late_network_open_preserves_current_card_or_other_pane_focus(cx: &mut TestAppContext) {
     for other_pane in [false, true] {
-        let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
-        focus_rail(&shell, cx);
+        let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
+        focus_rail(&shell, &mut cx);
         if !other_pane {
             cx.update(|window, cx| shell.update(cx, |shell, cx| shell.network_add(0, window, cx)));
-            frame(cx);
+            frame(&mut cx);
         }
         let focused = cx.update(|window, cx| window.focused(cx));
         cx.update(|window, cx| {
@@ -198,7 +198,7 @@ fn uish_misc_late_network_open_preserves_current_card_or_other_pane_focus(cx: &m
                 );
             });
         });
-        frame(cx);
+        frame(&mut cx);
         cx.update(|window, cx| {
             assert_eq!(window.focused(cx), focused, "other_pane={other_pane}");
             assert_eq!(

@@ -232,7 +232,10 @@ fn child_input_wakes_revision_wait_without_another_snapshot(cx: &mut TestAppCont
     const DEVICE_BYTES: u64 = 1024;
     let harness = open_shell(cx);
     let window = harness.handle.into();
-    cx.enable_frame_feedback(window);
+    cx.platform()
+        .window(window)
+        .unwrap()
+        .enable_frame_feedback();
     harness
         .handle
         .update(cx, |shell, window, cx| {
@@ -261,12 +264,18 @@ fn child_input_wakes_revision_wait_without_another_snapshot(cx: &mut TestAppCont
     assert!(matches!(pending.try_recv(), Err(TryRecvError::Empty)));
 
     let present = |cx: &mut TestAppContext| {
-        cx.simulate_frame_request(window, crate::agent::request_presentation());
+        cx.platform()
+            .window(window)
+            .unwrap()
+            .simulate_frame_request(crate::agent::request_presentation());
         let terminal = harness
             .handle
             .update(cx, |_, window, _| crate::agent::presentation(window))
             .expect("read submitted frame");
-        cx.simulate_frame_terminal(window, terminal);
+        cx.platform()
+            .window(window)
+            .unwrap()
+            .simulate_frame_terminal(terminal);
         cx.run_until_parked();
     };
     present(cx);

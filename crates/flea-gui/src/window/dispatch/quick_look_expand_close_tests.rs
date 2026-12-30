@@ -74,7 +74,7 @@ fn open_revealed_body(
         ql.reveal(cx);
     });
     draw(cx);
-    cx.executor().run_until_parked();
+    cx.run_until_parked();
     draw(cx);
 }
 
@@ -125,134 +125,134 @@ fn quick_look_focused(
 
 #[gpui::test]
 fn expanded_image_close_button_and_empty_ground_close_quick_look(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _script) = mounted(cx);
+    let (shell, mut cx, _requests, _script) = mounted(cx);
     cx.simulate_resize(size(px(1200.), px(760.)));
     let rows = vec![row("alpha", true), file("photo.png", "image-png")];
-    land(&shell, cx, "/files", rows, 2);
+    land(&shell, &mut cx, "/files", rows, 2);
 
     let svg_file =
         TempSvg::new(br#"<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>"#);
 
     // Floating image has no top-right close button, expands on e, and closes on close button click.
-    open_revealed_image(&shell, cx, &svg_file.file, 1200., 760.);
+    open_revealed_image(&shell, &mut cx, &svg_file.file, 1200., 760.);
     assert!(cx.debug_bounds("pv1-close").is_none());
-    press(cx, "e");
-    draw(cx);
+    press(&mut cx, "e");
+    draw(&mut cx);
     let close_box = cx
         .debug_bounds("pv1-close")
         .expect("expanded image renders top-right close button");
     assert!(close_box.right() <= px(1200.) && close_box.left() > px(1100.));
     assert!(close_box.top() >= px(0.) && close_box.bottom() < px(80.));
     cx.simulate_click(close_box.center(), gpui::Modifiers::none());
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        !quick_look_open(&shell, cx),
+        !quick_look_open(&shell, &mut cx),
         "close button closes expanded image"
     );
 
     // Toggling back to floating removes the close button and keeps Escape working.
-    open_revealed_image(&shell, cx, &svg_file.file, 600., 400.);
-    press(cx, "e");
-    draw(cx);
+    open_revealed_image(&shell, &mut cx, &svg_file.file, 600., 400.);
+    press(&mut cx, "e");
+    draw(&mut cx);
     assert!(cx.debug_bounds("pv1-close").is_some());
-    press(cx, "e");
-    draw(cx);
+    press(&mut cx, "e");
+    draw(&mut cx);
     assert!(cx.debug_bounds("pv1-close").is_none());
-    press(cx, "escape");
+    press(&mut cx, "escape");
     assert!(
-        !quick_look_open(&shell, cx),
+        !quick_look_open(&shell, &mut cx),
         "Escape still closes floating image"
     );
 
     // Non-full-bleed expanded image: clicking the image stays open; clicking empty ground closes.
-    open_revealed_image(&shell, cx, &svg_file.file, 400., 600.);
-    press(cx, "e");
-    draw(cx);
+    open_revealed_image(&shell, &mut cx, &svg_file.file, 400., 600.);
+    press(&mut cx, "e");
+    draw(&mut cx);
     let picture = cx.debug_bounds("pv1-picture").expect("picture bounds");
     assert!(
         picture.left() > px(40.),
         "centered image leaves empty ground on left"
     );
     cx.simulate_click(picture.center(), gpui::Modifiers::none());
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        quick_look_open(&shell, cx),
+        quick_look_open(&shell, &mut cx),
         "clicking the image keeps Quick Look open"
     );
     cx.simulate_click(gpui::point(px(12.), px(380.)), gpui::Modifiers::none());
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        !quick_look_open(&shell, cx),
+        !quick_look_open(&shell, &mut cx),
         "clicking empty ground closes expanded image"
     );
 
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn expanded_image_close_button_focuses_on_tab_and_closes_on_enter(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _script) = mounted(cx);
+    let (shell, mut cx, _requests, _script) = mounted(cx);
     cx.simulate_resize(size(px(1200.), px(760.)));
     let rows = vec![row("alpha", true), file("photo.png", "image-png")];
-    land(&shell, cx, "/files", rows, 2);
+    land(&shell, &mut cx, "/files", rows, 2);
 
     let svg_file =
         TempSvg::new(br#"<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>"#);
 
     // Floating image has no close chip so Tab leaves focus unset and Enter does not close.
-    open_revealed_image(&shell, cx, &svg_file.file, 1200., 760.);
-    press(cx, "tab");
-    assert_eq!(quick_look_focused(&shell, cx), None);
-    press(cx, "enter");
-    assert!(quick_look_open(&shell, cx));
+    open_revealed_image(&shell, &mut cx, &svg_file.file, 1200., 760.);
+    press(&mut cx, "tab");
+    assert_eq!(quick_look_focused(&shell, &mut cx), None);
+    press(&mut cx, "enter");
+    assert!(quick_look_open(&shell, &mut cx));
 
     // Expanded image focuses Hit::Close on Tab while staying anchored top-right, toggles off on second Tab, and clears on collapse.
-    press(cx, "e");
-    press(cx, "tab");
-    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
+    press(&mut cx, "e");
+    press(&mut cx, "tab");
+    assert_eq!(quick_look_focused(&shell, &mut cx), Some(Hit::Close));
     let chip = cx
         .debug_bounds("pv1-close")
         .expect("focused close chip stays rendered");
     assert!(chip.right() <= px(1200.) && chip.left() > px(1100.));
     assert!(chip.top() >= px(0.) && chip.bottom() < px(80.));
-    press(cx, "tab");
-    assert_eq!(quick_look_focused(&shell, cx), None);
-    press(cx, "shift-tab");
-    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
-    press(cx, "e");
+    press(&mut cx, "tab");
+    assert_eq!(quick_look_focused(&shell, &mut cx), None);
+    press(&mut cx, "shift-tab");
+    assert_eq!(quick_look_focused(&shell, &mut cx), Some(Hit::Close));
+    press(&mut cx, "e");
     assert_eq!(
-        quick_look_focused(&shell, cx),
+        quick_look_focused(&shell, &mut cx),
         None,
         "collapsing back to floating clears close focus"
     );
-    press(cx, "enter");
-    assert!(quick_look_open(&shell, cx));
+    press(&mut cx, "enter");
+    assert!(quick_look_open(&shell, &mut cx));
 
     // Expanded image: Tab then Enter closes Quick Look.
-    press(cx, "e");
-    press(cx, "tab");
-    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
-    press(cx, "enter");
+    press(&mut cx, "e");
+    press(&mut cx, "tab");
+    assert_eq!(quick_look_focused(&shell, &mut cx), Some(Hit::Close));
+    press(&mut cx, "enter");
     assert!(
-        !quick_look_open(&shell, cx),
+        !quick_look_open(&shell, &mut cx),
         "Tab then Enter closes expanded image"
     );
 
     // Expanded image: Tab then Space closes Quick Look.
-    open_revealed_image(&shell, cx, &svg_file.file, 1200., 760.);
-    press(cx, "e");
-    press(cx, "tab");
-    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
-    press(cx, "space");
+    open_revealed_image(&shell, &mut cx, &svg_file.file, 1200., 760.);
+    press(&mut cx, "e");
+    press(&mut cx, "tab");
+    assert_eq!(quick_look_focused(&shell, &mut cx), Some(Hit::Close));
+    press(&mut cx, "space");
     assert!(
-        !quick_look_open(&shell, cx),
+        !quick_look_open(&shell, &mut cx),
         "Tab then Space closes expanded image"
     );
 
     // Expanded RAW image also includes the close chip in the keyboard focus walk.
     open_revealed_body(
         &shell,
-        cx,
+        &mut cx,
         Body::Raw {
             path: svg_file.file.clone(),
             w: 1200.,
@@ -260,16 +260,16 @@ fn expanded_image_close_button_focuses_on_tab_and_closes_on_enter(cx: &mut TestA
             caption: "Embedded 1200 x 760".into(),
         },
     );
-    press(cx, "tab");
-    assert_eq!(quick_look_focused(&shell, cx), None);
-    press(cx, "e");
-    press(cx, "tab");
-    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
-    press(cx, "enter");
+    press(&mut cx, "tab");
+    assert_eq!(quick_look_focused(&shell, &mut cx), None);
+    press(&mut cx, "e");
+    press(&mut cx, "tab");
+    assert_eq!(quick_look_focused(&shell, &mut cx), Some(Hit::Close));
+    press(&mut cx, "enter");
     assert!(
-        !quick_look_open(&shell, cx),
+        !quick_look_open(&shell, &mut cx),
         "Tab then Enter closes expanded RAW preview"
     );
 
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

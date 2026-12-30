@@ -12,24 +12,24 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 #[gpui::test]
 fn f2_on_a_row_the_window_has_not_read_says_so(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     // Ten rows more than the first window: the cursor below it is inside the listing, not yet read.
-    let first = shell.read_with(cx, |shell, _| {
+    let first = shell.read_with(&cx, |shell, _| {
         let pending = shell.panes[0].as_ref().unwrap().pane.swap.pending.as_ref();
         pending.unwrap().first
     });
     let rows = (0..first)
         .map(|at| row(&format!("folder{at}"), true))
         .collect();
-    land_on(&shell, cx, 0, "/files", rows, first + 10, 1);
-    set_cursor(&shell, cx, first + 5);
+    land_on(&shell, &mut cx, 0, "/files", rows, first + 10, 1);
+    set_cursor(&shell, &mut cx, first + 5);
     let (backend, lines) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     let mut lines: Lines = Box::new(lines);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .pane
@@ -38,13 +38,13 @@ fn f2_on_a_row_the_window_has_not_read_says_so(cx: &mut TestAppContext) {
         first + 10
     );
     cx.simulate_keystrokes("f2");
-    assert_eq!(editing(&shell, cx), None);
-    let said = shell.read_with(cx, |shell, _| {
+    assert_eq!(editing(&shell, &mut cx), None);
+    let said = shell.read_with(&cx, |shell, _| {
         shell.locale.catalog.tr("jobs.target.not_loaded")
     });
-    assert_eq!(notice(&shell, cx), said);
+    assert_eq!(notice(&shell, &mut cx), said);
     assert_eq!(sent(&mut lines), Vec::<String>::new());
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // The pane's error line, where a failed request is reported.
@@ -62,35 +62,35 @@ fn stopped(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 
 #[gpui::test]
 fn several_marked_rows_with_no_backend_say_the_backend_stopped(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = ready(cx, "default");
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _lines) = ready(cx, "default");
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         *host.selected = vec![1, 2];
         host.input.selection.changed(&host.selected);
     });
     // With the backend, this selection takes F2 to the bulk card.
     cx.simulate_keystrokes("f2");
-    assert_eq!(shell.read_with(cx, |shell, _| shell.rename.paths), Some(0));
+    assert_eq!(shell.read_with(&cx, |shell, _| shell.rename.paths), Some(0));
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Paths(vec!["/files/beta".into(), "/files/notes.txt".into()]),
     );
     assert!(
-        shell.read_with(cx, |shell, cx| shell.card_holds_keyboard(cx)),
+        shell.read_with(&cx, |shell, cx| shell.card_holds_keyboard(cx)),
         "the bulk card opened"
     );
     cx.simulate_keystrokes("escape");
-    assert!(!shell.read_with(cx, |shell, cx| shell.card_holds_keyboard(cx)));
-    assert_eq!(pane_error(&shell, cx), None);
+    assert!(!shell.read_with(&cx, |shell, cx| shell.card_holds_keyboard(cx)));
+    assert_eq!(pane_error(&shell, &mut cx), None);
     // The same selection with no backend asks nothing and says the backend stopped.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = None
     });
     cx.simulate_keystrokes("f2");
-    assert_eq!(shell.read_with(cx, |shell, _| shell.rename.paths), None);
-    assert_eq!(pane_error(&shell, cx), Some(stopped(&shell, cx)));
-    close(&shell, cx);
+    assert_eq!(shell.read_with(&cx, |shell, _| shell.rename.paths), None);
+    assert_eq!(pane_error(&shell, &mut cx), Some(stopped(&shell, &mut cx)));
+    close(&shell, &mut cx);
 }
 
 // The shipped German catalog, read under a sandbox root that holds only its roster and language file.
@@ -113,16 +113,18 @@ fn shipped_german(root: &Root) -> std::sync::Arc<flea::i18n::I18n> {
 #[gpui::test]
 fn a_drive_name_refusal_under_the_draft_reads_in_the_window_language(cx: &mut TestAppContext) {
     let root = Root::new("rename-de");
-    let (shell, cx, mut lines) = ready(cx, "default");
-    shell.update(cx, |shell, _| shell.locale.catalog = shipped_german(&root));
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    shell.update(&mut cx, |shell, _| {
+        shell.locale.catalog = shipped_german(&root)
+    });
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input(":");
     cx.simulate_keystrokes("enter");
     assert_eq!(sent(&mut lines).len(), 1);
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Refused {
             operation: "rename".into(),
             path: "/files/notes.txt".into(),
@@ -130,21 +132,25 @@ fn a_drive_name_refusal_under_the_draft_reads_in_the_window_language(cx: &mut Te
             mode: 0,
         },
     );
-    let reason = shell.read_with(cx, |shell, _| {
+    let reason = shell.read_with(&cx, |shell, _| {
         shell.rename.edit.as_ref().unwrap().error.clone()
     });
     assert_eq!(
         reason,
         "„:“ ist in einem Namen auf diesem vfat-Laufwerk nicht erlaubt."
     );
-    assert_eq!(editing(&shell, cx).unwrap().1, ":.txt", "the draft stays");
-    close(&shell, cx);
+    assert_eq!(
+        editing(&shell, &mut cx).unwrap().1,
+        ":.txt",
+        "the draft stays"
+    );
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_bulk_rename_the_backend_never_took_says_so_as_the_card_closes(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = super::rename_tests::ready_root(cx, "default");
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _lines) = super::rename_tests::ready_root(cx, "default");
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         *host.selected = vec![1, 2];
         host.input.selection.changed(&host.selected);
@@ -152,27 +158,27 @@ fn a_bulk_rename_the_backend_never_took_says_so_as_the_card_closes(cx: &mut Test
     cx.simulate_keystrokes("f2");
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Paths(vec!["/files/beta".into(), "/files/notes.txt".into()]),
     );
-    draw(cx);
-    shell.update(cx, |shell, _| {
+    draw(&mut cx);
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = None
     });
     assert!(
-        shell.read_with(cx, |shell, cx| shell.card_holds_keyboard(cx)),
+        shell.read_with(&cx, |shell, cx| shell.card_holds_keyboard(cx)),
         "the card opened"
     );
     cx.simulate_input("e");
     cx.simulate_keystrokes("tab");
     cx.simulate_input("x");
     cx.simulate_keystrokes("enter");
-    assert!(!shell.read_with(cx, |shell, cx| shell.card_holds_keyboard(cx)));
+    assert!(!shell.read_with(&cx, |shell, cx| shell.card_holds_keyboard(cx)));
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.rename.sent),
+        shell.read_with(&cx, |shell, _| shell.rename.sent),
         [false; 2]
     );
-    draw(cx);
-    assert_eq!(pane_error(&shell, cx), Some(stopped(&shell, cx)));
-    close(&shell, cx);
+    draw(&mut cx);
+    assert_eq!(pane_error(&shell, &mut cx), Some(stopped(&shell, &mut cx)));
+    close(&shell, &mut cx);
 }

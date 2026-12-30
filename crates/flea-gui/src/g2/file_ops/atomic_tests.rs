@@ -97,12 +97,12 @@ pub(super) fn finish(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
 
 pub(super) fn advance(cx: &mut TestAppContext, handle: WindowHandle<Root>, ms: u64) {
     let visual = VisualTestContext::from_window(handle.into(), cx);
-    visual.executor().advance_clock(Duration::from_millis(ms));
+    visual.advance_clock(Duration::from_millis(ms));
     visual.run_until_parked();
 }
 
 pub(super) fn drawn(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> bool {
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     VisualTestContext::from_window(handle.into(), cx)
         .debug_bounds("op1-jobs")

@@ -50,9 +50,7 @@ fn run_job(rig: &mut Rig) {
         });
     });
     rig.draw();
-    rig.cx
-        .executor()
-        .advance_clock(std::time::Duration::from_millis(400));
+    rig.cx.advance_clock(std::time::Duration::from_millis(400));
     rig.cx.run_until_parked();
     rig.draw();
 }
@@ -97,7 +95,7 @@ fn the_trash_menu_stands_over_the_jobs_card(cx: &mut TestAppContext) {
     rig.draw();
     let open = |rig: &mut Rig| {
         let shell = rig.shell.clone();
-        read(&shell, rig.cx, "contextMenuVisible", &[]) == "true"
+        read(&shell, &mut rig.cx, "contextMenuVisible", &[]) == "true"
     };
     assert!(open(&mut rig), "m opens the Trash menu");
     let card = rig
@@ -143,14 +141,14 @@ fn the_shell_path_popup_clears_the_open_status_detail(cx: &mut TestAppContext) {
                 rig.text(text);
                 let view = rig
                     .edit(|shell, _, cx| shell.chrome.view.as_ref().unwrap().read(cx).path.clone());
-                view.update_in(rig.cx, |view, window, cx| {
+                view.update_in(&mut rig.cx, |view, window, cx| {
                     view.open(window, cx);
                     view.jump.entries = vec![Suggestion::default(); 60];
                     cx.notify();
                 });
                 rig.draw();
                 let popup = view
-                    .read_with(rig.cx, |view, _| view.paint.borrow().popup)
+                    .read_with(&rig.cx, |view, _| view.paint.borrow().popup)
                     .expect("the popup is drawn");
                 let geometry = rig.geometry();
                 let at = format!("{window:?} text {text} {detail:?}");

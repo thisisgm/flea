@@ -119,14 +119,14 @@ fn refuses(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) {
 }
 
 // Dual with `left` and `right` listed and drawn, the keyboard on `side`.
-fn dual<'a>(
-    cx: &'a mut TestAppContext,
+fn dual(
+    cx: &mut TestAppContext,
     preset: &str,
     [left, right]: [&str; 2],
     side: usize,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let (shell, cx) = open_with(cx, &format!(r#""keys":"{preset}","view":"dual""#), None);
-    settled(&shell, cx, [left, right], side);
+) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_with(cx, &format!(r#""keys":"{preset}","view":"dual""#), None);
+    settled(&shell, &mut cx, [left, right], side);
     (shell, cx)
 }
 
@@ -172,139 +172,146 @@ fn focused_on(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) {
 #[gpui::test]
 fn the_key_swaps_both_folders_in_every_preset(cx: &mut TestAppContext) {
     for (preset, side) in PRESETS.into_iter().zip([0, 1, 0, 1]) {
-        let (shell, cx) = dual(cx, preset, ["/left", "/right"], side);
+        let (shell, mut cx) = dual(cx, preset, ["/left", "/right"], side);
         cx.simulate_keystrokes(KEY);
         assert_eq!(listed(), ["/right"], "{preset}: only the left pane asks");
-        assert_eq!(asked(&shell, cx), ["/right", "/right"], "{preset}");
-        lands(&shell, cx, 0, "/right");
+        assert_eq!(asked(&shell, &mut cx), ["/right", "/right"], "{preset}");
+        lands(&shell, &mut cx, 0, "/right");
         assert_eq!(listed(), ["/left"], "{preset}: then the right one");
-        lands(&shell, cx, 1, "/left");
-        assert_eq!(asked(&shell, cx), ["/right", "/left"], "{preset}");
-        assert!(!swapping(&shell, cx), "{preset}: nothing is left to do");
-        focused_on(&shell, cx, side);
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        lands(&shell, &mut cx, 1, "/left");
+        assert_eq!(asked(&shell, &mut cx), ["/right", "/left"], "{preset}");
+        assert!(
+            !swapping(&shell, &mut cx),
+            "{preset}: nothing is left to do"
+        );
+        focused_on(&shell, &mut cx, side);
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn each_pane_goes_back_to_its_own_folder_after_a_swap(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 1);
-    let before = [0, 1].map(|side| back(&shell, cx, side));
+    let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], 1);
+    let before = [0, 1].map(|side| back(&shell, &mut cx, side));
     cx.simulate_keystrokes(KEY);
-    lands(&shell, cx, 0, "/right");
-    lands(&shell, cx, 1, "/left");
+    lands(&shell, &mut cx, 0, "/right");
+    lands(&shell, &mut cx, 1, "/left");
     for (side, from) in [(0, "/left"), (1, "/right")] {
         let mut want = before[side].clone();
         want.push(at_top(from));
-        assert_eq!(back(&shell, cx, side), want, "one Back step");
+        assert_eq!(back(&shell, &mut cx, side), want, "one Back step");
     }
-    focused_on(&shell, cx, 1);
-    step(&shell, cx, 0, Step::Back);
-    assert_eq!(asked(&shell, cx), ["/left", "/left"], "Back moves one pane");
-    step(&shell, cx, 1, Step::Back);
-    assert_eq!(asked(&shell, cx), ["/left", "/right"]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    focused_on(&shell, &mut cx, 1);
+    step(&shell, &mut cx, 0, Step::Back);
+    assert_eq!(
+        asked(&shell, &mut cx),
+        ["/left", "/left"],
+        "Back moves one pane"
+    );
+    step(&shell, &mut cx, 1, Step::Back);
+    assert_eq!(asked(&shell, &mut cx), ["/left", "/right"]);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_repeat_waits_for_both_panes_and_then_swaps_back(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
+    let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], 0);
     cx.simulate_keystrokes(KEY);
     cx.simulate_keystrokes(KEY);
     assert_eq!(listed(), ["/right"], "one swap is on its way");
-    lands(&shell, cx, 0, "/right");
+    lands(&shell, &mut cx, 0, "/right");
     cx.simulate_keystrokes(KEY);
     assert_eq!(listed(), ["/left"], "the right pane is still on its way");
-    assert_eq!(asked(&shell, cx), ["/right", "/left"]);
-    lands(&shell, cx, 1, "/left");
+    assert_eq!(asked(&shell, &mut cx), ["/right", "/left"]);
+    lands(&shell, &mut cx, 1, "/left");
     cx.simulate_keystrokes(KEY);
-    lands(&shell, cx, 0, "/left");
-    lands(&shell, cx, 1, "/right");
-    assert_eq!(asked(&shell, cx), ["/left", "/right"]);
-    assert!(!swapping(&shell, cx));
-    focused_on(&shell, cx, 0);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    lands(&shell, &mut cx, 0, "/left");
+    lands(&shell, &mut cx, 1, "/right");
+    assert_eq!(asked(&shell, &mut cx), ["/left", "/right"]);
+    assert!(!swapping(&shell, &mut cx));
+    focused_on(&shell, &mut cx, 0);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_repeat_keeps_the_recovery_of_the_swap_still_out(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
-    let before = [0, 1].map(|side| back(&shell, cx, side));
-    let session = saved(&shell, cx);
+    let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], 0);
+    let before = [0, 1].map(|side| back(&shell, &mut cx, side));
+    let session = saved(&shell, &mut cx);
     cx.simulate_keystrokes(KEY);
-    lands(&shell, cx, 0, "/right");
+    lands(&shell, &mut cx, 0, "/right");
     cx.simulate_keystrokes(KEY);
     // "/left" is gone: the right pane cannot open it, and the left one cannot go back to it yet.
-    refuses(&shell, cx, 1);
-    assert_eq!(asked(&shell, cx), ["/left", "/right"], "both go back");
+    refuses(&shell, &mut cx, 1);
+    assert_eq!(asked(&shell, &mut cx), ["/left", "/right"], "both go back");
     cx.simulate_keystrokes(KEY);
-    refuses(&shell, cx, 0);
-    lands(&shell, cx, 1, "/right");
-    assert_eq!([0, 1].map(|side| back(&shell, cx, side)), before);
-    assert_eq!(saved(&shell, cx), session, "never one folder twice");
-    step(&shell, cx, 0, Step::Retry);
-    lands(&shell, cx, 0, "/left");
-    assert_eq!(asked(&shell, cx), ["/left", "/right"], "it came back");
-    assert_eq!([0, 1].map(|side| back(&shell, cx, side)), before);
-    assert_eq!(saved(&shell, cx), session);
+    refuses(&shell, &mut cx, 0);
+    lands(&shell, &mut cx, 1, "/right");
+    assert_eq!([0, 1].map(|side| back(&shell, &mut cx, side)), before);
+    assert_eq!(saved(&shell, &mut cx), session, "never one folder twice");
+    step(&shell, &mut cx, 0, Step::Retry);
+    lands(&shell, &mut cx, 0, "/left");
+    assert_eq!(asked(&shell, &mut cx), ["/left", "/right"], "it came back");
+    assert_eq!([0, 1].map(|side| back(&shell, &mut cx, side)), before);
+    assert_eq!(saved(&shell, &mut cx), session);
     cx.simulate_keystrokes(KEY);
-    lands(&shell, cx, 0, "/right");
-    lands(&shell, cx, 1, "/left");
-    assert!(saved(&shell, cx).contains(r#""paths":["/right","/left"]"#));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    lands(&shell, &mut cx, 0, "/right");
+    lands(&shell, &mut cx, 1, "/left");
+    assert!(saved(&shell, &mut cx).contains(r#""paths":["/right","/left"]"#));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn one_folder_in_both_panes_asks_for_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/same", "/same"], 0);
+    let (shell, mut cx) = dual(cx, "default", ["/same", "/same"], 0);
     cx.simulate_keystrokes(KEY);
-    assert_eq!(asked(&shell, cx), ["/same", "/same"]);
+    assert_eq!(asked(&shell, &mut cx), ["/same", "/same"]);
     assert_eq!(sent(), Vec::<String>::new(), "no pane listed again");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_single_pane_ignores_the_key(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
+    let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], 0);
     for view in [View::List, View::Columns, View::Grid] {
         cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(view, window, cx)));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         sent();
         cx.simulate_keystrokes(KEY);
-        assert_eq!(asked(&shell, cx), ["/left", "/right"], "{view:?}");
+        assert_eq!(asked(&shell, &mut cx), ["/left", "/right"], "{view:?}");
         assert_eq!(sent(), Vec::<String>::new(), "{view:?} listed again");
-        shell.read_with(cx, |shell, _| assert_eq!(shell.view, view));
+        shell.read_with(&cx, |shell, _| assert_eq!(shell.view, view));
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn an_outside_action_swaps_like_the_key(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
+    let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], 0);
     let reply = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.run_builtin_action("swapPanes", window, cx)
         })
     });
     assert_eq!(reply.code, keys::actions::RAN);
-    lands(&shell, cx, 0, "/right");
-    assert_eq!(asked(&shell, cx), ["/right", "/left"]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    lands(&shell, &mut cx, 0, "/right");
+    assert_eq!(asked(&shell, &mut cx), ["/right", "/left"]);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_custom_shortcut_moves_the_action_to_another_chord(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], 0);
+    shell.update_in(&mut cx, |shell, window, cx| {
         crate::window::user_keys::test_fixture::seed(shell, cx);
         shell.user_keys.facts.keys =
             keys::user::parse("[[ctrlshift]]\nkey = \"Y\"\naction = \"swapPanes\"\n");
         shell.user_keys_changed(window, cx);
     });
     cx.simulate_keystrokes("ctrl-shift-y");
-    lands(&shell, cx, 0, "/right");
-    assert_eq!(asked(&shell, cx), ["/right", "/left"]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    lands(&shell, &mut cx, 0, "/right");
+    assert_eq!(asked(&shell, &mut cx), ["/right", "/left"]);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[test]
@@ -328,14 +335,14 @@ fn the_chord_is_free_of_every_other_action() {
 
 #[gpui::test]
 fn held_swap_does_not_swap_the_panes_back(cx: &mut TestAppContext) {
-    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
+    let (shell, mut cx) = dual(cx, "default", ["/left", "/right"], 0);
     cx.simulate_keystrokes(KEY);
-    assert_eq!(asked(&shell, cx), ["/right", "/right"]);
-    lands(&shell, cx, 0, "/right");
-    lands(&shell, cx, 1, "/left");
-    assert_eq!(asked(&shell, cx), ["/right", "/left"]);
+    assert_eq!(asked(&shell, &mut cx), ["/right", "/right"]);
+    lands(&shell, &mut cx, 0, "/right");
+    lands(&shell, &mut cx, 1, "/left");
+    assert_eq!(asked(&shell, &mut cx), ["/right", "/left"]);
     let _ = listed();
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         let event = gpui::KeyDownEvent {
             keystroke: gpui::Keystroke::parse(KEY).unwrap(),
             is_held: true,
@@ -344,6 +351,6 @@ fn held_swap_does_not_swap_the_panes_back(cx: &mut TestAppContext) {
         shell.key(&event, window, cx);
     });
     cx.run_until_parked();
-    assert_eq!(asked(&shell, cx), ["/right", "/left"]);
+    assert_eq!(asked(&shell, &mut cx), ["/right", "/left"]);
     assert!(listed().is_empty());
 }

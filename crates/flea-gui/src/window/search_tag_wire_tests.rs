@@ -230,7 +230,7 @@ fn custom_and_canonical_tag_queries_answer_on_real_backend_wire(cx: &mut TestApp
 #[gpui::test]
 fn contents_search_does_not_show_tag_chip(cx: &mut TestAppContext) {
     let (backend, _read) = crate::backend::Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
@@ -244,10 +244,10 @@ fn contents_search_does_not_show_tag_chip(cx: &mut TestAppContext) {
             );
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let strip = host.search.strip.borrow();
         assert!(
@@ -262,10 +262,10 @@ fn contents_search_does_not_show_tag_chip(cx: &mut TestAppContext) {
             cx.notify();
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let strip = host.search.strip.borrow();
         assert!(

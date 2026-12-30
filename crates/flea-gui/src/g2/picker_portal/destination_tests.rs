@@ -8,7 +8,7 @@ const SAVE_FILES: &str = r#"{"mode":"savefiles","folder":"/d"}"#;
 const BUTTON: &str = "picker-new-folder";
 const CARD: &str = "picker-folder-card";
 
-fn empty<'a>(cx: &'a mut TestAppContext, request: &str) -> Fixture<'a> {
+fn empty(cx: &mut TestAppContext, request: &str) -> Fixture {
     let mut f = fixture(cx, request, None);
     f.listing
         .say(Line::Reply(r#"{"t":"listed","n":0,"path":"/d"}"#.into()));
@@ -21,7 +21,7 @@ fn empty<'a>(cx: &'a mut TestAppContext, request: &str) -> Fixture<'a> {
 fn click(f: &mut Fixture, id: &'static str) {
     let at = f.cx.debug_bounds(id).expect(id).center();
     f.cx.simulate_click(at, Modifiers::none());
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
 }
 
 fn keys(f: &mut Fixture, keys: &str) {
@@ -37,7 +37,7 @@ fn destination_tab_and_shortcut_open_the_card_in_both_views(cx: &mut TestAppCont
             f.update(|p, cx| p.set_view(view, cx));
             f.cx.run_until_parked();
             assert_eq!(
-                f.picker.read_with(f.cx, |p, cx| p
+                f.picker.read_with(&f.cx, |p, cx| p
                     .browse
                     .listing
                     .read(cx)
@@ -75,7 +75,7 @@ fn created_destination_is_listed_and_returned_to_the_caller(cx: &mut TestAppCont
         f.checks.say(Line::Reply(
             r#"{"t":"made","ok":true,"path":"/d/Trip photos"}"#.into(),
         ));
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         assert!(f.cx.debug_bounds(CARD).is_none());
         assert_eq!(f.read(|p| p.listing.location.clone()), "/d/Trip photos");
         assert!(f.listing.sent().last().unwrap().contains("/d/Trip photos"));
@@ -123,7 +123,7 @@ fn file_open_has_no_button_stop_or_shortcut(cx: &mut TestAppContext) {
 fn refused(f: &mut Fixture) {
     let before = f.checks.sent();
     assert!(!f.read(|p| p.can_new_folder()));
-    assert!(!f.picker.read_with(f.cx, |p, cx| p
+    assert!(!f.picker.read_with(&f.cx, |p, cx| p
         .focus_stops(cx)
         .contains(&p.chrome.new_folder)));
     click(f, BUTTON);
@@ -170,7 +170,7 @@ fn destination_footer_wraps_only_when_needed(cx: &mut TestAppContext) {
         let mut f = empty(cx, &request);
         for width in [640., 1100.] {
             f.cx.simulate_resize(size(px(width), px(440.)));
-            f.cx.run_until_parked();
+            f.cx.run_until_parked_with_frame();
             let [folder, filter, cancel, answer] =
                 [BUTTON, "picker-file-type", "picker-cancel", "picker-answer"]
                     .map(|id| f.cx.debug_bounds(id).expect(id));
@@ -211,7 +211,7 @@ fn long_caller_label_keeps_both_rows_reachable_without_a_filter(cx: &mut TestApp
     );
     let mut f = empty(cx, &request);
     f.cx.simulate_resize(size(px(640.), px(440.)));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let [folder, cancel, answer] =
         [BUTTON, "picker-cancel", "picker-answer"].map(|id| f.cx.debug_bounds(id).expect(id));
     assert!(folder.bottom() < cancel.top() && cancel.right() < answer.left());

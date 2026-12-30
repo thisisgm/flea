@@ -11,11 +11,13 @@ use flea::ui_logic_file_ops::{
     trash::{Review, Scope},
 };
 use gpui::{
-    div, prelude::*, px, App, Context, Div, KeyDownEvent, MouseButton, Stateful, Task, Window,
+    div, prelude::*, px, App, Context, Div, Entity, KeyDownEvent, MouseButton, Stateful, Window,
 };
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
+#[path = "host_beat.rs"]
+mod beat;
 #[path = "host_input.rs"]
 mod input;
 
@@ -38,7 +40,8 @@ pub struct Overlay {
     pub pinned: Option<f32>,
     pub(super) progress: super::progress::Presentation,
     epoch: Clock,
-    beat: Option<(u64, Task<()>)>,
+    beat: Option<beat::Wake>,
+    rate_frame: Option<Entity<beat::RateFrame>>,
     activation: Option<gpui::Subscription>,
 }
 
@@ -61,6 +64,7 @@ impl Overlay {
             progress: Default::default(),
             epoch: Clock::default(),
             beat: None,
+            rate_frame: None,
             activation: None,
         }
     }
@@ -78,38 +82,6 @@ impl Overlay {
         }
         self.schedule(cx);
         taken
-    }
-
-    // One timer for the held items' beat and the open confirmation's check, re-armed whenever the earliest due moves.
-    pub fn schedule(&mut self, cx: &mut Context<Self>) {
-        let now = self.now(cx);
-        self.progress.observe(&self.model, now);
-        let Some(due) = self
-            .model
-            .due()
-            .into_iter()
-            .chain(self.progress.due(now))
-            .min()
-        else {
-            self.beat = None;
-            return;
-        };
-        if self.beat.as_ref().is_some_and(|(at, _)| *at == due) {
-            return;
-        }
-        let wait = Duration::from_millis(due.saturating_sub(self.now(cx)));
-        let task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(wait).await;
-            let _ = this.update(cx, |this, cx| {
-                this.beat = None;
-                let now = this.now(cx);
-                let catalog = this.catalog.clone();
-                this.model.tick(&catalog, now);
-                cx.notify();
-                this.schedule(cx);
-            });
-        });
-        self.beat = Some((due, task));
     }
 
     // Seam: the menu's Delete permanently or the Trash view's prepare reply opens the card on the host's clock and arms its check.
@@ -346,6 +318,10 @@ impl Render for Overlay {
         if let Some(card) =
             view::jobs_snapshot(&self.progress.jobs, &self.model, &scene, window_size)
         {
+            let rate_frame = self
+                .rate_frame
+                .get_or_insert_with(|| cx.new(|_| beat::RateFrame));
+            root = root.child(rate_frame.clone());
             // Keep the board's clearance above the live footer at every text size.
             let footer = crate::list::Metrics::for_typeface(&typeface).chrome + self.footer_detail;
             let bottom = footer + (card::JOBS_BOTTOM - crate::list::Metrics::BAR_HEIGHT);

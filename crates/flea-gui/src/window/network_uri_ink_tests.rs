@@ -3,13 +3,13 @@ use super::*;
 
 #[gpui::test]
 fn fix_nettype_mounts_as_line_reads_the_typed_share(cx: &mut TestAppContext) {
-    let (card, cx) = opened(cx);
+    let (card, mut cx) = opened(cx);
     cx.simulate_input("nas");
     cx.simulate_keystrokes("tab tab");
     cx.simulate_input("media");
     cx.simulate_keystrokes("tab tab");
     cx.simulate_input("gm");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|_, cx| {
         let view = card.read(cx);
         assert_eq!(view.model.form.uri().as_deref(), Some("smb://gm@nas/media"));

@@ -139,7 +139,7 @@ fn open(cx: &mut TestAppContext, base: u32, family: &str, backend: Backend) -> W
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

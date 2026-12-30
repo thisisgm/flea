@@ -30,20 +30,20 @@ fn assert_search_caret(view: &Entity<SheetView>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn keymap_sheet_recovers_search_focus_when_the_last_result_disappears(cx: &mut TestAppContext) {
-    let (shell, cx, _) = opened(cx);
-    let view = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _) = opened(cx);
+    let view = shell.read_with(&cx, |shell, _| {
         shell.settings.sheet.clone().expect("sheet opened")
     });
     let path = "/r9uniquematch.txt";
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         let mut sources = view.sheet.sources.clone();
         sources.recent.push(path.into());
         view.set_sources(sources, cx);
     });
-    query(&shell, cx, "r9uniquematch");
-    draw(cx);
+    query(&shell, &mut cx, "r9uniquematch");
+    draw(&mut cx);
     cx.simulate_keystrokes("tab");
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         let view = view.read(cx);
         assert_eq!(view.sheet.ranked.len(), 1);
@@ -51,21 +51,25 @@ fn keymap_sheet_recovers_search_focus_when_the_last_result_disappears(cx: &mut T
         assert!(view.results_focus.is_focused(window));
     });
 
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         let mut sources = view.sheet.sources.clone();
         sources.recent.retain(|recent| recent != path);
         view.set_sources(sources, cx);
     });
-    assert_search_caret(&view, cx);
+    assert_search_caret(&view, &mut cx);
     cx.simulate_keystrokes("x");
-    view.read_with(cx, |view, _| assert_eq!(view.sheet.query, "r9uniquematchx"));
+    view.read_with(&cx, |view, _| {
+        assert_eq!(view.sheet.query, "r9uniquematchx")
+    });
 
-    draw(cx);
-    let empty = view.read_with(cx, |view, _| view.probe.bounds("body").expect("body drawn"));
+    draw(&mut cx);
+    let empty = view.read_with(&cx, |view, _| {
+        view.probe.bounds("body").expect("body drawn")
+    });
     cx.simulate_click(empty.center(), Modifiers::none());
-    assert_search_caret(&view, cx);
+    assert_search_caret(&view, &mut cx);
     cx.simulate_keystrokes("y");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.sheet.query, "r9uniquematchxy")
     });
 }
@@ -91,29 +95,29 @@ fn tab_to_results(view: &Entity<SheetView>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn keymap_sheet_recovers_search_focus_after_layout_switch(cx: &mut TestAppContext) {
-    let (shell, cx, _) = opened(cx);
-    let view = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _) = opened(cx);
+    let view = shell.read_with(&cx, |shell, _| {
         shell.settings.sheet.clone().expect("sheet opened")
     });
-    draw(cx);
-    set_layout(&view, cx, "German", 1);
-    query(&shell, cx, "shift-_");
-    tab_to_results(&view, cx);
+    draw(&mut cx);
+    set_layout(&view, &mut cx, "German", 1);
+    query(&shell, &mut cx, "shift-_");
+    tab_to_results(&view, &mut cx);
 
-    set_layout(&view, cx, "English (US)", 2);
-    assert_search_caret(&view, cx);
+    set_layout(&view, &mut cx, "English (US)", 2);
+    assert_search_caret(&view, &mut cx);
     cx.simulate_keystrokes("x");
-    view.read_with(cx, |view, _| assert_eq!(view.sheet.query, "shift-_x"));
+    view.read_with(&cx, |view, _| assert_eq!(view.sheet.query, "shift-_x"));
 }
 
 #[gpui::test]
 fn keymap_sheet_recovers_search_focus_after_catalog_change(cx: &mut TestAppContext) {
-    let (shell, cx, _) = opened(cx);
-    let view = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _) = opened(cx);
+    let view = shell.read_with(&cx, |shell, _| {
         shell.settings.sheet.clone().expect("sheet opened")
     });
-    query(&shell, cx, "shortcuts");
-    tab_to_results(&view, cx);
+    query(&shell, &mut cx, "shortcuts");
+    tab_to_results(&view, &mut cx);
 
     let fixture = crate::dirwake::tests::scratch("keymap-sheet-catalog");
     let catalogs = fixture.path().join("catalogs");
@@ -132,32 +136,32 @@ fn keymap_sheet_recovers_search_focus_after_catalog_change(cx: &mut TestAppConte
         vec![("LANG".into(), "fr_FR.UTF-8".into())],
     );
     assert_eq!(catalog.language(), "fr");
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.locale.catalog = Arc::new(catalog);
         shell.settings_translated(cx);
     });
-    assert_search_caret(&view, cx);
+    assert_search_caret(&view, &mut cx);
     cx.simulate_keystrokes("x");
-    view.read_with(cx, |view, _| assert_eq!(view.sheet.query, "shortcutsx"));
+    view.read_with(&cx, |view, _| assert_eq!(view.sheet.query, "shortcutsx"));
 }
 
 #[gpui::test]
 fn keymap_sheet_layout_switch_preserves_unrelated_focus(cx: &mut TestAppContext) {
-    let (shell, cx, _) = opened(cx);
-    let (view, unrelated) = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _) = opened(cx);
+    let (view, unrelated) = shell.read_with(&cx, |shell, _| {
         (
             shell.settings.sheet.clone().expect("sheet opened"),
             shell.focus.clone(),
         )
     });
-    draw(cx);
-    set_layout(&view, cx, "German", 1);
-    query(&shell, cx, "shift-_");
-    tab_to_results(&view, cx);
+    draw(&mut cx);
+    set_layout(&view, &mut cx, "German", 1);
+    query(&shell, &mut cx, "shift-_");
+    tab_to_results(&view, &mut cx);
 
     cx.update(|window, cx| window.focus(&unrelated, cx));
-    set_layout(&view, cx, "English (US)", 2);
-    draw(cx);
+    set_layout(&view, &mut cx, "English (US)", 2);
+    draw(&mut cx);
     cx.update(|window, cx| {
         let view = view.read(cx);
         assert!(view.sheet.ranked.is_empty());

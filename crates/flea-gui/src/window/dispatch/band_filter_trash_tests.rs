@@ -8,7 +8,7 @@ use gpui::{
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -39,7 +39,7 @@ fn selected(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<usize> {
 
 #[gpui::test]
 fn a_band_over_a_filtered_list_marks_and_trashes_only_the_shown_rows(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     let rows = (0..8)
         .map(|i| {
             row(
@@ -48,9 +48,9 @@ fn a_band_over_a_filtered_list_marks_and_trashes_only_the_shown_rows(cx: &mut Te
             )
         })
         .collect();
-    land(&shell, cx, "/files", rows, 1);
+    land(&shell, &mut cx, "/files", rows, 1);
     let (backend, mut read_line) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     let mut sent = move || std::iter::from_fn(&mut read_line).collect::<Vec<String>>();
@@ -70,8 +70,8 @@ fn a_band_over_a_filtered_list_marks_and_trashes_only_the_shown_rows(cx: &mut Te
             shell.receive(0, Backend::test_reply_line(&line), window, cx)
         })
     });
-    draw(cx);
-    let shown = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let shown = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -86,14 +86,14 @@ fn a_band_over_a_filtered_list_marks_and_trashes_only_the_shown_rows(cx: &mut Te
         "the filter shows the keep rows"
     );
     // From the blank ground two rows under the last shown row, up to the first shown row.
-    let last = centre(&shell, cx, 6);
-    let first = centre(&shell, cx, 0);
+    let last = centre(&shell, &mut cx, 6);
+    let first = centre(&shell, &mut cx, 0);
     let row_height = (last.y - first.y) / 3.;
     let start = point(last.x, last.y + row_height * 2.);
     cx.simulate_mouse_move(start, None, Modifiers::none());
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
-    draw(cx);
-    let (band, filtered) = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let (band, filtered) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (host.input.band.is_some(), host.filter.shown.is_some())
     });
@@ -109,10 +109,10 @@ fn a_band_over_a_filtered_list_marks_and_trashes_only_the_shown_rows(cx: &mut Te
             Some(MouseButton::Left),
             Modifiers::none(),
         );
-        draw(cx);
+        draw(&mut cx);
     }
     assert_eq!(
-        selected(&shell, cx),
+        selected(&shell, &mut cx),
         [0, 2, 4, 6],
         "the band marked a hidden row"
     );
@@ -122,16 +122,16 @@ fn a_band_over_a_filtered_list_marks_and_trashes_only_the_shown_rows(cx: &mut Te
         modifiers: Modifiers::none(),
         click_count: 1,
     });
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        selected(&shell, cx),
+        selected(&shell, &mut cx),
         [0, 2, 4, 6],
         "release kept a hidden mark"
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .filter
@@ -140,7 +140,7 @@ fn a_band_over_a_filtered_list_marks_and_trashes_only_the_shown_rows(cx: &mut Te
         "Escape closed the filter"
     );
     assert_eq!(
-        selected(&shell, cx),
+        selected(&shell, &mut cx),
         [0, 2, 4, 6],
         "closing the filter kept a hidden mark"
     );
@@ -155,5 +155,5 @@ fn a_band_over_a_filtered_list_marks_and_trashes_only_the_shown_rows(cx: &mut Te
         [r#"{"c":"trash","rows":[0,2,4,6],"menuId":0,"listing":1}"#],
         "Move to Trash took a row the filter hid"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

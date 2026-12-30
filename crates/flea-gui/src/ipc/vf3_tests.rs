@@ -4,10 +4,10 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn vf3_share_browser_service_effect_paints_and_reports_its_owner(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    draw(cx);
-    let listing = read(&shell, cx, "listAreaRect", &[]);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = open(cx);
+    draw(&mut cx);
+    let listing = read(&shell, &mut cx, "listAreaRect", &[]);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let origin = shell.network_origin(0);
         shell.network_service(
             &crate::g2::network_shares::mount::Effect::Shares {
@@ -20,28 +20,28 @@ fn vf3_share_browser_service_effect_paints_and_reports_its_owner(cx: &mut TestAp
             cx,
         );
     });
-    draw(cx);
+    draw(&mut cx);
     assert!(
         cx.debug_bounds("share-motion").is_some(),
         "production browser must paint"
     );
-    assert_eq!(read(&shell, cx, "shareBrowserOpen", &[]), "true");
+    assert_eq!(read(&shell, &mut cx, "shareBrowserOpen", &[]), "true");
     assert!(
-        !read(&shell, cx, "shareBrowserRect", &[]).is_empty(),
+        !read(&shell, &mut cx, "shareBrowserRect", &[]).is_empty(),
         "mounted overlay has real bounds"
     );
     assert_eq!(
-        read(&shell, cx, "shareBrowserRect", &[]),
+        read(&shell, &mut cx, "shareBrowserRect", &[]),
         listing,
         "the browser covers the listing slot, leaving the header visible"
     );
-    let state = flea::jsondoc::parse(&read(&shell, cx, "shareBrowserState", &[])).unwrap();
+    let state = flea::jsondoc::parse(&read(&shell, &mut cx, "shareBrowserState", &[])).unwrap();
     assert_eq!(state.get("owner").and_then(|v| v.as_f64()), Some(0.));
     assert_eq!(
         state.get("baseUri").and_then(|v| v.as_str()),
         Some("smb://nas/")
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "shareBrowserRect", &[]), "");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "shareBrowserRect", &[]), "");
 }

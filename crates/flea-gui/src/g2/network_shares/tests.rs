@@ -332,12 +332,13 @@ fn pl2_real_entity_and_element_draw_all_protocols(cx: &mut gpui::TestAppContext)
                 v.changed(cx);
             })
             .unwrap();
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.simulate_next_frame(cx);
+            window.run_next_frame_callbacks(cx);
         })
         .unwrap();
+        cx.run_until_parked_with_frame();
         handle
             .update(cx, |v, window, _| {
                 let d = v.drawn.borrow();

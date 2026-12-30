@@ -161,7 +161,7 @@ fn render(document: &Document, doc: DocId, page: usize, width: u32) -> Reply {
     let started = Instant::now();
     let image = document.render(page, width).and_then(|raster| {
         let buffer = image::RgbaImage::from_raw(raster.width, raster.height, raster.bgra)?;
-        Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+        Some(Arc::new(crate::image_frame::still(buffer)))
     });
     match image {
         Some(image) => Reply::Rendered {

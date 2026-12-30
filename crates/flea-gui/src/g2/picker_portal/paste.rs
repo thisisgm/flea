@@ -69,7 +69,7 @@ impl Picker {
         }
         let from = self.paste_origin(cx);
         // The first read of a new offer answers later, so a synchronous one would miss it.
-        let read = cx.read_from_clipboard_async();
+        let read = cx.read_clipboard_async(gpui::ClipboardKind::Standard);
         self.browse.route.reading = Some(cx.spawn_in(window, async move |this, cx| {
             let item = read.await.ok().flatten();
             let _ = this.update_in(cx, |picker, window, cx| {

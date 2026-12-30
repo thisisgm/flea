@@ -46,7 +46,7 @@ fn answer_sheet_one_frame(
             shell.receive(0, BackendEvent::Producer(reply), window, cx)
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 // The sheet table's drawn body rows in the last frame.
@@ -61,7 +61,7 @@ fn drawn_rows(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
 }
 
 fn wait(cx: &mut VisualTestContext, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     draw(cx);
 }
 
@@ -72,45 +72,52 @@ fn mark(cx: &mut VisualTestContext) -> bool {
 // S12C-3: ] and a ring word turn the sheet; no mark inside the hold, the mark while the sheet is out, none once it draws.
 #[gpui::test]
 fn a_turned_sheet_clears_the_reading_mark_on_the_frame_its_rows_draw(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    land(&shell, cx, "/files", rows(), 1);
+    let (shell, mut cx, mut requests) = opened(cx);
+    land(&shell, &mut cx, "/files", rows(), 1);
     crate::g2::doc_preview::render::without_threads(|| {
-        open_workbook(&shell, cx, &mut requests, 1, &["First", "Second"]);
+        open_workbook(&shell, &mut cx, &mut requests, 1, &["First", "Second"]);
     });
-    answer_sheet(&shell, cx, &mut requests, &["a,b", "1,2"]);
-    wait(cx, SHOW_AFTER_MS + 50);
-    assert_eq!(sheet(&shell, cx), (0, 2));
-    assert!(drawn_rows(&shell, cx) > 0, "First's rows draw");
-    assert!(!mark(cx), "a drawn sheet draws no mark");
+    answer_sheet(&shell, &mut cx, &mut requests, &["a,b", "1,2"]);
+    wait(&mut cx, SHOW_AFTER_MS + 50);
+    assert_eq!(sheet(&shell, &mut cx), (0, 2));
+    assert!(drawn_rows(&shell, &mut cx) > 0, "First's rows draw");
+    assert!(!mark(&mut cx), "a drawn sheet draws no mark");
 
     cx.simulate_keystrokes("]");
-    draw(cx);
-    assert_eq!(sheet(&shell, cx), (1, 2), "] turns to Second");
-    assert!(!mark(cx), "nothing flashes inside the turn's hold");
-    wait(cx, SHOW_AFTER_MS + 50);
-    assert!(mark(cx), "a sheet still out past the hold draws the mark");
-    // Once drawn, the mark stays for its minimum; past it the answer's own frame clears it.
-    wait(cx, crate::pane::swap::MIN_SHOW_MS);
-    answer_sheet_one_frame(&shell, cx, &mut requests, &["x,y", "3,4", "5,6"]);
-    assert!(drawn_rows(&shell, cx) > 0, "Second's rows draw");
+    draw(&mut cx);
+    assert_eq!(sheet(&shell, &mut cx), (1, 2), "] turns to Second");
+    assert!(!mark(&mut cx), "nothing flashes inside the turn's hold");
+    wait(&mut cx, SHOW_AFTER_MS + 50);
     assert!(
-        !mark(cx),
+        mark(&mut cx),
+        "a sheet still out past the hold draws the mark"
+    );
+    // Once drawn, the mark stays for its minimum; past it the answer's own frame clears it.
+    wait(&mut cx, crate::pane::swap::MIN_SHOW_MS);
+    answer_sheet_one_frame(&shell, &mut cx, &mut requests, &["x,y", "3,4", "5,6"]);
+    assert!(drawn_rows(&shell, &mut cx) > 0, "Second's rows draw");
+    assert!(
+        !mark(&mut cx),
         "the frame that draws Second's rows draws no mark"
     );
 
-    let look = shell.read_with(cx, |shell, _| {
+    let look = shell.read_with(&cx, |shell, _| {
         shell.quick_look.as_ref().unwrap().view.clone()
     });
     cx.update(|_, cx| look.update(cx, |look, cx| look.activate(Hit::Word(0), cx)));
-    draw(cx);
-    assert_eq!(sheet(&shell, cx), (0, 2), "the ring word First turns back");
-    assert!(!mark(cx), "nothing flashes inside the word's hold");
-    answer_sheet(&shell, cx, &mut requests, &["a,b", "1,2"]);
-    assert!(drawn_rows(&shell, cx) > 0, "First's rows draw again");
-    wait(cx, SHOW_AFTER_MS + 50);
+    draw(&mut cx);
+    assert_eq!(
+        sheet(&shell, &mut cx),
+        (0, 2),
+        "the ring word First turns back"
+    );
+    assert!(!mark(&mut cx), "nothing flashes inside the word's hold");
+    answer_sheet(&shell, &mut cx, &mut requests, &["a,b", "1,2"]);
+    assert!(drawn_rows(&shell, &mut cx) > 0, "First's rows draw again");
+    wait(&mut cx, SHOW_AFTER_MS + 50);
     assert!(
-        !mark(cx),
+        !mark(&mut cx),
         "a sheet that drew inside the hold never draws the mark"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

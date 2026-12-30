@@ -79,7 +79,12 @@ fn copy_as(cx: &mut TestAppContext, pointer: bool, shown: bool) {
     });
     lines();
     for (index, (leaf, expected)) in FORMS.iter().enumerate() {
-        cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into())));
+        cx.update(|cx| {
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string("sentinel".into()),
+            )
+        });
         let id = menu(cx, handle, &mut lines, "c");
         if pointer {
             let at = edit(cx, handle, |shell, _, _| {
@@ -117,7 +122,10 @@ fn copy_as(cx: &mut TestAppContext, pointer: bool, shown: bool) {
                 r#"{{"t":"menuaction","id":{id},"op":"validate","ok":true,"action":"{chosen}","paths":["/files/a.txt","/files/b.txt"]}}"#
             ),
         );
-        let actual = cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        let actual = cx.update(|cx| {
+            cx.read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|item| item.text())
+        });
         assert_eq!(actual.as_deref(), Some(*expected), "EY-164 {chosen}");
         assert!(
             lines()
@@ -275,7 +283,7 @@ fn pb_clipboard_ey169_the_completion_line_ends_with_its_notice(cx: &mut TestAppC
         r#"{"t":"rows","start":0,"listing":4,"rows":[{"n":"a (copy).txt","d":false,"s":0,"m":0,"p":33188,"i":"text-plain"},{"n":"a.txt","d":false,"s":0,"m":0,"p":33188,"i":"text-plain"},{"n":"b.txt","d":false,"s":0,"m":0,"p":33188,"i":"text-plain"},{"n":"c.txt","d":false,"s":0,"m":0,"p":33188,"i":"text-plain"}]}"#,
     );
     assert_ne!(footer_status(cx, handle), "4 items");
-    cx.executor().advance_clock(Duration::from_millis(4_100));
+    cx.advance_clock(Duration::from_millis(4_100));
     cx.run_until_parked();
     assert_eq!(
         footer_status(cx, handle),

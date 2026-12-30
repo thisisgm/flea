@@ -111,7 +111,7 @@ fn items_mode_skips_inlined_bytes_rejects_mismatched_replies_and_excludes_select
     cx: &mut TestAppContext,
 ) {
     let (backend, _rx) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.simulate_resize(size(px(640.), px(400.)));
     cx.update(|window, cx| {
@@ -166,7 +166,7 @@ fn items_mode_skips_inlined_bytes_rejects_mismatched_replies_and_excludes_select
 #[gpui::test]
 fn live_switch_sends_mode_items_and_relist_carries_counts(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.simulate_resize(size(px(640.), px(400.)));
     cx.update(|window, cx| {

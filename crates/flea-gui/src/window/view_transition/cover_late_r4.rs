@@ -210,7 +210,7 @@ fn a_covered_grid_finishes_its_switch_at_the_reveal(cx: &mut TestAppContext) {
     };
     let before = asked(&mut rig);
     assert_eq!(before.0, View::Grid, "the switch still waits");
-    let (shell, app) = (rig.shell.clone(), &mut *rig.cx);
+    let (shell, app) = (rig.shell.clone(), &mut rig.cx);
     land_on(&shell, app, 0, "/files", entries(0..first), TOTAL, 4);
     last(&mut rig);
     rig.paint();

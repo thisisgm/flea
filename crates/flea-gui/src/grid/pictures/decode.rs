@@ -112,7 +112,7 @@ pub(super) fn spawn_shrink<T: 'static>(
 
 fn make_render_image(w: u32, h: u32, bgra: Vec<u8>) -> Option<Arc<RenderImage>> {
     let buffer = image::RgbaImage::from_raw(w, h, bgra)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+    Some(Arc::new(crate::image_frame::still(buffer)))
 }
 
 /// Downscales an already-decoded BGRA RenderImage to fit `max_edge`, preserving aspect and alpha.

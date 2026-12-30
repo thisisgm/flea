@@ -25,7 +25,7 @@ pub(super) fn record(key: &str, data: &'static [u8], bounds: Bounds<Pixels>, ink
 
 #[gpui::test]
 fn sol_gap64_about_keeps_the_original_spiral_asset_and_hero_size(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| {
+    let (view, mut cx) = cx.add_window_view(|_, cx| {
         let mut panel = panel("{}");
         panel.show_section("about");
         SettingsView::new(panel, cx)
@@ -39,7 +39,7 @@ fn sol_gap64_about_keeps_the_original_spiral_asset_and_hero_size(cx: &mut TestAp
             .unwrap_or_default();
         let accent = crate::list::Palette::inherited(&window.text_style(), theme).accent;
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         accent
     });
     let painted = CAPTURE.with_borrow_mut(|capture| capture.take().unwrap());
@@ -51,5 +51,5 @@ fn sol_gap64_about_keeps_the_original_spiral_asset_and_hero_size(cx: &mut TestAp
     assert_eq!(hero.data, expected);
     assert_eq!(f32::from(hero.bounds.size.height), 38.);
     assert_eq!(hero.ink, accent);
-    view.read_with(cx, |view, _| assert_eq!(view.panel.section, "about"));
+    view.read_with(&cx, |view, _| assert_eq!(view.panel.section, "about"));
 }

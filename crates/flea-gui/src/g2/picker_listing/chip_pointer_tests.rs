@@ -46,7 +46,7 @@ fn cursor(menu: &Entity<ChipMenu>, cx: &mut VisualTestContext) -> Option<usize> 
 #[gpui::test]
 fn the_chip_card_follows_the_pointer_steps_down_and_chooses_only_on_left(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (menu, cx) =
+    let (menu, mut cx) =
         cx.add_window_view(|_, _| ChipMenu::new(english(), Typeface::omarchy_default()));
     cx.simulate_resize(size(px(800.), px(600.)));
     let chosen = Rc::new(RefCell::new(Vec::new()));
@@ -56,14 +56,14 @@ fn the_chip_card_follows_the_pointer_steps_down_and_chooses_only_on_left(cx: &mu
             log.borrow_mut().push(event.0)
         })
     });
-    open(&menu, cx);
-    let first = row(&menu, cx, 0);
+    open(&menu, &mut cx);
+    let first = row(&menu, &mut cx, 0);
     cx.simulate_mouse_move(first, None, Modifiers::none());
-    let at = row(&menu, cx, 1);
+    let at = row(&menu, &mut cx, 1);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.run_until_parked();
     assert_eq!(
-        cursor(&menu, cx),
+        cursor(&menu, &mut cx),
         Some(1),
         "the pointer takes the row under it"
     );
@@ -76,31 +76,31 @@ fn the_chip_card_follows_the_pointer_steps_down_and_chooses_only_on_left(cx: &mu
     });
     cx.run_until_parked();
     assert_eq!(
-        cursor(&menu, cx),
+        cursor(&menu, &mut cx),
         Some(2),
         "one notch down steps one row down"
     );
-    let third = row(&menu, cx, 2);
+    let third = row(&menu, &mut cx, 2);
     cx.simulate_mouse_down(third, MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(third, MouseButton::Right, Modifiers::none());
     cx.run_until_parked();
     assert!(
-        !menu.read_with(cx, |menu, _| menu.opened()),
+        !menu.read_with(&cx, |menu, _| menu.opened()),
         "a right press closes the card"
     );
     assert!(chosen.borrow().is_empty(), "a right press never chooses");
-    open(&menu, cx);
-    let third = row(&menu, cx, 2);
+    open(&menu, &mut cx);
+    let third = row(&menu, &mut cx, 2);
     cx.simulate_mouse_down(third, MouseButton::Middle, Modifiers::none());
     cx.simulate_mouse_up(third, MouseButton::Middle, Modifiers::none());
     cx.run_until_parked();
     assert!(
-        !menu.read_with(cx, |menu, _| menu.opened()),
+        !menu.read_with(&cx, |menu, _| menu.opened()),
         "a middle press closes the card"
     );
     assert!(chosen.borrow().is_empty(), "a middle press never chooses");
-    open(&menu, cx);
-    let first = row(&menu, cx, 0);
+    open(&menu, &mut cx);
+    let first = row(&menu, &mut cx, 0);
     cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(first, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();

@@ -2,8 +2,7 @@
 use super::{geometry_tests::settings_in, panel::Press, Ink, SettingsView};
 use crate::palette::{color, Theme};
 use flea::theme::{ratio, Color};
-use gpui::{px, size, AppContext, HeadlessAppContext, Styled, TestAppContext};
-use std::sync::Arc;
+use gpui::{px, size, AppContext, Styled, TestAppContext};
 
 fn themes() -> [Theme; 2] {
     let fixture = flea::jsondoc::parse(include_str!(
@@ -107,17 +106,13 @@ fn pixel(image: &image::RgbaImage, x: u32, y: u32) -> Color {
 
 #[test]
 fn focused_folder_memory_paints_one_selected_segment_in_both_directions() {
-    let mut app = HeadlessAppContext::with_platform(
-        gpui_platform::current_platform(true).text_system(),
-        Arc::new(()),
-        gpui_platform::current_headless_renderer,
-    );
+    let mut app = crate::test_window::headless();
     for theme in themes() {
         app.update(|cx| cx.set_global(theme));
         for language in ["en", "ar"] {
             let rtl = language == "ar";
-            let window = app
-                .open_window(size(px(900.), px(730.)), |window, cx| {
+            let window =
+                crate::test_window::open_headless(&app, size(px(900.), px(730.)), |window, cx| {
                     window.set_scale_factor(1.);
                     window.set_layout_mirrored(rtl);
                     cx.new(|cx| {
@@ -140,10 +135,10 @@ fn focused_folder_memory_paints_one_selected_segment_in_both_directions() {
                 app.run_until_parked();
                 app.update_window(window.into(), |_, window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 })
                 .unwrap();
-                let image = app.capture_screenshot(window.into()).unwrap();
+                let image = crate::test_window::capture(&mut app, window.into()).unwrap();
                 window
                     .update(&mut app, |view, window, _| {
                         let controls = Ink::inherited(&window.text_style(), theme).controls;

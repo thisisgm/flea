@@ -18,7 +18,7 @@ fn with_pdf_copy_limit(
     reset: impl FnOnce(&mut PdfView, &mut Window, &mut Context<PdfView>),
 ) {
     render::without_threads(|| {
-        let (shell, cx) = test_shell::open_root(cx, "omarchy");
+        let (shell, mut cx) = test_shell::open_root(cx, "omarchy");
         let pdf = cx.update(|window, cx| {
             cx.new(|cx| {
                 let mut pdf = PdfView::new(
@@ -62,7 +62,10 @@ fn with_pdf_copy_limit(
                     .to_string()
             })
         };
-        assert_eq!(footer(cx), "PDF selection exceeds the 8 MiB copy limit.");
+        assert_eq!(
+            footer(&mut cx),
+            "PDF selection exceeds the 8 MiB copy limit."
+        );
         cx.update(|window, cx| {
             pdf.update(cx, |pdf, cx| {
                 assert!(pdf.test_copy_limited() && pdf.test_text_engaged());
@@ -70,8 +73,8 @@ fn with_pdf_copy_limit(
                 assert!(!pdf.test_copy_limited() && !pdf.test_text_engaged());
             });
         });
-        assert!(footer(cx).is_empty());
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        assert!(footer(&mut cx).is_empty());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     });
 }
 

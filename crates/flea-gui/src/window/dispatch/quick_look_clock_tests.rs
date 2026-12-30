@@ -6,8 +6,8 @@ use flea::ui_logic_media_preview::frame::Event;
 use gpui::TestAppContext;
 
 fn clock(cx: &mut TestAppContext, name: &str, video: bool) {
-    let (shell, cx, _requests, script) = mounted(cx);
-    open_kind(&shell, cx, name);
+    let (shell, mut cx, _requests, script) = mounted(cx);
+    open_kind(&shell, &mut cx, name);
     for event in [
         Event::Loaded {
             video,
@@ -18,31 +18,31 @@ fn clock(cx: &mut TestAppContext, name: &str, video: bool) {
     ] {
         assert!(script.feeds.borrow()[0].event(event));
     }
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewPosition", &[]), "1000");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewPosition", &[]), "1000");
     assert!(script.feeds.borrow()[0].event(Event::Position(1_750)));
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewPosition", &[]),
+        read(&shell, &mut cx, "previewPosition", &[]),
         "1750",
         "IPC sees the advancing Quick Look player clock in milliseconds"
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewPosition", &[]),
+        read(&shell, &mut cx, "previewPosition", &[]),
         "-1",
         "a closed card has no clock"
     );
-    open_kind(&shell, cx, "notes.txt");
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
-    assert_eq!(read(&shell, cx, "previewKind", &[]), "text");
+    open_kind(&shell, &mut cx, "notes.txt");
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "true");
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), "text");
     assert_eq!(
-        read(&shell, cx, "previewPosition", &[]),
+        read(&shell, &mut cx, "previewPosition", &[]),
         "-1",
         "a document has no media clock"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -65,10 +65,10 @@ fn gh364_down_starts_a_fresh_autoplay_video_and_accepts_its_picture_and_clock(
     };
     use crate::g2::quick_look_overlay::{doc::View, Body};
     use flea::ui_logic_media_preview::player::Status;
-    use gpui::RenderImage;
+
     use std::sync::Arc;
 
-    let (shell, cx, _requests, script) = mounted(cx);
+    let (shell, mut cx, _requests, script) = mounted(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert!(shell
@@ -78,22 +78,22 @@ fn gh364_down_starts_a_fresh_autoplay_video_and_accepts_its_picture_and_clock(
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("a.mp4", "video-mp4"), file("b.mp4", "video-mp4")],
         2,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
 
     let mut previous = None;
     for (index, name) in ["a.mp4", "b.mp4", "a.mp4", "b.mp4"].into_iter().enumerate() {
         if index > 0 {
             cx.simulate_keystrokes(if index % 2 == 1 { "down" } else { "up" });
-            draw(cx);
+            draw(&mut cx);
         }
-        let Some(Body::Doc(doc)) = body(&shell, cx) else {
+        let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
             panic!("video document for {name} at step {index}")
         };
         assert_eq!(doc.path, format!("/files/{name}"));
@@ -107,7 +107,7 @@ fn gh364_down_starts_a_fresh_autoplay_video_and_accepts_its_picture_and_clock(
             "following a clip creates its own player"
         );
         previous = Some(id);
-        media.player.read_with(cx, |player, _| {
+        media.player.read_with(&cx, |player, _| {
             let subject = player.subject.as_ref().unwrap();
             assert_eq!(subject.path, std::path::Path::new("/files").join(name));
             assert!(subject.autoplay && subject.video);
@@ -122,15 +122,15 @@ fn gh364_down_starts_a_fresh_autoplay_video_and_accepts_its_picture_and_clock(
         assert!(feed.event(Event::Playing));
         assert!(feed.event(Event::Position(1_000 + index as i64)));
         let buffer = image::RgbaImage::from_raw(2, 2, vec![index as u8; 16]).unwrap();
-        let picture = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+        let picture = Arc::new(crate::image_frame::still(buffer));
         let picture_id = picture.id;
         feed.frame(picture);
-        draw(cx);
+        draw(&mut cx);
         assert_eq!(
-            read(&shell, cx, "previewPosition", &[]),
+            read(&shell, &mut cx, "previewPosition", &[]),
             (1_000 + index).to_string()
         );
-        media.player.read_with(cx, |player, _| {
+        media.player.read_with(&cx, |player, _| {
             assert_eq!(player.status(), Status::Playing);
             assert_eq!(
                 player.frame.as_ref().map(|frame| frame.id),
@@ -138,15 +138,15 @@ fn gh364_down_starts_a_fresh_autoplay_video_and_accepts_its_picture_and_clock(
             );
         });
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 // EY-435: an open Quick Look video reads previewMediaLoaded true, and previewPosition proves a seek key moved the clock.
 #[gpui::test]
 fn ey435_quick_look_media_loaded_and_seek_keys_move_the_position(cx: &mut TestAppContext) {
     use flea::ui_logic_preview_core::keys::SEEK_MS;
-    let (shell, cx, _requests, script) = mounted(cx);
-    open_kind(&shell, cx, "clip.mp4");
+    let (shell, mut cx, _requests, script) = mounted(cx);
+    open_kind(&shell, &mut cx, "clip.mp4");
     for event in [
         Event::Loaded {
             video: true,
@@ -157,20 +157,26 @@ fn ey435_quick_look_media_loaded_and_seek_keys_move_the_position(cx: &mut TestAp
     ] {
         assert!(script.feeds.borrow()[0].event(event));
     }
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewMediaLoaded", &[]), "true");
-    let before: i64 = read(&shell, cx, "previewPosition", &[]).parse().unwrap();
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewMediaLoaded", &[]), "true");
+    let before: i64 = read(&shell, &mut cx, "previewPosition", &[])
+        .parse()
+        .unwrap();
     cx.simulate_keystrokes("right");
-    draw(cx);
-    let forward: i64 = read(&shell, cx, "previewPosition", &[]).parse().unwrap();
+    draw(&mut cx);
+    let forward: i64 = read(&shell, &mut cx, "previewPosition", &[])
+        .parse()
+        .unwrap();
     assert_eq!(forward, before + SEEK_MS, "seekForward");
     cx.simulate_keystrokes("left");
-    draw(cx);
-    let back: i64 = read(&shell, cx, "previewPosition", &[]).parse().unwrap();
+    draw(&mut cx);
+    let back: i64 = read(&shell, &mut cx, "previewPosition", &[])
+        .parse()
+        .unwrap();
     assert_eq!(back, before, "seekBack");
-    open_kind(&shell, cx, "notes.txt");
-    assert_eq!(read(&shell, cx, "previewMediaLoaded", &[]), "false");
-    close(&shell, cx);
+    open_kind(&shell, &mut cx, "notes.txt");
+    assert_eq!(read(&shell, &mut cx, "previewMediaLoaded", &[]), "false");
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -182,7 +188,7 @@ fn quick_look_tab_reveals_volume_and_arrows_adjust_only_while_focused(cx: &mut T
     };
     use std::{cell::RefCell, rc::Rc, time::Duration};
 
-    let (shell, cx, _requests, script) = mounted(cx);
+    let (shell, mut cx, _requests, script) = mounted(cx);
     let saved = Rc::new(RefCell::new(Vec::new()));
     let record = saved.clone();
     cx.update(|_, cx| {
@@ -192,7 +198,7 @@ fn quick_look_tab_reveals_volume_and_arrows_adjust_only_while_focused(cx: &mut T
             cx,
         );
     });
-    open_kind(&shell, cx, "clip.mp4");
+    open_kind(&shell, &mut cx, "clip.mp4");
     for event in [
         Event::Loaded {
             video: true,
@@ -204,24 +210,27 @@ fn quick_look_tab_reveals_volume_and_arrows_adjust_only_while_focused(cx: &mut T
         assert!(script.feeds.borrow()[0].event(event));
     }
     script.frame();
-    draw(cx);
+    draw(&mut cx);
     let visible = |cx: &mut gpui::VisualTestContext| {
         read(&shell, cx, "previewStrip", &[]).starts_with(r#"{"visible":true,"#)
     };
-    cx.executor().advance_clock(Duration::from_secs(5));
-    draw(cx);
-    assert!(!visible(cx));
+    cx.advance_clock(Duration::from_secs(5));
+    draw(&mut cx);
+    assert!(!visible(&mut cx));
     cx.simulate_keystrokes("tab");
-    draw(cx);
-    assert!(visible(cx));
-    cx.executor().advance_clock(Duration::from_secs(5));
-    draw(cx);
-    assert!(visible(cx), "focus keeps a playing video's strip visible");
+    draw(&mut cx);
+    assert!(visible(&mut cx));
+    cx.advance_clock(Duration::from_secs(5));
+    draw(&mut cx);
+    assert!(
+        visible(&mut cx),
+        "focus keeps a playing video's strip visible"
+    );
     cx.simulate_keystrokes("right up down left");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewPosition", &[]), "1000");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewPosition", &[]), "1000");
     assert_eq!(&*saved.borrow(), &[100, 95, 90]);
-    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+    let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
         panic!("video")
     };
     let View::Media(media) = doc.view else {
@@ -237,25 +246,25 @@ fn quick_look_tab_reveals_volume_and_arrows_adjust_only_while_focused(cx: &mut T
         .adjust
         .clone();
     cx.update(|_, cx| adjust(5, cx));
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(cx.read(|cx| MediaSound::get(cx).volume()), 95);
     cx.simulate_keystrokes("shift-tab right");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewPosition", &[]), "6000");
-    cx.executor().advance_clock(Duration::from_secs(5));
-    draw(cx);
-    assert!(!visible(cx));
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewPosition", &[]), "6000");
+    cx.advance_clock(Duration::from_secs(5));
+    draw(&mut cx);
+    assert!(!visible(&mut cx));
     cx.update(|_, cx| adjust(-5, cx));
     cx.simulate_keystrokes("shift-tab");
-    draw(cx);
-    assert!(visible(cx));
+    draw(&mut cx);
+    assert!(visible(&mut cx));
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     cx.update(|_, cx| adjust(-5, cx));
     assert_eq!(
         &*saved.borrow(),
         &[100, 95, 90, 95],
         "hidden and closed controls retire"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

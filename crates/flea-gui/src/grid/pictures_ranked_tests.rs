@@ -119,6 +119,7 @@ fn fx477_filtered_grid_transition_fetches_the_destination_shown_rows_before_land
                         shell.filter_update(0, |filter, pane| filter.typed("rank", pane), cx);
                     })
                     .unwrap();
+                cx.run_until_parked_with_frame();
                 if one_row {
                     let size = handle
                         .update(cx, |shell, window, _| {
@@ -130,7 +131,10 @@ fn fx477_filtered_grid_transition_fetches_the_destination_shown_rows_before_land
                             gpui::size(size.width, gpui::px(f32::from(size.height) - height + row))
                         })
                         .unwrap();
-                    cx.simulate_window_resize(handle.into(), size);
+                    cx.platform()
+                        .window(handle.into())
+                        .unwrap()
+                        .simulate_resize(size);
                     frame(cx, handle);
                 }
                 let wanted = (0..80).map(|at| 600 + at * 30).collect::<Vec<_>>();

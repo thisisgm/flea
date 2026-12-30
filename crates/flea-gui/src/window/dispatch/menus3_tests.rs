@@ -17,11 +17,11 @@ fn closed(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn ey104_empty_listing_ground_opens_the_background_menu_at_the_pointer(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", Vec::new(), 1);
-    right_click(cx, 600., 350.);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "true");
-    let shown = actions(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
+    right_click(&mut cx, 600., 350.);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "true");
+    let shown = actions(&shell, &mut cx);
     for action in [
         "newFolder",
         "newFile",
@@ -32,25 +32,25 @@ fn ey104_empty_listing_ground_opens_the_background_menu_at_the_pointer(cx: &mut 
     ] {
         assert!(shown.iter().any(|row| row == action), "{shown:?}");
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.menu.captured.as_ref().unwrap().background);
         let menu = shell.menu.menu.borrow();
         assert_eq!(menu.card.as_ref().unwrap().frame.x, 600.);
     });
     cx.simulate_keystrokes("escape");
-    right_click(cx, 600., 690.);
-    closed(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    right_click(&mut cx, 600., 690.);
+    closed(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 #[ignore = "known red until the header menu column toggle lands (EY-124)"]
 fn ey124_header_menu_toggles_columns_and_keeps_sort_and_cursor(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![entry("notes.txt", FILE)], 1);
-    right_click(cx, 770., 40.);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![entry("notes.txt", FILE)], 1);
+    right_click(&mut cx, 770., 40.);
     assert_eq!(
-        actions(&shell, cx),
+        actions(&shell, &mut cx),
         [
             "col:mode",
             "col:size",
@@ -60,11 +60,11 @@ fn ey124_header_menu_toggles_columns_and_keeps_sort_and_cursor(cx: &mut TestAppC
             "toggleHidden"
         ]
     );
-    assert_eq!(read(&shell, cx, "contextMenuCursor", &[]), "0");
+    assert_eq!(read(&shell, &mut cx, "contextMenuCursor", &[]), "0");
     sent();
-    choose(&shell, cx, "col:size");
-    closed(&shell, cx);
-    let settings = read(&shell, cx, "uiSettings", &[]);
+    choose(&shell, &mut cx, "col:size");
+    closed(&shell, &mut cx);
+    let settings = read(&shell, &mut cx, "uiSettings", &[]);
     let settings = jsondoc::parse(&settings).unwrap();
     let columns = settings.get("columns").unwrap().as_array().unwrap();
     assert_eq!(
@@ -74,69 +74,69 @@ fn ey124_header_menu_toggles_columns_and_keeps_sort_and_cursor(cx: &mut TestAppC
             jsondoc::Json::Str("date".into())
         ]
     );
-    assert_eq!(read(&shell, cx, "cursor", &[]), "0");
+    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "0");
     assert!(!sent().iter().any(|line| line.contains(r#""c":"sort""#)));
-    right_click(cx, 770., 40.);
-    let labels = read(&shell, cx, "contextMenuEntries", &[]);
+    right_click(&mut cx, 770., 40.);
+    let labels = read(&shell, &mut cx, "contextMenuEntries", &[]);
     assert!(labels.contains("Show Size"), "{labels}");
-    choose(&shell, cx, "toggleHidden");
-    closed(&shell, cx);
-    assert!(shell.read_with(cx, |shell, _| shell.panes[0]
+    choose(&shell, &mut cx, "toggleHidden");
+    closed(&shell, &mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.panes[0]
         .as_ref()
         .unwrap()
         .nav
         .folders
         .borrow()
         .hidden));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn ey129_menu_key_in_an_empty_folder_refuses_without_opening_a_menu(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", Vec::new(), 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
     cx.simulate_keystrokes("m");
-    settle(cx);
-    closed(&shell, cx);
+    settle(&mut cx);
+    closed(&shell, &mut cx);
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "No item under the cursor to open a menu on"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn ey136_shift_t_opens_the_tags_flyout_on_the_cursor(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![entry("notes.txt", FILE)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![entry("notes.txt", FILE)], 1);
     let binding = keys::binding_rows("default", keys::Frontend::Gui)
         .find(|binding| binding.action == "tags" && binding.key == "T")
         .unwrap();
     cx.simulate_event(keystroke(binding));
     assert!(
-        shell.read_with(cx, |shell, _| shell.menu.captured.is_some()),
+        shell.read_with(&cx, |shell, _| shell.menu.captured.is_some()),
         "Shift+T opens the cursor menu"
     );
-    let id = shell.read_with(cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
-    answer(&shell, cx, &[FILE]);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
+    answer(&shell, &mut cx, &[FILE]);
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"tagstates","id":{id},"listing":1,"applied":[],"mixed":[]}}"#),
     );
     assert_eq!(
-        read(&shell, cx, "contextMenuVisible", &[]),
+        read(&shell, &mut cx, "contextMenuVisible", &[]),
         "true",
         "{}",
-        debug(&shell, cx)
+        debug(&shell, &mut cx)
     );
-    let state = read(&shell, cx, "menuState", &[]);
+    let state = read(&shell, &mut cx, "menuState", &[]);
     let state = jsondoc::parse(&state).unwrap();
     assert_eq!(
         state.get("submenu").and_then(jsondoc::Json::as_bool),
         Some(true)
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let menu = shell.menu.menu.borrow();
         let flyout = menu.flyout.as_ref().unwrap();
         assert_eq!(flyout.action, "tags");
@@ -149,19 +149,19 @@ fn ey136_shift_t_opens_the_tags_flyout_on_the_cursor(cx: &mut TestAppContext) {
         );
     });
     cx.simulate_keystrokes("escape escape");
-    closed(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    closed(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn columns_menu(cx: &mut TestAppContext, slot: Slot, missing: bool) {
-    let (shell, cx) = open_root_with(
+    let (shell, mut cx) = open_root_with(
         cx,
         r#""keys":"default","view":"columns","columnCount":3"#,
         None,
     );
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![entry("A", DIR), entry("Code", DIR)],
         1,
@@ -180,7 +180,7 @@ fn columns_menu(cx: &mut TestAppContext, slot: Slot, missing: bool) {
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files/A",
         vec![entry("full", DIR), entry("alpha.txt", FILE)],
         2,
@@ -206,7 +206,7 @@ fn columns_menu(cx: &mut TestAppContext, slot: Slot, missing: bool) {
             crate::window::columns_tests::host::settle(shell, window, cx);
         })
     });
-    settle(cx);
+    settle(&mut cx);
     let (point, path, rows, cursor): (_, &str, Vec<RowFacts>, _) = match slot {
         Slot::Parent => (
             (1, "/files"),
@@ -222,7 +222,7 @@ fn columns_menu(cx: &mut TestAppContext, slot: Slot, missing: bool) {
         ),
         _ => unreachable!(),
     };
-    let (x, y) = shell.read_with(cx, |shell, _| {
+    let (x, y) = shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.shown_view(), crate::window::startup::View::Columns);
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
         let paint = columns.painters.get(slot).unwrap().borrow();
@@ -245,25 +245,25 @@ fn columns_menu(cx: &mut TestAppContext, slot: Slot, missing: bool) {
             f32::from(bounds.top()) + point.0 as f32 * 31. + 15.,
         )
     });
-    right_click(cx, x, y);
+    right_click(&mut cx, x, y);
     // The loading gate starts its minimum stand only after the drawn frame is acknowledged.
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
-        window.simulate_next_frame(cx);
+        window.draw(cx);
+        window.run_next_frame_callbacks(cx);
     });
     cx.run_until_parked();
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/files/A",
         "right click keeps the active listing"
     );
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "true");
-    let id = shell.read_with(cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "true");
+    let id = shell.read_with(&cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
     if missing {
-        shell.update_in(cx, |shell, window, cx| shell.receive(0, crate::backend::Event::Producer(format!(r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":false,"error":"Could not inspect selected item."}}"#)), window, cx));
-        closed(&shell, cx);
-        shell.update_in(cx, |shell, window, cx| {
+        shell.update_in(&mut cx, |shell, window, cx| shell.receive(0, crate::backend::Event::Producer(format!(r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":false,"error":"Could not inspect selected item."}}"#)), window, cx));
+        closed(&shell, &mut cx);
+        shell.update_in(&mut cx, |shell, window, cx| {
             shell.receive(
                 0,
                 crate::backend::Event::Producer(format!(
@@ -273,16 +273,16 @@ fn columns_menu(cx: &mut TestAppContext, slot: Slot, missing: bool) {
                 cx,
             )
         });
-        closed(&shell, cx);
+        closed(&shell, &mut cx);
     } else {
-        answer(&shell, cx, &[rows[cursor].mode]);
+        answer(&shell, &mut cx, &[rows[cursor].mode]);
         assert_eq!(
-            read(&shell, cx, "contextMenuVisible", &[]),
+            read(&shell, &mut cx, "contextMenuVisible", &[]),
             "true",
             "{}",
-            debug(&shell, cx)
+            debug(&shell, &mut cx)
         );
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let capture = shell.menu.captured.as_ref().unwrap();
             assert_eq!(capture.path, path);
             assert_eq!(capture.rows, [0]);
@@ -290,8 +290,8 @@ fn columns_menu(cx: &mut TestAppContext, slot: Slot, missing: bool) {
             assert!(!capture.background);
         });
     }
-    assert_eq!(asked(&shell, cx), "/files/A");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(asked(&shell, &mut cx), "/files/A");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn debug(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {

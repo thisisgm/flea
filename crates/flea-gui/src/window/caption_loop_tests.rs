@@ -14,12 +14,12 @@ const FRAME: u64 = 16;
 
 /// One platform frame; returns the frame callbacks it ran.
 fn tick(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> usize {
-    cx.executor().advance_clock(Duration::from_millis(FRAME));
+    cx.advance_clock(Duration::from_millis(FRAME));
     cx.run_until_parked();
     let asked = handle
-        .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+        .update(cx, |_, window, cx| window.run_next_frame_callbacks(cx))
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     asked
 }
 
@@ -52,7 +52,10 @@ fn open(cx: &mut TestAppContext, view: View, focus: usize, kinds: [Kind; 2]) -> 
         });
         Root { shell }
     });
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     crate::g2::status_feedback::hero_tests::focus(cx, handle);
     handle
 }
@@ -162,7 +165,10 @@ fn fb1_pane_words_stop_when_not_empty_not_drawn_or_hidden(cx: &mut TestAppContex
         ticks(cx, handle, 2400);
         let hero = edit(cx, handle, |shell, _, _| shell.surfaces[side].hero.clone());
         if hide {
-            cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Hidden);
+            cx.platform()
+                .window(handle.into())
+                .unwrap()
+                .simulate_visibility_change(gpui::WindowVisibility::Hidden);
             tick(cx, handle);
         }
         let before = hero.as_ref().map(|hero| quiet(cx, hero));

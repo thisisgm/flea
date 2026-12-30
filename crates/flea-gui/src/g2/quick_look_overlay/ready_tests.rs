@@ -130,9 +130,9 @@ fn model_geometry_without_its_first_raster_cannot_reveal(cx: &mut TestAppContext
 
 #[gpui::test]
 fn an_unknown_pending_subject_draws_only_its_waiting_card_at_the_deadline(cx: &mut TestAppContext) {
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.open(
             Subject {
                 name: "unknown".into(),
@@ -151,21 +151,21 @@ fn an_unknown_pending_subject_draws_only_its_waiting_card_at_the_deadline(cx: &m
         cx.run_until_parked();
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
     };
-    draw(cx);
-    cx.executor().advance_clock(Duration::from_millis(200));
-    draw(cx);
+    draw(&mut cx);
+    cx.advance_clock(Duration::from_millis(200));
+    draw(&mut cx);
     assert!(cx.debug_bounds("pv1-card").is_none());
     assert!(cx.debug_bounds("pv1-waiting").is_none());
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         crate::feedback::delay::SHOW_AFTER_MS - 200,
     ));
-    draw(cx);
+    draw(&mut cx);
     assert!(cx.debug_bounds("pv1-card").is_none());
     assert!(cx.debug_bounds("pv1-waiting").is_some());
-    look.read_with(cx, |look, _| {
+    look.read_with(&cx, |look, _| {
         assert_eq!(look.observations.borrow().empty_frames, 0)
     });
 }
