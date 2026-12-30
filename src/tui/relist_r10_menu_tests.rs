@@ -54,8 +54,18 @@ fn setup_tracked_menu_model(w: &mut wire::Wire) -> (Model, Screen) {
 }
 
 fn open_and_settle_delete_menu(m: &mut Model, w: &mut wire::Wire, screen: &mut Screen) -> usize {
+    let map = Map::load();
     send(m, w, [Key::character('m', "")]);
     assert!(m.menu);
+    // Match src/tui/run.rs:212-268: replay_keys runs before render::draw on every frame.
+    assert!(!crate::tui::relist::replay_keys(m, &map, w).unwrap());
+    let pending_frame = draw_frame(screen, m, 80, 24);
+    assert!(!pending_frame.is_empty());
+    m.note_painted_surface(screen.drawn_surface());
+    assert!(
+        !screen.drawn_surface().cursor_drawn(),
+        "pending menu overlay must clear cursor_drawn on the surface"
+    );
     drain(w);
     answer_menu(m, w, r#"{"t":"menuaction","op":"snapshot","id":ID,"ok":true}"#);
     answer_menu(
@@ -70,12 +80,12 @@ fn open_and_settle_delete_menu(m: &mut Model, w: &mut wire::Wire, screen: &mut S
     );
     drain(w);
     m.menu_view.hidden.clear();
-    let map = Map::load();
     let delete_index = entries(m, &map)
         .iter()
         .position(|row| row.as_ref().is_some_and(|entry| entry.id == "delete"))
         .expect("delete entry must be offered");
     m.menu_cursor = delete_index;
+    assert!(!crate::tui::relist::replay_keys(m, &map, w).unwrap());
     let menu_frame = draw_frame(screen, m, 80, 24);
     assert!(menu_frame.contains("Delete"));
     m.note_painted_surface(screen.drawn_surface());
@@ -284,6 +294,94 @@ fn loop4_r10_tui_file_menu_delete_revalidates_proven_target() {
             sent(&drain(&mut wire), "menuaction", "snapshot").is_empty(),
             "unproven menu target must send zero snapshot requests"
         );
+        wire::finish(wire, reader);
+    }
+}
+
+#[test]
+fn loop4_r11_tui_file_menu_proof_cleared_on_close_open_and_relist() {
+    CLOCK.set(Some(Instant::now()));
+
+    // 1. Non-vacuous positive check: production replay_keys + menu draw preserves menu_target.
+    {
+        let (mut wire, reader) = wire::echo_wire();
+        let (mut m, mut screen) = setup_tracked_menu_model(&mut wire);
+        let _ = open_and_settle_delete_menu(&mut m, &mut wire, &mut screen);
+        assert!(m.relist.input.take_menu_target().is_some(), "menu_target must survive replay_keys");
+        wire::finish(wire, reader);
+    }
+
+    // 2. Escape dismisses menu, clears menu_target, and reopening before repaint refuses Return.
+    {
+        let (mut wire, reader) = wire::echo_wire();
+        let (mut m, mut screen) = setup_tracked_menu_model(&mut wire);
+        let _ = open_and_settle_delete_menu(&mut m, &mut wire, &mut screen);
+        send(&mut m, &mut wire, [Key::named("Escape", "")]);
+        assert!(!m.menu && m.relist.input.take_menu_target().is_none(), "Escape must clear menu_target");
+        let _ = open_and_settle_delete_menu(&mut m, &mut wire, &mut screen);
+        send(&mut m, &mut wire, [Key::named("Return", "")]);
+        assert!(m.deletion.is_none(), "reopened menu before listing repaint must refuse Delete");
+        assert!(sent(&drain(&mut wire), "menuaction", "snapshot").is_empty());
+        wire::finish(wire, reader);
+    }
+
+    // 3. Outside pointer click dismisses menu and clears menu_target.
+    {
+        let (mut wire, reader) = wire::echo_wire();
+        let (mut m, mut screen) = setup_tracked_menu_model(&mut wire);
+        let _ = open_and_settle_delete_menu(&mut m, &mut wire, &mut screen);
+        let mut outside = Key::named("Pointer", "");
+        outside.pointer = Some(Pointer { button: 0, x: 1, y: 1, released: false, motion: false });
+        send(&mut m, &mut wire, [outside]);
+        assert!(!m.menu && m.relist.input.take_menu_target().is_none(), "outside click must clear proof");
+        wire::finish(wire, reader);
+    }
+
+    // 4. Different-folder Model::open clears menu_target immediately before any reply arrives.
+    {
+        let (mut wire, reader) = wire::echo_wire();
+        let (mut m, mut screen) = setup_tracked_menu_model(&mut wire);
+        m.last_directory = Some(m.path.clone());
+        let _ = open_and_settle_delete_menu(&mut m, &mut wire, &mut screen);
+        m.open(PathBuf::from("/fx/v/other"), &mut wire).unwrap();
+        assert!(m.relist.input.take_menu_target().is_none(), "different-folder open must clear proof");
+        wire::finish(wire, reader);
+    }
+
+    // 5. Same-folder relist arriving while menu is open invalidates rows and clears menu_target.
+    {
+        let (mut wire, reader) = wire::echo_wire();
+        let (mut m, mut screen) = setup_tracked_menu_model(&mut wire);
+        m.last_directory = Some(m.path.clone());
+        let _ = open_and_settle_delete_menu(&mut m, &mut wire, &mut screen);
+        let path = m.path.clone();
+        m.open(path.clone(), &mut wire).unwrap();
+        let listed = format!(r#"{{"t":"listed","path":"{}","listing":2,"n":1}}"#, path.display());
+        receive(&mut m, &mut wire, &listed);
+        receive(&mut m, &mut wire, r#"{"t":"rows","listing":2,"start":0,"rows":[{"n":"notes.txt","s":99,"source":"1:100:32768"}]}"#);
+        drain(&mut wire);
+        let map = Map::load();
+        assert!(!crate::tui::relist::replay_keys(&mut m, &map, &mut wire).unwrap());
+        let _ = draw_frame(&mut screen, &m, 80, 24);
+        m.note_painted_surface(screen.drawn_surface());
+        send(&mut m, &mut wire, [Key::named("Return", "")]);
+        assert!(m.deletion.is_none(), "same-folder relist while menu is open must refuse Delete");
+        assert!(sent(&drain(&mut wire), "menuaction", "snapshot").is_empty());
+        assert!(m.relist.input.take_menu_target().is_none());
+        wire::finish(wire, reader);
+    }
+
+    // 6. Failed menuaction reply closes menu and clears menu_target.
+    {
+        let (mut wire, reader) = wire::echo_wire();
+        let (mut m, mut screen) = setup_tracked_menu_model(&mut wire);
+        let map = Map::load();
+        send(&mut m, &mut wire, [Key::character('m', "")]);
+        assert!(!crate::tui::relist::replay_keys(&mut m, &map, &mut wire).unwrap());
+        let _ = draw_frame(&mut screen, &m, 80, 24);
+        m.note_painted_surface(screen.drawn_surface());
+        answer_menu(&mut m, &mut wire, r#"{"t":"menuaction","op":"snapshot","id":ID,"ok":false,"error":"gone"}"#);
+        assert!(!m.menu && m.relist.input.take_menu_target().is_none(), "failed menuaction must clear proof");
         wire::finish(wire, reader);
     }
 }

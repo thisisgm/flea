@@ -143,6 +143,7 @@ pub fn open(m: &mut Model, w: &mut Wire, from_menu: bool) -> io::Result<()> {
     super::look::close(m);
     m.preview_focus = false;
     m.menu = false;
+    m.relist.input.clear_menu_target();
     m.combining.card = Some(Form::new());
     super::render::cards::probe(&m.rounded);
     if from_menu {

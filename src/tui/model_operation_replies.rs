@@ -130,6 +130,7 @@ impl Model {
                     if !flag(&value, "cancelled") { self.fail(text(&value, "error").into()); }
                     self.menu_action.clear();
                     self.menu = false;
+                    self.relist.input.clear_menu_target();
                     if self.taildrop_target.take().is_some() { self.message.clear(); }
                     self.deletion = None;
                     wire.send(vec![("c", word("menuaction")), ("op", word("close")), ("id", number(self.action_id))])?;

@@ -106,6 +106,7 @@ pub fn offered(m: &Model) -> bool {
 }
 pub fn open(m: &mut Model, w: &mut Wire, from_menu: bool) -> io::Result<()> {
     m.menu = false;
+    m.relist.input.clear_menu_target();
     let refusal = if m.printing.run.is_some() {
         Some("dialogs.output.error.print_busy")
     } else if super::contents::holding(m) {

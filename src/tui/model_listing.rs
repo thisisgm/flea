@@ -44,6 +44,9 @@ impl Model {
             tui::relist::target_snapshot(self)
         };
         self.relist.input.start_with(same_folder, before_target);
+        if !same_folder {
+            self.relist.input.clear_menu_target();
+        }
         self.pending = Some(path.clone());
         let result = wire.send(vec![
             ("c", word("list")),
@@ -229,6 +232,7 @@ impl Model {
         if self.taildrop_target.take().is_none() { return false; }
         self.menu_action.clear();
         self.menu = false;
+        self.relist.input.clear_menu_target();
         self.message.clear();
         self.fail_key("tui.model.taildrop_cancelled_selection_changed");
         true

@@ -84,7 +84,6 @@ impl Input {
         self.locate_pending = false;
         self.jump_wait = JumpWait::Idle;
         if !same_folder {
-            self.menu_target = None;
             self.clear_keys();
         }
     }

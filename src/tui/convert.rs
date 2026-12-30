@@ -100,6 +100,7 @@ pub fn open(m: &mut Model, w: &mut Wire, from_menu: bool) -> io::Result<()> {
     super::look::close(m);
     m.preview_focus = false;
     m.menu = false;
+    m.relist.input.clear_menu_target();
     m.converting.card = Some(Form {
         paths: Vec::new(),
         kind: Kind::Image,
