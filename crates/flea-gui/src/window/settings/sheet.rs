@@ -243,7 +243,7 @@ impl Shell {
             sheet.set_keyboard(self.sheet_keyboard(preset, window.layout_mirrored(), cx));
         } else {
             self.apply_trash_sheet(&mut sheet, cx);
-            sheet.rerank();
+            sheet.requery();
         }
         self.mount_sheet(sheet, window, cx);
     }

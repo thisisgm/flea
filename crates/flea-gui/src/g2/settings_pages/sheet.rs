@@ -187,7 +187,7 @@ impl Sheet {
         let selected = self.ranked.get(cursor).cloned();
         let device = (selected.as_ref()).is_some_and(|row| !row.parent_action.is_empty());
         self.requery();
-        let kept = selected.and_then(|selected| {
+        let kept = selected.as_ref().and_then(|selected| {
             self.ranked.iter().position(|row| {
                 row.section == selected.section
                     && ((!selected.action.is_empty() && row.action == selected.action)
@@ -201,7 +201,7 @@ impl Sheet {
             })
         });
         self.browsed = browsed && (kept.is_some() || (self.is_palette() && !device));
-        self.cursor = kept.unwrap_or_else(|| cursor.min(self.ranked.len().saturating_sub(1)));
+        self.cursor = self.reranked_cursor(selected.as_ref(), kept, cursor, device);
         self.scroll = scroll;
         self.palette_scroll = palette_scroll;
     }
@@ -287,7 +287,7 @@ impl Sheet {
         self.requery();
     }
 
-    pub(super) fn requery(&mut self) {
+    pub(crate) fn requery(&mut self) {
         self.hover = None;
         if self.is_palette() {
             self.ranked = palette::rank(&self.candidates(), &self.query, &self.catalog);

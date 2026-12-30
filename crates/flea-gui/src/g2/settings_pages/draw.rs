@@ -40,6 +40,8 @@ pub struct Line<'a> {
     pub key_columns: usize,
     /// A control row's value and caption caps from shaped widths, so the drawn label keeps the room it was measured in.
     pub room: Option<g::Room>,
+    /// Pre-elided two-line label when wrapping past LABEL_LINES.
+    pub label_elided: Option<String>,
     /// Whole column names packed into the trailing value when one line cannot hold them.
     pub summary: Vec<String>,
     /// A wrapping hint's units as the pane places them, packed at the measured width.
@@ -66,6 +68,7 @@ impl<'a> Line<'a> {
             keys_w: KEYS_W,
             key_columns: KEY_COLUMNS,
             room: None,
+            label_elided: None,
             summary: Vec::new(),
             units: Vec::new(),
         }
@@ -175,7 +178,10 @@ impl Rows<'_> {
 
     fn label_text(&self, line: &Line<'_>, ink: Hsla, wrapped: bool) -> Div {
         let run = line.run.map(|run| (run.start, run.length));
-        let text = self.text(line.row);
+        let text = line
+            .label_elided
+            .clone()
+            .unwrap_or_else(|| self.text(line.row));
         if !wrapped {
             let label = washed(&text, run, line.lifted, self.ink.wash14, 0.);
             return label.text_color(ink).whitespace_nowrap().text_ellipsis();
@@ -197,7 +203,11 @@ impl Rows<'_> {
             }
         };
         let runs: Vec<_> = run
-            .map(|(start, length)| (at(start)..at(start + length), style))
+            .and_then(|(start, length)| {
+                let from = at(start);
+                let to = at(start + length);
+                (from < to).then_some((from..to, style))
+            })
             .into_iter()
             .collect();
         let rtl = crate::locale_geometry::Direction::from_locale(self.view.panel.catalog.locale())

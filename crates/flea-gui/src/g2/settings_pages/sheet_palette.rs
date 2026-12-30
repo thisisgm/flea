@@ -337,6 +337,22 @@ impl Sheet {
         }
     }
 
+    pub(super) fn reranked_cursor(
+        &self,
+        selected: Option<&Candidate>,
+        kept: Option<usize>,
+        cursor: usize,
+        device: bool,
+    ) -> usize {
+        if self.is_palette() && !(device && kept.is_none()) {
+            let was_disabled = selected.is_some_and(|row| row.disabled);
+            return kept
+                .filter(|&i| was_disabled || !self.ranked[i].disabled)
+                .unwrap_or(self.cursor);
+        }
+        kept.unwrap_or_else(|| cursor.min(self.ranked.len().saturating_sub(1)))
+    }
+
     pub(super) fn extend_places_and_recents(&self, all: &mut Vec<Candidate>) {
         all.extend(sheet::place_candidates(&self.sources.rail));
         all.extend(sheet::recent_candidates(

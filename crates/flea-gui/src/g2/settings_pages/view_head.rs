@@ -23,7 +23,13 @@ impl SettingsView {
     }
 
     /// The head: the pane's own mark in the title's ink, the pane's name, search toggle, esc and the close mark.
-    pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
+    pub(super) fn head(
+        &self,
+        ink: &Ink,
+        card_w: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let s = self.panel.scale;
         let size = px(s.even(24.).max(crate::controls::HIT_MIN));
         let glyph = s.even(16.);
@@ -42,6 +48,35 @@ impl SettingsView {
                 (colors.hover_fill, colors.hover_ink),
             )
         };
+        let title_text = self
+            .plugins
+            .as_ref()
+            .filter(|_| self.panel.section == "plugins" && !self.panel.searching())
+            .map_or_else(
+                || self.panel.title(),
+                |plugin| plugin.read(cx).page().title(),
+            );
+        let esc_text = self.panel.catalog.tr("card.esc");
+        let marks = self.head_marks(ink, size, glyph, cx);
+        let marks_w = if marks.len() > 1 {
+            f32::from(size) + s.of(g::GAP) + glyph
+        } else {
+            glyph
+        };
+        let bold = Font {
+            weight: FontWeight::BOLD,
+            ..self.typeface.font.clone()
+        };
+        let title_w = shaped_in(&bold, title_text.clone(), self.typeface.caption, window);
+        let esc_w = self.shaped(esc_text.clone(), self.typeface.caption, window);
+        let fixed_with_esc = 2. * g::BORDER
+            + 2. * s.of(PAD_X)
+            + marks_w
+            + 2. * f32::from(size)
+            + 4. * s.of(g::GAP)
+            + esc_w
+            + g::LAYOUT_SLACK;
+        let show_esc = !esc_text.is_empty() && fixed_with_esc + title_w <= card_w;
         div()
             .h(px(s.head))
             .flex_none()
@@ -53,26 +88,19 @@ impl SettingsView {
             .border_color(ink.rule)
             .text_size(self.typeface.caption)
             .text_color(ink.foreground)
-            .children(self.head_marks(ink, size, glyph, cx))
+            .children(marks)
             .child(
                 // The probe boxes the title text itself, so its centre is the drawn title's, not the head row's.
-                div().flex_1().flex().child(
+                div().flex_1().min_w_0().overflow_hidden().flex().child(
                     self.probe.attach(
                         div()
-                            .flex_none()
+                            .min_w_0()
+                            .max_w_full()
+                            .overflow_hidden()
                             .font_weight(FontWeight::BOLD)
                             .whitespace_nowrap()
-                            .child(SharedString::from(
-                                self.plugins
-                                    .as_ref()
-                                    .filter(|_| {
-                                        self.panel.section == "plugins" && !self.panel.searching()
-                                    })
-                                    .map_or_else(
-                                        || self.panel.title(),
-                                        |plugin| plugin.read(cx).page().title(),
-                                    ),
-                            )),
+                            .text_ellipsis()
+                            .child(SharedString::from(title_text)),
                         "title",
                     ),
                 ),
@@ -105,11 +133,15 @@ impl SettingsView {
                     }
                 }))
             })
-            .child(
-                div()
-                    .text_color(ink.muted)
-                    .child(SharedString::from(self.panel.catalog.tr("card.esc"))),
-            )
+            .when(show_esc, |head| {
+                head.child(
+                    div()
+                        .flex_none()
+                        .whitespace_nowrap()
+                        .text_color(ink.muted)
+                        .child(SharedString::from(esc_text)),
+                )
+            })
             .child(
                 button(
                     self.probe

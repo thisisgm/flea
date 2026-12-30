@@ -43,7 +43,13 @@ fn narrow_settings_560_text20_keeps_folder_size_and_choices_recognizable() {
             cx.simulate_resize(size(px(560.), px(740.)));
             cx.update(|window, cx| window.draw(cx));
 
-            for id in ["folderSize", "rememberPerFolder", "density", "columnsLimit"] {
+            for id in [
+                "folderSize",
+                "rememberPerFolder",
+                "density",
+                "columns",
+                "columnsLimit",
+            ] {
                 let value_sel = format!("settings-value-{id}");
                 let label_sel = format!("settings-label-{id}");
                 let value_bounds = cx.debug_bounds(Box::leak(value_sel.into_boxed_str()));
@@ -57,8 +63,9 @@ fn narrow_settings_560_text20_keeps_folder_size_and_choices_recognizable() {
                         .rows
                         .iter()
                         .find(|r| r.id == id)
-                        .expect("view choice row");
-                    let segment = view.fits(row, view.panel.pane.0, window);
+                        .expect("view row");
+                    let segment = row.kind == flea::ui_logic_settings_pages::rows::Kind::Choice
+                        && view.fits(row, view.panel.pane.0, window);
                     if segment {
                         return;
                     }
@@ -87,6 +94,15 @@ fn narrow_settings_560_text20_keeps_folder_size_and_choices_recognizable() {
                         vbounds.bottom() <= row_box.bottom() + px(0.5),
                         "{locale} {folder_size} {id} value overflows row"
                     );
+                    if locale == "pseudo" {
+                        let lines = view.label_lines_in(row, None, room.label, window);
+                        let min_two_line_h =
+                            px(view.panel.scale.line(super::geometry::WRAP_LINE) * 1.8);
+                        assert!(
+                            lines == 2 && label_bounds.size.height >= min_two_line_h,
+                            "{locale} {id} collapsed to 1 line: lines={lines} bounds={label_bounds:?}"
+                        );
+                    }
                 });
             }
             cx.update(|window, _| window.remove_window());
@@ -198,4 +214,70 @@ fn all_catalogs_keep_jump_match_labels_distinct_from_tab_navigation() {
     }
     assert_eq!(count, 50, "checked all 50 i18n catalogs");
     assert!(saw_tamil, "checked Tamil catalog");
+}
+
+#[test]
+fn narrow_settings_560_text20_pseudo_keeps_close_button_unclipped_in_dark_and_light() {
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap();
+    let mut app = bench::real_cx();
+    app.update(|cx| {
+        cx.text_system()
+            .add_fonts(vec![Cow::Borrowed(
+                include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice(),
+            )])
+            .unwrap();
+    });
+    for theme_name in ["tokyo-night", "catppuccin-latte"] {
+        let theme =
+            crate::palette::Theme::from_text(palettes.get(theme_name).unwrap().as_str().unwrap());
+        app.update(|cx| cx.set_global(theme));
+        let mut panel = Panel::new(
+            Box::new(MemoryStore::new(Json::Null)),
+            Facts::default(),
+            catalog("pseudo"),
+        );
+        panel.show_section("view");
+        let (view, mut cx) = app.add_window_view(|window, cx| {
+            window.activate_window();
+            let mut view = SettingsView::new(panel, cx);
+            view.typeface = bench::bench_typeface().at_base(20);
+            view
+        });
+        cx.simulate_resize(size(px(560.), px(740.)));
+        cx.update(|window, cx| window.draw(cx));
+        view.read_with(&cx, |view, _| {
+            let card = view.probe.bounds("card").expect("settings card bounds");
+            let close = view.probe.bounds("close").expect("close bounds");
+            let close_clipped = view.probe.clipped("close").expect("close clipped bounds");
+            let search = view.probe.bounds("search-toggle").expect("search bounds");
+            let title = view.probe.bounds("title").expect("title bounds");
+            let min = px(crate::controls::HIT_MIN);
+            assert_eq!(
+                close_clipped, close,
+                "{theme_name}: close button clipped ({close_clipped:?} vs {close:?})"
+            );
+            assert!(
+                close_clipped.size.width >= min && close_clipped.size.height >= min,
+                "{theme_name}: close target below HIT_MIN: {close_clipped:?}"
+            );
+            assert!(
+                card.left() <= close.left()
+                    && close.right() <= card.right()
+                    && card.top() <= close.top()
+                    && close.bottom() <= card.bottom(),
+                "{theme_name}: close {close:?} escapes card {card:?}"
+            );
+            assert!(
+                !close.intersects(&search)
+                    && !title.intersects(&search)
+                    && !title.intersects(&close),
+                "{theme_name}: header controls overlap (title={title:?}, search={search:?}, close={close:?})"
+            );
+        });
+        cx.update(|window, _| window.remove_window());
+    }
 }

@@ -6,6 +6,7 @@ const WELL_RATIO: f64 = 1.12;
 const WELL_ROW_RATIO: f64 = 1.08;
 const DARK_THUMB_INK_RATIO: f64 = 5.2;
 const DARK_THUMB_WELL_RATIO: f64 = 3.12;
+const IDLE_INK_RATIO: f64 = 6.8;
 
 impl Segments {
     pub(super) fn resolve(
@@ -76,10 +77,10 @@ impl Segments {
         let hover = mix(well, fg, 0.10);
         let press = mix(well, fg, 0.18);
         let idle = ink_on(
-            mix(well, fg, if light { 0.72 } else { 0.62 }),
+            mix(well, fg, if light { 0.85 } else { 0.78 }),
             extreme,
             &[well, hover],
-            TEXT_RATIO,
+            IDLE_INK_RATIO,
         );
         let [ghost, ghost_ink, off_ink] = Self::disabled(well, thumb, idle, extreme);
         Self {
@@ -136,7 +137,7 @@ impl Segments {
             mix(well, fg, if light { 0.90 } else { 0.80 }),
             extreme,
             &[well],
-            5.05,
+            IDLE_INK_RATIO,
         );
         let [ghost, ghost_ink, off_ink] = Self::disabled(well, thumb, idle, extreme);
         let hover = mix(well, fg, 0.09);

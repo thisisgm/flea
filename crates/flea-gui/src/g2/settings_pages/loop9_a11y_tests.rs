@@ -186,6 +186,23 @@ fn command_palette_a11y_exposes_input_rows_shortcuts_selection_and_disabled(
     ecx.simulate_resize(size(px(1280.), px(800.)));
     ecx.simulate_accessibility_activation();
     keys(&mut ecx, "ctrl-shift-p");
+    // In an empty folder, row 0 is disabled ("No items"); initial focus must land on an enabled row.
+    let empty_open_tree = a11y_tree(&mut ecx);
+    let (_, initial_sel) = selected_item(&empty_open_tree);
+    assert!(
+        has_click(initial_sel),
+        "empty-folder palette initial cursor must be enabled, got {initial_sel:?}"
+    );
+    let (empty_active, empty_sel_node) = palette_list_active_and_selected(&mut ecx);
+    assert_eq!(empty_active, Some(empty_sel_node));
+    empty_shell.read_with(&ecx, |s, cx| {
+        let sheet = &s.settings.sheet.as_ref().unwrap().read(cx).sheet;
+        assert!(
+            sheet.ranked[0].disabled,
+            "row 0 is disabled in empty folder"
+        );
+        assert!(!sheet.ranked[sheet.cursor].disabled, "cursor is enabled");
+    });
     keys(&mut ecx, "r e n a m e");
     let empty_tree = a11y_tree(&mut ecx);
     let (_, disabled_rename) = find_nodes(&empty_tree, "ListItem")
