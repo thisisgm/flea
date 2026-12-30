@@ -376,3 +376,6 @@ mod refresh;
 
 #[path = "loop4_refresh_r3_tests.rs"]
 mod refresh_r3;
+
+#[path = "loop4_refresh_r4_tests.rs"]
+mod refresh_r4;

@@ -20,14 +20,13 @@ struct QueuedKey {
     target: Option<RowIdentity>,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Default)]
 enum QueuedJump {
     #[default]
+    Inherit,
     None,
-    Typing {
-        nonempty: bool,
-    },
-    Standing,
+    Typing(Box<crate::tui::editor::Editor>),
+    Standing(String),
 }
 
 #[derive(Default)]
@@ -73,7 +72,7 @@ impl Input {
         self.keys.clear();
         self.queued_editor = None;
         self.queued_prefix = None;
-        self.queued_jump = QueuedJump::None;
+        self.queued_jump = QueuedJump::Inherit;
     }
 }
 
@@ -88,6 +87,8 @@ fn waiting_for_relist(model: &Model) -> bool {
         || (model.relist.input.locate_pending && model.restore_path.is_some())
         || model.held
         || model.name_filter.waiting
+        || (model.fuzzy_jump.holds()
+            && matches!(model.relist.input.queued_jump, QueuedJump::Standing(_)))
         || !rows_ready(model)
 }
 
@@ -119,10 +120,41 @@ fn closes_editor(kind: &str, key: &Key, preset: &str) -> bool {
 }
 
 fn seen_target(model: &Model) -> Option<RowIdentity> {
-    if model.pending.is_some() {
+    if model.fuzzy_jump.holds() {
+        None
+    } else if model.pending.is_some() || model.held || model.name_filter.waiting {
         model.relist.input.before_target.clone()
     } else {
         row_identity(model)
+    }
+}
+
+fn update_queued_jump(model: &mut Model, key: &Key) {
+    let legacy_return = (key.name == "LineFeed").then(|| Key::named("Return", ""));
+    let legacy_backspace = (key.name == "LegacyCtrlH").then(|| Key::named("Backspace", ""));
+    let norm = legacy_return
+        .as_ref()
+        .or(legacy_backspace.as_ref())
+        .unwrap_or(key);
+    if is_editor_escape(norm, &model.preset) {
+        model.relist.input.queued_editor = None;
+        model.relist.input.queued_jump = QueuedJump::None;
+    } else if matches!(norm.name.as_str(), "Return" | "Enter") && norm.mods.is_empty() {
+        model.relist.input.queued_editor = None;
+        model.relist.input.queued_jump = match std::mem::take(&mut model.relist.input.queued_jump) {
+            QueuedJump::Typing(editor) if !editor.value.is_empty() => {
+                QueuedJump::Standing(editor.value)
+            }
+            _ => QueuedJump::None,
+        };
+    } else if !(matches!(norm.name.as_str(), "Return" | "Enter") && !norm.mods.is_empty())
+        && !matches!(
+            (norm.name.as_str(), norm.mods.as_str()),
+            ("Down", "") | ("N", "ctrl") | ("Up", "") | ("P", "ctrl")
+        )
+        && let QueuedJump::Typing(editor) = &mut model.relist.input.queued_jump
+    {
+        editor.update(norm);
     }
 }
 
@@ -131,20 +163,8 @@ fn is_plain_text_key(key: &Key) -> bool {
         && !key.text.is_empty()
         && !matches!(
             key.name.as_str(),
-            "Left"
-                | "Right"
-                | "Up"
-                | "Down"
-                | "Home"
-                | "End"
-                | "Backspace"
-                | "Delete"
-                | "Return"
-                | "Enter"
-                | "Escape"
-                | "Tab"
-                | "LineFeed"
-                | "LegacyCtrlH"
+            "Left" | "Right" | "Up" | "Down" | "Home" | "End" | "Backspace" | "Delete"
+                | "Return" | "Enter" | "Escape" | "Tab" | "LineFeed" | "LegacyCtrlH"
         )
 }
 
@@ -164,14 +184,18 @@ fn handles_directly(model: &Model, key: &Key, map: &Map, action: &str) -> bool {
         || model.preview_focus
         || model.quicklook
         || matches!(action, "keymapSheet" | "suspend")
-        || fuzzy_jump::cycle(model, key, map, &model.key_arm).is_some()
+        || (!model.fuzzy_jump.holds()
+            && fuzzy_jump::cycle_when(model, key, map, &model.key_arm, fuzzy_jump::standing(model))
+                .is_some())
 }
 
 pub(in crate::tui) fn buffer_key(model: &mut Model, key: &Key, map: &Map) -> bool {
     if !model.relist.input.active || key.pointer.is_some() {
         return false;
     }
-    if model.fuzzy_jump.holds() {
+    if model.fuzzy_jump.holds()
+        && !matches!(model.relist.input.queued_jump, QueuedJump::Standing(_))
+    {
         model.relist.input.clear_keys();
         return false;
     }
@@ -181,12 +205,6 @@ pub(in crate::tui) fn buffer_key(model: &mut Model, key: &Key, map: &Map) -> boo
     }
     let at = (model.relist.clock)();
     let target = seen_target(model);
-    if model.relist.input.keys.is_empty()
-        && model.relist.input.queued_jump == QueuedJump::None
-        && fuzzy_jump::standing(model)
-    {
-        model.relist.input.queued_jump = QueuedJump::Standing;
-    }
     let queued_editor = model.relist.input.queued_editor;
     if let Some(kind) = queued_editor {
         if model.relist.input.keys.len() >= MAX_PENDING_KEYS {
@@ -195,18 +213,7 @@ pub(in crate::tui) fn buffer_key(model: &mut Model, key: &Key, map: &Map) -> boo
             return true;
         }
         if kind == "jump" {
-            if is_editor_escape(key, &model.preset) {
-                model.relist.input.queued_editor = None;
-                model.relist.input.queued_jump = QueuedJump::None;
-            } else if is_plain_return(key) {
-                model.relist.input.queued_editor = None;
-                model.relist.input.queued_jump = match model.relist.input.queued_jump {
-                    QueuedJump::Typing { nonempty: true } => QueuedJump::Standing,
-                    _ => QueuedJump::None,
-                };
-            } else if is_plain_text_key(key) {
-                model.relist.input.queued_jump = QueuedJump::Typing { nonempty: true };
-            }
+            update_queued_jump(model, key);
         } else if closes_editor(kind, key, &model.preset) {
             model.relist.input.queued_editor = None;
         }
@@ -218,10 +225,22 @@ pub(in crate::tui) fn buffer_key(model: &mut Model, key: &Key, map: &Map) -> boo
         return true;
     }
     let armed = model.relist.input.queued_prefix.as_deref().unwrap_or("");
-    let jump_standing = model.relist.input.queued_jump == QueuedJump::Standing;
+    let jump_standing = match &model.relist.input.queued_jump {
+        QueuedJump::Inherit => fuzzy_jump::standing(model),
+        QueuedJump::Standing(_) => true,
+        QueuedJump::None | QueuedJump::Typing(_) => false,
+    };
     let action = resolve_listing_action(model, key, map, armed, jump_standing);
     if key.name == "Escape" || action == "escape" {
-        model.relist.input.start(false);
+        if model.pending.is_some()
+            || model.held
+            || model.name_filter.waiting
+            || model.fuzzy_jump.holds()
+        {
+            model.relist.input.clear_keys();
+        } else {
+            model.relist.input.start(false);
+        }
         return false;
     }
     if model.relist.input.keys.is_empty() && handles_directly(model, key, map, &action) {
@@ -246,9 +265,15 @@ pub(in crate::tui) fn buffer_key(model: &mut Model, key: &Key, map: &Map) -> boo
         if let Some(kind) = editor_kind(&action) {
             model.relist.input.queued_editor = Some(kind);
             if kind == "jump" {
-                model.relist.input.queued_jump = QueuedJump::Typing {
-                    nonempty: !model.fuzzy_jump.query().is_empty(),
+                let initial = match &model.relist.input.queued_jump {
+                    QueuedJump::Inherit => model.fuzzy_jump.query().to_owned(),
+                    QueuedJump::Standing(query) => query.clone(),
+                    QueuedJump::Typing(editor) => editor.value.clone(),
+                    QueuedJump::None => String::new(),
                 };
+                model.relist.input.queued_jump = QueuedJump::Typing(Box::new(
+                    crate::tui::editor::Editor::new("jump", initial, model.path.clone()),
+                ));
             } else if matches!(kind, "filter" | "search") {
                 model.relist.input.queued_jump = QueuedJump::None;
             }

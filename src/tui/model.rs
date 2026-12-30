@@ -111,6 +111,8 @@ pub struct Model {
     // The loop keeps the previous frame, so the rows under the cursor are not drawn yet.
     pub held: bool,
     pub rows: BTreeMap<usize, Row>,
+    pub(in crate::tui) row_sources: BTreeMap<usize, String>,
+    pub(in crate::tui) rows_rev: u64,
     pub parents: Vec<Row>,
     peek_sent: Option<PathBuf>,
     pub total: usize,

@@ -37,6 +37,8 @@ impl Model {
             pending: None,
             held: false,
             rows: BTreeMap::new(),
+            row_sources: BTreeMap::new(),
+            rows_rev: 0,
             parents: Vec::new(),
             peek_sent: None,
             total: 0,

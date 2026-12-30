@@ -129,6 +129,8 @@ pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
     }
     // A hidden row leaves the held rows, and actions.rs refuses a row action at a cursor it does not hold, so no action reaches a row the filter does not draw.
     m.rows.retain(|i, _| rows.binary_search(i).is_ok());
+    m.row_sources.retain(|i, _| rows.binary_search(i).is_ok());
+    m.rows_rev = m.rows_rev.wrapping_add(1);
     m.name_filter.rows = Some(rows);
     m.name_filter.waiting = false;
     if std::mem::take(&mut m.name_filter.refreshed) {

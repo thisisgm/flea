@@ -16,6 +16,7 @@ pub(super) use input::{buffer_key, replay_keys, Input};
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::tui) struct RowIdentity {
     path: PathBuf,
+    source: Option<String>,
     directory: bool,
     mode: usize,
     size: usize,
@@ -27,20 +28,23 @@ pub(in crate::tui) struct RowIdentity {
 pub(in crate::tui) enum ArmTargets {
     Folder(PathBuf),
     Cursor {
+        rows_rev: u64,
         cursor: usize,
         row: RowIdentity,
     },
     Marked {
+        rows_rev: u64,
         path: PathBuf,
         count: usize,
         hash: u64,
-        rows: Vec<(usize, RowIdentity)>,
+        rows: Option<Vec<(usize, RowIdentity)>>,
     },
 }
 
-fn row_identity_of(model: &Model, row: &Row) -> RowIdentity {
+fn row_identity_of(model: &Model, index: usize, row: &Row) -> RowIdentity {
     RowIdentity {
         path: model.row_path(row),
+        source: model.row_sources.get(&index).cloned(),
         directory: row.directory,
         mode: row.mode,
         size: row.size,
@@ -57,6 +61,7 @@ pub(in crate::tui) fn row_identity(model: &Model) -> Option<RowIdentity> {
     let path = model.current_path()?;
     Some(RowIdentity {
         path,
+        source: model.row_sources.get(&model.cursor).cloned(),
         directory: row.directory,
         mode: row.mode,
         size: row.size,
@@ -74,18 +79,23 @@ pub(in crate::tui) fn arm_targets(model: &Model, action: &str) -> Option<ArmTarg
         for &idx in &model.selected {
             idx.hash(&mut hasher);
         }
-        let rows = if model.selected.len() <= model.rows.len() {
+        let rows = if model.selected.len() <= model.rows.len()
+            && model
+                .selected
+                .iter()
+                .all(|idx| model.rows.contains_key(idx) && model.row_sources.contains_key(idx))
+        {
             let mut out = Vec::with_capacity(model.selected.len());
             for &idx in &model.selected {
-                if let Some(row) = model.rows.get(&idx) {
-                    out.push((idx, row_identity_of(model, row)));
-                }
+                let row = model.rows.get(&idx)?;
+                out.push((idx, row_identity_of(model, idx, row)));
             }
-            out
+            Some(out)
         } else {
-            Vec::new()
+            None
         };
         return Some(ArmTargets::Marked {
+            rows_rev: model.rows_rev,
             path: model.path.clone(),
             count: model.selected.len(),
             hash: hasher.finish(),
@@ -94,9 +104,58 @@ pub(in crate::tui) fn arm_targets(model: &Model, action: &str) -> Option<ArmTarg
     }
     let row = row_identity(model)?;
     Some(ArmTargets::Cursor {
+        rows_rev: model.rows_rev,
         cursor: model.cursor,
         row,
     })
+}
+
+pub(in crate::tui) fn arm_targets_match(armed: &ArmTargets, current: &ArmTargets) -> bool {
+    match (armed, current) {
+        (ArmTargets::Folder(before), ArmTargets::Folder(now)) => before == now,
+        (
+            ArmTargets::Cursor {
+                rows_rev: rev_a,
+                cursor: cur_a,
+                row: row_a,
+            },
+            ArmTargets::Cursor {
+                rows_rev: rev_b,
+                cursor: cur_b,
+                row: row_b,
+            },
+        ) => cur_a == cur_b && row_a == row_b && (rev_a == rev_b || row_a.source.is_some()),
+        (
+            ArmTargets::Marked {
+                rows_rev: rev_a,
+                path: path_a,
+                count: count_a,
+                hash: hash_a,
+                rows: rows_a,
+            },
+            ArmTargets::Marked {
+                rows_rev: rev_b,
+                path: path_b,
+                count: count_b,
+                hash: hash_b,
+                rows: rows_b,
+            },
+        ) => {
+            path_a == path_b
+                && count_a == count_b
+                && hash_a == hash_b
+                && (rev_a == rev_b || (rows_a.is_some() && rows_a == rows_b))
+        }
+        _ => false,
+    }
+}
+
+pub(in crate::tui) fn arm_still_valid(model: &Model, armed: &ArmTargets) -> bool {
+    let action = match armed {
+        ArmTargets::Folder(_) => "pasteArm",
+        _ => "trashArm",
+    };
+    arm_targets(model, action).is_some_and(|current| arm_targets_match(armed, &current))
 }
 
 /// Shared context-aware listing action resolver used by direct dispatch and relist replay.

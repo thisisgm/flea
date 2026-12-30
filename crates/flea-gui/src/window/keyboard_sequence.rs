@@ -28,6 +28,7 @@ pub(super) struct SequenceRow {
     pane: u64,
     moves: usize,
     listing: u64,
+    rows_rev: u64,
     proof: TargetProof,
 }
 
@@ -58,6 +59,105 @@ fn visit_filtered_marks(host: &PaneHost, shown: &[usize], mut visit: impl FnMut(
             if host.selected.binary_search(&index).is_ok() && !visit(index) {
                 return;
             }
+        }
+    }
+}
+
+fn row_matches(row: &flea::protocol::RowFacts, expected: &RowIdentity) -> bool {
+    row.dir == expected.dir
+        && row.name == expected.name
+        && row.source.as_deref() == Some(expected.source.as_str())
+}
+
+fn match_expected_row(
+    expected: &[RowIdentity],
+    seen: &mut [u64],
+    row: &flea::protocol::RowFacts,
+) -> bool {
+    let Some(source) = row.source.as_deref().filter(|source| !source.is_empty()) else {
+        return false;
+    };
+    let key = (row.name.as_str(), source, row.dir);
+    let Ok(mut pos) = expected
+        .binary_search_by(|item| (item.name.as_str(), item.source.as_str(), item.dir).cmp(&key))
+    else {
+        return false;
+    };
+    while pos > 0 && row_matches(row, &expected[pos - 1]) {
+        pos -= 1;
+    }
+    while pos < expected.len() && row_matches(row, &expected[pos]) {
+        let bit = 1u64 << (pos % 64);
+        if seen[pos / 64] & bit == 0 {
+            seen[pos / 64] |= bit;
+            return true;
+        }
+        pos += 1;
+    }
+    false
+}
+
+fn targets_match(host: &PaneHost, expected: &TargetSet) -> bool {
+    if host.nav.has_pending_locate() || host.pane.busy() {
+        return false;
+    }
+    let held = &host.pane.held;
+    match expected {
+        TargetSet::Cursor(expected_row) => {
+            host.selected.is_empty()
+                && held.total > 0
+                && host.row_shown(host.pane.cursor)
+                && held
+                    .row(host.pane.cursor)
+                    .is_some_and(|row| row_matches(row, expected_row))
+        }
+        TargetSet::Marked { selected_len, rows } => {
+            if host.selected.len() != *selected_len
+                || host.selected.is_empty()
+                || rows.is_empty()
+                || rows.len() > held.rows.len()
+            {
+                return false;
+            }
+            let mut stack_seen = [0u64; 8];
+            let mut heap_seen;
+            let seen: &mut [u64] = if rows.len() <= stack_seen.len() * 64 {
+                &mut stack_seen[..rows.len().div_ceil(64)]
+            } else {
+                heap_seen = vec![0u64; rows.len().div_ceil(64)];
+                &mut heap_seen
+            };
+            let mut matched = 0usize;
+            let mut valid = true;
+            if let Some(shown) = host.filter.shown.as_deref() {
+                visit_filtered_marks(host, shown, |index| {
+                    if held
+                        .row(index)
+                        .is_some_and(|row| match_expected_row(rows, seen, row))
+                    {
+                        matched += 1;
+                        true
+                    } else {
+                        valid = false;
+                        false
+                    }
+                });
+            } else {
+                if host.selected.len() != rows.len() {
+                    return false;
+                }
+                for &index in &host.selected {
+                    if held
+                        .row(index)
+                        .is_some_and(|row| match_expected_row(rows, seen, row))
+                    {
+                        matched += 1;
+                    } else {
+                        return false;
+                    }
+                }
+            }
+            valid && matched == rows.len()
         }
     }
 }
@@ -150,6 +250,7 @@ impl Keyboard {
             pane: host.pane.identity(),
             moves: host.pane.moves,
             listing: host.pane.held.listing as u64,
+            rows_rev: host.pane.rows_rev,
             proof,
         });
     }
@@ -167,32 +268,37 @@ impl Keyboard {
             && armed.moves == pane.moves
             && self.sequence_path == pane.path();
         let renumbered = armed.listing != seat.listing;
+        let snapshot_changed = renumbered || armed.rows_rev != pane.rows_rev;
         let same_targets = if !same_scope {
             false
-        } else if !renumbered {
+        } else if !snapshot_changed {
             true
         } else {
             match &armed.proof {
                 TargetProof::ScopeOnly => true,
-                TargetProof::Targets(expected) => {
-                    expected.is_some() && *expected == capture_targets(host)
-                }
+                TargetProof::Targets(Some(expected)) => targets_match(host, expected),
+                TargetProof::Targets(None) => false,
             }
         };
         if let Some((_, previous)) = self.sequence.pending() {
             let seq_renumbered = previous.listing != seat.listing;
-            if !same_scope || (seq_renumbered && !same_targets) {
+            let seq_changed = seq_renumbered || snapshot_changed;
+            if !same_scope || (seq_changed && !same_targets) {
                 self.disarm();
-            } else if seq_renumbered {
-                self.sequence.refresh_seat(seat);
+            } else if seq_changed {
+                if seq_renumbered {
+                    self.sequence.refresh_seat(seat);
+                }
                 if let Some(row) = &mut self.sequence_row {
                     row.listing = seat.listing;
+                    row.rows_rev = pane.rows_rev;
                 }
             }
-        } else if !same_scope || (renumbered && !same_targets) {
+        } else if !same_scope || (snapshot_changed && !same_targets) {
             self.sequence_row = None;
-        } else if renumbered && let Some(row) = &mut self.sequence_row {
+        } else if snapshot_changed && let Some(row) = &mut self.sequence_row {
             row.listing = seat.listing;
+            row.rows_rev = pane.rows_rev;
         }
         (same_scope, same_targets)
     }

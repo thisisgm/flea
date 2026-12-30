@@ -249,12 +249,22 @@ pub(super) fn dispatch_key_at(
         action.as_str(),
         "copyArm" | "cutArm" | "pasteArm" | "cursorFirstArm" | "trashArm"
     ) {
+        if model.pending.is_some()
+            || model.held
+            || model.name_filter.waiting
+            || model.fuzzy_jump.holds()
+        {
+            return Ok(());
+        }
         const ARM_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
         let current_targets = (action != "cursorFirstArm")
             .then(|| super::relist::arm_targets(model, &action))
             .flatten();
         let targets_match = action == "cursorFirstArm"
-            || (armed_targets.is_some() && armed_targets == current_targets);
+            || armed_targets
+                .as_ref()
+                .zip(current_targets.as_ref())
+                .is_some_and(|(before, now)| super::relist::arm_targets_match(before, now));
         let expired = model
             .trash_armed_at
             .is_none_or(|armed_at| at.saturating_duration_since(armed_at) >= ARM_TIMEOUT);

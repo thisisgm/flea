@@ -154,6 +154,7 @@ pub enum Move {
 pub struct Pane {
     path: String,
     pub held: Rc<Held>,
+    pub(crate) rows_rev: u64,
     pub scroll_y: f32,
     pub scroll_extent: Option<f32>,
     pub cursor: usize,
@@ -187,6 +188,7 @@ impl Pane {
         let mut pane = Self {
             path: path.clone(),
             held: Rc::default(),
+            rows_rev: 0,
             scroll_y: 0.,
             scroll_extent: None,
             cursor: 0,
@@ -207,6 +209,11 @@ impl Pane {
         };
         pane.begin(path, Options::default(), 0);
         pane
+    }
+
+    pub(crate) fn set_held(&mut self, held: Rc<Held>) {
+        self.held = held;
+        self.rows_rev = self.rows_rev.wrapping_add(1);
     }
 
     pub fn now(&self) -> u64 {

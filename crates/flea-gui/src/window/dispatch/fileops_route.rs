@@ -15,10 +15,10 @@ impl Held {
 
     pub(crate) fn refresh_arm(&mut self, seat: Seat, same_scope: bool, same_targets: bool) {
         let Some(previous) = self.seat else { return };
-        if !same_scope {
+        if !same_scope || !same_targets {
             self.disarm();
         } else if previous.listing != seat.listing {
-            if same_targets && let Some(next) = previous.refreshed(seat) {
+            if let Some(next) = previous.refreshed(seat) {
                 self.seat = Some(next);
             } else {
                 self.disarm();
@@ -61,7 +61,7 @@ impl Shell {
         if let Some(host) = self.panes[side].as_ref() {
             self.keyboard.capture_sequence_row(host);
         }
-        let rows = self.fileops_targets(side).map_or(0, |(_, rows)| rows.len());
+        let rows = self.fileops_target_count(side);
         let prompt = trash::trash_prompt(&self.locale.catalog, &self.fileops_preset(), rows);
         if let Some(host) = self.panes[side].as_mut() {
             host.status = prompt.clone().into();
@@ -71,6 +71,33 @@ impl Shell {
             messages.say_arm(&prompt, trash::ARM_MS, now);
         });
         cx.notify();
+    }
+
+    // Count Trash targets without cloning the selection vector (important at 100k marks).
+    fn fileops_target_count(&self, side: usize) -> usize {
+        let Some(host) = self.panes[side].as_ref() else {
+            return 0;
+        };
+        if !host.selected.is_empty() {
+            return match host.filter.shown.as_deref() {
+                None => host.selected.len(),
+                Some(shown) if host.selected.len() <= shown.len() => host
+                    .selected
+                    .iter()
+                    .filter(|&&index| host.row_shown(index))
+                    .count(),
+                Some(shown) => shown
+                    .iter()
+                    .filter(|&&index| host.selected.binary_search(&index).is_ok())
+                    .count(),
+            };
+        }
+        let held = &host.pane.held;
+        usize::from(
+            held.total > 0
+                && held.row(host.pane.cursor).is_some()
+                && host.row_shown(host.pane.cursor),
+        )
     }
 
     // Focus.js: a read-only folder has no Trash either (Mounts.trashable with the listed "w"), and a gvfs one reviews a permanent delete.

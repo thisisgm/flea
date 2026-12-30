@@ -1,4 +1,4 @@
-use super::{advance, clock, CLOCK};
+use super::{advance, clock, fixture::OwnedFixture, CLOCK};
 use crate::jsondoc::{self, Json};
 use crate::tui::{
     action_key_tests::{drain, listing},
@@ -9,11 +9,7 @@ use crate::tui::{
     relist::replay_keys,
     wire::{self, count, text, Wire},
 };
-use std::{
-    fs,
-    path::PathBuf,
-    time::{Instant, SystemTime, UNIX_EPOCH},
-};
+use std::{path::PathBuf, time::Instant};
 
 fn receive(model: &mut Model, wire: &mut Wire, line: &str) {
     model.receive(jsondoc::parse(line).unwrap(), wire).unwrap();
@@ -24,19 +20,6 @@ fn send(model: &mut Model, wire: &mut Wire, keys: impl IntoIterator<Item = Key>)
     for key in keys {
         actions::key(model, &key, &map, wire).unwrap();
     }
-}
-
-fn temp_fixture(tag: &str) -> PathBuf {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "flea-loop4-r3-{tag}-{}-{stamp}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 #[test]
@@ -144,11 +127,10 @@ fn loop4_r3_late_located_does_not_redirect_direct_tui_dd() {
 
 #[test]
 fn loop4_r3_queued_rename_does_not_commit_against_unseen_replacement() {
-    let dir = temp_fixture("rename");
-    let a = dir.join("a.txt");
-    let b = dir.join("b.txt");
-    fs::write(&a, b"a").unwrap();
-    fs::write(&b, b"b").unwrap();
+    let fixture = OwnedFixture::new("rename");
+    let dir = fixture.root().to_path_buf();
+    let a = fixture.write_file("a.txt", b"a");
+    let _b = fixture.write_file("b.txt", b"b");
 
     let dir_s = dir.to_string_lossy().into_owned();
     let a_s = a.to_string_lossy().into_owned();
@@ -255,9 +237,6 @@ fn loop4_r3_queued_rename_does_not_commit_against_unseen_replacement() {
     assert_eq!(text(&rename, "to"), "x.txt");
 
     wire::finish(wire, reader);
-    let _ = fs::remove_file(&a);
-    let _ = fs::remove_file(&b);
-    let _ = fs::remove_dir(&dir);
 }
 
 #[test]

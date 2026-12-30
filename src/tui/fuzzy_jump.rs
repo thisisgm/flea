@@ -192,10 +192,6 @@ pub fn cycle_when(
     matches!(action.as_str(), "nextJumpMatch" | "prevJumpMatch").then_some(action)
 }
 
-pub fn cycle(m: &Model, key: &Key, map: &Map, armed: &str) -> Option<String> {
-    cycle_when(m, key, map, armed, standing(m))
-}
-
 /// "3 / 14", the cursor's place among the matches, 0 between them; empty until the whole folder has answered.
 pub fn counter(m: &Model) -> String {
     let jump = &m.fuzzy_jump;

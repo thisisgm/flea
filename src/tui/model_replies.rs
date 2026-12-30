@@ -171,10 +171,20 @@ impl Model {
                 let drawn = tui::filter::answered(self).map(|_| self.visible());
                 let kept = |i: &usize| drawn.as_ref().is_some_and(|drawn| drawn.contains(i));
                 self.rows.retain(|i, _| kept(i));
+                self.row_sources.retain(|i, _| kept(i));
                 self.detail.invalidate();
                 for (i, row) in rows.iter().enumerate() {
-                    if drawn.is_none() || kept(&(start + i)) { self.rows.insert(start + i, Row::parse(row, kinds)); }
+                    if drawn.is_none() || kept(&(start + i)) {
+                        self.rows.insert(start + i, Row::parse(row, kinds));
+                        let source = text(row, "source");
+                        if source.is_empty() {
+                            self.row_sources.remove(&(start + i));
+                        } else {
+                            self.row_sources.insert(start + i, source.into());
+                        }
+                    }
                 }
+                self.rows_rev = self.rows_rev.wrapping_add(1);
                 tui::preview::words::refresh_head(self);
                 self.remember_selection();
                 if let Some(path) = &self.restore_path
@@ -189,6 +199,13 @@ impl Model {
                             self.window(wire)?;
                         }
                     }
+                if self
+                    .key_arm_targets
+                    .as_ref()
+                    .is_some_and(|armed| !tui::relist::arm_still_valid(self, armed))
+                {
+                    self.clear_key_arm();
+                }
             }
             "fsinfo" if self.pending.is_none() && text(&value, "path") == self.path.exact_text() => {
                 self.disk_path = self.path.clone();

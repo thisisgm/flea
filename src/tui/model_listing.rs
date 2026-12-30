@@ -274,6 +274,8 @@ impl Model {
         self.clear_key_arm();
         self.cancel_taildrop();
         self.rows.clear();
+        self.row_sources.clear();
+        self.rows_rev = self.rows_rev.wrapping_add(1);
         self.detail.invalidate();
         self.folder_sizes.clear();
         self.size_pending.clear();

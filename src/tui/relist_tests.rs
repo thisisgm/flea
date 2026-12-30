@@ -191,5 +191,11 @@ fn a_failed_navigation_preserves_the_current_folders_owed_relist() {
 mod input;
 #[path = "relist_r2_tests.rs"]
 mod r2;
+#[path = "relist_fixture_tests.rs"]
+mod fixture;
 #[path = "relist_r3_tests.rs"]
 mod r3;
+#[path = "relist_r4_tests.rs"]
+mod r4;
+#[path = "relist_r4_jump_tests.rs"]
+mod r4_jump;

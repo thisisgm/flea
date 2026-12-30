@@ -220,7 +220,9 @@ impl Shell {
                 return;
             }
             grid.refused = Some(listing);
-            host.pane.held = Rc::clone(&grid.next_view.as_ref().expect("pending view").held);
+            host.pane.set_held(Rc::clone(
+                &grid.next_view.as_ref().expect("pending view").held,
+            ));
             grid.settle_refusal(&mut host.pane);
             if !covers(
                 &host.pane,
