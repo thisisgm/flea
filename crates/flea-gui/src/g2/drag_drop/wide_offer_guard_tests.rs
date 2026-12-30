@@ -248,21 +248,33 @@ fn a_list_read_for_the_hover_goes_when_the_drag_leaves_or_ends() {
     assert!(!kept(&mut vcx), "a window's own lift is never copied");
     vcx.simulate_keystrokes("escape");
     release(&mut vcx, row, Modifiers::default());
+    let matching = format!("{}#7\n0\nmove\n%2Fa\n1\n1\n0\n1", super::instance());
+    let foreign = "other#1\n0\nmove\n%2Fa\n1\n1\n0\n1";
     type End<'a> = &'a dyn Fn(&mut VisualTestContext);
-    let ends: [(&str, End); 4] = [
-        ("exited", &|vcx| vcx.simulate_event(FileDropEvent::Exited)),
-        ("cancelled", &|vcx| {
+    let ends: [(&str, &str, bool, End); 4] = [
+        ("exited", foreign, false, &|vcx| {
+            vcx.simulate_event(FileDropEvent::Exited)
+        }),
+        ("cancelled", &matching, true, &|vcx| {
             source(vcx, 7, NativeDragPhase::Cancelled)
         }),
-        ("finished", &|vcx| source(vcx, 7, NativeDragPhase::Finished)),
-        ("escape", &|vcx| {
+        ("finished", &matching, true, &|vcx| {
+            source(vcx, 7, NativeDragPhase::Finished)
+        }),
+        ("escape", foreign, false, &|vcx| {
             handle
                 .update(vcx, |shell, window, cx| shell.escape_file_drag(window, cx))
                 .unwrap();
         }),
     ];
-    for (name, end) in ends {
-        hover(&mut vcx, "other#1\n0\nmove\n%2Fa\n1\n1\n0\n1");
+    for (name, marker, keeps_foreign, end) in ends {
+        if keeps_foreign {
+            hover(&mut vcx, foreign);
+            assert!(kept(&mut vcx), "{name}: foreign hovering");
+            end(&mut vcx);
+            assert!(kept(&mut vcx), "{name}: unrelated foreign hover stays");
+        }
+        hover(&mut vcx, marker);
         assert!(kept(&mut vcx), "{name}: hovering");
         end(&mut vcx);
         assert!(!kept(&mut vcx), "{name}");

@@ -42,14 +42,31 @@ impl Drags {
         self.lifts.insert(key, lift);
     }
 
-    pub(super) fn take(&mut self, key: u64) -> Option<Lift> {
+    /// Drops this window's outgoing lift state without disturbing any cached incoming hover.
+    pub(super) fn take_lift(&mut self, key: u64) -> Option<Lift> {
         if let Some(held) = self.held.get(&key) {
             *held.borrow_mut() = None;
         }
         self.away.remove(&key);
-        self.forget_hover(key);
         self.flocks.remove(&key);
         self.lifts.remove(&key)
+    }
+
+    /// Retires this window's outgoing lift when its serial matches, leaving any newer lift or incoming hover intact.
+    pub(super) fn retire_lift(&mut self, key: u64, serial: u64) -> Option<Lift> {
+        if self
+            .lifts
+            .get(&key)
+            .is_none_or(|lift| lift.serial != serial)
+        {
+            return None;
+        }
+        self.take_lift(key)
+    }
+
+    pub(super) fn take(&mut self, key: u64) -> Option<Lift> {
+        self.forget_hover(key);
+        self.take_lift(key)
     }
 
     /// Whether this window's lift went to the platform once its paths came, and its release may still reach Flea.

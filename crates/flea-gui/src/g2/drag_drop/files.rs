@@ -41,8 +41,17 @@ pub(super) struct Files {
     pub(super) send: async_channel::Sender<Arrived>,
     pub(super) held: Held,
     pub(super) hover: Hover,
-    /// Told when this window's lift ends in another window or app, so its drag line leaves the status bar.
-    pub(super) ended: Option<async_channel::Sender<()>>,
+    /// Told which lift serial ended in another window or app, so its own lift and cue can retire.
+    pub(super) ended: Option<async_channel::Sender<u64>>,
+}
+
+// A marker begins with its lift tag on the first line.
+fn marker_matches(marker: Option<&str>, tag: &str) -> bool {
+    marker.is_some_and(|marker| {
+        marker
+            .strip_prefix(tag)
+            .is_some_and(|rest| rest.starts_with('\n'))
+    })
 }
 
 // A tab lift is the tab strip's alone, whatever else it offers.
@@ -133,20 +142,41 @@ impl Client for Files {
             event.phase,
             gpui::NativeDragPhase::Finished | gpui::NativeDragPhase::Cancelled
         );
-        if ended {
-            *self.hover.borrow_mut() = None;
-        }
         let mut held = self.held.borrow_mut();
-        let Some(lift) = held.as_mut().filter(|held| held.serial == event.source_id) else {
-            return;
+        let matched = held
+            .as_ref()
+            .is_some_and(|lift| lift.serial == event.source_id);
+        let ending_tag = if matched {
+            if event.phase == gpui::NativeDragPhase::Dropped
+                && let Some(lift) = held.as_mut()
+            {
+                lift.handed = false;
+            }
+            if ended {
+                held.take().map(|lift| lift.tag)
+            } else {
+                None
+            }
+        } else {
+            None
         };
-        if event.phase == gpui::NativeDragPhase::Dropped {
-            lift.handed = false;
-        }
+        drop(held);
         if ended {
-            *held = None;
-            if let Some(ended) = &self.ended {
-                let _ = ended.try_send(());
+            let process_tag = format!("{}#{}", super::instance(), event.source_id);
+            let mut hover = self.hover.borrow_mut();
+            let same_source = hover.as_ref().is_some_and(|arrived| {
+                let marker = arrived.marker.as_deref();
+                marker_matches(marker, &process_tag)
+                    || ending_tag
+                        .as_deref()
+                        .is_some_and(|tag| marker_matches(marker, tag))
+            });
+            if same_source {
+                *hover = None;
+            }
+            drop(hover);
+            if matched && let Some(ended) = &self.ended {
+                let _ = ended.try_send(event.source_id);
             }
         }
     }

@@ -1,7 +1,7 @@
 {
   "fork": {
     "url": "https://github.com/thisisgm/gpui-omarchy",
-    "rev": "5658efd29a29232e9c16e992c8375c6ed83fa6ef"
+    "rev": "6a1fc314fdea3d087160fe694311dc0d3925963c"
   },
   "scheduler_async_task": {
     "url": "https://github.com/Veykril/async-task",
