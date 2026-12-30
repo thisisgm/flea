@@ -66,6 +66,7 @@ struct Walk {
     into: Chain,
     src: PathBuf,
     dst: PathBuf,
+    live_dst: Option<PathBuf>,
     top: Level,
     levels: Vec<Level>,
     buffer: Vec<u8>,
@@ -139,6 +140,7 @@ pub(super) fn copy_dir_at(
                 into: Chain::new(into),
                 src: src.named.to_path_buf(),
                 dst: dst.named.to_path_buf(),
+                live_dst: (!inside && dst.at != dst.named).then(|| dst.at.to_path_buf()),
                 top: Level {
                     entries: Entries::Open(entries),
                     keep: None,
@@ -184,10 +186,12 @@ pub(super) fn copy_dir_at(
         return Err(drop_folder(p, dst, &folder, &into, refused));
     }
     super::root::remember_published(p, (&into, dst.named), settled, folder.staged());
-    touch(p, dst.named);
-    if let Some(parent) = dst.named.parent() {
-        touch(p, parent);
-    }
+    let live = if !inside && dst.at != dst.named {
+        if let Some(d) = p.durability.as_deref_mut() { d.forget_tree(dst.named); }
+        dst.at
+    } else { dst.named };
+    touch(p, live);
+    if let Some(parent) = live.parent() { touch(p, parent); }
     Ok(())
 }
 
@@ -216,6 +220,7 @@ impl Walk {
             );
             self.src.push(&name);
             self.dst.push(&landed);
+            if let Some(live) = self.live_dst.as_mut() { live.push(&landed); }
             let (from_named, into_named) = (self.src.clone(), self.dst.clone());
             let (src, dst) = (
                 At {
@@ -244,6 +249,7 @@ impl Walk {
             };
             self.src.pop();
             self.dst.pop();
+            if let Some(live) = self.live_dst.as_mut() { live.pop(); }
             // An item the drive cannot hold is named and skipped, so one link or one FAT name never ends a tree.
             match outcome {
                 Err(e) if e.where_ == unheld::UNHELD => unheld::note(e),
@@ -337,12 +343,12 @@ impl Walk {
             .and_then(|from| Ok((from, self.into.pop()?)));
         let (from, into) = climbed.map_err(|e| from_io("copy", &self.src.to_string_lossy(), &e))?;
         settle(&from, &into, level.keep);
-        touch(p, &self.dst);
-        if let Some(parent) = self.dst.parent() {
-            touch(p, parent);
-        }
+        let touched = self.live_dst.as_deref().unwrap_or(&self.dst);
+        touch(p, touched);
+        if let Some(parent) = touched.parent() { touch(p, parent); }
         self.src.pop();
         self.dst.pop();
+        if let Some(live) = self.live_dst.as_mut() { live.pop(); }
         Ok(())
     }
 }

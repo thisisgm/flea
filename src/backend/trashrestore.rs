@@ -1,7 +1,9 @@
 // Undo's half of the Trash: one entry back to where it came from, or the reason it stays.
 use super::{gio, list, Entry};
 use crate::backend::homerestore::{restore_from_home, RESTORE_TAKEN};
-use crate::backend::opsreq::destdir::{is_held, spelled, NOT_RETURNED};
+use crate::backend::opsreq::destdir::{
+    is_held, resolve_held_existing, spelled, WalkError, NOT_RETURNED, SYMLINK_REFUSED,
+};
 use crate::backend::topdirtrash::restore_from_topdir;
 use crate::backend::trashdelete::Reviewed;
 use crate::error::FleaError;
@@ -80,8 +82,11 @@ fn restore_held(entry: &Entry) -> Result<(), FleaError> {
         return done.map_err(|msg| err(&msg));
     }
     let (backing, _at) = backing(&entry.uri).ok_or_else(|| err(NOT_RETURNED))?;
-    if entry.original.symlink_metadata().is_ok() {
-        return Err(err(RESTORE_TAKEN));
+    match resolve_held_existing(&entry.original) {
+        Ok(target) if target.path().symlink_metadata().is_ok() => return Err(err(RESTORE_TAKEN)),
+        Ok(_) | Err(WalkError::NotFound) => {}
+        Err(WalkError::Symlink) => return Err(err(SYMLINK_REFUSED)),
+        Err(WalkError::Io(e)) => return Err(crate::error::from_io("undo", "", &e)),
     }
     #[cfg(not(test))]
     let recovery = crate::backend::trashdelete::recovery_root().map_err(|msg| err(&msg))?;

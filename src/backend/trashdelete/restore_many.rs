@@ -48,10 +48,11 @@ pub fn restore_many(
             .iter()
             .enumerate()
             .map(|(index, (item, original))| {
+                let shown = crate::backend::opsreq::destdir::spelled(original);
                 let prepared = item.prepare_claim(
                     Op::Restore,
                     recovery_root,
-                    Some(original),
+                    Some(&shown),
                     Some(batch.ticket(index)),
                     |parent| {
                         *retaining.entry(parent).or_insert_with(|| file_claim::retains(parent))

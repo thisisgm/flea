@@ -1,13 +1,18 @@
 // Undo puts a home Trash entry back in-process, the way gvfsd-trash restores it, when the entry's own record proves it.
-use crate::backend::hometrash::{home_trash_root, info_name, sync_folders};
-use crate::backend::opsreq::destdir::{is_held, spelled};
+use crate::backend::hometrash::{home_trash_root, info_name, sync_folders, sync_pinned_dir};
+use crate::backend::opsreq::destdir::{
+    is_held, resolve_held_or_create_parent_tracking, spelled, HeldTarget, WalkError,
+    SYMLINK_REFUSED,
+};
 use crate::backend::trash::Entry;
 use crate::error::FleaError;
 use crate::paths::percent_decode_bytes;
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
+use std::fs::File;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 // The whole sentence undo refuses with when an item already has the trashed item's name.
@@ -29,14 +34,32 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), FleaError>> 
         return None;
     }
     let parent = entry.original.parent()?;
-    // gio recreates a missing original folder before it moves the item back.
-    std::fs::create_dir_all(parent).ok()?;
-    match crate::backend::renamecompat::rename_noreplace(&kept, &entry.original) {
+    let mut created_dirs = Vec::new();
+    let target = if is_held(&entry.original) {
+        let mut record = |dir: File| created_dirs.push(dir);
+        match resolve_held_or_create_parent_tracking(&entry.original, Some(&mut record)) {
+            Ok(target) => target,
+            Err(WalkError::Symlink) => {
+                return Some(Err(crate::backend::trash::restore_error(SYMLINK_REFUSED)));
+            }
+            Err(WalkError::Io(e)) => {
+                return Some(Err(crate::backend::trash::restore_error(
+                    &crate::error::io_message(&e),
+                )));
+            }
+            Err(WalkError::NotFound) => return None,
+        }
+    } else {
+        // gio recreates a missing original folder before it moves the item back.
+        std::fs::create_dir_all(parent).ok()?;
+        HeldTarget::Direct(&entry.original)
+    };
+    match crate::backend::renamecompat::rename_noreplace(&kept, target.path()) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Some(Err(crate::backend::trash::restore_error(RESTORE_TAKEN))),
         // gio cannot reach a held folder, so an item from another drive is copied back here.
         Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices && is_held(&entry.original) => {
-            if let Err(failure) = move_back(&kept, &entry.original) {
+            if let Err(failure) = move_back_at(&kept, target.path(), &entry.original) {
                 let mut error = crate::backend::trash::restore_error(&failure.error.msg);
                 if !failure.retry_safe {
                     error.where_ = INCOMPLETE.to_string();
@@ -52,11 +75,27 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), FleaError>> 
         Err(_) => return None,
     }
     let _ = std::fs::remove_file(&record);
-    let mut dirs = BTreeSet::from([parent.to_path_buf(), files, info]);
-    // An open batch takes the three folders for its one sync at close; a lone restore syncs them now.
+    let mut dirs = BTreeSet::from([files, info]);
+    let pinned_parent = target.into_pinned_dir();
+    if pinned_parent.is_none() {
+        dirs.insert(parent.to_path_buf());
+    }
+    // An open batch retains pinned parent fds and paths for its one sync at close; a lone restore syncs now.
     BATCH.with(|open| match open.borrow_mut().as_mut() {
-        Some(batch) => batch.append(&mut dirs),
-        None => sync_folders(&mut dirs),
+        Some(batch) => {
+            batch.paths.append(&mut dirs);
+            for dir in created_dirs.into_iter().chain(pinned_parent) {
+                batch.push_pinned(dir);
+            }
+        }
+        None => {
+            let mut batch = RestoreBatch::default();
+            for dir in created_dirs.into_iter().chain(pinned_parent) {
+                batch.push_pinned(dir);
+            }
+            batch.sync_pinned();
+            sync_folders(&mut dirs);
+        }
     });
     Some(Ok(()))
 }
@@ -71,17 +110,54 @@ fn read_record(record: &Path) -> Option<Vec<u8>> {
 // Internal until the journal has used the disposition to decide whether it can keep the entry.
 pub(crate) const INCOMPLETE: &str = "undo-restore-incomplete";
 
+#[cfg(test)]
 fn move_back(kept: &Path, original: &Path) -> Result<(), crate::backend::copyfile::Unmoved> {
+    move_back_at(kept, original, original)
+}
+
+fn move_back_at(
+    kept: &Path,
+    at: &Path,
+    named: &Path,
+) -> Result<(), crate::backend::copyfile::Unmoved> {
     let (never, mut sink) = (std::sync::atomic::AtomicBool::new(false), |_: u64, _: u64| {});
-    let mut durability = crate::backend::durable::Durability::begin(original.parent().unwrap_or(original));
+    let mut durability = crate::backend::durable::Durability::begin(at.parent().unwrap_or(at));
     let mut progress = crate::backend::copyfile::Progress { cancel: &never, on_bytes: &mut sink, tree: None,
         partial: None, manifest: None, durability: Some(&mut durability), for_move: true, copied_entries: 0 };
-    crate::backend::copyfile::move_cross_device_checked(kept, original, &mut progress)
+    crate::backend::copyfile::move_cross_device_checked_at(
+        kept,
+        crate::backend::copyfile::At { at, named },
+        &mut progress,
+    )
+}
+
+#[derive(Default)]
+struct RestoreBatch {
+    paths: BTreeSet<PathBuf>,
+    pinned: BTreeMap<(u64, u64), File>,
+    extra: Vec<File>,
+}
+
+impl RestoreBatch {
+    fn push_pinned(&mut self, dir: File) {
+        match dir.metadata() {
+            Ok(meta) => {
+                self.pinned.entry((meta.dev(), meta.ino())).or_insert(dir);
+            }
+            Err(_) => self.extra.push(dir),
+        }
+    }
+
+    fn sync_pinned(&self) {
+        for dir in self.pinned.values().chain(self.extra.iter()) {
+            sync_pinned_dir(dir);
+        }
+    }
 }
 
 thread_local! {
     // The folders restores in the open batch moved items into or out of; None while no batch is open.
-    static BATCH: RefCell<Option<BTreeSet<PathBuf>>> = const { RefCell::new(None) };
+    static BATCH: RefCell<Option<RestoreBatch>> = const { RefCell::new(None) };
 }
 
 // Holds every home restore's folder syncs to its close, once per folder; close it before the journal records the undo.
@@ -96,7 +172,7 @@ impl SyncBatch {
             let mut open = open.borrow_mut();
             let outermost = open.is_none();
             if outermost {
-                *open = Some(BTreeSet::new());
+                *open = Some(RestoreBatch::default());
             }
             outermost
         });
@@ -111,9 +187,11 @@ impl Drop for SyncBatch {
     // The items are back already, so a folder that will not sync is not a failure.
     fn drop(&mut self) {
         if self.opened
-            && let Some(mut dirs) = BATCH.with(|open| open.borrow_mut().take()) {
-                sync_folders(&mut dirs);
-            }
+            && let Some(mut batch) = BATCH.with(|open| open.borrow_mut().take())
+        {
+            batch.sync_pinned();
+            sync_folders(&mut batch.paths);
+        }
     }
 }
 

@@ -71,7 +71,9 @@ pub fn moved(
     to: &Path,
     before: ItemIdentity,
 ) -> Result<Step, FleaError> {
-    let after = ItemIdentity::inspect(to)?;
+    let pinned = crate::backend::opsreq::destdir::resolve_held_existing(to)
+        .map_err(|e| e.to_write_error("move", to))?;
+    let after = ItemIdentity::inspect(pinned.path())?;
     Ok(moved_with_identity(from, to, before, after))
 }
 

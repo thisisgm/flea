@@ -384,5 +384,9 @@ mod tests;
 mod small_batch_tests;
 
 #[cfg(test)]
+#[path = "restore_held_ancestors_tests.rs"]
+mod held_ancestors_tests;
+
+#[cfg(test)]
 #[path = "fuse_trash_r3_batch_tests.rs"]
 mod fuse_batch_tests;

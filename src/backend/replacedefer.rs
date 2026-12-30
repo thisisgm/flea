@@ -82,8 +82,8 @@ pub(crate) struct Deferred {
     trash_durable: Option<bool>,
     // Mount table and per-mount checks reused across one Replace batch's topdir Trash renames.
     topdir: Option<crate::backend::topdirtrash::Batch>,
-    // Per-folder casefold flag keyed by live (path, dev, ino) so remounts or symlink swaps re-probe.
-    folds_cache: HashMap<(PathBuf, u64, u64), bool>,
+    // Per-folder casefold flag keyed by path and verified against live (dev, ino) so remounts or symlink swaps re-probe.
+    folds_cache: HashMap<PathBuf, (u64, u64, bool)>,
 }
 
 impl Deferred {
@@ -103,19 +103,35 @@ impl Deferred {
     }
     // Resolves dst's on-disk spelling using a per-batch folds cache verified against parent's live (dev, ino).
     pub(crate) fn spelled(&mut self, dst: &Path) -> PathBuf {
-        crate::backend::fatnames::casefold::spelled_with(dst, |dir| self.folder_folds(dir))
-    }
-    fn folder_folds(&mut self, dir: &Path) -> bool {
-        use std::os::unix::fs::MetadataExt;
-        let Ok(meta) = dir.metadata() else {
-            return crate::backend::fatnames::casefold::folds(dir);
+        let Ok(target) = destdir::resolve_held_existing(dst) else {
+            return dst.to_path_buf();
         };
-        let key = (dir.to_path_buf(), meta.dev(), meta.ino());
-        if let Some(&cached) = self.folds_cache.get(&key) {
+        let key_parent = dst.parent();
+        let resolved = crate::backend::fatnames::casefold::spelled_with(target.path(), |dir| {
+            self.folder_folds(key_parent.unwrap_or(dir), dir)
+        });
+        if target.path() == dst {
+            resolved
+        } else {
+            resolved
+                .file_name()
+                .map_or_else(|| dst.to_path_buf(), |leaf| dst.with_file_name(leaf))
+        }
+    }
+    fn folder_folds(&mut self, key_dir: &Path, live_dir: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(meta) = live_dir.metadata() else {
+            return crate::backend::fatnames::casefold::folds(live_dir);
+        };
+        let (dev, ino) = (meta.dev(), meta.ino());
+        if let Some(&(cached_dev, cached_ino, cached)) = self.folds_cache.get(key_dir)
+            && cached_dev == dev
+            && cached_ino == ino
+        {
             return cached;
         }
-        let value = crate::backend::fatnames::casefold::folds(dir);
-        self.folds_cache.insert(key, value);
+        let value = crate::backend::fatnames::casefold::folds(live_dir);
+        self.folds_cache.insert(key_dir.to_path_buf(), (dev, ino, value));
         value
     }
     // Trash one replaced file now, refusing a path already gone before gio runs, the Issue 88 rule.
@@ -124,8 +140,10 @@ impl Deferred {
         dst: &Path,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<(), String> {
+        let target = destdir::resolve_held_existing(dst)
+            .map_err(|_| crate::backend::collide::TRASH_REFUSED.to_string())?;
         // A refusal for any other reason keeps today's message, whatever gio answered.
-        if dst.symlink_metadata().is_err() {
+        if target.path().symlink_metadata().is_err() {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
         // A folder the asker named by its identity keeps the shorter chain, which leaves a slow server's small items to the home Trash.
@@ -174,11 +192,11 @@ impl Deferred {
         // Stamped before gio runs, as a chunk is, so the deletion date falls after it and undo's window starts there.
         let began = crate::backend::hometrash::deletion_date_local();
         // gio takes the item by its name, so that name must still lead to the item in the held folder.
-        if by_proof && !same_place(dst, &shown) {
+        if by_proof && !same_place(target.path(), &shown) {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
         let _ = crate::backend::trash::gio(&["trash", "--", &shown.exact_text()]);
-        if !matches!(dst.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        if !matches!(target.path().symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
         self.newest.insert(dst.to_path_buf(), began.clone());

@@ -24,8 +24,19 @@ pub(crate) use check::{checked_dest, checked_dest_in, dest_or_later, Later};
 pub(crate) mod proved;
 #[path = "destheld.rs"]
 mod registry;
-pub(crate) use registry::{below_held, is_held, is_proved, open_folders, spelled};
+#[path = "destwalk.rs"]
+mod walk;
+#[cfg(test)]
+pub(crate) use registry::test_take_lookups;
+pub(crate) use registry::{is_held, is_proved, open_folders, spelled};
 use registry::{forget, note, prove};
+#[cfg(test)]
+pub(crate) use walk::test_take_walks;
+pub(crate) use walk::{
+    held_vacant, open_child_held_dir, open_or_create_held_parent_tracking, pin_held_root,
+    resolve_held_dir, resolve_held_existing, resolve_held_or_create_parent_tracking, HeldTarget,
+    WalkError, SYMLINK_REFUSED,
+};
 
 pub const DEST_REPLACED: &str = "the destination folder changed, so nothing was written there";
 pub(crate) const NOT_RETURNED: &str = "the Trash could not return it to the held folder";
@@ -307,7 +318,8 @@ pub(crate) fn trash_held(
     durable: &mut Option<bool>,
     mounts: &mut Option<topdirtrash::Batch>,
 ) -> Result<trash::Entry, String> {
-    let Ok(metadata) = item.symlink_metadata() else {
+    let target = resolve_held_existing(item).map_err(|_| TRASH_REFUSED.to_string())?;
+    let Ok(metadata) = target.path().symlink_metadata() else {
         return Err(TRASH_REFUSED.to_string());
     };
     hometrash::rename_to_home(item, unsynced, durable)
@@ -371,3 +383,9 @@ pub(crate) mod test_hook {
 #[cfg(test)]
 #[path = "destdir_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "destwalk_tests.rs"]
+mod walk_tests;
+#[cfg(test)]
+#[path = "destwalk_guard_tests.rs"]
+mod walk_guard_tests;

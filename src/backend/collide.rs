@@ -313,7 +313,7 @@ pub(crate) fn already_there_in(src: &Path, name: &str, dst: &Path, dest_real: &P
 
 // The put-back gate without the restore, so a deferred batch marks now and restores at settle.
 pub(crate) fn put_back_vacant(dst: &Path, steps: &[Step], at: usize) -> bool {
-    matches!(dst.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) && steps.len() == at + 1
+    steps.len() == at + 1 && crate::backend::opsreq::destdir::held_vacant(dst)
 }
 
 // Every cancellation stops the batch, including one whose put-back failed.

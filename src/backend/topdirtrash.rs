@@ -218,6 +218,10 @@ fn rename_in(
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
     whole_local: bool,
 ) -> Option<Result<Entry, String>> {
+    let target = match destdir::resolve_held_existing(original) {
+        Ok(target) => target,
+        Err(_) => return Some(Err(crate::backend::collide::TRASH_REFUSED.to_string())),
+    };
     let top = topdir_root_for(batch, original, whole_local)?;
     let name = original.file_name()?;
     let shown = destdir::spelled(original);
@@ -233,10 +237,11 @@ fn rename_in(
             continue;
         };
         if let Err(error) =
-            crate::backend::renamecompat::rename_noreplace(original, &files.join(&candidate))
+            crate::backend::renamecompat::rename_noreplace(target.path(), &files.join(&candidate))
         {
             let _ = std::fs::remove_file(&info_path);
-            if error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err()
+            if error.kind() == std::io::ErrorKind::NotFound
+                && target.path().symlink_metadata().is_err()
             {
                 return Some(Err(crate::backend::collide::TRASH_REFUSED.to_string()));
             }
@@ -245,11 +250,16 @@ fn rename_in(
         let files = location.root.join("files");
         let info = location.root.join("info");
         let uri = records::uri(&files.join(&candidate));
-        unsynced.extend(
-            [files, info]
-                .into_iter()
-                .chain(original.parent().map(Path::to_path_buf)),
-        );
+        if let Some(dir) = target.pinned_dir() {
+            crate::backend::hometrash::sync_pinned_dir(dir);
+            unsynced.extend([files, info]);
+        } else {
+            unsynced.extend(
+                [files, info]
+                    .into_iter()
+                    .chain(original.parent().map(Path::to_path_buf)),
+            );
+        }
         return Some(Ok(Entry {
             original: original.to_path_buf(),
             uri,
@@ -275,7 +285,13 @@ pub(crate) fn restore_from_topdir(entry: &Entry) -> Option<Result<(), String>> {
         if record.entry.original != destdir::spelled(&entry.original) {
             return Err("the Trash entry's original location changed".into());
         }
-        if entry.original.symlink_metadata().is_ok() {
+        let occupied = match destdir::resolve_held_existing(&entry.original) {
+            Ok(target) => target.path().symlink_metadata().is_ok(),
+            Err(destdir::WalkError::NotFound) => false,
+            Err(destdir::WalkError::Symlink) => return Err(destdir::SYMLINK_REFUSED.into()),
+            Err(destdir::WalkError::Io(e)) => return Err(crate::error::from_io("undo", "", &e).msg),
+        };
+        if occupied {
             return Err(crate::backend::homerestore::RESTORE_TAKEN.into());
         }
         #[cfg(not(test))]

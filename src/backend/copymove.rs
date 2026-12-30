@@ -1,5 +1,5 @@
 use super::stamps::{self, Stamps};
-use super::{copy_any, deep, landed, sync, touch, Progress};
+use super::{copy_seen_at, deep, here, landed, sync, touch, At, Progress};
 
 #[path = "copytakeback.rs"]
 mod takeback;
@@ -14,96 +14,116 @@ use crate::error::{from_io, FleaError};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
+#[cfg(test)]
+type ConfirmHook = Box<dyn FnOnce(&Path)>;
+
 // Test builds only: move_any's rename answers EXDEV, so a folder takes the cross-device half on one filesystem.
 #[cfg(test)]
 thread_local! {
     static BEFORE_REMOVE: std::cell::RefCell<Option<RemoveFault>> = const { std::cell::RefCell::new(None) };
+    static BEFORE_CONFIRM: std::cell::RefCell<Option<ConfirmHook>> = const { std::cell::RefCell::new(None) };
     static FORCE_EXDEV: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
-pub(crate) fn test_force_exdev(force: bool) {
-    FORCE_EXDEV.with(|f| f.set(force));
-}
-
+pub(crate) fn test_before_confirm(hook: impl FnOnce(&Path) + 'static) { BEFORE_CONFIRM.with(|s| *s.borrow_mut() = Some(Box::new(hook))); }
 #[cfg(test)]
-pub(crate) fn force_exdev() -> bool {
-    FORCE_EXDEV.with(|f| f.get())
-}
-
+pub(crate) fn test_force_exdev(force: bool) { FORCE_EXDEV.with(|f| f.set(force)); }
+#[cfg(test)]
+pub(crate) fn force_exdev() -> bool { FORCE_EXDEV.with(|f| f.get()) }
 #[cfg(not(test))]
-pub(crate) fn force_exdev() -> bool {
-    false
+pub(crate) fn force_exdev() -> bool { false }
+
+fn touch_move_parents(p: &mut Progress, src: &Path, dst_at: At<'_>) {
+    if let Some(parent) = dst_at.at.parent() { touch(p, parent); }
+    if let Some(parent) = src.parent() { touch(p, parent); }
 }
 
 // Same filesystem is a rename; a different one is copy-then-remove, and the source only goes once the copy is complete.
 pub fn move_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
+    let pinned = crate::backend::opsreq::destdir::resolve_held_existing(dst).map_err(|e| e.to_write_error("move", dst))?;
+    let dst_at = At { at: pinned.path(), named: dst };
+    let outcome = move_any_at(src, dst_at, p);
+    if pinned.is_pinned() { sync::release_pinned_durability(p, dst_at); }
+    outcome
+}
+
+pub(crate) fn move_any_at(src: &Path, dst_at: At<'_>, p: &mut Progress) -> Result<(), FleaError> {
+    let dst = dst_at.named;
     // A case twin reverses through the temp sibling, so redo shares the path the rename took.
-    if crate::backend::renamecompat::is_same_item_for_move(src, dst) {
-        crate::backend::renamecompat::case_twin_move(src, dst)?;
-        if let Some(parent) = dst.parent() {
-            touch(p, parent);
-        }
-        if let Some(parent) = src.parent() {
-            touch(p, parent);
-        }
+    if crate::backend::renamecompat::is_same_item_for_move(src, dst_at.at) {
+        crate::backend::renamecompat::case_twin_move(src, dst_at.at)?;
+        touch_move_parents(p, src, dst_at);
         return Ok(());
     }
     #[cfg(test)]
     if FORCE_EXDEV.with(|f| f.get()) {
-        return move_cross_device(src, dst, p);
+        return move_cross_device_checked_at(src, dst_at, p).map_err(|failure| failure.error);
     }
-    match try_rename_noreplace(src, dst) {
+    match try_rename_noreplace(src, dst_at.at) {
         Ok(()) => {
             // One rename rewrote two directory entries, so both folders are confirmed.
-            if let Some(parent) = dst.parent() {
-                touch(p, parent);
-            }
-            if let Some(parent) = src.parent() {
-                touch(p, parent);
-            }
+            touch_move_parents(p, src, dst_at);
             Ok(())
         }
-        Err(RenameFail::CopyEligible(_)) => move_cross_device(src, dst, p),
+        Err(RenameFail::CopyEligible(_)) => move_cross_device_checked_at(src, dst_at, p).map_err(|failure| failure.error),
         Err(RenameFail::Hard(e) | RenameFail::Linked(e)) => Err(from_io("rename", &dst.to_string_lossy(), &e)),
     }
 }
 
 // The copy's folders are confirmed before the source goes, or a crash before the caller's flush loses the file.
+#[cfg(test)]
 pub(crate) fn move_cross_device(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
     move_cross_device_checked(src, dst, p).map_err(|failure| failure.error)
 }
 
+#[cfg(test)]
 pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), Unmoved> {
+    let pinned = crate::backend::opsreq::destdir::resolve_held_existing(dst).map_err(|e| Unmoved {
+        error: e.to_write_error("move", dst),
+        copy_to_undo: false,
+        retry_safe: true,
+    })?;
+    let dst_at = At { at: pinned.path(), named: dst };
+    let outcome = move_cross_device_checked_at(src, dst_at, p);
+    if pinned.is_pinned() { sync::release_pinned_durability(p, dst_at); }
+    outcome
+}
+
+pub(crate) fn move_cross_device_checked_at(src: &Path, dst: At<'_>, p: &mut Progress) -> Result<(), Unmoved> {
     p.for_move = true;
-    copy_any(src, dst, p).map_err(|error| Unmoved {
+    copy_seen_at(src, dst, p, None).map_err(|error| Unmoved {
         error,
         copy_to_undo: false,
         retry_safe: p.partial.is_none() && !p.unverified_remnant(),
     })?;
     let seen = stamps::take();
     let mut published = p.durability.as_mut().and_then(|d| d.landed.take());
-    if let Err(error) = all_shown(p, dst) {
-        let copy_to_undo = retain_copy(p, dst, published);
+    if let Err(error) = all_shown(p, dst.named) {
+        let copy_to_undo = retain_copy(p, dst.named, published);
         return Err(Unmoved { error, copy_to_undo, retry_safe: false });
+    }
+    #[cfg(test)]
+    if let Some(hook) = BEFORE_CONFIRM.with(|slot| slot.borrow_mut().take()) {
+        hook(dst.at);
     }
     // An unconfirmed copy is journaled like a partial one, so undo can take it back while the source stays whole.
     if let Err(e) = confirm_dest(p, dst) {
-        let copy_to_undo = retain_copy(p, dst, published);
+        let copy_to_undo = retain_copy(p, dst.named, published);
         return Err(Unmoved { error: e, copy_to_undo, retry_safe: false });
     }
     if let Err(mut failure) = check_source(src, seen.as_ref(), p.cancel) {
-        failure.copy_to_undo = retain_copy(p, dst, published);
+        failure.copy_to_undo = retain_copy(p, dst.named, published);
         return Err(failure);
     }
-    if let Err(error) = verify_copied_tree(p, dst, &mut published) {
-        let copy_to_undo = retain_copy(p, dst, published);
+    if let Err(error) = verify_copied_tree_at(p, dst, &mut published) {
+        let copy_to_undo = retain_copy(p, dst.named, published);
         return Err(Unmoved { error, copy_to_undo, retry_safe: false });
     }
     let made = Made { records: p.manifest.as_mut() };
     if let Err(e) = remove_published_move(src, dst, seen.as_ref(), p.durability.as_deref_mut(), (published.as_ref(), made)) {
         if e.copy_to_undo {
-            retain_copy(p, dst, published);
+            retain_copy(p, dst.named, published);
         }
         return Err(e);
     }
@@ -129,11 +149,15 @@ pub(crate) fn all_shown(p: &Progress, dst: &Path) -> Result<(), FleaError> {
 }
 
 pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut Option<ItemIdentity>) -> Result<(), FleaError> {
+    verify_copied_tree_at(p, here(dst), published)
+}
+
+fn verify_copied_tree_at(p: &mut Progress, dst: At<'_>, published: &mut Option<ItemIdentity>) -> Result<(), FleaError> {
     if p.tree.is_none() || published.as_ref().is_some_and(|item| !item.is_dir()) {
         return Ok(());
     }
     let cancel = p.cancel;
-    let checked = match p.manifest.as_mut().map_or(Verdict::Fallback, |writer| writer.verify(dst, cancel)) {
+    let checked = match p.manifest.as_mut().map_or(Verdict::Fallback, |writer| writer.verify(dst.at, cancel)) {
         Verdict::Verified(refreshed) => {
             if refreshed.is_some() {
                 *published = refreshed;
@@ -155,9 +179,9 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
     };
     checked.map_err(|error| {
         if error.kind() == std::io::ErrorKind::Interrupted && super::cancelled(p) {
-            return FleaError { where_: "move".into(), ..super::cancel_err(dst) };
+            return FleaError { where_: "move".into(), ..super::cancel_err(dst.named) };
         }
-        let mut reported = from_io("move", &flea::bytename::path_text(dst), &error);
+        let mut reported = from_io("move", &flea::bytename::path_text(dst.named), &error);
         reported.msg.push_str("; both kept");
         reported
     })
@@ -198,7 +222,12 @@ pub(crate) fn finish_move(
     durability: Option<&mut durable::Durability>,
 ) -> Result<(), Unmoved> {
     check_source(src, seen, &AtomicBool::new(false))?;
-    remove_published_move(src, dst, seen, durability, (None, Made::default()))
+    let pinned = crate::backend::opsreq::destdir::resolve_held_existing(dst).map_err(|e| Unmoved {
+        error: e.to_write_error("move", dst),
+        copy_to_undo: false,
+        retry_safe: false,
+    })?;
+    remove_published_move(src, At { at: pinned.path(), named: dst }, seen, durability, (None, Made::default()))
 }
 
 // One file: a folder comes with what its copy made, and goes through move_cross_device_checked.
@@ -210,7 +239,12 @@ pub(crate) fn finish_published_move(
     published: Option<&ItemIdentity>,
 ) -> Result<(), Unmoved> {
     check_source(src, seen, &AtomicBool::new(false))?;
-    remove_published_move(src, dst, seen, durability, (published, Made::default()))
+    let pinned = crate::backend::opsreq::destdir::resolve_held_existing(dst).map_err(|e| Unmoved {
+        error: e.to_write_error("move", dst),
+        copy_to_undo: false,
+        retry_safe: false,
+    })?;
+    remove_published_move(src, At { at: pinned.path(), named: dst }, seen, durability, (published, Made::default()))
 }
 
 fn check_source(src: &Path, seen: Option<&Stamps>, cancel: &AtomicBool) -> Result<(), Unmoved> {
@@ -222,13 +256,13 @@ fn check_source(src: &Path, seen: Option<&Stamps>, cancel: &AtomicBool) -> Resul
 
 fn remove_published_move(
     src: &Path,
-    dst: &Path,
+    dst: At<'_>,
     seen: Option<&Stamps>,
     durability: Option<&mut durable::Durability>,
     (published, made): (Option<&ItemIdentity>, Made<'_>),
 ) -> Result<(), Unmoved> {
-    let copied = landed::same_as_source(src, dst).map_err(|e| Unmoved {
-        error: e.error("move", dst),
+    let copied = landed::same_as_source(src, dst.at).map_err(|e| Unmoved {
+        error: e.error("move", dst.named),
         copy_to_undo: published.is_none() && durability.is_none(),
         retry_safe: false,
     })?;
@@ -237,7 +271,7 @@ fn remove_published_move(
         return Err(Unmoved {
             error: FleaError {
                 where_: "move".into(),
-                path: dst.to_string_lossy().into(),
+                path: dst.named.to_string_lossy().into(),
                 msg: "the destination changed during the move; both kept".into(),
             },
             copy_to_undo: false,
@@ -252,10 +286,10 @@ fn remove_published_move(
             retry_safe: false,
         }),
         Err(Unremoved::Whole(mut error)) => {
-            let retry_safe = match take_back_copy(dst, published.unwrap_or(&current), made) {
+            let retry_safe = match take_back_copy(dst.at, published.unwrap_or(&current), made) {
                 Ok(()) => {
                     if let Some(durability) = durability {
-                        durability.forget_tree(dst);
+                        durability.forget_tree(dst.named);
                     }
                     true
                 }
@@ -343,8 +377,11 @@ pub(crate) fn remove_moved(src: &Path, seen: Option<&Stamps>) -> Result<(), Unre
 }
 
 // The folders copy_any touched; held files settle first so the source goes only after the bytes.
-fn confirm_dest(p: &mut Progress, dst: &Path) -> Result<(), FleaError> {
-    sync::settle(p.durability.as_deref_mut(), &[dst]).map_err(|_| unconfirmed(dst))
+fn confirm_dest(p: &mut Progress, dst: At<'_>) -> Result<(), FleaError> {
+    if dst.at != dst.named && let Some(parent) = dst.at.parent() { touch(p, parent); }
+    let settled = sync::settle(p.durability.as_deref_mut(), &[dst.at]).map_err(|_| unconfirmed(dst.named));
+    if dst.at != dst.named && let Some(d) = p.durability.as_deref_mut() && let Some(pp) = dst.at.parent() { d.forget_tree(pp); }
+    settled
 }
 
 // One unconfirmed copy keeps its source, so a crash never loses the file.
