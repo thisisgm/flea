@@ -301,7 +301,7 @@ jobs:
         run: packaging/flea-release-build install-deps
 
       - name: Enable bubblewrap
-        if: matrix.arch == 'x86_64'
+        if: matrix.arch == 'x86_64' && runner.environment == 'github-hosted'
         run: |
           set -euo pipefail
           # Snapshot-restored VMs (e.g. instabox-large) bind-mount a tmpfs over
@@ -370,7 +370,7 @@ jobs:
               {"name": "archlinux", "image": "quay.io/archlinux/archlinux:latest", "fallback_image": "mirror.gcr.io/library/archlinux:latest", "manager": "pacman", "pr": True},
               {"name": "ubuntu-24.04", "image": "mirror.gcr.io/library/ubuntu:24.04", "fallback_image": "public.ecr.aws/docker/library/ubuntu:24.04", "manager": "apt", "pr": True},
               {"name": "fedora-latest", "image": "quay.io/fedora/fedora:latest", "fallback_image": "mirror.gcr.io/library/fedora:latest", "manager": "dnf", "pr": True},
-              {"name": "opensuse-tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest", "fallback_image": "", "manager": "zypper", "pr": True},
+              {"name": "opensuse-tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest", "fallback_image": "mirror.gcr.io/opensuse/tumbleweed:latest", "manager": "zypper", "pr": True},
               {"name": "debian-trixie", "image": "mirror.gcr.io/library/debian:trixie", "fallback_image": "public.ecr.aws/docker/library/debian:trixie", "manager": "apt", "pr": False},
               {"name": "almalinux-10", "image": "quay.io/almalinuxorg/almalinux:10", "fallback_image": "mirror.gcr.io/library/almalinux:10", "manager": "dnf", "pr": False},
           ]

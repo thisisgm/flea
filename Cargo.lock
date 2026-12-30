@@ -1382,6 +1382,7 @@ dependencies = [
  "foldhash",
  "futures-lite",
  "gpui",
+ "gpui_devtools",
  "gpui_platform",
  "image",
  "log",
@@ -1851,6 +1852,23 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "gpui_devtools"
+version = "0.3.0"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
+dependencies = [
+ "accesskit",
+ "anyhow",
+ "base64",
+ "gpui",
+ "gpui_platform",
+ "gpui_renderer_wgpu",
+ "image",
+ "rustix",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
