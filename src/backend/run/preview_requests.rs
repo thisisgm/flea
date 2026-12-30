@@ -182,20 +182,28 @@ pub(in crate::backend::run) fn route(
             archive,
             token,
         } => {
-            if row < st.listing.len() {
+            let slot = match crate::json::field_str(line, "consumer").as_deref() {
+                Some("columns") => Some("columns"),
+                Some("quickLook") => Some("quickLook"),
+                _ => None,
+            };
+            // A neighbour column has no row in this listing. Never substitute the cursor for its archive.
+            let path = match crate::json::field_str(line, "path") {
+                Some(path) if slot == Some("quickLook") && archive && path.starts_with('/') => {
+                    Some(flea::bytename::exact(&path))
+                }
+                Some(_) => None,
+                None => (row < st.listing.len()).then(|| st.listing.path(&st.base, row)),
+            };
+            if let Some(path) = path {
                 let job = crate::backend::metareq::Job {
-                    path: st.listing.path(&st.base, row),
+                    path,
                     row,
                     text,
                     media,
                     token,
                     archive: archive.then(|| Arc::clone(&tb.formats)),
                     tx: ops.tx.clone(),
-                };
-                let slot = match crate::json::field_str(line, "consumer").as_deref() {
-                    Some("columns") => Some("columns"),
-                    Some("quickLook") => Some("quickLook"),
-                    _ => None,
                 };
                 st.metadata.submit(slot, job);
             }

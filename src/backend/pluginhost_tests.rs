@@ -117,6 +117,10 @@ fn plugin_host_saturation_refuses_each_request_and_releases_before_terminal_publ
             assert_eq!(reply.error.unwrap().code, "write");
         }
     }
+    writeln!(input, r#"{{"c":"plugins","op":"runtime","id":20,"plugin":"example.busy","request":{{"op":"cancel"}}}}"#).unwrap();
+    let cancel = received.recv_timeout(WAIT).expect("cancel cannot wait for a free slot");
+    assert_eq!(jsondoc::parse(&cancel).unwrap().get("ok").and_then(Json::as_bool), Some(true), "{cancel}");
+    assert_eq!(starts.recv_timeout(WAIT).unwrap(), 20);
     gates.0.lock().unwrap().0 = true;
     gates.1.notify_all();
     assert_eq!(id(&received.recv_timeout(WAIT).unwrap()), 0);

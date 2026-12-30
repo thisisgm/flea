@@ -10,6 +10,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+// An explicit write can be the first request after a server comes back. Only its own
+// mount gets a fresh probe, and the regular identity checks still have to pass.
+pub(crate) fn probe_write(path: &Path, follow: bool, stop: Option<&dyn Fn() -> bool>) -> Result<(), FleaError> {
+    if super::STUCK_COUNT.load(Ordering::Acquire) == 0 {
+        return Ok(());
+    }
+    let Ok(table) = super::mount_table() else { return Ok(()) };
+    let (mount, remote) = if follow { table.classify_io(path) } else { table.classify_io_nofollow(path) };
+    if remote && is_stuck(&mount, STUCK_TTL) {
+        let owned = path.to_path_buf();
+        let (slot, left) = wait_for_slot(path, &mount, "write", stop, true)?;
+        super::read_remote_until(path, &mount, "write", (stop, left), None, move || {
+            let _slot = slot;
+            drop(if follow { owned.metadata() } else { owned.symlink_metadata() });
+        })?;
+    }
+    Ok(())
+}
+
 // The one worker a drive has for these calls. A cancelled call leaves its syscall running there, and the slot stays taken
 // until the drive answers it, so repeated cancels never add a second thread.
 struct Slot(PathBuf);
@@ -31,6 +50,31 @@ impl Drop for Slot {
     }
 }
 
+// A write retry can bypass a stuck mark, but it still shares the drive's one worker.
+fn wait_for_slot(
+    path: &Path, mount: &Path, where_: &str, stop: Option<&dyn Fn() -> bool>, probe: bool,
+) -> Result<(Slot, Duration), FleaError> {
+    let started = Instant::now();
+    let slot = loop {
+        if stop.is_some_and(|stop| stop()) {
+            return Err(crate::backend::opsreq::op_err(where_, &path.exact_text(), "cancelled"));
+        }
+        if !probe && is_stuck(mount, STUCK_TTL) {
+            return Err(not_responding(where_, path, mount));
+        }
+        if started.elapsed() >= CALL_DEADLINE {
+            mark_stuck(mount);
+            return Err(not_responding(where_, path, mount));
+        }
+        if let Some(slot) = Slot::take(mount) {
+            break slot;
+        }
+        std::thread::sleep(STOP_POLL.min(CALL_DEADLINE.saturating_sub(started.elapsed())));
+    };
+    let left = CALL_DEADLINE.saturating_sub(started.elapsed());
+    Ok((slot, left))
+}
+
 // call_nofollow_in that a cancel ends too. A local call answers at once, so nothing stops it. The wait for the drive's slot
 // counts against the one deadline, and a drive that gave no slot back by then is as silent as one that did not answer.
 pub(crate) fn call_nofollow_until<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, cancel: &AtomicBool, f: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
@@ -39,24 +83,7 @@ pub(crate) fn call_nofollow_until<T: Send + 'static>(path: &Path, table: &MountT
         return run_paced(path, mount, false, false, where_, CALL_DEADLINE, Some(STUCK_TTL), None, None, |_: T| {}, move |_| f(), None);
     }
     let stop = || cancel.load(Ordering::Relaxed);
-    let started = Instant::now();
-    let slot = loop {
-        if stop() {
-            return Err(crate::backend::opsreq::op_err(where_, &path.exact_text(), "cancelled"));
-        }
-        if is_stuck(&mount, STUCK_TTL) {
-            return Err(not_responding(where_, path, &mount));
-        }
-        if let Some(slot) = Slot::take(&mount) {
-            break slot;
-        }
-        if started.elapsed() >= CALL_DEADLINE {
-            mark_stuck(&mount);
-            return Err(not_responding(where_, path, &mount));
-        }
-        std::thread::sleep(STOP_POLL);
-    };
-    let left = CALL_DEADLINE.saturating_sub(started.elapsed());
+    let (slot, left) = wait_for_slot(path, &mount, where_, Some(&stop), false)?;
     let look = move |_: &Arc<Pace>| {
         let _slot = slot;
         f()

@@ -129,7 +129,7 @@ pub(crate) fn mount_key_nofollow(path: &Path, body: &str) -> PathBuf {
 pub(crate) fn not_responding(where_: &str, path: &Path, mount: &Path) -> FleaError {
     FleaError {
         where_: where_.to_string(),
-        path: path.to_string_lossy().to_string(),
+        path: flea::bytename::path_text(path).into_owned(),
         msg: format!("{} is not responding.", mount.display()),
     }
 }
@@ -179,7 +179,7 @@ pub(super) fn read_remote_until<T: Send + 'static>(path: &Path, mount: &Path, wh
 pub(crate) fn internal_failure(where_: &str, path: &Path) -> FleaError {
     FleaError {
         where_: where_.to_string(),
-        path: path.to_string_lossy().to_string(),
+        path: flea::bytename::path_text(path).into_owned(),
         msg: "the operation stopped without answering.".to_string(),
     }
 }
@@ -373,13 +373,13 @@ pub fn test_reset() {
 use listing::hand_back_late;
 #[cfg(test)]
 pub use listing::list_dir;
-pub(crate) use listing::{list_dir_known, list_open, scan_dir, Ask};
+pub(crate) use listing::{list_dir_known, list_open, prepare_local, scan_dir, Ask};
 pub use listing::{ListErr, ListOut};
 #[path = "iomount_listing.rs"]
 mod listing;
 #[path = "iomount_until.rs"]
 mod until;
-pub(crate) use until::{call_nofollow_until, call_paced_until, call_paced_until_with_mount};
+pub(crate) use until::{probe_write, call_nofollow_until, call_paced_until, call_paced_until_with_mount};
 #[path = "iomount_pace.rs"]
 mod pace;
 use pace::{run_bounded, run_paced};

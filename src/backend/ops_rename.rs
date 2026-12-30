@@ -40,7 +40,9 @@ fn rename_in(path: &Path, to_name: &str, io_parent: Option<&Path>) -> Result<(Pa
     };
     let before = ItemIdentity::inspect(from_path).map_err(report)?;
     // A case-only rename on a case-insensitive filesystem stats as the source itself.
-    if ItemIdentity::inspect(to_path).is_ok_and(|same| same.same_item(&before)) {
+    let target = landed::target(to_path);
+    let paused = target.is_err();
+    if target.is_ok_and(|item| item.is_some_and(|same| same.same_item(&before))) {
         renamecompat::case_twin_move(from_path, to_path).map_err(report)?;
     } else {
         renamecompat::rename_path(from_path, to_path).map_err(report)?;
@@ -53,7 +55,7 @@ fn rename_in(path: &Path, to_name: &str, io_parent: Option<&Path>) -> Result<(Pa
             }
         }
     }
-    let step = landed::step(path, &to, to_path, before)?;
+    let step = landed::step(path, &to, to_path, before, paused)?;
     Ok((to, vec![step]))
 }
 

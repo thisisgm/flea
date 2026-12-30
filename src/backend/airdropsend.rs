@@ -1,6 +1,7 @@
 //! AirDrop send jobs stream bounded NDJSON from the bundled CLI.
 #[path = "airdropsession.rs"]
 mod session;
+pub(crate) use session::shutdown;
 use crate::backend::jobwork::taildropsend::check;
 use crate::backend::menu_actions::Selected;
 use crate::backend::opsreq::OpMsg;

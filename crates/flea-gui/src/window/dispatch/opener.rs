@@ -195,19 +195,6 @@ impl Shell {
         }
     }
 
-    /// Opener.qml open: one flea --open per pane at a time; a second press while one is out says so and runs nothing.
-    pub(crate) fn open_file(
-        &mut self,
-        side: usize,
-        path: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.extract_opened(side, &path, window, cx) {
-            self.open_paths(side, vec![path], false, window, cx);
-        }
-    }
-
     fn open_paths(
         &mut self,
         side: usize,

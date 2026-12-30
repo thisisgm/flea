@@ -1,9 +1,9 @@
 //! Archive mounting for the Quick Look document factory.
-use super::Look;
+use super::{super::mount::Mount, Look};
 use crate::g2::doc_preview::archive::{ArchiveView, Metrics, Palette};
 use crate::window::quick_look::wire::Wire;
 use flea::i18n::I18n;
-use gpui::Context;
+use gpui::{Context, Window};
 use std::sync::Arc;
 
 pub(super) fn mount(
@@ -42,4 +42,22 @@ pub(super) fn mount(
     view.set_subject(path, hidden, cx);
     view.set_active(true, cx);
     view
+}
+
+impl crate::state::Shell {
+    /// A neighbour column supplies a path without a row in the active listing.
+    pub(crate) fn preview_archive_path(
+        &mut self,
+        side: usize,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let row = flea::protocol::RowFacts {
+            name: crate::navigation::history::leaf_of(path).into(),
+            icon: "package-x-generic".into(),
+            ..Default::default()
+        };
+        self.show_doc(side, None, &row, path, Mount::Archive, window, cx);
+    }
 }

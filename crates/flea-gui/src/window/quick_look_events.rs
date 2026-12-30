@@ -33,13 +33,17 @@ impl Shell {
             return;
         };
         let (side, view) = (host.side, host.view.clone());
-        let Some(name) = view.read(cx).subject().map(|s| s.name.clone()) else {
+        let Some(subject) = view.read(cx).subject() else {
             return;
         };
         let Some(pane) = self.panes[side].as_ref() else {
             return;
         };
-        let path = crate::navigation::history::join(pane.pane.path(), &name);
+        // A failed neighbour preview must never select a same-named file in this pane.
+        let path = match subject.body.doc() {
+            Some(doc) if host.row.is_none() => doc.path.clone(),
+            _ => crate::navigation::history::join(pane.pane.path(), &subject.name),
+        };
         self.open_open_with(side, path, cx);
     }
 

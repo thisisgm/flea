@@ -11,8 +11,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Sender;
-use std::sync::Arc;
+use std::sync::{mpsc::Sender, Arc};
 use std::time::{Duration, Instant};
 
 const POLL: Duration = Duration::from_millis(25);
@@ -55,7 +54,9 @@ fn look<T: std::marker::Send + 'static>(
 ) -> Result<T, String> {
     #[cfg(test)]
     let f = silent_tests::turn(f);
-    unless_cancelled(cancel, asked(path, cancel, f))
+    let stop = || cancel.load(Ordering::Relaxed);
+    let probe = crate::backend::iomount::probe_write(path, true, Some(&stop));
+    unless_cancelled(cancel, probe.map_err(|e| e.msg).and_then(|()| asked(path, cancel, f)))
 }
 
 fn unless_cancelled<T>(cancel: &AtomicBool, done: Result<T, String>) -> Result<T, String> {

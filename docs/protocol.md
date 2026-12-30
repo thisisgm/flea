@@ -1872,6 +1872,10 @@ client actually asked for**, never a sweep. `row` indexes the current listing, a
 is dropped in silence, so a client that changed directory has to re-ask once the new `rows` arrive.
 Answers one `meta` line on a thread, because a media row costs an `ffprobe` and the loop waits on it.
 
+For an archive in a neighbouring column, Quick Look sends an absolute `path` in place of `row`,
+with `consumer` set to `quickLook` and `archive` set to true. The reply is matched by `token`.
+The path names the archive even when the active listing is empty.
+
 The three booleans are the client's own hints, taken from the classification it already made: `text`
 asks for a line count, `media` for a duration and sample rate, `archive` for the index. Each costs
 something, so none is inferred here. A file whose header parses as an image is never counted for

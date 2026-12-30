@@ -87,10 +87,6 @@
   "src/backend/htmlcache.rs": [
     "entry.file_name().to_string_lossy()"
   ],
-  "src/backend/iomount.rs": [
-    "path.to_string_lossy()",
-    "path.to_string_lossy()"
-  ],
   "src/backend/jobdrive.rs": [
     "mount_name .or_else(|| target.file_name()) .unwrap_or_default() .to_string_lossy()"
   ],

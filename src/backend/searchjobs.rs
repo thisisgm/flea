@@ -80,6 +80,9 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
             } else { None }
         }
         Work::Refresh | Work::Delta(_) => {
+            if matches!(work, Work::Refresh) {
+                session.finish_folder_read();
+            }
             use super::searchdelta::{DeltaOutcome, StructuralDelta};
             let delta = match work {
                 Work::Delta(token) => session.apply_watch_token_outcome(token),

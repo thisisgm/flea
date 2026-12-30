@@ -3,7 +3,9 @@ use crate::backend::searchindex::{self, select_head, Index};
 use crate::backend::searchmatch::Matcher;
 use crate::backend::searchreq::Answer;
 use crate::backend::searchwalk::WalkProbes;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -74,6 +76,7 @@ pub(crate) struct Session {
     // Matches past the head, ranked on scroll; a patch drops them because it moves row ids.
     pub(crate) pending_rest: Option<Rest>,
     // Directories patched while the walk ran, applied at its landing; see src/backend/searchpatch.rs.
+    pub(crate) folder_patch: super::searchpatch::FolderPatch,
     pub(crate) pending_patches: std::collections::BTreeSet<PathBuf>,
     // Set when a patch mutates the index before a standing query answer reflects it.
     pub(crate) answer_debt: AnswerDebt,
@@ -326,32 +329,6 @@ impl Session {
         self.history = Default::default();
         self.scored_len = 0;
         self.walk_scores = None;
-    }
-
-    // Patches one directory's entries when the open folder's watch reports it; false when its mount does not answer.
-    pub(crate) fn patch_open_dir(&mut self, path: &Path) -> bool {
-        if path == self.folder {
-            self.folder_listing = None;
-        }
-        if self.unmounted {
-            return false;
-        }
-        self.sync_refreshed_body();
-        let Ok(rel) = path.strip_prefix(&self.scope) else {
-            return false;
-        };
-        let probe = path.to_path_buf();
-        let Ok(is_dir) = crate::backend::iomount::call(path, &self.body, "search", move || {
-            probe.symlink_metadata().is_ok_and(|meta| meta.is_dir())
-        }) else {
-            return false;
-        };
-        // A reported file patches its own directory; a reported directory patches itself.
-        self.patch(if is_dir {
-            rel
-        } else {
-            rel.parent().unwrap_or(Path::new(""))
-        })
     }
 
     // True when the last batch is old enough for an update push while the walk grows.

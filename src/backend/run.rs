@@ -237,6 +237,7 @@ pub fn run() -> i32 {
     st.nearby.close();
     st.contents.clear();
     st.dirsize_worker.cancel();
+    crate::backend::jobwork::airdropsend::shutdown();
     drain_buffered(
         &mut out,
         &mut st,

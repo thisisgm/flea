@@ -281,11 +281,7 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
     sent();
     set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("enter");
-    assert_eq!(
-        extracts(),
-        Vec::<String>::new(),
-        "plugin:// archive must not auto-extract"
-    );
+    assert!(extracts().is_empty(), "Enter must not extract here");
     assert_eq!(
         looking(&shell, &mut cx),
         "true",
@@ -294,11 +290,7 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
     cx.simulate_keystrokes("escape");
     let centre = read(&shell, &mut cx, "rowCentre", &["0"]);
     press(&mut cx, &centre, 2);
-    assert_eq!(
-        extracts(),
-        Vec::<String>::new(),
-        "double-click on plugin:// archive must not auto-extract"
-    );
+    assert!(extracts().is_empty(), "Double-click must not extract");
     assert_eq!(
         looking(&shell, &mut cx),
         "true",
@@ -306,3 +298,64 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
     );
     quit(&shell, &mut cx);
 }
+
+fn set_writable(shell: &Entity<crate::state::Shell>, cx: &VisualTestContext, dir: &str, on: bool) {
+    shell.read_with(cx, |s, _| {
+        let host = s.panes[0].as_ref().unwrap();
+        host.backend.as_ref().unwrap().test_writable(dir, on);
+    });
+}
+
+#[gpui::test]
+fn archive_open_respects_parent_permissions(cx: &mut TestAppContext) {
+    for writable in [true, false] {
+        let (shell, mut cx, _, _keep) = shell(cx);
+        switch(&shell, &mut cx, true, true);
+        land(&shell, &mut cx, "/files", vec![row("backup.zip", false)], 2);
+        set_writable(&shell, &cx, "/files", writable);
+        set_cursor(&shell, &mut cx, 0);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(extracts().len(), usize::from(writable));
+        assert_eq!(looking(&shell, &mut cx), (!writable).to_string());
+        quit(&shell, &mut cx);
+    }
+}
+
+#[gpui::test]
+fn read_only_neighbour_archive_previews_the_requested_path(cx: &mut TestAppContext) {
+    let (shell, mut cx, _, _keep) = shell(cx);
+    switch(&shell, &mut cx, true, true);
+    set_cursor(&shell, &mut cx, 1);
+    set_writable(&shell, &cx, "/other", false);
+    sent();
+    let path = "/other/backup.tar.zst";
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_file(0, path.into(), window, cx))
+    });
+    cx.run_until_parked();
+    assert_eq!(looking(&shell, &mut cx), "true");
+    let view = shell.read_with(&cx, |s, cx| {
+        let host = s.quick_look.as_ref().unwrap();
+        assert_eq!(host.row, None);
+        assert_eq!(host.view.read(cx).subject().unwrap().name, "backup.tar.zst");
+        host.view.clone()
+    });
+    let lines = sent();
+    assert!(lines.iter().any(|line| {
+        field_str(line, "c").as_deref() == Some("meta")
+            && field_str(line, "path").as_deref() == Some(path)
+            && flea::json::field_bool(line, "archive")
+    }));
+    assert!(!lines
+        .iter()
+        .any(|line| field_str(line, "c").as_deref() == Some("archive")));
+    assert!(launched().is_empty());
+    use crate::g2::quick_look_overlay::Hit;
+    cx.update(|_, cx| view.update(cx, |ql, cx| ql.activate(Hit::OpenWith, cx)));
+    cx.run_until_parked();
+    shell.read_with(&cx, |s, _| assert!(s.open_with.is_none()));
+    quit(&shell, &mut cx);
+}
+
+#[path = "opener_extract_peek_tests.rs"]
+mod peek;

@@ -304,15 +304,16 @@ impl Peeks {
         self.denials.get(key).copied()
     }
 
+    pub fn landed_writable(&self, path: &str) -> Option<bool> {
+        (!path.is_empty()).then_some(self.facts.get(path)?.writable)
+    }
+
     pub fn source(&self, path: &str) -> Option<Source> {
-        let facts = self.facts.get(path).copied().unwrap_or(Facts {
-            dev: 0,
-            writable: true,
-        });
+        let facts = self.facts.get(path);
         (!path.is_empty()).then(|| Source {
             dir: path.to_owned(),
-            dev: facts.dev,
-            writable: facts.writable,
+            dev: facts.map_or(0, |f| f.dev),
+            writable: facts.is_none_or(|f| f.writable),
         })
     }
 

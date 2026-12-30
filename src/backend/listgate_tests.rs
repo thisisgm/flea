@@ -67,3 +67,33 @@ fn a_spawn_failure_never_wedges_gate_reading() {
     );
     assert!(!gate.reading(), "closed channel cannot wedge gate.reading");
 }
+
+#[test]
+fn listpaths_state_ends_with_its_ticket() {
+    let (tx, rx) = crate::backend::events::channel();
+    let mut gate = Gate::new(tx);
+    let start = |gate: &mut Gate| gate.read_with(
+        "listpaths", "/".into(), "/".into(), None,
+        || |_: RowPermit| unreachable!(),
+        |_| Err(std::io::Error::from_raw_os_error(libc::EAGAIN)),
+    );
+    let landing = || {
+        let Event::Rows(rows) = rx.recv_timeout(Duration::from_secs(1)).unwrap() else { panic!("expected rows") };
+        *rows
+    };
+    let same = Requested { path: "/".into(), reload: false };
+    start(&mut gate);
+    assert!(gate.let_go_rows(&same, Path::new("/")));
+    assert!(!gate.reading_paths);
+    start(&mut gate);
+    assert!(gate.landed(landing()).is_none());
+    assert!(gate.reading_paths);
+    assert!(gate.landed(landing()).is_some());
+    assert!(!gate.reading_paths);
+    start(&mut gate);
+    gate.abandon();
+    assert!(!gate.reading_paths);
+    drop(rx);
+    start(&mut gate);
+    assert!(!gate.reading_paths);
+}

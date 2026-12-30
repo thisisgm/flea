@@ -195,9 +195,39 @@ fn l8_jobs_wait_for_their_own_plugin_and_a_cancel_stops_only_what_was_asked() {
     assert!(!jobs.ask(2));
     assert_eq!(jobs.cancel(1).as_deref(), Some("a"));
     assert_eq!(jobs.cancel(1), None, "one stop is enough");
+    jobs.cancel_answered(1, false);
+    assert_eq!(jobs.cancel(1).as_deref(), Some("a"));
+    jobs.cancel_answered(1, true);
+    assert_eq!(jobs.cancel(1), None);
     assert!(jobs.end(1));
     assert!(before.is_closed() && !listing.is_closed());
     assert!(jobs.end(2));
     assert!(listing.is_closed());
     assert!(!jobs.end(3), "never cancelled");
+}
+
+#[gpui::test]
+fn saturated_place_still_sends_cancel(cx: &mut TestAppContext) {
+    let (mut fixture, shell, mut cx) = copying(cx);
+    fixture.hold = &["copy", "cancel", "list"];
+    let host = shell.read_with(&cx, |s, _| s.plugins.host.clone().unwrap());
+    host.update(&mut cx, |host, cx| {
+        let list = object(&[("op", string("list"))]);
+        for _ in host.pending_count()..super::limits::PENDING {
+            assert!(host.request(PLUGIN, list.clone(), cx).is_some());
+        }
+        assert!(host.request(PLUGIN, list, cx).is_none());
+    });
+    settle(&mut fixture, &mut cx);
+    assert_eq!(fixture.held.len(), 16);
+    cx.update(|_, cx| {
+        shell.update(cx, |s, cx| {
+            s.operation_view(0).unwrap().update(cx, |view, _| {
+                view.model.cancel_transfer();
+            });
+            s.flush_operations(0, cx);
+        })
+    });
+    settle(&mut fixture, &mut cx);
+    assert_eq!(fixture.count("cancel"), 1);
 }

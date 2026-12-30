@@ -1,4 +1,4 @@
-// Parse only rclone's documented JSON fields, retaining bounded errors and absolute byte samples.
+// Keep bounded errors and absolute byte samples from rclone.
 use crate::jsondoc::{parse, Json};
 use std::collections::{HashMap, HashSet};
 
@@ -40,6 +40,25 @@ fn number(value: Option<&Json>) -> u64 {
         .max(0.0) as u64
 }
 
+// Before JSON logging starts, rclone 1.60 can print this diagnostic with or without a timestamp.
+// Rebuild it from the type alone. Arbitrary stderr can include paths and credentials.
+fn unknown_backend(text: &str) -> Option<&str> {
+    let message = if text.starts_with("Failed") {
+        text
+    } else {
+        let (stamp, message) = text.split_at_checked(20)?;
+        for (byte, pattern) in stamp.bytes().zip(b"0000/00/00 00:00:00 ") {
+            if !(byte == *pattern || (*pattern == b'0' && byte.is_ascii_digit())) {
+                return None;
+            }
+        }
+        message
+    };
+    let name = message.strip_prefix("Failed to backend: didn't find backend called \"")?.strip_suffix('"')?;
+    (!name.is_empty() && name.len() <= 48 && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
+        .then_some(name)
+}
+
 impl Log {
     pub fn per_file() -> Self {
         Self { files: Some(Files::default()), ..Self::default() }
@@ -47,7 +66,12 @@ impl Log {
 
     // Sample input: {"level":"error","object":"a.jpg","msg":"md5 differ"} or {"level":"notice","msg":"...","stats":{"bytes":4000,"totalBytes":12000,"speed":240000.0,"eta":3,"transferring":[{"name":"a.jpg","size":12000}]}}.
     pub fn line(&mut self, text: &str) -> bool {
-        let Ok(row) = parse(text) else { return false };
+        let Ok(row) = parse(text) else {
+            if let (true, Some(name)) = (self.error.is_empty(), unknown_backend(text)) {
+                self.error = format!("Unknown rclone backend \"{name}\".");
+            }
+            return false;
+        };
         let level = row.get("level").and_then(Json::as_str);
         let msg = row.get("msg").and_then(Json::as_str).unwrap_or_default();
         let object = row.get("object").and_then(Json::as_str).unwrap_or_default();
@@ -246,5 +270,19 @@ mod tests {
         folder.line(r#"{"level":"error","object":"b.txt","msg":"Failed to copy"}"#);
         assert!(folder.files.is_none());
         assert!(folder.error.starts_with("b.txt"), "{}", folder.error);
+    }
+}
+
+#[test]
+fn older_rclone_reports_only_the_backend_name() {
+    for stamp in ["", "2026/12/30 10:08:06 "] {
+        let mut log = Log::default();
+        let prefix = format!("{stamp}Failed to backend: didn't find backend called");
+        for sensitive in ["token=private", "user:pass@host", "/secret/dir", "name\nprivate", &"x".repeat(128)] {
+            log.line(&format!("{prefix} \"{sensitive}\""));
+            assert!(log.error.is_empty());
+        }
+        log.line(&format!("{prefix} \"nosuchbackend\""));
+        assert_eq!(log.error, "Unknown rclone backend \"nosuchbackend\".");
     }
 }

@@ -19,6 +19,22 @@ pub(super) fn code_line(token: u64, path: &str, first: usize) -> String {
     )
 }
 
+pub(super) fn doc_meta(
+    token: u64,
+    index: Option<usize>,
+    path: &str,
+    media: bool,
+    archive: bool,
+) -> String {
+    let target = match index {
+        Some(index) => format!(r#""row":{index}"#),
+        None => format!(r#""path":"{}""#, escape(path)),
+    };
+    format!(
+        r#"{{"c":"meta","consumer":"quickLook",{target},"token":{token},"text":false,"media":{media},"archive":{archive}}}"#
+    )
+}
+
 /// Quick Look's ask slot, as the backend's samples name it.
 pub(crate) const SLOT: &str = "look";
 /// The slot a slow PDF's copy is asked on (src/backend/pdfcopy.rs).

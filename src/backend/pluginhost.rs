@@ -83,8 +83,11 @@ where
         let Ok(line) = String::from_utf8(line) else {
             break;
         };
-        if live.load(Ordering::Acquire) >= 16 {
-            let code = if doc.get("op").and_then(flea::jsondoc::Json::as_str) == Some("runtime") {
+        let runtime = doc.get("op").and_then(flea::jsondoc::Json::as_str) == Some("runtime");
+        let cancel = runtime
+            && doc.get("request").and_then(|request| request.get("op")).and_then(flea::jsondoc::Json::as_str) == Some("cancel");
+        if live.load(Ordering::Acquire) >= 16 + usize::from(cancel) {
+            let code = if runtime {
                 "busy"
             } else {
                 "write"

@@ -106,3 +106,31 @@ fn a_line_break_in_a_folder_name_adds_no_row_to_the_message() {
         assert_eq!(error.msg, format!("gone\nfiles may remain under hidden names:\n{shown}{end}"));
     }
 }
+
+#[test]
+fn a_replaced_staged_file_in_a_raw_folder_is_not_reported_as_ours() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = TestDir::new("undo-staged-raw");
+    let folder = dir.path().join(std::ffi::OsStr::from_bytes(b"raw-\xff"));
+    std::fs::create_dir(&folder).unwrap();
+    let staged = folder.join(".flea-bulk-7-0-1");
+    std::fs::write(&staged, "theirs").unwrap();
+    let seen = seen_at(&dir.file("saved", "ours"));
+    let moved = |from, to| Step::Moved {
+        from, to, before: seen.clone(), after: seen.clone(), rename_fat: false,
+    };
+    let entry = Entry {
+        op: "bulkrename".into(),
+        steps: vec![moved(folder.join("a"), staged.clone()), moved(staged.clone(), folder.join("b"))],
+    };
+    let mut freed = super::super::super::Freed::default();
+    let mut batch = super::super::super::UndoBatch::new();
+    let refusal = super::super::super::reverse_one(
+        &entry.steps[0], &entry.op, "", &mut freed, &mut batch, &mut |_, _| {},
+    ).unwrap_err();
+    let error = name_hidden(&entry, 1, refusal);
+    assert_eq!(error.path, path_text(&staged));
+    assert_eq!(error.msg, "the moved item was replaced and its replacement is under a temporary name");
+    assert_eq!(text(&staged), "theirs");
+}

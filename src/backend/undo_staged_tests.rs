@@ -141,3 +141,25 @@ fn an_undisturbed_undo_brings_every_name_back() {
         assert_eq!((texts(&dir, ["a", "b", "c"]), hidden(&dir)), (["a", "b", "c"].map(String::from), 0));
     }
 }
+
+#[test]
+fn swap_undo_names_the_replacement_under_its_temporary_name() {
+    let dir = TestDir::new("undo-swap-replaced");
+    let entry = renamed(&dir, &["b", "a"]);
+    let mounts = handles_tests::mounted(&dir, "fuse.sshfs");
+    let name = staged(&entry)[1].clone();
+    // Reverse the two final moves, then let another writer replace a staged file.
+    for step in entry.steps[2..].iter().rev() {
+        let Step::Moved { from, to, .. } = step else { panic!("only moves") };
+        std::fs::rename(to, from).unwrap();
+    }
+    std::fs::rename(&name, dir.join("saved")).unwrap();
+    std::fs::write(&name, "another computer").unwrap();
+    let mut freed = super::super::Freed::default();
+    let mut batch = super::super::UndoBatch::new();
+    let refusal = super::super::reverse_one(&entry.steps[1], &entry.op, &mounts, &mut freed, &mut batch, &mut |_, _| {}).unwrap_err();
+    let error = name_hidden(&entry, 2, refusal);
+    assert_eq!(error.path, name.to_str().unwrap());
+    assert_eq!(text(&name), "another computer");
+    assert_eq!(error.msg.lines().next().unwrap(), "the moved item was replaced and its replacement is under a temporary name");
+}

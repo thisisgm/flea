@@ -52,6 +52,7 @@ impl Session {
         let watch = (!remote)
             .then(|| super::super::searchwatch::Watch::new(&scope_buf, hidden, walked.clone()));
         *probes.watch.lock().unwrap() = watch.as_ref().map(|watch| Arc::clone(&watch.core));
+        let folder_patch = crate::backend::searchpatch::FolderPatch::new(walked.clone());
         let tags = crate::backend::searchtags::Tags::new(walked.clone());
         let progress = progress::Progress::start(Arc::clone(&probes), walked.clone());
         let handle = std::thread::spawn(move || {
@@ -131,6 +132,7 @@ impl Session {
             history: Default::default(),
             score_scratch: crate::backend::searchindex::QueryScratch::default(),
             pending_rest: None,
+            folder_patch,
             pending_patches: Default::default(),
             answer_debt: crate::backend::searchsession::AnswerDebt::Clean,
             pending_delta: None,

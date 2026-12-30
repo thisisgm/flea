@@ -99,7 +99,7 @@ pub(in crate::backend::run) fn route(
             close_search_session(st);
             watch.stop();
             poller.clear();
-            listpaths::answer(out, st, pool, tb, &paths, first, line)
+            listpaths::start(out, st, (pool, tb), gate, paths, first, line)
         }
         Request::Filter { query, id } => {
             let line = if crate::json::field_bool(line, "traverse") {

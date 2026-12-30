@@ -141,7 +141,12 @@ impl Facts {
 
 // The entry itself, as lstat sees it: an automount point answers as its own folder and stays unmounted.
 pub(crate) fn entry(path: &Path) -> Option<Facts> {
-    facts(path, AT_SYMLINK_NOFOLLOW)
+    entry_result(path).ok()
+}
+
+// Capture errno before dropping the path. Only ENOENT proves a recent item is gone.
+pub(super) fn entry_result(path: &Path) -> std::io::Result<Facts> {
+    facts_result(path, AT_SYMLINK_NOFOLLOW)
 }
 
 // Asks the server itself, past what the kernel remembers of the folder and then of the entry; false when either does not stand.
@@ -172,8 +177,14 @@ pub(super) fn cached(path: &Path) -> Option<Facts> {
 
 // Flags 0 is AT_STATX_SYNC_AS_STAT, the sync std passes, so a network share answers as fresh as before.
 fn facts(path: &Path, flags: i32) -> Option<Facts> {
-    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
-    call(AT_FDCWD, &path, flags, STATX_ROW).map(|out| out.facts())
+    facts_result(path, flags).ok()
+}
+
+fn facts_result(path: &Path, flags: i32) -> std::io::Result<Facts> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    call(AT_FDCWD, &path, flags, STATX_ROW)
+        .map(|out| out.facts())
+        .ok_or_else(std::io::Error::last_os_error)
 }
 
 fn mode(bytes: &[u8; STATX_LEN]) -> u32 {

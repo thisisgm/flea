@@ -1,7 +1,7 @@
 //! The remote scan gate, on the stage's extracted owner.
 use super::rowlimit::{RowLimit, RowPermit};
 use super::scanner::{Scanner, Work};
-use super::{Done, Job, Requested};
+use super::{Done, Job, Requested, Rows};
 use crate::backend::events::Event;
 use crate::backend::iomount::{internal_failure, not_responding, ListErr, ListOut, ReadCap};
 use crate::backend::proto::{parse_request, Request};
@@ -15,19 +15,6 @@ use std::sync::Arc;
 const READING: u8 = 0;
 const ANSWERED: u8 = 1;
 const LET_GO: u8 = 2;
-
-// What a sort or a window of a remote folder read off the loop.
-pub enum Rows {
-    Sort(Box<crate::backend::run::sort_request::Remote>),
-    Window(crate::backend::windowreq::away::Remote),
-    // The root of a plain search, which starts its walk once a server answered for it.
-    Search(Box<crate::backend::run::SearchRoot>),
-    // A reader thread panicked or could not start, so the gate still clears and answers once.
-    Failed {
-        error: crate::error::FleaError,
-        picker: Option<usize>,
-    },
-}
 
 pub struct Landing {
     ticket: u64,
@@ -45,6 +32,7 @@ pub struct Gate {
     job: Option<Job>,
     // The sort or window out, by ticket, so the late answer of one let go names nothing.
     reading: Option<u64>,
+    reading_paths: bool,
     reading_cap: Option<Arc<ReadCap>>,
     row_limit: RowLimit,
     tickets: u64,
@@ -70,6 +58,7 @@ impl Gate {
             fate: Arc::new(AtomicU8::new(ANSWERED)),
             job: None,
             reading: None,
+            reading_paths: false,
             reading_cap: None,
             row_limit: RowLimit::default(),
             tickets: 0,
@@ -141,6 +130,7 @@ impl Gate {
     ) where
         W: FnOnce(RowPermit) -> Rows + Send + 'static,
     {
+        self.reading_paths = where_ == "listpaths";
         self.tickets += 1;
         let ticket = self.tickets;
         let Some(permit) = self.row_limit.try_acquire(mount.clone()) else {
@@ -170,7 +160,20 @@ impl Gate {
             .is_ok()
         {
             self.reading = Some(ticket);
+        } else {
+            self.clear_read();
         }
+    }
+
+    // A Recents window shares the root's base, but listing the root leaves Recents.
+    pub(crate) fn mark_paths_window(&mut self) {
+        self.reading_paths = self.reading();
+    }
+
+    fn clear_read(&mut self) {
+        self.reading = None;
+        self.reading_paths = false;
+        self.reading_cap = None;
     }
 
     #[cfg(test)]
@@ -186,8 +189,7 @@ impl Gate {
     // The rows the gate still waits for; None for a read already let go.
     pub fn landed(&mut self, landing: Landing) -> Option<Rows> {
         (self.reading == Some(landing.ticket)).then(|| {
-            self.reading = None;
-            self.reading_cap = None;
+            self.clear_read();
             landing.rows
         })
     }
@@ -197,13 +199,12 @@ impl Gate {
     pub fn let_go_rows(&mut self, requested: &Requested, base: &Path) -> bool {
         if !self.reading()
             || self.quit.armed()
-            || *flea::bytename::text_path(&requested.path) == *base
+            || (!self.reading_paths && *flea::bytename::text_path(&requested.path) == *base)
             || self.deferred.iter().any(|line| crate::backend::rowguard::unnumbered(line))
         {
             return false;
         }
-        self.reading = None;
-        self.reading_cap = None;
+        self.clear_read();
         self.deferred.retain(|line| {
             !matches!(
                 parse_request(line),
@@ -282,8 +283,7 @@ impl Gate {
             scanner.abandon();
         }
         self.job = None;
-        self.reading = None;
-        self.reading_cap = None;
+        self.clear_read();
         self.deferred.clear();
         self.held.clear();
         self.changes.clear();
@@ -302,18 +302,18 @@ impl Gate {
         let (answers, loop_tx) = (self.answers.clone(), self.answers.clone());
         let fate = Arc::new(AtomicU8::new(READING));
         self.fate = Arc::clone(&fate);
+        let failed_path = path.clone();
+        let failure = |path: &str| ListErr {
+            error: internal_failure("scan", &flea::bytename::view(path)),
+            mode: 0,
+            watch_wd: -1,
+        };
         let run: Work = Box::new(move || {
             // A queued scan replaced before it started never touches the old device.
             if fate.load(Ordering::SeqCst) == LET_GO {
                 return;
             }
-            let result = catch_unwind(AssertUnwindSafe(|| work(loop_tx))).unwrap_or_else(|_| {
-                Err(ListErr {
-                    error: internal_failure("scan", &flea::bytename::view(&path)),
-                    mode: 0,
-                    watch_wd: -1,
-                })
-            });
+            let result = catch_unwind(AssertUnwindSafe(|| work(loop_tx))).unwrap_or_else(|_| Err(failure(&path)));
             if fate
                 .compare_exchange(READING, ANSWERED, Ordering::SeqCst, Ordering::SeqCst)
                 .is_ok()
@@ -335,9 +335,11 @@ impl Gate {
                 let _ = answers.send(Event::AbandonWatch(wd));
             }
         });
-        self.scanner
-            .get_or_insert_with(Scanner::default)
-            .send(mount, run);
+        if !self.scanner.get_or_insert_with(Scanner::default).send(mount, run) {
+            self.fate.store(ANSWERED, Ordering::SeqCst);
+            let result = Err(failure(&failed_path));
+            let _ = self.answers.send(Event::List(Done { result }));
+        }
     }
 
     pub fn take(&mut self) -> Option<Job> { self.job.take() }

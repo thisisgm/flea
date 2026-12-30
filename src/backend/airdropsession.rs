@@ -9,6 +9,14 @@ use std::time::{Duration, Instant};
 const POLL: Duration = Duration::from_millis(100);
 const CANCEL_GRACE: Duration = Duration::from_secs(35);
 
+const QUIT_GRACE: Duration = Duration::from_secs(2);
+const _: () = assert!(QUIT_GRACE.as_secs() < crate::backend::run::DRAIN_LIMIT.as_secs());
+static QUITTING: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn shutdown() {
+    QUITTING.store(true, Ordering::Relaxed);
+}
+
 pub(super) fn spawn(command: &mut Command) -> io::Result<Child> {
     // SAFETY: setsid is async-signal-safe and creates a private session in the child.
     unsafe {
@@ -30,6 +38,12 @@ pub(super) fn wait(mut child: Child, cancel: &AtomicBool) -> io::Result<(ExitSta
             // SAFETY: the child has not been reaped, so this PID still belongs to it.
             unsafe { libc::kill(pid, libc::SIGTERM) };
             deadline = Some(Instant::now() + CANCEL_GRACE);
+        }
+        // Quit can arrive during an ordinary cancellation while the helper releases its lease.
+        if let Some(at) = &mut deadline
+            && QUITTING.load(Ordering::Relaxed)
+        {
+            *at = (*at).min(Instant::now() + QUIT_GRACE);
         }
         match exited(pid) {
             Ok(true) => break Ok(()),

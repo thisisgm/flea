@@ -56,7 +56,21 @@ mod rowlimit;
 #[path = "listgate.rs"]
 mod gate;
 pub(crate) use limit::renumbers;
-pub use gate::{Gate, Landing, Rows};
+pub use gate::{Gate, Landing};
+
+// What a sort or a window of a remote folder read off the loop.
+pub enum Rows {
+    Paths(Box<super::listpaths::Recent>),
+    Sort(Box<crate::backend::run::sort_request::Remote>),
+    Window(crate::backend::windowreq::away::Remote),
+    // The root of a plain search, which starts its walk once a server answered for it.
+    Search(Box<crate::backend::run::SearchRoot>),
+    // A reader thread panicked or could not start, so the gate still clears and answers once.
+    Failed {
+        error: crate::error::FleaError,
+        picker: Option<usize>,
+    },
+}
 pub use rowlimit::RowPermit;
 #[path = "listlimit.rs"]
 pub(crate) mod limit;
@@ -135,7 +149,6 @@ pub fn start(
     }
     // Cached snapshot checks POLLPRI on every read, so any mount change is seen immediately.
     let snap = super::iomount::mount_snapshot().ok();
-    let body = snap.as_ref().map_or("", |snap| &*snap.body);
     let is_threaded = match &snap {
         Some(snap) => threaded_in(&flea::bytename::view(&job.path), &job.line, &snap.table),
         None => threaded(&flea::bytename::view(&job.path), &job.line, ""),
@@ -148,7 +161,6 @@ pub fn start(
             }));
         }
         let stamp = folder::Stamp::arm(&job);
-        // A local scan runs inline and a panic ends the process, as v0.3.8 did.
         let watch_lease = watch.lease();
         let tx = gate.answers();
         let mut known = if crate::json::field_str(&job.line, "by").as_deref() == Some("size")
@@ -170,21 +182,33 @@ pub fn start(
             known.pass = Some(st.size_arming.begin(&st.dirsize_worker.watch));
         }
         let known = Arc::new(known);
-        let mut result = super::iomount::list_dir_known(
-            job.path.clone(),
-            job.hidden,
-            job.first,
-            job.line.clone(),
-            mime,
-            watch_lease,
-            tx,
-            body,
-            Arc::clone(&known),
-        );
-        if let Ok(listed) = &mut result {
-            folder::Stamp::attach(stamp, listed);
-            listed.known = Some(known);
-        }
+        let shared = Arc::clone(&known);
+        let attach = move |mut result: Result<ListOut, ListErr>| {
+            if let Ok(listed) = &mut result {
+                folder::Stamp::attach(stamp, listed);
+                listed.known = Some(known);
+            }
+            result
+        };
+        let result = if let Some(snap) = snap.as_ref().filter(|s| super::meta::reach::has_server(&s.table)) {
+            match super::iomount::prepare_local(&job, mime, watch_lease, tx, shared, Arc::clone(&snap.table)) {
+                Ok((true, finish)) => {
+                    let path = job.path.clone();
+                    let mount = super::iomount::mount_key_in(&flea::bytename::view(&path), &snap.table);
+                    gate.begin(job);
+                    gate.scan(path, mount, move |_| attach(finish()));
+                    return Started::Remote;
+                }
+                Ok((false, finish)) => finish(),
+                Err(error) => Err(error),
+            }
+        } else {
+            let body = snap.as_ref().map_or("", |snap| &*snap.body);
+            super::iomount::list_dir_known(
+                job.path.clone(), job.hidden, job.first, job.line.clone(), mime, watch_lease, tx, body, shared,
+            )
+        };
+        let result = attach(result);
         return Started::Inline(Box::new(Landed {
             job,
             done: Done { result },

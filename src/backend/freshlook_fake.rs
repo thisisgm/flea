@@ -26,8 +26,8 @@ pub(crate) enum Quirk {
     Cut,
     // Removes no second name.
     Keeps,
-    // Refuses to remove one, but only once this quirk is gone.
-    Stalls,
+    // The server fails the first lookup before a second name is attempted.
+    TimedOut,
     // Answers "not found" for a stat of a name that its folder shows.
     Hides,
 }
@@ -101,6 +101,9 @@ pub(super) fn read_dir(at: &Path) -> io::Result<fs::ReadDir> {
 
 pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
     gone(at)?;
+    if has(at, Quirk::TimedOut) {
+        return Err(io::Error::from_raw_os_error(libc::ETIMEDOUT));
+    }
     let name = named(at);
     if let Some(meta) = remembered(&name) {
         return Ok(meta);
@@ -184,11 +187,7 @@ fn led_to(from: &Path) -> io::Result<PathBuf> {
 
 pub(super) fn remove_file(at: &Path) -> io::Result<()> {
     gone(at)?;
-    let stalls = has(at, Quirk::Stalls);
-    while has(at, Quirk::Stalls) {
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    if stalls || has(at, Quirk::Keeps) {
+    if has(at, Quirk::Keeps) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     fs::remove_file(at)

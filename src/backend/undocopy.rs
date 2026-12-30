@@ -30,7 +30,7 @@ pub(super) fn remove_copied(
         };
         return Err(copymanifest::undo_err(to, why.into()));
     }
-    let current = created.asked_in(to, mounts)?;
+    let current = created.asked_in(to, mounts, &mut freed.unsaved)?;
     let manifest_root =
         manifest.is_some_and(|handle| !handle.complete()) && created.same_item(&current);
     if !manifest_root && !created.unchanged_for_move(&current) {

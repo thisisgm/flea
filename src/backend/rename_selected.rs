@@ -143,6 +143,8 @@ fn queue(
     let name = to.to_string();
     do_rename_with(out, ops, path, CALL_DEADLINE, move || {
         let path = flea::bytename::view(&from);
+        crate::backend::iomount::probe_write(&path, false, None)
+            .map_err(|error| op_err("rename", &from, &error.msg))?;
         if let Some(admitted) = admission {
             let changed = || op_err("rename", &from, super::opscope::PARENT_CHANGED);
             let held = admitted.pin(path.parent().ok_or_else(changed)?).map_err(|()| changed())?;

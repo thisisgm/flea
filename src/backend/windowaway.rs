@@ -1,5 +1,7 @@
 //! A window of a remote folder, statted on its mount's worker while the loop serves everything else.
 use super::*;
+use crate::backend::listing::Listing;
+use crate::backend::meta::reach;
 use crate::backend::listwork::{requestgen, Gate, Rows};
 use crate::backend::run::sort_request::{self, Pending};
 use crate::backend::thumbs::Pool;
@@ -50,6 +52,31 @@ pub(crate) fn ask(
     count: usize,
     picker: Option<usize>,
 ) {
+    // Recents has a local base even when a row needs a bounded reader. Only copy the requested slice.
+    if st.listing.named_paths
+        && let Ok(table) = crate::backend::iomount::mount_table()
+        && reach::has_blocking_mount(&table)
+    {
+        let end = start.saturating_add(count).min(st.listing.len());
+        let mut rows = Listing::empty();
+        rows.named_paths = true;
+        for i in start..end {
+            let span = st.listing.spans[i];
+            rows.push_entry(st.listing.name(i), span.is_dir, span.is_symlink());
+        }
+        let base = st.base.clone();
+        gate.read("window", base.clone(), base.clone(), picker, move |_permit| {
+            let (metas, ms) = reach::with_mounts(&table, || {
+                crate::backend::meta::stat_range(&base, &rows, 0, rows.len())
+            });
+            Rows::Window(Remote {
+                ask: Ask::window(start, count, picker),
+                read: Ok((metas, ms, false)),
+            })
+        });
+        gate.mark_paths_window();
+        return;
+    }
     match read(st, start, count) {
         Ok(Read::Away(stat)) => {
             let mount = stat.mount();

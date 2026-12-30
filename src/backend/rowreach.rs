@@ -52,6 +52,14 @@ fn is_server(mount: &MountRef<'_>) -> bool {
     mount.is_network() || mount.is_autofs() && !mount.mount().starts_with("/proc")
 }
 
+pub(in crate::backend) fn has_server(table: &MountTable) -> bool {
+    network(table).next().is_some()
+}
+
+pub(in crate::backend) fn has_blocking_mount(table: &MountTable) -> bool {
+    table.mounts().any(|mount| mount.can_wedge() || mount.is_autofs() && !mount.mount().starts_with("/proc"))
+}
+
 fn network(table: &MountTable) -> impl Iterator<Item = &Path> {
     table.mounts().filter(is_server).filter_map(|mount| {
         let path = mount.mount();
@@ -101,7 +109,10 @@ impl<'a> Reach<'a> {
             return None;
         }
         let table = mounts()?;
-        let (nested, real) = {
+        let (nested, real) = if l.named_paths {
+            // Even a single component can name a mount. Classify every named row as listpaths does.
+            (true, OnceLock::new())
+        } else {
             let mut mounts = network(&table).peekable();
             mounts.peek()?;
             let nested = (rows.len() != l.len()
@@ -177,8 +188,8 @@ impl<'a> Reach<'a> {
                 // A search walks real folders only, so the name spells the place.
                 walked.then(|| self.server(&self.real().join(text_path(name)))).flatten()
             } else {
-                let (mount, _) = parents.classify_nofollow(&self.base.join(text_path(name)));
-                self.server(&mount)
+                let (mount, blocking) = parents.classify_nofollow(&self.base.join(text_path(name)));
+                if l.named_paths && blocking { Some(mount) } else { self.server(&mount) }
             };
             mount.map(|mount| (name.to_string(), mount))
         })
@@ -190,9 +201,12 @@ impl<'a> Reach<'a> {
             .get_or_init(|| self.table.resolve_path(self.base).into_owned())
     }
 
-    // The network mount holding a resolved path; a pool or a disk behind FUSE is not one.
+    // Ordinary scans exclude local pools and disks. History has no enclosing scan deadline.
     fn mount(&self, resolved: &Path) -> Option<PathBuf> {
-        let mount = self.table.classify_resolved(resolved).0;
+        let (mount, blocking) = self.table.classify_resolved(resolved);
+        if self.listing.named_paths && blocking {
+            return Some(mount.into_owned());
+        }
         let served = gvfs_class(&mount).is_some() || self.table.enclosing_raw(&mount).as_ref().is_some_and(is_server);
         served.then(|| mount.into_owned())
     }
