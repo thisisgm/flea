@@ -38,9 +38,13 @@ pub struct Options {
     pub clear_at_once: bool,
     pub kept_query: String,
     pub search: bool,
+    /// The backend echoes the primary listing request number on its initial pair.
+    pub(crate) numbered: bool,
     pub(crate) contents_refresh: bool,
     pub hold_walk: bool,
     pub restore_name: Option<String>,
+    /// Fresh took over a list that might already have requested a deep first window.
+    pub(crate) start_at_top: bool,
     // The Esc relist a search exit arms; only its failure drops the cursor file armed for the next listing.
     pub relist: bool,
     /// Another program's change asked for this listing, and nothing of this window's has joined it.
@@ -111,10 +115,18 @@ pub(crate) enum Own {
     Asked,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Displaced {
+    Pair,
+    Rows,
+}
+
 #[derive(Default)]
 pub struct Swap {
     /// The previous wire numbering retained by the last in-place commit.
     pub(crate) retained_listing: Option<usize>,
+    /// The Fresh takeover whose commit also sends Grid to the scroll origin.
+    pub(crate) fresh_top_listing: Option<usize>,
     pub pending: Option<Pending>,
     pub(crate) unheld_total: Option<usize>,
     pub(crate) unheld_own: Own,
@@ -126,6 +138,8 @@ pub struct Swap {
     pub(crate) search_first: Option<(Generation, usize)>,
     // The first-window count each sort still out asked for, oldest first.
     pub(crate) sorts_out: VecDeque<usize>,
+    // What can still reply from the old unheld sort.
+    pub(crate) displaced: Option<Displaced>,
     pub session: Session,
     pub holding: bool,
     pub fell_back: bool,
@@ -190,9 +204,7 @@ impl Swap {
         self.since = now;
         self.input_at = now;
         self.rows_at = 0;
-        self.unheld_total = None;
-        self.unheld_ready = None;
-        self.sorts_out.clear();
+        self.discard_unheld();
         self.pending = Some(Pending {
             path,
             total: None,
@@ -334,9 +346,7 @@ impl Swap {
             self.observed.borrow_mut().unobserved_releases += 1;
         }
         self.pending = None;
-        self.unheld_total = None;
-        self.unheld_ready = None;
-        self.sorts_out.clear();
+        self.discard_unheld();
         // The trace measures the hold, which already ended when its cap expired.
         if !self.fell_back {
             self.counters.last_ms = now.saturating_sub(self.since);
@@ -346,5 +356,16 @@ impl Swap {
         self.fell_back = false;
         self.revealed = false;
         self.mark_shown(false, now);
+    }
+
+    fn discard_unheld(&mut self) {
+        if !self.sorts_out.is_empty() {
+            self.displaced = Some(Displaced::Pair);
+        } else if self.unheld_total.is_some() {
+            self.displaced.get_or_insert(Displaced::Rows);
+        }
+        self.unheld_total = None;
+        self.unheld_ready = None;
+        self.sorts_out.clear();
     }
 }

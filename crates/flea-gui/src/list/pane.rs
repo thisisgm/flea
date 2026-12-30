@@ -139,6 +139,8 @@ pub fn window_size(visible: usize) -> usize {
     visible.saturating_add(2 * requests::BUFFER)
 }
 
+pub(crate) const FIRST_LIST_REQUEST: usize = 1;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Move {
     Up,
@@ -193,7 +195,7 @@ impl Pane {
             state: State::default(),
             swap: Swap::default(),
             requests: Requests::default(),
-            list_requests: 0,
+            list_requests: FIRST_LIST_REQUEST - 1,
             moves: 0,
             first_rows_at: 0,
             greatest_listing: 0,

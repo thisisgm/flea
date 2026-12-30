@@ -6,6 +6,11 @@ use crate::{
 };
 
 impl Navigator {
+    pub(crate) fn accept_numbered_listing(&mut self) {
+        // The reply belongs to the list in the queue. Earlier sorts can no longer land.
+        self.orders.requests.retain(|request| !request.sort);
+    }
+
     // Called after every reply the pane took; a new commit count means a listing landed.
     pub fn after_reply(&mut self, pane: &mut Pane, before: &str, selected: &mut Vec<usize>) {
         self.sync_orders(pane);

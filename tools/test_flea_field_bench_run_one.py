@@ -102,6 +102,8 @@ class RunOneContractTests(unittest.TestCase):
             + 'now_ms() { NOW_MS=$(( NOW_MS + 100 )); }\n'
             + 'sleep() { :; }\n'
             + 'clean_bench() { :; }\n'
+            # cgroupfs creates cgroup.procs along with the leaf directory.
+            + 'mkdir() { command mkdir "$@" && : > "$1/cgroup.procs"; }\n'
             + 'prefetch_for() { :; }\n'
             + 'drop_caches() { :; }\n'
             + 'drop_thumbs() { :; }\n'
@@ -288,34 +290,38 @@ class RunOneContractTests(unittest.TestCase):
         self.assertIn("WARNING: tree PSS observer exited", run.stderr)
 
     def test_run_one_tui_counts_worker_in_moved_kitty_scope(self):
-        worker = subprocess.Popen(["sleep", "30"])
-        try:
-            kitty_cg = self.root / "kitty-scope"
-            kitty_cg.mkdir()
-            (kitty_cg / "cgroup.procs").write_text(f"{os.getpid()}\n{worker.pid}\n", encoding="ascii")
-            (kitty_cg / "cpu.stat").write_text("usage_usec 1000000\n", encoding="ascii")
-            (kitty_cg / "memory.peak").write_text("209715200\n", encoding="ascii")
-            obs_json = self.keys_dir / "flea-tui-run1.observer.json"
-            stubs = (
-                f'ENTRANT_FAKE={os.getpid()}\n'
-                + 'MOVED=0\n'
-                + f'entrant_cg() {{ printf "314572800\\n" > "$RUN_CG/memory.peak"; if [ "$MOVED" -eq 0 ]; then ENTRANT_CG=$RUN_CG; else ENTRANT_CG="{kitty_cg}"; fi; return 0; }}\n'
-                + 'POLL_N=0\n'
-                + 'sleep() { command sleep 0.06; }\n'
-                + 'cpu_ticks() { POLL_N=$(( POLL_N + 1 )); if [ "$POLL_N" -ge 2 ]; then MOVED=1; fi; CPU_TICKS=$(( POLL_N < 5 ? POLL_N * 5 : 25 )); CPU_TREE_TICKS=$CPU_TICKS; return 0; }\n'
-            )
-            run = self.run_harness(
-                stubs, 'run_one flea-tui tui flea.class flea "" "" "" :', env_extra={"FLEA_BENCH_OBSERVE_TREE_PSS": "1"}
-            )
-            self.assertEqual(run.returncode, 0, run.stderr)
-            data = json.loads(obs_json.read_text(encoding="ascii"))
-            self.assertEqual(data["eligibility"], "eligible")
-            self.assertGreater(data["peak_helper_pss_kb"], 0)
-            self.assertGreater(data["peak_tree_pss_kb"], data["peak_main_pss_kb"])
-            self.assertEqual((data["cgroup_memory_peak_kb"], data["extra_cgroup_memory_peak_kb"][str(kitty_cg)]), (307200, 204800))
-        finally:
-            worker.terminate()
-            worker.wait()
+        main_pid, worker_pid = 100, 200
+        self.write_proc(main_pid, smaps_text(LIVE_MAIN_PSS), comm="flea")
+        smaps = self.write_proc(worker_pid, smaps_text(LIVE_HELPER_PSS)) / "smaps_rollup"
+        saved_smaps = smaps.rename(smaps.with_suffix(".saved"))
+        os.mkfifo(smaps)
+        kitty_cg = self.root / "kitty-scope"
+        kitty_cg.mkdir()
+        (kitty_cg / "cgroup.procs").write_text(f"{main_pid}\n{worker_pid}\n", encoding="ascii")
+        (kitty_cg / "cpu.stat").write_text("usage_usec 1000000\n", encoding="ascii")
+        (kitty_cg / "memory.peak").write_text("209715200\n", encoding="ascii")
+        obs_json = self.keys_dir / "flea-tui-run1.observer.json"
+        stubs = (
+            'python3() { command python3 "$@" --proc-root "$PSS_PROC_ROOT"; }\n'
+            + 'MOVED=0\n'
+            + f'entrant_cg() {{ printf "314572800\\n" > "$RUN_CG/memory.peak"; if [ "$MOVED" -eq 0 ]; then ENTRANT_CG=$RUN_CG; else ENTRANT_CG="{kitty_cg}"; fi; return 0; }}\n'
+            + 'POLL_N=0\n'
+            + 'cpu_ticks() { POLL_N=$(( POLL_N + 1 )); if [ "$POLL_N" -ge 2 ]; then MOVED=1; fi; CPU_TICKS=10; CPU_TREE_TICKS=10; return 0; }\n'
+            # The writer waits for the first observer read. Later samples see the regular file.
+            + 'write_guard_launch_end() {\n'
+            + f'  timeout 5 bash -c \'exec 3>"$1"; mv -- "$2" "$1" && cat -- "$1" >&3\' bash "{smaps}" "{saved_smaps}" || return\n'
+            + '  WG_PGPGOUT_LAUNCH_KB=0; WG_CLEAN=1;\n'
+            + '}\n'
+        )
+        run = self.run_harness(
+            stubs, 'run_one flea-tui tui flea.class flea "" "" "" :', env_extra={"FLEA_BENCH_OBSERVE_TREE_PSS": "1"}
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        data = json.loads(obs_json.read_text(encoding="ascii"))
+        self.assertEqual(data["eligibility"], "eligible")
+        self.assertEqual(data["peak_helper_pss_kb"], LIVE_HELPER_PSS)
+        self.assertEqual(data["peak_tree_pss_kb"], LIVE_MAIN_PSS + LIVE_HELPER_PSS)
+        self.assertEqual((data["cgroup_memory_peak_kb"], data["extra_cgroup_memory_peak_kb"][str(kitty_cg)]), (307200, 204800))
 
     def test_observer_reused_pid_and_symlink_safe_atomic_write(self):
         self.write_proc(100, smaps_text(LIVE_MAIN_PSS), comm="main")

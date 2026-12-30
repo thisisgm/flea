@@ -212,8 +212,13 @@ impl Pane {
                 start,
                 rows,
             };
-            self.swap.pending.as_mut().expect("pending listing").ready = Some(held);
+            let pending = self.swap.pending.as_mut().expect("pending listing");
+            pending.ready = Some(held);
             self.swap.filter.until = now.saturating_add(super::swap::PARKED_WAIT_MS);
+            if pending.options.start_at_top && start != 0 {
+                pending.retained_start = Some(0);
+                return Ok(false);
+            }
             if let Some((start, cursor)) = self.retained_window() {
                 let pending = self.swap.pending.as_mut().expect("pending listing");
                 pending.retained_start = Some(start);

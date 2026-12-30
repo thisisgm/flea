@@ -41,7 +41,7 @@ pub struct Listing {
     pub hidden_last: bool,
     pub folder_size: flea::ui_logic_settings_pages::FolderSize,
     pub select: Option<String>,
-    /// Recent lists over "/" too, so a list there carries the pane's request number and a late answer names its own.
+    /// Correlates same-path answers, including delayed returns and Recent over "/".
     pub request: Option<usize>,
 }
 
@@ -260,6 +260,14 @@ impl Navigator {
         {
             self.order = folders.order_for(path);
         }
+        // Numbered replacements own their rows. Tabs and Recent supply their own orders.
+        let chosen = !self.preserve_sort
+            && pane
+                .swap
+                .pending
+                .as_ref()
+                .is_some_and(|pending| pending.options.numbered)
+            && self.orders.choice_matches(path, self.order);
         if self.orders.path != path {
             self.orders.explicit = false;
             self.orders.requests.clear();
@@ -272,7 +280,7 @@ impl Navigator {
         self.orders.requests.push_back(RequestedOrder {
             order: self.order,
             sort: false,
-            chosen: false,
+            chosen,
         });
         Listing {
             path: path.into(),
@@ -306,6 +314,15 @@ impl Navigator {
         }
     }
 
+    fn emit_listing(&mut self, pane: &mut Pane, path: &str, want_changed: bool) {
+        if let Some(pending) = &mut pane.swap.pending {
+            pending.options.numbered = !path.starts_with("plugin://") && !pending.options.search;
+        }
+        let mut listing = self.listing(pane, path, want_changed);
+        listing.request = Some(pane.list_requests);
+        self.emit(Command::List(listing));
+    }
+
     // The single funnel: tab switches, Back, Up, rail clicks and re-reads all land here.
     pub fn open_without_history(
         &mut self,
@@ -331,24 +348,7 @@ impl Navigator {
             .or(options.restore_name);
         let relisting = options.relist;
         self.sync_orders(pane);
-        if pane.swap.unheld_total.is_some() {
-            let sorts = self
-                .orders
-                .requests
-                .iter()
-                .filter(|request| request.sort)
-                .count();
-            let mut listed = sorts.saturating_sub(pane.swap.sorts_out.len());
-            // Begin drops an already listed pair, so its remaining window cannot commit this navigation.
-            self.orders.requests.retain(|request| {
-                if request.sort && listed > 0 {
-                    listed -= 1;
-                    false
-                } else {
-                    true
-                }
-            });
-        }
+        let listed_sorts = self.orders.listed_sorts(pane);
         let now = pane.now();
         let visit = self.reloaded_visit(pane, path);
         // This read pays the window's own finished write too.
@@ -371,9 +371,8 @@ impl Navigator {
         self.restore = restore;
         self.retire_climb(path);
         self.pending_sort = None;
-        let mut listing = self.listing(pane, path, want_changed);
-        listing.request = (path == "/").then_some(pane.list_requests);
-        self.emit(Command::List(listing));
+        self.emit_listing(pane, path, want_changed);
+        self.orders.discard_listed_sorts(listed_sorts);
         Ok(true)
     }
 }

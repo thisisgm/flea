@@ -234,3 +234,6 @@ fn uish_misc_showing_hidden_files_lands_the_cursor_on_row_zero(cx: &mut TestAppC
         "Pane.qml re-opens the folder when hidden changes, so the cursor goes back to row 0"
     );
 }
+
+#[path = "sort_replacement_tests.rs"]
+mod replacement;

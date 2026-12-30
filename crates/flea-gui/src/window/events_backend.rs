@@ -1,5 +1,6 @@
 use crate::{
     backend::{Event as BackendEvent, Failure},
+    pane::swap::Displaced,
     state::Shell,
 };
 use flea::protocol::{FolderFacts, Reply, UndoProgress};
@@ -20,9 +21,24 @@ impl Shell {
         let event = match event {
             // A late answer to a request the pane has replaced can name the same path as the newest one.
             BackendEvent::Numbered { request, event } => {
-                let host = self.panes[side].as_ref()?;
-                (host.pane.list_requests == request).then_some(*event)?
+                let host = self.panes[side].as_mut()?;
+                if host.pane.list_requests != request {
+                    return None;
+                }
+                if let Some(pending) = &host.pane.swap.pending
+                    && pending.options.numbered
+                    && let BackendEvent::Reply(Reply::Listed { path, .. })
+                    | BackendEvent::FolderListed {
+                        reply: Reply::Listed { path, .. },
+                        ..
+                    } = &*event
+                    && (path.is_empty() || *path == pending.path)
+                {
+                    host.nav.accept_numbered_listing();
+                }
+                *event
             }
+            event if self.unowned_listing_reply(side, &event) => return None,
             event => event,
         };
         let event = self.backend_line(side, event, window, cx)?;
@@ -37,6 +53,35 @@ impl Shell {
             event => (event, FolderFacts::default()),
         };
         Some((self.plugin_place_event(side, event)?, folder))
+    }
+
+    fn unowned_listing_reply(&self, side: usize, event: &BackendEvent) -> bool {
+        let Some(host) = &self.panes[side] else {
+            return false;
+        };
+        let pane = &host.pane;
+        let Some(displaced) = pane.swap.displaced else {
+            return false;
+        };
+        let Some(pending) = pane
+            .swap
+            .pending
+            .as_ref()
+            .filter(|pending| pending.options.numbered)
+        else {
+            return false;
+        };
+        match event {
+            BackendEvent::Reply(Reply::Listed { .. }) | BackendEvent::FolderListed { .. } => {
+                matches!(displaced, Displaced::Pair)
+            }
+            // The list's initial rows are numbered. Only a window asked for its ready listing is unnumbered.
+            BackendEvent::Reply(Reply::Rows { start, listing, .. }) => !pending
+                .ready
+                .as_ref()
+                .is_some_and(|held| pane.requests.answers(held, *start, *listing)),
+            _ => false,
+        }
     }
 
     pub(super) fn report_operation_failure(

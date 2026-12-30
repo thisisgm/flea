@@ -11,6 +11,53 @@ use std::{
 
 const LONG: Duration = Duration::from_secs(5);
 
+#[test]
+fn early_and_mounted_launch_lists_share_the_panes_request_number() {
+    use crate::{
+        tabs::host::Host,
+        window::{locale::Snapshot, pane::PaneHost},
+    };
+    use std::sync::Arc;
+
+    let locale = Snapshot {
+        revision: 1,
+        catalog: Arc::new(crate::test_catalogs::english()),
+    };
+    let mut failures = Vec::new();
+    for view in ["list", "grid", "columns"] {
+        let settings = flea::jsondoc::parse(&format!(r#"{{"view":"{view}"}}"#)).unwrap();
+        let launch = Launch::resolve(
+            Settings::from_json(settings),
+            Arguments::default(),
+            "/files",
+        );
+        let tear_off = transfer::Launch::default();
+        let [Some(early), None] = StartupWork::listings(&launch, &tear_off) else {
+            panic!("{view} starts one early list");
+        };
+        let path = &launch.paths[0];
+        let mut tabs = Host::new(&launch.settings, path);
+        tabs.launch = tear_off;
+        let mut host = PaneHost::new(path.clone(), launch.select[0].clone(), 600., &locale);
+        *host.nav.folders.borrow_mut() =
+            Folders::from_settings(&launch.settings.data, launch.settings.newest.clone());
+        let mut mounted = tabs.start_listing(&mut host, 0, 0);
+        let expected = Some(host.pane.list_requests);
+        let requests = (early.request, mounted.request);
+        let starting = StartingPane {
+            listing: early,
+            backend: Some(Err(io::Error::other("fixture"))),
+        };
+        let adopted = starting.adopt(&mut mounted).is_some();
+        if requests != (expected, expected) || !adopted {
+            failures.push(format!(
+                "{view}: requests {requests:?}, expected {expected:?}, adopted {adopted}"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 fn listing(path: &str) -> Listing {
     Listing {
         path: path.into(),
