@@ -106,7 +106,6 @@ pub(crate) struct PendingMove {
     index: usize,
     name: String,
     staged: StagedFile,
-    manifest: Option<crate::backend::copymanifest::Writer>,
 }
 
 pub(crate) struct MoveBatch {
@@ -171,25 +170,6 @@ fn send_item(tx: &Sender<OpMsg>, id: usize, index: usize, name: &str, ok: bool, 
     let _ = tx.send(OpMsg::Item { id, index, name: name.to_string(), ok, err: err.to_string() });
 }
 
-// A copy the batch cannot finish, journaled as the partial one_item journals for any failed copy.
-fn journal_partial(
-    src: &Path,
-    dst: &Path,
-    source: &ItemIdentity,
-    manifest: Option<crate::backend::copymanifest::Writer>,
-    steps: &mut Vec<Step>,
-    err: &mut FleaError,
-) {
-    let (manifest, loud) = crate::backend::copymanifest::finish_loud(manifest);
-    if let Some(e) = loud {
-        err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
-    }
-    match undo::copied_partial(src, dst, source.clone(), manifest) {
-        Ok(step) => steps.push(step),
-        Err(record) => err.msg = crate::backend::ops::unjournaled_partial(&err.msg, dst, &record.msg),
-    }
-}
-
 // A same-filesystem rename answers at once; a cross-device copy stages into the batch.
 pub(crate) fn land_move(
     item: super::opsreq::TransferItem<'_>,
@@ -244,15 +224,20 @@ pub(crate) fn stage_copy(
             scanned: settled.load(Ordering::Relaxed),
         });
     };
-    let manifest = crate::backend::copymanifest::writer_for_move(src, dst);
-    match stage_copy_file(src, dst, source.clone(), cancel, &mut sink, None, manifest, durability) {
-        Ok((staged, manifest)) => {
-            batch.push(PendingMove { index, name: name.to_string(), staged, manifest });
+    match stage_copy_file(src, dst, source.clone(), cancel, &mut sink, None, durability) {
+        Ok(staged) => {
+            batch.push(PendingMove { index, name: name.to_string(), staged });
             MoveOutcome::Deferred
         }
         Err(mut fail) => {
             if let Some(path) = fail.partial {
-                journal_partial(src, &path, &source, fail.manifest, steps, &mut fail.error);
+                match fail.published.and_then(|id| stage::copy_step(src, &path, &source, &id)) {
+                    Some(step) => steps.push(step),
+                    None if crate::backend::collide::cancelled(&fail.error.msg) => {}
+                    None => fail.error.msg = crate::backend::ops::unjournaled_partial(
+                        &fail.error.msg, &path, "the destination could not be verified",
+                    ),
+                }
             }
             MoveOutcome::Done(Err(fail.error))
         }
@@ -272,12 +257,12 @@ fn journal_unconfirmed(
     let mut counts = CloseCounts::default();
     let mut retry = Vec::new();
     for item in batch.pending.drain(..) {
-        let mut err = FleaError {
+        let err = FleaError {
             where_: "move".to_string(),
             path: item.staged.dst.to_string_lossy().to_string(),
             msg: DIR_UNCONFIRMED.to_string(),
         };
-        journal_partial(&item.staged.src, &item.staged.dst, &item.staged.source, item.manifest, steps, &mut err);
+        steps.extend(item.staged.copy_step());
         counts.failed += 1;
         retry.push((item.staged.src.clone(), item.staged.source.clone()));
         send_item(tx, id, item.index, &item.name, false, &err.msg);
@@ -297,27 +282,15 @@ fn finish_item(
 ) {
     let s = &item.staged;
     match finish_staged(s, &item.name, durability) {
-        StagedFinish::Moved => match undo::moved(&s.src, &s.dst, s.source.clone()) {
-            Ok(step) => {
-                steps.push(step);
-                counts.ok += 1;
-                counts.kept_ok += usize::from(super::merge::kept_name(&s.dst, &item.name));
-                send_item(tx, id, item.index, &item.name, true, "");
-            }
-            Err(e) => {
-                counts.failed += 1;
-                retry.push((s.src.clone(), s.source.clone()));
-                send_item(tx, id, item.index, &item.name, false, &e.msg);
-            }
-        },
+        StagedFinish::Moved => {
+            steps.push(undo::moved_with_identity(&s.src, &s.dst, s.source.clone(), s.published.clone()));
+            counts.ok += 1;
+            counts.kept_ok += usize::from(super::merge::kept_name(&s.dst, &item.name));
+            send_item(tx, id, item.index, &item.name, true, "");
+        }
         StagedFinish::Changed(reason) | StagedFinish::Unverified(reason) => {
-            match undo::copied(&s.src, &s.dst, s.source.clone()) {
-                Ok(step) => {
-                    steps.push(step);
-                    send_item(tx, id, item.index, &item.name, false, &reason);
-                }
-                Err(e) => send_item(tx, id, item.index, &item.name, false, &e.msg),
-            }
+            steps.extend(s.copy_step());
+            send_item(tx, id, item.index, &item.name, false, &reason);
             counts.failed += 1;
             retry.push((s.src.clone(), s.source.clone()));
         }
@@ -327,7 +300,7 @@ fn finish_item(
             retry.push((s.src.clone(), s.source.clone()));
         }
         StagedFinish::Failed(crate::backend::copyfile::Unmoved { error, copy_to_undo, .. }) => {
-            if copy_to_undo { steps.extend(undo::copied(&s.src, &s.dst, s.source.clone())); }
+            if copy_to_undo { steps.extend(s.copy_step()); }
             counts.failed += 1;
             retry.push((s.src.clone(), s.source.clone()));
             send_item(tx, id, item.index, &item.name, false, &error.msg);

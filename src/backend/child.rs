@@ -77,13 +77,10 @@ pub(crate) fn wait_for_exit(child: &std::process::Child, deadline: Instant) -> W
     if let Some(errno) = FAIL_WAIT.with(|f| f.take()) {
         return Woke::Failed(std::io::Error::from_raw_os_error(errno));
     }
-    // A child that exited before this line is a zombie std has not waited on, so the pid is still ours and cannot have been reused.
-    let raw = unsafe { pidfd_open(child.id() as i32, 0) };
-    if raw < 0 {
-        return Woke::Failed(std::io::Error::last_os_error());
-    }
-    // OwnedFd closes on Drop, so every path out of this function releases the descriptor without anyone remembering to.
-    let pidfd = unsafe { OwnedFd::from_raw_fd(raw) };
+    let pidfd = match exit_fd(child) {
+        Ok(fd) => fd,
+        Err(error) => return Woke::Failed(error),
+    };
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         // Rounded up, not truncated, so a sub-millisecond remainder is waited out instead of truncating to a zero-timeout poll; left is recomputed against the fixed deadline every round, so nothing accumulates.
@@ -111,6 +108,12 @@ pub(crate) fn wait_for_exit(child: &std::process::Child, deadline: Instant) -> W
             return Woke::Failed(err);
         }
     }
+}
+
+// An unreaped child still owns its pid, even if it has already exited.
+pub(crate) fn exit_fd(child: &std::process::Child) -> std::io::Result<OwnedFd> {
+    let raw = unsafe { pidfd_open(child.id() as i32, 0) };
+    if raw < 0 { Err(std::io::Error::last_os_error()) } else { Ok(unsafe { OwnedFd::from_raw_fd(raw) }) }
 }
 
 // thumbargv builds the inner argv and sandbox wraps it; this runs the result and reports which of the four Ran outcomes happened.

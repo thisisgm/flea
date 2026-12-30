@@ -37,7 +37,7 @@ fn refusals_inside_a_staged_folder_read_the_drive_the_folder_is_built_on() {
     assert!(crate::backend::copystage::stages(crate::backend::fsinfo::magic_of(&fat)), "the destination stages, so thesis has no name until publish");
     let flag = AtomicBool::new(false);
     let mut sink = |_: u64, _: u64| {};
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     super::test_fat_root(Some(&fat));
     super::test_refuse(&[("l", EPERM), ("a:b.txt", EINVAL), ("README", EEXIST)]);
     let outcome = copy_any(&src, &fat.join("thesis"), &mut p);

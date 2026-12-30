@@ -20,6 +20,7 @@ fn progress<'a>(
         manifest: None,
         durability: None,
         for_move,
+        copied_entries: 0,
     }
 }
 
@@ -206,4 +207,122 @@ fn a_held_file_whose_close_fails_leaves_the_result_unconfirmed() {
         "a failed close fails every later confirm"
     );
     durable::test_reset();
+}
+
+#[test]
+fn in_place_upload_can_settle_length_and_mtime_after_close() {
+    let dir = TestDir::new("landed-in-place");
+    let dst = dir.join("destination");
+    let src = dir.file("source", "done");
+    let (stage, file) = crate::backend::copystage::Stage::create(&dst, Some(0x65735546), 0o600, false).unwrap();
+    assert!(!stage.staged());
+    file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    assert_eq!(file.metadata().unwrap().len(), 0);
+    let path = dst.clone();
+    landed::test_after_close(move || {
+        std::fs::write(&path, "done").unwrap();
+        std::fs::File::open(path).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1)).unwrap();
+    });
+    let cancel = AtomicBool::new(false);
+    let mut sink = |_, _| {};
+    let mut progress = progress(&cancel, &mut sink, true);
+    super::regular::commit_staged(super::regular::Commit {
+        src: here(&src), dst: here(&dst), stage: &stage, done: 4, len: 4, total: 4,
+        durable: false, inflight: false, send_final_bytes: false, proof: None,
+    }, file, &mut progress).unwrap();
+    assert_eq!(std::fs::read(&dst).unwrap(), b"done");
+}
+
+// A file of the same length has the name by the time the copy looks, and nothing but its number tells it apart.
+#[test]
+fn undo_keeps_what_replaced_a_copied_file_before_it_was_looked_at() {
+    use crate::backend::undo::{copied_as, Entry, ItemIdentity, Journal};
+    let dir = TestDir::new("landed-replaced");
+    let (src, dst) = (dir.file("source", "ours"), dir.join("destination"));
+    let (cancel, mut sink, mut durability) = (AtomicBool::new(false), |_, _| {}, Durability::begin(dir.path()));
+    let (path, aside) = (dst.clone(), dir.join("aside"));
+    landed::test_after_close(move || {
+        // Set aside and not removed, or the new file could be given the same number.
+        std::fs::rename(&path, aside).unwrap();
+        std::fs::write(&path, "new!").unwrap();
+    });
+    let mut progress = progress(&cancel, &mut sink, false);
+    progress.durability = Some(&mut durability);
+    let copied = copy_any(&src, &dst, &mut progress);
+    let partial = progress.partial.take();
+    if let Some(created) = durability.landed.take() {
+        let mut journal = Journal::new();
+        journal.push(Entry { op: "copy".into(), steps: vec![copied_as(&src, &dst, ItemIdentity::inspect(&src).unwrap(), created)] });
+        let _ = journal.undo();
+    }
+    assert_eq!(std::fs::read_to_string(&dst).ok().as_deref(), Some("new!"));
+    assert!(copied.is_err() && partial.is_none(), "the copy is not reported as landed");
+}
+
+// The other program writes in the copy's own file, so the number is the same and only the length and the times can tell. On a
+// local drive nothing but an edit moves the date, and a drive that does not say its type is taken for one. A date put back in a
+// later clock tick shows in the change time.
+#[test]
+fn undo_keeps_what_was_written_in_a_copied_file_before_it_was_looked_at() {
+    use crate::backend::undo::{copied_as, Entry, ItemIdentity, Journal};
+    for (unknown, put_back) in [(false, false), (true, false), (false, true), (true, true)] {
+        let dir = TestDir::new("landed-rewritten");
+        let (src, dst) = (dir.file("source", "ours"), dir.join("destination"));
+        let (cancel, mut sink, mut durability) = (AtomicBool::new(false), |_, _| {}, Durability::begin(dir.path()));
+        let path = dst.clone();
+        landed::test_after_close(move || {
+            let (was, copied) = (path.metadata().unwrap().modified().unwrap(), ItemIdentity::inspect(&path).unwrap());
+            let date = if put_back { was } else { std::time::UNIX_EPOCH + std::time::Duration::from_secs(1) };
+            // The change time has the clock's own steps, so the edit is made again until it falls in a later one.
+            while { edit(&path, date); put_back && !ItemIdentity::inspect(&path).unwrap().changed_after(&copied) } {}
+        });
+        let mut progress = progress(&cancel, &mut sink, false);
+        progress.durability = Some(&mut durability);
+        crate::backend::copystage::test_in_place(true);
+        if unknown {
+            test_set_precheck(Some(0), Some(0), None);
+        }
+        let copied = copy_any(&src, &dst, &mut progress);
+        test_set_precheck(None, None, None);
+        crate::backend::copystage::test_in_place(false);
+        let partial = progress.partial.take();
+        if let Some(created) = durability.landed.take() {
+            let mut journal = Journal::new();
+            journal.push(Entry { op: "copy".into(), steps: vec![copied_as(&src, &dst, ItemIdentity::inspect(&src).unwrap(), created)] });
+            let _ = journal.undo();
+        }
+        assert_eq!(std::fs::read_to_string(&dst).ok().as_deref(), Some("new!"), "unknown {unknown}, put back {put_back}");
+        assert!(copied.is_err() && partial.is_none(), "the copy is not reported as landed: unknown {unknown}, put back {put_back}");
+    }
+}
+
+fn edit(path: &std::path::Path, date: std::time::SystemTime) {
+    std::fs::write(path, "new!").unwrap();
+    std::fs::File::options().write(true).open(path).unwrap().set_modified(date).unwrap();
+}
+
+// The copy writes under the file's own name, and another program moves that file aside and puts its own there while the copy
+// runs. The cancel then removes neither.
+#[test]
+fn a_cancelled_file_copy_keeps_what_took_its_name() {
+    for gone in [false, true] {
+        let dir = TestDir::new("landed-cancelled");
+        let (src, dst, aside) = (dir.join("source"), dir.join("destination"), dir.join("aside"));
+        std::fs::write(&src, vec![7; 4 << 20]).unwrap();
+        let cancel = AtomicBool::new(false);
+        let mut sink = |_, _| {
+            if !cancel.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                std::fs::rename(&dst, &aside).unwrap();
+                if !gone { std::fs::write(&dst, "theirs").unwrap(); }
+            }
+        };
+        let mut progress = progress(&cancel, &mut sink, false);
+        crate::backend::copystage::test_in_place(true);
+        let _stream = test_force_stream();
+        let copied = copy_any(&src, &dst, &mut progress);
+        crate::backend::copystage::test_in_place(false);
+        assert!(copied.is_err() && progress.partial.is_none(), "gone {gone}");
+        assert_eq!(std::fs::read_to_string(&dst).ok().as_deref(), (!gone).then_some("theirs"));
+        assert!(aside.exists(), "the file that was moved aside stays, gone {gone}");
+    }
 }

@@ -1,5 +1,6 @@
 // Records read and written a block at a time: a delete review holds one per file, and three small calls for each was most of its cost.
 use super::{Manifest, Records, LENGTH_BYTES};
+use std::io;
 use std::os::unix::fs::FileExt;
 
 // What a Reader asks the file for at a time: some 500 node records, against three small reads for each one.
@@ -44,7 +45,7 @@ impl Reader {
         self.records.end = manifest.end;
     }
     // The bytes at..at+length, the block refilled to hold them and what the walk reaches next.
-    fn bytes(&mut self, at: u64, length: u64, forward: bool) -> Result<&[u8], String> {
+    fn bytes(&mut self, at: u64, length: u64, forward: bool) -> io::Result<&[u8]> {
         let held = at >= self.at && at + length <= self.at + self.block.len() as u64;
         if !held {
             let size = length.max(READ_BLOCK);
@@ -58,44 +59,52 @@ impl Reader {
             self.at = from;
             if let Err(e) = self.records.file.read_exact_at(&mut self.block, from) {
                 self.block.clear();
-                return Err(format!("Could not read Trash review: {}", e));
+                return Err(e);
             }
         }
         let from = (at - self.at) as usize;
         Ok(&self.block[from..from + length as usize])
     }
-    fn length(&mut self, at: u64, forward: bool) -> Result<u64, String> {
+    fn length(&mut self, at: u64, forward: bool) -> io::Result<u64> {
         Ok(u64::from_le_bytes(
             self.bytes(at, LENGTH_BYTES, forward)?.try_into().unwrap(),
         ))
     }
     pub fn next(&mut self, offset: &mut u64) -> Result<Option<Vec<u8>>, String> {
+        self.read_next(offset).map_err(review_error)
+    }
+
+    pub(crate) fn read_next(&mut self, offset: &mut u64) -> io::Result<Option<Vec<u8>>> {
         let (start, end) = (self.records.start, self.records.end);
         if *offset == end {
             return Ok(None);
         }
         if *offset < start || end.saturating_sub(*offset) < 2 * LENGTH_BYTES {
-            return Err("Truncated Trash review record.".into());
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Truncated Trash review record."));
         }
         let length = self.length(*offset, true)?;
         if length > end - *offset - 2 * LENGTH_BYTES {
-            return Err("Invalid Trash review length.".into());
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Trash review length."));
         }
         let record = self.record(*offset, length, true)?;
         *offset += length + 2 * LENGTH_BYTES;
         Ok(Some(record))
     }
     pub fn previous(&mut self, offset: &mut u64) -> Result<Option<Vec<u8>>, String> {
+        self.read_previous(offset).map_err(review_error)
+    }
+
+    pub(crate) fn read_previous(&mut self, offset: &mut u64) -> io::Result<Option<Vec<u8>>> {
         let (start, end) = (self.records.start, self.records.end);
         if *offset == start {
             return Ok(None);
         }
         if *offset > end || offset.saturating_sub(start) < 2 * LENGTH_BYTES {
-            return Err("Truncated Trash review record.".into());
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Truncated Trash review record."));
         }
         let length = self.length(*offset - LENGTH_BYTES, false)?;
         if length > *offset - start - 2 * LENGTH_BYTES {
-            return Err("Invalid Trash review length.".into());
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Trash review length."));
         }
         let at = *offset - length - 2 * LENGTH_BYTES;
         let record = self.record(at, length, false)?;
@@ -103,16 +112,23 @@ impl Reader {
         Ok(Some(record))
     }
     // The record framed at `at`: both of its lengths must agree, whichever end the walk came from.
-    fn record(&mut self, at: u64, length: u64, forward: bool) -> Result<Vec<u8>, String> {
+    fn record(&mut self, at: u64, length: u64, forward: bool) -> io::Result<Vec<u8>> {
         let framed = self.bytes(at, length + 2 * LENGTH_BYTES, forward)?;
         let expected = length.to_le_bytes();
         let body = framed.len() - LENGTH_BYTES as usize;
         if framed[..LENGTH_BYTES as usize] != expected || framed[body..] != expected {
-            return Err("Damaged Trash review record.".into());
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Damaged Trash review record."));
         }
         Ok(framed[LENGTH_BYTES as usize..body].to_vec())
     }
 }
+fn review_error(error: io::Error) -> String {
+    if error.kind() == io::ErrorKind::InvalidData {
+        return error.to_string();
+    }
+    format!("Could not read Trash review: {error}")
+}
+
 impl Records {
     pub fn reader(&self) -> Reader {
         Reader {

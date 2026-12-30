@@ -11,9 +11,19 @@ pub(crate) fn rebase_step(step: &mut Step, change: &mut impl FnMut(&mut ItemIden
             change(before);
             change(after);
         }
-        Step::Copied { source, created, .. } => {
+        Step::Copied { source, created, manifest, .. } => {
             change(source);
-            change(created);
+            if !created.is_dir() {
+                change(created);
+            } else {
+                let mut renamed = created.clone();
+                change(&mut renamed);
+                if renamed != *created && created.same_item(&renamed)
+                    && manifest.as_ref().is_some_and(|handle| handle.has_records())
+                {
+                    *created = renamed;
+                }
+            }
         }
         Step::MadeFile { identity, .. } | Step::MadeDir { identity, .. } | Step::Linked { identity, .. } => change(identity),
         Step::Trashed(entry) => {

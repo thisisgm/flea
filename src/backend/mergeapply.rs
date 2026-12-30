@@ -48,10 +48,12 @@ fn journal_moved(steps: &mut Vec<Step>, src: &Path, to: &Path) -> Result<(), Fle
 // Copies or moves one entry and journals a move; move_any touches what its rename leg needs.
 fn land_one(src: &Path, to: &Path, land: &mut LandCtx) -> Result<(), FleaError> {
     let mut p = Progress { cancel: land.cancel, on_bytes: &mut *land.sink, partial: None, tree: Some(*land.carried),
-        manifest: land.manifest.take(), durability: Some(&mut *land.ctx), for_move: land.moving };
+        manifest: land.manifest.take(), durability: Some(&mut *land.ctx), for_move: land.moving, copied_entries: 0 };
     let r = if land.moving { move_any(src, to, &mut p) } else { copy_any(src, to, &mut p) };
     *land.carried = p.tree.unwrap_or(*land.carried);
-    *land.manifest = p.manifest.take();
+    if !land.moving {
+        *land.manifest = p.manifest.take();
+    }
     if r.is_ok() && land.moving {
         journal_moved(land.steps, src, to)?;
     }
@@ -88,7 +90,7 @@ pub(crate) fn merge_folder(
     };
     let mut carried: u64 = 0;
     // Moves journal per-file steps, so no manifest; copies keep one manifest for the whole folder.
-    let mut manifest = if moving { None } else { crate::backend::copymanifest::writer_for(src, dst_top) };
+    let mut manifest = if moving { None } else { ctx.manifests.writer(src, dst_top) };
     // The top folder already exists, so only its children are recorded; recording it would risk it on undo.
     let mut deferred = Deferred::begin();
     let table = crate::backend::collide::Table::read(dst_top);

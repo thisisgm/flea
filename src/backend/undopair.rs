@@ -1,6 +1,6 @@
 // A Replace made with a link is undone as a pair: the link goes, and the item it replaced returns to the folder the link
 // was taken from, held open between the two steps. Whatever has that folder's name by then is never written to.
-use super::ItemIdentity;
+use super::{ItemIdentity, Step};
 use crate::backend::collide::kept_in_trash;
 use crate::backend::homerestore::RESTORE_TAKEN;
 use crate::backend::opsreq::destdir::{spelled, DestDir};
@@ -25,6 +25,13 @@ pub(super) struct Freed {
     // Each folder once, open for the whole pass: the restores into it are synced together at the end.
     folders: Vec<DestDir>,
     pub(super) name: Option<Name>,
+    pub(super) copies: super::leafclaim::CopyClaims,
+    pub(super) returned: Option<ItemIdentity>,
+    // The step stopped on recoverable storage trouble, and a later try has every record it still needs.
+    pub(super) unsaved: bool,
+    pub(super) damaged_list: bool,
+    // What such a stop left of a list of copied files, when some of them had gone.
+    pub(super) rest: Option<Step>,
     // The folder an item could not return to after its link had gone: a later Undo returns it there and nowhere else.
     pub(super) left: Option<ItemIdentity>,
 }
@@ -56,7 +63,12 @@ impl Freed {
                 name.folder
             }
             (None, Some(folder)) => self.reopen(path, folder)?,
-            (None, None) => return trash::restore(entry),
+            (None, None) => return trash::restore(entry).map_err(|mut error| {
+                if error.path.is_empty() {
+                    error.path = path.exact_text().into();
+                }
+                error
+            }),
         };
         let folder = &self.folders[folder];
         let mut held = entry.clone();

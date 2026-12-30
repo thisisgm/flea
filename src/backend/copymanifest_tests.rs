@@ -1,5 +1,7 @@
 use super::*;
+use std::os::unix::fs::MetadataExt;
 use crate::backend::testdir::TestDir;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn recorded(d: &TestDir, names: &[&str]) -> Handle {
     let root = d.dir("root");
@@ -33,8 +35,9 @@ fn records_encode_and_decode_with_their_identity() {
         let meta = std::fs::symlink_metadata(path).unwrap();
         let bytes = encode(&meta, path.as_os_str().as_bytes());
         let back = decode(&bytes).expect("decodes");
-        assert_eq!((back.dev, back.ino, back.kind), (meta.dev(), meta.ino(), meta.mode() & 0o170000));
-        assert_eq!((back.len, back.mtime), (meta.len(), (meta.mtime(), meta.mtime_nsec())));
+        let (dev, ino, kind, len, mtime, _, _) = back.identity().to_parts();
+        assert_eq!((dev, ino, kind), (meta.dev(), meta.ino(), meta.mode() & 0o170000));
+        assert_eq!((len, mtime), (meta.len(), (meta.mtime(), meta.mtime_nsec())));
         assert_eq!(back.rel, PathBuf::from(path.as_os_str()));
     }
     assert!(decode(&[0u8; 10]).is_none(), "a short frame is not a record");
@@ -57,7 +60,7 @@ fn a_garbage_stream_falls_back_with_the_tree_untouched() {
     std::fs::write(root.join("own.bin"), "own").unwrap();
     let mut inner = Manifest::new(d.path()).expect("anonymous manifest");
     inner.append(b"framing without a record inside").unwrap();
-    let handle = Handle { records: inner.records(), root: root.clone(), count: 1 };
+    let handle = Handle { records: Some(inner.records()), saved: None, root: root.clone(), count: 1, coverage: Coverage::Partial };
     assert!(matches!(remove_owned(&handle), Outcome::Fallback), "nothing verified, so today decides");
     assert!(root.join("own.bin").exists(), "and the fallback deleted nothing itself");
 }
@@ -96,8 +99,7 @@ fn a_directory_move_always_opens_a_manifest() {
     let d = TestDir::new("manifestskipmove");
     let src = d.dir("src");
     let dst = d.join("dst");
-    assert!(writer_for_move(&src, &dst).is_some(), "even a same-device rename is manifested, since EXDEV through a symlinked parent defeats a device check");
-    assert!(writer_for(&src, &dst).is_some(), "copy still records");
+    assert!(writer_for(&src, &dst).is_some(), "even a same-device rename is manifested, since EXDEV through a symlinked parent defeats a device check");
 }
 
 #[test]
@@ -127,15 +129,17 @@ fn framed_bytes_never_pass_the_cap() {
     let d = TestDir::new("manifestcap");
     let root = d.dir("root");
     let meta = d.file("probe.bin", "x").symlink_metadata().unwrap();
-    // 168-byte names frame to 228 B: 147,168 reach 33,554,304, one 68-byte name lands exactly on the 32 MiB cap, and the next record overflows.
+    const FRAMED: u64 = HEADER as u64 + FRAMING;
+    const WIDE: u64 = FRAMED + 168;
+    let count = (MAX_BYTES - FRAMED) / WIDE;
     let mut writer = Writer::create(&root).expect("anonymous manifest");
-    for i in 0..147168 {
+    for i in 0..count {
         writer.record(&root.join(format!("f{i:0163}.bin")), &meta);
     }
     assert!(!writer.overflow, "the cap-fitting records all went");
-    writer.record(&root.join("x".repeat(68)), &meta);
+    writer.record(&root.join("x".repeat((MAX_BYTES - count * WIDE - FRAMED) as usize)), &meta);
     assert!(!writer.overflow, "landing exactly on the cap is allowed");
-    assert_eq!(writer.inner.len() + writer.buf.len() as u64 + writer.ends.len() as u64 * FRAMING, MAX_BYTES);
+    assert_eq!(writer.end + writer.buf.len() as u64 + writer.ends.len() as u64 * FRAMING, MAX_BYTES);
     assert!(!writer.ends.is_empty(), "records are still buffered, so buffered framing is in play");
     writer.record(&root.join("one-more"), &meta);
     assert!(writer.overflow, "one record past the cap overflows");
@@ -158,7 +162,7 @@ fn a_tree_copy_records_each_file_once_and_each_directory_once() {
     let flag = AtomicBool::new(false);
     let mut sink = |_: u64, _: u64| {};
     let writer = Writer::create(&dst).expect("anonymous manifest");
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, tree: None, partial: None, manifest: Some(writer), durability: None, for_move: false };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, tree: None, partial: None, manifest: Some(writer), durability: None, for_move: false, copied_entries: 0 };
     copy_any(&src, &dst, &mut p).expect("copy");
     let writer = p.manifest.take().expect("the writer back");
     let handle = writer.finish().expect("no I/O").expect("records went");
@@ -189,7 +193,7 @@ fn a_directory_filled_after_the_copy_is_kept_with_its_reason() {
 #[test]
 fn the_undo_line_reads_as_whole_sentences_for_each_count() {
     let kept = |path: &str, reason: &'static str| Kept { path: PathBuf::from(path), reason };
-    let line = |total, removed, kept| summarize(&Report { total, removed, kept });
+    let line = |total, removed, kept| summarize(&Report { total, removed, kept, unsaved: false, retained: None });
     assert_eq!(line(1, 1, vec![]), "Undo removed 1 of 1 copied item.");
     assert_eq!(line(4, 4, vec![]), "Undo removed 4 of 4 copied items.");
     assert_eq!(line(1, 0, vec![kept("/d/a", "it is not empty")]), "Undo removed 0 of 1 copied item. /d/a was kept: it is not empty.");
@@ -204,10 +208,55 @@ fn the_undo_line_reads_as_whole_sentences_for_each_count() {
 fn an_unreadable_record_is_kept_with_a_plain_reason() {
     let d = TestDir::new("manifestunreadable");
     let handle = recorded(&d, &["a.bin"]);
-    let report = match unfinished(&handle, Report { total: handle.count, removed: 0, kept: Vec::new() }, 1) {
+    let report = match unfinished(&handle, Report { total: handle.count, removed: 0, kept: Vec::new(), unsaved: false, retained: None }, 1) {
         Outcome::Done(report) => report,
         Outcome::Fallback => panic!("a stream damaged after a verified deletion never falls back"),
     };
     assert_eq!(report.kept.len(), 1);
     assert_eq!(report.kept[0].reason, "the record of this copy could not be read");
+}
+
+#[test]
+fn saved_records_need_a_range_that_can_hold_them() {
+    let read = |tree: &str| Handle::from_tree(PathBuf::from("/d/copy"), Some(7), &crate::jsondoc::parse(tree).unwrap());
+    let good = read("[0,90,1,1]");
+    assert_eq!((good.count, good.complete()), (1, true));
+    for bad in ["[0,0,1,0]", "[90,90,3,1]", "[90,0,1,1]", "[0,90,0,1]"] {
+        let handle = read(bad);
+        assert_eq!((handle.count, handle.complete()), (0, false), "{bad}");
+        assert!(handle.requires_records() && handle.records().is_err(), "{bad} is refused");
+    }
+    // A finished copy without records keeps how many items it made.
+    let counted = read("[0,0,3,1]");
+    assert_eq!((counted.count, counted.complete(), !counted.has_records()), (3, true, true));
+}
+
+#[test]
+fn a_look_for_foreign_items_stops_at_the_first_name_too_many() {
+    let d = TestDir::new("manifestbudget");
+    let root = d.dir("root");
+    let mut writer = Writer::create(&root).unwrap();
+    writer.record(&root, &root.symlink_metadata().unwrap());
+    let cancel = AtomicBool::new(false);
+    assert!(matches!(writer.holds_only(&root, &cancel), Tree::Untouched));
+    for name in 0..9 {
+        std::fs::create_dir(root.join(name.to_string())).unwrap();
+    }
+    assert!(matches!(writer.holds_only(&root, &cancel), Tree::Changed(_)));
+    cancel.store(true, Ordering::Relaxed);
+    assert!(matches!(writer.holds_only(&root, &cancel), Tree::Unreadable));
+    // The names of a folder are counted as they are read, so nothing below it is looked at once there is one too many.
+    let walk = |most: usize, flag: &AtomicBool| {
+        let mut seen = 0;
+        let whole = crate::backend::copyfile::deep::walk_exact(&root, (most, flag), &mut |_, _, _| {
+            seen += 1;
+            Ok(())
+        });
+        (whole.map_err(|e| e.to_string()), seen)
+    };
+    let going = AtomicBool::new(false);
+    assert_eq!(walk(3, &going), (Ok(false), 0), "a full folder is given up before its first item");
+    assert_eq!(walk(10, &going), (Ok(true), 10));
+    assert_eq!(walk(11, &going), (Ok(false), 10), "one item is missing");
+    assert_eq!(walk(10, &cancel), (Err("cancelled".to_string()), 0));
 }

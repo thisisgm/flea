@@ -286,16 +286,22 @@ fn trash_other(
     let mut entries: Vec<Option<Entry>> = vec![None; present.len()];
     let mut failed = if quiet_gone { unknown } else { missing + unknown };
     let (mut unsynced, mut durable) = (std::collections::BTreeSet::new(), None);
+    let mut direct_reason = None;
     for i in direct {
         let moved = super::hometrash::rename_to_home(present[i], &mut unsynced, &mut durable)
             .or_else(|| super::topdirtrash::rename_to_topdir(topdir, present[i], &mut unsynced));
         match moved {
             Some(Ok(entry)) => entries[i] = Some(entry),
-            Some(Err(_)) => failed += 1,
+            Some(Err(reason)) => {
+                failed += 1;
+                if reason != super::collide::TRASH_REFUSED {
+                    direct_reason.get_or_insert(reason);
+                }
+            }
             None => rest.push(i),
         }
     }
-    let stop_reason = (unknown > 0).then(|| "The Trash took too long to answer".to_string());
+    let stop_reason = (unknown > 0).then(|| "The Trash took too long to answer".to_string()).or(direct_reason);
     gio_batch::finish(&present, entries, rest, failed, stop_reason, before.take(), &mut unsynced, announce)
 }
 
@@ -336,12 +342,18 @@ fn trash_with_sshfs(
     }
     let mut before = if rest.is_empty() { None } else { Some(list()) };
     validate_sources(selection, paths)?;
+    let mut direct_reason = None;
     for i in other_direct {
         let moved = super::hometrash::rename_to_home(&paths[i], &mut unsynced, &mut durable)
             .or_else(|| super::topdirtrash::rename_to_topdir(topdir, &paths[i], &mut unsynced));
         match moved {
             Some(Ok(entry)) => entries[i] = Some(entry),
-            Some(Err(_)) => failed += 1,
+            Some(Err(reason)) => {
+                failed += 1;
+                if reason != super::collide::TRASH_REFUSED {
+                    direct_reason.get_or_insert(reason);
+                }
+            }
             None => rest.push(i),
         }
     }
@@ -364,26 +376,7 @@ fn trash_with_sshfs(
             }
         }
     }
-    gio_batch::finish(&present, entries, rest, failed, stop_reason, before.take(), &mut unsynced, announce)
-}
-
-// The one sentence a batch's failures share, so the early announce and the final result never word it differently.
-fn trash_reason(
-    failed: usize,
-    gio_failed: bool,
-    still_here: usize,
-    output: &Option<std::process::Output>,
-    moved: bool,
-) -> String {
-    if failed == 0 {
-        String::new()
-    } else if gio_failed {
-        failure_reason(output, moved)
-    } else if still_here > 0 {
-        "those items are still there".to_string()
-    } else {
-        "those items are already gone".to_string()
-    }
+    gio_batch::finish(&present, entries, rest, failed, stop_reason.or(direct_reason), before.take(), &mut unsynced, announce)
 }
 
 #[path = "trash_gio.rs"]

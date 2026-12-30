@@ -44,7 +44,11 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), FleaError>> 
                 return Some(Err(error));
             }
         }
-        // EXDEV or any other failure leaves the item in the Trash for gio.
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem
+            | std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded) => {
+            return Some(Err(crate::backend::trash::restore_error(&crate::error::io_message(&e))));
+        }
+        // A backend that cannot rename this entry can defer it to gio.
         Err(_) => return None,
     }
     let _ = std::fs::remove_file(&record);
@@ -71,7 +75,7 @@ fn move_back(kept: &Path, original: &Path) -> Result<(), crate::backend::copyfil
     let (never, mut sink) = (std::sync::atomic::AtomicBool::new(false), |_: u64, _: u64| {});
     let mut durability = crate::backend::durable::Durability::begin(original.parent().unwrap_or(original));
     let mut progress = crate::backend::copyfile::Progress { cancel: &never, on_bytes: &mut sink, tree: None,
-        partial: None, manifest: None, durability: Some(&mut durability), for_move: true };
+        partial: None, manifest: None, durability: Some(&mut durability), for_move: true, copied_entries: 0 };
     crate::backend::copyfile::move_cross_device_checked(kept, original, &mut progress)
 }
 

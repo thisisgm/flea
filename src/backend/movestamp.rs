@@ -3,14 +3,16 @@ use super::deep;
 use crate::backend::copyread::{FUSE_MAGIC, NFS_MAGIC};
 use crate::backend::iomount::mountinfo;
 use crate::backend::statx::fresh::Share;
+use crate::backend::undo::ItemIdentity;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::fs::Metadata;
+use std::fs::{File, Metadata};
 use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 // The file-type bits of st_mode.
 const S_IFMT: u32 = 0o170000;
@@ -29,6 +31,8 @@ pub(crate) struct Stamps {
     left: RefCell<HashMap<u64, Left>>,
     pub(super) share: Share,
     pub(super) undo: bool,
+    // The item the copy opened.
+    pub(crate) root: Option<ItemIdentity>,
     // A look at an entry on a share failed or found another item, so nobody knows whose the copy's folder is by now.
     pub(crate) unsure: Cell<bool>,
 }
@@ -69,6 +73,9 @@ pub(super) fn reads(magic: Option<i64>, dev: u64) {
 pub(crate) fn note(named: &Path, meta: &Metadata) {
     OPEN.with(|open| {
         if let Some(stamps) = open.borrow_mut().as_mut() {
+            if stamps.root.is_none() {
+                stamps.root = Some(ItemIdentity::record(meta));
+            }
             stamps.seen.insert(stamps.stamp(named, meta, true));
             if meta.is_dir() || meta.nlink() < 2 {
                 return;
@@ -88,6 +95,15 @@ pub(crate) fn note(named: &Path, meta: &Metadata) {
     });
 }
 
+// The folder the copy reads from, which can be another one than the look before its open saw.
+pub(super) fn opened(folder: &File) {
+    OPEN.with_borrow_mut(|open| {
+        if let Some(stamps) = open {
+            stamps.root = folder.metadata().ok().map(|meta| ItemIdentity::record(&meta));
+        }
+    });
+}
+
 pub(crate) fn take() -> Option<Stamps> {
     OPEN.with(|open| open.borrow_mut().take())
 }
@@ -102,6 +118,7 @@ impl Stamps {
         self.keys.hash_one((
             named.as_os_str().as_bytes(),
             meta.mode() & S_IFMT,
+            (self.undo && self.share == Share::Other).then(|| (meta.dev(), meta.ino())),
             shape,
             changed,
         ))
@@ -142,14 +159,15 @@ impl Stamps {
     }
 
     // Refuses a source holding anything the copy never read, or read in an earlier state.
-    pub(crate) fn unchanged(&self, src: &Path) -> io::Result<()> {
-        deep::walk(src, &mut |named, _, meta| {
+    pub(crate) fn unchanged(&self, src: &Path, cancel: &AtomicBool) -> io::Result<()> {
+        let whole = deep::walk_exact(src, (self.seen.len(), cancel), &mut |named, _, meta| {
             if self.seen.contains(&self.stamp(named, meta, true)) {
                 Ok(())
             } else {
                 Err(deep::changed_since())
             }
-        })
+        })?;
+        if whole { Ok(()) } else { Err(deep::changed_since()) }
     }
 }
 

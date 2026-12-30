@@ -3,7 +3,7 @@ use crate::backend::copyfile::Progress;
 use crate::backend::testdir::TestDir;
 
 fn quiet<'a>(flag: &'a std::sync::atomic::AtomicBool, sink: &'a mut dyn FnMut(u64, u64), durability: &'a mut Durability) -> Progress<'a> {
-    Progress { cancel: flag, on_bytes: sink, partial: None, tree: None, manifest: None, durability: Some(durability), for_move: false }
+    Progress { cancel: flag, on_bytes: sink, partial: None, tree: None, manifest: None, durability: Some(durability), for_move: false, copied_entries: 0 }
 }
 
 // Sample mountinfo text with dir as a /dev vfat stick, so begin batches it without two mounts.
@@ -433,7 +433,7 @@ fn a_copy_onto_rclone_says_it_uploads_in_the_background_and_never_claims_the_dri
     let d = TestDir::new("durable-rclone-note");
     let out = d.dir("out");
     let mut durability = Durability { durable: false, rclone: true, file_failed: false, batch_syncfs: false, rename_fat: false, unsettled: false,
-        closes_failed: false, held: Vec::new(), held_bytes: 0, wave: Wave::default(), touched: std::collections::HashSet::new(), last: None, learned: Default::default(), landed: None, unverified_remnant: false };
+        closes_failed: false, held: Vec::new(), held_bytes: 0, wave: Wave::default(), touched: std::collections::HashSet::new(), last: None, learned: Default::default(), manifests: Default::default(), landed: None, unverified_remnant: false };
     let (tx, rx) = channel();
     let done = finish(9, &tx, &mut durability, &out, 1);
     assert!(!done.ok, "an rclone copy never claims the drive confirmed it");
@@ -480,7 +480,7 @@ fn finish_with_nothing_landed_on_rclone_says_nothing() {
     let d = TestDir::new("durable-rclone-empty");
     let out = d.dir("out");
     let mut durability = Durability { durable: false, rclone: true, file_failed: false, batch_syncfs: false, rename_fat: false, unsettled: false,
-        closes_failed: false, held: Vec::new(), held_bytes: 0, wave: Wave::default(), touched: std::collections::HashSet::new(), last: None, learned: Default::default(), landed: None, unverified_remnant: false };
+        closes_failed: false, held: Vec::new(), held_bytes: 0, wave: Wave::default(), touched: std::collections::HashSet::new(), last: None, learned: Default::default(), manifests: Default::default(), landed: None, unverified_remnant: false };
     let (tx, rx) = channel();
     let done = finish(12, &tx, &mut durability, &out, 0);
     assert!(!done.ok, "nothing landed, so nothing is durable");

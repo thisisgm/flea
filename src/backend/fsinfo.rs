@@ -10,7 +10,12 @@ pub fn dev_of(path: &Path) -> u64 {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata(path).map(|m| m.dev()).unwrap_or(0)
 }
+use crate::oflags::{O_DIRECTORY, O_NOFOLLOW, O_PATH};
 use std::ffi::{c_char, CString};
+use std::fs::OpenOptions;
+use std::io;
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::io::AsRawFd;
 use std::path::Path;
 
 // The f_type values for the filesystems this box can actually mount; anything else reports its hex.
@@ -62,6 +67,7 @@ struct StatFs {
 
 unsafe extern "C" {
     fn statfs(path: *const c_char, buf: *mut StatFs) -> i32;
+    fn fstatfs(fd: i32, buf: *mut StatFs) -> i32;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,6 +162,35 @@ pub fn statfs_calls() -> usize {
 // Raw f_type for the class decision to catch a network mount under an fstype name fstype_is_network does not know.
 pub fn magic_of(path: &Path) -> Option<i64> {
     read_with_magic(path).1
+}
+
+// The same type for a folder that must still be one. The question goes to the held folder, so a link that took its name since
+// is refused and the drive behind that link is never asked. None is a name that is not there. An error of the drive itself is
+// never that, whatever its number, since the folder was open by then.
+pub fn folder_magic(path: &Path) -> io::Result<Option<i64>> {
+    let folder = match OpenOptions::new().read(true).custom_flags(O_PATH | O_NOFOLLOW | O_DIRECTORY).open(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        opened => opened?,
+    };
+    #[cfg(test)]
+    {
+        STATFS_CALLS.with(|n| n.set(n.get() + 1));
+        if FAIL_STATFS.get() {
+            return Err(io::Error::from_raw_os_error(libc::EIO));
+        }
+    }
+    // SAFETY: every field of StatFs is an integer or an array of them, for which zero bytes are a value.
+    let mut buf: StatFs = unsafe { std::mem::zeroed() };
+    // SAFETY: folder keeps its descriptor open for the call, buf is writable and lives past it, and StatFs has the layout of the
+    // kernel's struct statfs on this target, so the call writes only inside buf.
+    if unsafe { fstatfs(folder.as_raw_fd(), &mut buf) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    #[cfg(test)]
+    if let Some(magic) = FAKE_MAGIC.get() {
+        return Ok(Some(magic));
+    }
+    Ok(Some(buf.f_type))
 }
 
 // An unknown filesystem reports its own magic rather than a wrong name or an empty string.
@@ -279,6 +314,17 @@ mod tests {
         test_reset_statfs();
         assert_eq!(read_with_magic(&d.join("never-existed")), (None, None));
         assert_eq!(statfs_calls(), 1, "even a failure is one call");
+    }
+
+    #[test]
+    fn a_link_to_a_folder_is_not_asked_for_the_type_of_its_drive() {
+        let d = TestDir::new("fsinfofolder");
+        let (folder, link) = (d.dir("folder"), d.join("link"));
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        assert_eq!(folder_magic(&folder).unwrap(), magic_of(&folder));
+        test_reset_statfs();
+        assert!(folder_magic(&link).is_err() && statfs_calls() == 0);
+        assert_eq!(folder_magic(&d.join("gone")).unwrap(), None);
     }
 
     #[test]

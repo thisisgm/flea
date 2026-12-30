@@ -25,21 +25,25 @@ cmd = sys.argv[1]
 args = sys.argv[sys.argv.index("--") + 1:]
 mode = os.environ.get("REVIEW_GIO_MODE", "ok")
 
-if cmd == "copy":
-    src, dst = os.fsencode(args[0]), os.fsencode(args[1])
+if cmd == "cat":
+    src = os.fsencode(args[0])
     if mode == "sftp_pull_0644":
-        os.umask(0o022)
-        data = open(src, "rb").read()
-        with open(dst, "wb") as out:
-            out.write(data)
-        # Simulate gvfsd-sftp: G_FILE_CREATE_NONE creates 0644 and never narrows before close.
-        parent = os.path.dirname(dst)
-        pst = os.stat(parent)
-        fst = os.stat(dst)
+        dst, = Path.cwd().rglob(".flea-part-*/part")
+        parent = dst.parent
         Path(os.environ["REVIEW_PROBE"]).write_text(
-            f"{os.fsdecode(parent)}\n{pst.st_mode & 0o777:o}\n{fst.st_mode & 0o777:o}\n"
+            f"{parent}\n{parent.stat().st_mode & 0o777:o}\n{dst.stat().st_mode & 0o777:o}\n"
         )
-        sys.exit(0)
+    if mode == "replace_src_same_size":
+        st = os.stat(src)
+        orig = open(src, "rb").read()
+        tmp = os.path.join(os.path.dirname(src), b".swap-src")
+        with open(tmp, "wb") as out:
+            out.write(bytes((b ^ 0xFF) for b in orig))
+        os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
+        os.replace(tmp, src)
+    sys.stdout.buffer.write(open(src, "rb").read())
+elif cmd == "copy":
+    src, dst = os.fsencode(args[0]), os.fsencode(args[1])
     if mode == "fail_drop":
         os.umask(0o022)
         with open(dst, "wb") as out:
@@ -76,18 +80,6 @@ if cmd == "copy":
         with open(dst, "wb") as decoy:
             decoy.write(b"decoy-must-survive")
         sys.exit(0)
-    if mode == "replace_src_same_size":
-        st = os.stat(src)
-        orig = open(src, "rb").read()
-        rep = bytes((b ^ 0xFF) for b in orig)
-        tmp = os.path.join(os.path.dirname(src), b".swap-src")
-        with open(tmp, "wb") as out:
-            out.write(rep)
-        os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
-        os.replace(tmp, src)
-        with open(dst, "wb") as out:
-            out.write(open(src, "rb").read())
-        sys.exit(0)
     data = open(src, "rb").read()
     half = len(data) // 2
     if "--progress" in sys.argv and half > 0:
@@ -114,25 +106,13 @@ elif cmd == "move":
         sys.exit(1)
     os.rename(src, dst)
 elif cmd == "remove":
-    p = os.fsencode(args[0])
-    rm_mode = os.environ.get("REVIEW_RM_MODE", "ok")
-    if rm_mode == "fail":
-        sys.stderr.write(f"gio: file://{args[0]}: Host is down\n")
-        sys.exit(1)
-    if rm_mode == "timeout":
-        time.sleep(30)
-        sys.exit(1)
-    if not os.path.lexists(p):
-        sys.stderr.write(f"gio: file://{args[0]}: Error removing file: No such file or directory\n")
-        sys.exit(1)
-    os.unlink(p)
+    raise AssertionError("gio must not remove an unverified remote stage")
 "#;
 
 pub(super) fn run_review_child(
     full_test: &str,
     tag: &str,
     mode: &str,
-    rm_mode: &str,
     body: impl FnOnce(&Path),
 ) {
     const CHILD: &str = "FLEA_GVFS_REVIEW_TEST_ROOT";
@@ -155,7 +135,6 @@ pub(super) fn run_review_child(
         .env(CHILD, sandbox.path())
         .env("XDG_RUNTIME_DIR", sandbox.path())
         .env("REVIEW_GIO_MODE", mode)
-        .env("REVIEW_RM_MODE", rm_mode)
         .env("REVIEW_PROBE", sandbox.join("probe"))
         .env("REVIEW_READY", sandbox.join("ready"))
         .env("PATH", path)
@@ -181,6 +160,7 @@ pub(super) fn plain_progress<'a>(
         manifest: None,
         durability: None,
         for_move: false,
+        copied_entries: 0,
     }
 }
 
@@ -188,7 +168,7 @@ pub(super) fn plain_progress<'a>(
 fn b1_download_hides_private_file_inside_0700_stage_dir_until_publish() {
     let (_, module) = module_path!().split_once("::").unwrap();
     let full = format!("{module}::b1_download_hides_private_file_inside_0700_stage_dir_until_publish");
-    run_review_child(&full, "b1", "sftp_pull_0644", "ok", |root| {
+    run_review_child(&full, "b1", "sftp_pull_0644", |root| {
         test_set_min_bytes(Some(1));
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/priv");
         let local_dir = root.join("local");
@@ -211,13 +191,10 @@ fn b1_download_hides_private_file_inside_0700_stage_dir_until_publish() {
         assert_eq!(lines.len(), 3, "probe output: {probe:?}");
         let stage_parent = Path::new(lines[0]);
         let parent_mode = u32::from_str_radix(lines[1], 8).unwrap();
-        assert_ne!(
-            stage_parent, local_dir,
-            "gio must not write a 0644 stage file directly inside the destination folder"
-        );
+        assert_eq!(lines[2], "600", "the held writer starts owner-only");
         assert_eq!(stage_parent.parent(), Some(local_dir.as_path()));
         assert!(stage_parent.file_name().unwrap().to_string_lossy().starts_with(PREFIX));
-        assert_eq!(parent_mode, 0o700, "staging folder must be 0700 while gio writes");
+        assert_eq!(parent_mode, 0o700, "staging folder must be 0700 during the stream");
         assert_eq!(dst.symlink_metadata().unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(fs::read(&dst).unwrap(), b"top-secret-key-material");
         assert!(!fs::read_dir(&local_dir).unwrap().any(|e| e
@@ -232,7 +209,7 @@ fn b1_download_hides_private_file_inside_0700_stage_dir_until_publish() {
 fn b2_upload_prechecks_free_space_before_spawning_gio() {
     let (_, module) = module_path!().split_once("::").unwrap();
     let full = format!("{module}::b2_upload_prechecks_free_space_before_spawning_gio");
-    run_review_child(&full, "b2", "ok", "ok", |root| {
+    run_review_child(&full, "b2", "ok", |root| {
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/work");
         let local_dir = root.join("local");
         fs::create_dir_all(&remote_dir).unwrap();
@@ -270,7 +247,7 @@ fn b3_large_download_to_batch_usb_stick_fsyncs_before_publish_and_reports_progre
     let full = format!(
         "{module}::b3_large_download_to_batch_usb_stick_fsyncs_before_publish_and_reports_progress"
     );
-    run_review_child(&full, "b3", "ok", "ok", |root| {
+    run_review_child(&full, "b3", "ok", |root| {
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/media");
         let local_dir = root.join("usb");
         fs::create_dir_all(&remote_dir).unwrap();
@@ -301,6 +278,7 @@ fn b3_large_download_to_batch_usb_stick_fsyncs_before_publish_and_reports_progre
                 manifest: None,
                 durability: Some(&mut dur),
                 for_move: false,
+                copied_entries: 0,
             };
             copy_any(&src, &dst, &mut p).unwrap();
         }
@@ -335,6 +313,7 @@ fn b3_large_download_to_batch_usb_stick_fsyncs_before_publish_and_reports_progre
                 manifest: None,
                 durability: Some(&mut dur2),
                 for_move: false,
+                copied_entries: 0,
             };
             assert!(copy_any(&src, &dst2, &mut p).is_err());
         }

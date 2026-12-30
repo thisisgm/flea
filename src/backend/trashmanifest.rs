@@ -315,6 +315,7 @@ impl Manifest {
     }
 }
 impl Records {
+    pub(crate) fn on(&self, manifest: &Manifest) -> bool { Arc::ptr_eq(&self.file, &manifest.file) }
     pub fn start(&self) -> u64 { self.start }
     pub fn end(&self) -> u64 { self.end }
     #[cfg(test)]

@@ -1,6 +1,6 @@
-// The runtime directory a tree-copy manifest lives on: any filesystem but the copy's own.
+// The private folder a tree-copy manifest lives in: another filesystem first, never inside the copy.
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 unsafe extern "C" {
     fn getuid() -> u32;
@@ -23,6 +23,41 @@ pub fn candidate_dirs(uid: u32) -> Vec<PathBuf> {
     out.push(PathBuf::from(format!("/dev/shm/flea-{uid}")));
     out.push(std::env::temp_dir().join("flea"));
     out
+}
+
+// Where a copy's records can go, in order: the runtime folders, then the history's own folder and the state folder.
+pub(crate) fn record_dirs(uid: u32) -> Vec<PathBuf> {
+    let mut out = candidate_dirs(uid);
+    out.extend(crate::userfile::env_dir("FLEA_UNDO_DIR"));
+    out.extend(crate::userfile::state_home().ok().map(|state| state.join("flea/copy-manifests")));
+    out
+}
+
+// The folders that may hold the records of one copy. One on neither drive goes first, because it keeps no drive busy; a
+// machine with one or two drives keeps them beside the copy. None is ever inside the source or the copy itself.
+pub(crate) fn stores<'a>(candidates: &'a [PathBuf], src: &Path, dst: &Path, uid: u32) -> impl Iterator<Item = PathBuf> + 'a {
+    let (src, dst, forbid) = (resolved(src), resolved(dst), forbid_for(src, dst));
+    let outside: Vec<&PathBuf> = candidates
+        .iter()
+        // Past a folder that does not exist yet, a ".." hides where the path ends, which could be inside the source.
+        .filter(|dir| dir.is_absolute() && !dir.components().any(|part| part == Component::ParentDir))
+        .filter(|dir| {
+            let dir = resolved(dir);
+            !dir.starts_with(&src) && !dir.starts_with(&dst)
+        })
+        .collect();
+    let beside = outside.clone();
+    let apart = outside.into_iter().filter(move |dir| existing_dev(dir).is_some_and(|dev| !forbid.contains(&dev)));
+    apart.chain(beside).filter(move |dir| ensure_owned(dir, uid)).cloned()
+}
+
+// The path with every link in the part of it that exists followed.
+fn resolved(path: &Path) -> PathBuf {
+    let real = |known: &Path| {
+        let rest = path.strip_prefix(known).ok()?;
+        Some(known.canonicalize().ok()?.join(rest))
+    };
+    path.ancestors().find_map(real).unwrap_or_else(|| path.to_path_buf())
 }
 
 // Nearest existing ancestor's device, so a destination that does not exist yet still forbids its filesystem.

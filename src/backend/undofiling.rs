@@ -56,6 +56,7 @@ impl Journal {
             queue.push(crate::backend::renamework::Publication::Release);
             return;
         }
+        self.retry_pending();
         for ready in self.gate.release() {
             self.file(ready);
         }
@@ -71,7 +72,7 @@ impl Journal {
         if entry.steps.is_empty() {
             return;
         }
-        if !self.pending.is_empty() {
+        if self.has_pending() {
             self.pending.push(entry);
             return;
         }
@@ -88,10 +89,11 @@ impl Journal {
                 Step::Copied {
                     manifest: Some(handle),
                     ..
-                } => handle.clone(),
+                } if !handle.requires_records() => handle.clone(),
                 _ => continue,
             };
             let nonce = self.next_nonce();
+            let elsewhere = handle.elsewhere();
             self.manifests.insert(nonce, handle);
             nonces.push(nonce);
             if let Step::Copied {
@@ -100,7 +102,7 @@ impl Journal {
                 ..
             } = &mut filed.steps[index]
             {
-                *manifest = None;
+                *manifest = Some(elsewhere);
                 *manifest_nonce = Some(nonce);
             }
         }

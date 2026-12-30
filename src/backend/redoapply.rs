@@ -1,12 +1,14 @@
 // Executes one validated redo step and records what it wrote onto the step list.
 use super::super::copyfile::{copy_any, move_any, Progress};
-use super::super::opsreq::{OpMsg, PROGRESS_EVERY};
+use super::super::copymanifest::{self, Tree};
+use super::super::iomount;
+use super::super::opsreq::{transferitem::{partial_step, unproven}, OpMsg, PROGRESS_EVERY};
 use super::super::undo::{self, ItemIdentity, Step};
-use super::{error, redolink, ReplayStep};
+use super::{error, redolink, ReplayStep, RunState};
 use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
@@ -17,9 +19,9 @@ pub(super) fn apply(
     index: usize,
     cancel: &AtomicBool,
     tx: &Sender<OpMsg>,
-    steps: &mut Vec<Step>,
-    notes: &mut Vec<String>,
+    RunState { steps, notes, records, guessed, .. }: &mut RunState,
 ) -> Result<(), FleaError> {
+    *guessed = false;
     match &saved.step {
         Step::Copied { from, to, .. } | Step::Moved { from, to, .. } => {
             let identity = ItemIdentity::inspect(from)?;
@@ -36,24 +38,56 @@ pub(super) fn apply(
             let mut durability = super::super::durable::Durability::begin(to.parent().unwrap_or(to));
             durability.rename_fat = matches!(saved.step, Step::Copied { rename_fat: true, .. } | Step::Moved { rename_fat: true, .. });
             let moving = matches!(saved.step, Step::Moved { .. });
-            let mut progress = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: moving };
-            let result = if moving { move_any(from, to, &mut progress) } else { copy_any(from, to, &mut progress) };
-            let partial = progress.partial.take();
+            let manifest = identity.is_dir().then(|| records.writer(from, to)).flatten();
+            let mut progress = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest, durability: Some(&mut durability), for_move: moving, copied_entries: 0 };
+            let mut result = if moving { move_any(from, to, &mut progress) } else { copy_any(from, to, &mut progress) };
+            // A file put in the copy within one clock tick shows only in its records. A cancelled copy can be half removed,
+            // and Undo then goes by the records alone.
+            // So does a hidden copy whose own cleanup stopped, since no other program was given its name.
+            if let (Err(err), Some(at)) = (&mut result, progress.partial.clone())
+                && at == *to
+                && !cancel.load(Ordering::Relaxed)
+                && let Some(made) = progress.manifest.as_mut()
+                && made.usable()
+            {
+                let why = match made.holds_only(&at, cancel) {
+                    Tree::Untouched => None,
+                    Tree::Changed(_) => Some("the destination changed"),
+                    Tree::Unreadable => Some("the copy could not be checked"),
+                };
+                if let Some(why) = why {
+                    progress.partial = None;
+                    err.msg = super::super::ops::unjournaled_partial(&err.msg, &at, why);
+                }
+            }
+            // Judged by the copy as it was published, since another program can have changed it by now.
+            let partial = result.as_mut().err().and_then(|err| partial_step(from, identity.clone(), &mut progress, err));
+            let landed = progress.durability.as_mut().and_then(|d| d.landed.take());
+            let (manifest, entries) = (progress.manifest.take(), progress.copied_entries);
             drop(progress);
             if result.is_ok() {
                 // The bytes landed; only the folder confirmation can still fail, so the step stays journalled either way.
                 #[cfg(test)]
                 super::preflight::run_after_rename(index);
-                let step = if moving { moved(from, to, identity) } else { undo::copied(from, to, identity) };
+                // The item as it landed, since another one can have its name by now. A plain rename remembers none.
+                let step = match (moving, landed) {
+                    (true, Some(after)) => Ok(undo::moved_with_identity(from, to, identity, after)),
+                    (true, None) => moved(&saved.step, from, to, identity).map(|(step, sure)| {
+                        *guessed = !sure;
+                        step
+                    }),
+                    (false, Some(created)) => Ok(undo::copied_as(from, to, identity, created)),
+                    (false, None) => Err(unproven(to)),
+                };
                 let flushed = durability.flush_dirs();
                 let mut step = step?;
+                if let Step::Copied { manifest: made, .. } = &mut step { *made = copymanifest::finish_complete(manifest, to, entries); }
                 if durability.rename_fat { super::super::fatnames::mark_step(&mut step); }
                 steps.push(step);
                 if flushed.is_err() {
                     return Err(error(to, super::super::durable::DIR_UNCONFIRMED));
                 }
-            } else if let Some(partial) = partial {
-                let mut step = undo::copied(from, &partial, identity)?;
+            } else if let Some(mut step) = partial {
                 if durability.rename_fat { super::super::fatnames::mark_step(&mut step); }
                 steps.push(step);
             }
@@ -94,14 +128,23 @@ pub(super) fn apply(
 
 // A same-folder move can land with a new inode (sshfs hard-link or copy fallback), so read the destination
 // directly without iomount's 5s limit and fall back to before only on a real I/O error.
-// A move across folders can cross drives (new dev and ino), so a failed read returns its error instead.
-fn moved(from: &Path, to: &Path, before: ItemIdentity) -> Result<Step, FleaError> {
-    if from.parent().is_some_and(|parent| to.parent() == Some(parent)) {
-        let after = inspect_after(to).unwrap_or_else(|| before.clone());
-        Ok(Step::Moved { from: from.to_path_buf(), to: to.to_path_buf(), before, after, rename_fat: false })
+// A move across folders returns the error of a failed read instead.
+// Another program can have the name by now. Its item is not the renamed one, so the step keeps what was renamed, and neither Undo
+// nor an older entry takes the other item for it. sshfs numbers the renamed item anew, and Undo finds it by its date and length.
+// A FUSE drive may number items by their names, so the number is the one of the first move, but another item there has it too.
+// The step then holds what was read, and the answer is false: it is no proof for an older step.
+fn moved(saved: &Step, from: &Path, to: &Path, before: ItemIdentity) -> Result<(Step, bool), FleaError> {
+    let now = if from.parent().is_some_and(|parent| to.parent() == Some(parent)) {
+        inspect_after(to)
     } else {
-        undo::moved(from, to, before)
-    }
+        Some(ItemIdentity::inspect(to)?)
+    };
+    let (after, sure) = match now {
+        Some(now) if before.unedited(&now) => (now, true),
+        Some(now) if matches!(saved, Step::Moved { after, .. } if after.unedited(&now)) && now.on_fuse(&iomount::mount_body()) => (now, false),
+        _ => (before.clone(), true),
+    };
+    Ok((undo::moved_with_identity(from, to, before, after), sure))
 }
 
 // Matches bulkrename::inspect_after: direct symlink_metadata with no timeout.

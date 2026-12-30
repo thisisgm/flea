@@ -2,15 +2,20 @@
 use super::leafclaim::{self, Refused};
 use super::pair::Freed;
 use super::{ItemIdentity, Step, PASTE_OP};
-use crate::backend::copyfile::{deep, stamps};
+use crate::backend::copymanifest::{self, Outcome};
 use crate::backend::link::{self, LinkKind, Unlike};
 use crate::backend::redo::undone_in;
-use crate::backend::renamecompat::rename_path;
+use crate::backend::renamecompat::rename_path_with_retry;
 use crate::backend::statx::fresh::Share;
 use crate::error::{from_io, FleaError};
 use std::fs::File;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+
+#[path = "undocopy.rs"]
+mod copied;
+use copied::remove_copied;
+#[cfg(test)]
+pub(crate) use copied::newer_inside;
 
 #[cfg(test)]
 pub(crate) fn reverse(step: &Step) -> Result<Option<(ItemIdentity, ItemIdentity)>, FleaError> {
@@ -48,18 +53,23 @@ pub(super) fn reverse_in(
             from, to, after, ..
         } => {
             let current = ItemIdentity::inspect_in(to, mounts)?;
-            if !after.same_item(&current) && !after.renumbered(&current, mounts) {
+            let same = after.same_item(&current);
+            if !same && !after.renumbered(&current, mounts) {
                 return Err(FleaError {
                     where_: "undo".into(),
                     path: to.to_string_lossy().into(),
                     msg: "the moved item was replaced, so undo left it in place".into(),
                 });
             }
-            rename_path(to, from)?;
-            return Ok(if after.unchanged_for_move(&current) {
-                Reversed::Moved(current, ItemIdentity::inspect_in(from, mounts)?)
-            } else {
-                Reversed::Done
+            let expected = if same { &current } else { after };
+            let published = rename_path_with_retry(to, from, expected, &mut true)?.map(|landed| landed.item);
+            if !after.unchanged_for_move(&current) {
+                return Ok(Reversed::Done);
+            }
+            let now = ItemIdentity::inspect_in(from, mounts)?;
+            return Ok(match current.put_back(published, now) {
+                Some(now) => Reversed::Moved(current, now),
+                None => Reversed::Done,
             });
         }
         Step::RemovedEmptyDir { path, mode } => {
@@ -79,11 +89,38 @@ pub(super) fn reverse_in(
         }
         // Newest first, and the first file that is not this copy's any more stops it, as a step each did.
         Step::Copied { .. } if super::list::is_list(step) => {
-            let mut files = super::list::List::open(step)?.backwards();
-            while let Some(file) = files.previous()? {
-                if let Step::Copied { to, created, .. } = &file {
-                    remove_copied(to, created, mounts)?;
+            let open = super::list::List::open_checked(step);
+            let mut files = open.map_err(|failure| {
+                freed.unsaved = failure.transient;
+                freed.damaged_list = !failure.transient;
+                failure.error
+            })?.backwards();
+            let (mut gone, mut end) = (0, files.place());
+            loop {
+                let file = match files.previous(files.count - gone) {
+                    Ok(Some(file)) => file,
+                    Ok(None) => break,
+                    Err(failure) => {
+                        freed.unsaved = failure.transient;
+                        freed.damaged_list = !failure.transient;
+                        if failure.transient && gone > 0 {
+                            freed.rest = Some(files.remaining(step, end, gone));
+                        }
+                        return Err(failure.error);
+                    }
+                };
+                if let Step::Copied { to, created, .. } = &file
+                    && let Err(error) = remove_copied(to, created, mounts, freed, None)
+                {
+                    // A file's returned identity cannot replace the list's cursor.
+                    freed.returned = None;
+                    // The files that are still there stay in the list for the next try.
+                    if freed.unsaved && gone > 0 {
+                        freed.rest = Some(files.remaining(step, end, gone));
+                    }
+                    return Err(error);
                 }
+                (gone, end) = (gone + 1, files.place());
             }
         }
         Step::Copied {
@@ -93,31 +130,18 @@ pub(super) fn reverse_in(
             merge,
             ..
         } => {
-            if let Some(handle) = manifest {
-                // The manifest names only what the copy made, so the coarse whole-tree checks below are skipped.
-
-                match crate::backend::copymanifest::remove_owned_in(handle, mounts) {
-                    crate::backend::copymanifest::Outcome::Done(report)
-                        if report.kept.is_empty() => {}
-                    crate::backend::copymanifest::Outcome::Done(report) => {
-                        return Err(crate::backend::copymanifest::undo_err(
-                            to,
-                            crate::backend::copymanifest::summarize(&report),
-                        ));
+            if *merge {
+                match manifest.as_ref().map(|handle| copymanifest::remove_owned_in(handle, mounts, &mut freed.copies)) {
+                    Some(Outcome::Done(report)) if report.kept.is_empty() => {}
+                    Some(Outcome::Done(report)) => {
+                        // What went is skipped by the next try, so the rest can still go then.
+                        freed.unsaved = report.unsaved;
+                        return Err(copymanifest::undo_err(to, copymanifest::summarize(&report)));
                     }
-                    // A merge top already existed, so a fallback refuses instead of taking it for something the copy made.
-                    crate::backend::copymanifest::Outcome::Fallback if *merge => {
-                        return Err(crate::backend::mergeapply::merge_foreign_undo(to))
-                    }
-                    // Unreadable before anything went: today's check, never a wider delete.
-                    crate::backend::copymanifest::Outcome::Fallback => {
-                        remove_copied(to, created, mounts)?
-                    }
+                    _ => return Err(crate::backend::mergeapply::merge_foreign_undo(to)),
                 }
-            } else if *merge {
-                return Err(crate::backend::mergeapply::merge_foreign_undo(to));
             } else {
-                remove_copied(to, created, mounts)?;
+                remove_copied(to, created, mounts, freed, manifest.as_ref())?;
             }
         }
         Step::MadeDir { path, identity } => {
@@ -172,37 +196,6 @@ pub(super) fn reverse_in(
     Ok(Reversed::Done)
 }
 
-// Today's whole-tree check, kept for successes and for a manifest that never verified a record.
-fn remove_copied(to: &PathBuf, created: &ItemIdentity, mounts: &str) -> Result<(), FleaError> {
-    let left = |path: &Path, what: &str| FleaError {
-        where_: "undo".into(),
-        path: path.display().to_string(),
-        msg: format!("{what} changed since this operation, so undo left it in place"),
-    };
-    if !created.unchanged_for_move(&created.asked_in(to, mounts)?) {
-        return Err(left(to, "the copied item"));
-    }
-    let share = created.share(mounts);
-    if created.is_dir() && share != Share::Other {
-        // What the walk below notes is asked for again right before each item goes.
-        stamps::begin();
-        stamps::on(true, || share);
-    }
-    let newer = newer_inside(to, created.changed);
-    let seen = stamps::take();
-    let inside = "something inside the copied folder";
-    if let Some(newer) = newer? {
-        return Err(left(&newer, inside));
-    }
-    if seen.is_none() {
-        return remove(to);
-    }
-    deep::remove_counting(to, false, &mut 0, seen.as_ref()).map_err(|e| match deep::is_changed(&e) {
-        true => left(to, inside),
-        false => from_io("undo", &to.display().to_string(), &e),
-    })
-}
-
 fn remove_new_file(
     path: &Path,
     identity: &ItemIdentity,
@@ -237,40 +230,6 @@ fn remove_new_file(
         Refused::Replaced => changed(),
         kept => refuse(format!("the new file changed since creation: {kept}")),
     })
-}
-
-// Issue 111: a directory keeps its own ctime while a file inside it is edited, and the copy sets the root mode last, so the root identity alone cannot prove the tree untouched.
-pub(crate) fn newer_inside(
-    root: &std::path::Path,
-    copied: (i64, i64),
-) -> Result<Option<PathBuf>, FleaError> {
-    let meta = root
-        .symlink_metadata()
-        .map_err(|e| from_io("undo", &root.to_string_lossy(), &e))?;
-    if !meta.is_dir() || meta.file_type().is_symlink() {
-        return Ok(None);
-    }
-    let entries =
-        std::fs::read_dir(root).map_err(|e| from_io("undo", &root.to_string_lossy(), &e))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| from_io("undo", &root.to_string_lossy(), &e))?;
-        let path = entry.path();
-        let meta = path
-            .symlink_metadata()
-            .map_err(|e| from_io("undo", &path.to_string_lossy(), &e))?;
-        stamps::note(&path, &meta);
-        // corner: a change after this walk, or inside the filesystem timestamp granularity such as tmpfs, goes unseen.
-        if (meta.ctime(), meta.ctime_nsec()) > copied {
-            return Ok(Some(path));
-        }
-        if meta.is_dir()
-            && !meta.file_type().is_symlink()
-            && let Some(found) = newer_inside(&path, copied)?
-        {
-            return Ok(Some(found));
-        }
-    }
-    Ok(None)
 }
 
 // Only ever a path this operation itself created, so a directory it made is removed with its contents.

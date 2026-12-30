@@ -1,11 +1,18 @@
 use super::stamps::{self, Stamps};
 use super::{copy_any, deep, landed, sync, touch, Progress};
+
+#[path = "copytakeback.rs"]
+mod takeback;
+pub(crate) use takeback::{take_back_copy, Made};
 use crate::backend::{
+    copymanifest::Verdict,
     durable,
-    renamecompat::{try_rename_noreplace, RenameFail},
+    renamecompat::{RenameFail, try_rename_noreplace},
+    undo::{ItemIdentity, leafclaim},
 };
 use crate::error::{from_io, FleaError};
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
 // Test builds only: move_any's rename answers EXDEV, so a folder takes the cross-device half on one filesystem.
 #[cfg(test)]
@@ -68,27 +75,102 @@ pub(crate) fn move_cross_device(src: &Path, dst: &Path, p: &mut Progress) -> Res
 }
 
 pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), Unmoved> {
+    p.for_move = true;
     copy_any(src, dst, p).map_err(|error| Unmoved {
         error,
         copy_to_undo: false,
         retry_safe: p.partial.is_none() && !p.unverified_remnant(),
     })?;
     let seen = stamps::take();
+    let mut published = p.durability.as_mut().and_then(|d| d.landed.take());
+    if let Err(error) = all_shown(p, dst) {
+        let copy_to_undo = retain_copy(p, dst, published);
+        return Err(Unmoved { error, copy_to_undo, retry_safe: false });
+    }
     // An unconfirmed copy is journaled like a partial one, so undo can take it back while the source stays whole.
     if let Err(e) = confirm_dest(p, dst) {
-        p.partial = Some(dst.to_path_buf());
-        return Err(Unmoved { error: e, copy_to_undo: true, retry_safe: false });
+        let copy_to_undo = retain_copy(p, dst, published);
+        return Err(Unmoved { error: e, copy_to_undo, retry_safe: false });
     }
-    if let Err(e) = finish_move(src, dst, seen.as_ref(), p.durability.as_deref_mut()) {
+    if let Err(mut failure) = check_source(src, seen.as_ref(), p.cancel) {
+        failure.copy_to_undo = retain_copy(p, dst, published);
+        return Err(failure);
+    }
+    if let Err(error) = verify_copied_tree(p, dst, &mut published) {
+        let copy_to_undo = retain_copy(p, dst, published);
+        return Err(Unmoved { error, copy_to_undo, retry_safe: false });
+    }
+    let made = Made { records: p.manifest.as_mut() };
+    if let Err(e) = remove_published_move(src, dst, seen.as_ref(), p.durability.as_deref_mut(), (published.as_ref(), made)) {
         if e.copy_to_undo {
-            p.partial = Some(dst.to_path_buf());
+            retain_copy(p, dst, published);
         }
         return Err(e);
+    }
+    if let Some(durability) = p.durability.as_mut() {
+        durability.landed = published;
     }
     if let Some(parent) = src.parent() {
         touch(p, parent);
     }
     Ok(())
+}
+
+// A link that the drive hides can be another program's by now, and then the source is the only one there is.
+pub(crate) fn all_shown(p: &Progress, dst: &Path) -> Result<(), FleaError> {
+    if !p.unverified_remnant() {
+        return Ok(());
+    }
+    Err(FleaError {
+        where_: "move".into(),
+        path: flea::bytename::path_text(dst).into_owned(),
+        msg: "the drive did not show where a copied link leads; both kept".into(),
+    })
+}
+
+pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut Option<ItemIdentity>) -> Result<(), FleaError> {
+    if p.tree.is_none() || published.as_ref().is_some_and(|item| !item.is_dir()) {
+        return Ok(());
+    }
+    let cancel = p.cancel;
+    let checked = match p.manifest.as_mut().map_or(Verdict::Fallback, |writer| writer.verify(dst, cancel)) {
+        Verdict::Verified(refreshed) => {
+            if refreshed.is_some() {
+                *published = refreshed;
+            }
+            Ok(())
+        }
+        Verdict::Fallback => Err(std::io::Error::other(takeback::MISSING_RECORDS)),
+        Verdict::ContentUnverified => {
+            p.note_unverified_remnant();
+            *published = None;
+            Err(super::deep::changed_since())
+        }
+        Verdict::Rejected(error, restored) => {
+            if restored.is_some() {
+                *published = restored;
+            }
+            Err(error)
+        }
+    };
+    checked.map_err(|error| {
+        if error.kind() == std::io::ErrorKind::Interrupted && super::cancelled(p) {
+            return FleaError { where_: "move".into(), ..super::cancel_err(dst) };
+        }
+        let mut reported = from_io("move", &flea::bytename::path_text(dst), &error);
+        reported.msg.push_str("; both kept");
+        reported
+    })
+}
+
+fn retain_copy(p: &mut Progress, dst: &Path, published: Option<ItemIdentity>) -> bool {
+    match (p.durability.as_mut(), published) {
+        (Some(durability), Some(identity)) => durability.landed = Some(identity),
+        (None, _) => {}
+        _ => return false,
+    }
+    p.partial = Some(dst.to_path_buf());
+    true
 }
 
 // Where a move's removal of its source stopped: before anything went, at a failed look (nothing went, and the copy
@@ -108,25 +190,57 @@ pub(crate) struct Unmoved {
 }
 
 // A source wholly kept takes its copy back; one removed partway leaves the copy as the only whole one.
+#[cfg(test)]
 pub(crate) fn finish_move(
     src: &Path,
     dst: &Path,
     seen: Option<&Stamps>,
     durability: Option<&mut durable::Durability>,
 ) -> Result<(), Unmoved> {
-    // The source goes only while the destination shows the same kind and, for a file, every byte.
-    if let Err(e) = landed::same_as_source(src, dst) {
-        return Err(Unmoved {
-            error: e.error("move", dst),
-            copy_to_undo: true,
-            retry_safe: false,
-        });
-    }
+    check_source(src, seen, &AtomicBool::new(false))?;
+    remove_published_move(src, dst, seen, durability, (None, Made::default()))
+}
+
+// One file: a folder comes with what its copy made, and goes through move_cross_device_checked.
+pub(crate) fn finish_published_move(
+    src: &Path,
+    dst: &Path,
+    seen: Option<&Stamps>,
+    durability: Option<&mut durable::Durability>,
+    published: Option<&ItemIdentity>,
+) -> Result<(), Unmoved> {
+    check_source(src, seen, &AtomicBool::new(false))?;
+    remove_published_move(src, dst, seen, durability, (published, Made::default()))
+}
+
+fn check_source(src: &Path, seen: Option<&Stamps>, cancel: &AtomicBool) -> Result<(), Unmoved> {
     // Anything added or edited since the copy read it has no other home, so both names stay.
-    if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(src)) {
+    seen.map_or(Ok(()), |seen| seen.unchanged(src, cancel)).map_err(|error| Unmoved {
+        error: both_kept(src, &error), copy_to_undo: true, retry_safe: false,
+    })
+}
+
+fn remove_published_move(
+    src: &Path,
+    dst: &Path,
+    seen: Option<&Stamps>,
+    durability: Option<&mut durable::Durability>,
+    (published, made): (Option<&ItemIdentity>, Made<'_>),
+) -> Result<(), Unmoved> {
+    let copied = landed::same_as_source(src, dst).map_err(|e| Unmoved {
+        error: e.error("move", dst),
+        copy_to_undo: published.is_none() && durability.is_none(),
+        retry_safe: false,
+    })?;
+    let current = ItemIdentity::record(&copied);
+    if published.map_or(durability.is_some(), |was| !was.unchanged_for_move(&current)) {
         return Err(Unmoved {
-            error: both_kept(src, &e),
-            copy_to_undo: true,
+            error: FleaError {
+                where_: "move".into(),
+                path: dst.to_string_lossy().into(),
+                msg: "the destination changed during the move; both kept".into(),
+            },
+            copy_to_undo: false,
             retry_safe: false,
         });
     }
@@ -137,15 +251,28 @@ pub(crate) fn finish_move(
             copy_to_undo: false,
             retry_safe: false,
         }),
-        Err(Unremoved::Whole(error)) => {
-            let copy_to_undo = deep::remove_deep(dst, true).is_err();
-            if let (false, Some(durability)) = (copy_to_undo, durability) {
-                durability.forget_tree(dst);
-            }
+        Err(Unremoved::Whole(mut error)) => {
+            let retry_safe = match take_back_copy(dst, published.unwrap_or(&current), made) {
+                Ok(()) => {
+                    if let Some(durability) = durability {
+                        durability.forget_tree(dst);
+                    }
+                    true
+                }
+                Err(leafclaim::Refused::Replaced) => {
+                    error.msg.push_str("; the destination changed, so it was left alone");
+                    false
+                }
+                Err(cleanup) => {
+                    error.msg.push_str(&format!("; the copy could not be removed: {cleanup}"));
+                    false
+                }
+            };
+            // A name we could not take back may now belong to someone else. Do not journal it for deletion.
             Err(Unmoved {
                 error,
-                copy_to_undo,
-                retry_safe: !copy_to_undo,
+                copy_to_undo: false,
+                retry_safe,
             })
         }
     }

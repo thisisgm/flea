@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 mod delivery;
 pub(in crate::backend) use delivery::{read_busy, Delivery, ReadLaunch, ReadLaunchError, ReadTask};
 // How often a waiting call looks at its cancel.
-const STOP_POLL: Duration = Duration::from_millis(25);
+pub(super) const STOP_POLL: Duration = Duration::from_millis(25);
 
 // Resets a remote read's silence clock whenever one item answers, and tells workers when the caller gave up.
 pub(crate) struct Pace {

@@ -759,8 +759,8 @@ fn a_failed_cap_syncfs_keeps_all_sixty_four_sources_and_journals_partials() {
 
 // A staged copy that no longer shows every byte keeps its source and journals the copy, so undo can take it back.
 #[test]
-fn a_batch_copy_shown_short_keeps_the_source_and_journals_the_copy() {
-    use crate::backend::{durable, undo::Journal};
+fn a_batch_copy_shortened_after_publish_keeps_both_and_journals_neither() {
+    use crate::backend::durable;
     durable::test_reset();
     let d = TestDir::new("movebatch-short");
     let (srcdir, out) = (d.dir("src"), d.dir("out"));
@@ -780,10 +780,7 @@ fn a_batch_copy_shown_short_keeps_the_source_and_journals_the_copy() {
     let lines = items(rx);
     assert_eq!((lines.len(), lines[0].1, lines[0].2.as_str()), (1, false, crate::backend::copyfile::landed::FILE_UNCONFIRMED));
     assert_eq!(std::fs::read_to_string(&src).unwrap(), "body", "the source stays");
-    assert!(matches!(&steps[..], [Step::Copied { .. }]), "the short copy journals a Copied step");
-    let mut journal = Journal::new();
-    journal.push(crate::backend::undo::Entry { op: "move".to_string(), steps });
-    journal.undo().unwrap();
-    assert!(!out.join("f0.txt").exists() && src.exists(), "undo takes the copy back and keeps the source");
+    assert!(steps.is_empty(), "an edited destination cannot be offered for deletion");
+    assert_eq!(std::fs::read_to_string(out.join("f0.txt")).unwrap(), "bo");
     durable::test_reset();
 }

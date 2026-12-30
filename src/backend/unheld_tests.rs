@@ -130,7 +130,7 @@ fn a_move_onto_a_drive_without_links_copies_the_rest_keeps_its_source_and_names_
     let flag = AtomicBool::new(false);
     let mut sink = |_: u64, _: u64| {};
     fat(true);
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: true };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: true, copied_entries: 0 };
     let outcome = move_cross_device(&src, &moved, &mut p);
     fat(false);
     let error = outcome.expect_err("a move never drops a link to succeed");
@@ -256,7 +256,7 @@ fn a_walk_that_ends_on_its_own_error_keeps_no_refusal() {
     let order: Vec<String> = std::fs::read_dir(&src).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     super::test_refuse(&[(order[0].as_str(), EOPNOTSUPP), (order[1].as_str(), EACCES)]);
     let (flag, mut sink) = (AtomicBool::new(false), |_: u64, _: u64| {});
-    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false };
+    let mut p = Progress { cancel: &flag, on_bytes: &mut sink, partial: None, tree: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     let r = copy_any(&src, &d.dir("out").join("tree"), &mut p);
     super::test_refuse(&[]);
     assert_eq!(r.map_err(|e| e.msg), Err("permission denied".to_string()), "the second entry ends the walk with its own error");

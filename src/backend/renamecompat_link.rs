@@ -3,7 +3,7 @@ use super::*;
 use crate::backend::iomount::mountinfo;
 use crate::backend::statx::fresh::{ask_nfs, Share};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
-use std::sync::atomic::AtomicU8;
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
 const PROBE_TRIES: usize = 8;
 static PROBE_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -211,7 +211,7 @@ pub(super) fn rename_unflagged(from: &Path, to: &Path) -> Result<(), FleaError> 
     match noreplace_fallback(from, to, false) {
         Ok(()) => Ok(()),
         Err(RenameFail::CopyEligible(_)) => {
-            copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item, &mut true)
+            copy_then_remove_with(from, to, &AtomicBool::new(false), (Source::Item, None), &mut true).map(|_| ())
         }
         Err(RenameFail::Hard(error) | RenameFail::Linked(error)) => Err(refused(to, &error)),
     }

@@ -67,7 +67,7 @@ mod tests {
         let entry = Entry { op: "rename".into(), steps: vec![moved(&from, &to, before).unwrap()] };
         assert!(push_entry(&shared, &entry).is_ok());
 
-        let (entry, order) = claim_undo_matching(&shared, None).unwrap().unwrap();
+        let (entry, order) = claim_undo_matching(&shared, None, true).unwrap().unwrap();
         assert!(put_back(&shared, Some(&entry), &[], order).unwrap());
         let sidecar = dir.join(FILE);
         assert!(sidecar.is_file());
@@ -80,7 +80,7 @@ mod tests {
             fs::rename(replacement, path).unwrap();
         }
 
-        let (next, next_order) = claim_undo_matching(&shared, None).unwrap().unwrap();
+        let (next, next_order) = claim_undo_matching(&shared, None, true).unwrap().unwrap();
         assert_eq!(next, entry);
         assert_eq!(next_order.generation, order.generation);
         assert_ne!(next_order.sequence, order.sequence);

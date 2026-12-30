@@ -14,14 +14,14 @@ const FIRST_PRINTABLE: u8 = 0x20;
 
 // What a step field holds; Filled and Texts are written only when they hold something.
 #[derive(Clone, Copy)]
-enum Is { Path, Text, Filled, Texts, Link, Id, U32, U64, Nonce, One, Born, Raw }
+enum Is { Path, Text, Filled, Texts, Link, Id, U32, U64, Nonce, Tree, One, Born, Raw }
 
 // Name, shape, and whether the writer always writes it, in the order the encoders write them.
 type Field = (&'static str, Is, bool);
 
 const MOVED: &[Field] = &[("from", Is::Path, true), ("to", Is::Path, true), ("before", Is::Id, true), ("after", Is::Id, true), ("fat", Is::One, false)];
 const COPIED: &[Field] = &[("from", Is::Path, true), ("to", Is::Path, true), ("src", Is::Id, true), ("made", Is::Id, true),
-    ("nonce", Is::Nonce, false), ("merge", Is::One, false), ("fat", Is::One, false)];
+    ("nonce", Is::Nonce, false), ("tree", Is::Tree, false), ("merge", Is::One, false), ("fat", Is::One, false)];
 const LINKED: &[Field] = &[("path", Is::Path, true), ("id", Is::Id, true), ("src", Is::Path, true), ("kind", Is::Link, true)];
 const MADE: &[Field] = &[("path", Is::Path, true), ("id", Is::Id, true)];
 const TRASHED: &[Field] = &[("path", Is::Path, true), ("uri", Is::Text, true), ("before", Is::Texts, false), ("time", Is::Filled, false), ("dir", Is::Id, false)];
@@ -226,6 +226,7 @@ impl<'a> Cursor<'a> {
             Is::U32 => self.small().map(drop),
             Is::U64 => self.number().map(drop),
             Is::Nonce => self.number().map(|nonce| self.nonces.push(nonce)),
+            Is::Tree => self.list(depth, 4, |c| c.number().map(drop)),
             Is::One => self.number().filter(|one| *one == 1).map(drop),
             Is::Born => self.born(depth),
             Is::Raw => match self.lit("null") {

@@ -36,6 +36,7 @@ fn files_just_under_a_slice_confirm_every_slice_of_bytes_not_every_64_files() {
             manifest: None,
             durability: Some(&mut durability),
             for_move: false,
+            copied_entries: 0,
         };
         crate::backend::copyfile::copy_any(&src, &out.join(format!("m{n}.bin")), &mut p)
             .expect("copy");
@@ -88,6 +89,7 @@ fn files_that_confirmed_their_own_slices_add_no_held_bytes() {
             manifest: None,
             durability: Some(&mut durability),
             for_move: false,
+            copied_entries: 0,
         };
         crate::backend::copyfile::copy_any(&src, &out.join(format!("b{n}.bin")), &mut p)
             .expect("copy");
@@ -131,6 +133,7 @@ fn small_files_still_confirm_once_per_64() {
             manifest: None,
             durability: Some(&mut durability),
             for_move: false,
+            copied_entries: 0,
         };
         crate::backend::copyfile::copy_any(&src, &out.join(format!("s{n}.txt")), &mut p)
             .expect("copy");
@@ -150,6 +153,7 @@ fn small_files_still_confirm_once_per_64() {
         manifest: None,
         durability: Some(&mut durability),
         for_move: false,
+        copied_entries: 0,
     };
     crate::backend::copyfile::copy_any(&src, &out.join("last.txt"), &mut p).expect("copy");
     drop(p);

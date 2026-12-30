@@ -1,9 +1,7 @@
 // The copy primitives every transfer is built from: streaming, symlink-preserving, and refusing to overwrite.
-use super::copystage::Folder;
-use super::unheld::Kind;
 use crate::error::{from_io, FleaError};
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +11,9 @@ pub(super) use super::copyread::test_take_buffers;
 #[cfg(test)]
 use super::copyread::CHUNK;
 pub use movement::move_any;
-pub(crate) use movement::{finish_move, movable, move_cross_device_checked, remove_moved, Unmoved, Unremoved};
+pub(crate) use movement::{finish_published_move, movable, move_cross_device_checked, remove_moved, take_back_copy, Made, Unmoved, Unremoved};
+#[cfg(test)]
+pub(crate) use movement::finish_move;
 pub(crate) use movement::force_exdev;
 #[cfg(test)]
 pub(crate) use movement::{move_cross_device, test_before_remove, test_force_exdev};
@@ -44,6 +44,8 @@ pub struct Progress<'a> {
     pub durability: Option<&'a mut super::durable::Durability>,
     // True when the copy is a move's first half, so the sentence naming what a drive refused says moved.
     pub for_move: bool,
+    // How many items a folder copy made, its root among them. An item gone from the copy leaves no newer time behind.
+    pub copied_entries: usize,
 }
 
 pub fn cancelled(p: &Progress) -> bool {
@@ -101,17 +103,6 @@ pub fn copy_file(src: &Path, dst: &Path, total: u64, p: &mut Progress) -> Result
     copy_file_at(here(src), here(dst), total, p, false)
 }
 
-#[cfg(test)]
-thread_local! {
-    static STUCK_FOLDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-// The next failed staged folder on this thread stays, as one whose removal the drive refuses would.
-#[cfg(test)]
-pub(crate) fn test_stuck_folder() {
-    STUCK_FOLDER.with(|v| v.set(true));
-}
-
 fn copy_err(path: &Path, msg: &str) -> FleaError {
     FleaError {
         where_: "copy".to_string(),
@@ -145,7 +136,6 @@ fn mode_for_source(magic: Option<i64>, mode: u32, is_dir: bool) -> u32 {
 
 // One mtime set for the mtime a copy carries, best effort, so a refusing filesystem keeps today's time rather than failing; false when it answered EACCES.
 fn keep_mtime(w: &std::fs::File, src_meta: &std::fs::Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt;
     use std::time::{Duration, UNIX_EPOCH};
     let time = if src_meta.mtime() >= 0 {
         UNIX_EPOCH.checked_add(Duration::new(
@@ -195,54 +185,6 @@ fn left_partial(p: &mut Progress, dst: &Path, e: FleaError) -> FleaError {
     e
 }
 
-// A staged folder that failed goes whole, so its name never holds part of a tree; one that will not go is journaled.
-fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, e: FleaError) -> FleaError {
-    let leaf = folder
-        .at()
-        .file_name()
-        .map(|leaf| dst.named.with_file_name(leaf));
-    #[cfg(test)]
-    let removed = if STUCK_FOLDER.with(|v| v.replace(false)) {
-        Err(())
-    } else {
-        remove_tree(folder.at())
-    };
-    #[cfg(not(test))]
-    let removed = remove_tree(folder.at());
-    p.partial = removed.err().and(leaf);
-    // This folder's own manifest names paths that never existed, so undo judges the sibling whole; a merge keeps its records.
-    if p.partial.is_some() && p.manifest.as_ref().is_some_and(|m| m.root() == dst.named) {
-        p.manifest = None;
-    }
-    if let Some(durability) = p.durability.as_mut() {
-        if removed.is_ok() {
-            // The staged tree also contained any unfinished child publishes.
-            durability.unverified_remnant = false;
-        }
-        durability.forget_tree(dst.named);
-    }
-    e
-}
-
-// A symlink is copied as a symlink and never followed, matching cp -a and every file manager in the parity audit.
-fn copy_symlink_at(src: At, dst: At, p: &mut Progress) -> Result<(), FleaError> {
-    let target = std::fs::read_link(src.at)
-        .map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
-    super::unheld::fault(dst.named, Kind::Link)
-        .and_then(|()| std::os::unix::fs::symlink(&target, dst.at))
-        .map_err(|e| {
-            super::unheld::refused(Kind::Link, &e, dst, p.tree.is_some().then_some(src.at))
-        })?;
-    super::tags::copy_tags(src.at, dst.at);
-    if let Some(writer) = p.manifest.as_mut() {
-        writer.record_stat(dst.at, dst.named);
-    }
-    if let Some(parent) = dst.named.parent() {
-        touch(p, parent);
-    }
-    Ok(())
-}
-
 // Copies any node or tree to a destination that must be free.
 pub fn copy_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
     copy_seen(src, dst, p, None)
@@ -257,7 +199,9 @@ pub(crate) fn copy_seen(
 ) -> Result<(), FleaError> {
     if let Some(durability) = p.durability.as_mut() {
         durability.unverified_remnant = false;
+        durability.landed = None;
     }
+    p.copied_entries = 0;
     // A move whose source its folder will not give up fails before the first byte, with the source whole.
     if p.for_move {
         movable(src)?;
@@ -279,9 +223,18 @@ pub(crate) fn copy_seen(
         Some(e) => {
             stamps::take();
             p.partial = Some(dst.to_path_buf());
+            root::want_records(p);
             Err(e)
         }
-        None => Ok(()),
+        None => {
+            // Undo removes what a finished copy names, so one with a link that the drive hides names nothing.
+            if !p.for_move && p.unverified_remnant()
+                && let Some(durability) = p.durability.as_mut()
+            {
+                durability.landed = durability.landed.take().map(super::undo::ItemIdentity::unproven);
+            }
+            Ok(())
+        }
     }
 }
 
@@ -328,7 +281,7 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
         stamps::note(src.named, &meta);
     }
     if meta.file_type().is_symlink() {
-        return copy_symlink_at(src, dst, p);
+        return link::copy_symlink_at(src, dst, p);
     }
     if meta.is_dir() {
         return tree::copy_dir_at(src, dst, p, inside);
@@ -339,18 +292,22 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
     // A fifo, a socket and a device node are the rest, and none of them has contents copy_file could
     // stream: the fifo's open waits, the socket's fails, and the device's would never end.
     crate::backend::copynode::copy_node(&meta, src.at, dst, p.tree.is_some().then_some(src.at))?;
-    if let Some(writer) = p.manifest.as_mut() {
-        writer.record_stat(dst.at, dst.named);
-    }
+    landed::made(p, dst, |made| {
+        let same = made.file_type() == meta.file_type() && made.rdev() == meta.rdev();
+        if same { link::Seen::Ours } else { link::Seen::Replaced }
+    })?;
     if let Some(parent) = dst.named.parent() {
         touch(p, parent);
     }
     Ok(())
 }
 
-// A 0500 copy refuses removal, so a folder this run made takes the owner's bits where its mode refuses; see deeptree.rs.
-pub(super) fn remove_tree(at: &Path) -> Result<(), ()> {
-    deep::remove_deep(at, true).map_err(|_| ())
+pub(super) fn remember_landed(p: &mut Progress, meta: &std::fs::Metadata) {
+    if (p.for_move || p.tree.is_none())
+        && let Some(durability) = p.durability.as_mut()
+    {
+        durability.landed = Some(super::undo::ItemIdentity::record(meta));
+    }
 }
 
 // The path that reaches a held directory through this process's own descriptor table, so no rename of
@@ -378,10 +335,23 @@ fn cancel_err(path: &Path) -> FleaError {
 
 #[path = "copykernel.rs"]
 mod kernel;
+#[path = "copylink.rs"]
+mod link;
+#[cfg(test)]
+pub(crate) use link::test_after_link;
 #[path = "copymove.rs"]
 mod movement;
+pub(crate) use movement::{all_shown, verify_copied_tree};
+#[path = "copyproof.rs"]
+pub(super) mod proof;
+
 #[path = "copyregular.rs"]
 mod regular;
+#[path = "copyroot.rs"]
+mod root;
+use root::{cancel_folder, cleanup_error, kept_cleanup, drop_folder, mark_newest, remember_root};
+#[cfg(test)]
+pub(crate) use root::{test_after_publish, test_fail_keep, test_fail_settled, test_stuck_folder};
 #[path = "copyspace.rs"]
 mod space;
 #[path = "copystream.rs"]

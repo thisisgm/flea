@@ -94,14 +94,20 @@ impl MergeBatch {
                 self.pending.push(MergePending { staged, rel, kept });
                 Ok(())
             }
-            Err(fail) => {
+            Err(mut fail) => {
+                let cancelled = land.cancel.load(Ordering::Relaxed)
+                    || crate::backend::collide::cancelled(&fail.error.msg);
                 if let Some(path) = fail.partial {
-                    land.steps.extend(undo::copied(src, &path, source));
+                    match fail.published.as_ref().and_then(|published| super::stage::copy_step(src, &path, &source, published)) {
+                        Some(step) => land.steps.push(step),
+                        None if crate::backend::collide::cancelled(&fail.error.msg) => {}
+                        None => fail.error.msg = crate::backend::ops::unjournaled_partial(
+                            &fail.error.msg, &path, "the destination could not be verified",
+                        ),
+                    }
                 }
                 self.close(land.steps, land.ctx, counts);
-                if land.cancel.load(Ordering::Relaxed)
-                    || crate::backend::collide::cancelled(&fail.error.msg)
-                {
+                if cancelled {
                     return Err(fail.error);
                 }
                 counts.failed.push(format!("{rel}: {}", fail.error.msg));
@@ -130,7 +136,7 @@ impl MergeBatch {
             let dsts: Vec<PathBuf> = self.pending.iter().map(|i| i.staged.dst.clone()).collect();
             if confirm_run(durability, &dsts).is_err() {
                 for item in self.pending.drain(..) {
-                    steps.extend(undo::copied(&item.staged.src, &item.staged.dst, item.staged.source));
+                    steps.extend(item.staged.copy_step());
                     counts.failed.push(format!("{}: {}", item.rel, DIR_UNCONFIRMED));
                 }
             } else {
@@ -138,15 +144,18 @@ impl MergeBatch {
                     let s = item.staged;
                     let name = s.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     match finish_staged(&s, &name, durability) {
-                        StagedFinish::Moved => record_moved(&s.src, &s.dst, s.source, &item.rel, item.kept, steps, counts),
+                        StagedFinish::Moved => {
+                            let step = undo::moved_with_identity(&s.src, &s.dst, s.source, s.published);
+                            add_moved(step, item.kept, steps, counts);
+                        }
                         StagedFinish::Changed(reason) | StagedFinish::Unverified(reason) => {
-                            steps.extend(undo::copied(&s.src, &s.dst, s.source));
+                            steps.extend(s.copy_step());
                             counts.failed.push(format!("{}: {reason}", item.rel));
                         }
                         StagedFinish::Gone(reason) => counts.failed.push(format!("{}: {reason}", item.rel)),
                         StagedFinish::Failed(crate::backend::copyfile::Unmoved { error, copy_to_undo, .. }) => {
                             if copy_to_undo {
-                                steps.extend(undo::copied(&s.src, &s.dst, s.source));
+                                steps.extend(s.copy_step());
                             }
                             counts.failed.push(format!("{}: {}", item.rel, error.msg));
                         }
@@ -170,15 +179,15 @@ fn record_moved(
     counts: &mut Counts,
 ) {
     match undo::moved(src, to, source) {
-        Ok(step) => {
-            steps.push(step);
-            counts.merged += 1;
-            if kept {
-                counts.kept_both += 1;
-            }
-        }
+        Ok(step) => add_moved(step, kept, steps, counts),
         Err(e) => counts.failed.push(format!("{rel}: {}", e.msg)),
     }
+}
+
+fn add_moved(step: Step, kept: bool, steps: &mut Vec<Step>, counts: &mut Counts) {
+    steps.push(step);
+    counts.merged += 1;
+    counts.kept_both += usize::from(kept);
 }
 
 #[cfg(test)]

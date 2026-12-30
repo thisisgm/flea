@@ -43,6 +43,7 @@ fn download_flushes_durable_dest_and_handles_special_names() {
                 manifest: None,
                 durability: Some(&mut dur),
                 for_move: false,
+                copied_entries: 0,
             };
             copy_any(&src, &dst, &mut p).unwrap();
             assert_eq!(fs::read(&dst).unwrap(), b"special-payload");
@@ -60,9 +61,9 @@ fn download_flushes_durable_dest_and_handles_special_names() {
 }
 
 #[test]
-fn concurrent_destination_is_never_overwritten_and_temp_is_removed() {
+fn concurrent_destination_is_never_overwritten() {
     run_in_child(
-        "concurrent_destination_is_never_overwritten_and_temp_is_removed",
+        "concurrent_destination_is_never_overwritten",
         "appear",
         |root| {
             test_set_min_bytes(Some(1));
@@ -86,15 +87,13 @@ fn concurrent_destination_is_never_overwritten_and_temp_is_removed() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
-            assert_eq!(err.msg, "already exists");
+            assert!(err.msg.starts_with("already exists"));
             assert_eq!(fs::read(&dst).unwrap(), b"existing-winner");
-            assert!(!fs::read_dir(&remote_dir).unwrap().any(|e| e
-                .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .starts_with(PREFIX)));
+            let stage = p.partial.expect("the remote stage is retained");
+            assert_eq!(fs::read(stage).unwrap(), b"incoming-upload");
 
             // Download race: local destination appears while gio copy runs.
             let dl = local_dir.join("dl.bin");
@@ -107,6 +106,7 @@ fn concurrent_destination_is_never_overwritten_and_temp_is_removed() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&dst, &dl, &mut p).unwrap_err();
             assert_eq!(err.msg, "already exists");
@@ -144,13 +144,15 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             assert!(
                 err.path.ends_with("big.bin") && err.msg.contains("No space left on device"),
                 "{err:?}"
             );
-            assert!(!dst.exists() && fs::read_dir(&local_dir).unwrap().next().is_none());
+            assert!(!dst.exists());
+            assert!(p.partial.is_none() && fs::read_dir(&local_dir).unwrap().next().is_none());
 
             unsafe { env::set_var("FAKE_GIO_MODE", "short") };
             let mut p = Progress {
@@ -161,6 +163,7 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             assert!(err.path.ends_with("big.bin"), "{err:?}");
@@ -178,6 +181,7 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             assert_eq!(err.msg, "changed during the copy");
@@ -187,9 +191,9 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
 }
 
 #[test]
-fn cancel_mid_copy_kills_gio_and_leaves_no_temp_file() {
+fn cancel_mid_copy_kills_gio_and_reports_unverified_stage() {
     run_in_child(
-        "cancel_mid_copy_kills_gio_and_leaves_no_temp_file",
+        "cancel_mid_copy_kills_gio_and_reports_unverified_stage",
         "cancel",
         |root| {
             test_set_min_bytes(Some(1));
@@ -197,9 +201,9 @@ fn cancel_mid_copy_kills_gio_and_leaves_no_temp_file() {
             let local_dir = root.join("local");
             fs::create_dir_all(&remote_dir).unwrap();
             fs::create_dir_all(&local_dir).unwrap();
-            let src = local_dir.join("c.bin");
+            let src = remote_dir.join("c.bin");
             fs::write(&src, b"cancel-me").unwrap();
-            let dst = remote_dir.join("c.bin");
+            let dst = local_dir.join("c.bin");
             let cancel = std::sync::Arc::new(AtomicBool::new(false));
             let flag = std::sync::Arc::clone(&cancel);
             let ready = root.join("ready");
@@ -221,14 +225,14 @@ fn cancel_mid_copy_kills_gio_and_leaves_no_temp_file() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             let err = copy_any(&src, &dst, &mut p).unwrap_err();
             waiter.join().unwrap();
-            assert_eq!(err.msg, "cancelled");
-            assert!(
-                fs::read_dir(&remote_dir).unwrap().next().is_none(),
-                "cancel must leave nothing behind"
-            );
+            let stage = fs::read_dir(&local_dir).unwrap().next().unwrap().unwrap().path();
+            assert!(err.msg.starts_with("cancelled") && err.msg.contains(&*stage.to_string_lossy()));
+            assert_eq!(fs::read(stage.join("part")).unwrap(), b"half");
+            assert!(!dst.exists());
         },
     );
 }
@@ -261,6 +265,7 @@ fn tree_copy_and_post_list_change_through_mount_work_both_ways() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             copy_any(&src_tree, &remote_tree, &mut p).unwrap();
             assert_eq!(
@@ -286,6 +291,7 @@ fn tree_copy_and_post_list_change_through_mount_work_both_ways() {
                 manifest: None,
                 durability: None,
                 for_move: false,
+                copied_entries: 0,
             };
             copy_any(&remote_tree, &dl_tree, &mut p).unwrap();
             assert_eq!(
@@ -345,6 +351,7 @@ fn downloads_of_every_size_keep_their_mode_in_a_folder_with_a_default_acl() {
                     manifest: None,
                     durability: None,
                     for_move: false,
+                    copied_entries: 0,
                 };
                 copy_any(&src, &dst, &mut p).unwrap();
                 assert_eq!(test_take_spawns(), spawns, "{len}");
@@ -354,3 +361,6 @@ fn downloads_of_every_size_keep_their_mode_in_a_folder_with_a_default_acl() {
         },
     );
 }
+
+#[path = "gvfscopy_part_tests.rs"]
+mod part_tests;

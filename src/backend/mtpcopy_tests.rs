@@ -142,6 +142,7 @@ fn copy_with_parent_swap(root: &Path) {
         manifest: None,
         durability: None,
         for_move: false,
+        copied_entries: 0,
     };
     let error = copy_any(&source, &target, &mut progress).unwrap_err();
     let calls = fs::read_to_string(root.join("calls")).unwrap();

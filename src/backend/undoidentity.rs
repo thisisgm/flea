@@ -38,6 +38,13 @@ impl ItemIdentity {
             born: crate::backend::permissions::born_of(meta),
         }
     }
+    // For a copy that cannot be told from another program's item. No item has such a change time, so nothing matches it.
+    pub(crate) fn unproven(self) -> Self {
+        Self { ino: 0, changed: (0, 0), born: None, ..self }
+    }
+    pub(crate) fn is_unproven(&self) -> bool {
+        self.ino == 0 && self.changed == (0, 0)
+    }
     // The same by the number the asker knows the item under.
     pub(crate) fn looked(meta: &std::fs::Metadata, ino: u64) -> Self {
         Self { ino, ..Self::record(meta) }
@@ -123,6 +130,15 @@ impl ItemIdentity {
     pub(crate) fn unedited(&self, current: &Self) -> bool {
         self.same_item(current) && self.len == current.len && self.mtime == current.mtime
     }
+    // What an item is that Undo put back, for the older steps that name it. The Undo of an older copy deletes what its step names,
+    // so only a proof counts. A copy to another drive tells what it published, and a renamed item keeps number, length and date.
+    pub(crate) fn put_back(&self, published: Option<Self>, now: Self) -> Option<Self> {
+        published.or_else(|| self.unedited(&now).then_some(now))
+    }
+    // Any write or mode change moves the ctime, and no call can set it back.
+    pub(crate) fn changed_after(&self, was: &Self) -> bool {
+        self.changed > was.changed
+    }
     // sshfs numbers a hard-linked name anew, so an item read again under its new name is judged without its inode.
     pub(crate) fn same_content(&self, landed: &Self) -> bool {
         self.kind == landed.kind && self.len == landed.len && self.mtime == landed.mtime
@@ -155,6 +171,18 @@ impl ItemIdentity {
             None => stopped,
         }))
     }
+    // The server probe can change ctime by briefly linking a file. Bind the fresh ctime to the same item and bytes.
+    pub(crate) fn after_probe(self, path: &std::path::Path, share: Share) -> std::io::Result<Self> {
+        if share != Share::Sshfs || self.is_dir() {
+            return Ok(self);
+        }
+        let current = Self::record(&path.symlink_metadata()?);
+        if !self.unedited(&current) {
+            return Err(std::io::Error::other(fresh::TAKEN));
+        }
+        Ok(current)
+    }
+
     pub(crate) fn on_fuse(&self, mounts: &str) -> bool {
         fstype_for_dev(self.dev, mounts).as_deref().is_some_and(is_fuse_fstype)
     }

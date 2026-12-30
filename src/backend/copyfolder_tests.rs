@@ -127,9 +127,9 @@ fn a_folder_name_taken_mid_copy_is_kept_and_the_copy_refuses() {
     assert!(parts(&to).is_empty() && p.partial.is_none());
 }
 
-// A failed folder that will not go is the partial; its own manifest goes with it, and a merge's wider one stays.
+// A failed folder that will not go keeps its held root identity and retargets its own records to the sibling.
 #[test]
-fn a_failed_folder_that_will_not_go_drops_only_its_own_manifest() {
+fn a_failed_folder_that_will_not_go_records_the_held_root() {
     for own in [true, false] {
         let d = TestDir::new("folder-stuck");
         let src = tree(&d);
@@ -137,7 +137,10 @@ fn a_failed_folder_that_will_not_go_drops_only_its_own_manifest() {
         let dst = to.join("album");
         let flag = AtomicBool::new(false);
         let mut sink = |_: u64, _: u64| {};
+        let mut durability = crate::backend::durable::Durability::begin(&to);
         let mut p = quiet(&flag, &mut sink);
+        p.for_move = true;
+        p.durability = Some(&mut durability);
         p.manifest = if own {
             writer_for(&src, &dst)
         } else {
@@ -153,7 +156,11 @@ fn a_failed_folder_that_will_not_go_drops_only_its_own_manifest() {
             Some(to.join(&stuck[0])),
             "the sibling that stayed is the partial, own={own}"
         );
-        assert_eq!(p.manifest.is_some(), !own, "own={own}");
+        let hidden = to.join(&stuck[0]);
+        let writer = p.manifest.as_ref().expect("the copy records stay available");
+        assert_eq!(writer.root(), if own { &hidden } else { &to });
+        let found = crate::backend::undo::ItemIdentity::record(&hidden.symlink_metadata().unwrap());
+        assert_eq!(durability.landed.as_ref(), Some(&found));
     }
 }
 
@@ -243,10 +250,9 @@ fn dead_pid() -> u32 {
     pid
 }
 
-// A crash's leftover file or folder goes on the next transfer into its folder; a live copy's sibling and any chosen name stay.
+// Only an empty directory from a dead copy is reclaimed by the next transfer.
 #[test]
 fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
-    use std::os::unix::fs::PermissionsExt;
     let d = TestDir::new("stage-sweep");
     let to = d.dir("dest");
     let dead = to.join(copystage::test_leaf_for(dead_pid(), 3));
@@ -260,18 +266,12 @@ fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
     for path in [&dead, &other_boot, &mine, &live] {
         std::fs::write(path, "half").unwrap();
     }
-    // A dead copy's folder, with a shut directory inside as a copied 0500 source leaves it.
+    // Nothing tells whose file is in a dead copy's folder, so only an empty one goes.
     let dead_dir = to.join(copystage::test_leaf_for(dead_pid(), 4));
-    std::fs::create_dir_all(dead_dir.join("shut")).unwrap();
-    std::fs::write(dead_dir.join("shut/a.bin"), "half").unwrap();
-    std::fs::set_permissions(
-        dead_dir.join("shut"),
-        std::fs::Permissions::from_mode(0o500),
-    )
-    .unwrap();
-    let outside = d.dir("outside").join("keep.txt");
-    std::fs::write(&outside, "keep").unwrap();
-    std::os::unix::fs::symlink(outside.parent().unwrap(), dead_dir.join("link")).unwrap();
+    std::fs::create_dir(&dead_dir).unwrap();
+    std::fs::write(dead_dir.join("a.bin"), "half").unwrap();
+    let empty_dir = to.join(copystage::test_leaf_for(dead_pid(), 6));
+    std::fs::create_dir(&empty_dir).unwrap();
     let live_dir = to.join(copystage::test_leaf_for(sleeper.id(), 2));
     std::fs::create_dir(&live_dir).unwrap();
     let lookalikes = [
@@ -307,16 +307,13 @@ fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
         "the transfer itself landed"
     );
     assert!(
-        !dead.exists() && !dead_dir.exists(),
-        "a dead copy's file and folder went"
+        dead.is_file() && !empty_dir.exists(),
+        "the dead copy's regular name stays and its empty folder goes"
     );
+    assert!(dead_dir.join("a.bin").exists(), "a folder with a file in it stays");
     assert!(
-        outside.exists(),
-        "a link inside the folder went without its target"
-    );
-    assert!(
-        !other_boot.exists(),
-        "another boot's sibling on a local drive went"
+        other_boot.is_file(),
+        "another boot's regular name stays"
     );
     assert!(
         mine.exists() && live.exists() && live_dir.is_dir(),
@@ -335,46 +332,9 @@ fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
     assert_eq!(std::fs::read(to.join("VID_big.mp4")).unwrap().len(), BODY);
 }
 
-// On a share another machine may be writing the same folder, so another boot's sibling waits out its age there.
+// Another boot can still be using a shared directory. On a local drive that boot has ended.
 #[test]
-fn another_boots_sibling_on_a_share_goes_only_once_it_is_old() {
-    use crate::backend::copysweep::{
-        test_stale_foreign, test_stale_foreign_after, test_unchanged_for,
-    };
-    let d = TestDir::new("stage-shared");
-    let young = d.file("young", "half");
-    let meta = std::fs::metadata(&young).unwrap();
-    assert!(
-        !test_stale_foreign(&meta, true),
-        "a fresh one may be a copy still running elsewhere"
-    );
-    assert!(
-        test_stale_foreign(&meta, false),
-        "on a local drive another boot cannot be running it"
-    );
-    let backdated = d.file("backdated", "half");
-    let two_hours = std::time::Duration::from_secs(2 * 60 * 60);
-    std::fs::File::options()
-        .write(true)
-        .open(&backdated)
-        .unwrap()
-        .set_modified(std::time::SystemTime::now() - two_hours)
-        .unwrap();
-    assert!(
-        !test_stale_foreign(&std::fs::metadata(&backdated).unwrap(), true),
-        "a live copy's sibling carries the source's old mtime"
-    );
-    assert!(
-        test_stale_foreign_after(Some(two_hours), true),
-        "one left unchanged that long goes"
-    );
-    let folder = d.dir("folder");
-    assert!(
-        test_unchanged_for(&std::fs::metadata(&folder).unwrap()).is_none(),
-        "a folder's ctime never ages it out on a share"
-    );
-    assert!(
-        !test_stale_foreign_after(None, true) && test_stale_foreign_after(None, false),
-        "so on a share it stays, on a local drive it goes"
-    );
+fn another_boots_empty_staging_directory_is_only_stale_on_a_local_drive() {
+    assert!(!crate::backend::copysweep::test_stale_foreign(true));
+    assert!(crate::backend::copysweep::test_stale_foreign(false));
 }

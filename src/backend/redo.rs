@@ -14,7 +14,7 @@ use redoapply::apply;
 #[path = "redolink.rs"]
 mod redolink;
 #[path = "redopreflight.rs"]
-mod preflight;
+pub(super) mod preflight;
 use preflight::{Preflight, RunState};
 pub(crate) use redolink::{reopen, undone_in};
 
@@ -32,6 +32,8 @@ pub(crate) struct Ran {
     pub changes: Vec<(ItemIdentity, ItemIdentity)>,
     pub result: Result<String, FleaError>,
     pub left: String,
+    // Where the redone folders' records are, until the history keeps them.
+    pub records: super::copymanifest::Batch,
 }
 
 pub(crate) struct Replay {
@@ -88,6 +90,11 @@ fn same_folder(recorded: &ItemIdentity, current: &ItemIdentity, magic: impl FnOn
 }
 
 impl Replay {
+    // The lists of copied files a redo still reads its steps from.
+    pub(crate) fn lists(&self) -> impl Iterator<Item = u64> + '_ {
+        self.steps.iter().filter_map(|saved| list::nonce_of(&saved.step))
+    }
+
     // None when nothing is left to do again: an item a failed link or redo left in the Trash is only ever brought back.
     pub fn capture(mut entry: Entry, folders: Folders) -> Option<Result<Self, FleaError>> {
         entry.steps.retain(|step| !matches!(step, Step::Trashed(trashed) if trashed.folder.is_some()));
@@ -326,7 +333,7 @@ impl Replay {
             e.msg = std::mem::take(&mut state.notes).join("; ");
             e
         });
-        Ran { entry: Entry { op: self.op, steps: state.steps }, changes: state.changes, result, left: state.notes.join("; ") }
+        Ran { entry: Entry { op: self.op, steps: state.steps }, changes: state.changes, result, left: state.notes.join("; "), records: state.records }
     }
 }
 
@@ -336,7 +343,7 @@ fn land(
     cancel: &AtomicBool, tx: &Sender<OpMsg>, state: &mut RunState,
 ) -> Result<(), FleaError> {
     let (saved, before) = (pair.0, state.steps.len());
-    let outcome = apply(pair, id, index, cancel, tx, &mut state.steps, &mut state.notes);
+    let outcome = apply(pair, id, index, cancel, tx, state);
     if let Some(step) = state.steps.get(before..).and_then(<[Step]>::last) {
         match (&saved.step, step) {
             (Step::Copied { created: old, .. }, Step::Copied { created: new, .. }) => state.changes.push((old.clone(), new.clone())),
@@ -348,7 +355,7 @@ fn land(
                 state.live.remove(from);
                 state.live.insert(to.clone(), after.clone());
                 // A match without the number may be another item, and an older copy step would take this one as its own to delete.
-                if old.unchanged_for_move(before) {
+                if old.unchanged_for_move(before) && !state.guessed {
                     state.chain.record(old, after);
                     state.changes.push((old.clone(), after.clone()));
                 }
@@ -378,6 +385,10 @@ mod swap_tests;
 #[cfg(test)]
 #[path = "redo_hardlink_cancel_tests.rs"]
 mod hardlink_cancel_tests;
+
+#[cfg(test)]
+#[path = "redo_landed_tests.rs"]
+mod landed_tests;
 
 #[cfg(test)]
 #[path = "redo_sshfs_tests.rs"]

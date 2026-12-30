@@ -17,7 +17,7 @@ use std::time::Duration;
 fn b4_upload_into_held_destdir_rejects_swapped_folder() {
     let (_, module) = module_path!().split_once("::").unwrap();
     let full = format!("{module}::b4_upload_into_held_destdir_rejects_swapped_folder");
-    run_review_child(&full, "b4", "ok", "ok", |root| {
+    run_review_child(&full, "b4", "ok", |root| {
         test_set_min_bytes(Some(1));
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/shown");
         let local_dir = root.join("local");
@@ -99,7 +99,7 @@ fn b5_unremovable_stage_reports_leftover_and_partial_and_clean_enoent_stays_quie
     let full = format!(
         "{module}::b5_unremovable_stage_reports_leftover_and_partial_and_clean_enoent_stays_quiet"
     );
-    run_review_child(&full, "b5a", "fail_drop", "fail", |root| {
+    run_review_child(&full, "b5a", "fail_drop", |root| {
         test_set_min_bytes(Some(1));
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/drop");
         let local_dir = root.join("local");
@@ -109,7 +109,7 @@ fn b5_unremovable_stage_reports_leftover_and_partial_and_clean_enoent_stays_quie
         fs::write(&src, b"payload-for-drop-test").unwrap();
         let dst = remote_dir.join("big.bin");
 
-        // 1. Dropped link: copy fails and remove fails -> names .flea-part- and sets p.partial.
+        // 1. The failed upload leaves an unverified stage and reports its path.
         let cancel = AtomicBool::new(false);
         let mut sink = |_: u64, _: u64| {};
         let mut p = plain_progress(&cancel, &mut sink);
@@ -120,12 +120,9 @@ fn b5_unremovable_stage_reports_leftover_and_partial_and_clean_enoent_stays_quie
         let partial = p.partial.expect("unremovable stage must record p.partial");
         assert!(partial.file_name().unwrap().to_string_lossy().starts_with(PREFIX));
 
-        // 2. Cancelled upload with timed-out remove -> stays cancelled + names leftover.
+        // 2. Cancelled upload reports the leftover without trying to remove it.
         test_set_remove_timeout(Some(Duration::from_millis(80)));
-        unsafe {
-            env::set_var("REVIEW_GIO_MODE", "cancel_drop");
-            env::set_var("REVIEW_RM_MODE", "timeout");
-        }
+        unsafe { env::set_var("REVIEW_GIO_MODE", "cancel_drop") };
         let cancel_flag = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&cancel_flag);
         let ready = root.join("ready");
@@ -146,12 +143,9 @@ fn b5_unremovable_stage_reports_leftover_and_partial_and_clean_enoent_stays_quie
         assert!(err2.msg.contains(MTP_LEFTOVER) && err2.msg.contains(PREFIX), "{err2:?}");
         assert!(p2.partial.is_none());
 
-        // 3. Copy failed before creating stage: gio remove answers ENOENT -> no leftover warning.
+        // 3. A failed upload whose destination confirms no stage gets no leftover warning.
         test_set_remove_timeout(None);
-        unsafe {
-            env::set_var("REVIEW_GIO_MODE", "fail_before_create");
-            env::set_var("REVIEW_RM_MODE", "ok");
-        }
+        unsafe { env::set_var("REVIEW_GIO_MODE", "fail_before_create") };
         let mut p3 = plain_progress(&cancel, &mut sink);
         let err3 = copy_any(&src, &remote_dir.join("denied.bin"), &mut p3).unwrap_err();
         assert!(err3.msg.contains("Permission denied"), "{err3:?}");
@@ -166,7 +160,7 @@ fn b5_move_failed_or_cancelled_after_server_rename_recognizes_landed_file() {
     let full = format!(
         "{module}::b5_move_failed_or_cancelled_after_server_rename_recognizes_landed_file"
     );
-    run_review_child(&full, "b5b", "move_renamed_then_fail", "fail", |root| {
+    run_review_child(&full, "b5b", "move_renamed_then_fail", |root| {
         test_set_min_bytes(Some(1));
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/pub");
         let local_dir = root.join("local");
@@ -188,7 +182,7 @@ fn b5_move_failed_or_cancelled_after_server_rename_recognizes_landed_file() {
         assert_eq!(fs::read(&dst1).unwrap(), payload);
         assert_eq!(ticks.last(), Some(&(payload.len() as u64, payload.len() as u64)));
 
-        // 2. Server completed rename before gio move was cancelled -> recognized as landed Ok(()).
+        // 2. Cancellation after rename preserves the file and reports that it was left unverified.
         unsafe { env::set_var("REVIEW_GIO_MODE", "move_renamed_then_cancel") };
         let dst2 = remote_dir.join("done2.bin");
         let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -203,17 +197,17 @@ fn b5_move_failed_or_cancelled_after_server_rename_recognizes_landed_file() {
                 std::thread::sleep(Duration::from_millis(10));
             }
         });
-        let mut ticks2 = Vec::new();
+        let mut sink = |_: u64, _: u64| {};
         {
-            let mut sink = |d: u64, t: u64| ticks2.push((d, t));
             let mut p = plain_progress(&cancel_flag, &mut sink);
-            copy_any(&src, &dst2, &mut p).unwrap();
+            let err = copy_any(&src, &dst2, &mut p).unwrap_err();
+            assert!(crate::backend::collide::cancelled(&err.msg), "{err:?}");
+            assert!(err.msg.contains(&*dst2.to_string_lossy()), "{err:?}");
         }
         waiter.join().unwrap();
         assert_eq!(fs::read(&dst2).unwrap(), payload);
-        assert_eq!(ticks2.last(), Some(&(payload.len() as u64, payload.len() as u64)));
 
-        // 3. gio move failed BEFORE rename and remove also failed -> names leftover + p.partial.
+        // 3. Failure before the rename reports the remote stage.
         unsafe { env::set_var("REVIEW_GIO_MODE", "move_fail_stuck") };
         let dst3 = remote_dir.join("done3.bin");
         let mut sink = |_: u64, _: u64| {};
@@ -229,7 +223,7 @@ fn b5_move_failed_or_cancelled_after_server_rename_recognizes_landed_file() {
 fn b5_unmounted_folder_enoent_reports_leftover_and_partial() {
     let (_, module) = module_path!().split_once("::").unwrap();
     let full = format!("{module}::b5_unmounted_folder_enoent_reports_leftover_and_partial");
-    run_review_child(&full, "b5u", "fail_unmount", "ok", |root| {
+    run_review_child(&full, "b5u", "fail_unmount", |root| {
         test_set_min_bytes(Some(1));
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/unmount");
         let local_dir = root.join("local");
@@ -256,12 +250,12 @@ fn b5_unmounted_folder_enoent_reports_leftover_and_partial() {
 }
 
 #[test]
-fn b5_unremovable_and_timed_out_stages_narrow_mode_and_mark_error_partial() {
+fn b5_unverified_upload_preserves_mode_and_reports_stage() {
     let (_, module) = module_path!().split_once("::").unwrap();
     let full = format!(
-        "{module}::b5_unremovable_and_timed_out_stages_narrow_mode_and_mark_error_partial"
+        "{module}::b5_unverified_upload_preserves_mode_and_reports_stage"
     );
-    run_review_child(&full, "b5m", "fail_drop", "fail", |root| {
+    run_review_child(&full, "b5m", "fail_drop", |root| {
         test_set_min_bytes(Some(1));
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/priv");
         let local_dir = root.join("local");
@@ -269,7 +263,7 @@ fn b5_unremovable_and_timed_out_stages_narrow_mode_and_mark_error_partial() {
         fs::create_dir_all(&local_dir).unwrap();
         let src = local_dir.join("secret.key");
         fs::write(&src, b"private-upload-key-material").unwrap();
-        fs::set_permissions(&src, fs::Permissions::from_mode(0o600)).unwrap();
+        fs::set_permissions(&src, fs::Permissions::from_mode(0o644)).unwrap();
 
         let stage_mode = |dir: &std::path::Path| -> u32 {
             let entry = fs::read_dir(dir)
@@ -280,25 +274,21 @@ fn b5_unremovable_and_timed_out_stages_narrow_mode_and_mark_error_partial() {
             entry.symlink_metadata().unwrap().permissions().mode() & 0o777
         };
 
-        // 1. Failed removal narrows 0644 stage to 0600 and sets p.partial.
         let cancel = AtomicBool::new(false);
         let mut sink = |_: u64, _: u64| {};
-        let mut p1 = plain_progress(&cancel, &mut sink);
-        let err1 = copy_any(&src, &remote_dir.join("a.key"), &mut p1).unwrap_err();
-        assert!(err1.msg.contains(MTP_LEFTOVER) && err1.msg.contains(PREFIX), "{err1:?}");
-        assert!(p1.partial.is_some());
-        assert_eq!(stage_mode(&remote_dir), 0o600, "failed remove must narrow stage mode");
+        let mut p = plain_progress(&cancel, &mut sink);
+        let err = copy_any(&src, &remote_dir.join("a.key"), &mut p).unwrap_err();
+        assert!(err.msg.contains(MTP_LEFTOVER) && err.msg.contains(PREFIX), "{err:?}");
+        let stage = p.partial.unwrap();
+        assert_eq!(fs::read(stage).unwrap(), b"partial-upload-bytes");
+        assert_eq!(stage_mode(&remote_dir), 0o644, "unverified stage mode must stay unchanged");
 
-        // 2. Timed-out removal on non-cancel error sets p.partial and skips extra share calls.
-        let remote_dir2 = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/priv2");
-        fs::create_dir_all(&remote_dir2).unwrap();
-        test_set_remove_timeout(Some(Duration::from_millis(80)));
-        unsafe { env::set_var("REVIEW_RM_MODE", "timeout") };
-        let mut p2 = plain_progress(&cancel, &mut sink);
-        let err2 = copy_any(&src, &remote_dir2.join("b.key"), &mut p2).unwrap_err();
-        assert!(err2.msg.contains(MTP_LEFTOVER) && err2.msg.contains(PREFIX), "{err2:?}");
-        assert!(p2.partial.is_some(), "non-cancel timeout must record p.partial");
-        assert_eq!(stage_mode(&remote_dir2), 0o644, "timed-out remove must not touch share again");
+        fs::set_permissions(&src, fs::Permissions::from_mode(0o600)).unwrap();
+        let private = remote_dir.join("private.key");
+        let mut p = plain_progress(&cancel, &mut sink);
+        copy_any(&src, &private, &mut p).unwrap();
+        assert_eq!(fs::read(&private).unwrap(), fs::read(&src).unwrap());
+        assert_eq!(fs::metadata(private).unwrap().mode() & 0o777, 0o600);
     });
 }
 
@@ -306,7 +296,7 @@ fn b5_unremovable_and_timed_out_stages_narrow_mode_and_mark_error_partial() {
 fn download_rejects_same_size_named_source_replacement() {
     let (_, module) = module_path!().split_once("::").unwrap();
     let full = format!("{module}::download_rejects_same_size_named_source_replacement");
-    run_review_child(&full, "dlrep", "replace_src_same_size", "ok", |root| {
+    run_review_child(&full, "dlrep", "replace_src_same_size", |root| {
         test_set_min_bytes(Some(1));
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/src");
         let local_dir = root.join("local");

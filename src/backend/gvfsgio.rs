@@ -1,24 +1,25 @@
 // Shared gio runner for MTP pushes and GVFS network copy/move/remove, with optional progress and cancel.
-use crate::backend::child::{wait_for_exit, Woke};
+use crate::backend::child::exit_fd;
 use std::ffi::OsStr;
 use std::io::{self, Read};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[path = "gvfsgio_parse.rs"]
 mod parse;
 
-use parse::{is_not_found_error, OutParser};
+use parse::Output;
 pub(super) use parse::clean_gio_error;
 #[cfg(test)]
 pub(super) use parse::parse_progress;
 
 const ERR_LIMIT: usize = 16 * 1024;
-const POLL_STEP: Duration = Duration::from_millis(25);
+const POLL_MS: i32 = 25;
+const DRAIN_CHUNKS: usize = 4;
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[cfg(test)]
@@ -53,14 +54,6 @@ pub(super) enum Outcome {
     NoGio,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RemoveOutcome {
-    Removed,
-    NotFound,
-    Failed,
-    TimedOut,
-}
-
 pub(super) enum MtpError {
     Start(String),
     Run(String),
@@ -88,7 +81,7 @@ pub(super) fn run_mtp_copy(
         uri,
     ]
     .map(OsStr::new);
-    match run_gio(&args, None, cancel) {
+    match run_gio(&args, Output::status(None), cancel) {
         Ok(outcome) => Ok(outcome),
         Err(GioErr::Pipe(msg)) => Err(MtpError::Start(msg)),
         Err(GioErr::Start(e)) => Err(MtpError::Start(format!(
@@ -123,7 +116,16 @@ pub(super) fn run_copy(
         src,
         dst,
     ];
-    run_gvfs(&args, Some((total, on_progress)), cancel)
+    run_gvfs(&args, Output::status(Some((total, on_progress))), cancel)
+}
+
+pub(super) fn run_cat(
+    src: &OsStr,
+    write: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+    cancel: &AtomicBool,
+) -> Result<Outcome, String> {
+    let o = OsStr::new;
+    run_gvfs(&[o("cat"), o("--"), src], Output::Bytes(write), cancel)
 }
 
 pub(super) fn run_move(src: &OsStr, dst: &OsStr, cancel: &AtomicBool) -> Result<Outcome, String> {
@@ -137,52 +139,10 @@ pub(super) fn run_move(src: &OsStr, dst: &OsStr, cancel: &AtomicBool) -> Result<
         src,
         dst,
     ];
-    run_gvfs(&args, None, cancel)
+    run_gvfs(&args, Output::status(None), cancel)
 }
 
-// Bounded cleanup so a dead network link never blocks cancel or error recovery; answers whether the file is gone.
-pub(super) fn remove_remote(path: &OsStr) -> RemoveOutcome {
-    let Ok((mut stderr, err)) = make_pipe() else {
-        return remove_via_fs(path);
-    };
-    let mut cmd = Command::new("gio");
-    cmd.args([OsStr::new("remove"), OsStr::new("--"), path])
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(err);
-    die_with_parent(&mut cmd);
-    let Ok(mut child) = cmd.spawn() else {
-        return remove_via_fs(path);
-    };
-    match wait_for_exit(&child, Instant::now() + remove_timeout()) {
-        Woke::Exited => {
-            let status = child.wait();
-            let mut diag = Vec::new();
-            let _ = drain_stream(&mut stderr, |chunk| {
-                let take = chunk.len().min(ERR_LIMIT.saturating_sub(diag.len()));
-                diag.extend_from_slice(&chunk[..take]);
-            });
-            match status {
-                Ok(s) if s.success() => RemoveOutcome::Removed,
-                Ok(_) if is_not_found_error(&String::from_utf8_lossy(&diag)) => {
-                    RemoveOutcome::NotFound
-                }
-                _ => RemoveOutcome::Failed,
-            }
-        }
-        Woke::Deadline => {
-            stop_child(&mut child);
-            RemoveOutcome::TimedOut
-        }
-        Woke::Failed(_) => {
-            stop_child(&mut child);
-            RemoveOutcome::Failed
-        }
-    }
-}
-
-// Bounded share call sharing remove_remote's silence/cancel deadline.
+// Bounded share call for stage checks after an error or cancellation.
 pub(super) fn call_bounded<T: Send + 'static>(
     mount_path: &std::path::Path,
     f: impl FnOnce() -> T + Send + 'static,
@@ -199,23 +159,12 @@ pub(super) fn call_bounded<T: Send + 'static>(
     .ok()
 }
 
-fn remove_via_fs(path: &OsStr) -> RemoveOutcome {
-    let target = std::path::PathBuf::from(path);
-    let owned = target.clone();
-    match call_bounded(&target, move || std::fs::remove_file(&owned)) {
-        Some(Ok(())) => RemoveOutcome::Removed,
-        Some(Err(e)) if e.kind() == io::ErrorKind::NotFound => RemoveOutcome::NotFound,
-        Some(Err(_)) => RemoveOutcome::Failed,
-        None => RemoveOutcome::TimedOut,
-    }
-}
-
 fn run_gvfs(
     args: &[&OsStr],
-    progress: Option<(u64, &mut dyn FnMut(u64))>,
+    output: Output<'_>,
     cancel: &AtomicBool,
 ) -> Result<Outcome, String> {
-    let res = run_gio(args, progress, cancel);
+    let res = run_gio(args, output, cancel);
     #[cfg(test)]
     if !matches!(res, Err(GioErr::Pipe(_) | GioErr::Start(_))) {
         SPAWNS.with(|slot| slot.set(slot.get() + 1));
@@ -238,12 +187,12 @@ fn run_gvfs(
 
 fn run_gio(
     args: &[&OsStr],
-    progress: Option<(u64, &mut dyn FnMut(u64))>,
+    mut output: Output<'_>,
     cancel: &AtomicBool,
 ) -> Result<Outcome, GioErr> {
-    let (mut stdout, out) =
+    let (stdout, out) =
         make_pipe().map_err(|e| GioErr::Pipe(format!("could not capture gio output: {e}")))?;
-    let (mut stderr, err) =
+    let (stderr, err) =
         make_pipe().map_err(|e| GioErr::Pipe(format!("could not capture gio errors: {e}")))?;
     let mut cmd = Command::new("gio");
     cmd.args(args)
@@ -254,56 +203,24 @@ fn run_gio(
     die_with_parent(&mut cmd);
     let mut child = cmd.spawn().map_err(GioErr::Start)?;
 
-    let mut parser = OutParser {
-        progress,
-        last_done: 0,
-        line: Vec::new(),
-        occupied: false,
-    };
-    let mut diag = Vec::new();
-    let status = loop {
-        if let Err(e) = drain_both(&mut stdout, &mut stderr, &mut parser, &mut diag) {
+    let result = read_result(&mut child, Some(stdout), Some(stderr), &mut output, cancel);
+    let (status, diag) = match result {
+        Ok(result) => result,
+        Err(e) => {
             stop_child(&mut child);
+            if e.kind() == io::ErrorKind::Interrupted && cancel.load(Ordering::Relaxed) {
+                return Ok(Outcome::Cancelled);
+            }
             return Err(GioErr::Io(format!("could not read gio output: {e}")));
         }
-        if cancel.load(Ordering::Relaxed) {
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => {
-                    stop_child(&mut child);
-                    return Ok(Outcome::Cancelled);
-                }
-                Err(e) => {
-                    stop_child(&mut child);
-                    return Err(GioErr::Io(format!("could not wait for gio: {e}")));
-                }
-            }
-        }
-        match wait_for_exit(&child, Instant::now() + POLL_STEP) {
-            Woke::Deadline => {}
-            Woke::Exited => {
-                break child
-                    .wait()
-                    .map_err(|e| GioErr::Io(format!("could not wait for gio: {e}")))?;
-            }
-            Woke::Failed(e) => {
-                stop_child(&mut child);
-                return Err(GioErr::Io(format!("could not wait for gio: {e}")));
-            }
-        }
     };
-    drain_both(&mut stdout, &mut stderr, &mut parser, &mut diag)
-        .map_err(|e| GioErr::Io(format!("could not read gio output: {e}")))?;
-    if parser.progress.is_some() {
-        parser.flush_line();
-    }
     if !status.success() {
         return Err(GioErr::Failed(
             status,
             String::from_utf8_lossy(&diag).into_owned(),
         ));
     }
-    Ok(if parser.occupied {
+    Ok(if output.occupied() {
         Outcome::Occupied
     } else {
         Outcome::Completed
@@ -340,36 +257,72 @@ fn make_pipe() -> io::Result<(UnixStream, Stdio)> {
     Ok((reader, Stdio::from(OwnedFd::from(writer))))
 }
 
-fn drain_both(
-    stdout: &mut UnixStream,
-    stderr: &mut UnixStream,
-    parser: &mut OutParser<'_>,
-    diag: &mut Vec<u8>,
-) -> io::Result<()> {
-    drain_stream(stdout, |chunk| parser.feed(chunk))?;
-    drain_stream(stderr, |chunk| {
-        let take = chunk.len().min(ERR_LIMIT.saturating_sub(diag.len()));
-        diag.extend_from_slice(&chunk[..take]);
-    })
+fn read_result(
+    child: &mut Child,
+    mut stdout: Option<UnixStream>,
+    mut stderr: Option<UnixStream>,
+    output: &mut Output<'_>,
+    cancel: &AtomicBool,
+) -> io::Result<(ExitStatus, Vec<u8>)> {
+    let pidfd = exit_fd(child)?;
+    let mut diag = Vec::new();
+    let mut status = None;
+    loop {
+        let out_more = drain_stream(&mut stdout, cancel, |chunk| output.feed(chunk))?;
+        let err_more = drain_stream(&mut stderr, cancel, |chunk| {
+            let take = chunk.len().min(ERR_LIMIT.saturating_sub(diag.len()));
+            diag.extend_from_slice(&chunk[..take]);
+            Ok(())
+        })?;
+        if let Some(status) = status {
+            if !out_more && !err_more {
+                return Ok((status, diag));
+            }
+            continue;
+        }
+        status = child.try_wait()?;
+        if status.is_none() && !out_more && !err_more {
+            poll_output(&pidfd, stdout.as_ref(), stderr.as_ref())?;
+        }
+    }
 }
 
-fn drain_stream(stream: &mut UnixStream, mut on_bytes: impl FnMut(&[u8])) -> io::Result<()> {
-    let mut buf = [0u8; 4096];
-    loop {
-        match stream.read(&mut buf) {
-            Ok(0) => return Ok(()),
-            Ok(n) => on_bytes(&buf[..n]),
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-                ) =>
-            {
-                return Ok(());
+fn poll_output(pidfd: &OwnedFd, stdout: Option<&UnixStream>, stderr: Option<&UnixStream>) -> io::Result<()> {
+    let mut fds = [pidfd.as_raw_fd(), stdout.map_or(-1, AsRawFd::as_raw_fd), stderr.map_or(-1, AsRawFd::as_raw_fd)]
+        .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+    // SAFETY: The pointer and count cover the writable array, and the borrowed descriptors live through poll.
+    if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, POLL_MS) } < 0 {
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+fn drain_stream(
+    stream: &mut Option<UnixStream>,
+    cancel: &AtomicBool,
+    mut on_bytes: impl FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<bool> {
+    let mut buf = [0u8; 64 * 1024];
+    for _ in 0..DRAIN_CHUNKS {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let Some(reader) = stream.as_mut() else { return Ok(false) };
+        match reader.read(&mut buf) {
+            Ok(0) => {
+                *stream = None;
+                return Ok(false);
             }
+            Ok(n) => on_bytes(&buf[..n])?,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
         }
     }
+    Ok(true)
 }
 
 fn stop_child(child: &mut Child) {

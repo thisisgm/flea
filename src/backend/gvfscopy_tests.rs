@@ -11,71 +11,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, UNIX_EPOCH};
 
-const FAKE_GIO: &str = r#"#!/usr/bin/env python3
-import os, sys, time
-from pathlib import Path
-
-cmd = sys.argv[1]
-args = sys.argv[sys.argv.index("--") + 1:]
-log = Path(os.environ["FAKE_GIO_LOG"])
-with log.open("ab") as f:
-    f.write(cmd.encode() + b"\t" + os.fsencode(args[0]) + (b"\t" + os.fsencode(args[1]) if len(args) > 1 else b"") + b"\n")
-
-mode = os.environ.get("FAKE_GIO_MODE", "ok")
-if cmd == "copy":
-    src, dst = os.fsencode(args[0]), os.fsencode(args[1])
-    if mode == "fail_enospc":
-        with open(dst, "wb") as out:
-            out.write(b"partial")
-        sys.stderr.write(f"gio: file://{args[0]}: Error writing to file: No space left on device\n")
-        sys.exit(1)
-    if mode == "short":
-        with open(dst, "wb") as out:
-            out.write(b"tiny")
-        sys.exit(0)
-    if mode == "cancel":
-        with open(dst, "wb") as out:
-            out.write(b"half")
-        Path(os.environ["FAKE_GIO_READY"]).write_bytes(b"1")
-        time.sleep(30)
-        sys.exit(0)
-    if mode == "appear":
-        appear = os.fsencode(os.environ["FAKE_GIO_APPEAR"])
-        with open(appear, "wb") as out:
-            out.write(b"existing-winner")
-    if mode == "mutate_src":
-        m = os.fsencode(os.environ["FAKE_GIO_MUTATE"])
-        with open(m, "wb") as out:
-            out.write(b"mutated-during-read" * 10)
-    data = open(src, "rb").read()
-    if "-p" in sys.argv or "--progress" in sys.argv:
-        half = len(data) // 2
-        sys.stdout.write(f"\r\x1b[KTransferred {half}?bytes out of {len(data)}?bytes ({half}?bytes/s)")
-        sys.stdout.flush()
-    if os.path.lexists(dst) and ("-i" in sys.argv or "--interactive" in sys.argv):
-        sys.stdout.write(f"copy: overwrite {args[1]}? ")
-        sys.stdout.flush()
-        sys.exit(0)
-    with open(dst, "wb") as out:
-        out.write(data)
-    st = os.stat(src)
-    os.chmod(dst, st.st_mode & 0o777)
-    os.utime(dst, (st.st_atime, st.st_mtime))
-    if "-p" in sys.argv or "--progress" in sys.argv:
-        sys.stdout.write(f"\r\x1b[KTransferred {len(data)}?bytes out of {len(data)}?bytes ({len(data)}?bytes/s)\n")
-        sys.stdout.flush()
-elif cmd == "move":
-    src, dst = os.fsencode(args[0]), os.fsencode(args[1])
-    if os.path.lexists(dst):
-        sys.stdout.write(f"move: overwrite {args[1]}? ")
-        sys.stdout.flush()
-        sys.exit(0)
-    os.rename(src, dst)
-elif cmd == "remove":
-    p = os.fsencode(args[0])
-    if os.path.lexists(p):
-        os.unlink(p)
-"#;
+const FAKE_GIO: &str = include_str!("gvfscopy_fake_gio.py");
 
 pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)) {
     const CHILD: &str = "FLEA_GVFS_COPY_TEST_ROOT";
@@ -85,7 +21,8 @@ pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)
         body(&root);
         return;
     }
-    let sandbox = TestDir::new(&format!("gvfs-copy-{test_name}"));
+    let leaf = test_name.rsplit("::").next().unwrap_or(test_name);
+    let sandbox = TestDir::new(&format!("gvfs-copy-{leaf}"));
     sandbox.script("gio", FAKE_GIO);
     let path = env::var_os("PATH").unwrap_or_default();
     let path =
@@ -104,7 +41,11 @@ pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)
         .env("FAKE_GIO_READY", sandbox.join("ready"))
         .env("FAKE_GIO_APPEAR", sandbox.join("appear"))
         .env("FAKE_GIO_MUTATE", sandbox.join("mutate"))
-        .env("PATH", path)
+        .env("PATH", if mode == "no_helper" {
+            sandbox.join("no-gio").into_os_string()
+        } else {
+            path
+        })
         .output()
         .unwrap();
     assert!(
@@ -272,6 +213,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                     manifest: None,
                     durability: None,
                     for_move: false,
+                    copied_entries: 0,
                 };
                 copy_any(src, &dst, &mut p).unwrap();
             }
@@ -285,7 +227,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
             let big_src = local_dir.join("big.bin");
             let payload = vec![0x5Au8; SFTP_DOWNLOAD_MIN_BYTES as usize];
             fs::write(&big_src, &payload).unwrap();
-            fs::set_permissions(&big_src, fs::Permissions::from_mode(0o751)).unwrap();
+            fs::set_permissions(&big_src, fs::Permissions::from_mode(0o755)).unwrap();
             let mtime = UNIX_EPOCH + Duration::from_secs(1_700_000_123);
             fs::File::options()
                 .write(true)
@@ -306,6 +248,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                     manifest: None,
                     durability: None,
                     for_move: false,
+                    copied_entries: 0,
                 };
                 copy_any(&big_src, &remote_dst, &mut p).unwrap();
             }
@@ -320,6 +263,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                 "upload progress moved: {up_ticks:?}"
             );
 
+            fs::set_permissions(&remote_dst, fs::Permissions::from_mode(0o751)).unwrap();
             let dl_dst = local_dir.join("dl.bin");
             let mut dl_ticks = Vec::new();
             {
@@ -332,13 +276,14 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                     manifest: None,
                     durability: None,
                     for_move: false,
+                    copied_entries: 0,
                 };
                 copy_any(&remote_dst, &dl_dst, &mut p).unwrap();
             }
             assert_eq!(
                 test_take_spawns(),
                 1,
-                "download spawns gio copy only, publishes via local rename"
+                "download spawns gio cat, publishes via local rename"
             );
             assert_eq!(fs::read(&dl_dst).unwrap(), payload);
             assert!(
@@ -366,8 +311,8 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                 lines[1]
             );
             assert!(
-                lines[2].starts_with("copy\t") && lines[2].contains(PREFIX),
-                "download staged under temp name: {}",
+                lines[2] == format!("cat\t{}", remote_dst.display()),
+                "download gives gio only the source path: {}",
                 lines[2]
             );
         },

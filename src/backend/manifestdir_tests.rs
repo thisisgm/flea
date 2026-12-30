@@ -85,3 +85,43 @@ fn a_missing_candidate_is_created_owner_only() {
     assert_eq!(picked, fresh);
     assert_eq!(fresh.symlink_metadata().unwrap().permissions().mode() & 0o777, 0o700);
 }
+
+#[test]
+fn a_machine_with_one_drive_keeps_records_beside_the_copy_and_never_inside_it() {
+    let d = TestDir::new("manifestdirone");
+    let (src, dst) = (d.dir("source"), d.join("dest/copy"));
+    let link = d.join("link");
+    std::os::unix::fs::symlink(&src, &link).unwrap();
+    let candidates = [src.join("in-source"), link.join("by-link"), dst.join("in-copy"), d.join("beside"), d.join("later")];
+    let found: Vec<_> = stores(&candidates, &src, &dst, current_uid()).take(1).collect();
+    assert_eq!(found, [d.join("beside")]);
+    assert!(!src.join("in-source").exists() && !src.join("by-link").exists() && !dst.exists());
+    assert!(!d.join("later").exists(), "a folder nobody needs is not made");
+    assert_eq!(found[0].symlink_metadata().unwrap().permissions().mode() & 0o777, 0o700);
+}
+
+#[test]
+fn a_store_on_neither_drive_goes_before_one_beside_the_copy() {
+    let d = TestDir::new("manifestdirorder");
+    let shared = Path::new("/dev/shm");
+    if existing_dev(shared) == existing_dev(d.path()) {
+        return;
+    }
+    // A folder of its own there, which goes with the test, so the one a running Flea uses is never read or made.
+    let other = TestDir::new_in("manifestdirapart", shared);
+    let apart = other.dir("records");
+    owned_seven_hundred(&apart);
+    let (src, dst) = (d.dir("source"), d.join("copy"));
+    let candidates = [d.join("beside"), apart.clone()];
+    assert_eq!(stores(&candidates, &src, &dst, current_uid()).next(), Some(apart));
+}
+
+#[test]
+fn a_store_path_that_climbs_out_of_a_missing_folder_is_never_made() {
+    let d = TestDir::new("manifestdirclimb");
+    let (src, dst) = (d.dir("source"), d.join("copy"));
+    let candidates = [d.join("missing/../source/records"), d.join("missing/../copy/records"), d.join("beside")];
+    let found: Vec<_> = stores(&candidates, &src, &dst, current_uid()).take(1).collect();
+    assert_eq!(found, [d.join("beside")]);
+    assert!(!src.join("records").exists() && !dst.exists() && !d.join("missing").exists());
+}

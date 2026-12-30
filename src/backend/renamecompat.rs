@@ -1,11 +1,12 @@
 // Linux's atomic no-clobber rename, plus the measured mounts that need a safe caller-owned copy fallback.
 use crate::backend::mountinfo::mount_type_in;
+use crate::backend::undo::ItemIdentity;
 use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
 use std::ffi::{c_char, CString};
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::AtomicBool;
 
 #[path = "renamecompat_copy.rs"]
 mod copy;
@@ -16,6 +17,13 @@ use copy::copy_then_remove_with;
 pub(crate) mod batch;
 #[path = "renamecompat_link.rs"]
 mod link;
+#[path = "renamecompat_twin.rs"]
+mod twin;
+pub(crate) use twin::case_twin_move;
+#[cfg(test)]
+pub use twin::test_fail_twin_back;
+#[cfg(test)]
+use twin::test_fail_twin_forward;
 use link::{link_step, noreplace_fallback, rename_unflagged, BatchLinks, LinkSupport, Linked};
 
 // Both paths passed here are absolute, so renameat2 never consults AT_FDCWD.
@@ -149,9 +157,13 @@ thread_local! {
     static FAIL_TWIN_FORWARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_TAKE_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FORCE_COPY_FALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BEFORE_COPY: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
     static BEFORE_FALLBACK_LINK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
 }
 
+// Runs once on this thread, between a rename that needs a copy and that copy's first look at the source.
+#[cfg(test)]
+pub(crate) fn test_before_copy(hook: impl FnOnce() + 'static) { BEFORE_COPY.with(|slot| slot.set(Some(Box::new(hook)))); }
 #[cfg(test)]
 pub fn test_force_copy_fallback(force: bool) { FORCE_COPY_FALLBACK.with(|flag| flag.set(force)); }
 #[cfg(test)]
@@ -222,37 +234,56 @@ fn take_forced_rename_error() -> Option<i32> {
 
 // Rename uses the atomic syscall everywhere except a measured fallback, which copies exclusively before removing the source.
 pub(crate) fn rename_path(from: &Path, to: &Path) -> Result<(), FleaError> {
-    rename_path_with_retry(from, to, &mut true)
+    if is_same_item_for_move(from, to) {
+        return case_twin_move(from, to);
+    }
+    rename_inner(from, to, None, &mut true).map(|_| ())
 }
 
-// Carry cleanup failures to Undo without changing the error kind sent to callers.
-pub(crate) fn rename_path_with_retry(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
-    if is_same_item_for_move(from, to) {
-        return case_twin_move_with_retry(from, to, retry_safe);
-    }
-    rename_inner(from, to, retry_safe)
+// The item a copy published, captured before a later lookup could see a replacement.
+#[derive(Debug)]
+pub(crate) struct Landed {
+    pub(crate) item: ItemIdentity,
+}
+
+// Carry cleanup failures to Undo without changing the error kind sent to callers. `expected` is the item the caller checked, and a
+// copy that read another one goes back. A plain rename copies nothing, so it answers None.
+pub(crate) fn rename_path_with_retry(from: &Path, to: &Path, expected: &ItemIdentity, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
+    let landed = if is_same_item_for_move(from, to) {
+        twin::case_twin_move_with_retry(from, to, Some(expected), retry_safe)
+    } else {
+        rename_inner(from, to, Some(expected), retry_safe)
+    }?;
+    // A new folder identity carries no proof about the children of an older copy.
+    Ok(landed.filter(|landed| !landed.item.is_dir()))
 }
 
 // One rename without the case-twin check, so the twin's own temp steps never recurse.
-fn rename_inner(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
-    rename_source(from, to, &AtomicBool::new(false), Source::Item, retry_safe)
+fn rename_inner(from: &Path, to: &Path, expected: Option<&ItemIdentity>, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
+    rename_source(from, to, &AtomicBool::new(false), (Source::Item, expected), retry_safe)
 }
 
 // A job's staged result lands here, so its copy fallback stops on the job's own cancel, and a stage that will not go still publishes (issue 370).
 pub(crate) fn rename_cancellable(from: &Path, to: &Path, cancel: &AtomicBool) -> Result<(), FleaError> {
-    rename_source(from, to, cancel, Source::Stage, &mut true)
+    rename_source(from, to, cancel, (Source::Stage, None), &mut true).map(|_| ())
 }
 
 fn rename_source(
     from: &Path,
     to: &Path,
     cancel: &AtomicBool,
-    source: Source,
+    source: (Source, Option<&ItemIdentity>),
     retry_safe: &mut bool,
-) -> Result<(), FleaError> {
+) -> Result<Option<Landed>, FleaError> {
     match try_rename_noreplace(from, to) {
-        Ok(()) => Ok(()),
-        Err(RenameFail::CopyEligible(_)) => copy_then_remove_with(from, to, cancel, source, retry_safe),
+        Ok(()) => Ok(None),
+        Err(RenameFail::CopyEligible(_)) => {
+            #[cfg(test)]
+            if let Some(hook) = BEFORE_COPY.with(|slot| slot.take()) {
+                hook();
+            }
+            copy_then_remove_with(from, to, cancel, source, retry_safe)
+        }
         Err(RenameFail::Hard(error)) => Err(link::refused(to, &error)),
         Err(RenameFail::Linked(error)) => {
             *retry_safe = false;
@@ -268,82 +299,6 @@ pub(crate) fn is_same_item_for_move(from: &Path, to: &Path) -> bool {
         (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
         _ => false,
     }
-}
-
-// How many temp sibling names a case twin tries before giving up rather than looping forever.
-const CASE_TRIES: usize = 100;
-// One number per twin, so two twins that move at the same time never meet on one temp name.
-static CASE_SEQ: AtomicU64 = AtomicU64::new(0);
-
-// A case twin moves via a temp sibling, so undo and redo share the path the rename took.
-pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
-    case_twin_move_with_retry(from, to, &mut true)
-}
-
-fn case_twin_move_with_retry(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
-    let parent = from.parent().unwrap_or(Path::new("/"));
-    let twin = CASE_SEQ.fetch_add(1, Ordering::Relaxed);
-    for n in 0..CASE_TRIES {
-        let temp = parent.join(format!(".flea-case-{}-{}-{}", std::process::id(), twin, n));
-        if temp.symlink_metadata().is_ok() {
-            continue;
-        }
-        if let Err(error) = rename_inner(from, &temp, retry_safe) {
-            return Err(if error.where_ == STRANDED { kept_temp(&temp, from, error) } else { error });
-        }
-        if to.symlink_metadata().is_ok() {
-            // A hardlink twin is a real second name, so the temp goes back and the rename is refused.
-            if let Err(back) = move_back(&temp, from, retry_safe) {
-                *retry_safe = false;
-                return Err(kept_temp(&temp, from, back));
-            }
-            return Err(FleaError { where_: "rename".to_string(), path: from.to_string_lossy().to_string(), msg: "an item with that name is already here".to_string() });
-        }
-        if let Err(error) = move_forward(&temp, to, retry_safe) {
-            if let Err(back) = move_back(&temp, from, retry_safe) {
-                *retry_safe = false;
-                return Err(kept_temp(&temp, from, back));
-            }
-            return Err(error);
-        }
-        return Ok(());
-    }
-    Err(FleaError { where_: "rename".to_string(), path: from.to_string_lossy().to_string(), msg: "an item with that name is already here".to_string() })
-}
-
-// The move-back a twin strands on, injectable in tests so a failed restore needs no sick filesystem.
-fn move_back(temp: &Path, from: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
-    #[cfg(test)]
-    if FAIL_TWIN_BACK.with(|flag| flag.replace(false)) {
-        return Err(from_io("rename", &from.to_string_lossy(), &std::io::Error::from_raw_os_error(EIO)));
-    }
-    rename_inner(temp, from, retry_safe)
-}
-
-// The forward step a twin strands on, injectable in tests like the move-back beside it.
-fn move_forward(temp: &Path, to: &Path, retry_safe: &mut bool) -> Result<(), FleaError> {
-    #[cfg(test)]
-    if FAIL_TWIN_FORWARD.with(|flag| flag.replace(false)) {
-        return Err(from_io("rename", &to.to_string_lossy(), &std::io::Error::from_raw_os_error(EIO)));
-    }
-    rename_inner(temp, to, retry_safe)
-}
-
-// A test fails the next twin move-back, so the kept-temp error needs no unwritable parent.
-#[cfg(test)]
-pub fn test_fail_twin_back() {
-    FAIL_TWIN_BACK.with(|flag| flag.set(true));
-}
-
-// A test fails the next twin forward step, so the stranded forward arm needs no sick filesystem.
-#[cfg(test)]
-fn test_fail_twin_forward() {
-    FAIL_TWIN_FORWARD.with(|flag| flag.set(true));
-}
-
-// A stranded twin answers its own kind with the source path, so the rename request closes and msg names the temp leaf.
-fn kept_temp(temp: &Path, from: &Path, back: FleaError) -> FleaError {
-    FleaError { where_: STRANDED.to_string(), path: from.to_string_lossy().to_string(), msg: format!("the file was left as {} in this folder: {}", temp.file_name().unwrap_or_default().to_string_lossy(), back.msg) }
 }
 
 // WebDAV uses the GVFS root snapshot; other FUSE fallbacks need the source mount type.

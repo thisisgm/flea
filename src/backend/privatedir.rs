@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 #[path = "inherited.rs"]
 mod inherited;
 #[path = "privateplace.rs"]
-mod place;
+pub(crate) mod place;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 // How many names an earlier crash may already hold before the folder gives up.
@@ -59,7 +59,7 @@ pub(crate) fn hold_folder(path: &Path) -> io::Result<File> {
 }
 
 // This user's folder, and closed to every other writer.
-fn owner_only(folder: &Metadata) -> bool {
+pub(crate) fn owner_only(folder: &Metadata) -> bool {
     folder.uid() == crate::runid::caller_uid() && folder.mode() & OTHERS_WRITE == 0
 }
 
@@ -122,6 +122,20 @@ impl PrivateDir {
         Self::open(beside, leaf, false)
     }
 
+    pub(crate) fn set_leaf(&mut self, leaf: &OsStr) {
+        self.leaf.clear();
+        self.leaf.push(leaf);
+    }
+
+    pub(crate) fn recovery_paths(&self) -> io::Result<(PathBuf, PathBuf)> {
+        let source = shown(&self.beside);
+        let stage = shown(&self.dir);
+        if !source.is_absolute() || !stage.is_absolute() || !self.is_at(&stage) {
+            return Err(ErrorKind::NotFound.into());
+        }
+        Ok((source.join(&self.leaf), stage.join(&self.leaf)))
+    }
+
     // In a folder others can write to the emptied one would have to stay, and would keep that folder from being
     // removed, so it stands outside when it can.
     fn open(beside: &Path, leaf: &OsStr, makes: bool) -> io::Result<PrivateDir> {
@@ -166,6 +180,10 @@ impl PrivateDir {
     }
 
     fn make(beside: File, outside: Option<File>, leaf: &OsStr) -> io::Result<PrivateDir> {
+        Self::make_in(beside, outside, leaf, false)
+    }
+
+    fn make_in(beside: File, outside: Option<File>, leaf: &OsStr, reclaimable: bool) -> io::Result<PrivateDir> {
         for _ in 0..NAME_TRIES {
             let name = next_name();
             let at = held_path(outside.as_ref().unwrap_or(&beside)).join(&name);
@@ -177,15 +195,20 @@ impl PrivateDir {
             faults::made(&at);
             let dir = open_dir(&at)?;
             // Whatever fails this may be someone else's folder, so nothing that removes one exists before it passes.
-            verify(&dir)?;
-            return Ok(PrivateDir {
+            let verified = match verify(&dir) {
+                Err(e) if !reclaimable => return Err(e),
+                result => result,
+            };
+            let private = PrivateDir {
                 beside,
                 outside,
                 dir,
                 name,
                 leaf: PathBuf::from(leaf),
                 bare: false,
-            });
+            };
+            verified?;
+            return Ok(private);
         }
         Err(ErrorKind::AlreadyExists.into())
     }
@@ -206,6 +229,10 @@ impl PrivateDir {
         let folder = self.beside.try_clone()?;
         let identity = ItemIdentity::record(&folder.metadata()?);
         Ok((folder, identity))
+    }
+
+    pub(crate) fn serves_parent(&self, parent: &Path) -> io::Result<bool> {
+        Ok(same(&self.beside.metadata()?, &parent.metadata()?))
     }
 
     fn stands_in(&self) -> &File {
@@ -358,7 +385,7 @@ impl Drop for PrivateDir {
             return;
         }
         let at = held_path(self.stands_in()).join(&self.name);
-        if self.stands_in().metadata().is_ok_and(|m| owner_only(&m)) && self.is_at(&at) {
+        if self.stands_in().metadata().is_ok_and(|m| place::keeps_names(&m)) && self.is_at(&at) {
             let _ = std::fs::remove_dir(&at);
         }
     }

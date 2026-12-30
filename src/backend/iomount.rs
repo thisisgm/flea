@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 // One deadline for a single path call, well past a cold listing and under every rail bound.
 pub(crate) const CALL_DEADLINE: Duration = Duration::from_secs(5);
@@ -170,16 +170,6 @@ pub(crate) fn call_nofollow_in<T: Send + 'static>(
 }
 pub(crate) fn call_classified<T: Send + 'static>(path: &Path, mount: Cow<'_, Path>, remote: bool, where_: &str, f: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
     run_bounded(path, mount, remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
-}
-// Counts silence like call_paced_in and also ends on stop; a cancel says nothing about the mount, so it is not marked stuck.
-pub(crate) fn call_paced_until<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, silence: Duration, stop: &dyn Fn() -> bool, f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static) -> Result<T, FleaError> {
-    call_paced_until_with_mount(path, table, where_, silence, stop, |_| f)
-}
-pub(crate) fn call_paced_until_with_mount<T: Send + 'static, F: FnOnce(&Arc<Pace>) -> T + Send + 'static>(path: &Path, table: &MountTable, where_: &str, silence: Duration, stop: &dyn Fn() -> bool, with_mount: impl FnOnce(Option<&Path>) -> F) -> Result<T, FleaError> {
-    let (mount, remote) = table.classify_io(path);
-    let sshfs = remote && is_sshfs_in(path, table);
-    let read = with_mount(remote.then_some(mount.as_ref()));
-    run_paced(path, mount, remote, sshfs, where_, silence, Some(STUCK_TTL), None, Some(stop), |_: T| {}, read, None)
 }
 // A read that probes even after a stuck mark. It ends at the caller's silence limit, and at its stop before that.
 pub(super) fn read_remote_until<T: Send + 'static>(path: &Path, mount: &Path, where_: &str, (stop, silence): (Option<&dyn Fn() -> bool>, Duration), launch: Option<ReadLaunch<'_>>, read: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
@@ -387,6 +377,9 @@ pub(crate) use listing::{list_dir_known, list_open, scan_dir, Ask};
 pub use listing::{ListErr, ListOut};
 #[path = "iomount_listing.rs"]
 mod listing;
+#[path = "iomount_until.rs"]
+mod until;
+pub(crate) use until::{call_nofollow_until, call_paced_until, call_paced_until_with_mount};
 #[path = "iomount_pace.rs"]
 mod pace;
 use pace::{run_bounded, run_paced};

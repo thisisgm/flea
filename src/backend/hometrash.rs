@@ -234,7 +234,13 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
     let (files, info) = trash_dirs(&root).ok()?;
     // A drive Flea confirms syncs each record before its item moves; a fixed disk writes it as gio does, unsynced.
     let confirm = *durable.get_or_insert_with(|| original.parent().is_some_and(crate::backend::durable::dest_is_durable));
-    let (candidate, info_path) = reserve(Some(&files), &info, original, name, 1, confirm, &|| {}).ok()?;
+    let (candidate, info_path) = match reserve(Some(&files), &info, original, name, 1, confirm, &|| {}) {
+        Ok(reserved) => reserved,
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::FileTooLarge | std::io::ErrorKind::QuotaExceeded) => {
+            return Some(Err(format!("{}: {}", crate::error::path_in_message(original), crate::error::io_message(&e))));
+        }
+        Err(_) => return None,
+    };
     if let Err(e) = crate::backend::renamecompat::rename_noreplace(original, &files.join(&candidate)) {
         let _ = std::fs::remove_file(&info_path);
         // An item gone before its move is the Issue 88 refusal; any other failure (EXDEV, EBUSY, a taken name) keeps gio.
@@ -273,7 +279,7 @@ pub(crate) fn sync_folders(unsynced: &mut std::collections::BTreeSet<PathBuf>) {
 fn place_copy(original: &Path, files_path: &Path, room: &Path, cancel: &AtomicBool) -> Result<(), String> {
     let mut sink = |_: u64, _: u64| {};
     let mut progress = crate::backend::copyfile::Progress { cancel, on_bytes: &mut sink, tree: None,
-        partial: None, manifest: None, durability: None, for_move: false };
+        partial: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     match crate::backend::copyfile::copy_any(original, files_path, &mut progress) {
         Ok(()) => Ok(()),
         // A cancel keeps its own word, which is what the transfer counts it by; copy_any already removed the partial.
@@ -296,7 +302,7 @@ fn drop_orphan(files_path: &Path, info_path: &Path) {
 
 // Removes the original only after its copy synced and only what that copy holds, read-only folders included, keeping a half-removed folder's copy for its owner.
 fn take_original(original: &Path, files_path: &Path, info_path: &Path, seen: &Stamps) -> Result<(), String> {
-    if let Err(e) = seen.unchanged(original) {
+    if let Err(e) = seen.unchanged(original, &AtomicBool::new(false)) {
         drop_orphan(files_path, info_path);
         return Err(if deep::is_changed(&e) { HOME_TRASH_CHANGED } else { sentence_for_io(&e) }.to_string());
     }

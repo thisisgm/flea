@@ -1,5 +1,5 @@
 // Names the operation and the input, so the UI's message is enough to act on.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct FleaError {
     pub where_: String,
     pub path: String,

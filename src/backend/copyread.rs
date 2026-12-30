@@ -11,7 +11,7 @@ use std::time::Duration;
 pub(crate) const FUSE_MAGIC: i64 = 0x65735546;
 pub(crate) const NFS_MAGIC: i64 = 0x6969;
 // Worker reads poll Cancel every 25 ms; synchronous cleanup still waits for an unresponsive destination device.
-const CANCEL_POLL: Duration = Duration::from_millis(25);
+pub(super) const CANCEL_POLL: Duration = Duration::from_millis(25);
 // Four workers bound the threads, source descriptors and chunk buffers retained by cancelled FUSE reads.
 const MAX_READ_WORKERS: usize = 4;
 static LIVE_READ_WORKERS: AtomicUsize = AtomicUsize::new(0);
@@ -32,10 +32,10 @@ unsafe extern "C" {
     fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
 }
 
-struct WorkerSlot;
+pub(super) struct WorkerSlot;
 
 impl WorkerSlot {
-    fn claim() -> Option<WorkerSlot> {
+    pub(super) fn claim() -> Option<WorkerSlot> {
         LIVE_READ_WORKERS
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |live| {
                 if live < MAX_READ_WORKERS {
@@ -97,7 +97,7 @@ impl PendingRead {
     }
 }
 
-fn spawn_reader(work: impl FnOnce() + Send + 'static) -> io::Result<std::thread::JoinHandle<()>> {
+pub(super) fn spawn_reader(work: impl FnOnce() + Send + 'static) -> io::Result<std::thread::JoinHandle<()>> {
     #[cfg(test)]
     if TEST_SPAWN_FAILURE.with(|slot| slot.replace(false)) {
         return Err(io::ErrorKind::Other.into());
@@ -199,27 +199,14 @@ impl Reader {
 }
 
 impl Reader {
-    // The data extent at or after `pos`, seeked to its start; None is a trailing hole, and no SEEK_DATA is one extent.
-    pub(super) fn extent(&mut self, pos: u64) -> io::Result<Option<(u64, u64)>> {
-        let Source::File(file) = &self.source else {
-            return Ok(Some((pos, u64::MAX)));
-        };
-        let fd = file.as_raw_fd();
-        let at = i64::try_from(pos).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-        let start = unsafe { lseek(fd, at, SEEK_DATA) };
-        if start < 0 {
-            let e = io::Error::last_os_error();
-            return match e.raw_os_error() {
-                Some(ENXIO) => Ok(None),
-                Some(EINVAL) | Some(EOPNOTSUPP) => Ok(Some((pos, u64::MAX))),
-                _ => Err(e),
-            };
+    // Seek the source to the next data extent. Isolated sources already read sequentially.
+    pub(super) fn extent(&mut self, pos: u64, len: u64) -> io::Result<Option<(u64, u64)>> {
+        let Source::File(file) = &self.source else { return Ok(Some((pos, len))) };
+        let extent = data_extent(file, pos, len)?;
+        if let Some((start, _)) = extent {
+            seek_at(file, start, SEEK_SET)?;
         }
-        let end = unsafe { lseek(fd, start, SEEK_HOLE) };
-        if end < 0 || unsafe { lseek(fd, start, SEEK_SET) } < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Some((start as u64, end as u64)))
+        Ok(extent)
     }
 
     // Another inode, length or mtime than when the copy began; the descriptor answers, or the path for an isolated read.
@@ -231,6 +218,36 @@ impl Reader {
         };
         let shape = |m: &std::fs::Metadata| (m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec());
         now.is_ok_and(|now| shape(&now) != shape(before))
+    }
+}
+
+fn seek_at(file: &File, offset: u64, whence: i32) -> io::Result<u64> {
+    let offset = i64::try_from(offset).map_err(|_| io::ErrorKind::InvalidInput)?;
+    // SAFETY: The borrowed file keeps the descriptor live, the offset fits Linux off_t, and callers use SEEK_SET, SEEK_DATA or SEEK_HOLE.
+    let found = unsafe { lseek(file.as_raw_fd(), offset, whence) };
+    u64::try_from(found).map_err(|_| io::Error::last_os_error())
+}
+
+// A filesystem without extent support is one dense extent through EOF. Some drivers
+// answer ENXIO when unsupported, so confirm a final hole with SEEK_HOLE.
+pub(super) fn data_extent(file: &File, offset: u64, len: u64) -> io::Result<Option<(u64, u64)>> {
+    let unsupported = |e: &io::Error| matches!(e.raw_os_error(),
+        Some(ENXIO | EINVAL | EOPNOTSUPP | libc::ENOSYS));
+    let start = match seek_at(file, offset, SEEK_DATA) {
+        Ok(start) => start,
+        Err(e) if unsupported(&e) => {
+            if e.raw_os_error() == Some(ENXIO) && seek_at(file, offset, SEEK_HOLE).is_ok_and(|hole| hole == offset) {
+                return Ok(None);
+            }
+            return Ok(Some((offset, len)));
+        }
+        Err(e) => return Err(e),
+    };
+    match seek_at(file, start, SEEK_HOLE) {
+        Ok(end) if offset <= start && start < end && end <= len => Ok(Some((start, end))),
+        Ok(_) => Err(io::ErrorKind::InvalidData.into()),
+        Err(e) if unsupported(&e) => Ok(Some((offset, len))),
+        Err(e) => Err(e),
     }
 }
 

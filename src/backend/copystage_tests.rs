@@ -37,6 +37,7 @@ pub(super) fn quiet<'a>(flag: &'a AtomicBool, sink: &'a mut dyn FnMut(u64, u64))
         manifest: None,
         durability: None,
         for_move: false,
+        copied_entries: 0,
     }
 }
 

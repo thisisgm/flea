@@ -1,25 +1,30 @@
-// Native gio copy path for GVFS network mounts (sftp and smb-share), staged both ways.
+// Native GIO transfers for GVFS network mounts (sftp and smb-share), staged both ways.
 use super::gio;
 use super::mtp::{check_parent, gvfs_copy_route, gvfs_route, GvfsRoute};
-use super::regular::{commit_staged, torn_error, Commit};
+use super::proof::Proof;
+use super::regular::{commit_staged, discard_copy, retain_unverified, torn_error, Commit};
 use super::stream::FIRST_CONFIRM_BYTES;
-use super::{cancel_err, cancelled, copy_err, keep_mtime, left_partial, At, Progress};
+use super::{cancel_err, cancelled, copy_err, keep_mtime, At, Progress};
 use crate::backend::{
     copyread::FUSE_MAGIC,
     copystage::{self, Stage},
+    durable::fat_magic_is_durable,
+    extclass::magic_is_network,
     opsreq::destdir,
-    regfile::{self, RegularFile},
+    regfile::RegularFile,
     unheld::{self, Kind},
 };
 use crate::error::{from_io, FleaError};
-use crate::oflags::O_NOFOLLOW;
-use std::fs::{self, Metadata, Permissions};
+use std::fs::{self, File, Metadata, Permissions};
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::Path;
 
 #[path = "gvfscopy_up.rs"]
 mod up;
+
+#[path = "gvfsoutput.rs"]
+mod output;
 
 // Starting gio for each small SFTP download costs more than streaming through FUSE.
 pub(super) const MIN_BYTES: u64 = 64 * 1024;
@@ -81,18 +86,23 @@ pub(super) fn try_copy(req: Request<'_>, p: &mut Progress<'_>) -> Option<Result<
     let dst_parent = req.dst.at.parent()?;
     match req.route {
         GvfsRoute::Download => {
-            if !copystage::stages(req.dest_magic) {
-                return None;
-            }
-            // If dst_parent is a local alias onto the same FUSE mount, keep the streaming path.
-            if req.dest_magic == Some(FUSE_MAGIC)
-                && fs::metadata(dst_parent).is_ok_and(|dir| dir.dev() == req.src_meta.dev())
+            // Filesystems with synthetic directory permissions cannot promise a private stage.
+            if !copystage::stages(req.dest_magic)
+                || req.dest_magic.is_some_and(|magic| fat_magic_is_durable(magic) || magic_is_network(magic))
             {
                 return None;
             }
             download(req, dst_parent, p)
         }
         GvfsRoute::Upload => {
+            // A helper-created upload cannot give Move a held writer or protect a private
+            // file's mode if the server stops before applying the source metadata.
+            if p.for_move
+                || req.mode & 0o044 != 0o044
+                || req.src_meta.permissions().mode() & 0o7777 != req.mode
+            {
+                return None;
+            }
             let dst_named = destdir::spelled(req.dst.named);
             let dst_parent_meta = fs::metadata(dst_parent);
             if req.source_magic == Some(FUSE_MAGIC)
@@ -120,66 +130,79 @@ fn download(
         Ok(held) => held,
         Err(e) => return Some(Err(e)),
     };
-    let stage = match copy_to_local_stage(&req, &src_named, dst_parent, p) {
-        Ok(Some(stage)) => stage,
-        Ok(None) => return None,
+    let (stage, mut file) = match local_stage(&req, dst_parent, p) {
+        Ok(stage) => stage,
         Err(e) => return Some(Err(e)),
     };
-    Some(finish_download(
-        &req,
-        &src_named,
-        src_parent_held.as_ref(),
-        stage,
-        p,
-    ))
+    let len = req.src_meta.len();
+    let mut output = output::Download::new(len);
+    let cancel = p.cancel;
+    let outcome = gio::run_cat(src_named.as_os_str(), &mut |bytes| {
+        let done = output.write(&mut file, bytes)?;
+        super::stream::report_bytes(p, done.min(len.saturating_sub(1)), req.total);
+        Ok(())
+    }, cancel);
+    let no_gio = matches!(outcome, Ok(gio::Outcome::NoGio));
+    let error = if cancelled(p) {
+        Some(cancel_err(req.dst.named))
+    } else {
+        match outcome {
+            Ok(gio::Outcome::Completed) => None,
+            Ok(gio::Outcome::Cancelled) => Some(cancel_err(req.dst.named)),
+            Ok(gio::Outcome::Occupied | gio::Outcome::NoGio) => Some(unheld::marked(
+                req.dst.named, "could not start gio".into(),
+            )),
+            Err(msg) => Some(copy_err(req.dst.named, &msg)),
+        }
+    };
+    let proof = output.proof();
+    let stage_meta = match proof.verify(Some(&file), stage.at(), p.cancel) {
+        Ok(meta) => meta,
+        Err(_) => {
+            let error = if cancelled(p) { cancel_err(req.dst.named) } else {
+                error.unwrap_or_else(|| torn_error(p, req.dst))
+            };
+            return Some(Err(retain_unverified(p, stage.reported_folder(), error)));
+        }
+    };
+    if let Some(error) = error {
+        let rejected = discard_copy(p, req.dst, &stage, Some(&stage_meta), Some(proof), error);
+        if no_gio && !cancelled(p) && rejected.where_ == unheld::UNHELD {
+            return None;
+        }
+        return Some(Err(rejected));
+    }
+    Some(finish_download(&req, &src_named, src_parent_held.as_ref(), (stage, file, stage_meta, proof), p))
 }
 
 fn finish_download(
     req: &Request<'_>,
     src_named: &Path,
     src_parent_held: Option<&Metadata>,
-    stage: Stage,
+    (stage, w, stage_meta, proof): (Stage, File, Metadata, Proof),
     p: &mut Progress<'_>,
 ) -> Result<(), FleaError> {
+    let reject = |p: &mut Progress<'_>, error| discard_copy(p, req.dst, &stage, Some(&stage_meta), Some(proof), error);
     if cancelled(p) {
-        return Err(discard_local_err(p, req.dst, &stage, cancel_err(req.dst.named)));
+        return Err(reject(p, cancel_err(req.dst.named)));
     }
     if let Some(held) = src_parent_held
         && let Some(named_parent) = src_named.parent()
         && let Err(e) = check_parent(req.src.named, held, fs::metadata(named_parent))
     {
-        return Err(discard_local_err(p, req.dst, &stage, e));
+        return Err(reject(p, e));
     }
-    let (staged, stage_meta) =
-        regfile::open_if_regular_with_meta(stage.at(), O_NOFOLLOW).map_err(|e| {
-            discard_local_err(
-                p,
-                req.dst,
-                &stage,
-                from_io("copy", &req.dst.named.to_string_lossy(), &e),
-            )
-        })?;
-    let w = staged.into_inner();
     if up::source_changed(req.src_meta, req.source.as_file(), req.src.at)
         || named_source_changed(req.src_meta, src_named)
     {
-        drop(w);
-        return Err(discard_local_err(
-            p,
-            req.dst,
-            &stage,
-            torn_error(p, req.dst),
-        ));
+        return Err(reject(p, torn_error(p, req.dst)));
     }
     let len = req.src_meta.len();
     if stage_meta.len() != len {
-        drop(w);
-        return Err(discard_local_err(
-            p,
-            req.dst,
-            &stage,
-            copy_err(req.dst.named, super::landed::FILE_UNCONFIRMED),
-        ));
+        return Err(reject(p, copy_err(req.dst.named, super::landed::FILE_UNCONFIRMED)));
+    }
+    if !stage.still_written(Some(&stage_meta)) {
+        return Err(reject(p, torn_error(p, req.dst)));
     }
     let _ = w.set_permissions(Permissions::from_mode(req.mode));
     keep_mtime(&w, req.src_meta);
@@ -195,55 +218,42 @@ fn finish_download(
             durable: req.durable,
             inflight: len >= FIRST_CONFIRM_BYTES,
             send_final_bytes: true,
+            proof: Some(proof),
         },
         w,
         p,
     )
 }
 
-// Issue 109: gvfsd-sftp creates local targets with G_FILE_CREATE_NONE (0644 under umask 022)
-// and only sets the source mode on close, so stage inside a 0700 .flea-part- directory.
-fn copy_to_local_stage(
-    req: &Request<'_>,
-    src_named: &Path,
-    dst_parent: &Path,
-    p: &mut Progress<'_>,
-) -> Result<Option<Stage>, FleaError> {
-    let len = req.src_meta.len();
+fn local_stage(req: &Request<'_>, dst_parent: &Path, p: &mut Progress<'_>) -> Result<(Stage, File), FleaError> {
     for _ in 0..STAGE_TRIES {
-        let dir_at = dst_parent.join(copystage::next_leaf());
+        let leaf = copystage::download_leaf();
+        let dir_at = dst_parent.join(&leaf);
         match fs::DirBuilder::new().mode(0o700).create(&dir_at) {
             Ok(()) => {}
             Err(e) if e.raw_os_error() == Some(libc::EEXIST) => continue,
             Err(e) => return Err(refused_entry(&e, req.dst, p, req.src.at)),
         }
-        let file_at = dir_at.join("part");
-        let gio_dst = child_path(&file_at);
-        let outcome = run_with_progress(src_named, &gio_dst, len, req.total, p);
-        let stage = Stage::existing_in_dir(dir_at, file_at);
-        match outcome {
-            Ok(gio::Outcome::Completed) => return Ok(Some(stage)),
-            Ok(outcome @ (gio::Outcome::NoGio | gio::Outcome::Occupied)) => {
-                if let Err(e) = stage.discard() {
-                    let error = from_io("copy", &req.dst.named.to_string_lossy(), &e);
-                    return Err(local_stage_leftover(p, req.dst, &stage, error));
-                }
-                if matches!(outcome, gio::Outcome::NoGio) {
-                    return Ok(None);
-                }
-            }
-            Ok(gio::Outcome::Cancelled) => {
-                return Err(discard_local_err(p, req.dst, &stage, cancel_err(req.dst.named)));
-            }
-            Err(msg) => {
-                return Err(discard_local_err(p, req.dst, &stage, copy_err(req.dst.named, &msg)));
-            }
+        let io_error = |e| from_io("copy", &req.dst.named.to_string_lossy(), &e);
+        let held = super::open_dir(&dir_at).map_err(|e| {
+            retain_unverified(p, Some(destdir::spelled(&dir_at).into_owned()), io_error(e))
+        })?;
+        // SAFETY: geteuid takes no arguments and returns the effective uid of this process.
+        let uid = unsafe { libc::geteuid() };
+        let safe = held.metadata().is_ok_and(|meta| {
+            // A setgid parent can pass its setgid bit to an otherwise private directory.
+            meta.is_dir() && meta.uid() == uid && meta.mode() & 0o5777 == 0o700
+        });
+        if !safe {
+            return Err(retain_unverified(p, Some(destdir::spelled(&dir_at).into_owned()),
+                copy_err(req.dst.named, "the download staging folder is not private")));
         }
+        let file_at = super::held_path(&held).join("part");
+        let file = fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600)
+            .open(&file_at).map_err(|e| retain_unverified(p, copystage::retained_folder(&held), io_error(e)))?;
+        return Ok((Stage::existing_in_dir(dir_at, file_at, held, req.dest_magic), file));
     }
-    Err(copy_err(
-        req.dst.named,
-        "could not reserve a temporary file",
-    ))
+    Err(copy_err(req.dst.named, "could not reserve a temporary file"))
 }
 
 fn run_with_progress(
@@ -311,28 +321,6 @@ pub(super) fn preflight(req: &Request<'_>, p: &Progress<'_>) -> Result<(), FleaE
 
 fn refused_entry(e: &io::Error, dst: At<'_>, p: &Progress<'_>, src_at: &Path) -> FleaError {
     unheld::refused(Kind::Entry, e, dst, p.tree.is_some().then_some(src_at))
-}
-
-fn discard_local_err(p: &mut Progress<'_>, dst: At<'_>, stage: &Stage, e: FleaError) -> FleaError {
-    if stage.discard().is_ok() {
-        return e;
-    }
-    local_stage_leftover(p, dst, stage, e)
-}
-
-fn local_stage_leftover(p: &mut Progress<'_>, dst: At<'_>, stage: &Stage, e: FleaError) -> FleaError {
-    match stage.sibling_leaf() {
-        Some(leaf) => left_partial(p, &dst.named.with_file_name(leaf), e),
-        None => e,
-    }
-}
-
-// A child process cannot use our /proc/self/fd, so rewrite it to /proc/<pid>/fd.
-fn child_path(path: &Path) -> PathBuf {
-    match path.strip_prefix("/proc/self/fd") {
-        Ok(rest) => PathBuf::from(format!("/proc/{}/fd", std::process::id())).join(rest),
-        Err(_) => path.to_path_buf(),
-    }
 }
 
 #[cfg(test)]

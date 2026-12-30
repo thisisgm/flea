@@ -14,6 +14,7 @@ fn moving<'a>(flag: &'a AtomicBool, sink: &'a mut dyn FnMut(u64, u64)) -> Progre
         manifest: None,
         durability: None,
         for_move: true,
+        copied_entries: 0,
     }
 }
 
@@ -193,7 +194,7 @@ fn edited_after_the_walk(tag: &str, edit: Edit) -> (TestDir, super::Stamps, Stri
     let mut sink = |_: u64, _: u64| {};
     copy_any(&tree, &d.join("copy"), &mut moving(&flag, &mut sink)).unwrap();
     let seen = take().unwrap();
-    seen.unchanged(&tree).unwrap();
+    seen.unchanged(&tree, &AtomicBool::new(false)).unwrap();
     edit(&tree);
     let (Err(super::super::Unremoved::Part(e)) | Err(super::super::Unremoved::Whole(e))) =
         super::super::remove_moved(&tree, Some(&seen))
@@ -243,7 +244,7 @@ fn an_edit_to_a_hard_link_once_its_other_name_went_is_never_deleted() {
         let mut sink = |_: u64, _: u64| {};
         copy_any(&tree, &d.join("copy"), &mut moving(&flag, &mut sink)).unwrap();
         let seen = take().unwrap();
-        seen.unchanged(&tree).unwrap();
+        seen.unchanged(&tree, &AtomicBool::new(false)).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
         super::deep::remove_counting(&tree.join("sub"), false, &mut 0, Some(&seen)).unwrap();
         assert!(!first.exists());
@@ -288,9 +289,39 @@ fn a_plain_copy_and_a_failed_move_leave_no_notes() {
     p.for_move = true;
     copy_any(&tree, &d.join("copy"), &mut p).expect_err("the name is taken");
     assert!(take().is_none(), "a failed move drops its notes");
+    p.for_move = true;
+    copy_any(&tree, &d.join("again"), &mut p).unwrap();
+    let seen = take().unwrap();
+    assert!(seen.unchanged(&tree, &AtomicBool::new(false)).is_ok());
+    assert_eq!(seen.unchanged(&tree, &AtomicBool::new(true)).unwrap_err().to_string(), "cancelled");
     begin();
     assert!(
-        take().is_some_and(|seen| seen.unchanged(&tree).is_err()),
+        take().is_some_and(|seen| seen.unchanged(&tree, &AtomicBool::new(false)).is_err()),
         "an empty note set vouches for nothing"
     );
+}
+
+#[test]
+fn source_discovery_stops_at_the_first_excess_entry_or_cancel() {
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    let d = TestDir::new("source-discovery");
+    let root = d.dir("source");
+    begin();
+    super::note(&root, &root.symlink_metadata().unwrap());
+    let stamps = take().unwrap();
+    for index in 0..100 {
+        std::fs::create_dir(root.join(index.to_string())).unwrap();
+    }
+    for stop in [false, true] {
+        let seen = Arc::new(AtomicUsize::new(0));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (count, flag) = (seen.clone(), cancel.clone());
+        let result = super::deep::count_discovery(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            flag.store(stop, Ordering::Relaxed);
+        }, || stamps.unchanged(&root, &cancel));
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        let error = result.unwrap_err();
+        assert_eq!(error.to_string() == "cancelled", stop);
+    }
 }

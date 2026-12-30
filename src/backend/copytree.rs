@@ -3,8 +3,8 @@ use super::deep::{self, Chain};
 use super::regular::TreeFile;
 use super::space::{Learned, SourceFs};
 use super::{
-    cancel_err, cancelled, copy_file_with, drop_folder, held_path, keep_learned, keep_mtime, mode_for_source,
-    mtp, open_dir, remove_tree, stamps, take_learned, touch, At, Progress,
+    cancel_err, cancelled, cancel_folder, copy_file_with, drop_folder, held_path, keep_learned, keep_mtime, mode_for_source,
+    mtp, open_dir, stamps, take_learned, touch, At, Progress,
 };
 use crate::backend::copystage::Folder;
 use crate::backend::unheld::{self, Kind};
@@ -93,6 +93,11 @@ pub(super) fn copy_dir_at(
 ) -> Result<(), FleaError> {
     // Issue 110: a child is reached through held descriptors, or past the window through ".." checked by identity, so a parent renamed aside cannot redirect the tree.
     let from = open_dir(src.at).map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
+    stamps::opened(&from);
+    // A cancel takes back only what the records name, so a tree always keeps them, unless a merge around it could not.
+    if (p.for_move || p.tree.is_none()) && p.manifest.is_none() {
+        p.manifest = crate::backend::copymanifest::writer_for(src.named, dst.named);
+    }
     // A move removes every folder's contents once the copy lands, so a folder that cannot give them up fails now.
     if p.for_move {
         writable(&from, src.named)?;
@@ -111,18 +116,11 @@ pub(super) fn copy_dir_at(
     }
     let into = open_dir(folder.at()).map_err(|e| {
         let error = from_io("copy", &dst.named.to_string_lossy(), &e);
-        if folder.staged() {
-            if let Err(e) = std::fs::remove_dir(folder.at())
-                && e.kind() != io::ErrorKind::NotFound
-                && let Some(leaf) = folder.at().file_name()
-            {
-                return super::left_partial(p, &dst.named.with_file_name(leaf), error);
-            }
-        } else {
-            // The destination can belong to another writer by the time the open fails.
-            p.note_unverified_remnant();
+        p.note_unverified_remnant();
+        match folder.staged().then(|| folder.at().file_name()).flatten() {
+            Some(leaf) => super::left_partial(p, &dst.named.with_file_name(leaf), error),
+            None => error,
         }
-        error
     })?;
     super::super::tags::copy_tags(src.at, folder.at());
     record_folder(p, dst.named, &into);
@@ -159,36 +157,33 @@ pub(super) fn copy_dir_at(
     };
     if let Err(e) = r {
         if folder.staged() {
-            return Err(drop_folder(p, dst, &folder, e));
+            return Err(drop_folder(p, dst, &folder, &into, e));
         }
         // A failed MTP tree can contain an unverified upload target, so leave it out of recursive cleanup and undo.
         if native_mtp {
             p.note_unverified_remnant();
             return Err(e);
         }
-        if cancelled(p) {
-            // A half-copied tree goes with the cancel, gated on the flag not the message.
-            p.partial = match remove_tree(dst.at) {
-                Ok(()) => None,
-                // Still there, so the journal is told where it is rather than that nothing was left.
-                Err(()) => Some(dst.named.to_path_buf()),
-            };
-            if p.partial.is_none()
-                && let Some(durability) = p.durability.as_mut()
-            {
-                durability.forget_tree(dst.named);
-            }
+        let e = if e.where_ == unheld::RETAINED || p.unverified_remnant() {
+            e
+        } else if cancelled(p) {
+            cancel_folder(p, dst, &into, e)
         } else {
-            // Any other failure may be transient, so what was copied stays and the journal records the tree as its one partial.
+            super::mark_newest(p, dst.at, &into);
+            super::remember_root(p, &into);
             p.partial = Some(dst.named.to_path_buf());
-        }
+            e
+        };
+        super::root::want_records(p);
         return Err(e);
     }
     settle(&from, &into, keep);
+    let settled = super::root::settled(&into);
     if let Err(e) = folder.publish(dst.at) {
         let refused = unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at));
-        return Err(drop_folder(p, dst, &folder, refused));
+        return Err(drop_folder(p, dst, &folder, &into, refused));
     }
+    super::root::remember_published(p, (&into, dst.named), settled, folder.staged());
     touch(p, dst.named);
     if let Some(parent) = dst.named.parent() {
         touch(p, parent);
@@ -253,7 +248,7 @@ impl Walk {
             match outcome {
                 Err(e) if e.where_ == unheld::UNHELD => unheld::note(e),
                 Err(e) => return Err(e),
-                Ok(()) => {}
+                Ok(()) => p.copied_entries += 1,
             }
         }
     }
@@ -377,6 +372,7 @@ fn settle(from: &File, into: &File, keep: Option<u32>) {
 }
 
 fn record_folder(p: &mut Progress, named: &Path, into: &File) {
+    p.copied_entries += 1;
     if let Some(writer) = p.manifest.as_mut() {
         match into.metadata() {
             Ok(meta) => writer.record(named, &meta),

@@ -3,7 +3,7 @@ use super::stage::{
     confirm_run, finish_staged, is_remote_mount, rename_or_stage, StagedFile, StagedFinish,
 };
 use super::{force_copy, BATCH_ITEMS};
-use crate::backend::copyfile::deep;
+use crate::backend::copyfile::{take_back_copy, Made};
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::renamecompat::{is_same_item_for_move, rename_path_with_retry, RENAME_UNCONFIRMED};
 use crate::backend::undo::ItemIdentity;
@@ -101,7 +101,8 @@ impl UndoBatch {
                 return Err(e);
             }
         };
-        if !after.same_item(&current) && !after.renumbered(&current, mounts) {
+        let same = after.same_item(&current);
+        if !same && !after.renumbered(&current, mounts) {
             self.flush(mounts, on_moved)?;
             return Err(FleaError {
                 where_: "undo".into(),
@@ -119,10 +120,14 @@ impl UndoBatch {
             || is_same_item_for_move(to, from)
         {
             self.flush(mounts, on_moved)?;
-            rename_path_with_retry(to, from, &mut self.retry_safe)?;
+            let expected = if same { &current } else { after };
+            let published = rename_path_with_retry(to, from, expected, &mut self.retry_safe)?.map(|landed| landed.item);
             self.landed.push(self.at);
             if rebase {
-                on_moved(current, ItemIdentity::inspect_in(from, mounts)?);
+                let now = put_back(from, mounts)?;
+                if let Some(now) = current.put_back(published, now) {
+                    on_moved(current, now);
+                }
             }
             return Ok(());
         }
@@ -136,8 +141,10 @@ impl UndoBatch {
             Ok(None) => {
                 self.landed.push(self.at);
                 if rebase {
-                    match ItemIdentity::inspect_in(from, mounts) {
-                        Ok(new_id) => on_moved(current, new_id),
+                    match put_back(from, mounts) {
+                        Ok(now) => {
+                            if let Some(now) = current.put_back(None, now) { on_moved(current, now); }
+                        }
                         Err(e) => {
                             self.flush(mounts, on_moved)?;
                             return Err(e);
@@ -154,11 +161,11 @@ impl UndoBatch {
                 fail.error.where_ = "rename".into();
                 self.retry_safe &= !fail.unverified_remnant;
                 match fail.partial.as_deref() {
-                    Some(partial) if partial == from => {
-                        if let Err(cleanup) = deep::remove_deep(from, true) {
+                    Some(partial) if partial == from && !fail.unverified_remnant => {
+                        if let Err(cleanup) = take_back(from, fail.published.as_ref()) {
                             self.retry_safe = false;
                             fail.error.path = from.to_string_lossy().into();
-                            fail.error.msg = format!("{}; the partial copy could not be removed: {}", fail.error.msg, crate::error::io_message(&cleanup));
+                            fail.error.msg = format!("{}; the partial copy could not be removed: {}", fail.error.msg, cleanup);
                         }
                     }
                     Some(_) => self.retry_safe = false,
@@ -173,7 +180,7 @@ impl UndoBatch {
     // Confirms staged undo copies, then verifies and removes each source; failed confirm keeps sources whole.
     pub(crate) fn flush(
         &mut self,
-        mounts: &str,
+        _mounts: &str,
         on_moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
     ) -> Result<(), FleaError> {
         if self.pending.is_empty() {
@@ -187,9 +194,9 @@ impl UndoBatch {
             let first = dsts.first().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
             let mut cleanup_err: Option<String> = None;
             for item in self.pending.drain(..) {
-                match deep::remove_deep(&item.staged.dst, true) {
+                match take_back(&item.staged.dst, Some(&item.staged.published)) {
                     Ok(()) => durability.forget_tree(&item.staged.dst),
-                    Err(e) if cleanup_err.is_none() => cleanup_err = Some(crate::error::io_message(&e)),
+                    Err(e) if cleanup_err.is_none() => cleanup_err = Some(e),
                     Err(_) => {}
                 }
             }
@@ -215,10 +222,7 @@ impl UndoBatch {
                 _ => {}
             }
             match finished {
-                StagedFinish::Moved if item.rebase => match ItemIdentity::inspect_in(&s.dst, mounts) {
-                    Ok(new_id) => on_moved(s.source, new_id),
-                    Err(e) => { first_err.get_or_insert(e); }
-                },
+                StagedFinish::Moved if item.rebase => on_moved(s.source, s.published),
                 StagedFinish::Moved => {}
                 StagedFinish::Changed(reason) | StagedFinish::Gone(reason) | StagedFinish::Unverified(reason) => {
                     first_err.get_or_insert(FleaError { where_: "move".into(), path: s.src.to_string_lossy().into(), msg: reason });
@@ -231,6 +235,18 @@ impl UndoBatch {
             None => Ok(()),
         }
     }
+}
+
+// What has the old name once an item went back to it.
+fn put_back(from: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
+    #[cfg(test)]
+    crate::backend::redo::preflight::run_after_rename(0);
+    ItemIdentity::inspect_in(from, mounts)
+}
+
+fn take_back(path: &Path, published: Option<&ItemIdentity>) -> Result<(), String> {
+    let Some(identity) = published else { return Err("the destination could not be verified".into()) };
+    take_back_copy(path, identity, Made::default()).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

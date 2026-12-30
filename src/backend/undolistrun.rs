@@ -1,6 +1,6 @@
 // The run of plain copies at the end of an operation's steps, kept in a list once it is long.
 use super::record::{List, Open, COUNT_AT, FRAMING};
-use super::{guard, is_list, nonces, unpark, AT_LEAST, MAX_BYTES, PARKED};
+use super::{is_list, nonces, park, unpark, AT_LEAST, MAX_BYTES};
 use crate::backend::undo::Step;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
@@ -154,7 +154,7 @@ impl Run {
         match counted.and_then(|()| open.step(&self.dest)) {
             Ok(step) => {
                 steps[self.start - 1] = step;
-                guard(&PARKED).push((open.nonce, open.held));
+                park(open.nonce, open.path, open.held);
             }
             Err(e) => {
                 self.take_back(&open, steps);

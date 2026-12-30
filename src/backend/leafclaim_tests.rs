@@ -50,7 +50,7 @@ fn another_item_at_the_name_goes_back_whole() {
 #[track_caller]
 fn kept_at<T: std::fmt::Debug>(refused: Result<T, Refused>) -> PathBuf {
     match refused {
-        Err(Refused::Kept(privatedir::Kept(Some(path)))) => path,
+        Err(Refused::Kept(Retained(privatedir::Kept(Some(path)), _))) => path,
         other => panic!("{other:?}"),
     }
 }

@@ -13,6 +13,7 @@ fn quiet<'a>(flag: &'a AtomicBool, sink: &'a mut dyn FnMut(u64, u64)) -> Progres
         manifest: None,
         durability: None,
         for_move: true,
+        copied_entries: 0,
     }
 }
 
@@ -118,10 +119,14 @@ fn a_source_its_folder_will_not_give_up_takes_its_landed_copy_back() {
     let src = d.dir("src");
     std::fs::create_dir(src.join("tree")).unwrap();
     std::fs::write(src.join("tree/a.txt"), "a").unwrap();
-    let copy = d.dir("copy");
-    std::fs::write(copy.join("a.txt"), "a").unwrap();
-    std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let outcome = finish_move(&src.join("tree"), &copy, None, None);
+    let copy = d.join("copy");
+    let tree = src.join("tree");
+    let shut = src.clone();
+    test_after_publish(move || std::fs::set_permissions(shut, std::fs::Permissions::from_mode(0o555)).unwrap());
+    let cancel = AtomicBool::new(false);
+    let mut sink = |_, _| {};
+    let mut p = quiet(&cancel, &mut sink);
+    let outcome = move_cross_device_checked(&tree, &copy, &mut p);
     std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o755)).unwrap();
     let unmoved = outcome.expect_err("the folder refuses");
     assert!(
@@ -182,4 +187,45 @@ fn undo_takes_back_a_tree_three_thousand_folders_deep() {
     });
     assert_eq!(journal.undo().map(|_| ()).map_err(|e| e.msg), Ok(()));
     assert!(!root.exists(), "the whole tree went back");
+}
+
+// A folder copy that stopped partway: its root is older than the last file it wrote. Only whole records vouch for the rest.
+#[test]
+fn a_partial_folder_is_marked_newest_only_by_records_that_hold_all_of_it() {
+    use crate::backend::copymanifest::{test_room, writer_for};
+    use crate::backend::undo::ItemIdentity;
+    let d = TestDir::new("marknewest");
+    let marked = |name: &str, room: Option<usize>, stray: bool, cancelled: bool| {
+        let (source, at) = (d.dir("source"), d.dir(name));
+        let flag = AtomicBool::new(cancelled);
+        let mut sink = |_: u64, _: u64| {};
+        let mut p = quiet(&flag, &mut sink);
+        let mut durability = crate::backend::durable::Durability::begin(d.path());
+        let into = open_dir(&at).unwrap();
+        let mut writer = writer_for(&source, &at).expect("a store for the records");
+        test_room(room);
+        writer.record(&at, &into.metadata().unwrap());
+        if stray {
+            std::fs::write(at.join("stray"), "another program's").unwrap();
+        }
+        let root = ItemIdentity::record(&into.metadata().unwrap());
+        for leaf in ["a", "b"] {
+            let file = at.join(leaf);
+            // The last write falls in a later clock tick than the root's own change.
+            while std::fs::write(&file, leaf).is_ok() && !ItemIdentity::inspect(&file).unwrap().changed_after(&ItemIdentity::inspect(&at).unwrap()) {}
+            writer.record(&file, &file.symlink_metadata().unwrap());
+        }
+        test_room(None);
+        durability.landed = Some(ItemIdentity::inspect(&at.join("b")).unwrap());
+        p.manifest = Some(writer);
+        p.durability = Some(&mut durability);
+        let before = ItemIdentity::record(&into.metadata().unwrap());
+        assert!(before.same_item(&root));
+        mark_newest(&mut p, &at, &into);
+        ItemIdentity::record(&into.metadata().unwrap()).changed_after(&before)
+    };
+    assert!(marked("whole", None, false, false), "the copy's own items take a new root time");
+    assert!(!marked("past-the-cap", Some(2), false, false), "records that stopped vouch for nothing");
+    assert!(!marked("stray", None, true, false), "another program's file is not the copy's");
+    assert!(!marked("cancelled", None, false, true), "a cancel ends the look");
 }

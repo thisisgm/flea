@@ -20,7 +20,7 @@ pub(crate) const PROGRESS_EVERY: Duration = Duration::from_millis(150);
 pub(crate) mod opspace;
 use opspace::Pace;
 #[path = "transferitem.rs"]
-mod transferitem;
+pub(super) mod transferitem;
 use transferitem::{close_merged, close_open};
 #[path = "sourcereads.rs"]
 mod sourcereads;
@@ -302,13 +302,12 @@ pub(crate) fn run_transfer_checked(
     run_transfer_listed(id, moving, paths, dest, cancel, tx, checks, None);
 }
 
-// history is the folder of the undo history a many-file copy keeps its list beside; without one every file is a step.
+// history is the folder of the undo history a copy keeps its list and its folder records beside; without one every file is a step.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_transfer_listed(
     id: usize, moving: bool, paths: Vec<String>, dest: PathBuf,
     cancel: Arc<AtomicBool>, tx: Sender<OpMsg>, checks: TransferChecks<Policy>, history: Option<PathBuf>,
 ) {
-    let history = history.filter(|_| !moving);
     // A shown destination is held open here, once its turn comes, and every write below it goes through that handle.
     match checks.destination.clone().filter(|shown| shown.path == dest).map(DestDir::open) {
         Some(Ok(folder)) => folder.relay(&tx, |folder, tx| run_transfer_into(id, moving, paths, folder.at().to_path_buf(), cancel, tx, checks, Some(folder), history)),
@@ -349,7 +348,7 @@ fn run_transfer_into(
     }
     let pace = Pace::new();
     let mut steps: Vec<Step> = Vec::new();
-    let mut run = super::undo::list::Run::new(history, &dest, 0);
+    let mut run = super::undo::list::Run::new(history.clone().filter(|_| !moving), &dest, 0);
     // One deferred trash session for every Replace in the batch, begun only by the first one.
     let mut deferred: Option<super::mergeapply::Deferred> = None;
     let mut retry = Vec::new();
@@ -474,7 +473,7 @@ fn run_transfer_into(
             }
         };
         if merging { kept_top = super::merge::kept_name(&dst, &name); }
-        let mut land = |steps: &mut Vec<Step>| transferitem::one_item(TransferItem { id, index, name: &name, src: &src, dst: &dst, source: source.clone() }, moving, &cancel, &tx, (&settled, &pace, &table), steps, &mut durability);
+        let mut land = |steps: &mut Vec<Step>| transferitem::one_item(TransferItem { id, index, name: &name, src: &src, dst: &dst, source: source.clone() }, moving, &cancel, &tx, (&settled, &pace), steps, &mut durability);
         // A replace trashes through the batch's deferred session, so its copy still follows its own trash.
         if replace {
             let slot = deferred.get_or_insert_with(super::mergeapply::Deferred::begin);
@@ -490,7 +489,7 @@ fn run_transfer_into(
                 }
             } else {
                 if !batch.is_empty() { let closed = close_open(&mut batch, id, &tx, &mut steps, &mut durability, [&mut ok, &mut failed, &mut skipped], &mut retry); close_merged(&closed, merging, &mut merged_total, &mut kept_total); }
-                Landed::Now(transferitem::one_item(TransferItem { id, index, name: &name, src: &src, dst: &dst, source: source.clone() }, moving, &cancel, &tx, (&settled, &pace, &table), &mut steps, &mut durability))
+                Landed::Now(transferitem::one_item(TransferItem { id, index, name: &name, src: &src, dst: &dst, source: source.clone() }, moving, &cancel, &tx, (&settled, &pace), &mut steps, &mut durability))
             }
         } else {
             Landed::Now(land(&mut steps))
@@ -566,6 +565,7 @@ fn run_transfer_into(
         slot.settle(&mut steps);
     }
     run.finish(&mut steps);
+    durability.manifests.persist(history.as_deref(), &mut steps);
     // Entries that waited on a batch join the counts where they land, copy or move alike.
     if durability.rename_fat { steps.iter_mut().for_each(super::fatnames::mark_step); }
     let entry = Entry { op: if merging && !moving { "merge".to_string() } else if moving { "move".to_string() } else { "copy".to_string() }, steps };

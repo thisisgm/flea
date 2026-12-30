@@ -1,5 +1,5 @@
 // What a refused Undo leaves for the next one: the steps still to do, as one entry on top of the history.
-use super::{Entry, ItemIdentity, Journal, PassOut, Step};
+use super::{Entry, ItemIdentity, Journal, ListHold, PassOut, Step};
 use crate::backend::renamecompat::{KEPT, STRANDED};
 use crate::backend::undocodec::MAX_STEPS;
 use crate::backend::undorebase::RebaseMap;
@@ -53,9 +53,10 @@ fn may_work(step: &Step, mounts: &str) -> bool {
 }
 
 // None when nothing is left to do, when it is not certain what is left, or when this was the second try and reversed nothing.
+// Transient storage errors keep the retry while its remaining records still identify what to reverse.
 fn left(entry: &Entry, tried: bool, pass: &mut PassOut, mounts: &str) -> Option<Entry> {
     let landed: HashSet<usize> = pass.landed.as_ref()?.iter().copied().collect();
-    if tried && landed.is_empty() {
+    if tried && landed.is_empty() && !pass.unsaved {
         return None;
     }
     let mut steps = vec![Step::Barrier];
@@ -64,9 +65,17 @@ fn left(entry: &Entry, tried: bool, pass: &mut PassOut, mounts: &str) -> Option<
     if steps.len() == 1 || steps.len() > MAX_STEPS {
         return None;
     }
+    if let (Some(rest), Some(stopped)) = (pass.rest.take(), steps.last_mut()) {
+        *stopped = rest;
+    }
+    if let Some(returned) = pass.returned.take()
+        && let Some(Step::Copied { created, .. }) = steps.last_mut()
+    {
+        *created = returned;
+    }
     match steps.last_mut()? {
         Step::Trashed(item) => item.folder = pass.folder.take().map(Box::new).or(item.folder.take()),
-        step if !may_work(step, mounts) => return None,
+        step if !pass.unsaved && !may_work(step, mounts) => return None,
         _ => {}
     }
     let mut left = Entry { op: entry.op.clone(), steps };
@@ -84,6 +93,20 @@ fn items(entry: &Entry, landed: &[usize]) -> (usize, usize) {
     (back, entry.steps.iter().filter(|step| item(step)).count())
 }
 
+pub(in crate::backend::undo) struct RetryList {
+    entry: Entry,
+    changes: Vec<(ItemIdentity, ItemIdentity)>,
+    shared: Shared,
+    order: ClaimOrder,
+    _lists: Option<ListHold>,
+}
+
+impl RetryList {
+    pub(in crate::backend::undo) fn save(&self) -> Result<bool, ()> {
+        undoshare::put_back(&self.shared, Some(&self.entry), &self.changes, self.order)
+    }
+}
+
 impl Journal {
     // Files what the pass left, and says in the error that Undo can be tried again only when that is so.
     pub(super) fn refused(
@@ -91,7 +114,7 @@ impl Journal {
         entry: &Entry,
         tried: bool,
         mut pass: PassOut,
-        shared: Option<(&Shared, ClaimOrder)>,
+        shared: Option<(&Shared, ClaimOrder, Option<ListHold>)>,
         mounts: &str,
         mut error: FleaError,
     ) -> UndoFailure {
@@ -107,16 +130,31 @@ impl Journal {
         };
         let kept = match shared {
             None => left.map(|left| self.entries.push(left)).is_some(),
-            Some((shared, claimed)) => {
+            Some((shared, claimed, lists)) => {
                 // The file holds no manifest, so this process keeps the ones the claim took out.
                 for step in left.iter_mut().flat_map(|left| &mut left.steps) {
                     if let Step::Copied { manifest, manifest_nonce: Some(nonce), .. } = step
-                        && let Some(handle) = manifest.take()
+                        && let Some(handle) = manifest.as_ref().filter(|handle| !handle.requires_records())
                     {
-                        self.manifests.insert(*nonce, handle);
+                        let elsewhere = handle.elsewhere();
+                        self.manifests.insert(*nonce, handle.clone());
+                        *manifest = Some(elsewhere);
                     }
                 }
-                undoshare::put_back(shared, left.as_ref(), &pass.changes, claimed).unwrap_or(false)
+                match undoshare::put_back(shared, left.as_ref(), &pass.changes, claimed) {
+                    Ok(kept) => kept,
+                    Err(()) => {
+                        let retry = left.filter(|entry| pass.unsaved && entry.steps.last().is_some_and(super::super::list::is_list));
+                        if let Some(entry) = retry {
+                            self.retry_list = Some(RetryList {
+                                entry, changes: pass.changes, shared: shared.clone(), order: claimed, _lists: lists,
+                            });
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
             }
         };
         let (completed, total) = pass.landed.as_deref()

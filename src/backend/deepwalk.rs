@@ -5,11 +5,51 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata};
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // `named` is the path a person knows and `at` reaches the same entry through a held descriptor, so no depth is too long to open.
 pub(crate) type See<'a> = &'a mut dyn FnMut(&Path, &Path, &Metadata) -> io::Result<()>;
 
-pub(crate) fn walk(root: &Path, mut see: See) -> io::Result<()> {
+pub(crate) fn walk(root: &Path, see: See) -> io::Result<()> {
+    walk_open(root, open_dir, &mut || Ok(()), see)
+}
+
+// How many items a tree may hold, its root among them, and the cancel that ends the look at it.
+pub(crate) type Most<'a> = (usize, &'a AtomicBool);
+
+// Whether the tree holds exactly `most` items, each of them seen. The look ends at the first name too many, which is counted as its
+// folder is read and before it is kept for later, so a folder with any number of folders in it costs no more than that.
+pub(crate) fn walk_exact(root: &Path, most: Most, see: See) -> io::Result<bool> {
+    exact(root, open_dir, most, see)
+}
+
+pub(super) fn exact(root: &Path, open: impl FnMut(&Path) -> io::Result<File>, (most, cancel): Most, see: See) -> io::Result<bool> {
+    let (mut named, mut found, mut over) = (1, 0, false);
+    let stopped = || if cancel.load(Ordering::Relaxed) { Err(io::Error::other(CANCELLED)) } else { Ok(()) };
+    let walked = walk_open(root, open, &mut || {
+        stopped()?;
+        named += 1;
+        over = named > most;
+        if over { Err(io::ErrorKind::Interrupted.into()) } else { Ok(()) }
+    }, &mut |named, at, meta| {
+        found += 1;
+        stopped()?;
+        see(named, at, meta)
+    });
+    match walked {
+        Err(_) if over => Ok(false),
+        walked => walked.map(|()| found == most),
+    }
+}
+
+const CANCELLED: &str = "cancelled";
+
+pub(super) fn walk_open(
+    root: &Path,
+    open: impl FnMut(&Path) -> io::Result<File>,
+    found: &mut dyn FnMut() -> io::Result<()>,
+    mut see: See,
+) -> io::Result<()> {
     let meta = root.symlink_metadata()?;
     if !meta.is_dir() {
         return see(root, root, &meta);
@@ -17,8 +57,8 @@ pub(crate) fn walk(root: &Path, mut see: See) -> io::Result<()> {
     descend(
         root,
         &mut see,
-        open_dir,
-        |see, dir, named| look(dir, named, *see),
+        open,
+        |see, dir, named| look(dir, named, found, *see),
         |see, parent, name, named| seen(&held_path(parent).join(name), named, *see),
     )?;
     see(root, root, &meta)
@@ -60,11 +100,17 @@ pub(super) fn descend<S>(
 }
 
 // Shows everything in the folder that is not a folder and answers the folders, which the walk enters next.
-fn look(dir: &File, named: &Path, see: See) -> io::Result<Vec<OsString>> {
+fn look(dir: &File, named: &Path, found: &mut dyn FnMut() -> io::Result<()>, see: See) -> io::Result<Vec<OsString>> {
     let at = held_path(dir);
     let mut folders = Vec::new();
     for entry in std::fs::read_dir(&at)? {
         let entry = entry?;
+        #[cfg(test)]
+        if let Some(probe) = DISCOVER.with(|slot| slot.take()) {
+            probe();
+            DISCOVER.with(|slot| slot.set(Some(probe)));
+        }
+        found()?;
         let name = entry.file_name();
         match entry.file_type() {
             Ok(kind) if kind.is_dir() => folders.push(name),
@@ -83,4 +129,22 @@ fn seen(at: &Path, named: &Path, see: See) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static DISCOVER: std::cell::Cell<Option<Box<dyn Fn()>>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn count_discovery<T>(probe: impl Fn() + 'static, run: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            DISCOVER.with(|slot| slot.take());
+        }
+    }
+    DISCOVER.with(|slot| slot.set(Some(Box::new(probe))));
+    let _reset = Reset;
+    run()
 }

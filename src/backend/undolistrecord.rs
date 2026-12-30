@@ -7,6 +7,7 @@ use crate::backend::undo::{copied_as, nonce_high_once, ItemIdentity, Step};
 use crate::backend::undorebase::RebaseMap;
 use crate::error::FleaError;
 use std::fs::OpenOptions;
+use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -165,61 +166,89 @@ fn unread(dest: &Path) -> FleaError {
     }
 }
 
-// Opened only as the file this user's own window wrote; a move rewrites identities in it, which leaves the length alone.
-fn open_list(path: &Path) -> Option<Manifest> {
+#[derive(Debug)]
+pub(crate) struct ListError {
+    pub(crate) error: FleaError,
+    pub(crate) transient: bool,
+}
+
+impl ListError {
+    fn read(dest: &Path, error: io::Error) -> Self {
+        let permanent = matches!(error.kind(), ErrorKind::NotFound | ErrorKind::InvalidData | ErrorKind::UnexpectedEof | ErrorKind::NotADirectory | ErrorKind::IsADirectory)
+            || error.raw_os_error() == Some(libc::ELOOP);
+        Self { error: unread(dest), transient: !permanent }
+    }
+
+    fn damaged(dest: &Path) -> Self {
+        Self { error: unread(dest), transient: false }
+    }
+}
+
+// The user owns the list and a move can rewrite identities in it without changing its length.
+fn open_list(path: &Path) -> io::Result<Manifest> {
+    if !path.symlink_metadata()?.is_file() {
+        return Err(ErrorKind::InvalidData.into());
+    }
     let file = OpenOptions::new()
         .read(true)
         .write(true)
-        .custom_flags(crate::oflags::O_NOFOLLOW)
-        .open(path)
-        .ok()?;
-    let meta = file.metadata().ok()?;
-    (meta.is_file() && meta.uid() == current_uid()).then(|| Manifest::over(file, meta.len()))
+        .custom_flags(crate::oflags::O_NOFOLLOW | crate::oflags::O_NONBLOCK)
+        .open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.uid() != current_uid() {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    Ok(Manifest::over(file, meta.len()))
 }
 
 impl List {
-    pub(crate) fn open(step: &Step) -> Result<List, FleaError> {
-        let Step::Copied {
-            from,
-            to,
-            source,
-            rename_fat,
-            ..
-        } = step
-        else {
-            return Err(unread(Path::new("")));
+    pub(crate) fn open(step: &Step) -> Result<Self, FleaError> {
+        Self::open_checked(step).map_err(|error| error.error)
+    }
+
+    pub(crate) fn open_checked(step: &Step) -> Result<Self, ListError> {
+        let Step::Copied { from, to, source, created, rename_fat, .. } = step else {
+            return Err(ListError::damaged(Path::new("")));
         };
-        // Only the size cap removes a list the history still names, so it answers what the history's own cap answers.
-        let Some(manifest) = open_list(from) else {
-            return Err(FleaError {
-                msg: "That operation was too large to undo.".into(),
-                path: String::new(),
-                ..unread(to)
-            });
+        let read = |error| ListError::read(to, error);
+        let damaged = || ListError::damaged(to);
+        let manifest = open_list(from).map_err(|error| {
+            if error.kind() == ErrorKind::NotFound {
+                return ListError {
+                    error: FleaError {
+                        msg: "That operation was too large to undo.".into(),
+                        path: String::new(),
+                        ..unread(to)
+                    },
+                    transient: false,
+                };
+            }
+            read(error)
+        })?;
+        let meta = manifest.file().metadata().map_err(read)?;
+        if ItemIdentity::record(&meta).parts() != source.parts() || source.to_parts().3 != manifest.len() {
+            return Err(damaged());
+        }
+        let (mut reader, mut first) = (manifest.records().reader(), 0);
+        let head = reader.read_next(&mut first).map_err(read)?
+            .filter(|head| head.starts_with(MAGIC)).ok_or_else(damaged)?;
+        let full_count = word(&head, 1).and_then(|word| usize::try_from(word).ok())
+                .ok_or_else(damaged)?;
+        let (end, count) = if created == source {
+            (manifest.len(), full_count)
+        } else {
+            let (_, _, _, end, (count, nanos), changed, _) = created.to_parts();
+            let count = usize::try_from(count).map_err(|_| damaged())?;
+            if !source.same_item(created) || changed != (0, 0) || nanos != 0
+                || end <= first || end >= manifest.len() || count == 0 || count >= full_count
+            {
+                return Err(damaged());
+            }
+            (end, count)
         };
-        let read = || {
-            let same = ItemIdentity::record(&manifest.file().metadata().ok()?).parts()
-                == source.parts()
-                && source.to_parts().3 == manifest.len();
-            let (mut reader, mut first) = (manifest.records().reader(), 0);
-            let head = reader
-                .next(&mut first)
-                .ok()?
-                .filter(|head| same && head.starts_with(MAGIC))?;
-            let count = word(&head, 1)? as usize;
-            let base = PathBuf::from(std::ffi::OsStr::from_bytes(&head[2 * WORD..]));
-            Some(List {
-                reader,
-                first,
-                at: first,
-                end: manifest.len(),
-                base,
-                dest: to.clone(),
-                rename_fat: *rename_fat,
-                count,
-            })
-        };
-        read().ok_or_else(|| unread(to))
+        let reader = manifest.range(first, end).map_err(|_| damaged())?.reader();
+        let base = PathBuf::from(std::ffi::OsStr::from_bytes(&head[2 * WORD..]));
+        Ok(Self { reader, first, at: first, end, base, dest: to.clone(), rename_fat: *rename_fat, count })
     }
 
     fn decode(&self, bytes: &[u8]) -> Option<Step> {
@@ -249,29 +278,38 @@ impl List {
         Some(step)
     }
 
-    fn step(&self, read: Result<Option<Vec<u8>>, String>) -> Result<Option<Step>, FleaError> {
-        match read {
-            Ok(None) => Ok(None),
-            Ok(Some(bytes)) => self
-                .decode(&bytes)
-                .map(Some)
-                .ok_or_else(|| unread(&self.dest)),
-            Err(_) => Err(unread(&self.dest)),
-        }
+    fn step(&self, read: Option<Vec<u8>>) -> Result<Option<Step>, ListError> {
+        read.map(|bytes| self.decode(&bytes).ok_or_else(|| ListError::damaged(&self.dest))).transpose()
     }
 
     pub(crate) fn next(&mut self) -> Result<Option<Step>, FleaError> {
-        let read = self.reader.next(&mut self.at);
-        self.step(read)
+        let read = self.reader.read_next(&mut self.at).map_err(|_| unread(&self.dest))?;
+        self.step(read).map_err(|error| error.error)
     }
 
     // From the newest file back, for an undo; the first call starts at the end.
-    pub(crate) fn previous(&mut self) -> Result<Option<Step>, FleaError> {
-        if self.at == self.first {
-            return Ok(None);
+    pub(crate) fn previous(&mut self, remaining: usize) -> Result<Option<Step>, ListError> {
+        let read = self.reader.read_previous(&mut self.at).map_err(|error| ListError::read(&self.dest, error))?;
+        if read.is_some() != (remaining > 0) || read.is_some() && (self.at == self.first) != (remaining == 1) {
+            return Err(ListError::damaged(&self.dest));
         }
-        let read = self.reader.previous(&mut self.at);
         self.step(read)
+    }
+
+    // The synthetic step has two copies of the list identity. Keep the original in source and use
+    // created to carry a bounded prefix. The original list remains usable until the journal is saved.
+    pub(crate) fn remaining(&self, step: &Step, end: u64, gone: usize) -> Step {
+        let mut rest = step.clone();
+        if let Step::Copied { source, created, .. } = &mut rest {
+            let (dev, ino, kind) = source.parts();
+            *created = ItemIdentity::from_parts(dev, ino, kind, end, ((self.count.saturating_sub(gone)) as i64, 0), (0, 0), source.born());
+        }
+        rest
+    }
+
+    // Where the file that `previous` answers next ends.
+    pub(crate) fn place(&self) -> u64 {
+        self.at
     }
 
     pub(crate) fn backwards(mut self) -> List {
@@ -287,12 +325,12 @@ pub(crate) fn moved<'a>(pairs: impl IntoIterator<Item = (&'a ItemIdentity, &'a I
         return;
     }
     let folders = guard(&FOLDERS).clone();
-    let lists: Vec<_> = folders.iter().flat_map(|folder| lists_in(folder)).collect();
+    let lists: Vec<_> = folders.iter().flat_map(|folder| lists_in(folder, false)).collect();
     if lists.is_empty() {
         return;
     }
     let map = RebaseMap::new(pairs);
-    for manifest in lists.iter().filter_map(|(_, path)| open_list(path)) {
+    for manifest in lists.iter().filter_map(|(_, path)| open_list(path).ok()) {
         let (mut reader, mut at) = (manifest.records().reader(), 0);
         let _ = reader.next(&mut at);
         let mut body = at + WORD as u64;

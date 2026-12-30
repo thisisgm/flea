@@ -2,7 +2,7 @@
 use super::undorebase::RebaseMap;
 use super::undostage::{read, Read, Staged};
 use crate::backend::manifestdir::current_uid;
-use crate::backend::redo::{Folders, Ran, Replay};
+use crate::backend::redo::{Folders, Replay};
 use crate::backend::undo::{Entry, ItemIdentity, Step, DEPTH};
 use crate::error::FleaError;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -105,6 +105,11 @@ mod sharelock;
 use sharelock::lock;
 #[path = "undoclaims.rs"]
 mod claims;
+#[path = "undoshareredo.rs"]
+mod redone;
+pub(crate) use redone::{redo_info, redo_newest};
+#[cfg(test)]
+pub(crate) use redone::{claim_redo, finish_redone};
 
 // A stored Err replay answers its error when taken, exactly as the in-memory pop answers it.
 pub(crate) enum StoredRedo {
@@ -228,6 +233,7 @@ fn store(shared: &Shared, staged: &Staged) -> Result<(), String> {
         return Err("the undo history could not be saved".to_string());
     }
     std::fs::rename(&tmp, &dest)
+        .inspect_err(|_| { let _ = std::fs::remove_file(&tmp); })
         .map_err(|e| format!("the shared undo journal could not be published ({:?})", e.kind()))?;
     claims::store(&shared.dir, &file, staged);
     Ok(())
@@ -292,13 +298,26 @@ pub(crate) fn live_nonces(shared: &Shared) -> Option<std::collections::HashSet<u
 // One locked read-modify-write pops the newest entry; the generation lets finish drop a stale replay.
 #[cfg(test)]
 pub(crate) fn claim_undo(shared: &Shared) -> Result<Option<(Entry, u64)>, ()> {
-    claim_undo_matching(shared, None).map(|claim| claim.map(|(entry, order)| (entry, order.generation)))
+    claim_undo_matching(shared, None, true).map(|claim| claim.map(|(entry, order)| (entry, order.generation))).map_err(|_| ())
+}
+
+#[derive(Debug)]
+pub(crate) enum ClaimError {
+    History,
+    Lists,
+}
+
+impl From<()> for ClaimError {
+    fn from((): ()) -> Self {
+        Self::History
+    }
 }
 
 pub(crate) fn claim_undo_matching(
     shared: &Shared,
     token: Option<&super::undo::UndoToken>,
-) -> Result<Option<(Entry, ClaimOrder)>, ()> {
+    lists_held: bool,
+) -> Result<Option<(Entry, ClaimOrder)>, ClaimError> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::unmoved())?;
     if token.is_some_and(|key| key.generation != Some(staged.job_gen)) {
@@ -309,6 +328,9 @@ pub(crate) fn claim_undo_matching(
         return Ok(None);
     }
     let Some(entry) = claimed else { return Ok(None) };
+    if !lists_held && entry.steps.iter().any(super::undo::list::needs_sweep_lock) {
+        return Err(ClaimError::Lists);
+    }
     staged.job_gen = staged.job_gen.wrapping_add(1);
     let order = staged.drop_newest_undo().unwrap_or(ClaimOrder {
         generation: staged.push_gen,
@@ -355,88 +377,6 @@ pub(crate) fn put_back(shared: &Shared, left: Option<&Entry>, changes: &[(ItemId
     }
     store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     Ok(left.is_some() && staged.kept_claim(order))
-}
-
-// One constructor for every redo refusal, so the two sentences stay byte-identical.
-fn redo_error(msg: &str) -> FleaError {
-    FleaError { where_: "redo".into(), path: String::new(), msg: msg.into() }
-}
-
-pub(crate) fn redo_info(shared: &Shared) -> Result<(String, usize), FleaError> {
-    let _guard = lock(shared).map_err(|msg| {
-        diagnostic(format_args!("{}", msg));
-        redo_error("the undo history could not be read")
-    })?;
-    let newest = load(shared, &RebaseMap::unmoved()).and_then(|staged| staged.newest_redo());
-    match newest.map_err(|()| redo_error("the undo history could not be read"))? {
-        Some(StoredRedo::Ok(replay)) => Ok((replay.op().to_string(), replay.len())),
-        Some(StoredRedo::Err(error)) => {
-            Err(FleaError { where_: "redo".into(), path: error.path, msg: error.msg })
-        }
-        None => Err(redo_error("there is nothing to redo")),
-    }
-}
-
-pub(crate) fn claim_redo(shared: &Shared) -> Result<Option<StoredRedo>, ()> {
-    let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    let mut staged = load(shared, &RebaseMap::unmoved())?;
-    let claimed = staged.newest_redo()?;
-    if claimed.is_some() {
-        staged.drop_newest_redo();
-        staged.job_gen = staged.job_gen.wrapping_add(1);
-        store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    }
-    Ok(claimed)
-}
-
-// Mirrors Journal::redo's tail: the redone entry rejoins the undo stack, and a failed redo clears it.
-pub(crate) fn finish_redone(shared: &Shared, entry: Entry, changes: &[(ItemIdentity, ItemIdentity)], failed: bool) -> Result<(), ()> {
-    let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
-    if !entry.steps.is_empty() {
-        staged.push_gen = staged.push_gen.wrapping_add(1);
-        staged.job_gen = staged.job_gen.wrapping_add(1);
-        staged.push_undo(&entry, DEPTH);
-    }
-    if failed {
-        staged.clear_redo();
-    }
-    if !trimmed_to_fit(&mut staged) {
-        return Ok(());
-    }
-    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    Ok(())
-}
-
-pub(crate) fn redo_newest(slot: &mut Option<Shared>, id: usize, cancel: &std::sync::atomic::AtomicBool,
-    tx: &std::sync::mpsc::Sender<super::opsreq::OpMsg>) -> (Result<String, FleaError>, super::undo::Reached) {
-    let Some(shared) = slot.clone() else {
-        return (Err(redo_error("there is nothing to redo")), Default::default());
-    };
-    let claimed = match claim_redo(&shared) {
-        Ok(claimed) => claimed,
-        Err(()) if shared.contended() => {
-            return (
-                Err(redo_error("the undo history is busy; try again")),
-                Default::default(),
-            );
-        }
-        Err(()) => {
-            *slot = None;
-            return (Err(redo_error("the undo history could not be read")), Default::default());
-        }
-    };
-    let replay = match claimed {
-        Some(StoredRedo::Ok(replay)) => replay,
-        Some(StoredRedo::Err(error)) => return (Err(error), Default::default()),
-        None => return (Err(redo_error("there is nothing to redo")), Default::default()),
-    };
-    let Ran { entry, changes, result, left } = replay.run(id, cancel, tx);
-    let failed = result.is_err();
-    // The entry moves into the shared doc, so its paths are read before the finish takes it.
-    let touched = super::undo::Reached { left, ..super::undo::Reached::of(&entry.steps) };
-    let _ = finish_redone(&shared, entry, &changes, failed);
-    (result, touched)
 }
 
 #[cfg(test)]

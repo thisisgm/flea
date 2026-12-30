@@ -1,24 +1,38 @@
-// Tree-copy creation manifest on the runtime filesystem, never on the destination, never in the journal entry.
-use crate::backend::statx::fresh::{left_by, Share};
+// Tree-copy creation manifest in a private folder outside the copy, never in the journal entry.
+use crate::backend::copyfile::proof::Proof;
 use crate::backend::trashmanifest::{Manifest, Records};
-use crate::backend::undo::ItemIdentity;
 use crate::error::{path_in_message, FleaError};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-// Twice the largest tree this product is benched against; past it the copy still runs, but undo falls back to the whole-tree check rather than recording more.
+#[path = "copymanifest_verify.rs"]
+mod verify;
+pub(crate) use verify::{check_owned, drive_type, own_times, times_hold, Tree, Verdict, UNKNOWN_DRIVE};
+
+#[path = "copymanifest_store.rs"]
+mod store;
+pub(crate) use store::Batch;
+#[cfg(test)]
+pub(crate) use store::test_room;
+
+// Twice the largest tree this product is benched against; past it the copy still runs, and Undo refuses it.
 const MAX_ENTRIES: usize = 200_000;
 // About 32 bytes of header plus short names times the entry cap, rounded up.
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
-// dev(8) + ino(8) + kind(4) + len(8) + mtime sec(8) + mtime nsec(8).
-const HEADER: usize = 44;
+#[path = "copymanifest_record.rs"]
+mod record;
+use record::{Decoded, HEADER, decode, encode_into};
+#[cfg(test)]
+use record::encode;
 // The two length words Manifest::append writes around each record.
 const FRAMING: u64 = 16;
 
-// Buffered while the copy runs and appended every 64 KiB, so a 100,000-file tree never sits in memory whole; dropped unread when the copy succeeds.
+// Buffered while the copy runs and appended every 64 KiB, so a 100,000-file tree never sits in memory whole.
 pub struct Writer {
-    inner: Manifest,
+    inner: Arc<Mutex<Manifest>>,
+    start: u64,
+    end: u64,
     root: PathBuf,
     count: usize,
     overflow: bool,
@@ -30,22 +44,58 @@ pub struct Writer {
 // Records reach the anonymous file in 64 KiB batches as the copy runs, so memory stays bounded whatever the tree holds.
 const FLUSH_AT: usize = 65536;
 
+// Without records it says only how many items a finished copy made.
 // The journal step holds this instead of the records: an fd to the same anonymous file, so dropping the step closes the last holder and the manifest goes with it.
 #[derive(Clone, Debug)]
 pub struct Handle {
-    records: Records,
+    records: Option<Records>,
+    saved: Option<store::Saved>,
     root: PathBuf,
     count: usize,
+    coverage: Coverage,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Coverage {
+    Partial,
+    Complete,
 }
 
 // PartialEq is journal identity (which copy this belongs to), never proof that the filesystem still holds those paths; the per-record checks at undo time are that.
 impl PartialEq for Handle {
     fn eq(&self, other: &Self) -> bool {
-        self.root == other.root && self.count == other.count
+        self.root == other.root && self.count == other.count && self.saved == other.saved
     }
 }
 
 impl Handle {
+    pub(crate) fn complete(&self) -> bool {
+        self.coverage == Coverage::Complete
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_complete(&mut self) {
+        self.coverage = Coverage::Complete;
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.count
+    }
+
+    // A finished copy without records. Its count cannot authorize Undo.
+    fn counted(root: &Path, count: usize) -> Self {
+        Self { records: None, saved: None, root: root.to_path_buf(), count, coverage: Coverage::Complete }
+    }
+
+    pub(crate) fn requires_records(&self) -> bool {
+        self.saved.is_some()
+    }
+
+    // A copy whose records are damaged, or open in another process: Undo refuses it rather than guess.
+    fn unrecorded(root: &Path) -> Self {
+        Self { records: None, saved: Some(store::Saved::default()), root: root.to_path_buf(), count: 0, coverage: Coverage::Partial }
+    }
+
     // The records name items relative to the root, so a root spelled another way moves the whole manifest.
     pub(crate) fn respell(&mut self, respell: impl FnOnce(&mut PathBuf)) {
         respell(&mut self.root);
@@ -53,7 +103,7 @@ impl Handle {
 
     #[cfg(test)]
     pub fn fd_raw(&self) -> i32 {
-        self.records.file_raw()
+        self.records.as_ref().unwrap().file_raw()
     }
 }
 
@@ -66,10 +116,12 @@ pub struct Report {
     pub total: usize,
     pub removed: usize,
     pub kept: Vec<Kept>,
+    // No recovery record could be saved for the last item kept, which ended the removal there.
+    pub unsaved: bool,
+    pub(crate) retained: Option<crate::backend::undo::leafclaim::Retained>,
 }
 
-// Fallback means the stream never verified a record, so the caller runs today's whole-tree check.
-
+// Fallback means the stream never verified a record, so nothing is removed.
 pub enum Outcome {
     Done(Report),
     Fallback,
@@ -77,23 +129,21 @@ pub enum Outcome {
 
 // A tree copy records its destination; anything else keeps today's single check.
 pub fn writer_for(src: &Path, dst: &Path) -> Option<Writer> {
-    let meta = src.symlink_metadata().ok()?;
-    if meta.file_type().is_symlink() || !meta.is_dir() || !dst.is_absolute() {
+    if !src.symlink_metadata().ok()?.is_dir() {
         return None;
     }
-    match Writer::create_for(src, dst) {
-        // No off-copy filesystem still copies, but never silently: undo falls back to the whole-tree check.
-        Err(e) => {
-            eprintln!("flea: copy manifest unavailable for {}: {e}", dst.display());
-            None
-        }
-        Ok(writer) => Some(writer),
-    }
+    Batch::default().writer(src, dst)
 }
 
-// A move copies only across filesystems, but EXDEV through a symlinked parent defeats a device check, so every directory move is manifested; a rename drops it unread.
-pub fn writer_for_move(src: &Path, dst: &Path) -> Option<Writer> {
-    writer_for(src, dst)
+// Past the caps, with no store, or with one that ran out of room, only the number of items is left for history.
+// `entries` is how many items a copied folder at `root` holds, and none for anything else.
+pub(crate) fn finish_complete(writer: Option<Writer>, root: &Path, entries: usize) -> Option<Handle> {
+    let (handle, error) = finish_loud(writer);
+    if let Some(error) = error {
+        eprintln!("flea: {error}");
+    }
+    handle.map(|handle| Handle { coverage: Coverage::Complete, ..handle })
+        .or_else(|| (entries > 0).then(|| Handle::counted(root, entries)))
 }
 
 // Finish a failed copy loud: Ok manifest or None, plus a loud error when the append itself failed.
@@ -112,7 +162,7 @@ pub fn finish_loud(writer: Option<Writer>) -> (Option<Handle>, Option<String>) {
 pub(crate) fn test_unverified(root: &std::path::Path) -> Handle {
     let mut inner = crate::backend::trashmanifest::Manifest::new_on_filesystem(root).expect("anonymous manifest");
     inner.append(b"framing without a record inside").expect("one damaged frame");
-    Handle { records: inner.records(), root: root.to_path_buf(), count: 1 }
+    Handle { records: Some(inner.records()), saved: None, root: root.to_path_buf(), count: 1, coverage: Coverage::Partial }
 }
 
 impl Writer {
@@ -120,35 +170,23 @@ impl Writer {
         &self.root
     }
 
-    fn create_for(src: &Path, root: &Path) -> Result<Self, String> {
-        use crate::backend::manifestdir::{candidate_dirs, current_uid, forbid_for, qualifying_dirs};
-        if !root.is_absolute() {
-            return Err("a manifest root must be absolute".into());
-        }
-        let uid = current_uid();
-        let forbid = forbid_for(src, root);
-        let mut last = "no runtime directory for the copy manifest lives off the copy's own filesystems".to_string();
-        for dir in qualifying_dirs(&candidate_dirs(uid), &forbid, uid) {
-            // Retry qualifying off-copy filesystems without moving the named fallback onto the copy.
-            match Manifest::new_on_filesystem(&dir) {
-                Ok(inner) => {
-                    return Ok(Self { inner, root: root.to_path_buf(), count: 0, overflow: false, failed: None, buf: Vec::new(), ends: Vec::new() })
-                }
-                Err(e) => last = e,
-            }
-        }
-        Err(last)
+    pub(crate) fn relocate(&mut self, root: &Path) {
+        self.root = root.to_path_buf();
     }
 
     // Tests record under their own sandbox, which names both ends; production names the real copy.
     #[cfg(test)]
     fn create(root: &Path) -> Result<Self, String> {
-        Self::create_for(root, root)
+        Batch::default().writer(root, root).ok_or_else(|| "no copy manifest store".into())
     }
 
     // Identity arrives with the path from the caller's own descriptor (fstat, no lookup), so a rename between create and record cannot substitute another file.
     pub fn record(&mut self, named: &Path, meta: &std::fs::Metadata) {
-        if self.failed.is_some() || self.overflow || self.count >= MAX_ENTRIES {
+        self.record_proved(named, meta, None);
+    }
+
+    pub(crate) fn record_proved(&mut self, named: &Path, meta: &std::fs::Metadata, proof: Option<Proof>) {
+        if self.failed.is_some() || self.overflow || self.count >= store::max_entries() {
             self.overflow = true;
             return;
         }
@@ -161,31 +199,19 @@ impl Writer {
         };
         let rel = rel.as_os_str().as_bytes();
         // Encoded straight into the batch buffer, so a warm batch allocates nothing of its own.
-        let need = HEADER + rel.len();
+        let need = HEADER + rel.len() + if proof.is_some() { 32 } else { 0 };
         // The buffer holds unframed records, so every buffered record's framing counts, not only the new one's.
         let framed = (self.ends.len() as u64 + 1) * FRAMING;
-        if self.inner.len() + self.buf.len() as u64 + need as u64 + framed > MAX_BYTES {
+        let added = self.buf.len() as u64 + need as u64 + framed;
+        if self.end - self.start + added > MAX_BYTES || self.end + added > store::MAX_BATCH_BYTES {
             self.overflow = true;
             return;
         }
-        encode_into(&mut self.buf, meta, rel);
+        encode_into(&mut self.buf, meta, rel, proof);
         self.ends.push(self.buf.len() as u32);
         self.count += 1;
         if self.buf.len() >= FLUSH_AT {
             self.flush();
-        }
-    }
-
-    // No descriptor to fstat for symlinks and nodes, so the at-path pins every parent and only the final name resolves, the way copyfile.rs holds them.
-    pub fn record_stat(&mut self, at: &Path, named: &Path) {
-        if self.failed.is_some() {
-            return;
-        }
-        match at.symlink_metadata() {
-            Ok(meta) => self.record(named, &meta),
-            Err(_) => {
-                self.overflow = true;
-            }
         }
     }
 
@@ -213,8 +239,10 @@ impl Writer {
             records.push(&self.buf[start..end as usize]);
             start = end as usize;
         }
-        if let Err(e) = self.inner.append_all_labelled("copy manifest", &records) {
-            self.failed = Some(e);
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        match inner.append_all_labelled("copy manifest", &records) {
+            Ok(()) => self.end = inner.len(),
+            Err(e) => self.failed = Some(e),
         }
         self.buf.clear();
         self.ends.clear();
@@ -232,141 +260,22 @@ impl Writer {
         if let Some(e) = self.failed.take() {
             return Err(e);
         }
-        Ok(Some(Handle { records: self.inner.records(), root: self.root, count: self.count }))
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let records = inner.range(self.start, self.end)?;
+        Ok(Some(Handle { records: Some(records), saved: None, root: self.root, count: self.count, coverage: Coverage::Partial }))
     }
 }
 
+#[path = "copymanifest_clear.rs"]
+mod clear;
+#[path = "copymanifest_remove.rs"]
+mod remove;
 #[cfg(test)]
-fn encode(meta: &std::fs::Metadata, rel: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(HEADER + rel.len());
-    encode_into(&mut out, meta, rel);
-    out
-}
-
-// The record bytes appended to a caller-held buffer, so the hot path encodes with no per-record Vec.
-fn encode_into(out: &mut Vec<u8>, meta: &std::fs::Metadata, rel: &[u8]) {
-    out.extend_from_slice(&meta.dev().to_le_bytes());
-    out.extend_from_slice(&meta.ino().to_le_bytes());
-    out.extend_from_slice(&(meta.mode() & 0o170000).to_le_bytes());
-    out.extend_from_slice(&meta.len().to_le_bytes());
-    out.extend_from_slice(&meta.mtime().to_le_bytes());
-    out.extend_from_slice(&meta.mtime_nsec().to_le_bytes());
-    out.extend_from_slice(rel);
-}
-
-struct Decoded {
-    dev: u64,
-    ino: u64,
-    kind: u32,
-    len: u64,
-    mtime: (i64, i64),
-    rel: PathBuf,
-}
-
-fn decode(bytes: &[u8]) -> Option<Decoded> {
-    if bytes.len() < HEADER {
-        return None;
-    }
-    let num = |range: std::ops::Range<usize>| -> Option<[u8; 8]> { bytes.get(range)?.try_into().ok() };
-    let rel = std::ffi::OsStr::from_bytes(bytes.get(HEADER..)?);
-    Some(Decoded {
-        dev: u64::from_le_bytes(num(0..8)?),
-        ino: u64::from_le_bytes(num(8..16)?),
-        kind: u32::from_le_bytes(bytes.get(16..20)?.try_into().ok()?),
-        len: u64::from_le_bytes(num(20..28)?),
-        mtime: (i64::from_le_bytes(num(28..36)?), i64::from_le_bytes(num(36..44)?)),
-        rel: PathBuf::from(rel),
-    })
-}
-
-// A manifest path is always under its root; anything else is kept, never followed.
-fn contained(root: &Path, rel: &Path) -> Option<PathBuf> {
-    if rel.is_absolute() || rel.components().any(|part| part == Component::ParentDir) {
-        return None;
-    }
-    let abs = root.join(rel);
-    if abs.starts_with(root) {
-        Some(abs)
-    } else {
-        None
-    }
-}
-
-// Reverse creation order is deepest first; Records::previous streams that way without holding the manifest whole.
+pub use remove::remove_owned;
 #[cfg(test)]
-pub fn remove_owned(handle: &Handle) -> Outcome {
-    remove_owned_in(handle, "")
-}
-
-pub fn remove_owned_in(handle: &Handle, mounts: &str) -> Outcome {
-    let mut report = Report { total: handle.count, removed: 0, kept: Vec::new() };
-    let mut offset = handle.records.end();
-    let mut processed = 0usize;
-    loop {
-        let bytes = match handle.records.previous(&mut offset) {
-            Ok(Some(bytes)) => bytes,
-            Ok(None) => break,
-            Err(_) => return unfinished(handle, report, processed),
-        };
-        processed += 1;
-        let Some(record) = decode(&bytes) else { return unfinished(handle, report, processed - 1) };
-        remove_one(handle, &record, mounts, &mut report);
-        if report.kept.first().is_some_and(|kept| kept.reason == LEFT) { break; }
-    }
-    Outcome::Done(report)
-}
-
-// A damaged stream after verified deletions never widens into a whole-tree removal.
-fn unfinished(handle: &Handle, mut report: Report, processed: usize) -> Outcome {
-    if processed == 0 {
-        return Outcome::Fallback;
-    }
-    report.kept.push(Kept { path: handle.root.clone(), reason: "the record of this copy could not be read" });
-    Outcome::Done(report)
-}
-
-// The next look would leave one more, so undo stops at the first one and names it before anything else it kept.
-const LEFT: &str = "undo stopped, because this second name of a copied file may still be there";
-
-fn remove_one(handle: &Handle, record: &Decoded, mounts: &str, report: &mut Report) {
-    let Some(abs) = contained(&handle.root, &record.rel) else {
-        return report.kept.push(Kept { path: handle.root.join(&record.rel), reason: "it was replaced after the copy" });
-    };
-    let (meta, ino) = match Share::on(record.dev, mounts).look(&abs, record.kind == libc::S_IFDIR) {
-        Ok(looked) => looked,
-        // Gone already is the state undo wanted; it is neither removed nor kept.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-        Err(e) => return match left_by(&e) {
-            Some(second) => report.kept.insert(0, Kept { path: second, reason: LEFT }),
-            None => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
-        },
-    };
-    let was = ItemIdentity::from_parts(record.dev, record.ino, record.kind, record.len, record.mtime, (0, 0), None);
-    let now = ItemIdentity::looked(&meta, ino);
-    if !was.same_item(&now) {
-        return report.kept.push(Kept { path: abs, reason: "it was replaced after the copy" });
-    }
-    if !meta.is_dir() && !was.unedited(&now) {
-        return report.kept.push(Kept { path: abs, reason: "it was modified after the copy" });
-    }
-    if meta.is_dir() && !meta.file_type().is_symlink() {
-        match std::fs::remove_dir(&abs) {
-            Ok(()) => report.removed += 1,
-            Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => {
-                report.kept.push(Kept { path: abs, reason: "it is not empty" })
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
-        }
-        return;
-    }
-    // Unlink, never through the link: a symlink the copy made goes without touching its target.
-    match std::fs::remove_file(&abs) {
-        Ok(()) => report.removed += 1,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
-    }
-}
+use remove::{contained, unfinished};
+pub(crate) use remove::remove_owned_in;
+pub(crate) use remove::remove_owned_at;
 
 // Whole sentences for the existing undo reply shape: how many went, then the first kept item and why; the log names every kept item.
 pub fn summarize(report: &Report) -> String {
@@ -397,3 +306,7 @@ pub fn undo_err(to: &Path, msg: String) -> FleaError {
 #[cfg(test)]
 #[path = "copymanifest_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "copymanifestcap_tests.rs"]
+mod cap_tests;

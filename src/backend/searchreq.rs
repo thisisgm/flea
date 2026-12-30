@@ -1,4 +1,5 @@
 // The wire side of a search: the loop hands it a slice of walking and it decides what to say, the way thumbreq answers thumb.
+use crate::backend::opsreq::OpMsg;
 use crate::backend::proto::{searched_line, searching_line};
 use crate::backend::state::{Held, State};
 use crate::backend::timing::since;
@@ -335,8 +336,7 @@ pub fn searched_cancelled_line(n: usize, scanned: usize, ms: f64, r#gen: usize) 
 }
 
 // The paths one landed write touched, so the session patches exactly their directories.
-pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
-    use crate::backend::opsreq::OpMsg;
+pub fn op_write_paths(msg: &OpMsg) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     match msg {
         OpMsg::CreationReceipt { inner, .. } => return op_write_paths(inner),
@@ -359,6 +359,7 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
             ..
         } => paths.extend(Journal::touched_paths(steps)),
         OpMsg::Duplicated { path, .. } => paths.push(flea::bytename::exact(path)),
+        OpMsg::UndoRecovered { found, .. } => return found.restored.clone(),
         OpMsg::RenameDone { result, .. } | OpMsg::MkdirDone { result, .. } => {
             if let Ok((path, steps)) = result {
                 paths.push(path.clone());
@@ -376,8 +377,7 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
 }
 
 // The files whose tags one landed write changed, so the session re-reads exactly their names and patches no directory.
-pub fn op_tag_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
-    use crate::backend::opsreq::OpMsg;
+pub fn op_tag_paths(msg: &OpMsg) -> Vec<PathBuf> {
     match msg {
         OpMsg::SetTagsDone {
             result: Ok(
