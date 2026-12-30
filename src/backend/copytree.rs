@@ -184,6 +184,7 @@ pub(super) fn copy_dir_at(
             // Any other failure may be transient, so what was copied stays and the journal records the tree as its one partial.
             p.partial = Some(dst.named.to_path_buf());
         }
+        super::root::want_records(p);
         return Err(e);
     }
     settle(&from, &into, keep);

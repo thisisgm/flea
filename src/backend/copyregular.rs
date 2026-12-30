@@ -33,7 +33,7 @@ impl Target<'_> {
         named: At,
         e: std::io::Error,
     ) -> FleaError {
-        let seen = seen_open(p, w);
+        let seen = w.metadata();
         left_half_written(
             p,
             self.dst,
@@ -153,7 +153,7 @@ pub(super) fn copy_file_with(
         .charge(result.as_ref().map_or(src_meta.len(), |&(done, _)| done));
     let (done, inflight) = result?;
     if cancelled(p) {
-        let seen = seen_open(p, &w);
+        let seen = w.metadata();
         drop(w);
         return Err(discard_copy(p, dst, &stage, seen, cancel_err(dst.named)));
     }
@@ -224,9 +224,10 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     if commit.durable && (!batch || commit.inflight) {
         crate::backend::durable::fsync_file(&w).map_err(|e| target.sync_failure(p, &w, e))?;
     }
-    let settling = commit.stage.settles_on_close();
-    let seen = if settling { Some(w.metadata()) } else { seen_open(p, &w) };
-    let written = landed::Written::of(seen.as_ref(), settling);
+    // A copy that keeps no records has only its number to be told by, which no drive changes when the name does.
+    let by_number = commit.stage.settles_on_close() || !p.for_move && p.manifest.is_none();
+    let seen = w.metadata();
+    let written = landed::Written::of(&seen, by_number);
     // NFS keeps an open file whose part name goes as .nfs until it closes, so a named part closes before it takes the name.
     let w = if !batch && commit.stage.sibling_leaf().is_some() {
         if let Err(e) = landed::close_file(w) {
@@ -237,7 +238,7 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     } else {
         Some(w)
     };
-    publish(p, commit.src, commit.dst, commit.stage)?;
+    publish(p, commit.src, commit.dst, commit.stage, &seen)?;
     let mut held = None;
     if batch {
         // A held file closes in a wave after its batch's syncfs, so only its fresh size is checked here.
@@ -291,7 +292,7 @@ fn left_half_written(
     p: &mut Progress,
     dst: At,
     stage: &Stage,
-    seen: Option<std::io::Result<Metadata>>,
+    seen: std::io::Result<Metadata>,
     e: FleaError,
 ) -> FleaError {
     if stage.staged() {
@@ -304,7 +305,7 @@ fn discard_copy(
     p: &mut Progress,
     dst: At,
     stage: &Stage,
-    seen: Option<std::io::Result<Metadata>>,
+    seen: std::io::Result<Metadata>,
     e: FleaError,
 ) -> FleaError {
     if stage.discard().is_ok() {
@@ -317,18 +318,24 @@ fn record_partial(
     p: &mut Progress,
     dst: At,
     stage: &Stage,
-    seen: Option<std::io::Result<Metadata>>,
+    seen: std::io::Result<Metadata>,
     e: FleaError,
 ) -> FleaError {
     let named = match stage.sibling_leaf() {
         Some(leaf) => dst.named.with_file_name(leaf),
         None => dst.named.to_path_buf(),
     };
-    if p.for_move && let Some(Ok(meta)) = &seen {
-        super::remember_landed(p, meta);
-    }
+    remember_open(p, stage, &seen);
     record_open(p, &named, seen);
     left_partial(p, &named, e)
+}
+
+// The open file is what Undo takes back. A private folder that stayed around its file is not that file, so nothing is remembered
+// for it, and the error then says that Undo cannot remove it.
+fn remember_open(p: &mut Progress, stage: &Stage, seen: &std::io::Result<Metadata>) {
+    if let Ok(meta) = seen && !stage.private_folder() {
+        super::remember_landed(p, meta);
+    }
 }
 
 // Inside a tree the torn file is named and skipped like a refusal; at the top it is the item's own failure.
@@ -346,13 +353,13 @@ pub(super) fn torn_error(p: &Progress, dst: At) -> FleaError {
 
 fn torn(p: &mut Progress, dst: At, stage: &Stage, w: std::fs::File) -> FleaError {
     let e = torn_error(p, dst);
-    let seen = seen_open(p, &w);
+    let seen = w.metadata();
     drop(w);
     discard_copy(p, dst, stage, seen, e)
 }
 
 // The whole file takes its name; a name taken meanwhile, or one the drive refuses, answers as the create would have.
-fn publish(p: &mut Progress, src: At, dst: At, stage: &Stage) -> Result<(), FleaError> {
+fn publish(p: &mut Progress, src: At, dst: At, stage: &Stage, seen: &std::io::Result<Metadata>) -> Result<(), FleaError> {
     stage.publish(dst.at).map_err(|failure| {
         let e = match failure {
             RenameFail::Hard(e) | RenameFail::CopyEligible(e) => e,
@@ -365,15 +372,11 @@ fn publish(p: &mut Progress, src: At, dst: At, stage: &Stage) -> Result<(), Flea
         if stage.discard().is_err()
             && let Some(leaf) = stage.sibling_leaf()
         {
+            remember_open(p, stage, seen);
             return left_partial(p, &dst.named.with_file_name(leaf), error);
         }
         error
     })
-}
-
-// The identity is fstat'd off the still-open descriptor, so undo verifies what is on disk without a later sweep.
-fn seen_open(p: &Progress, w: &File) -> Option<std::io::Result<Metadata>> {
-    (p.manifest.is_some() || p.for_move).then(|| w.metadata())
 }
 
 // Taking its name moves a file's change time, so the record holds the file as it landed and not as it was open.
@@ -386,11 +389,11 @@ fn record_landed(p: &mut Progress, dst: At, written: landed::Written<'_>, landed
     }
 }
 
-fn record_open(p: &mut Progress, named: &Path, seen: Option<std::io::Result<Metadata>>) {
+fn record_open(p: &mut Progress, named: &Path, seen: std::io::Result<Metadata>) {
     if let Some(writer) = p.manifest.as_mut() {
         match seen {
-            Some(Ok(meta)) => writer.record(named, &meta),
-            _ => writer.overflow(),
+            Ok(meta) => writer.record(named, &meta),
+            Err(_) => writer.overflow(),
         }
     }
 }

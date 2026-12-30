@@ -92,6 +92,7 @@ impl Journal {
                 _ => continue,
             };
             let nonce = self.next_nonce();
+            let elsewhere = handle.elsewhere();
             self.manifests.insert(nonce, handle);
             nonces.push(nonce);
             if let Step::Copied {
@@ -100,7 +101,7 @@ impl Journal {
                 ..
             } = &mut filed.steps[index]
             {
-                *manifest = None;
+                *manifest = elsewhere;
                 *manifest_nonce = Some(nonce);
             }
         }

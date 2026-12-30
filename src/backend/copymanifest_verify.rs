@@ -2,7 +2,7 @@
 use super::{Handle, Writer, decode, remove::held_entry};
 use crate::backend::copyfile::{deep::{changed_since, walk}, held_path};
 use crate::backend::copyread::FUSE_MAGIC;
-use crate::backend::fsinfo::magic_of;
+use crate::backend::fsinfo::folder_magic;
 use crate::backend::iomount;
 use crate::backend::statx::fresh::Share;
 use crate::backend::trashmanifest::Records;
@@ -19,20 +19,20 @@ pub(crate) const UNKNOWN_DRIVE: &str = "could not verify copied items on this dr
 
 // Every look at the type of the drive that holds a copy. `to` is the copy's own name, which tells whether that drive can
 // stop answering. The look there is given up on after five seconds or at a cancel, and then the answer is an error.
-pub(crate) fn drive_type(
+pub(crate) fn drive_type<T: Send + 'static>(
     to: &Path,
     cancel: &AtomicBool,
-    look: impl FnOnce() -> Option<i64> + Send + 'static,
-) -> Result<Option<i64>, FleaError> {
+    look: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, FleaError> {
     let mounts = iomount::mount_table().map_err(|e| from_io("copy", &to.to_string_lossy(), &e))?;
     iomount::call_nofollow_until(to, &mounts, "copy", cancel, look)
 }
 
 // Whether change times prove an edit under `root`. A FUSE or SMB mount can report one of its own making after the close.
-// None is a drive that did not tell its type, so nothing below it is verified.
+// None is a drive that did not tell its type, or no folder at `root` any more, so nothing below it is verified.
 pub(crate) fn times_hold(root: &Path, to: &Path, cancel: &AtomicBool) -> Option<bool> {
     let named = root.to_path_buf();
-    drive_type(to, cancel, move || magic_of(&named)).ok()?.map(|magic| !own_times(magic))
+    drive_type(to, cancel, move || folder_magic(&named)).ok()?.ok().map(|magic| !own_times(magic))
 }
 
 pub(crate) fn own_times(magic: i64) -> bool {

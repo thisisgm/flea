@@ -153,6 +153,64 @@ fn undo_of_the_copy_below_a_redone_rename_keeps_what_replaced_it() {
     assert!(source.exists() && !copied.exists() && replies[0]);
 }
 
+// Another file of the same length and date takes the name.
+fn replace_alike(at: &Path, aside: &Path) {
+    let date = at.metadata().unwrap().modified().unwrap();
+    fs::rename(at, aside).unwrap();
+    fs::write(at, "new!").unwrap();
+    fs::File::options().write(true).open(at).unwrap().set_modified(date).unwrap();
+}
+
+// The other program's file has the renamed one's length and date, and the drive numbers it as it likes. That is enough to put it
+// back under the old name, and no proof for the copy step below, which would delete it.
+#[test]
+fn undo_of_the_copy_below_a_redone_rename_keeps_a_lookalike() {
+    use crate::backend::{iomount, mountinfo::dev_majmin};
+    use std::os::unix::fs::MetadataExt;
+    for drive in ["fuse.sshfs", "fuse.other", "ext4"] {
+        let d = TestDir::new("redolookalike");
+        let _mount = iomount::test_hold_body(format!(
+            "1 0 0:0 / / rw - ext4 /dev/a rw\n2 1 {} / {} rw - {drive} me@nas:/ rw\n",
+            dev_majmin(d.path().metadata().unwrap().dev()), d.path().display()));
+        let (source, copied, landed) = (d.file("item", "ours"), d.join("copied"), d.dir("dest").join("copied"));
+        let (mut first, moved) = (copy(&source, &copied), rename(&copied, &landed));
+        let Step::Moved { before, after, .. } = &moved.steps[0] else { panic!("a move") };
+        first.rebase(before, after);
+        let mut journal = Journal::new();
+        journal.push(first);
+        journal.push(moved);
+        journal.undo().unwrap();
+        let (at, aside) = (landed.clone(), d.join("aside"));
+        let hook = preflight::on_after_rename(move |_| replace_alike(&at, &aside));
+        redo(&mut journal).unwrap();
+        drop(hook);
+        let replies = [journal.undo().map_err(|e| e.msg), journal.undo().map_err(|e| e.msg)];
+        let theirs = [&landed, &copied].into_iter().find_map(|at| fs::read_to_string(at).ok());
+        assert_eq!(theirs.as_deref(), Some("new!"), "{drive}: {replies:?}");
+        assert!(source.exists() && replies[1].is_err(), "{drive}: {replies:?}");
+    }
+}
+
+// The same when Undo is what puts the item back and the other program takes the old name then.
+#[test]
+fn undo_of_the_copy_below_an_undone_rename_keeps_a_lookalike() {
+    let d = TestDir::new("undolookalike");
+    let (source, copied, landed) = (d.file("item", "ours"), d.join("copied"), d.dir("dest").join("copied"));
+    let (mut first, moved) = (copy(&source, &copied), rename(&copied, &landed));
+    let Step::Moved { before, after, .. } = &moved.steps[0] else { panic!("a move") };
+    first.rebase(before, after);
+    let mut journal = Journal::new();
+    journal.push(first);
+    journal.push(moved);
+    let (at, aside) = (copied.clone(), d.join("aside"));
+    let hook = preflight::on_after_rename(move |_| replace_alike(&at, &aside));
+    journal.undo().unwrap();
+    drop(hook);
+    let refused = journal.undo();
+    assert_eq!(fs::read_to_string(&copied).ok().as_deref(), Some("new!"), "{refused:?}");
+    assert!(source.exists() && refused.is_err());
+}
+
 // The copy goes in place and is cancelled, and the folder around it does not give it up. Its first items are gone by then.
 #[test]
 fn undo_takes_back_a_cancelled_redo_that_would_not_go() {

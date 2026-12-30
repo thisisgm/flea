@@ -14,7 +14,7 @@ use redoapply::apply;
 #[path = "redolink.rs"]
 mod redolink;
 #[path = "redopreflight.rs"]
-mod preflight;
+pub(super) mod preflight;
 use preflight::{Preflight, RunState};
 pub(crate) use redolink::{reopen, undone_in};
 
@@ -355,7 +355,7 @@ fn land(
                 state.live.remove(from);
                 state.live.insert(to.clone(), after.clone());
                 // A match without the number may be another item, and an older copy step would take this one as its own to delete.
-                if old.unchanged_for_move(before) {
+                if old.unchanged_for_move(before) && !state.guessed {
                     state.chain.record(old, after);
                     state.changes.push((old.clone(), after.clone()));
                 }

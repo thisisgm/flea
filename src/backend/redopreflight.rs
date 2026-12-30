@@ -152,6 +152,8 @@ pub(super) struct RunState {
     pub(super) changes: Vec<(ItemIdentity, ItemIdentity)>,
     pub(super) notes: Vec<String>,
     pub(super) records: crate::backend::copymanifest::Batch,
+    // The last move's item was matched by what a drive repeats for another one, so no older step may follow it.
+    pub(super) guessed: bool,
 }
 
 pub(super) fn is_bulk_temp(path: &Path) -> bool {
@@ -291,7 +293,7 @@ pub(super) fn run_after_step(index: usize, cancel: &std::sync::atomic::AtomicBoo
 }
 
 #[cfg(test)]
-pub(super) fn run_after_rename(index: usize) {
+pub(crate) fn run_after_rename(index: usize) {
     AFTER_RENAME.with(|slot| {
         if let Some(hook) = slot.borrow_mut().as_mut() {
             hook(index);

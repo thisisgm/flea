@@ -1,8 +1,10 @@
 // The root of a copied folder as this copy left it: seen while the folder is still hidden, checked once its name is public.
-use super::{changed_below, held_path, Progress};
-use crate::backend::copymanifest::{drive_type, own_times, Writer};
+use super::{deep, held_path, At, Progress};
+use crate::backend::copymanifest::{drive_type, own_times, Tree, Writer};
+use crate::backend::copystage::Folder;
 use crate::backend::fsinfo::magic_of;
 use crate::backend::undo::ItemIdentity;
+use crate::error::FleaError;
 use std::fs::{File, Metadata};
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
@@ -67,6 +69,84 @@ fn only_renamed(p: &mut Progress, (into, to): (&File, &Path), (before, mode): (&
     }
 }
 
+// A staged folder that failed goes whole, so its name never holds part of a tree; one that will not go is journaled.
+pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std::fs::File, e: FleaError) -> FleaError {
+    let leaf = folder
+        .at()
+        .file_name()
+        .map(|leaf| dst.named.with_file_name(leaf));
+    #[cfg(test)]
+    let removed = if STUCK_FOLDER.with(|v| v.replace(false)) {
+        Err(())
+    } else {
+        remove_tree(folder.at())
+    };
+    #[cfg(not(test))]
+    let removed = remove_tree(folder.at());
+    p.partial = removed.err().and(leaf);
+    if let Some(partial) = &p.partial {
+        if let Some(writer) = p.manifest.as_mut()
+            && writer.root() == dst.named
+        {
+            writer.relocate(partial);
+        }
+        // The held staged root, rather than the last child copied, owns this remainder.
+        remember_root(p, into);
+    }
+    if let Some(durability) = p.durability.as_mut() {
+        if removed.is_ok() {
+            // The staged tree also contained any unfinished child publishes.
+            durability.unverified_remnant = false;
+        }
+        durability.forget_tree(dst.named);
+    }
+    e
+}
+
+// A tree that stopped partway has a root older than its last file, by a clock tick or more, and a rollback refuses whatever
+// is newer than the root. The root takes a fresh change time only when the copy's own records account for every item in the
+// tree. Without whole records, or once cancelled, nothing vouches for the tree and the root keeps its time.
+pub(super) fn mark_newest(p: &mut Progress, at: &Path, into: &std::fs::File) {
+    let cancel = p.cancel;
+    if p.manifest.as_mut().is_some_and(|writer| matches!(writer.holds_only(at, cancel), Tree::Untouched))
+        && let Ok(meta) = into.metadata()
+    {
+        let _ = std::fs::set_permissions(held_path(into), meta.permissions());
+    }
+}
+
+// A tree that stopped partway holds what its records say. Without them nothing vouches for the items that stay.
+pub(super) fn want_records(p: &mut Progress) {
+    if p.partial.is_some() && !p.manifest.as_mut().is_some_and(Writer::usable) {
+        p.note_unverified_remnant();
+    }
+}
+
+// Whether the folder holds other than `entries` items, itself among them, or one changed after this look at one item.
+pub(super) fn changed_below(root: &Path, mark: &ItemIdentity, entries: usize) -> std::io::Result<bool> {
+    let mut found = 0;
+    let walked = deep::walk(root, &mut |path, _, there| {
+        found += 1;
+        let newer = path != root && ItemIdentity::record(there).changed_after(mark);
+        if newer || found > entries { Err(deep::changed_since()) } else { Ok(()) }
+    });
+    match walked {
+        Err(e) if deep::is_changed(&e) => Ok(true),
+        walked => walked.map(|()| found != entries),
+    }
+}
+
+pub(super) fn remember_root(p: &mut Progress, into: &std::fs::File) {
+    if let Some(durability) = p.durability.as_mut() {
+        durability.landed = into.metadata().ok().as_ref().map(ItemIdentity::record);
+    }
+}
+
+// A 0500 copy refuses removal, so a folder this run made takes the owner's bits where its mode refuses; see deeptree.rs.
+pub(in crate::backend) fn remove_tree(at: &Path) -> Result<(), ()> {
+    deep::remove_deep(at, true).map_err(|_| ())
+}
+
 // The root's last look before it is published, which Undo goes by.
 pub(super) fn settled(into: &File) -> Option<Metadata> {
     #[cfg(test)]
@@ -92,6 +172,17 @@ pub(crate) fn test_after_publish(hook: impl FnOnce() + 'static) {
 #[cfg(test)]
 pub(crate) fn test_fail_settled() {
     FAIL_SETTLED.with(|v| v.set(true));
+}
+
+#[cfg(test)]
+thread_local! {
+    static STUCK_FOLDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// The next failed staged folder on this thread stays, as one whose removal the drive refuses would.
+#[cfg(test)]
+pub(crate) fn test_stuck_folder() {
+    STUCK_FOLDER.with(|v| v.set(true));
 }
 
 #[cfg(test)]

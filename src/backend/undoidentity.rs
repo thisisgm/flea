@@ -123,6 +123,11 @@ impl ItemIdentity {
     pub(crate) fn unedited(&self, current: &Self) -> bool {
         self.same_item(current) && self.len == current.len && self.mtime == current.mtime
     }
+    // Whether the item Undo put back is the one at its old name now. An older copy step follows only this proof, since its own Undo
+    // deletes what it names. An item that crossed to another drive is copied, so there its length and date have to do.
+    pub(crate) fn moved_to(&self, now: &Self) -> bool {
+        if self.dev == now.dev { self.unedited(now) } else { self.same_content(now) }
+    }
     // Any write or mode change moves the ctime, and no call can set it back.
     pub(crate) fn changed_after(&self, was: &Self) -> bool {
         self.changed > was.changed

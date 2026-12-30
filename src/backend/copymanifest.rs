@@ -73,7 +73,7 @@ impl Handle {
         self.saved.is_some()
     }
 
-    // A copy whose saved records are damaged: Undo refuses it rather than guess.
+    // A copy whose records are damaged, or open in another process: Undo refuses it rather than guess.
     fn unrecorded(root: &Path) -> Self {
         Self { records: None, saved: Some(store::Saved::default()), root: root.to_path_buf(), count: 0, coverage: Coverage::Partial }
     }

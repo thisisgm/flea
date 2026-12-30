@@ -20,8 +20,9 @@ pub(super) fn remove_copied(
         path: path.display().to_string(),
         msg: format!("{what} changed since this operation, so undo left it in place"),
     };
-    // The size cap on saved records takes the oldest, and the whole-tree check stands in for those where it can.
-    let manifest = manifest.filter(|handle| !handle.gone());
+    // The size cap on saved records takes the oldest, and the whole-tree check stands in for those where it can. It cannot for
+    // a copy that stopped partway, since only the records tell which of the items there are the copy's.
+    let manifest = manifest.filter(|handle| !(handle.complete() && handle.gone()));
     let current = created.asked_in(to, mounts)?;
     let manifest_root =
         manifest.is_some_and(|handle| !handle.complete()) && created.same_item(&current);
@@ -86,18 +87,11 @@ pub(super) fn remove_copied(
                         detail = Some(copymanifest::undo_err(to, copymanifest::summarize(&report)));
                         return Ok(false);
                     }
-                    Outcome::Fallback if handle.requires_records() || !times => {
+                    // Records that cannot be read say nothing about what else is in the folder, so it is never removed whole.
+                    Outcome::Fallback => {
                         detail = Some(unread_records(to));
                         return Ok(false);
                     }
-                    Outcome::Fallback if !created.unchanged_for_move(&current) => return Ok(false),
-                    Outcome::Fallback if seen.is_none() => {
-                        (seen, detail, _) = copied_tree(at, to, created, share);
-                        if detail.is_some() {
-                            return Ok(false);
-                        }
-                    }
-                    Outcome::Fallback => {}
                 }
             }
             deep::remove_counting(at, false, &mut 0, seen.as_ref()).map(|()| true)

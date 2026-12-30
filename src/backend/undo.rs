@@ -301,90 +301,6 @@ pub fn move_back(to: &std::path::Path, from: &std::path::Path) -> Result<(), Fle
     rename_path(to, from)
 }
 
-pub fn copied(
-    from: &std::path::Path,
-    to: &std::path::Path,
-    source: ItemIdentity,
-) -> Result<Step, FleaError> {
-    Ok(copied_as(from, to, source, ItemIdentity::inspect(to)?))
-}
-
-// The plain copy step for a destination the caller already inspected, so a batch reading the mount table once builds the same step.
-pub fn copied_as(
-    from: &std::path::Path,
-    to: &std::path::Path,
-    source: ItemIdentity,
-    created: ItemIdentity,
-) -> Step {
-    Step::Copied {
-        from: from.to_path_buf(),
-        to: to.to_path_buf(),
-        source,
-        created,
-        manifest: None,
-        manifest_nonce: None,
-        merge: false,
-        rename_fat: false,
-    }
-}
-
-// A failed or cancelled tree copy carries what it managed to create; a success keeps the plain step.
-pub fn copied_partial(
-    from: &std::path::Path,
-    to: &std::path::Path,
-    source: ItemIdentity,
-    manifest: Option<super::copymanifest::Handle>,
-) -> Result<Step, FleaError> {
-    Ok(Step::Copied {
-        from: from.to_path_buf(),
-        to: to.to_path_buf(),
-        source,
-        created: ItemIdentity::inspect(to)?,
-        manifest,
-        manifest_nonce: None,
-        merge: false,
-        rename_fat: false,
-    })
-}
-
-// A merge top journals what it created the same way, but never takes the whole-tree fallback.
-pub fn merged_partial(
-    from: &std::path::Path,
-    to: &std::path::Path,
-    source: ItemIdentity,
-    manifest: Option<super::copymanifest::Handle>,
-) -> Result<Step, FleaError> {
-    let mut step = copied_partial(from, to, source, manifest)?;
-    if let Step::Copied { merge, .. } = &mut step {
-        *merge = true;
-    }
-    Ok(step)
-}
-
-pub fn moved(
-    from: &std::path::Path,
-    to: &std::path::Path,
-    before: ItemIdentity,
-) -> Result<Step, FleaError> {
-    let after = ItemIdentity::inspect(to)?;
-    Ok(moved_with_identity(from, to, before, after))
-}
-
-pub(super) fn moved_with_identity(
-    from: &std::path::Path,
-    to: &std::path::Path,
-    before: ItemIdentity,
-    after: ItemIdentity,
-) -> Step {
-    Step::Moved {
-        from: from.to_path_buf(),
-        to: to.to_path_buf(),
-        before,
-        after,
-        rename_fat: false,
-    }
-}
-
 fn err(msg: &str) -> FleaError {
     FleaError {
         where_: "undo".to_string(),
@@ -393,6 +309,12 @@ fn err(msg: &str) -> FleaError {
     }
 }
 
+#[path = "undosteps.rs"]
+mod steps;
+#[cfg(test)]
+pub use steps::{copied, copied_partial};
+pub use steps::{copied_as, merged_partial, moved};
+pub(super) use steps::moved_with_identity;
 #[path = "undofiling.rs"]
 mod filing;
 #[path = "undopass.rs"]

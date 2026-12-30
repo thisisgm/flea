@@ -217,7 +217,7 @@ fn a_file_edited_or_replaced_mid_copy_survives_undo() {
 }
 
 #[test]
-fn a_missing_manifest_falls_back_to_todays_behaviour() {
+fn a_missing_manifest_falls_back_to_the_whole_tree_check() {
     let d = TestDir::new("undopartialfallback");
     // Newer inside: today's refusal, word for word.
     let src = flat_source(&d, "source");
@@ -351,28 +351,49 @@ fn a_shared_failed_tree_copy_walks_for_its_recorder() {
 }
 
 #[test]
-fn a_foreign_claim_of_a_manifest_entry_falls_back_to_the_tree() {
-    // Other-backend fallback: the same shape refuses the whole tree instead of walking it.
+fn a_foreign_claim_of_a_partial_copy_never_falls_back_to_the_tree() {
+    // Only the recorder has the records of a copy that stopped partway, so nothing in the folder tells whose items it holds.
     let e = TestDir::new("undosharedfallback");
     let src2 = flat_source(&e, "source");
     let partial2 = e.join("clone");
     let handle2 = partial_with_manifest(&src2, &partial2, &mut fail_after_three);
     check_root(&e, &partial2);
-    // The walk goes by change times, so the rewrite has to land after the clock moved past the copy's last one.
-    let touched = std::fs::read_dir(&partial2).unwrap().flatten().find_map(|entry| {
-        let p = entry.path();
-        (p.extension().and_then(|x| x.to_str()) == Some("bin")).then_some(p)
-    }).expect("a copied file to touch");
-    let copied = ItemIdentity::inspect(&partial2).unwrap();
-    while !ItemIdentity::inspect(&touched).unwrap().changed_after(&copied) {
-        std::fs::write(&touched, "changed after").unwrap();
-    }
+    std::fs::write(partial2.join("theirs"), "theirs").unwrap();
+    // The folder is the newest item in it, so its change time covers the other program's file as well.
+    std::fs::set_permissions(&partial2, std::fs::Permissions::from_mode(0o700)).unwrap();
     let step2 = copied_partial(&src2, &partial2, ItemIdentity::inspect(&src2).unwrap(), Some(handle2)).unwrap();
     let _rec = shared_journal_nonces(&e, step2);
     let runtime2 = e.path().join("runtime");
     let mut other = Journal::new();
     other.attach_test_shared(runtime2);
-    let err2 = other.undo().expect_err("no manifest means today's check decides");
-    assert!(err2.msg.contains("something inside the copied folder changed"), "fallback: {}", err2.msg);
-    assert!(partial2.is_dir(), "the fallback keeps the tree");
+    let err2 = other.undo().expect_err("another window has no records of this copy");
+    assert!(err2.msg.contains("the record of this copied folder could not be read"), "{}", err2.msg);
+    assert_eq!(std::fs::read_to_string(partial2.join("theirs")).unwrap(), "theirs");
+}
+
+// The history's size cap takes the oldest records. The whole folder goes for a finished copy then, and never for one that
+// stopped partway.
+#[test]
+fn a_partial_copy_whose_saved_records_are_gone_stays() {
+    let d = TestDir::new("undosweptpartial");
+    let (src, partial, history) = (flat_source(&d, "source"), d.join("clone"), d.join("history"));
+    let mut records = copymanifest::Batch::default();
+    std::fs::create_dir(&partial).unwrap();
+    std::fs::write(partial.join("f0.bin"), "x").unwrap();
+    let mut writer = records.writer(&src, &partial).unwrap();
+    for at in [partial.clone(), partial.join("f0.bin")] {
+        writer.record(&at, &at.symlink_metadata().unwrap());
+    }
+    let handle = writer.finish().unwrap();
+    std::fs::write(partial.join("theirs"), "theirs").unwrap();
+    std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut steps = vec![copied_partial(&src, &partial, ItemIdentity::inspect(&src).unwrap(), handle).unwrap()];
+    records.persist(Some(&history), &mut steps);
+    let saved = history.join("undo-lists");
+    assert_eq!(saved.read_dir().unwrap().count(), 1, "the records went to the history");
+    std::fs::remove_dir_all(saved).unwrap();
+    let mut j = journal("copy", steps);
+    let err = j.undo().expect_err("the records are gone");
+    assert!(err.msg.contains("the record of this copied folder could not be read"), "{}", err.msg);
+    assert_eq!(std::fs::read_to_string(partial.join("theirs")).unwrap(), "theirs");
 }

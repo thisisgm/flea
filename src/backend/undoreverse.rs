@@ -61,11 +61,11 @@ pub(super) fn reverse_in(
                 });
             }
             rename_path(to, from)?;
-            return Ok(if after.unchanged_for_move(&current) {
-                Reversed::Moved(current, ItemIdentity::inspect_in(from, mounts)?)
-            } else {
-                Reversed::Done
-            });
+            if !after.unchanged_for_move(&current) {
+                return Ok(Reversed::Done);
+            }
+            let now = ItemIdentity::inspect_in(from, mounts)?;
+            return Ok(if current.moved_to(&now) { Reversed::Moved(current, now) } else { Reversed::Done });
         }
         Step::RemovedEmptyDir { path, mode } => {
             crate::backend::mergeapply::recreate_emptied(path, *mode)?

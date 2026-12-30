@@ -1,6 +1,7 @@
 use super::{test_after_publish, test_fail_settled};
 use crate::backend::collide::{tests::owned, Policy};
-use crate::backend::copyfile::{move_cross_device, test_force_exdev, Progress};
+use crate::backend::copyfile::{move_cross_device, test_after_link, test_force_exdev, Progress};
+use crate::backend::copymanifest::test_room;
 use crate::backend::copystage::test_in_place;
 use crate::backend::durable::Durability;
 use crate::backend::opsreq::{run_transfer_listed, transferitem::partial_step, OpMsg, TransferChecks};
@@ -26,6 +27,8 @@ impl Drop for Drives {
     fn drop(&mut self) {
         test_force_exdev(false);
         test_in_place(false);
+        test_room(None);
+        crate::backend::unheld::test_force_linkless(false);
     }
 }
 
@@ -89,6 +92,76 @@ fn undo_keeps_what_replaced_a_copied_folder_that_was_not_read() {
         let refused = journal.undo();
         assert_eq!(fs::read_to_string(&theirs).ok().as_deref(), Some("theirs"), "folder {folder}");
         assert!(ok == 0 && refused.is_err(), "folder {folder}, ok {ok}");
+    }
+}
+
+// The drive refuses a link in the folder, so the copy is a partial one, and it could not be read as it landed.
+#[test]
+fn undo_keeps_what_replaced_a_partial_copy_that_was_not_read() {
+    for (redone, records) in [(false, true), (false, false), (true, false)] {
+        let d = TestDir::new("rootpartial");
+        let (source, landed, aside) = (d.dir("source/item"), d.join("dest/item"), d.join("aside"));
+        fs::write(source.join("a"), "a").unwrap();
+        std::os::unix::fs::symlink("a", source.join("link")).unwrap();
+        let _drives = Drives::apart();
+        let (cancel, mut journal) = (Arc::new(AtomicBool::new(false)), Journal::new());
+        if redone {
+            journal.push(transfer(&d, false, &source, &cancel).1);
+            journal.undo().unwrap();
+        }
+        crate::backend::unheld::test_force_linkless(true);
+        test_room((!records).then_some(0));
+        test_fail_settled();
+        let file = landed.clone();
+        test_after_publish(move || {
+            fs::rename(&file, &aside).unwrap();
+            fs::write(&file, "theirs").unwrap();
+        });
+        if redone {
+            let error = journal.redo(1, &cancel, &channel().0).unwrap_err();
+            assert!(error.msg.contains("undo cannot remove the partial copy of item"), "{}", error.msg);
+        } else {
+            let entry = transfer(&d, false, &source, &cancel).1;
+            assert!(entry.steps.is_empty(), "records {records}: {:?}", entry.steps);
+            journal.push(entry);
+        }
+        let refused = journal.undo();
+        assert_eq!(fs::read_to_string(&landed).ok().as_deref(), Some("theirs"), "redone {redone}, records {records}");
+        assert!(refused.is_err() && source.join("link").is_symlink());
+    }
+}
+
+// The folder is written in place with no room for its records, and another program's file takes the place of its link before
+// the copy looks at it. The folder gets its mode last, so its change time covers that file too.
+#[test]
+fn undo_keeps_what_replaced_a_link_in_a_copy_without_records() {
+    for redone in [false, true] {
+        let d = TestDir::new("rootlink");
+        let (source, landed) = (d.dir("source/item"), d.join("dest/item"));
+        fs::create_dir(source.join("nested")).unwrap();
+        std::os::unix::fs::symlink("nowhere", source.join("nested/link")).unwrap();
+        let _drives = Drives::apart();
+        let (cancel, mut journal) = (Arc::new(AtomicBool::new(false)), Journal::new());
+        if redone {
+            journal.push(transfer(&d, false, &source, &cancel).1);
+            journal.undo().unwrap();
+        }
+        test_in_place(true);
+        test_room(Some(0));
+        test_after_link(|at| {
+            fs::remove_file(at).unwrap();
+            fs::write(at, "theirs").unwrap();
+        });
+        let said = if redone {
+            journal.redo(1, &cancel, &channel().0).unwrap_err().msg
+        } else {
+            journal.push(transfer(&d, false, &source, &cancel).1);
+            String::new()
+        };
+        let refused = journal.undo();
+        let theirs = landed.join("nested/link");
+        assert_eq!(fs::read_to_string(theirs).ok().as_deref(), Some("theirs"), "redone {redone}: {said}");
+        assert!(refused.is_err() && (!redone || said.contains("undo cannot remove the partial copy of item")), "{said}");
     }
 }
 

@@ -68,6 +68,37 @@ def redo_move_silent_drive_type_cancelled(fixture, other):
     refused_redo(fixture, other, True)
 
 
+def redo_move_swapped_for_silent_drive(fixture, other):
+    """A link to a folder on a silent drive takes the name of a redone copy, whose refused move then checks it. The check ends
+    at the link, and that drive is never asked."""
+    source, dest, remote = folder(other, "item"), landing(fixture.root, "near"), landing(fixture.root, "far")
+    theirs, target, aside = folder(remote, "theirs"), dest / source.name, dest / "aside"
+    before, there = tree(source), tree(theirs)
+    with fixture.backend() as wire:
+        taken_back(wire, "move", source, dest)
+    release = silent_drive(fixture, remote, "link")
+    fixture.env.update(FLEA_FAULT_SILENT=str(theirs), FLEA_FAULT_ONCE="1")
+    with fixture.backend("renamed", f"{dest}/", "resume") as wire:
+        try:
+            wire.send(c="redo")
+            wire.wait_stopped()
+            target.rename(aside)
+            target.symlink_to(theirs)
+            (source / "gained").write_bytes(DATA)
+            since = time.monotonic()
+            wire.resume()
+            redone, _ = wire.until("redone", "error")
+            waited = time.monotonic() - since
+        finally:
+            release.touch()
+        said = (fixture.root / "backend.stderr").read_text()
+        reply = wire.undo()
+    print(f"swapped answered after {waited:.2f} s", flush=True)
+    assert waited < 2 and redone["t"] == "error" and "silent drive asked" not in said, (waited, redone, said)
+    assert reply["t"] == "error" and target.is_symlink() and tree(theirs) == there, (redone, reply)
+    assert tree(source) == {**before, "gained": DATA} and tree(aside) == before, (redone, reply)
+
+
 def silent_move(fixture, other, name, silent=False, cancel=False):
     """The drive goes silent when a landed folder is checked before its source goes. `silent` is for every look at it."""
     source, dest = folder(other, name), landing(fixture.root, f"remote-{name}")
@@ -118,5 +149,5 @@ def full_store_move_silent_drive_type(fixture, other):
 
 CASES = (
     redo_move_silent_drive_type, redo_move_silent_drive_type_cancelled, move_silent_drive_type,
-    full_store_move_silent_drive_type,
+    full_store_move_silent_drive_type, redo_move_swapped_for_silent_drive,
 )

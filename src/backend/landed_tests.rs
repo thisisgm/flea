@@ -232,3 +232,28 @@ fn in_place_upload_can_settle_length_and_mtime_after_close() {
     }, file, &mut progress).unwrap();
     assert_eq!(std::fs::read(&dst).unwrap(), b"done");
 }
+
+// A file of the same length has the name by the time the copy looks, and nothing but its number tells it apart.
+#[test]
+fn undo_keeps_what_replaced_a_copied_file_before_it_was_looked_at() {
+    use crate::backend::undo::{copied_as, Entry, ItemIdentity, Journal};
+    let dir = TestDir::new("landed-replaced");
+    let (src, dst) = (dir.file("source", "ours"), dir.join("destination"));
+    let (cancel, mut sink, mut durability) = (AtomicBool::new(false), |_, _| {}, Durability::begin(dir.path()));
+    let path = dst.clone();
+    landed::test_after_close(move || {
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, "new!").unwrap();
+    });
+    let mut progress = progress(&cancel, &mut sink, false);
+    progress.durability = Some(&mut durability);
+    let copied = copy_any(&src, &dst, &mut progress);
+    let partial = progress.partial.take();
+    if let Some(created) = durability.landed.take() {
+        let mut journal = Journal::new();
+        journal.push(Entry { op: "copy".into(), steps: vec![copied_as(&src, &dst, ItemIdentity::inspect(&src).unwrap(), created)] });
+        let _ = journal.undo();
+    }
+    assert_eq!(std::fs::read_to_string(&dst).ok().as_deref(), Some("new!"));
+    assert!(copied.is_err() && partial.is_none(), "the copy is not reported as landed");
+}

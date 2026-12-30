@@ -1,7 +1,7 @@
 // Undo only the names and identities recorded by the copy.
 use super::verify::{drive_type, own_times};
 use super::{Decoded, Handle, Kept, Outcome, Report, decode};
-use crate::backend::fsinfo::magic_of;
+use crate::backend::fsinfo::folder_magic;
 use crate::backend::statx::fresh::{Share, left_by};
 use crate::backend::undo::ItemIdentity;
 use crate::backend::undo::leafclaim::{CopyClaims, Refused};
@@ -29,11 +29,14 @@ pub fn remove_owned(handle: &Handle) -> Outcome {
 
 pub(crate) fn remove_owned_in(handle: &Handle, mounts: &str, copies: &mut CopyClaims) -> Outcome {
     let root = handle.root.clone();
-    let Ok(drive) = drive_type(&handle.root, &AtomicBool::new(false), move || magic_of(&root)) else {
-        return Outcome::Fallback;
+    // Settled before the first item goes. A folder that is gone has no drive to ask, and what is left of the copy is judged
+    // by its change times too. Any other failure leaves the type unknown, so nothing is removed.
+    let times = match drive_type(&handle.root, &AtomicBool::new(false), move || folder_magic(&root)) {
+        Ok(Ok(magic)) => !own_times(magic),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => true,
+        _ => return Outcome::Fallback,
     };
-    // A folder that is gone has no drive to ask, and what is left of the copy is judged by its change times too.
-    remove_owned_at(handle, &handle.root, mounts, (false, true, !drive.is_some_and(own_times)), copies)
+    remove_owned_at(handle, &handle.root, mounts, (false, true, times), copies)
 }
 
 pub(crate) fn remove_owned_at(

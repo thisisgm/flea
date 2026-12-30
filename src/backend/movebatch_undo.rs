@@ -122,7 +122,8 @@ impl UndoBatch {
             rename_path_with_retry(to, from, &mut self.retry_safe)?;
             self.landed.push(self.at);
             if rebase {
-                on_moved(current, ItemIdentity::inspect_in(from, mounts)?);
+                let now = put_back(from, mounts)?;
+                if current.moved_to(&now) { on_moved(current, now); }
             }
             return Ok(());
         }
@@ -136,8 +137,9 @@ impl UndoBatch {
             Ok(None) => {
                 self.landed.push(self.at);
                 if rebase {
-                    match ItemIdentity::inspect_in(from, mounts) {
-                        Ok(new_id) => on_moved(current, new_id),
+                    match put_back(from, mounts) {
+                        Ok(now) if current.moved_to(&now) => on_moved(current, now),
+                        Ok(_) => {}
                         Err(e) => {
                             self.flush(mounts, on_moved)?;
                             return Err(e);
@@ -228,6 +230,13 @@ impl UndoBatch {
             None => Ok(()),
         }
     }
+}
+
+// What has the old name once an item went back to it.
+fn put_back(from: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
+    #[cfg(test)]
+    crate::backend::redo::preflight::run_after_rename(0);
+    ItemIdentity::inspect_in(from, mounts)
 }
 
 fn take_back(path: &Path, published: Option<&ItemIdentity>) -> Result<(), String> {

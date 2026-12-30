@@ -1,4 +1,5 @@
 """Recovery and folder publication through the backend's normal requests."""
+import errno
 import json
 from queue import Empty
 import time
@@ -235,3 +236,20 @@ def merge_undo_reuses_stage(fixture, other):
         reply, _ = wire.until("undone")
         assert reply["ok"], reply
     assert len(claims) == 1 and tree(target) == {}, len(claims)
+
+
+def merge_undo_unread_drive_keeps_everything(fixture, other):
+    """The drive fails when it is asked for its type before the undo of a merge, so whether its change times can be trusted is
+    not known. Nothing is removed then."""
+    source, dest = transfer_paths(fixture, other, folder=True)
+    target = dest / source.name
+    target.mkdir(mode=0o700)
+    (target / "own").write_bytes(OLD)
+    with fixture.backend() as wire:
+        wire.transfer("copy", source, dest, choice="merge")
+        wire.transfer_result(source.name)
+    merged = tree(target)
+    assert merged == {**tree(source), "own": OLD}
+    with fixture.backend("statfs", target, errno.EIO) as wire:
+        reply = wire.undo()
+    assert reply["t"] == "error" and tree(target) == merged, (reply, tree(target))

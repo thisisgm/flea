@@ -143,4 +143,9 @@ cases! {
     redo_move_silent_drive_type_cancelled
     move_silent_drive_type
     full_store_move_silent_drive_type
+    move_keeps_source_of_replaced_link
+    link_target_not_shown
+    link_target_rewritten
+    redo_move_swapped_for_silent_drive
+    merge_undo_unread_drive_keeps_everything
 }

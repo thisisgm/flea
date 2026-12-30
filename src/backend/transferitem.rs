@@ -61,8 +61,9 @@ pub(crate) fn unproven(dst: &Path) -> FleaError {
     super::op_err("copy", &dst.to_string_lossy(), "copied, but undo cannot take this copy back")
 }
 
-// The step for a copy that a failed transfer or redo left behind, with its records. A copy that is not the one published
-// may hold another program's files, so it gets no step and the error says why.
+// The step for a copy that a failed transfer, duplicate or redo left behind, with its records. Only the copy that is known to be
+// the one published gets a step. A folder that can hold an item nobody checked gets one only with records, which leave that item
+// out. Without a step the error says why.
 pub(crate) fn partial_step(src: &Path, source: ItemIdentity, p: &mut Progress, err: &mut FleaError) -> Option<Step> {
     let path = p.partial.take()?;
     let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
@@ -71,15 +72,17 @@ pub(crate) fn partial_step(src: &Path, source: ItemIdentity, p: &mut Progress, e
     }
     let published = p.durability.as_mut().and_then(|d| d.landed.take());
     let refused = match (published, ItemIdentity::inspect(&path)) {
+        (_, Err(record)) => record.msg,
+        (None, Ok(_)) => "the copy could not be read as it landed".to_string(),
         (Some(was), Ok(now)) if !was.unchanged_for_move(&now) => "the destination changed".to_string(),
-        (_, Ok(created)) => {
+        (Some(_), Ok(_)) if manifest.is_none() && p.unverified_remnant() => "there is no record of the items in it".to_string(),
+        (Some(_), Ok(created)) => {
             let mut step = undo::copied_as(src, &path, source, created);
             if let Step::Copied { manifest: records, .. } = &mut step {
                 *records = manifest;
             }
             return Some(step);
         }
-        (_, Err(record)) => record.msg,
     };
     err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, &refused);
     None

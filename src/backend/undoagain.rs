@@ -119,8 +119,9 @@ impl Journal {
                     if let Step::Copied { manifest, manifest_nonce: Some(nonce), .. } = step
                         && let Some(handle) = manifest.as_ref().filter(|handle| !handle.requires_records())
                     {
+                        let elsewhere = handle.elsewhere();
                         self.manifests.insert(*nonce, handle.clone());
-                        *manifest = None;
+                        *manifest = elsewhere;
                     }
                 }
                 undoshare::put_back(shared, left.as_ref(), &pass.changes, claimed).unwrap_or(false)

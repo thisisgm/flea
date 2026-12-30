@@ -197,28 +197,91 @@ int open64(const char *path, int flags, ...) {
     return next(mounts && !strcmp(path, "/proc/self/mountinfo") ? mounts : path, flags, mode);
 }
 
-// FLEA_FAULT_FUSE names one folder that answers with the FUSE magic, so its files settle after their close. FLEA_FAULT_SMB
-// does the same for the kernel's SMB client, which stages a folder and renames it.
-int statfs(const char *path, struct statfs *out) {
-    int (*next)(const char *, struct statfs *) = dlsym(RTLD_NEXT, "statfs");
-    if (look_fails("statfs", path))
-        return -1;
-    if (matches("statfs", path))
-        stall("statfs");
+// What a drive does when `path` is asked for its type: it can fail, or answer late or never. "statfs hold" stalls and
+// "statfs 5" fails every time.
+static int type_fails(const char *path) {
+    if (matches("statfs", path)) {
+        int failed = fault("statfs", 0), code = errno;
+        hold();
+        errno = code;
+        if (failed && code)
+            return 1;
+    }
     // FLEA_FAULT_SILENT names one folder whose drive never tells its type, by whatever path it is asked.
     const char *silent = getenv("FLEA_FAULT_SILENT");
     char *asked = silent ? realpath(path, NULL) : NULL;
-    if (asked && !strcmp(asked, silent))
+    if (asked && !strcmp(asked, silent)) {
+        dprintf(STDERR_FILENO, "silent drive asked\n");
         hold();
+    }
     free(asked);
-    int result = next(path, out);
+    return 0;
+}
+
+// FLEA_FAULT_FUSE names one folder that answers with the FUSE magic, so its files settle after their close. FLEA_FAULT_SMB
+// does the same for the kernel's SMB client, which stages a folder and renames it.
+static void name_type(const char *path, struct statfs *out) {
     const char *smb = getenv("FLEA_FAULT_SMB");
     const char *folder = smb ? smb : getenv("FLEA_FAULT_FUSE");
-    char *real = !result && folder ? realpath(path, NULL) : NULL;
+    char *real = folder ? realpath(path, NULL) : NULL;
     if (real && !strncmp(real, folder, strlen(folder)))
         out->f_type = smb ? 0xFF534D42 : 0x65735546;
     free(real);
+}
+
+int statfs(const char *path, struct statfs *out) {
+    int (*next)(const char *, struct statfs *) = dlsym(RTLD_NEXT, "statfs");
+    if (look_fails("statfs", path) || type_fails(path))
+        return -1;
+    int result = next(path, out);
+    if (!result)
+        name_type(path, out);
     return result;
+}
+
+int fstatfs(int fd, struct statfs *out) {
+    int (*next)(int, struct statfs *) = dlsym(RTLD_NEXT, "fstatfs");
+    char path[PATH_MAX];
+    int named = fd_path(fd, path);
+    if (named && type_fails(path))
+        return -1;
+    int result = next(fd, out);
+    if (named && !result)
+        name_type(path, out);
+    return result;
+}
+
+// FLEA_FAULT_SHOWN is what an sshfs drive answers when it is asked for a link's target, one "stored=answer" to a line. An
+// answer of "!13" is that errno. Every other link shows the target it was made with.
+ssize_t readlink(const char *path, char *out, size_t len) {
+    ssize_t (*next)(const char *, char *, size_t) = dlsym(RTLD_NEXT, "readlink");
+    ssize_t stored = next(path, out, len);
+    const char *drive = getenv("FLEA_FAULT_SHOWN_ON"), *line = getenv("FLEA_FAULT_SHOWN");
+    if (!drive || !line || stored <= 0)
+        return stored;
+    char folder[PATH_MAX];
+    const char *leaf = strrchr(path, '/');
+    if (!leaf || leaf - path >= PATH_MAX)
+        return stored;
+    memcpy(folder, path, (size_t)(leaf - path));
+    folder[leaf - path] = 0;
+    char *real = realpath(folder, NULL);
+    int here = real && !strncmp(real, drive, strlen(drive));
+    free(real);
+    for (; here && *line; line += strcspn(line, "\n"), line += *line == '\n') {
+        size_t whole = strcspn(line, "\n");
+        if (whole <= (size_t)stored || line[stored] != '=' || strncmp(line, out, (size_t)stored))
+            continue;
+        const char *answer = line + stored + 1;
+        size_t shown = whole - (size_t)stored - 1;
+        if (*answer == '!') {
+            errno = atoi(answer + 1);
+            return -1;
+        }
+        memcpy(out, answer, shown);
+        return (ssize_t)shown;
+    }
+    return stored;
 }
 
 // FLEA_FAULT_NOXATTR names a folder on a drive that keeps no attributes. The backend sets its own with direct system calls,

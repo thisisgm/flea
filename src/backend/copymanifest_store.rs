@@ -138,6 +138,12 @@ impl Handle {
         self.saved.is_some() && matches!(self.records(), Ok(None))
     }
 
+    // What the shared history keeps for records that only this process has open. Without the records of a copy that stopped
+    // partway nothing tells its items from another program's, so the entry says that they are needed.
+    pub(crate) fn elsewhere(&self) -> Option<Self> {
+        (!self.complete()).then(|| Self::unrecorded(&self.root))
+    }
+
     // None is a saved file the size cap took away; an error is one that is there and cannot be used.
     pub(super) fn records(&self) -> io::Result<Option<Records>> {
         if let Some(records) = &self.records {
@@ -156,7 +162,7 @@ impl Handle {
     }
 
     pub(crate) fn saved_tree(&self) -> Option<Json> {
-        let saved = self.saved.as_ref()?;
+        let Some(saved) = &self.saved else { return self.elsewhere()?.saved_tree() };
         Some(arr(vec![
             n(saved.start),
             n(saved.end),

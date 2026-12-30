@@ -113,27 +113,19 @@ pub fn duplicate(path: &Path) -> (Result<PathBuf, FleaError>, Vec<Step>) {
     match copy_any(path, &dst, &mut p) {
         Ok(()) => {
             drop(p);
+            // Another item can have the name by now, so the step holds the copy as it landed.
+            let landed = durability.landed.take();
             // The bytes landed; only the folder confirmation can still fail, so the step stays journalled either way.
             let unconfirmed = durability.flush_dirs().is_err();
-            match undo::copied(path, &dst, source) {
-                Ok(step) if !unconfirmed => (Ok(dst), vec![step]),
-                Ok(step) => (Err(named("duplicate", &dst, crate::backend::durable::DIR_UNCONFIRMED)), vec![step]),
-                Err(error) => (Err(error), Vec::new()),
+            match landed.map(|created| undo::copied_as(path, &dst, source, created)) {
+                Some(step) if !unconfirmed => (Ok(dst), vec![step]),
+                Some(step) => (Err(named("duplicate", &dst, crate::backend::durable::DIR_UNCONFIRMED)), vec![step]),
+                None => (Err(crate::backend::opsreq::transferitem::unproven(&dst)), Vec::new()),
             }
         }
         Err(mut error) => {
-            let mut steps = Vec::new();
-            if let Some(partial) = p.partial.take() {
-                // A success journals the plain step above, so its undo is byte-for-byte today's; only a partial carries what the copy managed to create.
-                let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
-                if let Some(e) = loud {
-                    error.msg = manifest_failed(&error.msg, &e);
-                }
-                match undo::copied_partial(path, &partial, source, manifest) {
-                    Ok(step) => steps.push(step),
-                    Err(record) => error.msg = unjournaled_partial(&error.msg, &partial, &record.msg),
-                }
-            }
+            // A success journals the plain step above, so its undo is byte-for-byte today's; only a partial carries what the copy managed to create.
+            let steps = Vec::from_iter(crate::backend::opsreq::transferitem::partial_step(path, source, &mut p, &mut error));
             (Err(error), steps)
         }
     }

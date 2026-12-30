@@ -248,11 +248,11 @@ def evicted_record_undo_keeps_replacement_of_unread_folder(fixture, other):
     evicted_after_failed_look(fixture, other, f"open64 {errno.EACCES}")
 
 
-def mounted(fixture, dest):
+def mounted(fixture, dest, drive="nfs4 server:/export"):
     """A mount table in which `dest` is a remote drive. The kernel writes these four characters in a path in octal."""
     point = "".join(f"\\{ord(char):03o}" if char in " \t\n\\" else char for char in str(dest))
     table = fixture.root / "mounts"
-    table.write_text(f"{Path('/proc/self/mountinfo').read_text()}9999 1 0:9999 / {point} rw - nfs4 server:/export rw\n")
+    table.write_text(f"{Path('/proc/self/mountinfo').read_text()}9999 1 0:9999 / {point} rw - {drive} rw\n")
     return str(table)
 
 

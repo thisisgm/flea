@@ -19,8 +19,9 @@ pub(super) fn apply(
     index: usize,
     cancel: &AtomicBool,
     tx: &Sender<OpMsg>,
-    RunState { steps, notes, records, .. }: &mut RunState,
+    RunState { steps, notes, records, guessed, .. }: &mut RunState,
 ) -> Result<(), FleaError> {
+    *guessed = false;
     match &saved.step {
         Step::Copied { from, to, .. } | Step::Moved { from, to, .. } => {
             let identity = ItemIdentity::inspect(from)?;
@@ -71,7 +72,10 @@ pub(super) fn apply(
                 // The item as it landed, since another one can have its name by now. A plain rename remembers none.
                 let step = match (moving, landed) {
                     (true, Some(after)) => Ok(undo::moved_with_identity(from, to, identity, after)),
-                    (true, None) => moved(&saved.step, from, to, identity),
+                    (true, None) => moved(&saved.step, from, to, identity).map(|(step, sure)| {
+                        *guessed = !sure;
+                        step
+                    }),
                     (false, Some(created)) => Ok(undo::copied_as(from, to, identity, created)),
                     (false, None) => Err(unproven(to)),
                 };
@@ -125,22 +129,22 @@ pub(super) fn apply(
 // A same-folder move can land with a new inode (sshfs hard-link or copy fallback), so read the destination
 // directly without iomount's 5s limit and fall back to before only on a real I/O error.
 // A move across folders returns the error of a failed read instead.
-fn moved(saved: &Step, from: &Path, to: &Path, before: ItemIdentity) -> Result<Step, FleaError> {
+// Another program can have the name by now. Its item is not the renamed one, so the step keeps what was renamed, and neither Undo
+// nor an older entry takes the other item for it. sshfs numbers the renamed item anew, and Undo finds it by its date and length.
+// A FUSE drive may number items by their names, so the number is the one of the first move, but another item there has it too.
+// The step then holds what was read, and the answer is false: it is no proof for an older step.
+fn moved(saved: &Step, from: &Path, to: &Path, before: ItemIdentity) -> Result<(Step, bool), FleaError> {
     let now = if from.parent().is_some_and(|parent| to.parent() == Some(parent)) {
         inspect_after(to)
     } else {
         Some(ItemIdentity::inspect(to)?)
     };
-    // Another program can have the name by now. Its item is not the renamed one, so the step keeps what was renamed, and
-    // neither Undo nor an older entry takes the other item for it. A drive may number the item by its name, as it did when
-    // the first move landed, and sshfs numbers it anew.
-    let ours = |now: &ItemIdentity| {
-        before.unedited(now)
-            || matches!(saved, Step::Moved { after, .. } if after.unedited(now))
-            || before.renumbered(now, &iomount::mount_body())
+    let (after, sure) = match now {
+        Some(now) if before.unedited(&now) => (now, true),
+        Some(now) if matches!(saved, Step::Moved { after, .. } if after.unedited(&now)) && now.on_fuse(&iomount::mount_body()) => (now, false),
+        _ => (before.clone(), true),
     };
-    let after = now.filter(ours).unwrap_or_else(|| before.clone());
-    Ok(undo::moved_with_identity(from, to, before, after))
+    Ok((undo::moved_with_identity(from, to, before, after), sure))
 }
 
 // Matches bulkrename::inspect_after: direct symlink_metadata with no timeout.

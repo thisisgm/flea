@@ -80,6 +80,11 @@ impl Stage {
         }
     }
 
+    // Whether the hidden entry is a folder around the file instead of the file itself.
+    pub(crate) fn private_folder(&self) -> bool {
+        matches!(self.held, Held::PrivateDir(_))
+    }
+
     pub(super) fn settles_on_close(&self) -> bool {
         self.settles_on_close
     }
