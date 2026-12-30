@@ -60,10 +60,10 @@ fn closes_editor(kind: &str, key: &Key, preset: &str) -> bool {
 fn seen_target(model: &Model) -> Option<TargetSnapshot> {
     if model.fuzzy_jump.holds() {
         None
-    } else if model.pending.is_some() || model.held || model.name_filter.waiting {
-        model.relist.input.before_target.clone()
     } else if let Some(painted) = model.relist.input.painted_target() {
         painted
+    } else if model.pending.is_some() || model.held || model.name_filter.waiting {
+        model.relist.input.before_target.clone()
     } else {
         target_snapshot(model)
     }
@@ -145,6 +145,19 @@ pub(in crate::tui) fn buffer_key(model: &mut Model, key: &Key, map: &Map) -> boo
     }
     let at = (model.relist.clock)();
     let target = seen_target(model);
+    if model.editor.is_none()
+        && model.fuzzy_jump.holds()
+        && model.relist.input.jump_wait == JumpWait::AwaitingReply
+        && (key.name == "Escape"
+            || resolve_listing_action(model, key, map, "", fuzzy_jump::standing(model))
+                == "escape")
+    {
+        model.relist.input.clear_keys();
+        if model.pending.is_none() && !model.held && !model.name_filter.waiting {
+            model.relist.input.start(false);
+        }
+        return false;
+    }
     let queued_editor = model.relist.input.queued_editor;
     if let Some(kind) = queued_editor {
         if model.relist.input.keys.len() >= MAX_PENDING_KEYS {

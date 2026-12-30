@@ -201,3 +201,7 @@ mod r4;
 mod r4_jump;
 #[path = "relist_r5_tests.rs"]
 mod r5;
+#[path = "relist_r6_tests.rs"]
+mod r6;
+#[path = "relist_r6_surface_tests.rs"]
+mod r6_surface;

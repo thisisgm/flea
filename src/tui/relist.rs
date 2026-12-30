@@ -30,6 +30,13 @@ pub(in crate::tui) struct TargetSnapshot {
     row: RowIdentity,
 }
 
+#[cfg(test)]
+impl TargetSnapshot {
+    pub(super) fn path_ptr(&self) -> *const u8 {
+        self.row.path.as_os_str().as_encoded_bytes().as_ptr()
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::tui) enum ArmTargets {
     Folder(PathBuf),

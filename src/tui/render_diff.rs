@@ -35,6 +35,14 @@ impl DrawState for String {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DrawnSurface {
+    #[default]
+    Hidden,
+    Listing,
+    Rows,
+}
+
 // Reusable per-row frame buffer that emits only changed terminal rows between frames.
 pub struct Screen {
     size: (usize, usize),
@@ -45,6 +53,7 @@ pub struct Screen {
     prev_caret: Option<usize>,
     prev_full: String,
     force_full: bool,
+    surface: DrawnSurface,
 }
 
 impl Default for Screen {
@@ -64,7 +73,12 @@ impl Screen {
             prev_caret: None,
             prev_full: String::new(),
             force_full: true,
+            surface: DrawnSurface::Hidden,
         }
+    }
+
+    pub(crate) fn drawn_surface(&self) -> DrawnSurface {
+        self.surface
     }
 
     pub fn invalidate(&mut self) {
@@ -74,6 +88,7 @@ impl Screen {
     }
 
     pub fn clear(&mut self) {
+        self.surface = DrawnSurface::Hidden;
         self.invalidate();
     }
 
@@ -109,6 +124,7 @@ impl Screen {
     ) -> io::Result<bool> {
         let TerminalSize { columns, lines } = input.size;
         if columns < 12 || lines <= CHROME_ROWS {
+            self.surface = DrawnSurface::Hidden;
             self.out_buf.clear();
             self.out_buf.push_str(&layout::small_localized(
                 columns,
@@ -122,7 +138,12 @@ impl Screen {
 
         prepare_rows(&mut self.curr_rows, lines);
         self.overlay_buf.clear();
-        let caret = render_rows(&input, true, &mut self.curr_rows, &mut self.overlay_buf);
+        let (caret, drew_rows) = render_rows(&input, true, &mut self.curr_rows, &mut self.overlay_buf);
+        self.surface = if drew_rows {
+            DrawnSurface::Rows
+        } else {
+            DrawnSurface::Listing
+        };
         let routed = self.overlay_buf.is_empty()
             || route_overlay_rows(&self.overlay_buf, &mut self.curr_rows);
         self.out_buf.clear();
@@ -198,7 +219,7 @@ pub(super) fn build_full(input: &DrawInput<'_>, include_quicklook: bool) -> Stri
     }
     let mut rows = vec![String::new(); lines];
     let mut overlay = String::new();
-    let caret = render_rows(input, include_quicklook, &mut rows, &mut overlay);
+    let (caret, _) = render_rows(input, include_quicklook, &mut rows, &mut overlay);
     let cap: usize = rows.iter().map(String::len).sum::<usize>() + overlay.len() + 32;
     let mut out = String::with_capacity(cap);
     for row in &rows {

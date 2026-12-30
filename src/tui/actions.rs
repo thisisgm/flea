@@ -253,6 +253,7 @@ pub(super) fn dispatch_key_at(
             || model.held
             || model.name_filter.waiting
             || model.fuzzy_jump.holds()
+            || !model.relist.input.can_arm_direct(&action)
         {
             return Ok(());
         }

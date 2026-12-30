@@ -113,6 +113,9 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
     {
         return Ok(());
     }
+    if !m.relist.input.can_act_on_rows(action) {
+        return Ok(());
+    }
     // A cursor move spends a re-sort's anchor, so neither its late reply nor a gap press pulls the cursor back.
     if matches!(
         action,

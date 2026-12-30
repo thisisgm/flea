@@ -77,6 +77,10 @@ impl Model {
         format!("{}{}", if partial { ">" } else { "" }, self.i18n.locale().format_size(bytes as u64))
     }
     pub(in crate::tui) fn resize_body(&mut self, cells: usize) {
+        #[cfg(test)]
+        {
+            self.body_cells = cells;
+        }
         self.height = cells.max(1);
         tui::places::resize(self);
     }
@@ -268,16 +272,6 @@ impl Model {
         self.selected_rows.retain(|i, _| self.selected.contains(i));
         self.find.marks.retain(|i, _| self.selected.contains(i));
         self.remember_visible_selection();
-    }
-    pub(in crate::tui) fn track_paint(&mut self) {
-        self.relist.input.track_paint();
-    }
-    pub(in crate::tui) fn note_painted(&mut self) {
-        let snapshot = tui::relist::target_snapshot(self);
-        self.relist.input.note_painted(snapshot);
-    }
-    pub(in crate::tui) fn clear_painted(&mut self) {
-        self.relist.input.clear_painted();
     }
     pub(in crate::tui) fn clear_key_arm(&mut self) {
         self.key_arm.clear();

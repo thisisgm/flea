@@ -264,7 +264,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     }
                     hold.mark_painted();
                     if !model.find.waiting && !model.find.cancelling {
-                        model.note_painted();
+                        model.note_painted_surface(frame.drawn_surface());
                     }
                 }
                 let now = std::time::Instant::now();

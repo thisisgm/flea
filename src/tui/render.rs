@@ -15,7 +15,7 @@ pub(super) mod menu_layout;
 pub(super) mod menu_run;
 #[path = "render_diff.rs"]
 mod diff;
-pub(crate) use diff::{DrawInput, DrawState, Screen};
+pub(crate) use diff::{DrawInput, DrawState, DrawnSurface, Screen};
 
 #[cfg(test)]
 pub fn bytes(n: usize) -> String { crate::i18n::Locale::default().format_size(n as u64) }
@@ -58,7 +58,7 @@ pub(super) fn render_rows(
     include_quicklook: bool,
     rows: &mut [String],
     overlay: &mut String,
-) -> Option<usize> {
+) -> (Option<usize>, bool) {
     let DrawInput { m, theme, map, size: TerminalSize { columns, lines }, elapsed, now } = *input;
     // A card or the keys sheet is the one lit surface: everything behind it draws in the scrim's inks.
     let quicklook = include_quicklook && m.quicklook;
@@ -88,6 +88,10 @@ pub(super) fn render_rows(
     let thumb = layout::thumb(m, body, now);
     let thumb_col = layout::visual_start(m, left + middle + usize::from(m.preview_visible), 1) + 1;
     let blank_left = " ".repeat(left);
+    let error = m.error_rows(columns.saturating_sub(2), body);
+    let visible_body = body.saturating_sub(error.len());
+    let mut drew_any = false;
+    let mut drew_cursor = false;
 
     rows[0].push_str("\x1b[H");
     rows[0].push_str(&layout::header(m, base_theme, columns));
@@ -107,6 +111,12 @@ pub(super) fn render_rows(
         }
         let _ = write!(line, "\x1b[{term_row};{left_sep_col}H{}\u{2502}{base}\x1b[{term_row};{middle_col}H", base_theme.border);
         if let Some((index, entry)) = visible.get(y / row_height).filter(|_| y / row_height < body / row_height).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
+            if y % row_height == 0 && y < visible_body {
+                drew_any = true;
+                if index == m.cursor {
+                    drew_cursor = true;
+                }
+            }
             let fuzzy = m.fuzzy_jump.matches(index);
             let style = RowStyle { cursor: index == m.cursor, focused, marked: m.selected.contains(&index), dimmed: entry.mode == 0, rtl, fuzzy, ..Default::default() };
             if row_height == 2 && y % 2 == 1 {
@@ -146,7 +156,6 @@ pub(super) fn render_rows(
             }
     }
     let suggested = super::jump::draw(m, base_theme, columns, lines, rows);
-    let error = m.error_rows(columns.saturating_sub(2), body);
     let error_theme = if quicklook { theme } else { base_theme };
     let error_base = error_theme.base();
     for (at, text) in error.iter().enumerate() {
@@ -170,7 +179,7 @@ pub(super) fn render_rows(
         // The error goes away by itself, so its rows are drawn once more, over the card.
         overlay.extend(rows[body + 2 - error.len()..body + 2].iter().map(String::as_str));
     }
-    caret
+    (caret, drew_cursor || (!m.selected.is_empty() && drew_any))
 }
 fn contents_gutter(m: &Model) -> usize {
     m.find.matches.values().map(|hit| text_width(&m.prompts.i18n.locale().format_count(hit.line_no as i64)) + 1).max().unwrap_or(3).max(3)
