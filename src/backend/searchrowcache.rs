@@ -16,7 +16,8 @@ use std::time::Instant;
 
 #[path = "searchrowstamp.rs"]
 mod stamp;
-
+#[path = "searchrowproof.rs"]
+mod proof;
 pub(crate) const ROW_CAP: usize = 350;
 const WATCH_CAP: usize = 350;
 // A window moving more rows than this reads cold, since arming costs a watch call per path; a steady window arms and reuses its rows.
@@ -56,13 +57,8 @@ struct Entry {
     stamp: stamp::Stamp,
     directory: bool,
     rendered: Option<(String, String)>,
-}
-
-impl Entry {
-    fn bytes(&self, path: &Path) -> usize {
-        path.as_os_str().len() + self.meta.target.len() + std::mem::size_of::<Self>()
-            + self.rendered.as_ref().map_or(0, |(row, kind)| row.len() + kind.len())
-    }
+    published: bool,
+    observed_gen: u64,
 }
 
 #[derive(Default)]
@@ -81,6 +77,8 @@ pub(crate) struct Cache {
     last: HashSet<u64>,
     // A cold response reads current facts without changing the armed entries underneath it.
     reuse_rendered: bool,
+    published_generation: Option<u64>,
+    inode_evictions: proof::InodeEvictions,
     kind_revision: u64,
     bytes: usize,
     #[cfg(test)]
@@ -99,15 +97,6 @@ impl Cache {
             }
         }
         if self.retired.len() > ROW_CAP { self.discard_descriptor(); } else { self.clear_rows(); }
-    }
-
-    fn clear_rows(&mut self) {
-        self.reuse_rendered = false;
-        self.linked.clear();
-        self.inodes.clear();
-        self.entries.clear();
-        self.requested.clear();
-        self.bytes = 0;
     }
 
     // Closing the descriptor drops every watch and its pending acknowledgment.
@@ -139,7 +128,7 @@ impl Cache {
             self.burst(&buffer[..count as usize]);
             if self.fd.is_none() { return; }
         }
-        self.discard_descriptor();
+        self.discard_after_watch_loss();
     }
 
     // Sample input: wd 1, mask 0x00000100, cookie 0, len 16, then "NEWFILE.txt\0\0\0\0\0".
@@ -151,28 +140,30 @@ impl Cache {
             let wd = i32::from_ne_bytes(word(bytes, at, WD_AT));
             let mask = u32::from_ne_bytes(word(bytes, at, MASK_AT));
             let len = u32::from_ne_bytes(word(bytes, at, LEN_AT)) as usize;
-            if len > bytes.len() - at - EVENT_HEADER { self.clear(); return false; }
+            if len > bytes.len() - at - EVENT_HEADER { self.clear_after_watch_loss(); return false; }
             at += EVENT_HEADER + len;
             if mask == IN_IGNORED && self.retired.remove(&wd) { continue; }
             if mask & SELF_OR_LOST != 0 {
-                self.clear();
+                self.clear_after_watch_loss();
                 clean = false;
                 continue;
             }
             use std::os::unix::ffi::OsStrExt;
             let name = &bytes[at - len..at];
             let end = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+            let armed = self.inodes.is_armed();
             for (parent, &watch) in &self.watches {
                 if watch == wd {
                     let changed = parent.join(std::ffi::OsStr::from_bytes(&name[..end]));
+                    Self::invalidate_entry_paths(&mut self.entries, parent, &changed, self.published_generation, &mut self.inode_evictions, armed);
                     if mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO) != 0 {
                         self.inodes.invalidate(&changed);
                     }
-                    self.entries.retain(|path, entry| !path.starts_with(&changed) && !(entry.directory && path == parent));
                 }
             }
+            if armed && !self.inodes.is_armed() { self.lose_inode_proof(armed); }
         }
-        if at != bytes.len() { self.clear(); return false; }
+        if at != bytes.len() { self.clear_after_watch_loss(); return false; }
         self.recount();
         clean
     }
@@ -265,12 +256,10 @@ impl Cache {
             // Catch changes during the handoff before reusing facts or reading a miss.
             self.drain();
         }
-        match self.inodes.cover_change(&self.requested) {
-            super::searchrowinodes::Change::Clean => {}
-            super::searchrowinodes::Change::Dirty(dirty) => { for path in dirty { self.entries.remove(&path); } }
-            super::searchrowinodes::Change::Lost => self.entries.clear(),
-        }
-        self.entries.retain(|path, _| self.requested.contains(path));
+        let armed = self.inodes.is_armed();
+        let change = self.inodes.cover_change(&self.requested);
+        self.invalidate_inode_changes(change, armed);
+        self.evict_unrequested();
         self.recount();
     }
 
@@ -308,24 +297,25 @@ impl Cache {
         self.reuse_rendered = true;
         let mut metas = Vec::with_capacity(end - start);
         let mut devices: HashMap<_, _> = HashMap::default();
+        let observed_gen = self.published_generation.unwrap_or_default();
         for row in start..end {
             let path = listing.path(base, row);
             let directory = listing.is_dir(row);
             let is_touched = touched.is_some_and(|set| set.contains(flea::bytename::text_path(listing.name(row)).as_ref()));
             if touched.is_some() && !is_touched
-                && let Some(entry) = self.entries.get(&path).filter(|entry| entry.directory == directory) {
+                && let Some(entry) = self.entries.get_mut(&path).filter(|entry| entry.directory == directory) {
+                    entry.observed_gen = observed_gen;
                     metas.push(entry.meta.clone());
                     continue;
                 }
             let stamp = self.requested.contains(&path).then(|| stamp::read(&path)).flatten();
             if !is_touched
-                && let Some(entry) = self.entries.get(&path).filter(|entry| entry.directory == directory && Some(entry.stamp) == stamp) {
+                && let Some(entry) = self.entries.get_mut(&path).filter(|entry| entry.directory == directory && Some(entry.stamp) == stamp) {
+                    entry.observed_gen = observed_gen;
                     metas.push(entry.meta.clone());
                     continue;
                 }
-            if let Some(old) = self.entries.remove(&path) {
-                self.bytes = self.bytes.saturating_sub(old.bytes(&path));
-            }
+            self.evict_entry(&path);
             #[cfg(test)]
             { self.misses += 1; self.counts.misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
             let (mut fresh, _) = super::meta::stat_range(base, listing, row, 1);
@@ -337,7 +327,7 @@ impl Cache {
             if let Some(stamp) = stamp.filter(|_| self.fd.is_some() && self.inodes.covered(&path) && self.requested.contains(&path) && meta.mode != 0 && meta.mode & S_IFMT != S_IFLNK
                 && !device_blind && self.bytes + bytes <= BYTE_CAP) {
                 self.bytes += bytes;
-                self.entries.insert(path, Entry { meta: meta.clone(), stamp, directory, rendered: None });
+                self.entries.insert(path, Entry { meta: meta.clone(), stamp, directory, rendered: None, published: false, observed_gen });
             }
             metas.push(meta);
         }

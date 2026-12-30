@@ -31,7 +31,8 @@ pub(crate) fn write_window_gen_touched(
     touched: Option<&std::collections::BTreeSet<std::path::PathBuf>>,
 ) {
     let start = st.window_start(start);
-    let read = window_metas_touched(st, start, count, touched);
+    let publication = r#gen.map(|_| st.generation);
+    let read = window_metas_touched(st, start, count, touched, publication);
     put_window(out, st, start, count, tb, r#gen, read);
 }
 
@@ -128,7 +129,7 @@ pub(crate) fn window_metas(
     start: usize,
     count: usize,
 ) -> Result<(Vec<Meta>, f64), FleaError> {
-    window_metas_touched(st, start, count, None)
+    window_metas_touched(st, start, count, None, None)
 }
 
 fn window_metas_touched(
@@ -136,11 +137,12 @@ fn window_metas_touched(
     start: usize,
     count: usize,
     touched: Option<&std::collections::BTreeSet<std::path::PathBuf>>,
+    publication: Option<u64>,
 ) -> Result<(Vec<Meta>, f64), FleaError> {
     if count == 0 {
         return Ok((Vec::new(), 0.0));
     }
-    let metas = match read_touched(st, start, count, touched)? {
+    let metas = match read_touched(st, start, count, touched, publication)? {
         Read::Here(metas, ms) => (metas, ms),
         Read::Away(stat) => {
             let (metas, ms, refill_failed) = stat.run(None, None)?;
@@ -230,7 +232,7 @@ impl Stat {
 }
 
 fn read(st: &mut State, start: usize, count: usize) -> Result<Read, FleaError> {
-    read_touched(st, start, count, None)
+    read_touched(st, start, count, None, None)
 }
 
 fn read_touched(
@@ -238,6 +240,7 @@ fn read_touched(
     start: usize,
     count: usize,
     touched: Option<&std::collections::BTreeSet<std::path::PathBuf>>,
+    publication: Option<u64>,
 ) -> Result<Read, FleaError> {
     let snap = super::iomount::mount_snapshot().map_err(|err| mountinfo_failure(&st.base, err))?;
     let remote = super::iomount::is_remote_in(&st.base, &snap.table);
@@ -259,6 +262,9 @@ fn read_touched(
                 .row_cache
                 .window(&st.base, &st.listing, start, count, &snap.body),
         });
+        if let Some(generation) = publication {
+            session.row_cache.publish_coverage(generation);
+        }
         return Ok(Read::Here(metas, ms));
     }
     read_with_snapshot(&st.base, &st.listing, start, count, remote, &snap)

@@ -253,7 +253,7 @@ fn matching_changes_and_off_window_matching_rename_still_emit() {
 fn partial_transition_updates_coverage_without_replacing_identical_results() {
     let dir = TestDir::new("noop-partial-emits");
     for i in 0..20 {
-        dir.file(&format!("needle_{i:02}.txt"), "v");
+        dir.isolated_file(&format!("needle_{i:02}.txt"), "v");
     }
     let mut h = NoopHarness::open(&dir, "needle_", 20);
     let g1 = h.st.generation;
@@ -318,21 +318,20 @@ fn consecutive_suppressed_deltas_release_remap_and_preserve_later_and_pending_re
 #[test]
 fn open_dir_watch_race_and_displayed_row_touch_behave_accurately() {
     let dir = TestDir::new("noop-opendir-and-touched");
+    // A sibling fork can otherwise keep a fixture writer open until after the watch arms.
     for i in 0..80 {
-        dir.file(&format!("needle_{i:03}.txt"), "v1");
+        dir.isolated_file(&format!("needle_{i:03}.txt"), "v1");
     }
     let mut h = NoopHarness::open(&dir, "needle_", 20);
     let g1 = h.st.generation;
 
     // 1. Unrelated file in scope root patched by say_changed BEFORE SearchDelta is still suppressed.
-    std::fs::write(dir.join("root_scratch.tmp"), "x").unwrap();
+    dir.isolated_write("root_scratch.tmp", "x");
     let mut changed = Vec::new();
     super::super::run::say_changed(&mut changed, &mut h.st);
     h.wait_structural();
-    assert!(
-        h.drain_worker_delta().is_empty(),
-        "unrelated root file raced by say_changed must still suppress"
-    );
+    let out = h.drain_worker_delta();
+    assert!(out.is_empty(), "unrelated root file raced by say_changed must still suppress: {out}");
     assert_eq!(h.st.generation, g1);
     assert_eq!(
         h.st.listing.len() + h.st.search_session.as_ref().unwrap().pending_rest_count(),
@@ -340,8 +339,8 @@ fn open_dir_watch_race_and_displayed_row_touch_behave_accurately() {
     );
 
     // 2. Unrelated create in the SAME burst as a content write to a displayed row MUST still emit.
-    std::fs::write(dir.join("root_scratch2.tmp"), "y").unwrap();
-    std::fs::write(dir.join("needle_000.txt"), "updated-payload-size").unwrap();
+    dir.isolated_write("root_scratch2.tmp", "y");
+    dir.isolated_write("needle_000.txt", "updated-payload-size");
     h.wait_structural();
     let out = h.drain_worker_delta();
     assert!(

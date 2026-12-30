@@ -134,6 +134,16 @@ pub(crate) fn raw_output_before(
     raw_output_with(path, gio, GIO_ATTRS, timeout, cancel)
 }
 
+#[cfg(test)]
+thread_local! {
+    static LAST_GIO_PID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_test_gio_pid() -> Option<u32> {
+    LAST_GIO_PID.take()
+}
+
 pub(crate) fn raw_output_with(
     path: &str,
     gio: &str,
@@ -168,6 +178,8 @@ pub(crate) fn raw_output_with(
     let mut child = command
         .spawn()
         .map_err(|e| GioListError::NotStarted(e.to_string()))?;
+    #[cfg(test)]
+    LAST_GIO_PID.set(Some(child.id()));
     // Drain stderr bounded to 4 KiB so a chatty error never blocks exit and can name the failure.
     let stderr = child.stderr.take();
     let err_reader = std::thread::spawn(move || {

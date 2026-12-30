@@ -160,6 +160,12 @@ pub(super) fn answers(path: &Path) -> bool {
     facts(path, AT_STATX_FORCE_SYNC).is_some()
 }
 
+pub(super) fn cached_link_count(path: &Path) -> Option<u32> {
+    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
+    call(AT_FDCWD, &path, flags, STATX_NLINK).map(|out| out.links())
+}
+
 pub(super) fn cached(path: &Path) -> Option<Facts> {
     facts(path, AT_STATX_DONT_SYNC)
 }

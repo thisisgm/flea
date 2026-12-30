@@ -133,6 +133,20 @@ impl TestDir {
         p
     }
 
+    // Keep the inode and let the child close its writable descriptor before returning.
+    pub fn isolated_write(&self, name: &str, body: &str) -> PathBuf {
+        let p = self.join(name);
+        self.assert_contains(&p);
+        let status = std::process::Command::new("/bin/sh")
+            .args(["-c", r#"printf '%s' "$2" > "$1""#, "sh"])
+            .arg(&p)
+            .arg(body)
+            .status()
+            .expect("start isolated fixture writer");
+        assert!(status.success(), "fixture writer exited with {status}");
+        p
+    }
+
     pub fn script(&self, name: &str, body: &str) -> PathBuf {
         self.executable(name, body.as_bytes(), 0o755)
     }

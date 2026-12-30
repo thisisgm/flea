@@ -1,23 +1,94 @@
 use super::*;
+use std::io::{self, ErrorKind};
+
+const READ_LIMIT: usize = 16;
+
+#[cfg(test)]
+thread_local! {
+    static FOLLOW_UP_READ_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(READ_LIMIT) };
+    static INTERRUPTED_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn read_events(fd: c_int, bytes: &mut [u8]) -> io::Result<usize> {
+    #[cfg(test)]
+    if INTERRUPTED_READS.get() != 0 {
+        INTERRUPTED_READS.set(INTERRUPTED_READS.get() - 1);
+        return Err(ErrorKind::Interrupted.into());
+    }
+    // SAFETY: The watch keeps fd open for this read, and bytes refers to a writable stack
+    // buffer of bytes.len() bytes for the duration of the syscall.
+    let count = unsafe { read(fd, bytes.as_mut_ptr().cast(), bytes.len()) };
+    if count < 0 { Err(io::Error::last_os_error()) } else { Ok(count as usize) }
+}
+
+// One common directory and the strongest reason bound the discarded path detail.
+pub(in crate::backend) struct LostTouch {
+    pub(in crate::backend) dir: PathBuf,
+    pub(in crate::backend) kind: RowTouch,
+}
+
+impl LostTouch {
+    pub(super) fn record(summary: &mut Option<Self>, path: &Path, kind: RowTouch) {
+        let dir = path.parent().unwrap_or(Path::new(""));
+        if let Some(summary) = summary {
+            summary.include(dir, kind);
+        } else {
+            *summary = Some(Self { dir: dir.to_path_buf(), kind });
+        }
+    }
+
+    pub(super) fn merge(summary: &mut Option<Self>, other: Self) {
+        if let Some(summary) = summary {
+            summary.include(&other.dir, other.kind);
+        } else {
+            *summary = Some(other);
+        }
+    }
+
+    fn include(&mut self, dir: &Path, kind: RowTouch) {
+        self.kind = self.kind.max(kind);
+        let mut prefix = self.dir.components();
+        let mut incoming = dir.components();
+        if prefix.by_ref().any(|part| incoming.next() != Some(part)) {
+            for _ in 0..=prefix.count() {
+                self.dir.pop();
+            }
+        }
+    }
+}
 
 impl Core {
     // Landing synchronously drains the kernel queue, including a burst the pump has already read.
     #[cfg(test)]
     pub(crate) fn flush(&self) {
-        let _ = self.read_inner(true);
+        let _ = self.read_inner(true, READ_LIMIT);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_interrupted_reads(run: impl FnOnce()) {
+        INTERRUPTED_READS.set(READ_LIMIT);
+        run();
+        assert_eq!(INTERRUPTED_READS.get(), 0);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_follow_up_read_limit(limit: usize, run: impl FnOnce()) {
+        let previous = FOLLOW_UP_READ_LIMIT.replace(limit);
+        run();
+        FOLLOW_UP_READ_LIMIT.set(previous);
     }
 
     #[cfg(test)]
     pub(crate) fn wait_touched(&self, rel: &Path) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            let _ = self.read_inner(true);
+            let _ = self.read_inner(true, READ_LIMIT);
             let seen = {
                 let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 state.delta.touched_all
                     || state.delta.touched.contains(rel)
                     || state.delta.failed
-                    || state.delta.overflow
+                    || state.delta.kernel_overflow
             };
             if seen {
                 return;
@@ -32,10 +103,19 @@ impl Core {
     }
 
     #[cfg(test)]
+    pub(crate) fn assert_touch_cap_saturated(&self) {
+        self.flush();
+        let state = self.state.lock().unwrap();
+        assert!(!state.delta.kernel_overflow, "kernel queue overflowed");
+        assert!(!state.delta.failed, "recursive watch failed");
+        assert!(state.delta.touched_all, "touch cap did not saturate");
+    }
+
+    #[cfg(test)]
     pub(crate) fn wait_structural(&self) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            let _ = self.read_inner(true);
+            let _ = self.read_inner(true, READ_LIMIT);
             let seen = {
                 let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 state.delta.has_structural()
@@ -53,7 +133,7 @@ impl Core {
 
     // Pump-side drain: ingests kernel events into the pending delta without signalling the loop yet.
     pub(crate) fn read_burst(&self) -> Burst {
-        self.read_inner(false)
+        self.read_inner(false, READ_LIMIT).0
     }
 
     pub(crate) fn signal_pending(&self) -> bool {
@@ -67,7 +147,7 @@ impl Core {
 
     // Drains immediately when only metadata touches (or nothing) are queued; leaves structural/unmount deltas intact.
     pub(crate) fn drain_if_meta_only(&self) -> Option<Delta> {
-        let _ = self.read_inner(false);
+        let _ = self.read_inner(false, READ_LIMIT);
         if self.unmounted() {
             return None;
         }
@@ -79,7 +159,7 @@ impl Core {
         Some(std::mem::take(&mut state.delta))
     }
 
-    fn read_inner(&self, signal_now: bool) -> Burst {
+    fn read_inner(&self, signal_now: bool, limit: usize) -> (Burst, bool) {
         let _reader = self.reader.lock().unwrap();
         let Some(fd) = self
             .state
@@ -89,46 +169,59 @@ impl Core {
             .as_ref()
             .map(AsRawFd::as_raw_fd)
         else {
-            return Burst::default();
+            return (Burst::default(), false);
         };
         let mut out = Burst::default();
         let mut bytes = [0u8; 65536];
-        for _ in 0..16 {
-            let count = unsafe { read(fd, bytes.as_mut_ptr().cast(), bytes.len()) };
-            if count > 0 {
-                let got = self.ingest_inner(&bytes[..count as usize], signal_now);
-                out.any |= got.any;
-                out.structural |= got.structural;
-                out.urgent |= got.urgent;
-                continue;
-            }
-            if count < 0 {
-                match std::io::Error::last_os_error().kind() {
-                    std::io::ErrorKind::Interrupted => continue,
-                    std::io::ErrorKind::WouldBlock => return out,
-                    _ => {}
+        for _ in 0..limit {
+            match read_events(fd, &mut bytes) {
+                Ok(count) if count > 0 => {
+                    let got = self.ingest_inner(&bytes[..count], signal_now);
+                    out.any |= got.any;
+                    out.structural |= got.structural;
+                    out.urgent |= got.urgent;
+                    continue;
                 }
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == ErrorKind::WouldBlock => return (out, true),
+                _ => {}
             }
             self.failed();
             out.any = true;
             out.structural = true;
             out.urgent = true;
-            return out;
+            return (out, false);
         }
-        out
+        (out, false)
     }
 
     pub(crate) fn drain(&self) -> Delta {
         let mut state = self.state.lock().unwrap();
         state.signalled = false;
         let mut delta = std::mem::take(&mut state.delta);
-        if delta.overflow {
+        if delta.kernel_overflow {
             delta.dirs.extend(state.paths.keys().cloned());
             delta.dirs.insert(PathBuf::new());
-            delta.touched.clear();
-            delta.touched_all = true;
         }
         delta
+    }
+
+    pub(crate) fn resolve_arrivals(&self, delta: &mut Delta) {
+        if delta.kernel_overflow || !delta.file_arrivals.resolve_links(&self.root) {
+            return;
+        }
+        // Trust the link count only after checking for queued breaks in name continuity.
+        #[cfg(test)]
+        let limit = FOLLOW_UP_READ_LIMIT.get();
+        #[cfg(not(test))]
+        let limit = READ_LIMIT;
+        let (_, drained) = self.read_inner(true, limit);
+        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let pending = &state.delta;
+        delta.file_arrivals.check_departures(
+            &pending.file_arrivals,
+            !drained || pending.kernel_overflow || pending.failed,
+        );
     }
 
     // A burst pairs move cookies and records raw relative paths before any subscriber is woken.
@@ -153,7 +246,7 @@ impl Core {
                 .and_then(|at| at.checked_add(len))
                 .filter(|&end| end <= bytes.len())
             else {
-                state.delta.overflow = true;
+                state.delta.kernel_overflow = true;
                 out = Burst {
                     any: true,
                     structural: true,
@@ -168,7 +261,7 @@ impl Core {
                 .unwrap_or(name.len())];
             offset = end;
             if mask & OVERFLOW != 0 {
-                state.delta.overflow = true;
+                state.delta.kernel_overflow = true;
                 out = Burst {
                     any: true,
                     structural: true,
@@ -230,9 +323,14 @@ impl Core {
                 out.structural = true;
                 // Atomic rename over an existing file leaves names unchanged, so track the target for row refresh.
                 if mask & (MOVED_TO | CREATE) != 0 && !name.is_empty() {
-                    state
-                        .delta
-                        .record_touched(rel.join(std::ffi::OsStr::from_bytes(name)));
+                    let path = rel.join(std::ffi::OsStr::from_bytes(name));
+                    if mask & ISDIR == 0 {
+                        state.delta.file_arrivals.record(&path);
+                    }
+                    state.delta.record_row_touch(path, RowTouch::Destination);
+                }
+                if mask & (DELETE | MOVED_FROM) != 0 && !name.is_empty() {
+                    state.delta.file_arrivals.depart(rel.join(std::ffi::OsStr::from_bytes(name)));
                 }
                 if mask & ISDIR != 0 && mask & STRUCTURAL != 0 {
                     state
@@ -257,12 +355,13 @@ impl Core {
                 } else {
                     rel.join(std::ffi::OsStr::from_bytes(name))
                 };
-                state.delta.record_touched(target);
+                let kind = if mask & ATTRIB != 0 { RowTouch::Changed } else { RowTouch::Close };
+                state.delta.record_row_touch(target, kind);
                 out.any = true;
             }
         }
         if offset != bytes.len() {
-            state.delta.overflow = true;
+            state.delta.kernel_overflow = true;
             out = Burst {
                 any: true,
                 structural: true,

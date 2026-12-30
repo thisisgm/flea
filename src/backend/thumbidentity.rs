@@ -206,6 +206,21 @@ pub(in crate::backend) fn owns_row(st: &State, path: &Path, shared: Option<&Shar
         .is_some_and(|current| Arc::ptr_eq(&current, shared))
 }
 
+pub(in crate::backend) fn any_pending_row(
+    asked: &[(PathBuf, usize)],
+    registry: &Registry,
+    generation: u64,
+    mut matches_row: impl FnMut(&Path, usize) -> bool,
+) -> bool {
+    // A tagged subscriber can outlive the legacy mapping when another job took over its path.
+    asked.iter().any(|(path, row)| matches_row(path, *row))
+        || registry.iter().filter_map(std::sync::Weak::upgrade).any(|shared| {
+            let context = lock(&shared);
+            context.listing == generation && !context.finished
+                && context.replies.first().is_some_and(|reply| matches_row(&context.path, reply.row))
+        })
+}
+
 pub fn start(st: &mut State, path: PathBuf, mtime: i64, reply: Option<Reply>) -> Shared {
     st.thumb_replies.retain(|weak| weak.strong_count() > 0);
     let shared = Arc::new(Mutex::new(Replies {

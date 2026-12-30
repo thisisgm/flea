@@ -13,6 +13,17 @@ use std::time::{Duration, Instant};
 #[path = "searchdelta_noop_r6_tests.rs"]
 mod round6;
 
+pub(super) fn queue_can_hold(required: usize, fixture: &str) -> bool {
+    let capacity = std::fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok());
+    if capacity.is_none_or(|capacity| capacity < required) {
+        eprintln!("SKIP {fixture} requires {required} queued events, found {capacity:?}");
+        return false;
+    }
+    true
+}
+
 struct R2NoopHarness {
     st: State,
     tb: Tables,
@@ -235,12 +246,7 @@ fn tag_rewrite_pending_is_not_consumed_by_suppression_check() {
     // Simulate a tag rewrite landing between re_answer_now() and publish_delta_answer().
     let answer = h.st.search_session.as_mut().unwrap().re_answer_now().unwrap();
     h.st.search_session.as_ref().unwrap().tags.mark_rewritten_for_test();
-    let delta = StructuralDelta {
-        touched: Default::default(),
-        touched_all: false,
-        hits_query: false,
-        force_emit: false,
-    };
+    let delta = StructuralDelta::default();
     let mut out = Vec::new();
     publish_delta_answer(&mut out, &mut h.st, &h.tb, &h.pool, &answer, &delta);
     assert!(!out.is_empty(), "pending tag rewrite must not suppress");
@@ -330,8 +336,8 @@ fn round5_refused_nfs_snapshot_stays_out_of_local_watch_retries() {
 
     let dir = TestDir::new("refused-nested-nfs");
     dir.dir("local");
-    dir.file("needle", "");
-    dir.file(".hidden", "nas\n");
+    dir.isolated_write("needle", "");
+    dir.isolated_write(".hidden", "nas\n");
     let denied = dir.dir("nas/denied");
     dir.assert_contains(&denied);
     std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).expect("deny directory reads");
@@ -360,7 +366,7 @@ fn round5_refused_nfs_snapshot_stays_out_of_local_watch_retries() {
     };
 
     let before = epoch(&h);
-    std::fs::write(dir.join(".hidden"), b"").expect("reveal the NFS subtree");
+    dir.isolated_write(".hidden", "");
     let (initial, reads) = apply(&mut h);
     assert!(reads > 1, "the reveal reads the nested snapshot");
     assert_eq!(initial.matches(r#""t":"listed""#).count(), 1, "{initial}");
@@ -369,15 +375,18 @@ fn round5_refused_nfs_snapshot_stays_out_of_local_watch_retries() {
 
     let mut noise = Vec::new();
     for i in 0..6 {
-        dir.file(&format!("local/unrelated_{i}"), "");
+        dir.isolated_write(&format!("local/unrelated_{i}"), "");
         let (out, reads) = apply(&mut h);
         noise.push((out.is_empty(), reads, epoch(&h) - before));
     }
 
-    dir.file("local/needle2", "");
+    dir.isolated_write("local/needle2", "");
     let (matched, _) = apply(&mut h);
     assert_eq!(matched.matches(r#""t":"listed""#).count(), 1, "{matched}");
     assert!(matched.contains("local/needle2"), "{matched}");
     h.close();
     assert_eq!(noise, [(true, 1, 1); 6], "each edit stays quiet and reads only its local parent");
 }
+
+#[path = "searchdelta_overflow_tests.rs"]
+mod overflow;

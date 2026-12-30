@@ -85,6 +85,13 @@ fn event(wd: i32, mask: u32, cookie: u32, name: &[u8]) -> Vec<u8> {
     bytes
 }
 
+impl Core {
+    pub(crate) fn replay_moved_to(&self, dir: &Path, name: &[u8]) {
+        let wd = self.state.lock().unwrap().paths[dir];
+        self.ingest(&event(wd, MOVED_TO, 1, name));
+    }
+}
+
 #[test]
 fn search_watch_cookies_overflow_and_reused_descriptors_keep_their_boundaries() {
     let d = TestDir::new("watchcookies");
@@ -115,10 +122,13 @@ fn search_watch_cookies_overflow_and_reused_descriptors_keep_their_boundaries() 
     );
     core.ingest(&event(from, 0x100, 0, b"new\0"));
     assert!(core.drain().dirs.contains(Path::new("from")));
+    core.ingest(&event(from, ATTRIB, 0, b"surviving\0"));
     core.ingest(&event(-1, OVERFLOW, 0, b""));
     let delta = core.drain();
     assert!(
-        delta.overflow
+        delta.kernel_overflow
+            && !delta.touched_all
+            && delta.touched.contains(Path::new("from/surviving"))
             && delta.dirs.contains(Path::new(""))
             && delta.dirs.contains(Path::new("to"))
     );
@@ -300,4 +310,73 @@ fn search_watch_preserves_posted_hits_across_live_renames() {
     d.assert_contains(&new);
     std::fs::remove_file(new).unwrap();
     settle(&mut session, &rx, "needle-new", 0);
+}
+
+#[test]
+fn touch_merge_keeps_discarded_reasons_in_either_order() {
+    for (kind, already_saturated) in [
+        (RowTouch::Destination, false),
+        (RowTouch::Destination, true),
+        (RowTouch::Close, false),
+        (RowTouch::Close, true),
+        (RowTouch::Changed, true),
+        (RowTouch::OwnWrite, true),
+    ] {
+        for touch_first in [false, true] {
+            let mut burst = Delta::default();
+            for i in 0..TOUCHED_CAP + usize::from(already_saturated) {
+                burst.record_touched(format!("unrelated_{i:04}").into());
+            }
+            assert_eq!(burst.touched_all, already_saturated);
+            assert!(burst.lost_touch.is_none());
+
+            let mut write = Delta { kernel_overflow: !already_saturated, ..Delta::default() };
+            write.record_row_touch("shown/needle".into(), kind);
+            let (mut first, second) = if touch_first { (write, burst) } else { (burst, write) };
+            first.merge_touches(second);
+
+            assert!(first.touched_all);
+            assert_eq!(first.kernel_overflow, !already_saturated);
+            assert!(first.touched.is_empty() && first.row_touches.is_empty());
+            let lost = first.lost_touch.unwrap();
+            assert!(lost.kind == kind);
+            assert_eq!(lost.dir, Path::new("shown"));
+        }
+    }
+
+    let mut first = Delta::default();
+    first.record_row_touch("tree/from/needle".into(), RowTouch::Close);
+    let mut second = Delta::default();
+    second.record_row_touch("tree/to/needle".into(), RowTouch::Destination);
+    first.lose_touches();
+    second.lose_touches();
+    first.merge_touches(second);
+    let lost = first.lost_touch.unwrap();
+    assert!(lost.kind == RowTouch::Close);
+    assert_eq!(lost.dir, Path::new("tree"));
+
+    let mut first = Delta::default();
+    first.record_row_touch("needle".into(), RowTouch::Close);
+    let mut second = Delta::default();
+    second.record_row_touch("needle".into(), RowTouch::Destination);
+    first.merge_touches(second);
+    assert!(!first.touched_all);
+    assert_eq!(first.touched.len(), 1);
+    assert!(first.row_touches[Path::new("needle")] == RowTouch::Close);
+}
+
+#[test]
+fn touch_merge_keeps_arrival_departures_in_either_order() {
+    for departure in ["noise/other", "noise", "noise/unrelated"] {
+        for arrival_first in [false, true] {
+            let mut arrival = Delta::default();
+            arrival.file_arrivals.record(Path::new("noise/other"));
+            let mut removed = Delta::default();
+            removed.file_arrivals.depart(departure.into());
+            let (mut first, second) = if arrival_first { (arrival, removed) } else { (removed, arrival) };
+            first.merge_touches(second);
+            assert!(first.file_arrivals.seen());
+            assert_eq!(first.file_arrivals.may_link(), departure != "noise/unrelated");
+        }
+    }
 }

@@ -19,20 +19,20 @@ fn added_tag_rewrite_after_new_query(swap_membership: bool) {
     let dir = TestDir::new("query-during-tag-hold");
     let work = ["work".to_string()];
     for i in 0..51 {
-        let path = dir.file(&format!("needle_{i:03}"), "");
+        let path = dir.isolated_write(&format!("needle_{i:03}"), "");
         if i != 50 {
             tags::write_names(&path, &work).expect("tag a match");
         }
     }
     dir.dir("local");
-    let noise = dir.file("local/scratch", "");
+    let noise = dir.isolated_write("local/scratch", "");
     let mut h = R2NoopHarness::open(&dir, "tag:work need", 5, false);
     h.settle_initial_tags();
     assert_eq!(h.st.search_session.as_ref().expect("open session").pending_rest_count(), 45);
 
     let hold = tagreadprobe::Hold::new(dir.path().to_path_buf());
     for (name, tagged) in [("needle_049", !swap_membership), ("needle_050", swap_membership)] {
-        let file = dir.file(".incoming", "");
+        let file = dir.isolated_write(".incoming", "");
         if tagged {
             tags::write_names(&file, &work).expect("tag the replacement");
         }
@@ -109,13 +109,13 @@ fn queued_tag_reads(swap_membership: bool) {
     let dir = TestDir::new("queued-tag-reads");
     let work = ["work".to_string()];
     for i in 0..51 {
-        let path = dir.file(&format!("needle_{i:03}"), "");
+        let path = dir.isolated_write(&format!("needle_{i:03}"), "");
         if i != 50 {
             tags::write_names(&path, &work).expect("tag a match");
         }
     }
     dir.dir("local");
-    let noise = dir.file("local/scratch", "");
+    let noise = dir.isolated_write("local/scratch", "");
 
     let initial_read = tagreadprobe::Hold::new(dir.join("needle_000"));
     let mut h = R2NoopHarness::open(&dir, "tag:work zzzzzzzzz", 5, false);
@@ -126,7 +126,7 @@ fn queued_tag_reads(swap_membership: bool) {
 
     let first_read = tagreadprobe::Hold::new(dir.join("needle_049"));
     for (name, tagged) in [("needle_049", !swap_membership), ("needle_050", swap_membership)] {
-        let file = dir.file(".incoming", "");
+        let file = dir.isolated_write(".incoming", "");
         if tagged {
             tags::write_names(&file, &work).expect("tag the replacement");
         }
@@ -147,7 +147,7 @@ fn queued_tag_reads(swap_membership: bool) {
     let stamp = h.st.generation;
 
     let second_read = tagreadprobe::Hold::new(dir.join("local/fresh"));
-    dir.file("local/fresh", "");
+    dir.isolated_write("local/fresh", "");
     h.watch_core().wait_structural();
     assert!(h.drain_worker_delta().is_empty(), "queueing the read leaves the listing alone");
     first_read.release();
@@ -210,4 +210,168 @@ fn refused_remote_reset_probe_is_reported_once_and_never_queued() {
     std::fs::set_permissions(&nas, std::fs::Permissions::from_mode(0o700)).expect("restore fixture access");
     h.close();
     assert_eq!(probes, [(1, 0), (0, 0), (0, 0)], "new refusals and queued paths per probe");
+}
+
+#[test]
+fn tagged_destination_already_shown_stays_quiet_on_late_moved_to() {
+    let dir = TestDir::new("tagged-late-moved-to");
+    dir.dir("other");
+    let path = dir.isolated_write("other/needle", "");
+    tags::write_names(&path, &["work".to_string()]).expect("tag the destination");
+    let mut h = R2NoopHarness::open(&dir, "tag:work needle", 10, false);
+    h.settle_initial_tags();
+    assert_eq!(h.st.listing.name(0), "other/needle");
+    let stamp = h.st.generation;
+
+    // The first directory scan already saw the completed rename before MOVED_TO was drained.
+    h.watch_core().replay_moved_to(Path::new("other"), b"needle\0");
+    let delta = h.drain_worker_delta();
+    assert!(delta.is_empty(), "late move republished the destination: {delta}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.st.search_session.as_ref().unwrap().pending_delta.is_some() {
+        searchwalkhold::wait_landed(&h.rx, deadline.saturating_duration_since(Instant::now()));
+        let landed = h.send(Event::SearchWalked);
+        assert!(landed.is_empty(), "tag reread republished the destination: {landed}");
+    }
+    assert_eq!(h.st.generation, stamp);
+    h.close();
+}
+
+#[test]
+fn hidden_stage_rename_back_refreshes_equal_facts_only_for_nonempty_destination() {
+    assert_hidden_stage_rename_back(None);
+}
+
+#[test]
+fn hidden_stage_rename_back_before_touch_cap_preserves_destination() {
+    assert_hidden_stage_rename_back(Some(true));
+}
+
+#[test]
+fn hidden_stage_rename_back_after_touch_cap_preserves_destination() {
+    assert_hidden_stage_rename_back(Some(false));
+}
+
+fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
+    use crate::backend::{searchwatch::TOUCHED_CAP, windowreq};
+
+    // Each create and close uses a queue slot, plus up to five staging events.
+    if burst_after_rewrite.is_some() && !super::queue_can_hold(2 * TOUCHED_CAP + 5, "touch-cap saturation") {
+        return;
+    }
+
+    for (before_bytes, after_bytes) in [("", ""), ("old", "new")] {
+        let dir = TestDir::new("hidden-stage-rename-back");
+        let needle = dir.isolated_file("needle", before_bytes);
+        let stage = dir.join(".stage");
+        dir.dir("noise");
+        let mut h = R2NoopHarness::open(&dir, "needle", 10, false);
+        let stamp = h.st.generation;
+        let (mut shown, _) = windowreq::window_metas(&mut h.st, 0, 1).unwrap();
+
+        let burst = || {
+            let status = std::process::Command::new("sh")
+                .args(["-c", r#"for path do : > "$path" || exit; done"#, "sh"])
+                .args((0..TOUCHED_CAP).map(|i| format!("noise/item_{i:04}")))
+                .current_dir(dir.path())
+                .status()
+                .unwrap();
+            assert!(status.success(), "fixture writer exited with {status}");
+        };
+        if burst_after_rewrite == Some(false) {
+            burst();
+        }
+        std::fs::rename(&needle, &stage).unwrap();
+        if before_bytes != after_bytes {
+            dir.isolated_write(".stage", after_bytes);
+        }
+        std::fs::rename(&stage, &needle).unwrap();
+        assert_eq!(std::fs::read(&needle).unwrap(), after_bytes.as_bytes());
+        if burst_after_rewrite == Some(true) {
+            burst();
+        }
+
+        // Model a filesystem timestamp tie from publication while checking the actual inode and size.
+        let (current, _) = windowreq::window_metas(&mut h.st, 0, 1).unwrap();
+        shown[0].mtime = current[0].mtime;
+        shown[0].watch.as_mut().unwrap().ctime = current[0].watch.unwrap().ctime;
+        assert!(shown == current, "staging preserves all other published facts");
+        h.st.search_remap.window = Default::default();
+        h.st.search_remap.window.record(stamp, 0, &shown);
+
+        h.watch_core().flush();
+        if burst_after_rewrite.is_some() {
+            h.watch_core().assert_touch_cap_saturated();
+        }
+        let wire = h.drain_worker_delta();
+        let expected = usize::from(before_bytes != after_bytes);
+        assert_eq!(h.st.generation, stamp + expected as u64, "destination {before_bytes:?}: {wire}");
+        assert_eq!(wire.matches(r#""t":"listed""#).count(), expected, "{wire}");
+        assert!(h.drain_worker_delta().is_empty(), "one batch can only refresh once");
+        h.close();
+    }
+}
+
+#[test]
+fn structural_comparison_checks_direct_hits_before_other_row_stats() {
+    use crate::backend::searchdelta::{StructuralDelta, noop::try_suppress_delta};
+    use crate::backend::{searchwatch::{Delta, RowTouch}, statx};
+
+    let dir = TestDir::new("structural-comparison-stats");
+    let names: Vec<_> = (0..20).map(|i| format!("needle_{i:02}")).collect();
+    for name in &names {
+        dir.isolated_file(name, if *name == names[0] { "" } else { "v" });
+    }
+    let mut h = R2NoopHarness::open(&dir, "needle", names.len(), false);
+    let answer = h.st.search_session.as_mut().unwrap().re_answer_now().unwrap();
+
+    for row in [0, names.len() - 1] {
+        let delta = StructuralDelta {
+            touches: Delta {
+                touched: [names[row].clone().into()].into(),
+                row_touches: [(names[row].clone().into(), RowTouch::Changed)].into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let calls = statx::calls::watch(dir.path());
+        assert!(!try_suppress_delta(&mut h.st, &answer, &delta));
+        for name in &names {
+            assert!(calls.for_name(name).is_empty(), "direct hit at row {row} statted {name}");
+        }
+    }
+
+    let delta = StructuralDelta {
+        touches: Delta {
+            touched: [names[0].clone().into()].into(),
+            row_touches: [(names[0].clone().into(), RowTouch::Destination)].into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let calls = statx::calls::watch(dir.path());
+    assert!(try_suppress_delta(&mut h.st, &answer, &delta));
+    for name in &names {
+        assert_eq!(calls.for_name(name).len(), 1, "comparison stats for {name}");
+    }
+    h.close();
+}
+
+#[test]
+fn saturated_batch_checks_initial_rows_outside_the_latest_window() {
+    use crate::backend::searchdelta::{StructuralDelta, noop::try_suppress_delta};
+    use crate::backend::{searchwatch::Delta, windowreq};
+
+    let dir = TestDir::new("saturated-earlier-head");
+    dir.isolated_file("needle-a.txt", "");
+    dir.isolated_file("needle-b.txt", "");
+    let mut h = R2NoopHarness::open(&dir, "needle", 2, false);
+    windowreq::write_window(&mut h.out, &mut h.st, 1, 1, &h.tb);
+    let answer = h.st.search_session.as_mut().unwrap().re_answer_now().unwrap();
+    let delta = StructuralDelta {
+        touches: Delta { touched_all: true, ..Default::default() },
+        ..Default::default()
+    };
+    assert!(!try_suppress_delta(&mut h.st, &answer, &delta));
+    h.close();
 }

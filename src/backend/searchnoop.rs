@@ -1,4 +1,6 @@
 // Suppresses wire re-emission when a structural watch delta leaves the standing search answer unchanged.
+use super::super::searchwatch::Delta;
+use super::WindowChange;
 use crate::backend::answersizes;
 use crate::backend::listing::Listing;
 use crate::backend::searchindex::GioRow;
@@ -93,8 +95,7 @@ pub(crate) struct Shown {
 
 #[derive(Default)]
 pub(crate) struct StructuralDelta {
-    pub touched: BTreeSet<PathBuf>,
-    pub touched_all: bool,
+    pub(in crate::backend) touches: Delta,
     pub hits_query: bool,
     pub force_emit: bool,
 }
@@ -102,10 +103,9 @@ pub(crate) struct StructuralDelta {
 impl StructuralDelta {
     pub(crate) fn forced() -> Self {
         Self {
-            touched: BTreeSet::new(),
-            touched_all: false,
             hits_query: true,
             force_emit: true,
+            ..Self::default()
         }
     }
 }
@@ -143,7 +143,7 @@ pub(super) fn publish_delta_answer(
     searchreq::emit_session_answer(out, st, tb, pool, answer);
 }
 
-fn try_suppress_delta(
+pub(super) fn try_suppress_delta(
     st: &mut State,
     answer: &Answer,
     delta: &StructuralDelta,
@@ -156,15 +156,12 @@ fn try_suppress_delta(
     {
         return false;
     }
-    if super::displayed_row_touched(st, answer.count, &delta.touched)
-        || answersizes::affects_displayed(
-            &st.listing,
-            &st.dirsizes,
-            &delta.touched,
-            delta.touched_all,
-        )
-        || (delta.touched_all || !delta.touched.is_empty())
-            && st.search_remap.window.changed(st, true)
+    let touches = &delta.touches;
+    let all = touches.touched_all || touches.kernel_overflow;
+    if answersizes::affects_displayed(&st.listing, &st.dirsizes, &touches.touched, all)
+        || (all || !touches.touched.is_empty() || touches.lost_touch.is_some())
+            && super::ShownWindow::changed(st, answer.count, touches, true) != WindowChange::Unchanged
+        || touches.kernel_overflow && !super::ShownWindow::overflow_unchanged(st)
     {
         return false;
     }
