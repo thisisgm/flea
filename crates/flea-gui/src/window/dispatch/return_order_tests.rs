@@ -16,6 +16,8 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 #[path = "fresh_order_tests.rs"]
 mod fresh_order;
+#[path = "fresh_sort_tests.rs"]
+mod fresh_sort;
 
 #[gpui::test]
 fn fresh_ignores_a_superseded_deep_listing(cx: &mut TestAppContext) {

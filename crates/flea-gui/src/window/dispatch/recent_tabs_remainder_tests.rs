@@ -3,8 +3,8 @@ use super::{
     railrecent_tests::{frame, read, rows},
     test_shell::{land, open_root_with, row, sent},
 };
-use crate::{ipc::Adapter, state::Shell, tabs::bar::Hit, window::navigate::Step};
-use flea::{jsondoc::Json, ui_logic_rail_places::recent::Visit};
+use crate::{backend::Event, ipc::Adapter, state::Shell, tabs::bar::Hit, window::navigate::Step};
+use flea::{jsondoc::Json, protocol::Reply, ui_logic_rail_places::recent::Visit};
 use gpui::{
     point, px, Context, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, Window,
 };
@@ -319,14 +319,15 @@ fn sol_recent_tabs_remainder_late_recent_sort_keeps_root_memory_and_existing_fal
         assert_eq!(read(&shell, cx, "tabCount"), "3");
         assert_eq!(read(&shell, cx, "recentMode"), "");
         folder_request("/");
-        pair(&shell, cx, "/", true);
-        pair(&shell, cx, "/", false);
-        // With memory on the late Recent sort writes nothing; with it off only the global fallback.
-        let (global_key, global_desc, writes, mark) = if remember {
-            ("name", false, 0, "size:desc")
-        } else {
-            ("created", true, 1, "name:asc")
-        };
+        let stale = act_late_sort(&shell, cx);
+        land(
+            &shell,
+            cx,
+            "/",
+            vec![row("A", true), row("notes.txt", false)],
+            stale + 1,
+        );
+        let mark = if remember { "size:desc" } else { "name:asc" };
         shell.read_with(cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(
@@ -335,15 +336,41 @@ fn sol_recent_tabs_remainder_late_recent_sort_keeps_root_memory_and_existing_fal
             );
             assert_eq!(host.nav.folders.borrow().get("/").unwrap().key, "size");
             let global = shell.launch.settings.data.get("sort").unwrap();
-            assert_eq!(global.get("key").and_then(Json::as_str), Some(global_key));
-            assert_eq!(
-                global.get("reverse").and_then(Json::as_bool),
-                Some(global_desc)
-            );
-            assert_eq!(host.nav.writer.borrow().sort_writes(), writes);
+            assert_eq!(global.get("key").and_then(Json::as_str), Some("name"));
+            assert_eq!(global.get("reverse").and_then(Json::as_bool), Some(false));
+            assert_eq!(host.nav.writer.borrow().sort_writes(), 0);
+            assert_eq!(host.pane.held.listing, stale + 1);
             assert_eq!(host.pane.held.rows[0].name, "A");
         });
         assert_eq!(read(&shell, cx, "sortMark"), mark);
         shell.update(cx, |shell, _| shell.stop_for_app_quit());
     }
+}
+
+fn act_late_sort(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
+    let listing = shell.read_with(cx, |shell, _| {
+        shell.panes[0].as_ref().unwrap().pane.greatest_listing + 1
+    });
+    act(shell, cx, |shell, window, cx| {
+        for reply in [
+            Reply::Listed {
+                path: "/".into(),
+                total: 2,
+            },
+            Reply::Rows {
+                start: 0,
+                rows: vec![row("files/notes.txt", false), row("files/readme.md", false)],
+                listing,
+            },
+        ] {
+            shell.receive(0, Event::Reply(reply), window, cx);
+        }
+        let pane = &shell.panes[0].as_ref().unwrap().pane;
+        assert!(pane
+            .swap
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.total.is_none()));
+    });
+    listing
 }

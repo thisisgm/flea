@@ -7,9 +7,13 @@ use std::sync::{atomic::AtomicUsize, mpsc, Arc, Mutex};
 mod completion;
 
 impl crate::pane::Pane {
-    /// The number a listing still out over "/" was asked with, which every line of its answer echoes.
+    /// The number each initial reply echoes for a numbered listing.
     pub(crate) fn test_request(&self) -> Option<usize> {
-        (self.busy() && self.place() == "/").then_some(self.list_requests)
+        self.swap
+            .pending
+            .as_ref()
+            .filter(|pending| pending.options.numbered)
+            .map(|_| self.list_requests)
     }
 }
 

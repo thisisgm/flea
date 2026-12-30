@@ -218,6 +218,9 @@ impl Pane {
         self.swap.counters.commits += 1;
         self.swap.stamp_rows(now);
         self.swap.end(now, "landed");
+        if pending.options.numbered {
+            self.swap.displaced = None;
+        }
         true
     }
 }

@@ -65,7 +65,7 @@ impl StartupWork {
                 hidden_last: folders.hidden_last,
                 folder_size: folders.folder_size,
                 select: launch.select[side].clone(),
-                request: None,
+                request: Some(crate::list::pane::FIRST_LIST_REQUEST),
             })
         })
     }
