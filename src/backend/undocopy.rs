@@ -22,6 +22,8 @@ pub(super) fn remove_copied(
     };
     // The size cap on saved records takes the oldest, and the whole-tree check stands in for those where it can. It cannot for
     // a copy that stopped partway, since only the records tell which of the items there are the copy's.
+    // The number of items a finished copy made outlives its records, and without either nothing tells an added item from a copied one.
+    let entries = manifest.filter(|handle| handle.complete()).map(Handle::count);
     let manifest = manifest.filter(|handle| !(handle.complete() && handle.gone()));
     let current = created.asked_in(to, mounts)?;
     if created.is_unproven() {
@@ -36,7 +38,7 @@ pub(super) fn remove_copied(
     // A drive that stops answering here refuses like one that cannot tell.
     let times = !created.is_dir()
         || copymanifest::times_hold(to, to, &AtomicBool::new(false)).ok_or_else(|| unread_records(to))?;
-    if manifest.is_none() && !times {
+    if manifest.is_none() && (!times || created.is_dir() && entries.is_none()) {
         return Err(unread_records(to));
     }
     let share = created.share(mounts);
@@ -56,12 +58,13 @@ pub(super) fn remove_copied(
             let mut seen = None;
             // A whole copy goes whole or not at all, so one edit keeps every item beside it.
             if manifest.is_none_or(Handle::complete) {
-                let found;
-                (seen, detail, found) = copied_tree(at, to, created, share);
+                // An sshfs look can leave a second name for a moment, so there the records alone say what belongs to the copy.
+                let most = entries.filter(|_| share == Share::Other || manifest.is_none()).unwrap_or(usize::MAX);
+                (seen, detail) = copied_tree(at, to, created, share, most);
                 if detail.is_some() {
                     return Ok(false);
                 }
-                match manifest.map(|handle| copymanifest::check_owned(handle, at, share, (found, times))) {
+                match manifest.map(|handle| copymanifest::check_owned(handle, at, share, times)) {
                     None | Some(Tree::Untouched) => {}
                     Some(Tree::Changed(rel)) => {
                         detail = Some(changed_inside(&below(to, &rel)));
@@ -144,44 +147,54 @@ fn changed_inside(path: &Path) -> FleaError {
     }
 }
 
-// The stamps of every item, what is newer than the copy, and how many items there are.
+// The stamps of every item, and what keeps the tree: an item newer than the copy, or one more or less than the `most` it made.
 fn copied_tree(
     at: &Path,
     to: &Path,
     created: &ItemIdentity,
     share: Share,
-) -> (Option<stamps::Stamps>, Option<FleaError>, usize) {
+    most: usize,
+) -> (Option<stamps::Stamps>, Option<FleaError>) {
     stamps::begin();
     stamps::on(true, || share);
-    let mut found = 0;
-    let checked = newest_inside(at, created.changed, &mut found);
+    let checked = newest_inside(at, created.changed, most);
     let seen = stamps::take();
     let error = match checked {
-        Ok(None) => None,
-        Ok(Some(newer)) => {
+        Ok(Inside::Same) => None,
+        Ok(Inside::Newer(newer)) => {
             let named = newer
                 .strip_prefix(at)
                 .map_or_else(|_| to.to_path_buf(), |rel| to.join(rel));
             Some(changed_inside(&named))
         }
+        Ok(Inside::Other) => Some(changed_inside(to)),
         Err(mut error) => {
             error.path = to.display().to_string();
             Some(error)
         }
     };
-    (seen, error, found)
+    (seen, error)
 }
 
 #[cfg(test)]
 pub(crate) fn newer_inside(root: &Path, copied: (i64, i64)) -> Result<Option<PathBuf>, FleaError> {
-    newest_inside(root, copied, &mut 0)
+    Ok(match newest_inside(root, copied, usize::MAX)? {
+        Inside::Newer(path) => Some(path),
+        _ => None,
+    })
+}
+
+enum Inside {
+    Same,
+    Newer(PathBuf),
+    // More or fewer items than the copy made.
+    Other,
 }
 
 // Issue 111: a directory keeps its own ctime while a file inside it is edited, and the copy sets the root mode last, so the root identity alone cannot prove the tree untouched.
-fn newest_inside(root: &Path, copied: (i64, i64), found: &mut usize) -> Result<Option<PathBuf>, FleaError> {
+fn newest_inside(root: &Path, copied: (i64, i64), most: usize) -> Result<Inside, FleaError> {
     let mut newer: Option<PathBuf> = None;
-    let walk = deep::walk(root, &mut |path, _, meta| {
-        *found += 1;
+    let walk = deep::walk_exact(root, (most, &AtomicBool::new(false)), &mut |path, _, meta| {
         if path != root
             && (meta.ctime(), meta.ctime_nsec()) > copied
             && newer.as_ref().is_none_or(|first| first.starts_with(path))
@@ -191,9 +204,9 @@ fn newest_inside(root: &Path, copied: (i64, i64), found: &mut usize) -> Result<O
         stamps::note(path, meta);
         Ok(())
     });
-    if newer.is_some() {
-        return Ok(newer);
+    if let Some(newer) = newer {
+        return Ok(Inside::Newer(newer));
     }
-    walk.map_err(|e| from_io("undo", &root.to_string_lossy(), &e))?;
-    Ok(None)
+    let whole = walk.map_err(|e| from_io("undo", &root.to_string_lossy(), &e))?;
+    Ok(if whole || most == usize::MAX { Inside::Same } else { Inside::Other })
 }

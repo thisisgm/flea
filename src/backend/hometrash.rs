@@ -302,7 +302,7 @@ fn drop_orphan(files_path: &Path, info_path: &Path) {
 
 // Removes the original only after its copy synced and only what that copy holds, read-only folders included, keeping a half-removed folder's copy for its owner.
 fn take_original(original: &Path, files_path: &Path, info_path: &Path, seen: &Stamps) -> Result<(), String> {
-    if let Err(e) = seen.unchanged(original) {
+    if let Err(e) = seen.unchanged(original, &AtomicBool::new(false)) {
         drop_orphan(files_path, info_path);
         return Err(if deep::is_changed(&e) { HOME_TRASH_CHANGED } else { sentence_for_io(&e) }.to_string());
     }

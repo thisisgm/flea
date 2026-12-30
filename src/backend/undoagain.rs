@@ -65,6 +65,9 @@ fn left(entry: &Entry, tried: bool, pass: &mut PassOut, mounts: &str) -> Option<
     if steps.len() == 1 || steps.len() > MAX_STEPS {
         return None;
     }
+    if let (Some(rest), Some(stopped)) = (pass.rest.take(), steps.last_mut()) {
+        *stopped = rest;
+    }
     if let Some(returned) = pass.returned.take()
         && let Some(Step::Copied { created, .. }) = steps.last_mut()
     {
@@ -121,7 +124,7 @@ impl Journal {
                     {
                         let elsewhere = handle.elsewhere();
                         self.manifests.insert(*nonce, handle.clone());
-                        *manifest = elsewhere;
+                        *manifest = Some(elsewhere);
                     }
                 }
                 undoshare::put_back(shared, left.as_ref(), &pass.changes, claimed).unwrap_or(false)

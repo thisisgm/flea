@@ -337,6 +337,9 @@ pub(crate) use reversal::{newer_inside, reverse};
 #[cfg(test)]
 #[path = "undo_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "undofolder_tests.rs"]
+mod folder_tests;
 
 #[path = "undojobs.rs"]
 mod jobs;

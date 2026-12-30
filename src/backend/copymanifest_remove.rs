@@ -103,7 +103,7 @@ pub(super) fn held_entry(root: &Path, rel: &Path) -> std::io::Result<(PathBuf, O
 // The next look would leave one more, so undo stops at the first one and names it before anything else it kept.
 const LEFT: &str = "undo stopped, because this second name of a copied file may still be there";
 
-fn remove_one(
+pub(super) fn remove_one(
     handle: &Handle,
     root: &Path,
     record: &Decoded,

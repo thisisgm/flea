@@ -211,7 +211,7 @@ pub(super) fn rename_unflagged(from: &Path, to: &Path) -> Result<(), FleaError> 
     match noreplace_fallback(from, to, false) {
         Ok(()) => Ok(()),
         Err(RenameFail::CopyEligible(_)) => {
-            copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item, &mut true).map(|_| ())
+            copy_then_remove_with(from, to, &AtomicBool::new(false), (Source::Item, None), &mut true).map(|_| ())
         }
         Err(RenameFail::Hard(error) | RenameFail::Linked(error)) => Err(refused(to, &error)),
     }

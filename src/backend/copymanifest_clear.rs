@@ -1,0 +1,77 @@
+// Take a copy back by its records: only what they name goes, so an item that another program put there keeps the folder.
+use super::remove::{held_entry, remove_one};
+use super::verify::times_hold;
+use super::{Coverage, Handle, Records, Report, Writer, decode};
+use crate::backend::copyfile::held_path;
+use crate::backend::undo::ItemIdentity;
+use crate::backend::undo::leafclaim::CopyClaims;
+use std::fs::Permissions;
+use std::io;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+impl Writer {
+    // Removes the recorded items at or below `named`, which are reached through `at`. The answer is whether the folder is gone.
+    // A cancel has already ended the copy, so nothing here listens to it.
+    pub(crate) fn clear(&mut self, named: &Path, at: &Path) -> bool {
+        self.try_clear(named, at).unwrap_or(false)
+    }
+
+    // Whether a recorded folder was closed by its own mode and is open to its owner now.
+    pub(crate) fn lend(&mut self, named: &Path, at: &Path) -> bool {
+        let Ok(prefix) = named.strip_prefix(&self.root) else { return false };
+        let records = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end);
+        records.is_ok_and(|records| lend_folders(&records, prefix, at).unwrap_or(false))
+    }
+
+    fn try_clear(&mut self, named: &Path, at: &Path) -> io::Result<bool> {
+        if !self.usable() {
+            return Ok(false);
+        }
+        // A merge keeps the records of all its folders together, and this one's are those below its place there.
+        let Ok(prefix) = named.strip_prefix(&self.root).map(Path::to_path_buf) else { return Ok(false) };
+        let records = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end).map_err(io::Error::other)?;
+        // A drive that does not tell its type gets the strict comparison, which only ever leaves more.
+        let times = times_hold(at, named, &AtomicBool::new(false)).unwrap_or(true);
+        let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
+        let handle = Handle { records: None, saved: None, root: named.to_path_buf(), count: self.count, coverage: Coverage::Partial };
+        lend_folders(&records, &prefix, at)?;
+        let mut report = Report { total: self.count, removed: 0, kept: Vec::new(), unsaved: false };
+        let mut claims = CopyClaims::default();
+        let mut offset = records.end();
+        while let Some(bytes) = records.previous(&mut offset).map_err(io::Error::other)? {
+            let Some(mut record) = decode(&bytes) else { return Ok(false) };
+            let Ok(rel) = record.rel.strip_prefix(&prefix) else { continue };
+            record.rel = rel.to_path_buf();
+            remove_one(&handle, at, &record, &mounts, (true, false, times), &mut claims, &mut report);
+        }
+        Ok(at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound))
+    }
+}
+
+fn lend_folders(records: &Records, prefix: &Path, at: &Path) -> io::Result<bool> {
+    let (mut offset, mut lent) = (records.start(), false);
+    while let Some(bytes) = records.next(&mut offset).map_err(io::Error::other)? {
+        if let Some(record) = decode(&bytes)
+            && let Ok(rel) = record.rel.strip_prefix(prefix)
+            && record.identity().is_dir()
+        {
+            lent |= lend(at, rel, &record.identity())?;
+        }
+    }
+    Ok(lent)
+}
+
+// A copy that took a read-only mode refuses the removal of its items, so a folder of this copy gets the owner's bits back.
+fn lend(root: &Path, rel: &Path, made: &ItemIdentity) -> io::Result<bool> {
+    use crate::oflags::{O_DIRECTORY, O_NOFOLLOW, O_PATH};
+    let open = |(path, _parent): (std::path::PathBuf, _)| {
+        std::fs::OpenOptions::new().read(true).custom_flags(O_DIRECTORY | O_NOFOLLOW | O_PATH).open(path)
+    };
+    // A folder that went or was replaced is left to the removal, which looks at it again.
+    let Ok(dir) = held_entry(root, rel).and_then(open) else { return Ok(false) };
+    let meta = dir.metadata()?;
+    let closed = meta.mode() & 0o700 != 0o700 && made.same_item(&ItemIdentity::record(&meta));
+    Ok(closed && std::fs::set_permissions(held_path(&dir), Permissions::from_mode(meta.mode() & 0o7777 | 0o700)).is_ok())
+}

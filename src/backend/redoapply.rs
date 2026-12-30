@@ -63,7 +63,7 @@ pub(super) fn apply(
             // Judged by the copy as it was published, since another program can have changed it by now.
             let partial = result.as_mut().err().and_then(|err| partial_step(from, identity.clone(), &mut progress, err));
             let landed = progress.durability.as_mut().and_then(|d| d.landed.take());
-            let manifest = progress.manifest.take();
+            let (manifest, entries) = (progress.manifest.take(), progress.copied_entries);
             drop(progress);
             if result.is_ok() {
                 // The bytes landed; only the folder confirmation can still fail, so the step stays journalled either way.
@@ -81,7 +81,7 @@ pub(super) fn apply(
                 };
                 let flushed = durability.flush_dirs();
                 let mut step = step?;
-                if let Step::Copied { manifest: made, .. } = &mut step { *made = copymanifest::finish_complete(manifest); }
+                if let Step::Copied { manifest: made, .. } = &mut step { *made = copymanifest::finish_complete(manifest, to, entries); }
                 if durability.rename_fat { super::super::fatnames::mark_step(&mut step); }
                 steps.push(step);
                 if flushed.is_err() {

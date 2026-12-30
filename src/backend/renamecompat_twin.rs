@@ -1,5 +1,5 @@
 // A rename that changes only the case of a name, on a drive that takes both spellings for one item.
-use super::{rename_inner, STRANDED};
+use super::{rename_inner, Landed, STRANDED};
 #[cfg(test)]
 use super::{EIO, FAIL_TWIN_BACK, FAIL_TWIN_FORWARD};
 use crate::backend::undo::ItemIdentity;
@@ -18,10 +18,10 @@ static CASE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 // A case twin moves via a temp sibling, so undo and redo share the path the rename took.
 pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
-    case_twin_move_with_retry(from, to, &mut true).map(|_| ())
+    case_twin_move_with_retry(from, to, None, &mut true).map(|_| ())
 }
 
-pub(super) fn case_twin_move_with_retry(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<Option<ItemIdentity>, FleaError> {
+pub(super) fn case_twin_move_with_retry(from: &Path, to: &Path, expected: Option<&ItemIdentity>, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
     let parent = from.parent().unwrap_or(Path::new("/"));
     let twin = CASE_SEQ.fetch_add(1, Ordering::Relaxed);
     for n in 0..CASE_TRIES {
@@ -29,9 +29,10 @@ pub(super) fn case_twin_move_with_retry(from: &Path, to: &Path, retry_safe: &mut
         if temp.symlink_metadata().is_ok() {
             continue;
         }
-        if let Err(error) = rename_inner(from, &temp, retry_safe) {
-            return Err(if error.where_ == STRANDED { kept_temp(&temp, from, error) } else { error });
-        }
+        let first = match rename_inner(from, &temp, expected, retry_safe) {
+            Ok(first) => first,
+            Err(error) => return Err(if error.where_ == STRANDED { kept_temp(&temp, from, error) } else { error }),
+        };
         if to.symlink_metadata().is_ok() {
             // A hardlink twin is a real second name, so the temp goes back and the rename is refused.
             if let Err(back) = move_back(&temp, from, retry_safe) {
@@ -40,7 +41,7 @@ pub(super) fn case_twin_move_with_retry(from: &Path, to: &Path, retry_safe: &mut
             }
             return Err(FleaError { where_: "rename".to_string(), path: from.to_string_lossy().to_string(), msg: "an item with that name is already here".to_string() });
         }
-        return match move_forward(&temp, to, retry_safe) {
+        return match move_forward(&temp, to, first.as_ref().map(|landed| &landed.item), retry_safe) {
             Ok(published) => Ok(published),
             Err(error) => {
                 if let Err(back) = move_back(&temp, from, retry_safe) {
@@ -55,21 +56,21 @@ pub(super) fn case_twin_move_with_retry(from: &Path, to: &Path, retry_safe: &mut
 }
 
 // The move-back a twin strands on, injectable in tests so a failed restore needs no sick filesystem.
-fn move_back(temp: &Path, from: &Path, retry_safe: &mut bool) -> Result<Option<ItemIdentity>, FleaError> {
+fn move_back(temp: &Path, from: &Path, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
     #[cfg(test)]
     if FAIL_TWIN_BACK.with(|flag| flag.replace(false)) {
         return Err(from_io("rename", &from.to_string_lossy(), &io::Error::from_raw_os_error(EIO)));
     }
-    rename_inner(temp, from, retry_safe)
+    rename_inner(temp, from, None, retry_safe)
 }
 
 // The forward step a twin strands on, injectable in tests like the move-back beside it.
-fn move_forward(temp: &Path, to: &Path, retry_safe: &mut bool) -> Result<Option<ItemIdentity>, FleaError> {
+fn move_forward(temp: &Path, to: &Path, expected: Option<&ItemIdentity>, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
     #[cfg(test)]
     if FAIL_TWIN_FORWARD.with(|flag| flag.replace(false)) {
         return Err(from_io("rename", &to.to_string_lossy(), &io::Error::from_raw_os_error(EIO)));
     }
-    rename_inner(temp, to, retry_safe)
+    rename_inner(temp, to, expected, retry_safe)
 }
 
 // A test fails the next twin move-back, so the kept-temp error needs no unwritable parent.

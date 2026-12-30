@@ -63,7 +63,8 @@ fn a_rewritten_target_is_told_by_its_exact_bytes() {
         ("a/link", "/srv", "..", Seen::Replaced),
         // A relative link of these bytes has the same length and is shown just the same.
         ("a/b/link", "/srv/two", "../../two", Seen::Ours),
-        ("a/link", "/srv/a/../two", "../two", Seen::Ours),
+        // "/srv//////two" has the same length and is shown just the same.
+        ("a/link", "/srv/a/../two", "../two", Seen::Hidden),
         ("a/b/link", "/srv/a", "../", Seen::Ours),
         // The slashes of a loose target are not all told by the way, and the wrong ones still are.
         ("link", "/srv/file/", "file/", Seen::Hidden),
@@ -79,4 +80,29 @@ fn a_rewritten_target_is_told_by_its_exact_bytes() {
         assert_eq!(seen(source, "link", "/srv/two", "one"), Seen::Replaced, "{source}");
         assert_eq!(seen(source, "link", "/srv/two", "two/////"), Seen::Replaced, "{source}");
     }
+}
+
+// A relative target is shown as it is. An absolute one that sshfs rewrites to the same bytes needs another length to be told from it.
+#[test]
+fn a_relative_target_counts_only_while_no_absolute_one_can_pass_for_it() {
+    for (source, link, target, answer) in [
+        ("me@nas:/srv", "link", "two", Seen::Ours),
+        ("me@nas:/srv", "a/link", "../two", Seen::Ours),
+        ("me@nas:/s", "a/link", "../two", Seen::Hidden),
+        ("me@nas://s/", "a/link", "../two", Seen::Hidden),
+        // The drive shows /s/../two like this, which is just as long.
+        ("me@nas:/s", "a/link", "../../two", Seen::Hidden),
+        ("me@nas:/s", "a/b/link", "../../two", Seen::Hidden),
+        // The drive would show the shorter way to an item beside the link, so this one is only ever relative.
+        ("me@nas:/s", "a/b/link", "../b/two", Seen::Ours),
+        ("me@nas:/", "a/link", "../two", Seen::Hidden),
+        ("me@nas:", "link", "two", Seen::Ours),
+        ("me@nas:", "a/link", "../two", Seen::Hidden),
+        ("me@nas:/s", "a/link", "/s/two", Seen::Ours),
+    ] {
+        assert_eq!(unchanged(Path::new(link), Path::new(source), target.as_bytes()), answer, "{source} {link}: {target}");
+    }
+    assert_eq!(shortest(Path::new("a/link"), b"/srv", b"../two"), Some(8));
+    assert_eq!(shortest(Path::new("a/link"), b"/srv", b"../"), Some(4));
+    assert_eq!(shortest(Path::new("link"), b"", b"."), Some(1));
 }

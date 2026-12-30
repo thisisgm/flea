@@ -61,6 +61,11 @@ static int at_matches(const char *call, int fd, const char *path) {
 
 static int fault(const char *call, int bytes) {
     const char *mode = getenv("FLEA_FAULT_MODE");
+    // FLEA_FAULT_SKIP is how many matches go through before the first fault.
+    static atomic_int skipped;
+    const char *skip = getenv("FLEA_FAULT_SKIP");
+    if (skip && atomic_fetch_add(&skipped, 1) < atoi(skip))
+        return 0;
     int again = atomic_exchange(&reported, 1);
     // FLEA_FAULT_ONCE lets every later match through.
     if (again && getenv("FLEA_FAULT_ONCE"))

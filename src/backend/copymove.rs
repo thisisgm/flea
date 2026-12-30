@@ -1,5 +1,9 @@
 use super::stamps::{self, Stamps};
 use super::{copy_any, deep, landed, sync, touch, Progress};
+
+#[path = "copytakeback.rs"]
+mod takeback;
+pub(crate) use takeback::{take_back_copy, Made};
 use crate::backend::{
     copymanifest::{times_hold, Verdict, UNKNOWN_DRIVE},
     durable,
@@ -7,7 +11,6 @@ use crate::backend::{
     undo::{ItemIdentity, leafclaim},
 };
 use crate::error::{from_io, FleaError};
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
@@ -89,7 +92,7 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         let copy_to_undo = retain_copy(p, dst, published);
         return Err(Unmoved { error: e, copy_to_undo, retry_safe: false });
     }
-    if let Err(mut failure) = check_source(src, seen.as_ref()) {
+    if let Err(mut failure) = check_source(src, seen.as_ref(), p.cancel) {
         failure.copy_to_undo = retain_copy(p, dst, published);
         return Err(failure);
     }
@@ -97,7 +100,8 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         let copy_to_undo = retain_copy(p, dst, published);
         return Err(Unmoved { error, copy_to_undo, retry_safe: false });
     }
-    if let Err(e) = remove_published_move(src, dst, seen.as_ref(), p.durability.as_deref_mut(), published.as_ref()) {
+    let made = Made { records: p.manifest.as_mut(), entries: p.copied_entries };
+    if let Err(e) = remove_published_move(src, dst, seen.as_ref(), p.durability.as_deref_mut(), (published.as_ref(), made)) {
         if e.copy_to_undo {
             retain_copy(p, dst, published);
         }
@@ -154,7 +158,7 @@ fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>, entries: usize,
         return Err(std::io::Error::other(UNKNOWN_DRIVE));
     }
     let now = ItemIdentity::record(&dst.symlink_metadata()?);
-    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now, entries)? {
+    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now, entries, cancel)? {
         return Err(deep::changed_since());
     }
     Ok(())
@@ -194,9 +198,17 @@ pub(crate) fn finish_move(
     seen: Option<&Stamps>,
     durability: Option<&mut durable::Durability>,
 ) -> Result<(), Unmoved> {
-    finish_published_move(src, dst, seen, durability, None)
+    check_source(src, seen, &AtomicBool::new(false))?;
+    // The tests hand over a landed copy, so what is there is what was made.
+    let mut entries = 0;
+    let _ = deep::walk(dst, &mut |_, _, _| {
+        entries += 1;
+        Ok(())
+    });
+    remove_published_move(src, dst, seen, durability, (None, Made { records: None, entries }))
 }
 
+// One file: a folder comes with what its copy made, and goes through move_cross_device_checked.
 pub(crate) fn finish_published_move(
     src: &Path,
     dst: &Path,
@@ -204,13 +216,13 @@ pub(crate) fn finish_published_move(
     durability: Option<&mut durable::Durability>,
     published: Option<&ItemIdentity>,
 ) -> Result<(), Unmoved> {
-    check_source(src, seen)?;
-    remove_published_move(src, dst, seen, durability, published)
+    check_source(src, seen, &AtomicBool::new(false))?;
+    remove_published_move(src, dst, seen, durability, (published, Made::default()))
 }
 
-fn check_source(src: &Path, seen: Option<&Stamps>) -> Result<(), Unmoved> {
+fn check_source(src: &Path, seen: Option<&Stamps>, cancel: &AtomicBool) -> Result<(), Unmoved> {
     // Anything added or edited since the copy read it has no other home, so both names stay.
-    seen.map_or(Ok(()), |seen| seen.unchanged(src)).map_err(|error| Unmoved {
+    seen.map_or(Ok(()), |seen| seen.unchanged(src, cancel)).map_err(|error| Unmoved {
         error: both_kept(src, &error), copy_to_undo: true, retry_safe: false,
     })
 }
@@ -220,7 +232,7 @@ fn remove_published_move(
     dst: &Path,
     seen: Option<&Stamps>,
     durability: Option<&mut durable::Durability>,
-    published: Option<&ItemIdentity>,
+    (published, made): (Option<&ItemIdentity>, Made<'_>),
 ) -> Result<(), Unmoved> {
     let copied = landed::same_as_source(src, dst).map_err(|e| Unmoved {
         error: e.error("move", dst),
@@ -247,7 +259,7 @@ fn remove_published_move(
             retry_safe: false,
         }),
         Err(Unremoved::Whole(mut error)) => {
-            let retry_safe = match take_back_copy(dst, published.unwrap_or(&current)) {
+            let retry_safe = match take_back_copy(dst, published.unwrap_or(&current), made) {
                 Ok(()) => {
                     if let Some(durability) = durability {
                         durability.forget_tree(dst);
@@ -271,32 +283,6 @@ fn remove_published_move(
             })
         }
     }
-}
-
-pub(crate) fn take_back_copy(dst: &Path, copied: &ItemIdentity) -> Result<(), leafclaim::Refused> {
-    let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
-    let share = copied.share(&mounts);
-    leafclaim::CopyClaims::default().remove(dst, copied, share == crate::backend::statx::fresh::Share::Sshfs, |at, _| {
-        if !copied.is_dir() {
-            return std::fs::remove_file(at).map(|()| true);
-        }
-        // The published root bounds the age of its children. Record the checked tree before deleting any of it.
-        let (_, _, _, _, _, changed, _) = copied.to_parts();
-        stamps::begin();
-        stamps::on(true, || share);
-        let checked = deep::walk_copy(at, changed, &mut |name, _, meta| {
-            if name != at && !meta.is_dir() && (meta.ctime(), meta.ctime_nsec()) > changed {
-                return Err(deep::changed_since());
-            }
-            stamps::note(name, meta);
-            Ok(())
-        });
-        let seen = stamps::take();
-        if let Err(e) = checked {
-            return if deep::is_changed(&e) { Ok(false) } else { Err(e) };
-        }
-        deep::remove_counting(at, true, &mut 0, seen.as_ref()).map(|()| true)
-    })
 }
 
 // The sentence for a source that stays because it no longer matches its copy, or could not be read to tell.

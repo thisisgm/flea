@@ -1,4 +1,5 @@
 // Linux's atomic no-clobber rename, plus the measured mounts that need a safe caller-owned copy fallback.
+use crate::backend::copymanifest::Handle;
 use crate::backend::mountinfo::mount_type_in;
 use crate::backend::undo::ItemIdentity;
 use crate::error::{from_io, FleaError};
@@ -157,9 +158,13 @@ thread_local! {
     static FAIL_TWIN_FORWARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_TAKE_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FORCE_COPY_FALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BEFORE_COPY: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
     static BEFORE_FALLBACK_LINK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
 }
 
+// Runs once on this thread, between a rename that needs a copy and that copy's first look at the source.
+#[cfg(test)]
+pub(crate) fn test_before_copy(hook: impl FnOnce() + 'static) { BEFORE_COPY.with(|slot| slot.set(Some(Box::new(hook)))); }
 #[cfg(test)]
 pub fn test_force_copy_fallback(force: bool) { FORCE_COPY_FALLBACK.with(|flag| flag.set(force)); }
 #[cfg(test)]
@@ -230,38 +235,55 @@ fn take_forced_rename_error() -> Option<i32> {
 
 // Rename uses the atomic syscall everywhere except a measured fallback, which copies exclusively before removing the source.
 pub(crate) fn rename_path(from: &Path, to: &Path) -> Result<(), FleaError> {
-    rename_path_with_retry(from, to, &mut true).map(|_| ())
+    if is_same_item_for_move(from, to) {
+        return case_twin_move(from, to);
+    }
+    rename_inner(from, to, None, &mut true).map(|_| ())
 }
 
-// Carry cleanup failures to Undo without changing the error kind sent to callers. The answer is the item that a copy published,
-// which a later look at the name cannot tell from another program's. A plain rename made none.
-pub(crate) fn rename_path_with_retry(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<Option<ItemIdentity>, FleaError> {
+// What a copy to another drive published, which a later look at the name cannot tell from another program's item, and the records
+// of a folder that nobody changed since it landed where the copy read it.
+#[derive(Debug)]
+pub(crate) struct Landed {
+    pub(crate) item: ItemIdentity,
+    pub(crate) records: Option<Handle>,
+}
+
+// Carry cleanup failures to Undo without changing the error kind sent to callers. `expected` is the item the caller checked, and a
+// copy that read another one goes back. A plain rename copies nothing, so it answers None.
+pub(crate) fn rename_path_with_retry(from: &Path, to: &Path, expected: &ItemIdentity, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
     if is_same_item_for_move(from, to) {
-        return twin::case_twin_move_with_retry(from, to, retry_safe);
+        return twin::case_twin_move_with_retry(from, to, Some(expected), retry_safe);
     }
-    rename_inner(from, to, retry_safe)
+    rename_inner(from, to, Some(expected), retry_safe)
 }
 
 // One rename without the case-twin check, so the twin's own temp steps never recurse.
-fn rename_inner(from: &Path, to: &Path, retry_safe: &mut bool) -> Result<Option<ItemIdentity>, FleaError> {
-    rename_source(from, to, &AtomicBool::new(false), Source::Item, retry_safe)
+fn rename_inner(from: &Path, to: &Path, expected: Option<&ItemIdentity>, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
+    rename_source(from, to, &AtomicBool::new(false), (Source::Item, expected), retry_safe)
 }
 
 // A job's staged result lands here, so its copy fallback stops on the job's own cancel, and a stage that will not go still publishes (issue 370).
 pub(crate) fn rename_cancellable(from: &Path, to: &Path, cancel: &AtomicBool) -> Result<(), FleaError> {
-    rename_source(from, to, cancel, Source::Stage, &mut true).map(|_| ())
+    rename_source(from, to, cancel, (Source::Stage, None), &mut true).map(|_| ())
 }
 
 fn rename_source(
     from: &Path,
     to: &Path,
     cancel: &AtomicBool,
-    source: Source,
+    source: (Source, Option<&ItemIdentity>),
     retry_safe: &mut bool,
-) -> Result<Option<ItemIdentity>, FleaError> {
+) -> Result<Option<Landed>, FleaError> {
     match try_rename_noreplace(from, to) {
         Ok(()) => Ok(None),
-        Err(RenameFail::CopyEligible(_)) => copy_then_remove_with(from, to, cancel, source, retry_safe),
+        Err(RenameFail::CopyEligible(_)) => {
+            #[cfg(test)]
+            if let Some(hook) = BEFORE_COPY.with(|slot| slot.take()) {
+                hook();
+            }
+            copy_then_remove_with(from, to, cancel, source, retry_safe)
+        }
         Err(RenameFail::Hard(error)) => Err(link::refused(to, &error)),
         Err(RenameFail::Linked(error)) => {
             *retry_safe = false;

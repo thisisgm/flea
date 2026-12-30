@@ -1,4 +1,5 @@
 // A batch of moves applied to a stored document in one walk, by the identity each move replaced.
+use super::copymanifest::Handle;
 use super::undo::{ItemIdentity, Step};
 use std::collections::HashMap;
 
@@ -30,7 +31,11 @@ pub(crate) struct RebaseMap {
     pairs: Vec<(ItemIdentity, ItemIdentity)>,
     // Pair indexes by the (device, inode, kind) of their old identity, ascending; a match needs all three.
     by_item: HashMap<(u64, u64, u32), Vec<usize>>,
+    // The folders that hold new items since Undo copied them back, by their identity now, and the number their records are filed by.
+    fresh: Vec<Fresh>,
 }
+
+pub(crate) type Fresh = (ItemIdentity, Handle, Option<u64>);
 
 impl RebaseMap {
     pub(crate) fn new<'a>(pairs: impl IntoIterator<Item = (&'a ItemIdentity, &'a ItemIdentity)>) -> RebaseMap {
@@ -39,12 +44,28 @@ impl RebaseMap {
         for (index, (old, _)) in pairs.iter().enumerate() {
             by_item.entry(old.parts()).or_default().push(index);
         }
-        RebaseMap { pairs, by_item }
+        RebaseMap { pairs, by_item, fresh: Vec::new() }
     }
 
     // The map of an operation that moved nothing.
     pub(crate) fn unmoved() -> RebaseMap {
-        RebaseMap { pairs: Vec::new(), by_item: HashMap::new() }
+        RebaseMap { pairs: Vec::new(), by_item: HashMap::new(), fresh: Vec::new() }
+    }
+
+    // The map that moves nothing and hands new records to the step that made such a folder.
+    pub(crate) fn refreshing(fresh: Vec<Fresh>) -> RebaseMap {
+        let map = RebaseMap::new(fresh.iter().map(|(root, ..)| (root, root)));
+        RebaseMap { fresh, ..map }
+    }
+
+    // A finished copy keeps its records only while they name the items that are there. New ones take their place when they list the
+    // same items; otherwise the step keeps the old ones, which refuse.
+    pub(crate) fn refresh(&self, step: &mut Step) {
+        let Step::Copied { created, manifest: Some(old), manifest_nonce, merge: false, .. } = step else { return };
+        let Some((_, new, nonce)) = self.fresh.iter().find(|(root, ..)| root.unchanged_for_move(created)) else { return };
+        if old.same_items(new) {
+            (*old, *manifest_nonce) = (new.for_root_of(old), *nonce);
+        }
     }
 
     // Whether any pair starts at this item; an identity that answers no is left as it is by both tests below.

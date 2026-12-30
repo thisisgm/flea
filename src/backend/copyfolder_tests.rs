@@ -253,7 +253,6 @@ fn dead_pid() -> u32 {
 // A crash's leftover file or folder goes on the next transfer into its folder; a live copy's sibling and any chosen name stay.
 #[test]
 fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
-    use std::os::unix::fs::PermissionsExt;
     let d = TestDir::new("stage-sweep");
     let to = d.dir("dest");
     let dead = to.join(copystage::test_leaf_for(dead_pid(), 3));
@@ -267,18 +266,12 @@ fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
     for path in [&dead, &other_boot, &mine, &live] {
         std::fs::write(path, "half").unwrap();
     }
-    // A dead copy's folder, with a shut directory inside as a copied 0500 source leaves it.
+    // Nothing tells whose file is in a dead copy's folder, so only an empty one goes.
     let dead_dir = to.join(copystage::test_leaf_for(dead_pid(), 4));
-    std::fs::create_dir_all(dead_dir.join("shut")).unwrap();
-    std::fs::write(dead_dir.join("shut/a.bin"), "half").unwrap();
-    std::fs::set_permissions(
-        dead_dir.join("shut"),
-        std::fs::Permissions::from_mode(0o500),
-    )
-    .unwrap();
-    let outside = d.dir("outside").join("keep.txt");
-    std::fs::write(&outside, "keep").unwrap();
-    std::os::unix::fs::symlink(outside.parent().unwrap(), dead_dir.join("link")).unwrap();
+    std::fs::create_dir(&dead_dir).unwrap();
+    std::fs::write(dead_dir.join("a.bin"), "half").unwrap();
+    let empty_dir = to.join(copystage::test_leaf_for(dead_pid(), 6));
+    std::fs::create_dir(&empty_dir).unwrap();
     let live_dir = to.join(copystage::test_leaf_for(sleeper.id(), 2));
     std::fs::create_dir(&live_dir).unwrap();
     let lookalikes = [
@@ -314,13 +307,10 @@ fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
         "the transfer itself landed"
     );
     assert!(
-        !dead.exists() && !dead_dir.exists(),
-        "a dead copy's file and folder went"
+        !dead.exists() && !empty_dir.exists(),
+        "a dead copy's file and empty folder went"
     );
-    assert!(
-        outside.exists(),
-        "a link inside the folder went without its target"
-    );
+    assert!(dead_dir.join("a.bin").exists(), "a folder with a file in it stays");
     assert!(
         !other_boot.exists(),
         "another boot's sibling on a local drive went"

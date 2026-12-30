@@ -81,6 +81,8 @@ fn close_with(file: std::fs::File, fault: Option<i32>) -> std::io::Result<()> {
 // What the open file was before its close. A FUSE upload can set its length and date after that, and only its inode holds.
 #[derive(Clone, Copy)]
 pub(super) enum Written<'a> {
+    // The file had its name all along on a drive that keeps change times, so an edit that puts the date back shows as well.
+    Exact(&'a Metadata),
     Whole(&'a Metadata),
     Settling(&'a Metadata),
     // The open file could not be read, so nothing at the name can be told from another writer's file.
@@ -88,9 +90,10 @@ pub(super) enum Written<'a> {
 }
 
 impl<'a> Written<'a> {
-    pub(super) fn of(seen: &'a std::io::Result<Metadata>, settling: bool) -> Self {
+    pub(super) fn of(seen: &'a std::io::Result<Metadata>, settling: bool, steady: bool) -> Self {
         match seen {
             Ok(meta) if settling => Written::Settling(meta),
+            Ok(meta) if steady => Written::Exact(meta),
             Ok(meta) => Written::Whole(meta),
             Err(_) => Written::Unknown,
         }
@@ -100,6 +103,7 @@ impl<'a> Written<'a> {
         let inode = |meta: &Metadata| (meta.dev(), meta.ino());
         let bytes = |meta: &Metadata| (inode(meta), meta.len(), meta.mtime(), meta.mtime_nsec());
         match self {
+            Written::Exact(was) => bytes(was) == bytes(landed) && (was.ctime(), was.ctime_nsec()) == (landed.ctime(), landed.ctime_nsec()),
             Written::Whole(was) => bytes(was) == bytes(landed),
             Written::Settling(was) => inode(was) == inode(landed),
             Written::Unknown => false,

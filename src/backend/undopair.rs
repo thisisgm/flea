@@ -1,6 +1,6 @@
 // A Replace made with a link is undone as a pair: the link goes, and the item it replaced returns to the folder the link
 // was taken from, held open between the two steps. Whatever has that folder's name by then is never written to.
-use super::ItemIdentity;
+use super::{ItemIdentity, Step};
 use crate::backend::collide::kept_in_trash;
 use crate::backend::homerestore::RESTORE_TAKEN;
 use crate::backend::opsreq::destdir::{spelled, DestDir};
@@ -29,6 +29,8 @@ pub(super) struct Freed {
     pub(super) returned: Option<ItemIdentity>,
     // The step stopped because a recovery record could not be saved, with nothing of it gone that a later try would miss.
     pub(super) unsaved: bool,
+    // What such a stop left of a list of copied files, when some of them had gone.
+    pub(super) rest: Option<Step>,
     // The folder an item could not return to after its link had gone: a later Undo returns it there and nowhere else.
     pub(super) left: Option<ItemIdentity>,
 }

@@ -3,8 +3,8 @@ use super::deep::{self, Chain};
 use super::regular::TreeFile;
 use super::space::{Learned, SourceFs};
 use super::{
-    cancel_err, cancelled, copy_file_with, drop_folder, held_path, keep_learned, keep_mtime, mode_for_source,
-    mtp, open_dir, remove_tree, stamps, take_learned, touch, At, Progress,
+    cancel_err, cancelled, clear_folder, copy_file_with, drop_folder, held_path, keep_learned, keep_mtime, mode_for_source,
+    mtp, open_dir, stamps, take_learned, touch, At, Progress,
 };
 use crate::backend::copystage::Folder;
 use crate::backend::unheld::{self, Kind};
@@ -93,7 +93,9 @@ pub(super) fn copy_dir_at(
 ) -> Result<(), FleaError> {
     // Issue 110: a child is reached through held descriptors, or past the window through ".." checked by identity, so a parent renamed aside cannot redirect the tree.
     let from = open_dir(src.at).map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
-    if p.for_move && p.manifest.is_none() {
+    stamps::opened(&from);
+    // A cancel takes back only what the records name, so a tree always keeps them, unless a merge around it could not.
+    if (p.for_move || p.tree.is_none()) && p.manifest.is_none() {
         p.manifest = crate::backend::copymanifest::writer_for(src.named, dst.named);
     }
     // A move removes every folder's contents once the copy lands, so a folder that cannot give them up fails now.
@@ -172,7 +174,7 @@ pub(super) fn copy_dir_at(
         if cancelled(p) && !p.unverified_remnant() {
             // A half-copied tree goes with the cancel, gated on the flag not the message. One that holds an item which can be
             // another program's stays, and only its records say what Undo takes.
-            p.partial = remove_tree(dst.at).err().map(|()| dst.named.to_path_buf());
+            p.partial = (!clear_folder(p, dst.named, dst.at)).then(|| dst.named.to_path_buf());
             if p.partial.is_some() {
                 // Still there, so the journal is told which folder it is and where.
                 super::remember_root(p, &into);

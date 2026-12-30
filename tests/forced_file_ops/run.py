@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 
+import kept
 import ownership
 import publication
 import records
@@ -114,6 +115,7 @@ CASES = {
         *records.CASES,
         *redone.CASES,
         *silent.CASES,
+        *kept.CASES,
     )
 }
 

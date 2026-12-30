@@ -216,27 +216,20 @@ fn a_file_edited_or_replaced_mid_copy_survives_undo() {
     assert_eq!(std::fs::read_dir(&partial).unwrap().count(), 2, "exactly the two tampered files stand");
 }
 
+// Only its records tell what a copy that stopped partway made, so without them all of it stays.
 #[test]
-fn a_missing_manifest_falls_back_to_the_whole_tree_check() {
+fn a_missing_manifest_leaves_a_partial_copy() {
     let d = TestDir::new("undopartialfallback");
-    // Newer inside: today's refusal, word for word.
     let src = flat_source(&d, "source");
     let partial = d.join("clone");
     let handle = partial_with_manifest(&src, &partial, &mut fail_after_three);
     check_root(&d, &partial);
-    // An edit bumps only the file it touches, so today's check refuses the tree.
-
-    std::thread::sleep(std::time::Duration::from_millis(20));
-    let touched = std::fs::read_dir(&partial).unwrap().flatten().find_map(|entry| {
-        let p = entry.path();
-        (p.extension().and_then(|e| e.to_str()) == Some("bin")).then_some(p)
-    }).expect("a copied file to touch");
-    std::fs::write(&touched, "changed after").unwrap();
+    let copied = std::fs::read_dir(&partial).unwrap().count();
     let step = copied_partial(&src, &partial, ItemIdentity::inspect(&src).unwrap(), None).unwrap();
     let mut j = journal("copy", vec![step]);
-    let err = j.undo().expect_err("no manifest means today's check decides");
-    assert!(err.msg.contains("something inside the copied folder changed"), "today's sentence: {}", err.msg);
-    assert!(partial.is_dir(), "and today's refusal keeps the tree");
+    let err = j.undo().expect_err("no manifest means nothing vouches for the items");
+    assert_eq!(err.msg, "the record of this copied folder could not be read");
+    assert_eq!(std::fs::read_dir(&partial).unwrap().count(), copied, "the tree stays as it was");
     drop(handle);
 }
 

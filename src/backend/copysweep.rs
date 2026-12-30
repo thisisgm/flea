@@ -47,7 +47,8 @@ fn stale(boot_of: &str, pid: i32, unchanged: Option<Duration>, shared: bool) -> 
     matches!(crate::procsignal::signal_process(pid, 0), Err(e) if e.raw_os_error() == Some(ESRCH))
 }
 
-// Only this user's files and folders whose whole name parses as a sibling are touched, so no name a person chose matches.
+// Only this user's files and folders whose whole name parses as a sibling are touched, so no name a person chose matches. A
+// folder goes only when it is empty: its copy is dead and left no word of what it made, so an item in it can be anybody's.
 pub(crate) fn sweep(dir: &Path, cancel: &AtomicBool) -> usize {
     if super::gvfsroot::gvfs_class(dir).is_some() {
         return 0;
@@ -74,7 +75,7 @@ pub(crate) fn sweep(dir: &Path, cancel: &AtomicBool) -> usize {
         let gone = if meta.is_file() {
             std::fs::remove_file(&path).is_ok()
         } else if meta.is_dir() {
-            super::copyfile::open_dir(&path).is_ok() && super::copyfile::remove_tree(&path).is_ok()
+            std::fs::remove_dir(&path).is_ok()
         } else {
             false
         };

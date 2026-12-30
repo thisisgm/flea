@@ -222,19 +222,20 @@ SSHFS, HOME, OTHER = "fuse.sshfs me@nas:/srv", "fuse.sshfs me@nas:", "fuse.other
 EVERY = (("copy", False), ("move", False), ("copy", True), ("move", True))
 
 
-def linked(fixture, other, op, redo=False, target="two", changes=None, label="plain", drive=None, lands=False):
+def linked(fixture, other, op, redo=False, target="two", changes=None, label="plain", drive=None, lands=False, below=""):
     """Another program's item takes the name of a copied link before the copy looks at it. Undo leaves that item alone, and a
-    move keeps its source."""
+    move keeps its source. The item goes to the folder `below` of the drive, or to its root."""
     for nested in (False, True):
         for index, change in enumerate(changes(nested) if changes else (write, to(f"{target}/"))):
             name = f"link-{label}-{op}-{redo}-{nested}-{index}"
             source, at = link_source(other, name, target, nested)
-            dest = landing(fixture.root, f"to-{name}")
+            root = landing(fixture.root, f"to-{name}")
+            dest = landing(root, below) if below else root
             before = sorted(os.listdir(source)) if nested else None
             if redo:
                 with fixture.backend() as wire:
                     taken_back(wire, op, source, dest, link=not nested)
-            with drive_table(fixture, dest, drive):
+            with drive_table(fixture, root, drive):
                 fixture.env["FLEA_FAULT_ONCE"] = "1"
                 with fixture.backend("linked", f"{dest}/" if nested else dest / at, "resume") as wire:
                     seen, reply = replaced_link(fixture, wire, op, redo, (source, dest, at), change, lands)
@@ -347,6 +348,16 @@ def link_with_padded_target_is_another(fixture, other):
             linked(fixture, other, op, redo, "/srv/two", lambda inside: () if inside else (to("two/////"),), label, drive)
 
 
+def absolute_link_shown_as_the_relative_one(fixture, other):
+    """With transform_symlinks a drive shows an absolute target as the way to it, which can be just what the copied relative link
+    says. The stored length tells some of the two apart. Where it is the same, the copied link is not proven."""
+    fixture.env["FLEA_FAULT_SHOWN"] = "/srv/two=two\n/s/two=../two"
+    for op, redo in EVERY:
+        linked(fixture, other, op, redo, "two", lambda inside: () if inside else (to("/srv/two"),), "absolute", SSHFS)
+        linked(fixture, other, op, redo, "../two", lambda inside: () if inside else (to("/s/two"),), "equal",
+               "fuse.sshfs me@nas:/s", op == "copy", "a")
+
+
 def move_undo_keeps_replaced_folder(fixture, other):
     """Another folder takes the moved folder's name just after the source is gone. It is not the moved one, so Undo leaves it
     there."""
@@ -370,4 +381,5 @@ CASES = (
     redo_copy_undo_keeps_replacement, redo_undo_clears_half_removed_copy, copy_undo_keeps_replaced_link,
     redo_copy_undo_keeps_replaced_link, move_undo_keeps_replaced_folder, move_keeps_source_of_replaced_link,
     link_target_not_shown, link_refused_on_other_drive, link_target_rewritten, link_with_padded_target_is_another,
+    absolute_link_shown_as_the_relative_one,
 )

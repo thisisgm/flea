@@ -101,7 +101,7 @@ impl Journal {
                 ..
             } = &mut filed.steps[index]
             {
-                *manifest = elsewhere;
+                *manifest = Some(elsewhere);
                 *manifest_nonce = Some(nonce);
             }
         }

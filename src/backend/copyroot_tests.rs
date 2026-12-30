@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc::channel, Arc};
 
 // Two folders of one drive count as two drives, until the test ends.
-struct Drives;
+pub(super) struct Drives;
 
 impl Drives {
-    fn apart() -> Self {
+    pub(super) fn apart() -> Self {
         test_force_exdev(true);
         Self
     }
@@ -32,7 +32,7 @@ impl Drop for Drives {
     }
 }
 
-fn transfer(d: &TestDir, moving: bool, source: &Path, cancel: &Arc<AtomicBool>) -> (usize, Entry) {
+pub(super) fn transfer(d: &TestDir, moving: bool, source: &Path, cancel: &Arc<AtomicBool>) -> (usize, Entry) {
     let (tx, rx) = channel();
     let checks = TransferChecks { selection: None, destination: None, collision: Policy::default() };
     run_transfer_listed(1, moving, owned(&[source]), d.dir("dest"), Arc::clone(cancel), tx, checks, None);
@@ -42,9 +42,10 @@ fn transfer(d: &TestDir, moving: bool, source: &Path, cancel: &Arc<AtomicBool>) 
     }).unwrap()
 }
 
-// The rename falls in a later clock tick, so every item is looked at, and the batch is cancelled just before that look.
+// The rename falls in a later clock tick, so every item is looked at, and the batch is cancelled just before that look. A copy is
+// finished by then. A move still has to look at both folders before its source goes, so the cancel ends it with both kept.
 #[test]
-fn a_cancel_during_the_look_at_a_landed_folder_leaves_it_finished() {
+fn a_cancel_during_the_look_at_a_landed_folder_leaves_it_whole() {
     for moving in [false, true] {
         let d = TestDir::new("rootcancel");
         let (source, landed) = (d.dir("source/item"), d.join("dest/item"));
@@ -61,7 +62,7 @@ fn a_cancel_during_the_look_at_a_landed_folder_leaves_it_finished() {
         let _drives = Drives::apart();
         let (ok, entry) = transfer(&d, moving, &source, &cancel);
         assert!(cancel.load(Ordering::Acquire), "the cancel came while the folder was looked at");
-        assert_eq!((ok, source.exists()), (1, !moving), "moving {moving}");
+        assert_eq!((ok, source.join("a").exists(), landed.join("a").exists()), (usize::from(!moving), true, true), "moving {moving}");
         let mut journal = Journal::new();
         journal.push(entry);
         journal.undo().unwrap();
@@ -222,7 +223,7 @@ fn undo_takes_back_a_cancelled_copy_that_would_not_go() {
 }
 
 // The names of everything below a folder that holds what the other program wrote.
-fn theirs_in(folder: &Path) -> Vec<String> {
+pub(super) fn theirs_in(folder: &Path) -> Vec<String> {
     let mut found = Vec::new();
     crate::backend::copyfile::deep::walk(folder, &mut |named, at, meta| {
         if meta.is_file() && fs::read(at)? == b"theirs" {

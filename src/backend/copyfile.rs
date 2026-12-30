@@ -11,7 +11,7 @@ pub(super) use super::copyread::test_take_buffers;
 #[cfg(test)]
 use super::copyread::CHUNK;
 pub use movement::move_any;
-pub(crate) use movement::{finish_published_move, movable, move_cross_device_checked, remove_moved, take_back_copy, Unmoved, Unremoved};
+pub(crate) use movement::{finish_published_move, movable, move_cross_device_checked, remove_moved, take_back_copy, Made, Unmoved, Unremoved};
 #[cfg(test)]
 pub(crate) use movement::finish_move;
 pub(crate) use movement::force_exdev;
@@ -346,10 +346,9 @@ pub(crate) use movement::{all_shown, verify_copied_tree};
 mod regular;
 #[path = "copyroot.rs"]
 mod root;
-pub(super) use root::remove_tree;
-use root::{changed_below, drop_folder, mark_newest, remember_root};
+use root::{changed_below, clear_folder, drop_folder, mark_newest, remember_root};
 #[cfg(test)]
-pub(crate) use root::{test_after_publish, test_fail_settled, test_stuck_folder};
+pub(crate) use root::{test_after_publish, test_fail_keep, test_fail_settled, test_stuck_folder};
 #[path = "copyspace.rs"]
 mod space;
 #[path = "copystream.rs"]

@@ -219,11 +219,14 @@ fn saved_records_need_a_range_that_can_hold_them() {
     let read = |tree: &str| Handle::from_tree(PathBuf::from("/d/copy"), Some(7), &crate::jsondoc::parse(tree).unwrap());
     let good = read("[0,90,1,1]");
     assert_eq!((good.count, good.complete()), (1, true));
-    for bad in ["[0,0,1,0]", "[0,0,1,1]", "[90,90,3,1]", "[90,0,1,1]", "[0,90,0,1]"] {
+    for bad in ["[0,0,1,0]", "[90,90,3,1]", "[90,0,1,1]", "[0,90,0,1]"] {
         let handle = read(bad);
         assert_eq!((handle.count, handle.complete()), (0, false), "{bad}");
         assert!(handle.requires_records() && handle.records().is_err(), "{bad} is refused");
     }
+    // A finished copy without records keeps how many items it made.
+    let counted = read("[0,0,3,1]");
+    assert_eq!((counted.count, counted.complete(), counted.gone()), (3, true, true));
 }
 
 #[test]
@@ -240,13 +243,18 @@ fn a_look_for_foreign_items_stops_at_the_first_name_too_many() {
     assert!(matches!(writer.holds_only(&root, &cancel), Tree::Changed(_)));
     cancel.store(true, Ordering::Relaxed);
     assert!(matches!(writer.holds_only(&root, &cancel), Tree::Unreadable));
-    let (mut named, mut seen) = (0, 0);
-    let ended = crate::backend::copyfile::deep::walk_found(&root, &mut || {
-        named += 1;
-        if named > 3 { Err(std::io::ErrorKind::Interrupted.into()) } else { Ok(()) }
-    }, &mut |_, _, _| {
-        seen += 1;
-        Ok(())
-    });
-    assert!(ended.is_err() && (named, seen) == (4, 0), "{named} names, {seen} items");
+    // The names of a folder are counted as they are read, so nothing below it is looked at once there is one too many.
+    let walk = |most: usize, flag: &AtomicBool| {
+        let mut seen = 0;
+        let whole = crate::backend::copyfile::deep::walk_exact(&root, (most, flag), &mut |_, _, _| {
+            seen += 1;
+            Ok(())
+        });
+        (whole.map_err(|e| e.to_string()), seen)
+    };
+    let going = AtomicBool::new(false);
+    assert_eq!(walk(3, &going), (Ok(false), 0), "a full folder is given up before its first item");
+    assert_eq!(walk(10, &going), (Ok(true), 10));
+    assert_eq!(walk(11, &going), (Ok(false), 10), "one item is missing");
+    assert_eq!(walk(10, &cancel), (Err("cancelled".to_string()), 0));
 }

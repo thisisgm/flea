@@ -41,6 +41,7 @@ pub struct Writer {
 // Records reach the anonymous file in 64 KiB batches as the copy runs, so memory stays bounded whatever the tree holds.
 const FLUSH_AT: usize = 65536;
 
+// Without records it says only how many items a finished copy made.
 // The journal step holds this instead of the records: an fd to the same anonymous file, so dropping the step closes the last holder and the manifest goes with it.
 #[derive(Clone, Debug)]
 pub struct Handle {
@@ -67,6 +68,15 @@ impl PartialEq for Handle {
 impl Handle {
     pub(crate) fn complete(&self) -> bool {
         self.coverage == Coverage::Complete
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.count
+    }
+
+    // A finished copy without records. Undo then checks the whole tree, which has to hold this many items.
+    fn counted(root: &Path, count: usize) -> Self {
+        Self { records: None, saved: None, root: root.to_path_buf(), count, coverage: Coverage::Complete }
     }
 
     pub(crate) fn requires_records(&self) -> bool {
@@ -117,13 +127,15 @@ pub fn writer_for(src: &Path, dst: &Path) -> Option<Writer> {
     Batch::default().writer(src, dst)
 }
 
-// None past the caps, with no store, or with one that ran out of room: Undo then checks the whole tree.
-pub(crate) fn finish_complete(writer: Option<Writer>) -> Option<Handle> {
+// Past the caps, with no store, or with one that ran out of room, only the number of items is left: Undo then checks the whole tree.
+// `entries` is how many items a copied folder at `root` holds, and none for anything else.
+pub(crate) fn finish_complete(writer: Option<Writer>, root: &Path, entries: usize) -> Option<Handle> {
     let (handle, error) = finish_loud(writer);
     if let Some(error) = error {
         eprintln!("flea: {error}");
     }
     handle.map(|handle| Handle { coverage: Coverage::Complete, ..handle })
+        .or_else(|| (entries > 0).then(|| Handle::counted(root, entries)))
 }
 
 // Finish a failed copy loud: Ok manifest or None, plus a loud error when the append itself failed.
@@ -326,6 +338,10 @@ impl Decoded {
     }
 }
 
+#[path = "copymanifest_clear.rs"]
+mod clear;
+#[path = "copymanifest_fresh.rs"]
+mod fresh;
 #[path = "copymanifest_remove.rs"]
 mod remove;
 #[cfg(test)]

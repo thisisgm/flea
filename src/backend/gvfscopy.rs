@@ -224,8 +224,12 @@ fn copy_to_local_stage(
         match outcome {
             Ok(gio::Outcome::Completed) => return Ok(Some(stage)),
             Ok(outcome @ (gio::Outcome::NoGio | gio::Outcome::Occupied)) => {
-                if let Err(e) = stage.discard() {
-                    let error = from_io("copy", &req.dst.named.to_string_lossy(), &e);
+                let error = match stage.discard(None) {
+                    Ok(true) => None,
+                    Ok(false) => Some(torn_error(p, req.dst)),
+                    Err(e) => Some(from_io("copy", &req.dst.named.to_string_lossy(), &e)),
+                };
+                if let Some(error) = error {
                     return Err(local_stage_leftover(p, req.dst, &stage, error));
                 }
                 if matches!(outcome, gio::Outcome::NoGio) {
@@ -314,7 +318,7 @@ fn refused_entry(e: &io::Error, dst: At<'_>, p: &Progress<'_>, src_at: &Path) ->
 }
 
 fn discard_local_err(p: &mut Progress<'_>, dst: At<'_>, stage: &Stage, e: FleaError) -> FleaError {
-    if stage.discard().is_ok() {
+    if matches!(stage.discard(None), Ok(true)) {
         return e;
     }
     local_stage_leftover(p, dst, stage, e)

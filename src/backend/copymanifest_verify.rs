@@ -1,6 +1,6 @@
 // Confirm a copied folder is still what the copy left, before a move removes its source or Undo removes any of it.
 use super::{Handle, Writer, decode, remove::held_entry};
-use crate::backend::copyfile::{deep::{changed_since, walk_found}, held_path};
+use crate::backend::copyfile::{deep::{changed_since, walk_exact}, held_path};
 use crate::backend::copyread::FUSE_MAGIC;
 use crate::backend::fsinfo::folder_magic;
 use crate::backend::iomount;
@@ -47,13 +47,10 @@ pub(crate) enum Tree {
     Unreadable,
 }
 
-// Every record is read and compared before the caller removes the first item. `found` is how many items the tree holds,
-// and `times` is what times_hold said of its drive.
-pub(crate) fn check_owned(handle: &Handle, root: &Path, share: Share, (found, times): (usize, bool)) -> Tree {
+// Every record is read and compared before the caller removes the first item. The caller has counted what the tree holds, and
+// `times` is what times_hold said of its drive.
+pub(crate) fn check_owned(handle: &Handle, root: &Path, share: Share, times: bool) -> Tree {
     let Ok(Some(records)) = handle.records() else { return Tree::Unreadable };
-    if share == Share::Other && found > handle.count {
-        return Tree::Changed(PathBuf::new());
-    }
     // An sshfs look leaves a second name for a moment, so each file there is asked for only as it goes.
     let share = if share == Share::Sshfs { Share::Other } else { share };
     first_changed(&records, root, (share, times), &AtomicBool::new(false))
@@ -111,26 +108,13 @@ impl Writer {
         let Ok(records) = held else { return Tree::Unreadable };
         // Asked first, because the walk has no limit of its own on a drive that stopped answering.
         let Some(times) = times_hold(root, &self.root, cancel) else { return Tree::Unreadable };
-        // The root is the first of the items recorded, and the walk shows it last.
-        let (mut named, mut found) = (1, 0);
-        let more = || io::Error::from(io::ErrorKind::Interrupted);
-        let walked = walk_found(root, &mut || {
-            named += 1;
-            if named > self.count || cancel.load(Ordering::Relaxed) { Err(more()) } else { Ok(()) }
-        }, &mut |_, _, _| {
-            found += 1;
-            if found > self.count || cancel.load(Ordering::Relaxed) { Err(more()) } else { Ok(()) }
-        });
-        if cancel.load(Ordering::Relaxed) || walked.is_err() && named.max(found) <= self.count {
-            return Tree::Unreadable;
+        let walked = walk_exact(root, (self.count, cancel), &mut |_, _, _| Ok(()));
+        match walked {
+            Err(_) => Tree::Unreadable,
+            Ok(_) if cancel.load(Ordering::Relaxed) => Tree::Unreadable,
+            Ok(false) => Tree::Changed(PathBuf::new()),
+            Ok(true) => first_changed(&records, root, (Share::Other, times), cancel),
         }
-        if named > self.count {
-            return Tree::Changed(PathBuf::new());
-        }
-        if found != self.count {
-            return Tree::Changed(PathBuf::new());
-        }
-        first_changed(&records, root, (Share::Other, times), cancel)
     }
 
     pub(crate) fn verify(&mut self, root: &Path, cancel: &AtomicBool) -> Verdict {
@@ -155,6 +139,9 @@ impl Writer {
         let mut offset = records.start();
         let mut root_mode = None;
         while let Some(bytes) = records.next(&mut offset).map_err(io::Error::other)? {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(io::Error::other("cancelled"));
+            }
             let record = decode(&bytes).ok_or_else(changed_since)?;
             let (path, _parent) = held_entry(root, &record.rel)?;
             let meta = path.symlink_metadata()?;

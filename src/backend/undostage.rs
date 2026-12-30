@@ -89,6 +89,7 @@ fn redo_piece(stored: &StoredRedo) -> Piece {
 fn rebased_undo(value: &Json, map: &RebaseMap) -> Option<Json> {
     let mut moved = decode_step(value)?;
     rebase_step(&mut moved, &mut |identity| map.moved(identity));
+    map.refresh(&mut moved);
     Some(step(&moved))
 }
 

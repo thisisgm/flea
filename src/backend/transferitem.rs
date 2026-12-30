@@ -44,7 +44,7 @@ pub(super) fn one_item(
             let created = landed.ok_or_else(|| unproven(dst))?;
             let mut step = undo::copied_as(src, dst, source, created);
             if let Step::Copied { manifest, .. } = &mut step {
-                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take());
+                *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take(), dst, p.copied_entries);
             }
             steps.push(step);
         }
@@ -66,9 +66,13 @@ pub(crate) fn unproven(dst: &Path) -> FleaError {
 // records, which leave that item out. Without a step the error says why.
 pub(crate) fn partial_step(src: &Path, source: ItemIdentity, p: &mut Progress, err: &mut FleaError) -> Option<Step> {
     let path = p.partial.take()?;
-    let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
+    let (mut manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
     if let Some(e) = loud {
         err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
+    }
+    // Every copy that stopped partway without records is marked as unverified, so this one is whole and its count tells what it made.
+    if manifest.is_none() && p.copied_entries > 0 && !p.unverified_remnant() {
+        manifest = crate::backend::copymanifest::finish_complete(None, &path, p.copied_entries);
     }
     let published = p.durability.as_mut().and_then(|d| d.landed.take());
     let refused = match (published, ItemIdentity::inspect(&path)) {

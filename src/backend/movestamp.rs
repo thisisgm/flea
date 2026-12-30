@@ -3,14 +3,16 @@ use super::deep;
 use crate::backend::copyread::{FUSE_MAGIC, NFS_MAGIC};
 use crate::backend::iomount::mountinfo;
 use crate::backend::statx::fresh::Share;
+use crate::backend::undo::ItemIdentity;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::fs::Metadata;
+use std::fs::{File, Metadata};
 use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // The file-type bits of st_mode.
 const S_IFMT: u32 = 0o170000;
@@ -29,6 +31,9 @@ pub(crate) struct Stamps {
     left: RefCell<HashMap<u64, Left>>,
     pub(super) share: Share,
     pub(super) undo: bool,
+    // The item the copy opened, and the newest change to anything below it.
+    pub(crate) root: Option<ItemIdentity>,
+    newest: (i64, i64),
     // A look at an entry on a share failed or found another item, so nobody knows whose the copy's folder is by now.
     pub(crate) unsure: Cell<bool>,
 }
@@ -69,6 +74,11 @@ pub(super) fn reads(magic: Option<i64>, dev: u64) {
 pub(crate) fn note(named: &Path, meta: &Metadata) {
     OPEN.with(|open| {
         if let Some(stamps) = open.borrow_mut().as_mut() {
+            if stamps.root.is_none() {
+                stamps.root = Some(ItemIdentity::record(meta));
+            } else {
+                stamps.newest = stamps.newest.max((meta.ctime(), meta.ctime_nsec()));
+            }
             stamps.seen.insert(stamps.stamp(named, meta, true));
             if meta.is_dir() || meta.nlink() < 2 {
                 return;
@@ -88,11 +98,25 @@ pub(crate) fn note(named: &Path, meta: &Metadata) {
     });
 }
 
+// The folder the copy reads from, which can be another one than the look before its open saw.
+pub(super) fn opened(folder: &File) {
+    OPEN.with_borrow_mut(|open| {
+        if let Some(stamps) = open {
+            stamps.root = folder.metadata().ok().map(|meta| ItemIdentity::record(&meta));
+        }
+    });
+}
+
 pub(crate) fn take() -> Option<Stamps> {
     OPEN.with(|open| open.borrow_mut().take())
 }
 
 impl Stamps {
+    // Whether nothing below the folder changed after the folder itself did, which a copy sets last.
+    pub(crate) fn newest_root(&self) -> bool {
+        self.root.as_ref().is_some_and(|root| self.newest <= root.to_parts().5)
+    }
+
     // No inode: vfat and FUSE hand out a new one once an entry leaves the cache. A folder's own times move with its entries, which are judged one by one.
     fn stamp(&self, named: &Path, meta: &Metadata, changed: bool) -> u64 {
         let shape = (!meta.is_dir()).then(|| (meta.len(), (meta.mtime(), meta.mtime_nsec())));
@@ -143,8 +167,11 @@ impl Stamps {
     }
 
     // Refuses a source holding anything the copy never read, or read in an earlier state.
-    pub(crate) fn unchanged(&self, src: &Path) -> io::Result<()> {
+    pub(crate) fn unchanged(&self, src: &Path, cancel: &AtomicBool) -> io::Result<()> {
         deep::walk(src, &mut |named, _, meta| {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(io::Error::other("cancelled"));
+            }
             if self.seen.contains(&self.stamp(named, meta, true)) {
                 Ok(())
             } else {

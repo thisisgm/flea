@@ -104,16 +104,17 @@ def killed_in_tree(fixture, other, op, choice):
     with fixture.backend() as wire:
         wire.transfer(op, source, dest, "keep" if op == "copy" else "refuse")
         wire.transfer_result(source.name)
-    assert not hidden[0].exists()
+    # Nothing tells whose files a dead copy's folder holds, so it stays as it was.
+    assert [data for data in tree(hidden[0]).values() if data is not None] == torn
     if op == "copy":
         assert tree(source) == before
         assert target.read_bytes() == OLD
-        landed = [path for path in dest.iterdir() if path != target]
+        landed = [path for path in dest.iterdir() if path not in (target, hidden[0])]
         assert len(landed) == 1 and tree(landed[0]) == before, landed
     else:
         assert not source.exists()
         assert tree(target) == before
-        assert list(dest.iterdir()) == [target]
+        assert sorted(dest.iterdir()) == sorted([target, hidden[0]])
 
 
 def move_rename_failure(fixture, other):

@@ -194,7 +194,7 @@ fn edited_after_the_walk(tag: &str, edit: Edit) -> (TestDir, super::Stamps, Stri
     let mut sink = |_: u64, _: u64| {};
     copy_any(&tree, &d.join("copy"), &mut moving(&flag, &mut sink)).unwrap();
     let seen = take().unwrap();
-    seen.unchanged(&tree).unwrap();
+    seen.unchanged(&tree, &AtomicBool::new(false)).unwrap();
     edit(&tree);
     let (Err(super::super::Unremoved::Part(e)) | Err(super::super::Unremoved::Whole(e))) =
         super::super::remove_moved(&tree, Some(&seen))
@@ -244,7 +244,7 @@ fn an_edit_to_a_hard_link_once_its_other_name_went_is_never_deleted() {
         let mut sink = |_: u64, _: u64| {};
         copy_any(&tree, &d.join("copy"), &mut moving(&flag, &mut sink)).unwrap();
         let seen = take().unwrap();
-        seen.unchanged(&tree).unwrap();
+        seen.unchanged(&tree, &AtomicBool::new(false)).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
         super::deep::remove_counting(&tree.join("sub"), false, &mut 0, Some(&seen)).unwrap();
         assert!(!first.exists());
@@ -289,9 +289,14 @@ fn a_plain_copy_and_a_failed_move_leave_no_notes() {
     p.for_move = true;
     copy_any(&tree, &d.join("copy"), &mut p).expect_err("the name is taken");
     assert!(take().is_none(), "a failed move drops its notes");
+    p.for_move = true;
+    copy_any(&tree, &d.join("again"), &mut p).unwrap();
+    let seen = take().unwrap();
+    assert!(seen.unchanged(&tree, &AtomicBool::new(false)).is_ok());
+    assert_eq!(seen.unchanged(&tree, &AtomicBool::new(true)).unwrap_err().to_string(), "cancelled");
     begin();
     assert!(
-        take().is_some_and(|seen| seen.unchanged(&tree).is_err()),
+        take().is_some_and(|seen| seen.unchanged(&tree, &AtomicBool::new(false)).is_err()),
         "an empty note set vouches for nothing"
     );
 }

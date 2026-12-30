@@ -128,29 +128,29 @@ fn open_batch(src: &Path, dst: &Path) -> Option<Manifest> {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Saved {
-    nonce: Option<u64>,
-    start: u64,
-    end: u64,
+    pub(super) nonce: Option<u64>,
+    pub(super) start: u64,
+    pub(super) end: u64,
 }
 
 impl Handle {
     pub(crate) fn gone(&self) -> bool {
-        self.saved.is_some() && matches!(self.records(), Ok(None))
+        self.records.is_none() && matches!(self.records(), Ok(None))
     }
 
     // What the shared history keeps for records that only this process has open. Without the records of a copy that stopped
-    // partway nothing tells its items from another program's, so the entry says that they are needed.
-    pub(crate) fn elsewhere(&self) -> Option<Self> {
-        (!self.complete()).then(|| Self::unrecorded(&self.root))
+    // partway nothing tells its items from another program's, so the entry says that they are needed. A finished one has its count.
+    pub(crate) fn elsewhere(&self) -> Self {
+        if self.complete() { Self::counted(&self.root, self.count) } else { Self::unrecorded(&self.root) }
     }
 
-    // None is a saved file the size cap took away; an error is one that is there and cannot be used.
+    // None is a saved file the size cap took away, or a copy that never had records; an error is one that is there and cannot be used.
     pub(super) fn records(&self) -> io::Result<Option<Records>> {
         if let Some(records) = &self.records {
             return Ok(Some(records.clone()));
         }
         let damaged = || io::Error::from(io::ErrorKind::InvalidData);
-        let saved = self.saved.as_ref().ok_or_else(damaged)?;
+        let Some(saved) = &self.saved else { return Ok(None) };
         let Some(file) = list::open_manifest(saved.nonce.ok_or_else(damaged)?)? else {
             return Ok(None);
         };
@@ -161,14 +161,11 @@ impl Handle {
             .map_err(io::Error::other)
     }
 
-    pub(crate) fn saved_tree(&self) -> Option<Json> {
-        let Some(saved) = &self.saved else { return self.elsewhere()?.saved_tree() };
-        Some(arr(vec![
-            n(saved.start),
-            n(saved.end),
-            n(self.count),
-            n(u8::from(self.complete())),
-        ]))
+    // Sample output: [0,90,1,1] is one item, recorded in these bytes. [0,0,9,1] is a finished copy of nine items without records.
+    pub(crate) fn saved_tree(&self) -> Json {
+        let kept = if self.saved.is_none() { self.elsewhere() } else { self.clone() };
+        let saved = kept.saved.clone().unwrap_or_default();
+        arr(vec![n(saved.start), n(saved.end), n(kept.count), n(u8::from(kept.complete()))])
     }
 
     pub(crate) fn from_tree(root: PathBuf, nonce: Option<u64>, tree: &Json) -> Self {
@@ -178,6 +175,9 @@ impl Handle {
             };
             let (start, end) = (parse_u64(start)?, parse_u64(end)?);
             let count = usize::try_from(parse_u64(count)?).ok()?;
+            if (start, end) == (0, 0) && count > 0 && parse_u64(complete)? == 1 {
+                return Some((None, count, Coverage::Complete));
+            }
             let bytes = end.checked_sub(start)?;
             if bytes == 0 || bytes > MAX_BYTES || count == 0 || count > MAX_ENTRIES {
                 return None;
@@ -187,12 +187,12 @@ impl Handle {
             } else {
                 Coverage::Partial
             };
-            Some((Saved { nonce, start, end }, count, coverage))
+            Some((Some(Saved { nonce, start, end }), count, coverage))
         };
         match decode() {
             Some((saved, count, coverage)) => Self {
                 records: None,
-                saved: Some(saved),
+                saved,
                 root,
                 count,
                 coverage,

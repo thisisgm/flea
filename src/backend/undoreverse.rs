@@ -60,7 +60,7 @@ pub(super) fn reverse_in(
                     msg: "the moved item was replaced, so undo left it in place".into(),
                 });
             }
-            let published = rename_path_with_retry(to, from, &mut true)?;
+            let published = rename_path_with_retry(to, from, &current, &mut true)?.map(|landed| landed.item);
             if !after.unchanged_for_move(&current) {
                 return Ok(Reversed::Done);
             }
@@ -88,12 +88,19 @@ pub(super) fn reverse_in(
         // Newest first, and the first file that is not this copy's any more stops it, as a step each did.
         Step::Copied { .. } if super::list::is_list(step) => {
             let mut files = super::list::List::open(step)?.backwards();
-            let mut gone = false;
+            let (mut gone, mut end) = (0, files.place());
             while let Some(file) = files.previous()? {
-                if let Step::Copied { to, created, .. } = &file {
-                    remove_copied(to, created, mounts, freed, None).inspect_err(|_| freed.unsaved &= !gone)?;
-                    gone = true;
+                if let Step::Copied { to, created, .. } = &file
+                    && let Err(error) = remove_copied(to, created, mounts, freed, None)
+                {
+                    // The files that are still there stay in the list for the next try.
+                    if freed.unsaved && gone > 0 {
+                        freed.rest = files.cut(step, end, gone).ok();
+                        freed.unsaved = freed.rest.is_some();
+                    }
+                    return Err(error);
                 }
+                (gone, end) = (gone + 1, files.place());
             }
         }
         Step::Copied {

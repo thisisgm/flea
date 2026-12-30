@@ -48,8 +48,11 @@ fn copy(source: &Path, landed: &Path) -> Entry {
     let mut durability = Durability::begin(landed.parent().unwrap());
     let mut p = Progress { cancel: &cancel, on_bytes: &mut |_, _| {}, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false, copied_entries: 0 };
     copy_any(source, landed, &mut p).unwrap();
+    let made = crate::backend::copymanifest::finish_complete(None, landed, p.copied_entries);
     let created = durability.landed.take().unwrap();
-    Entry { op: "copy".into(), steps: vec![undo::copied_as(source, landed, input, created)] }
+    let mut step = undo::copied_as(source, landed, input, created);
+    if let Step::Copied { manifest, .. } = &mut step { *manifest = made; }
+    Entry { op: "copy".into(), steps: vec![step] }
 }
 
 fn redo(journal: &mut Journal) -> Result<String, FleaError> {
@@ -240,11 +243,8 @@ fn undo_takes_back_a_cancelled_redo_that_would_not_go() {
 fn undo_of_the_copy_below_an_undone_move_between_drives_keeps_a_lookalike() {
     use std::os::unix::fs::{symlink, MetadataExt};
     let d = TestDir::new("undodrives");
-    let here = d.path().metadata().unwrap().dev();
-    let there = ["/dev/shm", "/var/tmp", "/tmp"].map(Path::new).into_iter()
-        .find(|root| root.metadata().is_ok_and(|meta| meta.dev() != here)).expect("a second drive");
     for replaced in [false, true] {
-        let other = TestDir::new_in("undodrives", there);
+        let other = TestDir::new_in("undodrives", second_drive(&d));
         let (source, copied, landed) = (d.join("item"), d.join("copied"), other.join("copied"));
         let _ = fs::remove_file(&source);
         symlink("ours", &source).unwrap();
@@ -273,6 +273,53 @@ fn undo_of_the_copy_below_an_undone_move_between_drives_keeps_a_lookalike() {
         assert_eq!(left.as_deref(), replaced.then_some(Path::new("new!")), "{second:?}");
         assert!(source.is_symlink() && second.is_err() == replaced, "replaced {replaced}: {second:?}");
     }
+}
+
+// Undo has looked at the moved link on the other drive, and another program's file or link takes its name there before the copy
+// back reads it. That item is not the moved one, so it stays, and the Undo of the older copy has nothing to remove.
+#[test]
+fn undo_of_a_move_between_drives_keeps_what_replaced_the_moved_link() {
+    use crate::backend::renamecompat::{copy_then_remove, test_before_copy};
+    use std::os::unix::fs::{symlink, MetadataExt};
+    let d = TestDir::new("undoswapped");
+    for file in [true, false] {
+        let other = TestDir::new_in("undoswapped", second_drive(&d));
+        let (source, copied, landed) = (d.join("item"), d.join("copied"), other.join("copied"));
+        let _ = (fs::remove_file(&source), fs::remove_file(&copied));
+        symlink("ours", &source).unwrap();
+        let mut first = copy(&source, &copied);
+        let input = ItemIdentity::inspect(&copied).unwrap();
+        copy_then_remove(&copied, &landed).unwrap();
+        let moved = Entry { op: "move".into(), steps: vec![undo::moved(&copied, &landed, input).unwrap()] };
+        let Step::Moved { before, after, .. } = &moved.steps[0] else { panic!("a move") };
+        first.rebase(before, after);
+        let mut journal = Journal::new();
+        journal.push(first);
+        journal.push(moved);
+        let (at, aside) = (landed.clone(), other.join("aside"));
+        test_before_copy(move || {
+            let meta = at.symlink_metadata().unwrap();
+            fs::rename(&at, &aside).unwrap();
+            if file {
+                fs::write(&at, "new!").unwrap();
+            } else {
+                symlink("new!", &at).unwrap();
+                date_link(&at, (meta.mtime(), meta.mtime_nsec()));
+            }
+        });
+        let replies = [journal.undo().map_err(|e| e.msg), journal.undo().map_err(|e| e.msg)];
+        let theirs = if file { fs::read_to_string(&landed).ok() } else { fs::read_link(&landed).ok().map(|to| to.display().to_string()) };
+        assert_eq!(theirs.as_deref(), Some("new!"), "file {file}: {replies:?}");
+        assert!(replies.iter().all(Result::is_err) && !copied.exists(), "file {file}: {replies:?}");
+        assert!(replies[0].as_ref().unwrap_err().contains("replaced"), "file {file}: {replies:?}");
+    }
+}
+
+fn second_drive(d: &TestDir) -> &'static Path {
+    use std::os::unix::fs::MetadataExt;
+    let here = d.path().metadata().unwrap().dev();
+    ["/dev/shm", "/var/tmp", "/tmp"].map(Path::new).into_iter()
+        .find(|root| root.metadata().is_ok_and(|meta| meta.dev() != here)).expect("a second drive")
 }
 
 fn date_link(at: &Path, (seconds, nanos): (i64, i64)) {

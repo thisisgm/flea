@@ -151,4 +151,8 @@ cases! {
     redo_move_swapped_for_silent_drive
     merge_undo_unread_drive_keeps_everything
     merge_undo_missing_drive_keeps_everything
+    absolute_link_shown_as_the_relative_one
+    sweep_keeps_replaced_link
+    copy_undone_after_move_between_drives
+    undo_list_goes_on_after_unsaved_claim
 }

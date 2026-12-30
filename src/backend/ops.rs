@@ -112,7 +112,7 @@ pub fn duplicate(path: &Path) -> (Result<PathBuf, FleaError>, Vec<Step>) {
         manifest: crate::backend::copymanifest::writer_for(path, &dst), durability: Some(&mut durability), for_move: false, copied_entries: 0 };
     match copy_any(path, &dst, &mut p) {
         Ok(()) => {
-            let records = p.manifest.take();
+            let (records, entries) = (p.manifest.take(), p.copied_entries);
             drop(p);
             // Another item can have the name by now, so the step holds the copy as it landed.
             let landed = durability.landed.take();
@@ -122,7 +122,7 @@ pub fn duplicate(path: &Path) -> (Result<PathBuf, FleaError>, Vec<Step>) {
                 let mut step = undo::copied_as(path, &dst, source, created);
                 // On a FUSE or SMB drive only the records tell the items of a folder from another program's.
                 if let Step::Copied { manifest, .. } = &mut step {
-                    *manifest = crate::backend::copymanifest::finish_complete(records);
+                    *manifest = crate::backend::copymanifest::finish_complete(records, &dst, entries);
                 }
                 step
             });

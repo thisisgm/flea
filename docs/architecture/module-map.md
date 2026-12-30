@@ -172,7 +172,8 @@
   is a join. `backend/undorebase.rs` is `RebaseMap`, one walk of the document for a whole batch of moves.
 - `backend/undopass.rs` is one undo or redo of the newest entry, sharing one mount table read across its steps;
   `backend/undoreverse.rs` puts one step back, `backend/undopair.rs` returns the item a link replaced to the held folder the link was taken from, `backend/undoidentity.rs` is what a step remembers of its item, and
-  `backend/undofiling.rs` joins an entry to the journal.
+  `backend/undofiling.rs` joins an entry to the journal. `backend/undopassredo.rs` is the redo half and `backend/undorecords.rs` hands
+  the new records of a folder that came back from another drive to its older steps.
 - `backend/undolist.rs` a many-file copy's undo records in one file beside the history: its folder, locks and sweep;
   `backend/undolistrecord.rs` writes and reads the records, `backend/undolistrun.rs` gathers them while the copy runs.
 - `backend/trashentries.rs` tells the entry a trash call added from the ones already there, `backend/trashstep.rs` is

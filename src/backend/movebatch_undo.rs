@@ -3,7 +3,8 @@ use super::stage::{
     confirm_run, finish_staged, is_remote_mount, rename_or_stage, StagedFile, StagedFinish,
 };
 use super::{force_copy, BATCH_ITEMS};
-use crate::backend::copyfile::take_back_copy;
+use crate::backend::copyfile::{take_back_copy, Made};
+use crate::backend::copymanifest::Handle;
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::renamecompat::{is_same_item_for_move, rename_path_with_retry, RENAME_UNCONFIRMED};
 use crate::backend::undo::ItemIdentity;
@@ -31,11 +32,13 @@ pub(crate) struct UndoBatch {
     pub(crate) at: usize,
     pub(crate) landed: Vec<usize>,
     pub(crate) retry_safe: bool,
+    // The folders that a copy from another drive put back, with the records of what is in them now.
+    pub(crate) fresh: Vec<(ItemIdentity, Handle)>,
 }
 
 impl UndoBatch {
     pub(crate) fn new() -> Self {
-        Self { pending: Vec::new(), durability: None, source_remote: None, at: 0, landed: Vec::new(), retry_safe: true }
+        Self { pending: Vec::new(), durability: None, source_remote: None, at: 0, landed: Vec::new(), retry_safe: true, fresh: Vec::new() }
     }
 
     // Records a recreated emptied directory when a durable destination context is already open.
@@ -119,11 +122,14 @@ impl UndoBatch {
             || is_same_item_for_move(to, from)
         {
             self.flush(mounts, on_moved)?;
-            let published = rename_path_with_retry(to, from, &mut self.retry_safe)?;
+            let (published, records) = rename_path_with_retry(to, from, &current, &mut self.retry_safe)?.map(|landed| (landed.item, landed.records)).unzip();
             self.landed.push(self.at);
             if rebase {
                 let now = put_back(from, mounts)?;
-                if let Some(now) = current.put_back(published, now) { on_moved(current, now); }
+                if let Some(now) = current.put_back(published, now) {
+                    self.fresh.extend(records.flatten().map(|records| (now.clone(), records)));
+                    on_moved(current, now);
+                }
             }
             return Ok(());
         }
@@ -242,7 +248,7 @@ fn put_back(from: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
 
 fn take_back(path: &Path, published: Option<&ItemIdentity>) -> Result<(), String> {
     let Some(identity) = published else { return Err("the destination could not be verified".into()) };
-    take_back_copy(path, identity).map_err(|e| e.to_string())
+    take_back_copy(path, identity, Made::default()).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -3,13 +3,17 @@ use super::list::ListHold;
 use super::pair::Freed;
 use super::reversal::{reverse_in, Reversed};
 use super::{err, is_barrier, Entry, ItemIdentity, Journal, Reached, Step, UndoToken};
+use crate::backend::copymanifest::Handle;
 use crate::backend::movebatch::undo_batch::UndoBatch;
-use crate::backend::redo::Ran;
 use crate::error::FleaError;
 
 #[path = "undoagain.rs"]
 mod again;
 pub(crate) use again::UndoFailure;
+#[path = "undorecords.rs"]
+mod records;
+#[path = "undopassredo.rs"]
+mod redone;
 #[path = "undo_staged.rs"]
 mod staged;
 
@@ -72,7 +76,9 @@ struct PassOut {
     folder: Option<ItemIdentity>,
     returned: Option<ItemIdentity>,
     unsaved: bool,
+    rest: Option<Step>,
     retry_safe: bool,
+    fresh: Vec<(ItemIdentity, Handle)>,
     result: Result<(), FleaError>,
 }
 
@@ -92,7 +98,9 @@ fn run_undo_pass(
         folder: None,
         returned: None,
         unsaved: false,
+        rest: None,
         retry_safe: true,
+        fresh: Vec::new(),
         result: Ok(()),
     };
     // Declared before the syncs, so a folder it holds is still open when they run.
@@ -141,9 +149,11 @@ fn run_undo_pass(
     .map_err(|error| if ready { staged::name_hidden(entry, done, error) } else { error });
     out.landed = out.landed.map(|_| batch.landed);
     out.retry_safe = batch.retry_safe;
+    out.fresh = batch.fresh;
     out.folder = freed.left.take();
     out.returned = freed.returned.take();
     out.unsaved = freed.unsaved;
+    out.rest = freed.rest.take();
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
     out
@@ -263,18 +273,22 @@ impl Journal {
         if let Some((shared, order)) = shared {
             let op = entry.op.clone();
             let mut pass = run_undo_pass(self, &entry, &mounts, false);
+            let fresh = std::mem::take(&mut pass.fresh);
             if let Err(error) = std::mem::replace(&mut pass.result, Ok(())) {
                 let error = self.refused(&entry, tried, pass, Some((&shared, order)), &mounts, error);
+                self.refresh_records(fresh);
                 self.prune();
                 return Err(error);
             }
             // Half an operation is never offered to Redo.
             let undone = (!tried).then_some((entry, pass.folders));
             let _ = crate::backend::undoshare::finish_undone(&shared, undone, &pass.changes, order.generation);
+            self.refresh_records(fresh);
             self.prune();
             return Ok(op);
         }
         let mut pass = run_undo_pass(self, &entry, &mounts, true);
+        self.refresh_records(std::mem::take(&mut pass.fresh));
         if let Err(error) = std::mem::replace(&mut pass.result, Ok(())) {
             return Err(self.refused(&entry, tried, pass, None, &mounts, error));
         }
@@ -312,85 +326,6 @@ impl Journal {
                 .extend(crate::backend::redo::Replay::capture(entry, folders));
         }
         Ok(op)
-    }
-
-    pub fn redo_info(&mut self) -> Result<(String, usize), FleaError> {
-        self.retry_pending();
-        if self.has_pending() {
-            return Err(err("the undo history is busy; try again"));
-        }
-        if let Some(shared) = self.shared.clone() {
-            let info = crate::backend::undoshare::redo_info(&shared);
-            self.prune();
-            return info;
-        }
-        match self.redo.last() {
-            Some(Ok(replay)) => Ok((replay.op().to_string(), replay.len())),
-            Some(Err(error)) => Err(FleaError {
-                where_: "redo".into(),
-                path: error.path.clone(),
-                msg: error.msg.clone(),
-            }),
-            None => Err(FleaError {
-                where_: "redo".into(),
-                path: String::new(),
-                msg: "there is nothing to redo".into(),
-            }),
-        }
-    }
-
-    pub fn redo(
-        &mut self,
-        id: usize,
-        cancel: &std::sync::atomic::AtomicBool,
-        tx: &std::sync::mpsc::Sender<crate::backend::opsreq::OpMsg>,
-    ) -> Result<String, FleaError> {
-        self.retry_pending();
-        if self.has_pending() {
-            return Err(err("the undo history is busy; try again"));
-        }
-        self.revision = self.revision.wrapping_add(1);
-        self.recorded = None;
-        self.last_touched = Reached::default();
-        let lists = self.hold_lists();
-        if self.shared.is_some() {
-            let (result, touched) =
-                crate::backend::undoshare::redo_newest(&mut self.shared, id, cancel, tx);
-            self.last_touched = touched;
-            super::list::unpark(&self.last_touched.lists);
-            self.prune();
-            drop(lists);
-            self.sweep_lists();
-            return result;
-        }
-        let replay = self.redo.pop().ok_or_else(|| FleaError {
-            where_: "redo".into(),
-            path: String::new(),
-            msg: "there is nothing to redo".into(),
-        })??;
-        let Ran {
-            entry,
-            changes,
-            result,
-            left,
-            ..
-        } = replay.run(id, cancel, tx);
-        for (old, new) in changes {
-            self.rebase(&old, &new);
-        }
-        self.last_touched = Reached {
-            left,
-            ..Reached::of(&entry.steps)
-        };
-        let made = super::list::nonces(&entry.steps);
-        if !entry.steps.is_empty() {
-            self.entries.push(entry);
-        }
-        if result.is_err() {
-            self.redo.clear();
-        }
-        self.release_lists(&made);
-        result
     }
 }
 

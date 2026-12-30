@@ -5,7 +5,8 @@ use crate::backend::copystage::Folder;
 use crate::backend::fsinfo::magic_of;
 use crate::backend::renamecompat::rename_noreplace;
 use crate::backend::undo::ItemIdentity;
-use crate::error::FleaError;
+use crate::error::{io_message, FleaError};
+use std::ffi::OsString;
 use std::fs::{File, Metadata};
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
@@ -58,7 +59,7 @@ fn only_renamed(p: &mut Progress, (into, to): (&File, &Path), (before, mode): (&
         // A drive that did not answer may answer later, and the root would then vouch for items nobody looked at.
         _ => return false,
     }
-    match changed_below(&root, before, p.copied_entries) {
+    match changed_below(&root, before, p.copied_entries, &AtomicBool::new(false)) {
         Ok(changed) => !changed,
         // A folder its own mode closes is left to the records. Undo cannot look inside it without them, and refuses. Any
         // other refusal can be gone by then, so it proves nothing.
@@ -70,27 +71,56 @@ fn only_renamed(p: &mut Progress, (into, to): (&File, &Path), (before, mode): (&
     }
 }
 
-// The end of a kept folder's name. The sweep of old hidden copies does not take a name that ends like this for one of them.
+// The end of a kept item's name. The sweep of old hidden copies does not take a name that ends like this for one of them.
 const KEPT: &str = "-kept";
+// How many taken names are passed over before the hidden one stays.
+const KEPT_TRIES: u32 = 100;
 
-// A staged folder that failed goes whole, so its name never holds part of a tree; one that will not go is journaled. One that
-// holds an item which can be another program's is not removed at all.
-pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std::fs::File, e: FleaError) -> FleaError {
-    let mut leaf = folder.at().file_name().map(ToOwned::to_owned);
-    let removed = if p.unverified_remnant() {
-        if let Some(mut kept) = leaf.clone() {
-            kept.push(KEPT);
-            if rename_noreplace(folder.at(), &folder.at().with_file_name(&kept)).is_ok() {
-                leaf = Some(kept);
-            }
+// Gives a hidden item that stays a name no sweep takes. The answer is the leaf it has then, and why the rename failed.
+pub(super) fn set_aside(at: &Path) -> (Option<OsString>, Option<String>) {
+    let Some(leaf) = at.file_name() else { return (None, None) };
+    let mut tries = 0;
+    let refused = loop {
+        let mut kept = leaf.to_os_string();
+        if tries > 0 {
+            kept.push(format!("-{tries}"));
         }
-        Err(())
-    } else if stuck() {
-        Err(())
-    } else {
-        remove_tree(folder.at())
+        kept.push(KEPT);
+        match rename_kept(at, &at.with_file_name(&kept)) {
+            Ok(()) => return (Some(kept), None),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists && tries < KEPT_TRIES => tries += 1,
+            Err(e) => break e,
+        }
     };
-    p.partial = removed.err().and(leaf).map(|leaf| dst.named.with_file_name(leaf));
+    let why = format!("; it could not be renamed to keep it: {}", io_message(&refused));
+    (Some(leaf.to_os_string()), Some(why))
+}
+
+fn rename_kept(at: &Path, kept: &Path) -> std::io::Result<()> {
+    #[cfg(test)]
+    if let Some(errno) = FAIL_KEEP.with(|v| v.take()) {
+        return Err(std::io::Error::from_raw_os_error(errno));
+    }
+    rename_noreplace(at, kept)
+}
+
+// Takes back what this copy made in a folder that will not be finished, by its records. Without them only an empty folder goes.
+pub(super) fn clear_folder(p: &mut Progress, named: &Path, at: &Path) -> bool {
+    p.manifest.as_mut().is_some_and(|writer| writer.clear(named, at)) || std::fs::remove_dir(at).is_ok()
+}
+
+// A staged folder that failed goes, so its name never holds part of a tree. Another program's item in it keeps the folder,
+// which is journaled. One that holds an item nobody could tell from the copy's is not touched at all.
+pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std::fs::File, mut e: FleaError) -> FleaError {
+    let removed = !p.unverified_remnant() && !stuck() && clear_folder(p, dst.named, folder.at());
+    p.partial = None;
+    if !removed {
+        let (leaf, failed) = set_aside(folder.at());
+        p.partial = leaf.map(|leaf| dst.named.with_file_name(leaf));
+        if let Some(why) = failed {
+            e.msg.push_str(&why);
+        }
+    }
     if let Some(partial) = &p.partial {
         if let Some(writer) = p.manifest.as_mut()
             && writer.root() == dst.named
@@ -102,7 +132,7 @@ pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std
         want_records(p);
     }
     if let Some(durability) = p.durability.as_mut() {
-        if removed.is_ok() {
+        if removed {
             // The staged tree also contained any unfinished child publishes.
             durability.unverified_remnant = false;
         }
@@ -130,17 +160,16 @@ pub(super) fn want_records(p: &mut Progress) {
     }
 }
 
-// Whether the folder holds other than `entries` items, itself among them, or one changed after this look at one item.
-pub(super) fn changed_below(root: &Path, mark: &ItemIdentity, entries: usize) -> std::io::Result<bool> {
-    let mut found = 0;
-    let walked = deep::walk(root, &mut |path, _, there| {
-        found += 1;
+// Whether the folder holds other than `entries` items, itself among them, or one changed after this look at one item. The look
+// ends at the first name too many and at a cancel, which is an error.
+pub(super) fn changed_below(root: &Path, mark: &ItemIdentity, entries: usize, cancel: &AtomicBool) -> std::io::Result<bool> {
+    let walked = deep::walk_exact(root, (entries, cancel), &mut |path, _, there| {
         let newer = path != root && ItemIdentity::record(there).changed_after(mark);
-        if newer || found > entries { Err(deep::changed_since()) } else { Ok(()) }
+        if newer { Err(deep::changed_since()) } else { Ok(()) }
     });
     match walked {
         Err(e) if deep::is_changed(&e) => Ok(true),
-        walked => walked.map(|()| found != entries),
+        walked => walked.map(|whole| !whole),
     }
 }
 
@@ -148,11 +177,6 @@ pub(super) fn remember_root(p: &mut Progress, into: &std::fs::File) {
     if let Some(durability) = p.durability.as_mut() {
         durability.landed = into.metadata().ok().as_ref().map(ItemIdentity::record);
     }
-}
-
-// A 0500 copy refuses removal, so a folder this run made takes the owner's bits where its mode refuses; see deeptree.rs.
-pub(in crate::backend) fn remove_tree(at: &Path) -> Result<(), ()> {
-    deep::remove_deep(at, true).map_err(|_| ())
 }
 
 // The root's last look before it is published, which Undo goes by.
@@ -185,6 +209,13 @@ pub(crate) fn test_fail_settled() {
 #[cfg(test)]
 thread_local! {
     static STUCK_FOLDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FAIL_KEEP: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+}
+
+// The next rename of a hidden item to its kept name answers this errno on this thread.
+#[cfg(test)]
+pub(crate) fn test_fail_keep(errno: i32) {
+    FAIL_KEEP.with(|v| v.set(Some(errno)));
 }
 
 fn stuck() -> bool {
@@ -203,3 +234,6 @@ pub(crate) fn test_stuck_folder() {
 #[cfg(test)]
 #[path = "copyroot_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "copyroot_owned_tests.rs"]
+mod owned_tests;
