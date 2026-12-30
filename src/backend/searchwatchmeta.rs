@@ -1,6 +1,6 @@
 // Compare the rows actually sent to the last viewport after a recursive watch batch.
 use super::super::{
-    iomount, meta, mountinfo::MountTable, searchrowcache::ROW_CAP,
+    iomount, meta, metarow::WatchFacts, mountinfo::MountTable, searchrowcache::ROW_CAP,
     searchwatch::{Delta, RowTouch}, state::State, statx, windowreq,
 };
 use foldhash::HashMap;
@@ -19,16 +19,24 @@ pub(in crate::backend) struct ShownWindow {
     generation: u64,
     start: usize,
     rows: Vec<meta::Meta>,
-    // None records a row that was nonempty or changed identity in this generation.
-    empty_rows: HashMap<usize, Option<EmptyIdentity>>,
+    history: HashMap<usize, Observed>,
 }
 
-#[derive(PartialEq, Eq)]
-struct EmptyIdentity {
+#[derive(Clone, Copy)]
+enum Observed {
+    Stable(RowWatchFacts),
+    Changed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct RowWatchFacts {
     dev: u64,
     ino: Option<u64>,
     birth: Option<i64>,
+    size: u64,
+    mtime: i64,
     mode: u32,
+    watch: Option<WatchFacts>,
 }
 
 impl ShownWindow {
@@ -39,23 +47,26 @@ impl ShownWindow {
         rows: &[meta::Meta],
     ) {
         if self.generation != generation {
-            self.empty_rows.clear();
+            self.history.clear();
         }
         self.generation = generation;
         for (offset, shown) in rows.iter().enumerate() {
             let row = start + offset;
-            let empty = (shown.mode & meta::S_IFMT == libc::S_IFREG && shown.size == 0).then_some(EmptyIdentity {
+            let facts = RowWatchFacts {
                 dev: shown.dev,
                 ino: shown.ino,
                 birth: shown.birth,
+                size: shown.size,
+                mtime: shown.mtime,
                 mode: shown.mode,
-            });
-            if let Some(prior) = self.empty_rows.get_mut(&row) {
-                if *prior != empty {
-                    *prior = None;
+                watch: shown.watch,
+            };
+            if let Some(prior) = self.history.get_mut(&row) {
+                if matches!(prior, Observed::Stable(first) if *first != facts) {
+                    *prior = Observed::Changed;
                 }
-            } else if self.empty_rows.len() < ROW_CAP {
-                self.empty_rows.insert(row, empty);
+            } else if self.history.len() < ROW_CAP {
+                self.history.insert(row, Observed::Stable(facts));
             }
         }
         self.start = start;
@@ -63,9 +74,13 @@ impl ShownWindow {
         self.rows.extend_from_slice(rows);
     }
 
-    fn quiet_empty(&self, row: usize, shown: &meta::Meta) -> bool {
-        // Rows beyond the history cap have no proof of being empty for the whole generation.
-        shown.size == 0 && self.empty_rows.get(&row).is_some_and(Option::is_some)
+    fn stable(&self, row: usize) -> bool {
+        // Rows beyond the cap have no proof of stability for the whole generation.
+        matches!(self.history.get(&row), Some(Observed::Stable(_)))
+    }
+
+    fn possible_alias(&self, st: &State, row: usize, shown: &meta::Meta) -> bool {
+        !st.listing.is_dir(row) && (!self.stable(row) || shown.watch.is_some_and(|watch| watch.links > 1))
     }
 
     fn outside<'a>(&self, st: &'a State, count: usize) -> impl Iterator<Item = usize> + 'a {
@@ -80,8 +95,12 @@ impl ShownWindow {
 
     pub(super) fn overflow_unchanged(st: &mut State) -> bool {
         let window = &st.search_remap.window;
-        let mut files = (window.start..st.listing.len()).zip(&window.rows)
-            .filter(|(row, shown)| shown.mode & meta::S_IFMT == libc::S_IFREG && !window.quiet_empty(*row, shown))
+        let rows = (window.start..st.listing.len()).zip(&window.rows);
+        if rows.clone().any(|(row, _)| !window.stable(row)) {
+            return false;
+        }
+        let mut files = rows
+            .filter(|(_, shown)| shown.mode & meta::S_IFMT == libc::S_IFREG && shown.size != 0)
             .peekable();
         if files.peek().is_none() {
             return true;
@@ -89,9 +108,7 @@ impl ShownWindow {
         let Some(session) = &mut st.search_session else { return false };
         let cache = &mut session.row_cache;
         cache.check_window_inodes();
-        files.all(|(row, shown)| {
-            shown.size != 0 && cache.has_unchanged_inode(st.generation, &st.listing.path(&st.base, row), shown)
-        })
+        files.all(|(row, shown)| cache.has_unchanged_inode(st.generation, &st.listing.path(&st.base, row), shown))
     }
 
     pub(super) fn changed(
@@ -131,7 +148,7 @@ impl ShownWindow {
             || delta.lost_touch.as_ref().is_some_and(|lost| rows.clone().any(|(row, shown)| {
                 self.touch_requires_refresh(row, shown, Some(lost.kind))
                     && (lost.kind == RowTouch::OwnWrite
-                        || !st.listing.is_dir(row) && shown.watch.is_some_and(|watch| watch.links > 1)
+                        || self.possible_alias(st, row, shown)
                         || rel_path(row).starts_with(&lost.dir))
             }))
             || !touched.is_empty() && rows.clone().any(|(row, shown)| {
@@ -149,6 +166,11 @@ impl ShownWindow {
                 }
                 continue;
             }
+            let aliasable = !st.listing.is_dir(row);
+            // A refill may already have lost the link count from publication.
+            if aliasable && !self.stable(row) {
+                return WindowChange::Indirect;
+            }
             let Some(watch) = shown.watch else {
                 // Cached remote rows are compared against the refreshed index.
                 if all && shown.mode == 0 {
@@ -156,8 +178,7 @@ impl ShownWindow {
                 }
                 continue;
             };
-            let hard_link = !st.listing.is_dir(row) && watch.links > 1;
-            if (all || link(shown) || hard_link)
+            if (all || link(shown) || aliasable && watch.links > 1)
                 && entry_changed(shown, &st.base.join(rel), &mut mounts)
             {
                 return WindowChange::Indirect;
@@ -187,12 +208,15 @@ impl ShownWindow {
     }
 
     fn touch_requires_refresh(&self, row: usize, shown: &meta::Meta, touch: Option<RowTouch>) -> bool {
-        let regular = shown.mode & meta::S_IFMT == libc::S_IFREG;
+        if !self.stable(row) {
+            return true;
+        }
         // The same inode, size and timestamps can describe different bytes after a write or rename.
         match touch {
             Some(RowTouch::Changed | RowTouch::OwnWrite) => true,
-            Some(RowTouch::Close) => !regular || !self.quiet_empty(row, shown),
-            Some(RowTouch::Destination) => regular && !self.quiet_empty(row, shown),
+            Some(RowTouch::Close | RowTouch::Destination) => {
+                shown.mode & meta::S_IFMT != libc::S_IFREG || shown.size != 0
+            }
             None => false,
         }
     }

@@ -1,5 +1,8 @@
 use super::{R2NoopHarness, TestDir};
-use crate::backend::{searchwatch::OVERFLOW, statx, thumbcache::Cache, thumbreq, thumbs, thumbspec::Thumbnailers, windowreq};
+use crate::backend::{
+    fifotest, searchwatch::{OVERFLOW, RowTouch}, statx, thumbcache::Cache, thumbreq,
+    thumbs, thumbspec::Thumbnailers, windowreq,
+};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -28,12 +31,13 @@ fn assert_overflow_keeps_rewrite(surviving_close: bool, refill: bool) {
         fs::rename(stage, &needle).unwrap();
         assert_eq!(fs::read(&needle).unwrap(), after.as_bytes());
 
-        // Model equal timestamps without re-reading the row through its independent cache.
+        // Model equal timestamps at publication without re-reading through the inode cache.
         let fresh = statx::entry(&needle).unwrap();
         assert_eq!(shown[0].ino, Some(fresh.ino));
         assert_eq!(shown[0].size, fresh.size);
         shown[0].mtime = fresh.mtime.0;
         shown[0].watch.as_mut().unwrap().ctime = fresh.ctime;
+        h.st.search_remap.window = Default::default();
         h.st.search_remap.window.record(generation, 0, &shown);
         h.watch_core().flush();
         h.watch_core().drain();
@@ -120,12 +124,9 @@ fn bare_kernel_overflow_after_refill_recovers_hidden_staging_truncation() {
     h.close();
 }
 
-#[test]
-fn delivered_destination_after_refill_retires_truncated_thumbnail() {
-    let dir = TestDir::new("destination-truncate-refill");
-    let needle = dir.isolated_file("needle.jpg", "old");
-    let mut h = R2NoopHarness::open(&dir, "needle", 1, false);
-    let generation = h.st.generation;
+fn hold_thumbnail(h: &mut R2NoopHarness, dir: &TestDir, needle: &Path) -> thumbs::Job {
+    assert_eq!(h.st.listing.len(), 1);
+    assert_eq!(h.st.generation, 1);
     h.tb.thumbs = Arc::new(Thumbnailers::from_entries(
         &[(
             "jpeg.thumbnailer".into(),
@@ -138,17 +139,18 @@ fn delivered_destination_after_refill_retires_truncated_thumbnail() {
     let identity = thumbreq::identity::Tag {
         token: "old-thumbnail".into(),
         path: needle.to_str().unwrap().into(),
-        listing: generation,
+        listing: h.st.generation,
     };
     let options = thumbreq::identity::Options { cache_only: false, refresh: false, identity: Some(identity) };
     thumbreq::thumb_rows(&mut h.out, &[0], &mut h.st, &h.tb, &h.pool, &cache, options);
     assert!(h.out.is_empty());
     let [job]: [thumbs::Job; 1] = h.pool.cancel_all().try_into().ok().expect("one in-flight thumbnail");
     assert_eq!(job.path, needle);
+    job
+}
 
-    stage_empty(&dir, &needle);
-    assert_empty_refill(&mut h);
-    h.watch_core().wait_touched(Path::new("needle.jpg"));
+fn assert_thumbnail_retired(mut h: R2NoopHarness, dir: &TestDir, job: thumbs::Job) {
+    while h.rx.try_recv().is_ok() {}
     let wire = h.drain_worker_delta();
     let mut completion = Vec::new();
     thumbreq::report_done(&mut completion, &mut h.st, &h.pool, thumbs::Done {
@@ -160,10 +162,96 @@ fn delivered_destination_after_refill_retires_truncated_thumbnail() {
         ms: 0.0,
         trace: None,
     });
-    assert_eq!(h.st.generation, generation + 1, "{wire}{}", String::from_utf8_lossy(&completion));
+    assert_eq!(h.st.generation, 2, "{wire}{}", String::from_utf8_lossy(&completion));
     assert_eq!(wire.matches(r#""t":"listed""#).count(), 1, "{wire}");
     assert!(completion.is_empty(), "{}", String::from_utf8_lossy(&completion));
     h.close();
+}
+
+#[test]
+fn delivered_destination_after_refill_retires_truncated_thumbnail() {
+    let dir = TestDir::new("destination-truncate-refill");
+    let needle = dir.isolated_file("needle.jpg", "old");
+    let mut h = R2NoopHarness::open(&dir, "needle", 1, false);
+    let job = hold_thumbnail(&mut h, &dir, &needle);
+    stage_empty(&dir, &needle);
+    assert_empty_refill(&mut h);
+    h.watch_core().wait_touched(Path::new("needle.jpg"));
+    assert_thumbnail_retired(h, &dir, job);
+}
+
+#[test]
+fn hard_link_close_after_refill_retires_truncated_thumbnail() {
+    let dir = TestDir::new("hard-link-close-refill");
+    let needle = dir.isolated_file("needle.jpg", "old");
+    fs::hard_link(&needle, dir.join("other")).unwrap();
+    let mut h = R2NoopHarness::open(&dir, "needle", 1, false);
+    let job = hold_thumbnail(&mut h, &dir, &needle);
+    dir.isolated_write("other", "");
+    assert_empty_refill(&mut h);
+    h.watch_core().wait_touched(Path::new("other"));
+    assert_thumbnail_retired(h, &dir, job);
+}
+
+#[test]
+fn unrelated_close_after_refill_keeps_stable_hard_link_quiet() {
+    let dir = TestDir::new("stable-hard-link-refill");
+    let needle = dir.isolated_file("needle.jpg", "old");
+    fs::hard_link(&needle, dir.join("other")).unwrap();
+    dir.isolated_file("noise", "old");
+    let mut h = R2NoopHarness::open(&dir, "needle", 1, false);
+    assert!(refill_window(&mut h).contains(r#""s":3"#));
+    dir.isolated_write("noise", "new");
+    h.watch_core().wait_touched(Path::new("noise"));
+    while h.rx.try_recv().is_ok() {}
+    let wire = h.drain_worker_delta();
+    assert_eq!(h.st.generation, 1, "{wire}");
+    assert!(wire.is_empty(), "{wire}");
+    h.close();
+}
+
+fn assert_fifo_replacement_retires_thumbnail(overflow: bool, refill: bool) {
+    let dir = TestDir::new("fifo-replace-thumbnail");
+    let needle = dir.isolated_file("needle.jpg", "old");
+    let stage = dir.join(".stage");
+    fifotest::mkfifo(&stage);
+    let mut h = R2NoopHarness::open(&dir, "needle", 1, false);
+    let job = hold_thumbnail(&mut h, &dir, &needle);
+    fs::rename(stage, &needle).unwrap();
+    if refill {
+        let wire = refill_window(&mut h);
+        let at = wire.find(r#""n":"needle.jpg""#).expect("refilled FIFO row");
+        let row = &wire[at..];
+        assert_eq!(crate::json::field_usize(row, "s"), Some(0), "{wire}");
+        let mode = crate::json::field_usize(row, "p").unwrap() as u32;
+        assert_eq!(mode & libc::S_IFMT, libc::S_IFIFO);
+    }
+    let destination = Path::new("needle.jpg");
+    h.watch_core().wait_touched(destination);
+    if overflow {
+        let discarded = h.watch_core().drain();
+        assert!(discarded.row_touches.get(destination) == Some(&RowTouch::Destination));
+        while h.rx.try_recv().is_ok() {}
+        inject_overflow(&h);
+    }
+    assert_thumbnail_retired(h, &dir, job);
+}
+
+#[test]
+fn delivered_fifo_destination_after_refill_retires_thumbnail() {
+    assert_fifo_replacement_retires_thumbnail(false, true);
+}
+
+#[test]
+fn bare_kernel_overflow_after_fifo_refill_retires_thumbnail() {
+    assert_fifo_replacement_retires_thumbnail(true, true);
+}
+
+#[test]
+fn fifo_replacement_without_refill_retires_thumbnail() {
+    for overflow in [false, true] {
+        assert_fifo_replacement_retires_thumbnail(overflow, false);
+    }
 }
 
 #[test]
@@ -173,7 +261,16 @@ fn delivered_close_after_refill_refreshes_only_the_truncated_row() {
         dir.isolated_file("needle.txt", before);
         let mut h = R2NoopHarness::open(&dir, "needle", 1, false);
         let generation = h.st.generation;
-        dir.isolated_write("needle.txt", "");
+        if before.is_empty() {
+            // Close a writable descriptor without changing the empty file's timestamps.
+            let status = std::process::Command::new("sh")
+                .args(["-c", r#"exec 3<> "$1""#, "sh"])
+                .arg(dir.join("needle.txt"))
+                .status().unwrap();
+            assert!(status.success(), "{status}");
+        } else {
+            dir.isolated_write("needle.txt", "");
+        }
         assert_empty_refill(&mut h);
         h.watch_core().wait_touched(Path::new("needle.txt"));
         let wire = h.drain_worker_delta();

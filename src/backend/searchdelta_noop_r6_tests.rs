@@ -287,11 +287,12 @@ fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
             burst();
         }
 
-        // Model a filesystem timestamp tie while still checking the actual inode and size.
+        // Model a filesystem timestamp tie from publication while checking the actual inode and size.
         let (current, _) = windowreq::window_metas(&mut h.st, 0, 1).unwrap();
         shown[0].mtime = current[0].mtime;
         shown[0].watch.as_mut().unwrap().ctime = current[0].watch.unwrap().ctime;
         assert!(shown == current, "staging preserves all other published facts");
+        h.st.search_remap.window = Default::default();
         h.st.search_remap.window.record(stamp, 0, &shown);
 
         h.watch_core().flush();
