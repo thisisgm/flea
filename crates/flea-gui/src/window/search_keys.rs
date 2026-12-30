@@ -29,6 +29,28 @@ pub(crate) fn leaves_line(
 }
 
 impl Shell {
+    pub(crate) fn query_window_shortcut(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !event.keystroke.modifiers.control || self.wheel_blocked(cx) {
+            return false;
+        }
+        let Some(host) = &self.panes[self.focus_side] else {
+            return false;
+        };
+        let action = self.window_shortcut(event, window);
+        let allowed = if host.search.owner.typing() {
+            action == "commandPalette" && host.search.owner.entry.borrow().marked.is_none()
+        } else {
+            (host.filter.owner.typing() || host.jump.owner.typing())
+                && matches!(action, "settings" | "commandPalette")
+        };
+        allowed && self.settings_action(action, window, cx)
+    }
+
     pub(crate) fn search_key(
         &mut self,
         event: &KeyDownEvent,

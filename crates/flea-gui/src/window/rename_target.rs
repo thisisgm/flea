@@ -53,9 +53,6 @@ impl Shell {
             .backend
             .as_ref()
             .is_some_and(|backend| backend.plugin_active());
-        if menu == 0 && identity.is_none() && !virtual_source {
-            return self.rename_capture(side, source, cx);
-        }
         // The editor uses the lossy spelling while the source keeps the exact bytes.
         let name = flea::bytename::display(leaf(&row.name)).into_owned();
         let mut entry = Entry::default();
@@ -64,6 +61,9 @@ impl Shell {
         let cut = name.rfind('.').filter(|&at| at > 0).unwrap_or(name.len());
         entry.move_to(0);
         entry.select_to(cut);
+        if menu == 0 && identity.is_none() && !virtual_source {
+            return self.rename_capture(side, source, entry, cx);
+        }
         self.rename.neighbour = None;
         self.user_keys.goto.cancel();
         self.rename.edit = Some(Edit {

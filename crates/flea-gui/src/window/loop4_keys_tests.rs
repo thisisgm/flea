@@ -370,3 +370,6 @@ fn command_palette_executes_key_only_and_non_default_actions(cx: &mut TestAppCon
 
 #[path = "loop4_focus_tests.rs"]
 mod focus;
+
+#[path = "loop4_refresh_tests.rs"]
+mod refresh;

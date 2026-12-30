@@ -186,3 +186,6 @@ fn a_failed_navigation_preserves_the_current_folders_owed_relist() {
     assert_eq!(m.pending.as_deref(), Some(Path::new("/w")));
     wire::finish(wire, reader);
 }
+
+#[path = "relist_input_tests.rs"]
+mod input;

@@ -13,6 +13,18 @@ impl Held {
             .map_or(0, |_| self.arm.stamp)
     }
 
+    pub(crate) fn refresh_arm(&mut self, seat: Seat, same_file: bool) {
+        let Some(previous) = self.seat else { return };
+        if same_file
+            && previous.listing != seat.listing
+            && let Some(next) = previous.refreshed(seat)
+        {
+            self.seat = Some(next);
+        } else if !same_file || previous != seat {
+            self.disarm();
+        }
+    }
+
     pub(crate) fn live(&self, now: u64) -> bool {
         self.arm.live(now)
     }
@@ -30,6 +42,7 @@ impl Shell {
             return self.fileops_no_trash(side, cx);
         }
         let now = host.pane.now();
+        self.keyboard.capture_sequence_row(&host.pane);
         let held = &mut self.operations.fileops;
         // A pair belongs to one listing, cursor, view and pane; a press anywhere else arms again.
         if held.seat != Some(seat) {

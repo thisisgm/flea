@@ -113,6 +113,13 @@ pub(crate) fn held_blocked(action: &str) -> bool {
         || flea::keys::actions::is_window_command(action)
 }
 
+pub(crate) fn pane_action(action: &str) -> bool {
+    matches!(
+        action,
+        "filter" | "jumpTo" | "search" | "searchContents" | "undo" | "redo" | "viewDual"
+    )
+}
+
 pub(crate) fn shortcut_action(table: Match, custom: Option<&Option<Bound>>) -> &'static str {
     match custom {
         Some(Some(Bound::Builtin(action))) => action,
