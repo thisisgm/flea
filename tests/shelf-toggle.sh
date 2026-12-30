@@ -70,6 +70,7 @@ prepare_qs() {
     chmod 700 "$dir/runtime" || return 1
     cp shelf/*.qml shelf/*.js "$dir/config/shelf/" || return 1
     cp tests/shelf-toggle.qml "$dir/config/shell.qml" || return 1
+    cp tests/shelf-toggle-confirm.qml "$dir/config/ShelfConfirmTest.qml" || return 1
     cat > "$dir/config/Commons/qmldir" <<'QML' || return 1
 singleton Border 1.0 Border.qml
 singleton Color 1.0 Color.qml
@@ -275,6 +276,7 @@ run_qs_case() {
 run_qs_case fresh 21
 run_qs_case primed 13
 run_qs_case nodir 3
+run_qs_case confirm 9
 
 [ "$verdict" -eq 0 ] && echo "PASS shelf-toggle.sh"
 exit "$verdict"

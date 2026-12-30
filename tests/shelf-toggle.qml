@@ -64,6 +64,13 @@ ShellRoot {
 
   readonly property var panelB: loaderB.item
 
+  Loader {
+    id: confirmLoader
+    active: shell.mode === "confirm"
+    source: "ShelfConfirmTest.qml"
+    onLoaded: if (confirmLoader.item) confirmLoader.item.host = shell
+  }
+
   property bool writerDone: true
   property int writerExitCode: 0
   property int markCount: 0
@@ -362,7 +369,8 @@ ShellRoot {
     running: true
     repeat: true
     onTriggered: {
-      if (shell.mode === "primed") shell.advancePrimed()
+      if (shell.mode === "confirm") { if (confirmLoader.item) confirmLoader.item.advance() }
+      else if (shell.mode === "primed") shell.advancePrimed()
       else if (shell.mode === "nodir") shell.advanceNodir()
       else shell.advanceFresh()
     }
