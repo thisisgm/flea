@@ -351,6 +351,9 @@ mod native_start_tests;
 mod external_finish_tests;
 
 #[cfg(test)]
+mod external_finish_idle_tests;
+
+#[cfg(test)]
 mod link_refusal_tests;
 #[cfg(test)]
 mod link_target_tests;

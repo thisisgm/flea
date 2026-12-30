@@ -18,7 +18,7 @@ const DRAG_LINE: u64 = 1 << 33;
 const HELD_LINE: &str = "Move 1 item to a folder \u{00b7} ctrl copies, shift moves";
 const ALPHA_LINE: &str = "Move 1 item to alpha \u{00b7} ctrl copies, shift moves";
 
-fn open_followed(
+pub(super) fn open_followed(
     cx: &mut TestAppContext,
     root: &Root,
 ) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
@@ -206,7 +206,7 @@ fn exit_incoming_and_assert_clean(cx: &mut TestAppContext, handle: WindowHandle<
     assert_eq!(drag_line(&mut vcx, handle), None);
 }
 
-fn assert_no_writes(lines: &mut impl FnMut() -> Option<String>) {
+pub(super) fn assert_no_writes(lines: &mut impl FnMut() -> Option<String>) {
     assert!(drain(lines)
         .iter()
         .all(|line| !line.contains("transfer") && !line.contains("collisions")));

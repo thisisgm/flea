@@ -51,7 +51,7 @@ impl Shell {
         if held {
             self.say_held_drag(window, cx);
         } else {
-            cx.default_global::<Drags>().take_lift(key);
+            cx.default_global::<Drags>().take(key);
         }
     }
 
