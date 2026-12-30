@@ -3400,5 +3400,14 @@
   "jump.label": "الانتقال إلى",
   "keys.action.jumpTo": "الانتقال إلى",
   "keys.action.nextJumpMatch": "نتيجة الانتقال التالية",
-  "keys.action.prevJumpMatch": "نتيجة الانتقال السابقة"
+  "keys.action.prevJumpMatch": "نتيجة الانتقال السابقة",
+  "palette.reason.pdf_only": "معاينة PDF فقط",
+  "emblem.synced": "متزامن",
+  "emblem.syncing": "جارٍ المزامنة",
+  "emblem.partial": "جزئي",
+  "emblem.conflict": "تعارض",
+  "emblem.excluded": "مستبعد",
+  "emblem.shared": "مشترك",
+  "emblem.error": "خطأ",
+  "emblem.locked": "مقفل"
 }

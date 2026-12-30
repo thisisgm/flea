@@ -111,7 +111,10 @@ impl Rows<'_> {
             };
 
         let reset_slot: Div = if customized {
-            let label = self.view.panel.catalog.tr("places.tag.reset_name");
+            let label = format!(
+                "{} ({default_name})",
+                self.view.panel.catalog.tr("places.tag.reset_name")
+            );
             let plate = self.plate(
                 "settings-tag-reset",
                 Some(slot),

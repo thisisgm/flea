@@ -2936,5 +2936,14 @@
   "jump.label": "Ugrás ide",
   "keys.action.jumpTo": "Ugrás ide",
   "keys.action.nextJumpMatch": "Következő találat",
-  "keys.action.prevJumpMatch": "Előző ugrási találat"
+  "keys.action.prevJumpMatch": "Előző ugrási találat",
+  "palette.reason.pdf_only": "Csak PDF-előnézetben",
+  "emblem.synced": "Szinkronizálva",
+  "emblem.syncing": "Szinkronizálás",
+  "emblem.partial": "Részleges",
+  "emblem.conflict": "Ütközés",
+  "emblem.excluded": "Kizárva",
+  "emblem.shared": "Megosztva",
+  "emblem.error": "Hiba",
+  "emblem.locked": "Zárolva"
 }

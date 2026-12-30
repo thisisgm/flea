@@ -30,7 +30,7 @@ pub(super) fn sentence(template: &'static str, keys: Vec<String>) -> Option<Text
 }
 
 fn px(value: u32) -> Text {
-    Text::args("settings.display.px", vec![Text::data(value.to_string())])
+    Text::args("settings.display.px", vec![Text::number(value.to_string())])
 }
 
 // The sentence beside Effective has a job only while the ruler cannot state the running size.
@@ -43,7 +43,7 @@ fn effective_note(follows: bool, base: u32) -> Text {
     } else {
         Text::args(
             "settings.display.nearest_stop",
-            vec![Text::data(stop.to_string())],
+            vec![Text::number(stop.to_string())],
         )
     }
 }
@@ -53,7 +53,7 @@ pub fn scale_label(scale: f64) -> Text {
     if scale.is_nan() || scale <= 0. {
         return Text::Key("settings.display.not_reported");
     }
-    Text::data(format!("{}x", (scale * 100.).round() / 100.))
+    Text::scale(format!("{}", (scale * 100.).round() / 100.))
 }
 
 pub fn display_rows(state: &State<'_>) -> Vec<Row> {

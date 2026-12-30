@@ -2936,5 +2936,14 @@
   "jump.label": "Stökkva á",
   "keys.action.jumpTo": "Stökkva á",
   "keys.action.nextJumpMatch": "Næsta stökksamsvörun",
-  "keys.action.prevJumpMatch": "Fyrri stökksamsvörun"
+  "keys.action.prevJumpMatch": "Fyrri stökksamsvörun",
+  "palette.reason.pdf_only": "Aðeins í PDF-forskoðun",
+  "emblem.synced": "Samstillt",
+  "emblem.syncing": "Samstillir",
+  "emblem.partial": "Að hluta",
+  "emblem.conflict": "Árekstur",
+  "emblem.excluded": "Útilokað",
+  "emblem.shared": "Deilt",
+  "emblem.error": "Villa",
+  "emblem.locked": "Læst"
 }

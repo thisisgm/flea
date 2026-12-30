@@ -1,5 +1,6 @@
 //! Command Palette view: search input, fuzzy-highlighted rows, categories, keycaps, and navigation.
 use super::super::marks::{match_bytes, paint_bidi_wash, washed_runs};
+pub(super) use super::palette_layout::{keycap_ink, match_wash, palette_rows};
 use super::palette_layout::{Layout, INSET};
 use super::{Ink, SheetView, GAP};
 use crate::controls::{control_radius, Radius};
@@ -10,66 +11,6 @@ use gpui::{
     Window,
 };
 use std::ops::Range;
-
-pub(super) fn palette_rows(ink: &Ink) -> [Ink; 3] {
-    [(0., 1.), (0.065, 1.22), (0.15, 1.42)]
-        .map(|(tint, separation)| palette_row(ink, tint, separation))
-}
-
-fn palette_row(ink: &Ink, tint: f32, separation: f64) -> Ink {
-    let surface = on_ground(
-        ink.surface.blend(ink.accent.opacity(tint)),
-        color(ink.surface).quantized(),
-        separation,
-    );
-    let ground = color(surface).quantized();
-    let foreground = on_ground(ink.foreground, ground, 7.1);
-    Ink {
-        surface,
-        foreground,
-        muted: on_ground(ink.muted, ground, 5.6),
-        controls: crate::controls::Colors {
-            disabled_ink: on_ground(ink.controls.disabled_ink, ground, 4.65),
-            focus: on_ground(ink.controls.focus, ground, 3.15),
-            ..ink.controls
-        },
-        ..*ink
-    }
-}
-
-pub(super) fn match_wash(surface: Hsla, accent: Hsla) -> Hsla {
-    on_ground(
-        surface.blend(accent.opacity(0.22)),
-        color(surface).quantized(),
-        1.38,
-    )
-}
-
-pub(super) struct KeycapInk {
-    pub(super) fill: Hsla,
-    pub(super) border: Hsla,
-    pub(super) text: Hsla,
-    pub(super) wash: Hsla,
-}
-
-pub(super) fn keycap_ink(ink: &Ink, disabled: bool, matched: bool) -> KeycapInk {
-    let (tint, text) = if disabled {
-        (0.03, ink.controls.disabled_ink)
-    } else if matched {
-        (0.06, ink.foreground)
-    } else {
-        (0.06, ink.muted)
-    };
-    let fill = ink.surface.blend(ink.foreground.opacity(tint));
-    let ground = color(fill).quantized();
-    let border = on_ground(ink.muted_frame, color(ink.surface).quantized(), 3.15);
-    KeycapInk {
-        fill,
-        border: on_ground(border, ground, 3.15),
-        text: on_ground(text, ground, if disabled { 4.65 } else { 5.6 }),
-        wash: match_wash(fill, ink.accent),
-    }
-}
 
 // Paint RTL decorations from the measured glyph spans. Their x positions need not increase
 // in the order the text painter visits them.
@@ -183,6 +124,9 @@ impl SheetView {
         let mut list = div().h(px(layout.content));
         let foot = scroll + layout.body;
         let visible = |top| top + row_height > scroll && top < foot;
+        let total = self.sheet.ranked.len();
+        let mut visible_count = 0usize;
+        let mut active_child = None;
         for (index, row) in self.sheet.ranked.iter().enumerate() {
             if let Some(head_key) = self.sheet.palette_head(index) {
                 if visible(top) {
@@ -267,23 +211,48 @@ impl SheetView {
                 })
                 .text_color(label_ink)
                 .child(label_box.child(shaped));
-            if !place.is_empty() {
+            let in_place =
+                (!place.is_empty()).then(|| catalog.tr_args("settings.sheet.in", &[&place]));
+            if let Some(in_place) = &in_place {
                 wording = wording.child(
                     div()
                         .min_w_0()
                         .truncate()
                         .text_color(leaf(base_ink.muted))
-                        .child(SharedString::from(
-                            catalog.tr_args("settings.sheet.in", &[&place]),
-                        )),
+                        .child(SharedString::from(in_place.clone())),
                 );
             }
             let identity = Sheet::palette_row_key(row);
+            let aria_label = match &in_place {
+                Some(in_place) => format!("{label} {in_place}"),
+                None => label,
+            };
+            let plain_keys = keys.trim_matches(|ch| matches!(ch, '\u{2066}'..='\u{2069}'));
+            let desc: Vec<&str> = [
+                (row.disabled && !reason.is_empty()).then_some(reason.as_str()),
+                (!plain_keys.is_empty()).then_some(plain_keys),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            let description = desc.join(", ");
+            if lifted {
+                active_child = Some(visible_count);
+            }
+            visible_count += 1;
             let line = div()
                 .id(SharedString::from(identity.clone()))
                 .role(Role::ListItem)
-                .aria_label(label)
+                .aria_label(aria_label)
                 .aria_selected(lifted)
+                .aria_position_in_set(index + 1)
+                .aria_size_of_set(total)
+                .when(!plain_keys.is_empty(), |line| {
+                    line.aria_keyshortcuts(plain_keys.to_owned())
+                })
+                .when(!description.is_empty(), |line| {
+                    line.aria_description(description)
+                })
                 .debug_selector({
                     let action = if !row.action.is_empty() {
                         row.action.clone()
@@ -320,8 +289,7 @@ impl SheetView {
                         cx.notify();
                     }))
                     .when(row.disabled, |line| {
-                        line.aria_description(reason.clone())
-                            .a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
+                        line.a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
                     })
                     .when(!row.disabled, |line| {
                         line.on_click(cx.listener(move |view, _, _, cx| {
@@ -380,8 +348,49 @@ impl SheetView {
             .mx(px(-INSET))
             .id("palette-results")
             .role(Role::List)
+            .a11y_synthetic_children(move |tree| {
+                if let Some(pos) = active_child
+                    && let Some(&id) = tree.parent_node().children().get(pos)
+                {
+                    tree.parent_node().set_active_descendant(id);
+                }
+            })
             .when(!self.sheet.ranked.is_empty(), |body| {
                 body.track_focus(&self.results_focus)
             })
+    }
+
+    pub(super) fn palette_active_announcement(&self) -> String {
+        if !self.sheet.browsed {
+            return String::new();
+        }
+        let catalog = &self.sheet.catalog;
+        let Some(row) = self.sheet.ranked.get(self.sheet.cursor) else {
+            return catalog.tr_args("search.nothing_matches", &[&self.sheet.query]);
+        };
+        let label = row.label.resolve(catalog);
+        let place = row.where_.resolve(catalog);
+        let reason = row.reason.resolve(catalog);
+        let keys = self
+            .sheet
+            .result_keys(self.sheet.cursor)
+            .trim_matches(|ch| matches!(ch, '\u{2066}'..='\u{2069}'));
+        let name = if place.is_empty() {
+            label
+        } else {
+            format!(
+                "{label} {}",
+                catalog.tr_args("settings.sheet.in", &[&place])
+            )
+        };
+        let parts: Vec<&str> = [
+            Some(name.as_str()),
+            (row.disabled && !reason.is_empty()).then_some(reason.as_str()),
+            (!keys.is_empty()).then_some(keys),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        parts.join(", ")
     }
 }

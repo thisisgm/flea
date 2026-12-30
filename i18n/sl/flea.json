@@ -3168,5 +3168,14 @@
   "jump.label": "Skoči na",
   "keys.action.jumpTo": "Skoči na",
   "keys.action.nextJumpMatch": "Naslednje ujemanje",
-  "keys.action.prevJumpMatch": "Prejšnje ujemanje skoka"
+  "keys.action.prevJumpMatch": "Prejšnje ujemanje skoka",
+  "palette.reason.pdf_only": "Samo v predogledu PDF",
+  "emblem.synced": "Sinhronizirano",
+  "emblem.syncing": "Sinhronizacija",
+  "emblem.partial": "Delno",
+  "emblem.conflict": "Spor",
+  "emblem.excluded": "Izključeno",
+  "emblem.shared": "V skupni rabi",
+  "emblem.error": "Napaka",
+  "emblem.locked": "Zaklenjeno"
 }

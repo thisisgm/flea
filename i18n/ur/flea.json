@@ -2936,5 +2936,14 @@
   "jump.label": "یہاں جائیں",
   "keys.action.jumpTo": "یہاں جائیں",
   "keys.action.nextJumpMatch": "اگلا جمپ میچ",
-  "keys.action.prevJumpMatch": "پچھلا جمپ میچ"
+  "keys.action.prevJumpMatch": "پچھلا جمپ میچ",
+  "palette.reason.pdf_only": "صرف PDF پیش نظارہ میں",
+  "emblem.synced": "ہم آہنگ شدہ",
+  "emblem.syncing": "ہم آہنگ ہو رہا ہے",
+  "emblem.partial": "جزوی",
+  "emblem.conflict": "تضاد",
+  "emblem.excluded": "خارج شدہ",
+  "emblem.shared": "مشترکہ",
+  "emblem.error": "خرابی",
+  "emblem.locked": "مقفل"
 }

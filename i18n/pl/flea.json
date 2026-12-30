@@ -2,7 +2,7 @@
   "keys.label.35d0cc8746d0": "Tło podglądu",
   "keys.action.previewBackground": "Tło",
   "keys.action.clearSelection": "Wyczyść zaznaczenie",
-  "keys.action.clearTags": "Usuń etykiety",
+  "keys.action.clearTags": "Usuń tagi",
   "keys.action.compressPassword": "Skompresuj z hasłem",
   "keys.action.sortCreated": "Sortuj według daty utworzenia",
   "keys.action.sortKind": "Sortuj według typu",
@@ -3168,5 +3168,14 @@
   "jump.label": "Skocz do",
   "keys.action.jumpTo": "Skocz do",
   "keys.action.nextJumpMatch": "Następne dopasowanie",
-  "keys.action.prevJumpMatch": "Poprzednie dopasowanie"
+  "keys.action.prevJumpMatch": "Poprzednie dopasowanie",
+  "palette.reason.pdf_only": "Tylko w podglądzie PDF",
+  "emblem.synced": "Zsynchronizowano",
+  "emblem.syncing": "Synchronizowanie",
+  "emblem.partial": "Częściowo",
+  "emblem.conflict": "Konflikt",
+  "emblem.excluded": "Wykluczono",
+  "emblem.shared": "Udostępniono",
+  "emblem.error": "Błąd",
+  "emblem.locked": "Zablokowano"
 }

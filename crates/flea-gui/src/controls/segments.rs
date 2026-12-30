@@ -137,9 +137,10 @@ impl SegmentedTrack {
     }
 
     pub fn label_width(label: &str, face: &crate::list::Typeface, window: &Window) -> f32 {
+        let shaped = bidi_segment_label(label);
         let width = |weight| {
             let run = gpui::TextRun {
-                len: label.len(),
+                len: shaped.len(),
                 font: gpui::Font {
                     weight,
                     ..face.font.clone()
@@ -152,7 +153,12 @@ impl SegmentedTrack {
             f32::from(
                 window
                     .text_system()
-                    .shape_line(label.to_owned().into(), face.caption, &[run], None)
+                    .shape_line(
+                        shaped.as_ref().to_owned().into(),
+                        face.caption,
+                        &[run],
+                        None,
+                    )
                     .width(),
             )
         };
@@ -161,6 +167,10 @@ impl SegmentedTrack {
 
     // Let the wider weight size the shared cell, even inside an auto-sized well.
     pub fn label(label: SharedString, selected: bool) -> Div {
+        let shaped: SharedString = match bidi_segment_label(label.as_ref()) {
+            std::borrow::Cow::Borrowed(_) => label,
+            std::borrow::Cow::Owned(text) => text.into(),
+        };
         let layer = |weight, visible: bool| {
             div()
                 .col_start(1)
@@ -169,7 +179,7 @@ impl SegmentedTrack {
                 .text_center()
                 .font_weight(weight)
                 .when(!visible, |text: Div| text.invisible())
-                .child(label.clone())
+                .child(shaped.clone())
         };
         div()
             .grid()
@@ -177,6 +187,34 @@ impl SegmentedTrack {
             .grid_rows(1)
             .child(layer(FontWeight::NORMAL, !selected))
             .child(layer(FontWeight::BOLD, selected))
+    }
+}
+
+/// Anchor a segment label that begins with digits and continues with RTL script so
+/// leading numbers shape cleanly at the start of an RTL paragraph instead of being dropped.
+pub(crate) fn bidi_segment_label(label: &str) -> std::borrow::Cow<'_, str> {
+    use unicode_bidi::{bidi_class, BidiClass};
+    let Some(first) = label.chars().next() else {
+        return std::borrow::Cow::Borrowed(label);
+    };
+    if !matches!(bidi_class(first), BidiClass::EN | BidiClass::AN) {
+        return std::borrow::Cow::Borrowed(label);
+    }
+    let rtl = label
+        .chars()
+        .find_map(|ch| match bidi_class(ch) {
+            BidiClass::R | BidiClass::AL => Some(true),
+            BidiClass::L => Some(false),
+            _ => None,
+        })
+        .unwrap_or(false);
+    if rtl {
+        let mut out = String::with_capacity(label.len() + 3);
+        out.push('\u{200f}');
+        out.push_str(label);
+        std::borrow::Cow::Owned(out)
+    } else {
+        std::borrow::Cow::Borrowed(label)
     }
 }
 

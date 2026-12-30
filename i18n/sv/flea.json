@@ -2936,5 +2936,14 @@
   "jump.label": "Hoppa till",
   "keys.action.jumpTo": "Hoppa till",
   "keys.action.nextJumpMatch": "Nästa hoppträff",
-  "keys.action.prevJumpMatch": "Föregående hoppträff"
+  "keys.action.prevJumpMatch": "Föregående hoppträff",
+  "palette.reason.pdf_only": "Endast i PDF-förhandsvisning",
+  "emblem.synced": "Synkroniserad",
+  "emblem.syncing": "Synkroniserar",
+  "emblem.partial": "Delvis",
+  "emblem.conflict": "Konflikt",
+  "emblem.excluded": "Undantagen",
+  "emblem.shared": "Delad",
+  "emblem.error": "Fel",
+  "emblem.locked": "Låst"
 }

@@ -2936,5 +2936,14 @@
   "jump.label": "Tumalon sa",
   "keys.action.jumpTo": "Tumalon sa",
   "keys.action.nextJumpMatch": "Susunod na tugma",
-  "keys.action.prevJumpMatch": "Nakaraang tugma"
+  "keys.action.prevJumpMatch": "Nakaraang tugma",
+  "palette.reason.pdf_only": "Para sa PDF preview lang",
+  "emblem.synced": "Naka-sync",
+  "emblem.syncing": "Nagsi-sync",
+  "emblem.partial": "Bahagya",
+  "emblem.conflict": "Salungatan",
+  "emblem.excluded": "Hindi kasama",
+  "emblem.shared": "Ibinahagi",
+  "emblem.error": "Mali",
+  "emblem.locked": "Naka-lock"
 }

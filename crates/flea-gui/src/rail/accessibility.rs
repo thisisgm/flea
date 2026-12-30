@@ -238,12 +238,12 @@ fn row_node(
         RowMark::Square(flea::ui_logic_rail_places::rail::Square::Off) => Some(false),
         _ => None,
     };
-    if let Some(mounted) = row.mounted {
-        node.set_description(catalog.tr(if mounted {
+    let state = if let Some(mounted) = row.mounted {
+        Some(catalog.tr(if mounted {
             "device.state.mounted"
         } else {
             "device.state.unmounted"
-        }));
+        }))
     } else if let Some(active) = square {
         let key = match (group, active) {
             (Group::Plugin, true) => "tailnet.state.online",
@@ -251,7 +251,20 @@ fn row_node(
             (_, true) => "device.state.mounted",
             (_, false) => "device.state.unmounted",
         };
-        node.set_description(catalog.tr(key));
+        Some(catalog.tr(key))
+    } else {
+        None
+    };
+    let usage = row
+        .usage
+        .as_ref()
+        .map(|usage| usage.label.as_str())
+        .filter(|label| !label.is_empty());
+    match (state.as_deref(), usage) {
+        (Some(state), Some(usage)) => node.set_description(format!("{state}, {usage}")),
+        (Some(state), None) => node.set_description(state),
+        (None, Some(usage)) => node.set_description(usage),
+        (None, None) => {}
     }
     let current = model.lit == Some(row.index);
     node.set_selected(current);

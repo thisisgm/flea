@@ -2936,5 +2936,14 @@
   "jump.label": "Ruka hadi",
   "keys.action.jumpTo": "Ruka hadi",
   "keys.action.nextJumpMatch": "Mechi inayofuata",
-  "keys.action.prevJumpMatch": "Mechi iliyotangulia"
+  "keys.action.prevJumpMatch": "Mechi iliyotangulia",
+  "palette.reason.pdf_only": "Onyesho la PDF pekee",
+  "emblem.synced": "Imesawazishwa",
+  "emblem.syncing": "Inasawazisha",
+  "emblem.partial": "Kwa sehemu",
+  "emblem.conflict": "Mgongano",
+  "emblem.excluded": "Imetengwa",
+  "emblem.shared": "Imeshirikiwa",
+  "emblem.error": "Hitilafu",
+  "emblem.locked": "Imefungwa"
 }

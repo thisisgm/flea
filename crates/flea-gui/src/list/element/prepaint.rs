@@ -126,6 +126,7 @@ impl ListElement {
             crate::g2::plugins::custom_icons::Frame::new(self.icon_path.as_deref(), cx);
         let mut row_emblems =
             crate::g2::plugins::emblems::Frame::new(self.icon_path.as_deref(), cx);
+        let (_, emblem_max_count) = crate::g2::plugins::emblems::settings(cx);
         for view_at in first..last.max(first) {
             let index = self.shown.as_ref().map_or(view_at, |rows| rows[view_at]);
             let marks = self.states.row(index, held.listing);
@@ -145,9 +146,6 @@ impl ListElement {
                 });
                 continue;
             };
-            if self.accessible_path.is_some() {
-                self.record_accessible_row(accessible, facts, (view_at, index), marks, metrics.row);
-            }
             let drop = drop_box.and_then(|(at, _, _, cells)| cells.filter(|_| at == index));
             // A held clipboard or walk is looked up once per change or per entered row, never on a still frame.
             let resolve = || {
@@ -208,6 +206,18 @@ impl ListElement {
             }
             let plugin_icon = row_icons.row(Some(facts), picture.is_some(), cx);
             let emblems = row_emblems.row(&facts.name, facts.emblems, cx);
+            if self.accessible_path.is_some() {
+                let shown =
+                    flea::ui_logic_plugin_settings::emblems::clamp_pair(emblems, emblem_max_count);
+                self.record_accessible_row(
+                    accessible,
+                    facts,
+                    (view_at, index),
+                    marks,
+                    (shown, &view.words),
+                    metrics.row,
+                );
+            }
             visible.push(Shown {
                 index,
                 view: view_at,

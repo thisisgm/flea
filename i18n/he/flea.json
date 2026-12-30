@@ -3052,5 +3052,14 @@
   "jump.label": "קפיצה אל",
   "keys.action.jumpTo": "קפיצה אל",
   "keys.action.nextJumpMatch": "התאמת הקפיצה הבאה",
-  "keys.action.prevJumpMatch": "התאמת הקפיצה הקודמת"
+  "keys.action.prevJumpMatch": "התאמת הקפיצה הקודמת",
+  "palette.reason.pdf_only": "בתצוגה מקדימה של PDF בלבד",
+  "emblem.synced": "מסונכרן",
+  "emblem.syncing": "מסנכרן",
+  "emblem.partial": "חלקי",
+  "emblem.conflict": "התנגשות",
+  "emblem.excluded": "מוחרג",
+  "emblem.shared": "משותף",
+  "emblem.error": "שגיאה",
+  "emblem.locked": "נעול"
 }

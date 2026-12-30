@@ -3052,5 +3052,14 @@
   "jump.label": "Peršokti į",
   "keys.action.jumpTo": "Peršokti į",
   "keys.action.nextJumpMatch": "Kitas šuolio atitikmuo",
-  "keys.action.prevJumpMatch": "Ankstesnis atitikmuo"
+  "keys.action.prevJumpMatch": "Ankstesnis atitikmuo",
+  "palette.reason.pdf_only": "Tik PDF peržiūroje",
+  "emblem.synced": "Sinchronizuota",
+  "emblem.syncing": "Sinchronizuojama",
+  "emblem.partial": "Dalinis",
+  "emblem.conflict": "Konfliktas",
+  "emblem.excluded": "Išskirta",
+  "emblem.shared": "Bendrinama",
+  "emblem.error": "Klaida",
+  "emblem.locked": "Užrakinta"
 }

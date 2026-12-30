@@ -2936,5 +2936,14 @@
   "jump.label": "Şuraya atla",
   "keys.action.jumpTo": "Şuraya atla",
   "keys.action.nextJumpMatch": "Sonraki eşleşme",
-  "keys.action.prevJumpMatch": "Önceki atlama eşleşmesi"
+  "keys.action.prevJumpMatch": "Önceki atlama eşleşmesi",
+  "palette.reason.pdf_only": "Yalnızca PDF önizlemesinde",
+  "emblem.synced": "Eşitlendi",
+  "emblem.syncing": "Eşitleniyor",
+  "emblem.partial": "Kısmi",
+  "emblem.conflict": "Çakışma",
+  "emblem.excluded": "Hariç tutuldu",
+  "emblem.shared": "Paylaşıldı",
+  "emblem.error": "Hata",
+  "emblem.locked": "Kilitli"
 }

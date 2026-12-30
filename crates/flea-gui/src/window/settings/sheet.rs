@@ -120,7 +120,11 @@ impl Shell {
                     Eligibility::CAN_FORWARD,
                     !host.nav.history.paths(Stack::Forward).is_empty(),
                 );
-                let preview_ctx = host.preview.as_ref().map(|p| p.read(cx).key_context());
+                let preview_ctx = host
+                    .preview
+                    .as_ref()
+                    .filter(|p| p.read(cx).visible)
+                    .map(|p| p.read(cx).key_context());
                 elig.set(
                     Eligibility::HAS_PREVIEW,
                     preview_ctx.is_some() || self.quick_look_open(cx),

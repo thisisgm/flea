@@ -3052,5 +3052,14 @@
   "jump.label": "Přejít na",
   "keys.action.jumpTo": "Přejít na",
   "keys.action.nextJumpMatch": "Další shoda skoku",
-  "keys.action.prevJumpMatch": "Předchozí shoda skoku"
+  "keys.action.prevJumpMatch": "Předchozí shoda skoku",
+  "palette.reason.pdf_only": "Pouze v náhledu PDF",
+  "emblem.synced": "Synchronizováno",
+  "emblem.syncing": "Synchronizace",
+  "emblem.partial": "Částečné",
+  "emblem.conflict": "Konflikt",
+  "emblem.excluded": "Vyloučeno",
+  "emblem.shared": "Sdíleno",
+  "emblem.error": "Chyba",
+  "emblem.locked": "Zamčeno"
 }

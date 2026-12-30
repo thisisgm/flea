@@ -2820,5 +2820,14 @@
   "jump.label": "跳转到",
   "keys.action.jumpTo": "跳转到",
   "keys.action.nextJumpMatch": "下一个跳转匹配",
-  "keys.action.prevJumpMatch": "上一个跳转匹配"
+  "keys.action.prevJumpMatch": "上一个跳转匹配",
+  "palette.reason.pdf_only": "仅限 PDF 预览",
+  "emblem.synced": "已同步",
+  "emblem.syncing": "正在同步",
+  "emblem.partial": "部分同步",
+  "emblem.conflict": "冲突",
+  "emblem.excluded": "已排除",
+  "emblem.shared": "已共享",
+  "emblem.error": "错误",
+  "emblem.locked": "已锁定"
 }

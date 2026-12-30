@@ -357,19 +357,7 @@ impl Element for GridElement {
                     let cell = bounds_of(origin, drawn.cell);
                     super::drop::paint(cell, &ink, drawn.selected, window);
                 }
-                for wash in drawn.washes.as_deref().unwrap_or_default() {
-                    let at = Rect {
-                        x: drawn.caption.x + wash.x,
-                        y: drawn.caption.y + wash.y,
-                        ..*wash
-                    };
-                    let tint = if drawn.selected {
-                        ink.selection.matched
-                    } else {
-                        ink.accent.opacity(MATCH_WASH)
-                    };
-                    window.paint_quad(fill(bounds_of(origin, at), tint));
-                }
+                Self::paint_match_washes(drawn, origin, &ink, window);
             }
             // One layer for every picture, mark and glyph, so the scene orders the whole grid once rather than once a tile.
             window.paint_layer(|window| {

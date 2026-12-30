@@ -218,6 +218,8 @@ impl SettingsView {
         let focused = host.input_focus(window).is_focused(window) && window.is_window_active();
         let colors = ink.controls;
         let icon = search_icon(colors);
+        let focus_view = view.downgrade();
+        let input = Field::mount(view, host, typeface, true, window, placeholder);
         let placeholder = placeholder
             .filter(|_| clear.is_none())
             .map(|label| gpui::SharedString::from(label.to_owned()));
@@ -235,8 +237,6 @@ impl SettingsView {
             )
             .child(inherited_mark("x", s.of(12.)))
         });
-        let focus_view = view.downgrade();
-        let input = Field::mount(view, host, typeface, true, window, None);
         let field = div()
             .h(px(s.search_height()))
             .flex()

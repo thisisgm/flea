@@ -2936,5 +2936,14 @@
   "jump.label": "यहाँ जाएँ",
   "keys.action.jumpTo": "यहाँ जाएँ",
   "keys.action.nextJumpMatch": "अगला जंप मिलान",
-  "keys.action.prevJumpMatch": "पिछला जंप मिलान"
+  "keys.action.prevJumpMatch": "पिछला जंप मिलान",
+  "palette.reason.pdf_only": "केवल PDF पूर्वावलोकन में",
+  "emblem.synced": "सिंक किया गया",
+  "emblem.syncing": "सिंक हो रहा है",
+  "emblem.partial": "आंशिक",
+  "emblem.conflict": "विरोध",
+  "emblem.excluded": "बाहर रखा गया",
+  "emblem.shared": "साझा किया गया",
+  "emblem.error": "त्रुटि",
+  "emblem.locked": "लॉक किया गया"
 }

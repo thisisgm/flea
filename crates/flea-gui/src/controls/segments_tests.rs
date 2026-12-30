@@ -195,3 +195,61 @@ fn borderless_track_keeps_stops_stable_and_paints_pointer_feedback(cx: &mut Test
         }));
     }
 }
+
+#[test]
+fn persian_and_rtl_leading_digit_segments_keep_digits_in_shaping_and_layout() {
+    let fa_160 = "\u{06f1}\u{06f6}\u{06f0} \u{067e}\u{06cc}\u{06a9}\u{0633}\u{0644}";
+    let fa_224 = "\u{06f2}\u{06f2}\u{06f4} \u{067e}\u{06cc}\u{06a9}\u{0633}\u{0644}";
+    let latin_224 = "224 \u{067e}\u{06cc}\u{06a9}\u{0633}\u{0644}";
+    let word_only = "\u{067e}\u{06cc}\u{06a9}\u{0633}\u{0644}";
+
+    assert!(bidi_segment_label(fa_160).starts_with('\u{200f}'));
+    assert!(bidi_segment_label(latin_224).starts_with('\u{200f}'));
+    assert_eq!(bidi_segment_label("160 px").as_ref(), "160 px");
+    assert_eq!(bidi_segment_label(word_only).as_ref(), word_only);
+
+    let mut app = crate::list::bench::real_cx();
+    let (_view, mut cx) = app.add_window_view(|_, _| gpui::Empty);
+    let face = crate::list::bench::bench_typeface();
+    cx.update(|window, _| {
+        let bare_w = SegmentedTrack::label_width(word_only, &face, window);
+        for sample in [fa_160, fa_224, latin_224] {
+            let shaped = bidi_segment_label(sample);
+            let run = gpui::TextRun {
+                len: shaped.len(),
+                font: face.font.clone(),
+                ..Default::default()
+            };
+            let line = window
+                .text_system()
+                .shape_line(shaped.as_ref().to_owned().into(), face.caption, &[run], None);
+            let total_glyphs: usize = line.runs.iter().map(|r| r.glyphs.len()).sum();
+            assert!(
+                total_glyphs >= 4,
+                "{sample:?}: digits missing from shaped runs ({total_glyphs} glyphs)"
+            );
+            let full_w = SegmentedTrack::label_width(sample, &face, window);
+            assert!(
+                full_w > bare_w + 5.,
+                "{sample:?}: width {full_w} should exceed bare word {bare_w}"
+            );
+        }
+        // Also verify picker.browser.selected_none ("0 selected" in Persian) keeps its leading digit.
+        let none = "\u{06f0} \u{0627}\u{0646}\u{062a}\u{062e}\u{0627}\u{0628}\u{200c}\u{0634}\u{062f}\u{0647}";
+        let run = gpui::TextRun {
+            len: none.len(),
+            font: face.font.clone(),
+            ..Default::default()
+        };
+        let line = window
+            .text_system()
+            .shape_line(none.into(), face.caption, &[run], None);
+        assert!(
+            line.runs
+                .iter()
+                .flat_map(|r| &r.glyphs)
+                .any(|g| g.index == 0),
+            "picker.browser.selected_none must retain its leading Persian digit"
+        );
+    });
+}

@@ -1,0 +1,154 @@
+//! Narrow Settings (560x740 text 20) choice recognizability and Persian Display digit formatting tests.
+use super::{
+    panel::Panel,
+    seams::{Facts, MemoryStore},
+    view::SettingsView,
+};
+use crate::{list::bench, window::window_controls::tests::drive::catalog};
+use flea::jsondoc::Json;
+use flea::ui_logic_settings_pages::pages::{display_rows, scale_label, State};
+use gpui::{px, size};
+use std::borrow::Cow;
+
+#[test]
+fn narrow_settings_560_text20_keeps_folder_size_and_choices_recognizable() {
+    let mut app = bench::real_cx();
+    app.update(|cx| {
+        cx.text_system()
+            .add_fonts(vec![Cow::Borrowed(
+                include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice(),
+            )])
+            .unwrap();
+    });
+
+    for locale in ["da", "no", "th", "pseudo"] {
+        for folder_size in ["size", "items"] {
+            let settings = flea::jsondoc::parse(&format!(
+                r#"{{"folderSize":"{folder_size}","rememberPerFolder":"both","density":"comfortable","columnsLimit":3}}"#
+            ))
+            .unwrap();
+            let cat = if locale == "pseudo" {
+                catalog("pseudo")
+            } else {
+                crate::row::fit_tests::catalog(locale)
+            };
+            let mut panel = Panel::new(Box::new(MemoryStore::new(settings)), Facts::default(), cat);
+            panel.show_section("view");
+            let (view, mut cx) = app.add_window_view(|window, cx| {
+                window.activate_window();
+                let mut view = SettingsView::new(panel, cx);
+                view.typeface = bench::bench_typeface().at_base(20);
+                view
+            });
+            cx.simulate_resize(size(px(560.), px(740.)));
+            cx.update(|window, cx| window.draw(cx));
+
+            for id in ["folderSize", "rememberPerFolder", "density", "columnsLimit"] {
+                let value_sel = format!("settings-value-{id}");
+                let label_sel = format!("settings-label-{id}");
+                let value_bounds = cx.debug_bounds(Box::leak(value_sel.into_boxed_str()));
+                let label_bounds = cx
+                    .debug_bounds(Box::leak(label_sel.into_boxed_str()))
+                    .unwrap_or_else(|| panic!("{locale} {folder_size} missing label {id}"));
+                cx.update(|window, cx| {
+                    let view = view.read(cx);
+                    let row = view
+                        .panel
+                        .rows
+                        .iter()
+                        .find(|r| r.id == id)
+                        .expect("view choice row");
+                    let segment = view.fits(row, view.panel.pane.0, window);
+                    if segment {
+                        return;
+                    }
+                    let room = view.room(row, false, view.panel.pane.0, window);
+                    let value_text = row.value.resolve(&view.panel.catalog);
+                    let vbounds = value_bounds
+                        .unwrap_or_else(|| panic!("{locale} {folder_size} missing value {id}"));
+                    let needed = view.shaped(value_text.clone(), view.typeface.body, window);
+                    if room.stacked {
+                        assert!(
+                            f32::from(vbounds.size.width) >= 120.,
+                            "{locale} {folder_size} {id} stacked value too narrow: {vbounds:?}"
+                        );
+                        assert!(
+                            label_bounds.bottom() <= vbounds.top(),
+                            "{locale} {folder_size} {id} value should sit under label"
+                        );
+                    } else {
+                        assert!(
+                            f32::from(vbounds.size.width) >= needed.min(80.),
+                            "{locale} {folder_size} {id} unstacked value collapsed: {vbounds:?} vs {needed}"
+                        );
+                    }
+                    let row_box = view.probe.bounds(&format!("row:{id}")).unwrap();
+                    assert!(
+                        vbounds.bottom() <= row_box.bottom() + px(0.5),
+                        "{locale} {folder_size} {id} value overflows row"
+                    );
+                });
+            }
+            cx.update(|window, _| window.remove_window());
+        }
+    }
+
+    // Normal English 1280 and 560 at text 14 keep single-line (unstacked) Folder size.
+    for width in [1280., 560.] {
+        let mut panel = Panel::new(
+            Box::new(MemoryStore::new(Json::Null)),
+            Facts::default(),
+            super::tests::english(),
+        );
+        panel.show_section("view");
+        let (view, mut cx) = app.add_window_view(|window, cx| {
+            window.activate_window();
+            let mut view = SettingsView::new(panel, cx);
+            view.typeface = bench::bench_typeface().at_base(14);
+            view
+        });
+        cx.simulate_resize(size(px(width), px(740.)));
+        cx.update(|window, cx| window.draw(cx));
+        cx.update(|window, cx| {
+            let view = view.read(cx);
+            let row = view
+                .panel
+                .rows
+                .iter()
+                .find(|r| r.id == "folderSize")
+                .unwrap();
+            let segment = view.fits(row, view.panel.pane.0, window);
+            let room = view.room(row, segment, view.panel.pane.0, window);
+            assert!(!room.stacked, "en {width} text 14 must stay unstacked");
+        });
+        cx.update(|window, _| window.remove_window());
+    }
+}
+
+#[test]
+fn persian_display_page_formats_effective_size_and_scale_with_persian_digits() {
+    let fa = crate::row::fit_tests::catalog("fa");
+    let en = super::tests::english();
+    let data = Json::Null;
+    let mut state = State::new(&data);
+    state.base_size = 14;
+    state.monitor_scale = 1.0;
+    state.hyprland_session = true;
+    state.hypr_animations = true;
+    state.preset = "default";
+    let rows = display_rows(&state);
+    let effective = rows.iter().find(|r| r.id == "textEffective").unwrap();
+    assert_eq!(
+        effective.value.resolve(&fa),
+        "\u{2068}\u{06f1}\u{06f4}\u{2069} \u{067e}\u{06cc}\u{06a9}\u{0633}\u{0644}"
+    );
+    assert_eq!(effective.value.resolve(&en), "14 px");
+
+    assert_eq!(scale_label(1.0).resolve(&fa), "\u{06f1}x");
+    assert_eq!(
+        scale_label(1.25).resolve(&fa),
+        "\u{06f1}\u{066b}\u{06f2}\u{06f5}x"
+    );
+    assert_eq!(scale_label(1.0).resolve(&en), "1x");
+    assert_eq!(scale_label(1.25).resolve(&en), "1.25x");
+}

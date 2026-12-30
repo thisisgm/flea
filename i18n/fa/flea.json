@@ -2936,5 +2936,14 @@
   "jump.label": "پرش به",
   "keys.action.jumpTo": "پرش به",
   "keys.action.nextJumpMatch": "تطابق بعدی پرش",
-  "keys.action.prevJumpMatch": "تطابق قبلی پرش"
+  "keys.action.prevJumpMatch": "تطابق قبلی پرش",
+  "palette.reason.pdf_only": "فقط در پیش‌نمایش PDF",
+  "emblem.synced": "همگام‌سازی شده",
+  "emblem.syncing": "در حال همگام‌سازی",
+  "emblem.partial": "ناقص",
+  "emblem.conflict": "تعارض",
+  "emblem.excluded": "مستثنا",
+  "emblem.shared": "اشتراک‌گذاری شده",
+  "emblem.error": "خطا",
+  "emblem.locked": "قفل‌شده"
 }

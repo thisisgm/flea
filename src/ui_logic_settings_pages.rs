@@ -41,6 +41,10 @@ pub enum Text {
     // Items joined by the catalog's list separator.
     List(Vec<Text>),
     Data(String),
+    // A numeric literal localized via Locale::localize_number on resolution.
+    Number(String),
+    // A scale factor formatted as "<localized-number>x".
+    Scale(String),
     // A key as the preset spells it, isolated for right-to-left text when resolved.
     Keycap(String),
 }
@@ -50,6 +54,14 @@ impl Text {
         Text::Data(value.into())
     }
 
+    pub fn number(value: impl Into<String>) -> Self {
+        Text::Number(value.into())
+    }
+
+    pub fn scale(value: impl Into<String>) -> Self {
+        Text::Scale(value.into())
+    }
+
     pub fn args(key: &'static str, args: Vec<Text>) -> Self {
         Text::Args(key, args)
     }
@@ -57,7 +69,9 @@ impl Text {
     pub fn is_empty(&self) -> bool {
         match self {
             Text::Empty => true,
-            Text::Data(value) | Text::Keycap(value) => value.is_empty(),
+            Text::Data(value) | Text::Number(value) | Text::Scale(value) | Text::Keycap(value) => {
+                value.is_empty()
+            }
             _ => false,
         }
     }
@@ -89,6 +103,8 @@ impl Text {
             }
             Text::List(items) => all(items).join(&i18n.tr("settings.list.separator")),
             Text::Data(value) => value.clone(),
+            Text::Number(value) => i18n.locale().localize_number(value),
+            Text::Scale(value) => format!("{}x", i18n.locale().localize_number(value)),
             Text::Keycap(keys) => i18n.keycap(keys),
         }
     }

@@ -3052,5 +3052,14 @@
   "jump.label": "Pārlēkt uz",
   "keys.action.jumpTo": "Pārlēkt uz",
   "keys.action.nextJumpMatch": "Nākamā atbilstība",
-  "keys.action.prevJumpMatch": "Iepriekšējā atbilstība"
+  "keys.action.prevJumpMatch": "Iepriekšējā atbilstība",
+  "palette.reason.pdf_only": "Tikai PDF priekšskatījumā",
+  "emblem.synced": "Sinhronizēts",
+  "emblem.syncing": "Sinhronizē",
+  "emblem.partial": "Daļējs",
+  "emblem.conflict": "Konflikts",
+  "emblem.excluded": "Izslēgts",
+  "emblem.shared": "Kopīgots",
+  "emblem.error": "Kļūda",
+  "emblem.locked": "Bloķēts"
 }

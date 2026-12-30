@@ -4,7 +4,7 @@ use crate::{
     row::cache::Prepared,
 };
 use flea::protocol::RowFacts;
-use gpui::{fill, point, Bounds, Hsla, Pixels, Window};
+use gpui::{fill, point, size, Bounds, ContentMask, Hsla, Pixels, Window};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn paint_match_washes(
@@ -22,19 +22,29 @@ pub(super) fn paint_match_washes(
     let line = prepared.name.line();
     let step = facts.map_or(0., |row| list::outline::indent(row, metrics));
     let x = left + gpui::px(layout.name.x + step);
-    let limit = left + gpui::px(layout.name.x + layout.name.width);
+    let slot_width = gpui::px((layout.name.width - step).max(0.));
     let height = line.ascent + line.descent;
     let y = top + (gpui::px(row) - height) / 2.;
-    for &(run_start, run_end) in &prepared.washes {
-        let from = (x + run_start).min(limit);
-        let to = (x + run_end).min(limit);
-        window.paint_quad(fill(
-            Bounds::from_corners(point(from, y), point(to, y + height)),
-            if state.selected {
-                selected_matched
-            } else {
-                palette.accent.opacity(MATCH_WASH)
-            },
-        ));
-    }
+    let clip = Bounds::new(point(x, y), size(slot_width, height));
+    let line_bounds = Bounds::new(point(x, y), size(line.width, height));
+    let tint = if state.selected {
+        selected_matched
+    } else {
+        palette.accent.opacity(MATCH_WASH)
+    };
+    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+        window.with_unmirrored(line_bounds, |window| {
+            for &(run_start, run_end) in &prepared.washes {
+                if run_end > run_start {
+                    window.paint_quad(fill(
+                        Bounds::from_corners(
+                            point(x + run_start, y),
+                            point(x + run_end, y + height),
+                        ),
+                        tint,
+                    ));
+                }
+            }
+        });
+    });
 }

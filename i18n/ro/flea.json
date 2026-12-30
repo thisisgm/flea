@@ -3052,5 +3052,14 @@
   "jump.label": "Sari la",
   "keys.action.jumpTo": "Sari la",
   "keys.action.nextJumpMatch": "Potrivirea următoare",
-  "keys.action.prevJumpMatch": "Potrivirea anterioară"
+  "keys.action.prevJumpMatch": "Potrivirea anterioară",
+  "palette.reason.pdf_only": "Doar în previzualizarea PDF",
+  "emblem.synced": "Sincronizat",
+  "emblem.syncing": "Se sincronizează",
+  "emblem.partial": "Parțial",
+  "emblem.conflict": "Conflict",
+  "emblem.excluded": "Exclus",
+  "emblem.shared": "Partajat",
+  "emblem.error": "Eroare",
+  "emblem.locked": "Blocat"
 }

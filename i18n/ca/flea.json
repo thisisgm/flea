@@ -3052,5 +3052,14 @@
   "jump.label": "Salta a",
   "keys.action.jumpTo": "Salta a",
   "keys.action.nextJumpMatch": "Coincidència següent",
-  "keys.action.prevJumpMatch": "Coincidència anterior"
+  "keys.action.prevJumpMatch": "Coincidència anterior",
+  "palette.reason.pdf_only": "Només en previsualització PDF",
+  "emblem.synced": "Sincronitzat",
+  "emblem.syncing": "Sincronitzant",
+  "emblem.partial": "Parcial",
+  "emblem.conflict": "Conflicte",
+  "emblem.excluded": "Exclòs",
+  "emblem.shared": "Compartit",
+  "emblem.error": "Error",
+  "emblem.locked": "Bloquejat"
 }
