@@ -99,15 +99,6 @@ impl Cache {
         if self.retired.len() > ROW_CAP { self.discard_descriptor(); } else { self.clear_rows(); }
     }
 
-    fn clear_rows(&mut self) {
-        self.reuse_rendered = false;
-        self.linked.clear();
-        self.inodes.clear();
-        self.entries.clear();
-        self.requested.clear();
-        self.bytes = 0;
-    }
-
     // Closing the descriptor drops every watch and its pending acknowledgment.
     fn discard_descriptor(&mut self) {
         super::searchrowinodes::close_later(self.fd.take(), #[cfg(test)] &self.counts);
@@ -160,15 +151,17 @@ impl Cache {
             use std::os::unix::ffi::OsStrExt;
             let name = &bytes[at - len..at];
             let end = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+            let armed = self.inodes.is_armed();
             for (parent, &watch) in &self.watches {
                 if watch == wd {
                     let changed = parent.join(std::ffi::OsStr::from_bytes(&name[..end]));
+                    Self::invalidate_entry_paths(&mut self.entries, parent, &changed, self.published_generation, &mut self.inode_evictions, armed);
                     if mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO) != 0 {
                         self.inodes.invalidate(&changed);
                     }
-                    Self::invalidate_entry_paths(&mut self.entries, parent, &changed, self.published_generation, &mut self.inode_evictions);
                 }
             }
+            if armed && !self.inodes.is_armed() { self.lose_inode_proof(armed); }
         }
         if at != bytes.len() { self.clear_after_watch_loss(); return false; }
         self.recount();
@@ -263,9 +256,10 @@ impl Cache {
             // Catch changes during the handoff before reusing facts or reading a miss.
             self.drain();
         }
+        let armed = self.inodes.is_armed();
         let change = self.inodes.cover_change(&self.requested);
-        self.invalidate_inode_changes(change);
-        self.entries.retain(|path, _| self.requested.contains(path));
+        self.invalidate_inode_changes(change, armed);
+        self.evict_unrequested();
         self.recount();
     }
 
@@ -321,9 +315,7 @@ impl Cache {
                     metas.push(entry.meta.clone());
                     continue;
                 }
-            if let Some(old) = self.entries.remove(&path) {
-                self.bytes = self.bytes.saturating_sub(old.bytes(&path));
-            }
+            self.evict_entry(&path);
             #[cfg(test)]
             { self.misses += 1; self.counts.misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
             let (mut fresh, _) = super::meta::stat_range(base, listing, row, 1);

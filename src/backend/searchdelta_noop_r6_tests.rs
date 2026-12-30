@@ -255,16 +255,9 @@ fn hidden_stage_rename_back_after_touch_cap_preserves_destination() {
 fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
     use crate::backend::{searchwatch::TOUCHED_CAP, windowreq};
 
-    if burst_after_rewrite.is_some() {
-        // Each create and close uses a queue slot, plus up to five staging events.
-        let required = 2 * TOUCHED_CAP + 5;
-        let capacity = std::fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
-            .ok()
-            .and_then(|value| value.trim().parse::<usize>().ok());
-        if capacity.is_none_or(|capacity| capacity < required) {
-            eprintln!("SKIP touch-cap saturation requires {required} queued events, found {capacity:?}");
-            return;
-        }
+    // Each create and close uses a queue slot, plus up to five staging events.
+    if burst_after_rewrite.is_some() && !super::queue_can_hold(2 * TOUCHED_CAP + 5, "touch-cap saturation") {
+        return;
     }
 
     for (before_bytes, after_bytes) in [("", ""), ("old", "new")] {

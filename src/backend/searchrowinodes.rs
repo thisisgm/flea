@@ -216,6 +216,10 @@ impl Inodes {
         }
     }
 
+    pub(super) fn is_armed(&self) -> bool {
+        self.fd.is_some()
+    }
+
     pub(crate) fn covered(&self, path: &Path) -> bool {
         self.fd.is_some() && self.paths.contains_key(path)
     }

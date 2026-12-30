@@ -1,8 +1,13 @@
 use super::{extend_search_listing, hold_thumbnail, refill_rows, statx, R2NoopHarness, TestDir};
 use super::super::finish_thumbnail;
-use crate::backend::searchdelta::apply_meta_delta;
+use crate::backend::searchdelta::{apply_meta_delta, noop_r2_tests::queue_can_hold};
 use crate::backend::searchwatch::Core;
 use std::{fs, os::unix::fs::MetadataExt, path::Path};
+
+const BACKLOG_READ_LIMIT: usize = 2;
+const BACKLOG_CLOSE_PAIRS: usize = 256;
+// The close pairs plus the alias delete, create and close.
+const BACKLOG_EVENTS: usize = 2 * BACKLOG_CLOSE_PAIRS + 3;
 
 #[derive(Clone, Copy)]
 enum FollowUp {
@@ -16,6 +21,9 @@ enum FollowUp {
 }
 
 fn assert_split_arrival(follow_up: FollowUp) {
+    if matches!(follow_up, FollowUp::Backlog) && !queue_can_hold(BACKLOG_EVENTS, "arrival backlog") {
+        return;
+    }
     let dir = TestDir::new("split-arrival");
     let needle = dir.isolated_file("needle.jpg", "old");
     dir.isolated_file("needle_z.jpg", "next");
@@ -58,10 +66,11 @@ fn assert_split_arrival(follow_up: FollowUp) {
     assert_eq!(fs::metadata(dir.join(alias)).expect("arriving alias").nlink(), original_links);
 
     if let Some(names) = &backlog {
-        // Alternating names defeats inotify coalescing. 4,096 272-byte events exceed 16 reads.
+        // Alternating names defeats coalescing. The 272-byte events fill two 64 KiB reads.
         let status = std::process::Command::new("sh")
-            .args(["-c", r#"i=0; while [ "$i" -lt 2048 ]; do : >> "$1"; : >> "$2"; i=$((i + 1)); done"#, "sh"])
+            .args(["-ec", r#"i=0; while [ "$i" -lt "$3" ]; do : >> "$1"; : >> "$2"; i=$((i + 1)); done"#, "sh"])
             .args(names.iter().map(|name| dir.join(name)))
+            .arg(BACKLOG_CLOSE_PAIRS.to_string())
             .status().expect("queue writable closes");
         assert!(status.success(), "{status}");
     }
@@ -87,18 +96,25 @@ fn assert_split_arrival(follow_up: FollowUp) {
     let calls = statx::calls::watch(dir.path());
     if matches!(follow_up, FollowUp::Interrupted) {
         Core::with_interrupted_reads(|| core.resolve_arrivals(&mut delta));
+    } else if backlog.is_some() {
+        Core::with_follow_up_read_limit(BACKLOG_READ_LIMIT, || core.resolve_arrivals(&mut delta));
     } else {
         core.resolve_arrivals(&mut delta);
     }
     if backlog.is_some() || matches!(follow_up, FollowUp::Interrupted) {
         let prefix = core.drain();
         assert!(!prefix.kernel_overflow && !prefix.failed && !prefix.file_arrivals.seen());
+        assert!(!prefix.row_touches.contains_key(Path::new(alias)));
         if let Some(names) = &backlog {
             assert!(names.iter().all(|name| prefix.row_touches.contains_key(Path::new(name))));
         }
         core.flush();
         let tail = core.drain();
         assert!(!tail.kernel_overflow && !tail.failed && tail.file_arrivals.may_link());
+        assert!(tail.row_touches.contains_key(Path::new(alias)));
+        if backlog.is_some() {
+            eprintln!("queued {BACKLOG_EVENTS} events, alias departure in unread tail, no kernel overflow");
+        }
     }
     let uncertain = delta.file_arrivals.may_link();
     apply_meta_delta(&mut h.out, &mut h.st, &h.tb, &h.pool, delta);

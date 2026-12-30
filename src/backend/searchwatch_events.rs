@@ -5,6 +5,7 @@ const READ_LIMIT: usize = 16;
 
 #[cfg(test)]
 thread_local! {
+    static FOLLOW_UP_READ_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(READ_LIMIT) };
     static INTERRUPTED_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -14,6 +15,8 @@ fn read_events(fd: c_int, bytes: &mut [u8]) -> io::Result<usize> {
         INTERRUPTED_READS.set(INTERRUPTED_READS.get() - 1);
         return Err(ErrorKind::Interrupted.into());
     }
+    // SAFETY: The watch keeps fd open for this read, and bytes refers to a writable stack
+    // buffer of bytes.len() bytes for the duration of the syscall.
     let count = unsafe { read(fd, bytes.as_mut_ptr().cast(), bytes.len()) };
     if count < 0 { Err(io::Error::last_os_error()) } else { Ok(count as usize) }
 }
@@ -58,7 +61,7 @@ impl Core {
     // Landing synchronously drains the kernel queue, including a burst the pump has already read.
     #[cfg(test)]
     pub(crate) fn flush(&self) {
-        let _ = self.read_inner(true);
+        let _ = self.read_inner(true, READ_LIMIT);
     }
 
     #[cfg(test)]
@@ -69,10 +72,17 @@ impl Core {
     }
 
     #[cfg(test)]
+    pub(crate) fn with_follow_up_read_limit(limit: usize, run: impl FnOnce()) {
+        let previous = FOLLOW_UP_READ_LIMIT.replace(limit);
+        run();
+        FOLLOW_UP_READ_LIMIT.set(previous);
+    }
+
+    #[cfg(test)]
     pub(crate) fn wait_touched(&self, rel: &Path) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            let _ = self.read_inner(true);
+            let _ = self.read_inner(true, READ_LIMIT);
             let seen = {
                 let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 state.delta.touched_all
@@ -105,7 +115,7 @@ impl Core {
     pub(crate) fn wait_structural(&self) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            let _ = self.read_inner(true);
+            let _ = self.read_inner(true, READ_LIMIT);
             let seen = {
                 let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 state.delta.has_structural()
@@ -123,7 +133,7 @@ impl Core {
 
     // Pump-side drain: ingests kernel events into the pending delta without signalling the loop yet.
     pub(crate) fn read_burst(&self) -> Burst {
-        self.read_inner(false).0
+        self.read_inner(false, READ_LIMIT).0
     }
 
     pub(crate) fn signal_pending(&self) -> bool {
@@ -137,7 +147,7 @@ impl Core {
 
     // Drains immediately when only metadata touches (or nothing) are queued; leaves structural/unmount deltas intact.
     pub(crate) fn drain_if_meta_only(&self) -> Option<Delta> {
-        let _ = self.read_inner(false);
+        let _ = self.read_inner(false, READ_LIMIT);
         if self.unmounted() {
             return None;
         }
@@ -149,7 +159,7 @@ impl Core {
         Some(std::mem::take(&mut state.delta))
     }
 
-    fn read_inner(&self, signal_now: bool) -> (Burst, bool) {
+    fn read_inner(&self, signal_now: bool, limit: usize) -> (Burst, bool) {
         let _reader = self.reader.lock().unwrap();
         let Some(fd) = self
             .state
@@ -163,7 +173,7 @@ impl Core {
         };
         let mut out = Burst::default();
         let mut bytes = [0u8; 65536];
-        for _ in 0..READ_LIMIT {
+        for _ in 0..limit {
             match read_events(fd, &mut bytes) {
                 Ok(count) if count > 0 => {
                     let got = self.ingest_inner(&bytes[..count], signal_now);
@@ -201,7 +211,11 @@ impl Core {
             return;
         }
         // Trust the link count only after checking for queued breaks in name continuity.
-        let (_, drained) = self.read_inner(true);
+        #[cfg(test)]
+        let limit = FOLLOW_UP_READ_LIMIT.get();
+        #[cfg(not(test))]
+        let limit = READ_LIMIT;
+        let (_, drained) = self.read_inner(true, limit);
         let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let pending = &state.delta;
         delta.file_arrivals.check_departures(

@@ -13,6 +13,17 @@ use std::time::{Duration, Instant};
 #[path = "searchdelta_noop_r6_tests.rs"]
 mod round6;
 
+pub(super) fn queue_can_hold(required: usize, fixture: &str) -> bool {
+    let capacity = std::fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok());
+    if capacity.is_none_or(|capacity| capacity < required) {
+        eprintln!("SKIP {fixture} requires {required} queued events, found {capacity:?}");
+        return false;
+    }
+    true
+}
+
 struct R2NoopHarness {
     st: State,
     tb: Tables,
