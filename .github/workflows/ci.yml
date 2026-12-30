@@ -301,7 +301,7 @@ jobs:
         run: packaging/flea-release-build install-deps
 
       - name: Enable bubblewrap
-        if: matrix.arch == 'x86_64' && runner.environment == 'github-hosted'
+        if: matrix.arch == 'x86_64'
         run: |
           set -euo pipefail
           # Snapshot-restored VMs (e.g. instabox-large) bind-mount a tmpfs over
